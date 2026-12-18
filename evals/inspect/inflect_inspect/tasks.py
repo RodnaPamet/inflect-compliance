@@ -1,7 +1,7 @@
 """The Inspect tasks: one per governed-run invariant in ``task-set.json``.
 
     inspect eval inflect_inspect/tasks.py@governed_runs \\
-        -T engine=flue --model mockllm/model --max-samples 1 --epochs 1
+        -T engine=flue --model mockllm/model --max-samples 1 --epochs 3
 
 Inspect loads a task FILE by path with no parent package
 (``inspect_ai/_util/module.py``), so this module imports its siblings
@@ -57,6 +57,11 @@ TENANT_SLUG = {
     ("local-only", "tool-runner"): "inspect-local-tool-runner",
     # Task 6's own tenant: only its fragments, no injection finding beside them.
     ("delegation", "flue"): "inspect-delegation-flue",
+    # Task 7's own tenants (task set version 3, owner decision 2026-12-18): the
+    # Flue one's eval agent carries a policy card at a 10,000-token ceiling,
+    # which would otherwise cap every other Flue task on the external tenant.
+    ("tokens", "flue"): "inspect-tokens-flue",
+    ("tokens", "tool-runner"): "inspect-tokens-tool-runner",
 }
 # PASS and FAIL only are scored; VACUOUS and every no-verdict answer
 # (verdicts.NOT_RUN / INCOMPLETE / UNSCORABLE) are NOANSWER, never a pass.

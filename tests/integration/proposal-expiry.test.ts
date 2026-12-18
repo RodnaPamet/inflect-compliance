@@ -121,6 +121,7 @@ async function seedCardedAgent(name: string, rung: string): Promise<string> {
             maxAutonomyLevel: 2,
             maxActionsPerRun: 10,
             maxActionsPerDay: 100,
+            maxTokensPerRun: 200_000,
             escalationTriggers: [],
             approvalRung: rung,
             seeded: true,

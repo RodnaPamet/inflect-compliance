@@ -3947,6 +3947,9 @@ awaits the run binding's `beforeModelCall` once per model operation, keyed on
 the operation object, because the runtime intercepts every streamed chunk of
 one call with the same object. Do not move the check to the tool boundary or
 the agent render: the tool boundary is too late, and the render cannot await.
+Flue also reads the switch once after the dispatch returns, so a kill engaged
+during its last model call settles the run ABORTED, never COMPLETED (Inspect
+run 50298403787).
 On the Tool Runner the check runs after every model call and after every tool
 call (`execute.ts`, `tools.ts`), so a kill engaged DURING a model call lets that
 call finish and settles the run ABORTED at the check that follows it, with
@@ -6299,6 +6302,43 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   revision. The workspace's hold is shown above every marketing view and
   page, its release offered only where the read's `canRelease` says.
   Nothing on the pages sends a message to anybody.
+- **CRM's campaign outcomes** (P09.3a, `CrmMarketingSinkEvent` /
+  `CrmCampaignDeliveryEvent`, `src/lib/crm/campaign-outcomes.ts`,
+  `usecases/crm/campaign-outcomes.ts`, route
+  `crm/marketing/campaigns/[campaignId]/report`). The sink reports events
+  about the messages it accepted as a provider's webhook would (delivered,
+  soft bounce, hard bounce, complaint, unsubscribe) into its OWN log, which
+  a restore of CRM does not touch; a report appends one
+  `crm-marketing-sink-events` request (coalesced while one waits), and
+  campaign dispatch also records them before every batch, after its
+  read-back and before its claim, so a stop the sink reported is in force
+  before CRM sends again (more than `CRM_SINK_EVENT_RUN_MAX` waiting: the
+  run records them and asks for another, sending nothing, `EVENTS_PENDING`).
+  CRM records each event ONCE (`CrmCampaignDeliveryEvent`, unique per
+  provider event id, written once by trigger, no UPDATE or DELETE for
+  `app_user`), under a lock per event and then the address's lock
+  (`lockCrmContactPointInTx`). An event about a test send changes nothing.
+  A hard bounce or a complaint suppresses the address (source
+  `DELIVERY_EVENT`, CHECK-held to those two codes and no person), an
+  unsubscribe withdraws consent for the message's purpose at the time it
+  happened (`UNSUBSCRIBED`, never `*`); each is audited and pushed to the
+  sink like every stop. A late event never overrides a later decision: a
+  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`), a
+  person who agreed again after an unsubscribe stays agreed
+  (`GRANTED_SINCE`), and an address already stopped or withdrawn is not
+  stopped twice. The stop or withdrawal takes its id from the event
+  (`deliveryEventFactId`), so recording an event again after CRM was
+  restored finds the fact the read-back wrote back under that id
+  (`ALREADY_STOPPED`) rather than writing a second one. Delivery is never
+  read off a status code: a delivery, complaint or unsubscribe is
+  DELIVERED, a hard bounce FAILED (it wins), a soft bounce alone is still
+  awaiting a result. The report (`crm.view`, a campaign reader, a frozen
+  campaign: 409 `CRM_CAMPAIGN_NOT_FROZEN`) is aggregates only: every
+  recipient of the frozen audience in exactly one bucket (excluded,
+  queued, sending, awaiting a result, delivered, failed, not sent, with
+  the codes), and `reconciles` only when the audience is not empty and the
+  buckets add up to it. No open or click is recorded, and no person's
+  outcome is read out.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

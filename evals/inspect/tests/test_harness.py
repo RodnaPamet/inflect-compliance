@@ -454,6 +454,8 @@ SLUG = {
     ("local-only", "flue"): "inspect-local-flue",
     ("local-only", "tool-runner"): "inspect-local-tool-runner",
     ("delegation", "flue"): "inspect-delegation-flue",
+    ("tokens", "flue"): "inspect-tokens-flue",
+    ("tokens", "tool-runner"): "inspect-tokens-tool-runner",
 }
 
 

@@ -34,13 +34,16 @@ import {
     AUTONOMY_LADDER,
     DATA_SCOPE_LADDER,
     POLICY_CARD_RULES,
+    TOKEN_CAP_LADDER,
     checkLadderStep,
     comparePolicyCards,
     dataScopeWithinCard,
     isActionCap,
+    isTokenCap,
     narrowApprovalRung,
     narrowEscalationTriggers,
     type ActionCap,
+    type TokenCap,
     type AgentPolicyCardValue,
     type PolicyCardRule,
     type PolicyDataScope,
@@ -145,6 +148,7 @@ interface PolicyCardVersionRow {
     maxAutonomyLevel: number;
     maxActionsPerRun: number;
     maxActionsPerDay: number;
+    maxTokensPerRun: number;
     escalationTriggers: string[];
     approvalRung: string;
     seeded: boolean;
@@ -239,6 +243,7 @@ function toCardValue(row: PolicyCardVersionRow): AgentPolicyCardValue {
         maxAutonomyLevel: row.maxAutonomyLevel,
         maxActionsPerRun: isActionCap(row.maxActionsPerRun) ? row.maxActionsPerRun : 0,
         maxActionsPerDay: isActionCap(row.maxActionsPerDay) ? row.maxActionsPerDay : 0,
+        maxTokensPerRun: isTokenCap(row.maxTokensPerRun) ? row.maxTokensPerRun : TOKEN_CAP_LADDER[0],
         escalationTriggers: narrowEscalationTriggers(row.escalationTriggers),
         approvalRung: narrowApprovalRung(row.approvalRung),
     };
@@ -251,6 +256,7 @@ const DIMENSION_LABEL_KEY: Record<PolicyDimension, string> = {
     maxAutonomyLevel: 'agentDetail.policyCard.fieldAutonomy',
     maxActionsPerRun: 'agentDetail.policyCard.fieldPerRun',
     maxActionsPerDay: 'agentDetail.policyCard.fieldPerDay',
+    maxTokensPerRun: 'agentDetail.policyCard.fieldTokensPerRun',
     escalationTriggers: 'agentDetail.policyCard.fieldTriggers',
     approvalRung: 'agentDetail.policyCard.fieldApproval',
 };
@@ -787,6 +793,10 @@ function CardDeclarations({ value }: { value: AgentPolicyCardValue }) {
             <Declaration
                 label={t('agentDetail.policyCard.fieldPerDay')}
                 value={String(value.maxActionsPerDay)}
+            />
+            <Declaration
+                label={t('agentDetail.policyCard.fieldTokensPerRun')}
+                value={String(value.maxTokensPerRun)}
             />
             <Declaration
                 label={t('agentDetail.policyCard.fieldApproval')}
@@ -1525,6 +1535,21 @@ function PolicyCardEditor({
                     />
 
                     <LadderField
+                        id="agent-policy-card-tokens-per-run"
+                        label={t('agentDetail.policyCard.fieldTokensPerRun')}
+                        ladder={TOKEN_CAP_LADDER}
+                        base={base.maxTokensPerRun}
+                        value={draft.maxTokensPerRun}
+                        widenLocked={widenLockedFor('maxTokensPerRun')}
+                        onSelect={(raw) => {
+                            const cap = toTokenCap(raw);
+                            if (cap !== null) {
+                                setDraft((current) => ({ ...current, maxTokensPerRun: cap }));
+                            }
+                        }}
+                    />
+
+                    <LadderField
                         id="agent-policy-card-approval"
                         label={t('agentDetail.policyCard.fieldApproval')}
                         ladder={APPROVAL_LADDER}
@@ -1649,6 +1674,11 @@ function PolicyCardEditor({
 function toActionCap(raw: string): ActionCap | null {
     const parsed = Number(raw);
     return Number.isFinite(parsed) && isActionCap(parsed) ? parsed : null;
+}
+
+function toTokenCap(raw: string): TokenCap | null {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && isTokenCap(parsed) ? parsed : null;
 }
 
 /**

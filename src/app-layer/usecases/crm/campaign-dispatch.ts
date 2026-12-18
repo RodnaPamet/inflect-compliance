@@ -17,6 +17,9 @@
  * every campaign of the workspace is HELD until a person holding
  * `crm.team_manage` releases it. CRM.md: "After a restore hold all external
  * dispatch until provider references and suppression state are reconciled."
+ * Then it records what the sink reported about the messages it accepted
+ * (`ingestMarketingSinkEvents`, P09.3a), so a bounce, a complaint or an
+ * unsubscribe is in force before the batch is claimed.
  *
  * Each delivery is a claim (`CrmCampaignDelivery`, one per recipient, keyed
  * by campaign, recipient and revision), settled in one transaction that
@@ -49,6 +52,7 @@ import { lockCampaignInTx, nextDecisionNumberInTx, readCampaignInTx, type Campai
 import { readDecidingConsentByHash, readLatestSuppressionByHash } from './marketing-audience';
 import { lockSuppressionAddressInTx } from './marketing-suppressions';
 import { readRevisionInTx, textsOf } from './campaign-revisions';
+import { CRM_SINK_EVENT_RUN_MAX, ingestMarketingSinkEvents } from './campaign-outcomes';
 import {
     acknowledgeSinkInTx,
     campaignHashOf,
@@ -679,7 +683,9 @@ export type CrmCampaignDispatchOutcome =
     | 'PAUSED'
     | 'BATCH_SENT'
     | 'COMPLETED'
-    | 'CANCELLED_SETTLED';
+    | 'CANCELLED_SETTLED'
+    /** The sink reported more events than one run records: nothing sent until they are (P09.3a). */
+    | 'EVENTS_PENDING';
 
 export interface CrmCampaignDispatchRun {
     outcome: CrmCampaignDispatchOutcome;
@@ -844,6 +850,20 @@ export async function runCrmCampaignDispatch(
     const reconciled = await reconcileMarketingSink(ctx);
     if (reconciled.held) return pause('WORKSPACE_HELD');
     if (!(await linkedFormPublished(ctx, campaign))) return pause('FORM_NOT_PUBLISHED');
+
+    // What the sink reported first (P09.3a): a bounce, a complaint or an
+    // unsubscribe it reported is in force before the batch is claimed. When
+    // more are waiting than one run records, nothing is sent: the event is
+    // consumed and dispatch asked again in one transaction.
+    const reported = await ingestMarketingSinkEvents(ctx, { maxEvents: CRM_SINK_EVENT_RUN_MAX });
+    if (reported.more) {
+        const again = await runInTenantContext(ctx, async (db) => {
+            if (!(await consumeModuleEventInTx(db, ctx, payload.outboxEventId))) return false;
+            await appendCampaignDispatchInTx(db, ctx, campaignId);
+            return true;
+        });
+        return runOf(again ? 'EVENTS_PENDING' : 'ALREADY_CONSUMED', { more: again });
+    }
 
     const open = await openDeliveryIds(ctx, campaignId, batchSize);
     await claimNextRecipients(ctx, campaignId, batchSize - open.length);

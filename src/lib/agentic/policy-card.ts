@@ -51,6 +51,8 @@
  */
 import type { AgentDataAccessScope } from '@prisma/client';
 
+import { ENGINE_CAPS } from './workflow-types';
+
 // ─── The rule vocabulary ────────────────────────────────────────────
 
 /**
@@ -159,6 +161,33 @@ export function isActionCap(value: number): value is ActionCap {
 }
 
 /**
+ * The per-run TOKEN ceiling (Inspect Phase 2, owner decision 2026-12-18).
+ *
+ * A card may hold an agent's runs BELOW the engine's token cap, never above
+ * it: the top rung IS `ENGINE_CAPS.MAX_TOKENS`, read from the engine's one
+ * declaration rather than written here a second time, so the ladder cannot
+ * name a ceiling the engine would not honour. `workflow-types.ts` carries type
+ * imports only, so this value import adds nothing to a browser bundle.
+ *
+ * Every card starts on the top rung, which is exactly the engine's ceiling, so
+ * adding this dimension changed no run. A lower rung makes `resolveRunCaps`
+ * answer `TOKENS` from the CARD, and a run that crosses it halts as it would
+ * at the engine's (`cap_halt:TOKENS:POLICY_CARD` in the Inspect ledger). Lowering it is a narrowing, free
+ * as every narrowing is; raising it is one rung at a time.
+ */
+export const TOKEN_CAP_LADDER = [10_000, 20_000, 50_000, 100_000, ENGINE_CAPS.MAX_TOKENS] as const;
+
+export type TokenCap = (typeof TOKEN_CAP_LADDER)[number];
+
+/** The rung every new card starts on: the engine's own ceiling. */
+export const TOKEN_CAP_TOP: TokenCap = TOKEN_CAP_LADDER[TOKEN_CAP_LADDER.length - 1];
+
+/** Runtime narrowing for a ceiling read back out of a database column. */
+export function isTokenCap(value: number): value is TokenCap {
+    return (TOKEN_CAP_LADDER as readonly number[]).includes(value);
+}
+
+/**
  * How many humans stand between this agent and a committed change, strictest
  * first.
  *
@@ -209,6 +238,8 @@ export interface AgentPolicyCardValue {
     maxActionsPerRun: ActionCap;
     /** How many tool calls this agent may make in one UTC day. */
     maxActionsPerDay: ActionCap;
+    /** How many tokens one run may spend; the top rung is the engine's own cap. */
+    maxTokensPerRun: TokenCap;
     /**
      * Which refusals are worth waking somebody for. A refusal always audits;
      * a refusal on a declared trigger additionally carries `escalate: true` into
@@ -312,6 +343,7 @@ export const POLICY_DIMENSIONS = [
     'maxAutonomyLevel',
     'maxActionsPerRun',
     'maxActionsPerDay',
+    'maxTokensPerRun',
     'escalationTriggers',
     'approvalRung',
 ] as const;
@@ -414,6 +446,13 @@ export function comparePolicyCards(
         ACTION_CAP_LADDER,
         from.maxActionsPerDay,
         to.maxActionsPerDay,
+    );
+    ordinalDelta(
+        deltas,
+        'maxTokensPerRun',
+        TOKEN_CAP_LADDER,
+        from.maxTokensPerRun,
+        to.maxTokensPerRun,
     );
     ordinalDelta(deltas, 'approvalRung', APPROVAL_LADDER, from.approvalRung, to.approvalRung);
 

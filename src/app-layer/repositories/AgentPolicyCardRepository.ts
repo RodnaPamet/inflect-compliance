@@ -28,6 +28,7 @@ const VERSION_SELECT = {
     maxAutonomyLevel: true,
     maxActionsPerRun: true,
     maxActionsPerDay: true,
+    maxTokensPerRun: true,
     escalationTriggers: true,
     approvalRung: true,
     seeded: true,
@@ -167,6 +168,7 @@ export interface VersionInput {
     maxAutonomyLevel: number;
     maxActionsPerRun: number;
     maxActionsPerDay: number;
+    maxTokensPerRun: number;
     escalationTriggers: string[];
     approvalRung: string;
     seededFromTier?: AgentRiskTier | null;

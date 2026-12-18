@@ -1,10 +1,10 @@
 /**
  * CRM's campaign preparation routes (Inflect Business P09.2a): writing a
  * message, test-sending it and freezing the audience ask
- * `crm.campaigns_manage` before the usecase; reading a campaign, its preview
- * and its recipients, and deciding a step, ask `crm.view`, and the usecase then
- * asks a marketer or an approver (`crm.campaigns_approve`), so a person who
- * may only approve can act. Every write takes one command id, from the body
+ * `crm.campaigns_manage` before the usecase; reading a campaign, its preview,
+ * its recipients and its delivery report (P09.3a), and deciding a step, ask
+ * `crm.view`, and the usecase then asks a marketer or an approver
+ * (`crm.campaigns_approve`), so a person who may only approve can act. Every write takes one command id, from the body
  * or the `Idempotency-Key` header, and answers 201 for a new one and 200 for a
  * replay. Every body is strict, so it cannot name a status, an author, a
  * workspace or an audience. The workspace's campaign hold (P09.2a2) is read
@@ -53,6 +53,10 @@ jest.mock('@/app-layer/usecases/crm/campaign-decisions', () => ({
     getCrmCampaignDetail: record('detail', () => ({ campaign: { id: 'cmp-1' } })),
     listCrmCampaignRecipients: record('recipients', () => ({ rows: [], nextCursor: null })),
 }));
+jest.mock('@/app-layer/usecases/crm/campaign-outcomes', () => ({
+    ...jest.requireActual('@/app-layer/usecases/crm/campaign-outcomes'),
+    getCrmCampaignDeliveryReport: record('report', () => ({ campaignId: 'cmp-1', reconciles: true })),
+}));
 jest.mock('@/app-layer/usecases/crm/campaign-dispatch', () => ({
     ...jest.requireActual('@/app-layer/usecases/crm/campaign-dispatch'),
     readCrmMarketingDispatchState: record('holdRead', () => ({ held: false })),
@@ -73,6 +77,7 @@ import * as testSends from '@/app/api/t/[tenantSlug]/crm/marketing/campaigns/[ca
 import * as freeze from '@/app/api/t/[tenantSlug]/crm/marketing/campaigns/[campaignId]/freeze/route';
 import * as decisions from '@/app/api/t/[tenantSlug]/crm/marketing/campaigns/[campaignId]/decisions/route';
 import * as recipients from '@/app/api/t/[tenantSlug]/crm/marketing/campaigns/[campaignId]/recipients/route';
+import * as report from '@/app/api/t/[tenantSlug]/crm/marketing/campaigns/[campaignId]/report/route';
 import * as hold from '@/app/api/t/[tenantSlug]/crm/marketing/dispatch-hold/route';
 import * as holdRelease from '@/app/api/t/[tenantSlug]/crm/marketing/dispatch-hold/release/route';
 
@@ -138,10 +143,12 @@ describe('who may reach a campaign route', () => {
             await detail.GET(json(`${base}/cmp-1/detail`, 'GET'), cmp),
             await preview.GET(json(`${base}/cmp-1/preview?language=en`, 'GET'), cmp),
             await recipients.GET(json(`${base}/cmp-1/recipients`, 'GET'), cmp),
+            await report.GET(json(`${base}/cmp-1/report`, 'GET'), cmp),
             await decisions.POST(json(`${base}/cmp-1/decisions`, 'POST', { kind: 'APPROVE', expectedVersion: 4, commandId: 'cmd-00001' }), cmp),
         ];
-        expect(admitted.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 201]);
-        expect(calls.map((c) => c.fn)).toEqual(['campaigns', 'campaign', 'detail', 'preview', 'recipients', 'decide']);
+        expect(admitted.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200, 201]);
+        expect(calls.map((c) => c.fn)).toEqual(['campaigns', 'campaign', 'detail', 'preview', 'recipients', 'report', 'decide']);
+        expect(calls[5]).toMatchObject({ fn: 'report', args: [expect.anything(), 'cmp-1'] });
     });
 
     it('asks crm.view first for the reads and the decisions', async () => {
@@ -152,6 +159,7 @@ describe('who may reach a campaign route', () => {
             await detail.GET(json(`${base}/cmp-1/detail`, 'GET'), cmp),
             await preview.GET(json(`${base}/cmp-1/preview?language=en`, 'GET'), cmp),
             await recipients.GET(json(`${base}/cmp-1/recipients`, 'GET'), cmp),
+            await report.GET(json(`${base}/cmp-1/report`, 'GET'), cmp),
             await decisions.POST(json(`${base}/cmp-1/decisions`, 'POST', { kind: 'CANCEL', expectedVersion: 4, commandId: 'cmd-00001', code: 'OTHER' }), cmp),
         ];
         expect(refused.map((r) => r.status)).toEqual(refused.map(() => 403));

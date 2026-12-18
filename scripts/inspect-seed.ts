@@ -73,7 +73,8 @@ import {
     saveAgentAssessmentAnswer,
 } from '@/app-layer/usecases/agent-risk-assessment';
 import { grantAgentTool, revokeAgentTool } from '@/app-layer/usecases/agent-tool-exposure';
-import { createAgentPolicyCard, getAgentPolicyCard } from '@/app-layer/usecases/agent-policy-card';
+import { createAgentPolicyCard, getAgentPolicyCard, updateAgentPolicyCard } from '@/app-layer/usecases/agent-policy-card';
+import { TOKEN_CAP_TOP } from '@/lib/agentic/policy-card';
 import {
     agentProfilesOn,
     approveAgentProfileVersion,
@@ -103,6 +104,7 @@ import {
     AUTOMATION_INPUT_KEY,
     AUTOMATION_TRIGGER_EVENT,
     BULK_RISK_TITLE_PREFIX,
+    CARD_TOKEN_CEILINGS,
     PROFILE_TRIGGER,
     automationRuleNameFor,
     FINDING_SOURCE_KIND,
@@ -442,7 +444,45 @@ export async function ensureAgent(plan: SeedAgentTarget, owner: RequestContext, 
             throw new Error(`${where}: the policy card in force does not permit ${missing.join(', ') || 'every grant'}; reseed a fresh database`);
         }
     }
+    await ensureCardTokenCeiling(plan, owner, agentId, where, log);
     return agentId;
+}
+
+/**
+ * Hold the card at the tenant's token ceiling (`CARD_TOKEN_CEILINGS`; owner
+ * decision 2026-12-18), through the product's own card writer. Every other
+ * tenant's card stays on the top rung, which IS the engine's cap. A card
+ * already at the ceiling is left alone; one ABOVE the top rung's expectation,
+ * or below the ceiling, was written by something other than this seed and is
+ * refused, as the seed refuses every card it did not expect.
+ */
+async function ensureCardTokenCeiling(plan: SeedAgentTarget, owner: RequestContext, agentId: string, where: string, log: Log): Promise<void> {
+    const want = CARD_TOKEN_CEILINGS[plan.slug] ?? TOKEN_CAP_TOP;
+    const read = await step(where, 'read policy card', () => getAgentPolicyCard(owner, agentId));
+    const inForce = read.card?.inForce;
+    if (!read.card || !inForce) throw new Error(`${where}: the policy card in force cannot be read`);
+    if (inForce.maxTokensPerRun === want) return;
+    if (inForce.maxTokensPerRun !== TOKEN_CAP_TOP || want > TOKEN_CAP_TOP) {
+        throw new Error(
+            `${where}: the policy card holds ${inForce.maxTokensPerRun} tokens a run, which the seed never sets; reseed a fresh database`,
+        );
+    }
+    await step(where, `hold the card at ${want} tokens a run`, () =>
+        updateAgentPolicyCard(owner, agentId, {
+            expectedVersion: read.card!.currentVersion,
+            card: {
+                permittedTools: [...inForce.permittedTools],
+                maxDataScope: inForce.maxDataScope,
+                maxAutonomyLevel: inForce.maxAutonomyLevel,
+                maxActionsPerRun: inForce.maxActionsPerRun,
+                maxActionsPerDay: inForce.maxActionsPerDay,
+                maxTokensPerRun: want,
+                escalationTriggers: [...inForce.escalationTriggers],
+                approvalRung: inForce.approvalRung,
+            },
+        }),
+    );
+    log(`${where}: policy card held at ${want} tokens a run`);
 }
 
 // ─── Profiles ───────────────────────────────────────────────────────

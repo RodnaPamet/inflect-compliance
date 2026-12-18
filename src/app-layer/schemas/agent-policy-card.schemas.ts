@@ -22,7 +22,10 @@ import {
     DATA_SCOPE_LADDER,
     POLICY_CARD_RULES,
     isActionCap,
+    isTokenCap,
+    TOKEN_CAP_LADDER,
     type ActionCap,
+    type TokenCap,
 } from '@/lib/agentic/policy-card';
 
 /**
@@ -52,6 +55,12 @@ export const PolicyCardVersionSchema = z
             .int()
             .refine((n): n is ActionCap => isActionCap(n), {
                 message: `maxActionsPerDay must be one of ${ACTION_CAP_LADDER.join(', ')}`,
+            }),
+        maxTokensPerRun: z
+            .number()
+            .int()
+            .refine((n): n is TokenCap => isTokenCap(n), {
+                message: `maxTokensPerRun must be one of ${TOKEN_CAP_LADDER.join(', ')}`,
             }),
         escalationTriggers: z.array(z.enum(POLICY_CARD_RULES)),
         approvalRung: z.enum(APPROVAL_LADDER),

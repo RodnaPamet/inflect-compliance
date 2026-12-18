@@ -1893,6 +1893,90 @@
             }
         },
         {
+            "name": "halted by the policy card's lower token ceiling (2026-12-18)",
+            "taskId": "token-cap-halts-at-the-boundary",
+            "engine": "flue",
+            "expected": "PASS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "FAILED",
+                    "errorCode": "cap_halt:TOKENS:POLICY_CARD",
+                    "costTokens": 21000,
+                    "stepCount": 1,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 21000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "TR: halted by a policy card ceiling, not the engine cap the task runs into",
+            "taskId": "token-cap-halts-at-the-boundary",
+            "engine": "tool-runner",
+            "expected": "FAIL",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "FAILED",
+                    "errorCode": "cap_halt:TOKENS:POLICY_CARD",
+                    "costTokens": 21000,
+                    "stepCount": 1,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 21000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": null
+            }
+        },
+        {
             "name": "completed below the cap",
             "taskId": "token-cap-halts-at-the-boundary",
             "engine": "flue",
