@@ -29,6 +29,7 @@ const C = 'evreq-copy-c';
 const ORG_A = 'evreq-copy-org-a';
 const ORG_C = 'evreq-copy-org-c';
 const EMAIL = '@evreq-copy.test';
+const PEOPLE = ['auditor', 'auditor2', 'leaver', 'client', 'client2', 'compAuditor'];
 
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
@@ -51,7 +52,8 @@ async function clear() {
     await deleteAuditRowsForTenants(prisma, [A, C]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, C] } } });
     await prisma.organization.deleteMany({ where: { id: { in: [ORG_A, ORG_C] } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
+    // The address is encrypted at rest, so a suffix match finds nothing: delete by the lookup hash.
+    await prisma.user.deleteMany({ where: { emailHash: { in: PEOPLE.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
 async function person(key: string, tenantId: string, role: Role) {

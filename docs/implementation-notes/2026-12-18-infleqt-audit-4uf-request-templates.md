@@ -95,6 +95,6 @@ screens firm request page   Documents tab, first section (RequestTemplatesSectio
 - **The client-item removal now counts templates as holders.** No template
   shares a client item's record today, but the holder count is the one place
   that decides whether bytes are deleted, so it names every holder.
-- **The client-items integration test's cleanup deletes users by lookup
-  hash.** It matched on the email, which is encrypted at rest, so it never
-  removed its users and failed on every second local run.
+- **The client-items and copy-forward integration tests clean up their users
+  by lookup hash.** They matched on the email, which is encrypted at rest, so
+  they never removed their users and failed on every second local run.
