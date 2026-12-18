@@ -952,7 +952,7 @@ P9 and P10 are needed only by A12 and Phase 6 respectively, and may land later.
 | PR | Scope | Size | Depends on |
 |---|---|---|---|
 | F1 (built) | Skeleton: `src/lib/modules/pm/` (manifest with sections, `agent-tools.ts` empty, `jobs.ts` empty), the home page and access probe, the rail, the schema file convention, the module copy namespace | S | P3, P6 |
-| F2 | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
+| F2 (part a built) | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
 | F3 | The module's perf project: the scale seed's skeleton and the plan-check harness for `pm` tables (decision 830) | M | F2 |
 
 As built (F1):
@@ -991,6 +991,27 @@ As built (F1):
   `tests/rendered/module-switcher.test.tsx` (a PM workspace's switcher, and a
   rail entry hidden without its key); the access baseline gains the route's and
   the organization page's rows.
+
+As built (F2a; F2 lands in four parts: a, the write queue, the clock and the
+guards; b, the item-text sanitiser; c, the change-notice collector and the
+module's transaction wrappers; d, the change-notice stream and its channels):
+- **The write queue.** `src/app-layer/usecases/pm/write-queue.ts`
+  (`keyedWriteQueue`, copied from Islestone): first in, first out per key, a
+  concurrency per queue, re-entrant, per process. A2's project-sequence and
+  work-item-graph queues are its first users.
+- **The clock seam.** `src/lib/pm/clock.ts` (`todayClock`, `noonIn`,
+  `fixedTestToday`): the real instant, or noon of `PM_E2E_TODAY` in the zone
+  asked. `src/env.ts` declares `PM_E2E_TODAY` (a calendar date) and refuses it
+  in production unless `NEXT_TEST_MODE=1`, as it refuses `AUTH_TEST_MODE`.
+- **The guards.** `tests/guards/pm-today-clock-and-queue-seams.test.ts`: only
+  the env schema and the seam name `PM_E2E_TODAY`; no day helper in the
+  module's code takes a fresh clock read; the module's code holds one queue
+  implementation. `tests/guards/pm-schema-name-collisions.test.ts`: no module
+  model or enum shares its name, or its name but for case, with another
+  declaration, and none carries `@@map` (the name-collision guard of section
+  4). The raw-SQL qualification guard is P6's
+  (`tests/guards/pm-schema-qualified-sql.test.ts`), unchanged.
+- Tests: `tests/unit/pm/write-queue.test.ts`, `tests/unit/pm/clock.test.ts`.
 
 **Feature areas, in Islestone's build order.** Each row names the Islestone
 sub-phases it brings and its rough size.
