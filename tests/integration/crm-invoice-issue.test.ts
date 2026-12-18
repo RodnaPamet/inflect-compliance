@@ -24,6 +24,7 @@
 import { randomUUID } from 'crypto';
 import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
+import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -65,7 +66,7 @@ import { getCrmQuoteSettings, updateCrmQuoteSettings } from '@/app-layer/usecase
 import { createCrmQuote } from '@/app-layer/usecases/crm/quotes';
 import { decideCrmQuoteRevision } from '@/app-layer/usecases/crm/quote-decisions';
 import { getCrmInvoiceIntent, offerCrmInvoiceIntents, type CrmInvoiceIntentView } from '@/app-layer/usecases/crm/invoice-intents';
-import { commitCrmInvoiceHandoff, previewCrmInvoiceHandoff } from '@/app-layer/usecases/crm/invoice-handoffs';
+import { previewCrmInvoiceHandoff } from '@/app-layer/usecases/crm/invoice-handoffs';
 import { recordCrmInvoiceReference } from '@/app-layer/usecases/crm/invoice-links';
 import {
     checkCrmAccountingConnection,
@@ -440,7 +441,7 @@ describe('an outcome that is not known', () => {
         await expect(issue(finance, lost.intent, other.id)).rejects.toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_ISSUER_LOCKED' } });
         const preview = await previewCrmInvoiceHandoff(finance, { intentIds: [intent.id] });
         expect(preview.rows[0]).toMatchObject({ outcome: 'EXCLUDED', exclusion: { code: 'ISSUING' } });
-        await expect(commitCrmInvoiceHandoff(finance, { intentIds: [intent.id], commandId: command() })).rejects.toMatchObject({
+        await expect(previewAndCommitHandoff(finance, { intentIds: [intent.id], commandId: command() })).rejects.toMatchObject({
             status: 409,
             details: { reason: 'CRM_INVOICE_HANDOFF_EMPTY', rows: [{ requestedId: intent.id, exclusion: 'ISSUING' }] },
         });

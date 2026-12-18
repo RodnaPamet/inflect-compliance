@@ -122,6 +122,7 @@ const PERMISSIVE: AgentPolicyCardValue = {
     maxAutonomyLevel: 4,
     maxActionsPerRun: 50,
     maxActionsPerDay: 500,
+    maxTokensPerRun: 200_000,
     escalationTriggers: [...POLICY_CARD_RULES],
     approvalRung: 'SINGLE_APPROVER',
 };
@@ -452,6 +453,7 @@ describe('what a new card opens at', () => {
             maxAutonomyLevel: 2,
             maxActionsPerRun: 10,
             maxActionsPerDay: 100,
+            maxTokensPerRun: 200_000,
             escalationTriggers: [...POLICY_CARD_RULES],
             approvalRung: 'SECOND_APPROVER',
         });

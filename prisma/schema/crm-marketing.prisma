@@ -374,7 +374,8 @@ model CrmMarketingSinkMessage {
   renderedHash String
   acceptedAt   DateTime @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  events CrmMarketingSinkEvent[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, deliveryKey])
@@ -508,5 +509,70 @@ model CrmMarketingDispatchState {
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@schema("public")
+}
+
+// ─── Delivery outcomes (P09.3a) ──────────────────────────────────────────────
+//
+// What happened to a message after the sink accepted it is reported by the
+// sink, as a provider reports it by webhook: one event at a time, possibly
+// twice, possibly late and out of order. The sink keeps its own log of what
+// it reported (`CrmMarketingSinkEvent`, the provider's side, which a restore
+// of CRM does not touch); CRM records each event once, by the sink's own id
+// (`CrmCampaignDeliveryEvent`), with what it did about it. A hard bounce and
+// a complaint suppress the address, an unsubscribe withdraws consent for the
+// message's purpose, each under an id derived from the event, so recording
+// it again after a restore finds the fact it wrote. Nothing is kept about a
+// person's opening or clicking: individual tracking is off.
+
+/// An event the sink reported about one message it accepted (P09.3a). It
+/// stands for the provider's systems, so it is written only through
+/// `usecases/crm/marketing-sink.ts`. Written once.
+model CrmMarketingSinkEvent {
+  id            String                @id @default(cuid())
+  tenantId      String
+  sinkMessageId String
+  kind          CrmMarketingEventKind
+  /// When the provider says it happened, which may be before an event it reported earlier.
+  occurredAt    DateTime
+  /// When the sink reported it; CRM reads events in this order.
+  emittedAt     DateTime              @default(now())
+
+  tenant  Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  message CrmMarketingSinkMessage @relation(fields: [tenantId, sinkMessageId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, emittedAt])
+  @@index([tenantId, sinkMessageId])
+  @@schema("public")
+}
+
+/// CRM's record of one sink event (P09.3a), once per event (by the sink's
+/// id), with what CRM did about it (`effect`, CHECK) and the fact it wrote or
+/// found. The message and the campaign are named by id only, because a
+/// restore of CRM can lose a campaign the sink still knows. Written once; no
+/// DELETE for `app_user`.
+model CrmCampaignDeliveryEvent {
+  id              String                @id @default(cuid())
+  tenantId        String
+  /// The sink event's id: one record per event.
+  providerEventId String
+  sinkMessageId   String
+  /// The campaign the message was for (a test send's too).
+  campaignId      String
+  kind            CrmMarketingEventKind
+  occurredAt      DateTime
+  receivedAt      DateTime              @default(now())
+  /// What CRM did: `CRM_DELIVERY_EVENT_EFFECTS` (CHECK).
+  effect          String
+  /// The suppression or consent fact the event wrote, or the one already in force.
+  effectFactId    String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, providerEventId])
+  @@index([tenantId, campaignId, kind])
+  @@index([tenantId, sinkMessageId])
   @@schema("public")
 }

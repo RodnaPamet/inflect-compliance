@@ -247,6 +247,7 @@ describeFn('the policy-card version pin (real DB, real engine)', () => {
                 maxAutonomyLevel: 4,
                 maxActionsPerRun: 25,
                 maxActionsPerDay: 500,
+                maxTokensPerRun: 200_000,
                 escalationTriggers: [...ALL_TRIGGERS],
                 approvalRung: 'SINGLE_APPROVER',
             },

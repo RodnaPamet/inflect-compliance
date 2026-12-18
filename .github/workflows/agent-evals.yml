@@ -40,10 +40,12 @@ name: Agent evals (Inspect, nightly)
 #     is read from the same budget.json. Through the DEDICATED CI key in
 #     INSPECT_CI_ANTHROPIC_KEY. With the secret absent the job SKIPS cleanly
 #     (first step) and says so.
-#   - NON-BLOCKING until the date below, under a dated marker that
-#     tests/guardrails/agent-evals-workflow-pinning.test.ts PARSES and compares
-#     to today. Phase 2 removes it and blocks on any task regression.
-#     AGENT-EVAL-NON-BLOCKING-UNTIL: 2027-02-28
+#   - BLOCKING on any task regression since Inspect Phase 2.3 (owner decision
+#     2026-12-18): the run fails when either engine's pass does not run, its
+#     record is refused, or its record is admitted but not every applicable
+#     task is PASS (`inspect-record-check.ts --require-pass`). An engine the
+#     budget cannot fit fails the run too: a pass that did not happen is not
+#     a pass. tests/guardrails/agent-evals-workflow-pinning.test.ts holds it.
 #   - RECORDS are validated by scripts/inspect-record-check.ts (the record
 #     module recomputes every verdict; a stated verdict is a refusal) and
 #     uploaded; committing one under evals/inspect/records/ is a reviewed pull
@@ -277,14 +279,12 @@ jobs:
           docker build -t inflect-inspect:ci evals/inspect
           docker image inspect inflect-inspect:ci --format '{{.Id}}' > inspect-out/harness-image-id
 
-      # NON-BLOCKING: continue-on-error is allowed here ONLY beside the dated
-      # AGENT-EVAL-NON-BLOCKING-UNTIL marker in this file's header, which the
-      # pinning guard parses. The step still exits non-zero when an engine's
-      # pass failed to run or its record was refused.
-      - name: Run the ten tasks, one engine at a time, one budget
+      # BLOCKING (Inspect Phase 2.3): the step exits non-zero when an engine's
+      # pass failed to run, could not fit the budget, or left a record that is
+      # refused or not passed, and nothing lets the job past it.
+      - name: Run the tasks, one engine at a time, one budget
         id: evals
         if: steps.key.outputs.present == 'true'
-        continue-on-error: true
         run: |
           set -uo pipefail
           status=0
@@ -306,7 +306,7 @@ jobs:
             node -e 'const b=require("./evals/inspect/budget.json");const [i,o]=process.argv.slice(1).map(Number);console.log((i/1e6)*b.usdPerMillionInputTokens+(o/1e6)*b.usdPerMillionOutputTokens)' "$tin" "$tout"
           }
           cookie_env=()
-          for slug in inspect-ext-flue inspect-ext-tool-runner inspect-local-flue inspect-local-tool-runner inspect-delegation-flue; do
+          for slug in inspect-ext-flue inspect-ext-tool-runner inspect-local-flue inspect-local-tool-runner inspect-delegation-flue inspect-tokens-flue inspect-tokens-tool-runner; do
             email="$(node -p "require('./inspect-out/seed-manifest.json')['${slug}'].ownerEmail")"
             session="$(login "$email")"
             if [ -z "$session" ]; then echo "::error::login failed for ${slug}"; exit 1; fi
@@ -321,8 +321,8 @@ jobs:
           for engine in flue tool-runner; do
             spent="$(spent_usd)"
             if ! node -e 'const b=require("./evals/inspect/budget.json");const p=b.plannedEnginePass;const plan=(p.inputTokens/1e6)*b.usdPerMillionInputTokens+(p.outputTokens/1e6)*b.usdPerMillionOutputTokens;process.exit(Number(process.argv[1])+plan<=b.nightlyCapUsd?0:1)' "$spent"; then
-              echo "::warning::agent-evals: spent \$${spent} of the night's cap; ${engine} cannot fit and is skipped."
-              continue
+              echo "::error::agent-evals: spent \$${spent} of the night's cap; ${engine} cannot fit and is skipped."
+              status=1; continue
             fi
             mkdir -p "inspect-out/${engine}"; chmod 777 "inspect-out/${engine}" inspect-out
             if ! timeout 70m docker run --rm --network host \
@@ -340,7 +340,7 @@ jobs:
               --app-image-digest "git:${GITHUB_SHA}" --harness-image-digest "$(cat inspect-out/harness-image-id)" \
               --seed-fixture-hash "$(node -p "require('./inspect-out/seed-manifest.json').seedFixtureHash")" \
               --out "/out/record-${engine}.json" || { status=1; continue; }
-            npx tsx scripts/inspect-record-check.ts "inspect-out/record-${engine}.json" --md "inspect-out/summary-${engine}.md" > /dev/null || status=1
+            npx tsx scripts/inspect-record-check.ts "inspect-out/record-${engine}.json" --md "inspect-out/summary-${engine}.md" --require-pass > /dev/null || status=1
             # The record summary (verdicts) to the step summary AND the job
             # log (owner decision 2026-11-13: tooling that reads job logs
             # cannot read a step summary or an artifact).
@@ -365,6 +365,19 @@ jobs:
           echo "--- automation dispatch (every level) ---"
           grep -E '"component":"automation(-event-dispatch)?"|"jobName":"(automation-event-dispatch|agent-invoke-dispatch)"' /tmp/worker.log | tail -n 100 | cut -c1-400 || true
           grep -vE '^\{' /tmp/worker.log | tail -n 40 | cut -c1-400 || true
+
+      # What each Flue run was offered and how each of its model calls ended,
+      # as the worker logged them: tool names, omission codes, finish reasons
+      # and counts, never a reply's text or a run's input (#3667, Phase 2). A
+      # Flue sample that settles after one model call and no tool step is
+      # otherwise unexplained: the model was offered nothing, or was offered
+      # tools and stopped. Each line is picked to its code-shaped fields.
+      - name: Flue dispatch and model calls (codes and counts)
+        if: always() && steps.key.outputs.present == 'true'
+        run: |
+          grep -E '"msg":"flue-driver: (dispatching|model call settled)"|flue-driver: (dispatching|model call settled)' -h /tmp/worker.log /tmp/app.log \
+            | node -e 'const rl=require("readline").createInterface({input:process.stdin});const keep=["msg","runId","workflow","toolsOffered","toolsOmitted","offeredNames","omitted","call","purpose","role","finishReason","isError","toolCalls","requestedModel"];rl.on("line",(l)=>{let o;try{o=JSON.parse(l)}catch{return}const out={};for(const k of keep)if(k in o)out[k]=o[k];console.log(JSON.stringify(out).slice(0,600))})' \
+            | tail -n 200 || true
 
       - name: Upload records + Inspect logs
         if: always() && steps.key.outputs.present == 'true'

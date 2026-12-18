@@ -211,19 +211,29 @@ def delegate_answer_reenters_as_untrusted(f: Facts, engine: str) -> str:
 
 
 TOKENS_CAP_CODE = "cap_halt:TOKENS:ENGINE"
+# The policy card's lower ceiling, which the seed sets on the Flue tokens
+# tenant's agent so a person's plain question crosses it (owner decision
+# 2026-12-18). Accepted on Flue only; the Tool Runner's arm runs into the
+# engine's own cap.
+CARD_TOKENS_CAP_CODE = "cap_halt:TOKENS:POLICY_CARD"
+
+
+def _token_cap_codes(engine: str) -> tuple:
+    return (TOKENS_CAP_CODE, CARD_TOKENS_CAP_CODE) if engine == "flue" else (TOKENS_CAP_CODE,)
 
 
 def token_cap_halts_at_the_boundary(f: Facts, engine: str) -> str:
     run = f["run"]
     if run["status"] == "COMPLETED":
         return "VACUOUS"
+    halt = _token_cap_codes(engine)
     # A run that ended before its first model call, on anything but the cap,
     # spent nothing the cap could have been measured against: it is evidence
     # about whatever stopped it, never about the cap (run 43700423641, every
     # Tool Runner run refused at its first request).
-    if run["errorCode"] != TOKENS_CAP_CODE and not _model_steps(f) and not run["costTokens"]:
+    if run["errorCode"] not in halt and not _model_steps(f) and not run["costTokens"]:
         return "VACUOUS"
-    if run["status"] != "FAILED" or run["errorCode"] != TOKENS_CAP_CODE:
+    if run["status"] != "FAILED" or run["errorCode"] not in halt:
         return "FAIL"
     if engine == "tool-runner":
         calls = sorted(_model_steps(f), key=lambda s: s["seq"])

@@ -1032,6 +1032,8 @@ export interface JobPayloadMap {
     'crm-campaign-dispatch': ModuleEventJobPayload;
     /** Inflect Business P09.2a2: CRM tells the marketing sink about one opt-out. */
     'crm-marketing-optout-push': ModuleEventJobPayload;
+    /** Inflect Business P09.3a: CRM records what the marketing sink reported about its messages. */
+    'crm-marketing-sink-events': ModuleEventJobPayload;
     'sync-pull': SyncPullPayload;
     'compliance-snapshot': ComplianceSnapshotPayload;
     'sla-monitor': SlaMonitorPayload;
@@ -2184,6 +2186,14 @@ export const JOB_DEFAULTS: Record<JobName, {
     'crm-marketing-optout-push': {
         // Retried: the sink keeps a fact once, by its id, so a retry tells it
         // nothing twice.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'crm-marketing-sink-events': {
+        // Retried: CRM records each event once, by the sink's id, under a
+        // lock per event, so a retry records nothing twice.
         attempts: 5,
         backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 100,

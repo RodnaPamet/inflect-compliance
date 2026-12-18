@@ -1157,6 +1157,7 @@ describeFn('library v1 audit procedures, run as the registered auditor agent', (
                     maxAutonomyLevel: 2,
                     maxActionsPerRun: 10,
                     maxActionsPerDay: 100,
+                    maxTokensPerRun: 200_000,
                     escalationTriggers: [],
                     approvalRung: 'SINGLE_APPROVER',
                     createdByUserId: U_OWNER,

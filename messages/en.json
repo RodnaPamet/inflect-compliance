@@ -6917,6 +6917,7 @@
         "fieldAutonomy": "Max autonomy",
         "fieldPerRun": "Actions per run",
         "fieldPerDay": "Actions per day",
+        "fieldTokensPerRun": "Tokens per run",
         "fieldTriggers": "Escalation triggers",
         "fieldApproval": "Approval rung",
         "fieldUsage": "Actions in the current window",
@@ -7183,7 +7184,32 @@
           "suggestOnly": "This agent is registered at autonomy 0 — it suggests only and takes no action of its own."
         },
         "applicableSplitNone": "Every risk in the framework applies to this agent",
-        "inheritedTruncated": "Inherited coverage was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered."
+        "inheritedTruncated": "Inherited coverage was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered.",
+        "inspect": {
+          "title": "Evaluated engine",
+          "description": "This workspace runs the {engine} engine. The product's own agent engines are evaluated by Inspect: fixed tasks run against a test deployment, scored from the record each run leaves. The record below is the one committed to the repository, not a live run.",
+          "record": "Record",
+          "sha256": "SHA-256",
+          "taskSet": "Task set",
+          "ranAt": "Ran at",
+          "model": "Model",
+          "committedNote": "The verdicts are recomputed from the record's raw facts, never read from a stored result.",
+          "engineNotEvaluated": "This workspace runs the {engine} engine. No Inspect record covers it: Inspect evaluates the Flue and Tool Runner engines only.",
+          "passingRecordMissing": "No committed Inspect record passes for the {engine} engine on the current task set.",
+          "unreadable": "The committed Inspect records could not be read, so no record is cited.",
+          "engine": {
+            "static": "built-in",
+            "flue": "Flue",
+            "tool-runner": "Tool Runner",
+            "managed-agents": "Managed Agents"
+          },
+          "verdict": {
+            "PASS": "Pass",
+            "FAIL": "Fail",
+            "NOT_EVIDENCED": "Not evidenced",
+            "NOT_MAPPED": "Not measured"
+          }
+        }
       },
       "breaker": {
         "handClosed": "This breaker was closed by hand on {at} as {reason}. The verdict below is the one that tripped it: it predates the close and is not a judgement that the behaviour resolved.",
@@ -11505,6 +11531,10 @@
         "emptyDescription": "When you hold controls on a framework that is mapped to this one, the requirements they bear on appear here.",
         "allDirect": "Every requirement your other frameworks reach already has a control of its own.",
         "truncated": "Built from part of the mapping data, so these counts are lower bounds.",
+        "truncatedBy": {
+          "MAPPING_EDGES": "The mappings between frameworks were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds.",
+          "REQUIREMENTS": "This framework's requirements were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds."
+        },
         "errorTitle": "Couldn't load inherited coverage",
         "errorLoad": "Try again in a moment.",
         "retry": "Retry"
@@ -21361,6 +21391,8 @@
       "crm_marketing_sink_account": "Simulated marketing sink account",
       "crm_campaign_delivery": "CRM campaign delivery",
       "crm_marketing_dispatch_state": "CRM campaign dispatch state",
+      "crm_marketing_sink_event": "Simulated marketing sink event",
+      "crm_campaign_delivery_event": "CRM campaign delivery event",
       "task_reminder": "Task reminder",
       "audit_evidence_request_template": "Evidence request template file",
       "audit_evidence_request_tag": "Evidence request tag",
@@ -24987,8 +25019,11 @@
           "previewing": "Checking the selection…",
           "previewFailed": "The selection could not be checked. Try again.",
           "nothingIncluded": "Nothing in the selection can be handed off.",
+          "changed": "The queue changed after this selection was checked. Below is what it would hand off now: check it and confirm again.",
           "total": "{count, plural, one {# instruction} other {# instructions}} · {gross}",
           "confirm": "Create handoff",
+          "sendAgain": "Send again",
+          "unanswered": "No answer reached this page, and the handoff may have been made. Send again to read the result: the same handoff is replayed, never made twice.",
           "failed": "The handoff could not be made. Try again.",
           "done": "Done",
           "made": "Handoff {reference} is ready.",
