@@ -5998,6 +5998,20 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and lets delivery move only from PENDING; `app_user` has no DELETE.
   Turning the content switch off or revoking removes reply bodies with the
   messages'. Only the synthetic provider sends, inside Inflect.
+  The page (P08.2b) is `crm/inbox`: one list (the API's pages, the view and
+  the mailbox in the URL, `thread=<id>` beside them) whose views are mine,
+  nobody's, open, closed and all, and private review for
+  `crm.mail_review` holders only (a URL naming it reads as the inbox for
+  anybody else). The mailbox filter lists the mailboxes the person is on
+  (`listCrmInboxMailboxes`: labels only, never the address or the grant).
+  The conversation sheet offers every command as the detail's `can` says
+  (take, leave, assign, link, unlink, share, close, reopen, reply), each
+  naming the version on screen; a stale refusal reads the conversation again
+  and asks the person to act again. The reply box keeps one command id
+  across retries of the same text and says a reply is queued, never sent; a
+  reply's row says what the outbox did, and an UNKNOWN one offers "Record
+  what happened" (sent or not sent, as the mailbox shows) to its author or a sales
+  manager, never a resend. Unlinking keeps the mail and only drops CRM's link.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

@@ -22852,7 +22852,8 @@
         "accounts": "Accounts",
         "deals": "Deals",
         "tasks": "Tasks",
-        "search": "Search"
+        "search": "Search",
+        "inbox": "Inbox"
       },
       "common": {
         "unknownMember": "A former member",
@@ -23991,6 +23992,189 @@
         "next": {
           "title": "Next task",
           "none": "No open task on this account."
+        }
+      },
+      "inbox": {
+        "title": "Inbox",
+        "description": "Conversations from the team mailboxes you are on: take one, link it to a customer, reply and close it.",
+        "resourceSingular": "conversation",
+        "resourcePlural": "conversations",
+        "colSubject": "Conversation",
+        "colStatus": "Status",
+        "colCustomer": "Customer",
+        "colAssignee": "Who works it",
+        "colLast": "Last message",
+        "noSubject": "No subject",
+        "messageCount": "{count, plural, one {# message} other {# messages}} in {mailbox}",
+        "status": {
+          "OPEN": "Open",
+          "CLOSED": "Closed"
+        },
+        "privateBadge": "Private review",
+        "notLinked": "Not linked",
+        "linkedOutOfSight": "Linked to a record you cannot see",
+        "linkedOutOfSightHint": "It is also linked to a record only its owner can see.",
+        "unassigned": "Nobody yet",
+        "view": {
+          "label": "View",
+          "inbox": "Open",
+          "mine": "Mine",
+          "unassigned": "Nobody’s",
+          "review": "Private review",
+          "closed": "Closed",
+          "all": "All"
+        },
+        "filters": {
+          "mailbox": "Mailbox",
+          "mailboxDesc": "Which of your mailboxes the list shows"
+        },
+        "empty": {
+          "inbox": {
+            "title": "No open conversations",
+            "desc": "Mail read from your team mailboxes shows here until somebody closes it."
+          },
+          "mine": {
+            "title": "Nothing on your desk",
+            "desc": "Conversations you take, or a sales manager gives you, show here while they are open."
+          },
+          "unassigned": {
+            "title": "Everything is taken",
+            "desc": "Open conversations nobody works yet show here."
+          },
+          "review": {
+            "title": "Nothing to review",
+            "desc": "Mail from an address several people share, or from a private record, waits here for a reviewer."
+          },
+          "closed": {
+            "title": "Nothing closed yet",
+            "desc": "Closed conversations stay here and open again when the customer writes."
+          },
+          "all": {
+            "title": "No conversations yet",
+            "desc": "A sales manager connects a team mailbox under CRM settings; its mail shows here once it is read."
+          }
+        },
+        "sheet": {
+          "loading": "Loading the conversation…",
+          "loadFailed": "The conversation could not be loaded.",
+          "revoked": "This mailbox was disconnected. Its conversations stay, without the text of the mail."
+        },
+        "privateReason": {
+          "AMBIGUOUS_SENDER": "Private review: the sender’s address belongs to more than one person, so nobody else sees this conversation until a reviewer shares it.",
+          "PRIVATE_RECORD": "Private review: the sender is a private record, so nobody else sees this conversation until a reviewer shares it."
+        },
+        "command": {
+          "take": "Assign to me",
+          "leave": "Hand back",
+          "link": "Link to a customer",
+          "unlink": "Unlink",
+          "share": "Move to the shared inbox",
+          "close": "Close",
+          "reopen": "Reopen",
+          "failed": "The conversation could not be changed. Try again.",
+          "stale": "Someone changed this conversation meanwhile. It now shows as it is; make your change again if it still applies.",
+          "done": {
+            "assign": "Conversation handed on",
+            "link": "Conversation linked",
+            "unlink": "Links removed",
+            "close": "Conversation closed",
+            "reopen": "Conversation reopened",
+            "share": "Moved to the shared inbox"
+          }
+        },
+        "field": {
+          "status": "Status",
+          "assignee": "Who works it",
+          "account": "Account",
+          "person": "Person",
+          "started": "Started"
+        },
+        "messagesHeading": "{count, plural, one {# message} other {# messages}}",
+        "messagesTruncated": "Showing the first {count} messages. Open the mailbox to read the rest.",
+        "message": {
+          "from": "From {address}",
+          "sentFrom": "Sent from {address}",
+          "to": "to {addresses}",
+          "bodyRemoved": "The text was removed on {when}.",
+          "bodyNotKept": "This mailbox keeps no text of its mail."
+        },
+        "reply": {
+          "heading": "Replies",
+          "truncated": "Showing the last {count} replies.",
+          "label": "Reply",
+          "hint": "Goes to the sender of the latest message, from this mailbox. It is checked again when it is sent.",
+          "send": "Send reply",
+          "needText": "Write the reply first.",
+          "failed": "The reply could not be queued. Try again.",
+          "queued": "Reply queued",
+          "unavailable": "You can reply once you work this conversation and its mailbox may send replies.",
+          "byWhen": "by {who}, {when}",
+          "deliveryFailed": "The mailbox reported that it was not delivered.",
+          "cancel": "Discard",
+          "resolve": "Record what happened",
+          "cancelTitle": "Discard this reply?",
+          "cancelBody": "It has not been sent yet. Once discarded it will not be sent; write a new one if you still want to reply.",
+          "cancelConfirm": "Discard reply",
+          "done": {
+            "cancel": "Reply discarded",
+            "resolve": "Outcome recorded"
+          },
+          "status": {
+            "QUEUED": "Waiting to send",
+            "SENDING": "Sending",
+            "SENT": "Sent",
+            "FAILED": "Not sent",
+            "SUPPRESSED": "Not sent: the customer asked not to be written to",
+            "CANCELLED": "Discarded",
+            "UNKNOWN": "Unknown whether sent",
+            "RESOLVED_SENT": "Sent (confirmed by hand)",
+            "RESOLVED_NOT_SENT": "Not sent (confirmed by hand)"
+          },
+          "outcome": {
+            "AUTHOR_NOT_ALLOWED": "Its author no longer works this conversation.",
+            "CONNECTION_REVOKED": "The mailbox was disconnected.",
+            "CONNECTION_PAUSED": "Reading and sending for this mailbox is paused.",
+            "SENDING_NOT_GRANTED": "Replies are turned off for this mailbox.",
+            "PROVIDER_REFUSED": "The mailbox refused the reply.",
+            "GRANT_REVOKED": "The mailbox withdrew access.",
+            "PROVIDER_UNAVAILABLE": "The mailbox could not be reached.",
+            "RECIPIENT_SUPPRESSED": "The customer asked not to be written to.",
+            "TIMEOUT": "The mailbox did not answer in time, so it may or may not have left.",
+            "UNEXPECTED_ANSWER": "The mailbox gave an answer CRM could not read, so it may or may not have left.",
+            "STALLED": "The job sending it stopped, so it may or may not have left."
+          }
+        },
+        "link": {
+          "title": "Link to a customer",
+          "description": "The account the conversation is about, the person who wrote, or both. The mail itself stays as it is.",
+          "accountPlaceholder": "Choose an account",
+          "accountSearch": "Search accounts…",
+          "personPlaceholder": "Choose a person",
+          "personSearch": "Search people…",
+          "needOne": "Choose an account, a person or both.",
+          "failed": "The conversation could not be linked.",
+          "save": "Link"
+        },
+        "unlink": {
+          "title": "Unlink this conversation?",
+          "body": "It will no longer show on the account or the person. The mail stays as it is, and you can link it again.",
+          "confirm": "Unlink customer"
+        },
+        "resolve": {
+          "title": "Was the reply sent?",
+          "description": "CRM cannot tell whether the reply to {recipient} left, and will not send it again. Look in the mailbox’s sent mail and say what you found.",
+          "label": "What you found",
+          "outcome": {
+            "SENT": "It was sent",
+            "NOT_SENT": "It was not sent"
+          },
+          "outcomeHint": {
+            "SENT": "It is in the mailbox’s sent mail.",
+            "NOT_SENT": "It is not there. Write a new reply if the customer still needs one."
+          },
+          "needOutcome": "Say whether it was sent.",
+          "failed": "The answer could not be recorded.",
+          "save": "Record"
         }
       },
       "quotes": {

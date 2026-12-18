@@ -147,6 +147,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/crm',
     '/crm/accounts',
     '/crm/deals',
+    '/crm/inbox',
     '/crm/leads',
     '/crm/search',
     '/crm/tasks',

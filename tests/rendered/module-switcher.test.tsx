@@ -154,7 +154,7 @@ describe('the switcher lists only what the workspace holds', () => {
         mount({ crm: true });
         const rail = mockLinkProps.filter((p) => /\/crm(\/|$)/.test(p.href));
         expect(new Set(rail.map((p) => p.href))).toEqual(
-            new Set(['/t/acme/crm', '/t/acme/crm/leads', '/t/acme/crm/accounts', '/t/acme/crm/deals', '/t/acme/crm/search', '/t/acme/crm/tasks']),
+            new Set(['/t/acme/crm', '/t/acme/crm/leads', '/t/acme/crm/accounts', '/t/acme/crm/deals', '/t/acme/crm/search', '/t/acme/crm/tasks', '/t/acme/crm/inbox']),
         );
         expect(rail.filter((p) => p.prefetch !== false)).toEqual([]);
     });

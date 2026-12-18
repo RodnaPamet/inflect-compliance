@@ -39,6 +39,7 @@ import {
     closeCrmMailThread,
     getCrmMailThread,
     linkCrmMailThread,
+    listCrmInboxMailboxes,
     listCrmMailThreads,
     reopenCrmMailThread,
     shareCrmMailThread,
@@ -439,6 +440,12 @@ describe('who sees a conversation', () => {
         expect((await listCrmMailThreads(outsider, { view: 'all', connectionId: box.id })).items).toEqual([]);
         await expect(getCrmMailThread(outsider, shared.id)).rejects.toMatchObject({ status: 404 });
         expect((await listCrmMailThreads({ ...manager, apiKeyId: 'key-1' }, { view: 'all', connectionId: box.id })).items).toEqual([]);
+
+        // The inbox's mailbox filter names the mailboxes that name the reader, and nothing for anybody else.
+        expect((await listCrmInboxMailboxes(seller)).map((m) => m.id)).toContain(box.id);
+        expect((await listCrmInboxMailboxes(seller)).find((m) => m.id === box.id)).toEqual({ id: box.id, label: expect.any(String), revoked: false });
+        expect((await listCrmInboxMailboxes(outsider)).map((m) => m.id)).not.toContain(box.id);
+        expect(await listCrmInboxMailboxes({ ...manager, apiKeyId: 'key-1' })).toEqual([]);
     });
 
     it('takes a member off the mailbox’s conversations when they are taken off the mailbox', async () => {

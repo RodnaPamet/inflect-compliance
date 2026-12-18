@@ -124,6 +124,7 @@ page	crm/finance	-	REFUSE	REFUSE	REFUSE
 page	crm/finance/accounting	-	REFUSE	REFUSE	REFUSE
 page	crm/imports	-	REFUSE	REFUSE	REFUSE
 page	crm/imports/[importId]	-	REFUSE	REFUSE	REFUSE
+page	crm/inbox	-	REFUSE	REFUSE	REFUSE
 page	crm/leads	-	REFUSE	REFUSE	REFUSE
 page	crm/leads/[leadId]	-	REFUSE	REFUSE	REFUSE
 page	crm/people/[personId]	-	REFUSE	REFUSE	REFUSE

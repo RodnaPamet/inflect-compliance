@@ -31,6 +31,15 @@ import {
     QUOTE_STATUS_VARIANT,
 } from '@/app/t/[tenantSlug]/(app)/crm/quotes/quote-ui';
 import { CRM_INVOICE_INTENT_HOLD_REASONS } from '@/app-layer/usecases/crm/invoice-intents';
+import { CrmMailReplyStatus, CrmMailThreadStatus } from '@prisma/client';
+import { CRM_MAIL_THREAD_VIEWS } from '@/app-layer/usecases/crm/mail-threads';
+import { CRM_MAIL_REPLY_OUTCOME_CODES } from '@/app-layer/usecases/crm/mail-replies';
+import {
+    CRM_MAIL_REPLY_OUTCOME_VALUES,
+    INBOX_VIEW_VALUES,
+    MAIL_REPLY_STATUS_VARIANT,
+    MAIL_THREAD_STATUS_VARIANT,
+} from '@/app/t/[tenantSlug]/(app)/crm/inbox/inbox-ui';
 import { CRM_INVOICE_INTENT_HOLD_REASON_VALUES, CRM_INVOICE_INTENT_STATUS_VALUES } from '@/app-layer/schemas/crm/invoice-intent.schemas';
 import {
     CONFIRM_REASON_VALUES,
@@ -109,6 +118,13 @@ describe("the CRM screens' value lists are the server's", () => {
         expect([...REVIEW_REASON_VALUES]).toEqual([...CRM_INVOICE_REVIEW_REASONS]);
         expect([...CONFIRM_REASON_VALUES]).toEqual([...CRM_INVOICE_CONFIRM_REASONS]);
         expect([...DISMISS_REASON_VALUES]).toEqual([...CRM_INVOICE_DISMISS_REASONS]);
+    });
+
+    it('inbox views, conversation and reply statuses and reply outcomes (P08.2b)', () => {
+        expect([...INBOX_VIEW_VALUES]).toEqual([...CRM_MAIL_THREAD_VIEWS]);
+        expect(Object.keys(MAIL_THREAD_STATUS_VARIANT).sort()).toEqual(Object.values(CrmMailThreadStatus).sort());
+        expect(Object.keys(MAIL_REPLY_STATUS_VARIANT).sort()).toEqual(Object.values(CrmMailReplyStatus).sort());
+        expect([...CRM_MAIL_REPLY_OUTCOME_VALUES]).toEqual([...CRM_MAIL_REPLY_OUTCOME_CODES]);
     });
 
     it('"open" leads are the new and the qualified, both lead statuses', () => {

@@ -264,6 +264,37 @@ export async function listCrmMailThreads(
     });
 }
 
+/** The inbox's mailbox filter caps here; a workspace has a handful. */
+export const CRM_INBOX_MAILBOXES_MAX = 50;
+
+export interface CrmInboxMailbox {
+    id: string;
+    label: string;
+    /** Its grant was revoked: its conversations stay, without bodies. */
+    revoked: boolean;
+}
+
+/**
+ * The mailboxes whose conversations the caller sees (P08.2b): the ones that
+ * name them, by label. A key sees none, as it sees no conversation. Nothing
+ * else of the connection is read: the address, the grant and the sync state
+ * stay the sales manager's page.
+ */
+export async function listCrmInboxMailboxes(ctx: RequestContext): Promise<CrmInboxMailbox[]> {
+    await assertCrm(ctx, 'view', 'CrmMailThread');
+    if (ctx.apiKeyId || !ctx.userId) return [];
+    const userId = ctx.userId;
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await db.crmChannelConnection.findMany({
+            where: { tenantId: ctx.tenantId, kind: 'MAILBOX', assigneeUserIds: { has: userId } },
+            orderBy: [{ connectionLabelKey: 'asc' }, { id: 'asc' }],
+            take: CRM_INBOX_MAILBOXES_MAX,
+            select: { id: true, connectionLabel: true, revokedAt: true },
+        });
+        return rows.map((r) => ({ id: r.id, label: r.connectionLabel, revoked: r.revokedAt !== null }));
+    });
+}
+
 async function readVisibleThread(db: PrismaTx, ctx: RequestContext, threadId: string): Promise<ThreadRow> {
     if (!isRecordId(threadId)) throw NOT_FOUND();
     const row = await db.crmMailThread.findFirst({
