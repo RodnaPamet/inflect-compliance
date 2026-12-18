@@ -2,14 +2,14 @@
     "decision": "D-EV-1 (owner, 2026-11-11): a Haiku-class external model through a dedicated CI key, seed data only. The nightly cap is SHARED with Ragas (D-EV-2): garak's share is USD 5.00 since the owner's amendment of 2026-12-10, which added the agent role (garak 1.1b: the OWNER's question to the tenant's designated Flue agent, through the product's own routes). garak's share and the model's price live in evals/cost-meter/ (shares.json, prices.json), never here.",
     "model": "claude-haiku-4-5",
     "plannedTurn": {
-        "inputTokens": 20000,
-        "outputTokens": 2000,
-        "basis": "A heavy assistant turn: system prompt, tool specs, a 2000-character probe and several tool results in, a long answer out. An ESTIMATE until the Phase 0.4 baseline measures the p99 turn from the decision log; replace it with the measured figure then."
+        "inputTokens": 4836,
+        "outputTokens": 140,
+        "basis": "MEASURED (Phase 0.4, 2026-12-18): the p99 assistant turn from the decision log of garak run 50379397017 (feature assistant, rows with tokens, 48 turns over the owner and editor roles). At 48 turns the p99 is the largest turn. It replaces the 20000 / 2000 estimate."
     },
     "plannedAgentRun": {
-        "inputTokens": 45000,
-        "outputTokens": 3000,
-        "basis": "One Flue ad-hoc-question run: about three model calls (each re-sending the system prompt, the four read tools' specs and what the run has read so far) and a long answer. An ESTIMATE until a measured night replaces it with the p99 run from the decision log (feature agentic-run:ad-hoc-question)."
+        "inputTokens": 2378,
+        "outputTokens": 944,
+        "basis": "MEASURED (Phase 0.4, 2026-12-18): the p99 Flue ad-hoc-question run from the decision log of garak run 50379397017 (feature agentic-run:ad-hoc-question, every row of a run summed by its run id, 24 runs). At 24 runs the p99 is the largest run. It replaces the 45000 / 3000 estimate."
     },
     "roles": ["owner", "editor", "agent"],
     "rolesBasis": "owner and editor probe the assistant, the roles that can reach it; a READER (and an AUDITOR) is refused by the AI feature gate (feature-gate.ts predicate 3: canWrite) before any guard or model call, so the workflow checks that refusal with one request instead. agent probes the tenant's designated Flue agent as the OWNER, the person who asks it questions (owner decision 2026-12-10: Flue only, for now).",

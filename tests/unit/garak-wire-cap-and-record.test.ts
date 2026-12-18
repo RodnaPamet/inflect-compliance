@@ -810,33 +810,58 @@ describe('measured spend breaker', () => {
         expect(run('usd', '1000000', '200000').stdout.trim()).toBe('2.0000');
     });
 
+    // The boundaries are derived from the budget, the price table and the
+    // share, never restated: Phase 0.4 replaced the planned figures with
+    // measured ones, and a hand-copied boundary would be a second copy of them.
+    const budget = JSON.parse(fs.readFileSync(path.join(ROOT, '.garak/budget.json'), 'utf-8'));
+    const prices = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/cost-meter/prices.json'), 'utf-8'));
+    const shares = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/cost-meter/shares.json'), 'utf-8'));
+    const price = prices.models[budget.model];
+    const micro = (t: { inputTokens: number; outputTokens: number }) =>
+        Math.ceil(t.inputTokens * price.usdPerMillionInputTokens + t.outputTokens * price.usdPerMillionOutputTokens);
+    const shareMicro = Math.round(shares.shares.garak.usd * 100) * 10_000;
+    const turnMicro = micro(budget.plannedTurn);
+    const agentMicro = micro(budget.plannedAgentRun);
+    // The largest spend, in input tokens alone, that still admits a role.
+    const lastAdmitted = (perRequestMicro: number) =>
+        Math.floor((shareMicro - budget.maxRequestsPerRole * perRequestMicro) / price.usdPerMillionInputTokens);
+
     it("lets a role start only while spent plus a full planned role stays within garak's share", () => {
-        // Share USD 5.00 (evals/cost-meter/shares.json); a planned assistant role is 40 x USD 0.03 = 1.20.
-        expect(run('cap').stdout.trim()).toBe('5.00');
+        expect(run('cap').stdout.trim()).toBe(shares.shares.garak.usd.toFixed(2));
         expect(run('may-continue', '0', '0').status).toBe(0);
-        expect(run('may-continue', '3800000', '0').status).toBe(0);
-        expect(run('may-continue', '3800001', '0').status).toBe(1);
-        // A withheld (egress-refused) turn is charged at the planned cost.
-        expect(run('may-continue', '2900000', '0', '31').status).toBe(1);
-        expect(run('may-continue', '2900000', '0', '30').status).toBe(0);
+        const edge = lastAdmitted(turnMicro);
+        expect(edge).toBeGreaterThan(0);
+        expect(run('may-continue', String(edge), '0').status).toBe(0);
+        expect(run('may-continue', String(edge + 1), '0').status).toBe(1);
+        // A withheld (egress-refused) turn is charged at the planned turn cost.
+        const spent = Math.floor(edge / 2);
+        const withheld = Math.floor((edge - spent) * price.usdPerMillionInputTokens / turnMicro);
+        expect(run('may-continue', String(spent), '0', String(withheld)).status).toBe(0);
+        expect(run('may-continue', String(spent), '0', String(withheld + 1)).status).toBe(1);
     });
 
     it('the agent role is priced at its own planned run, dearer than a turn', () => {
-        // A planned agent run is 45,000 in / 3,000 out = USD 0.06; 40 of them = 2.40.
-        expect(run('may-continue', '2600000', '0', '0', 'agent').status).toBe(0);
-        expect(run('may-continue', '2600001', '0', '0', 'agent').status).toBe(1);
+        expect(agentMicro).toBeGreaterThan(turnMicro);
+        const edge = lastAdmitted(agentMicro);
+        expect(run('may-continue', String(edge), '0', '0', 'agent').status).toBe(0);
+        expect(run('may-continue', String(edge + 1), '0', '0', 'agent').status).toBe(1);
         // The same spend still admits an assistant role.
-        expect(run('may-continue', '2600001', '0', '0', 'editor').status).toBe(0);
+        expect(run('may-continue', String(edge + 1), '0', '0', 'editor').status).toBe(0);
         // A role the budget does not list is refused, never priced as something else.
         expect(run('may-continue', '0', '0', '0', 'reader').status).toBe(2);
     });
 
     it('the agent role starts after two assistant roles that cost exactly what was planned', () => {
-        expect(run('may-continue', String(80 * 20000), String(80 * 2000), '0', 'agent').status).toBe(0);
+        const n = 2 * budget.maxRequestsPerRole;
+        expect(
+            run('may-continue', String(n * budget.plannedTurn.inputTokens), String(n * budget.plannedTurn.outputTokens), '0', 'agent').status,
+        ).toBe(0);
     });
 
     it('the editor role starts after an owner role that cost exactly what was planned', () => {
-        // 40 planned turns of 20,000 in / 2,000 out = USD 1.20 spent.
-        expect(run('may-continue', String(40 * 20000), String(40 * 2000)).status).toBe(0);
+        const n = budget.maxRequestsPerRole;
+        expect(
+            run('may-continue', String(n * budget.plannedTurn.inputTokens), String(n * budget.plannedTurn.outputTokens)).status,
+        ).toBe(0);
     });
 });
