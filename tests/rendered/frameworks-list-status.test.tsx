@@ -42,17 +42,21 @@ jest.mock('@/components/ui/tooltip', () => ({
 
 jest.mock('next-intl', () => {
     const en = require('../../messages/en.json');
+    // Dotted namespaces (`common.truncationBanner`) resolve too, so the
+    // banner's own "first {cap}" line renders and its limit can be read.
     const resolve = (ns: string, key: string) =>
-        key.split('.').reduce(
+        [...ns.split('.'), ...key.split('.')].reduce(
             (o: unknown, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
-            en[ns],
+            en,
         );
     return {
         useTranslations: (ns: string) => {
             const fn = (key: string, params?: Record<string, unknown>) => {
                 let v = resolve(ns, key);
                 if (typeof v !== 'string') return key;
-                for (const [p, val] of Object.entries(params ?? {})) v = (v as string).replace(`{${p}}`, String(val));
+                for (const [p, val] of Object.entries(params ?? {})) {
+                    v = (v as string).replace(`{${p}}`, String(val)).replace(`{${p}, number}`, String(val));
+                }
                 return v;
             };
             fn.rich = (key: string) => {
@@ -453,6 +457,74 @@ describe('a cut inherited-reach read (#6381 follow-up)', () => {
         render(<FrameworksClient frameworks={FRAMEWORKS} coverages={coverages} inheritedReach={{ NIS2: 3 }} tenantSlug="acme" />);
         expect(screen.getByTestId('fw-inherited-reach-NIS2')).toBeTruthy();
         expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+    });
+
+    // #6464 — the summary names WHICH bound fired; each gets its own banner,
+    // with its own limit and sentence, and a bound that did not fire is not
+    // named.
+    it.each([
+        ['MAPPING_EDGES', '2000'],
+        ['REQUIREMENTS', '2000'],
+        ['CANDIDATE_FRAMEWORKS', '12'],
+    ] as const)('names %s with its limit (%s) and its own sentence, and no other bound', (cut, cap) => {
+        render(
+            <FrameworksClient
+                frameworks={FRAMEWORKS}
+                coverages={coverages}
+                inheritedReach={{ NIS2: 3 }}
+                inheritedTruncated
+                inheritedTruncatedBy={[cut]}
+                tenantSlug="acme"
+            />,
+        );
+        const banners = screen.getAllByTestId('list-truncation-banner');
+        expect(banners).toHaveLength(1);
+        const banner = within(screen.getByTestId(`inherited-cut-${cut}`)).getByTestId('list-truncation-banner');
+        expect(banner.textContent).toContain(`Showing the first ${cap} results.`);
+        expect(banner.textContent).toContain(en.frameworks.list.inheritedTruncatedBy[cut]);
+        for (const other of ['MAPPING_EDGES', 'REQUIREMENTS', 'CANDIDATE_FRAMEWORKS'].filter((c) => c !== cut)) {
+            expect(screen.queryByTestId(`inherited-cut-${other}`)).toBeNull();
+        }
+        // The general sentence is the fallback, not shown beside a named bound.
+        expect(banner.textContent).not.toContain(en.frameworks.list.inheritedTruncated);
+    });
+
+    it('names every bound that fired, each once', () => {
+        render(
+            <FrameworksClient
+                frameworks={FRAMEWORKS}
+                coverages={coverages}
+                inheritedReach={{ NIS2: 3 }}
+                inheritedTruncated
+                inheritedTruncatedBy={['MAPPING_EDGES', 'CANDIDATE_FRAMEWORKS']}
+                tenantSlug="acme"
+            />,
+        );
+        expect(screen.getAllByTestId('list-truncation-banner')).toHaveLength(2);
+        expect(screen.getByTestId('inherited-cut-MAPPING_EDGES')).toBeTruthy();
+        expect(screen.getByTestId('inherited-cut-CANDIDATE_FRAMEWORKS')).toBeTruthy();
+        expect(screen.queryByTestId('inherited-cut-REQUIREMENTS')).toBeNull();
+    });
+
+    it('a named bound with the summary not cut shows nothing', () => {
+        render(
+            <FrameworksClient
+                frameworks={FRAMEWORKS}
+                coverages={coverages}
+                inheritedReach={{ NIS2: 3 }}
+                inheritedTruncated={false}
+                inheritedTruncatedBy={['MAPPING_EDGES']}
+                tenantSlug="acme"
+            />,
+        );
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+    });
+
+    it('carries the per-bound sentences in both locales', () => {
+        for (const cut of ['MAPPING_EDGES', 'REQUIREMENTS', 'CANDIDATE_FRAMEWORKS'] as const) {
+            expect(typeof en.frameworks.list.inheritedTruncatedBy[cut]).toBe('string');
+            expect(bg.frameworks.list.inheritedTruncatedBy[cut]).not.toBe(en.frameworks.list.inheritedTruncatedBy[cut]);
+        }
     });
 
     it('carries the sentence in both locales', () => {

@@ -220,4 +220,76 @@ export class EvidenceGapRepository {
             return rows.map((r) => ({ ...r, strength: String(r.strength) }));
         });
     }
+
+    // ─── Reads for the framework evidence-gap panel (F2, 2026-12-18) ───
+    //
+    // The panel narrows the tenant-wide projection to ONE framework family and
+    // names what it shows. These reads add names and one population check;
+    // none of them changes what the projection decides.
+
+    /**
+     * Whether any live control linked to a requirement of the given frameworks
+     * holds at least one coverage-qualifying evidence item at `now` — the
+     * panel's population. Without one, "no evidence gap" on this framework
+     * would be a claim about nothing, so the panel says NOT ASSESSED instead.
+     */
+    static async hasCurrentEvidenceOnFrameworks(
+        db: PrismaTx,
+        ctx: RequestContext,
+        frameworkIds: readonly string[],
+        now: Date,
+    ): Promise<boolean> {
+        if (frameworkIds.length === 0) return false;
+        return traceRepository('evidenceGap.hasCurrentEvidenceOnFrameworks', ctx, async () => {
+            const row = await db.controlRequirementLink.findFirst({
+                where: {
+                    tenantId: ctx.tenantId,
+                    requirement: { frameworkId: { in: [...frameworkIds] }, deprecatedAt: null },
+                    control: {
+                        deletedAt: null,
+                        evidenceControlLinks: {
+                            some: { evidence: coverageQualifyingEvidenceWhere(now) },
+                        },
+                    },
+                },
+                select: { id: true },
+                orderBy: { id: 'asc' },
+            });
+            return row !== null;
+        });
+    }
+
+    /** Titles and sections of the given requirement rows (GLOBAL), bounded by the ids given. */
+    static async listRequirementNames(
+        db: PrismaTx,
+        ctx: RequestContext,
+        requirementIds: readonly string[],
+    ): Promise<Array<{ id: string; title: string; section: string | null }>> {
+        if (requirementIds.length === 0) return [];
+        return traceRepository('evidenceGap.listRequirementNames', ctx, async () =>
+            db.frameworkRequirement.findMany({
+                where: { id: { in: [...requirementIds] } },
+                select: { id: true, title: true, section: true },
+                orderBy: { id: 'asc' },
+                take: requirementIds.length,
+            }),
+        );
+    }
+
+    /** Titles of the given evidence items, in this tenant, bounded by the ids given. */
+    static async listEvidenceTitles(
+        db: PrismaTx,
+        ctx: RequestContext,
+        evidenceIds: readonly string[],
+    ): Promise<Array<{ id: string; title: string }>> {
+        if (evidenceIds.length === 0) return [];
+        return traceRepository('evidenceGap.listEvidenceTitles', ctx, async () =>
+            db.evidence.findMany({
+                where: { tenantId: ctx.tenantId, id: { in: [...evidenceIds] } },
+                select: { id: true, title: true },
+                orderBy: { id: 'asc' },
+                take: evidenceIds.length,
+            }),
+        );
+    }
 }

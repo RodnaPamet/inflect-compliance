@@ -40,7 +40,11 @@ export default async function FrameworksPage({
     // cut notice too: with no counts on the page there is no figure the notice
     // could qualify, and "not cut" is then a statement about nothing shown —
     // never a claim that the hints are complete.
-    const inherited = await summariseInheritedReach(ctx, coverages).catch(() => ({ reach: {}, truncated: false }));
+    const inherited = await summariseInheritedReach(ctx, coverages).catch(() => ({
+        reach: {},
+        truncated: false,
+        truncatedBy: [],
+    }));
 
     return (
         <FrameworksClient
@@ -49,6 +53,7 @@ export default async function FrameworksPage({
             coverageErrors={coverageErrors}
             inheritedReach={inherited.reach}
             inheritedTruncated={inherited.truncated}
+            inheritedTruncatedBy={inherited.truncatedBy}
             tenantSlug={tenantSlug}
             // The key the install API checks — see FrameworksClient.
             canInstall={ctx.appPermissions.frameworks.install}

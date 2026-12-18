@@ -2243,6 +2243,17 @@ model TenantSecuritySettings {
   /// it (ADR 0003, owner decision on #3860). A deployment-wide flag alone would
   /// make that trade on a tenant's behalf.
   a2aHostConsumersEnabled Boolean  @default(false)
+  /// Does this workspace show the EVIDENCE-GAP panel on a framework's
+  /// Coverage tab (owner decision, 2026-12-18)? Default FALSE: the panel is an
+  /// advisory projection — which controls hold current evidence now and none
+  /// thirty days from now, once the retention sweep has run — labelled
+  /// "evidence gap" and never coverage. It changes no coverage figure, and it
+  /// is shown to admins only (`admin.view`). Written through the security
+  /// settings patch (`admin.manage`) and audited with both values
+  /// (`EVIDENCE_GAP_PANEL_SWITCH_CHANGED`); read by
+  /// `usecases/framework/evidence-gaps.ts`, which answers `{ enabled: false }`
+  /// and computes nothing while it is off.
+  evidenceGapPanelEnabled Boolean  @default(false)
 
   /// ─── PER-TENANT AI FEATURE TOGGLES ────────────────────────────────
   ///

@@ -198,6 +198,7 @@ describeFn('inherited coverage past the mapping-edge cap', () => {
         const report = await computeInheritedCoverage(ctx(), 'EDGECAP-TGT');
 
         expect(report.truncated).toBe(true);
+        expect(report.truncatedBy).toEqual(['MAPPING_EDGES']);
         // The read itself, through the same loader the report used.
         const result = await runInTenantContext(ctx(), async (db) => {
             const catalogue = await loadFrameworkCatalogue(db);
@@ -223,6 +224,8 @@ describeFn('inherited coverage past the mapping-edge cap', () => {
         // have come from the framework report itself.
         expect(summary.reach).toEqual({ 'EDGECAP-TGT': 1 });
         expect(summary.truncated).toBe(true);
+        // And it names the bound that fired, so the banner can say which.
+        expect(summary.truncatedBy).toEqual(['MAPPING_EDGES']);
     });
 
     it('leaves the hint whole when the counted report was not cut', async () => {
@@ -233,6 +236,7 @@ describeFn('inherited coverage past the mapping-edge cap', () => {
 
         expect(summary.reach).toEqual({ 'EDGECAP-CLK': 1 });
         expect(summary.truncated).toBe(false);
+        expect(summary.truncatedBy).toEqual([]);
     });
 
     it('carries the cut into per-agent and tenant agent coverage', async () => {
