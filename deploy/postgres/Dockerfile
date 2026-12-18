@@ -54,6 +54,18 @@
 # on each build, the weekly rebuild included. The PostgreSQL server is not an
 # apk (the upstream image compiles it into /usr/local), so it does not move.
 #
+# THE BULGARIAN DICTIONARY (owner decision 813, 2026-12-18). The PM module
+# (Islestone) searches Bulgarian and English text through a text-search
+# configuration whose Bulgarian words go through PostgreSQL's `ispell` template
+# over the bgOffice dictionary. Its two files are copied into the server's
+# $SHAREDIR/tsearch_data, checked first against the hashes
+# deploy/postgres/dictionary.json records, so a build with any other file under
+# these names fails. Their licence (MPL-2.0), copyright statement and statement
+# of change travel with them (MPL-2.0 sections 3.1 and 3.2). The image creates
+# no dictionary or configuration: the module's migration does. btree_gin and
+# btree_gist, which the module's indexes use, are contrib extensions the
+# upstream image already carries, as pg_trgm is; smoke.sh creates all three.
+#
 # NOTHING ELSE CHANGES. No ENTRYPOINT, CMD, ENV, USER or config file of ours:
 # the upstream entrypoint, its environment variables and the data directory
 # behave exactly as they do in postgres:16-alpine.
@@ -91,3 +103,14 @@ RUN set -eux \
  && make -C /tmp/pgvector OPTFLAGS="" with_llvm=no install \
  && rm -rf /tmp/pgvector \
  && apk del --no-network .pgvector-build
+
+COPY tsearch_data/bulgarian.dict tsearch_data/bulgarian.affix /tmp/tsearch/
+
+RUN set -eux \
+ && cd /tmp/tsearch \
+ && printf '%s  %s\n' 44408b1ee50301e8f9a133b0ec92565bb8be49818c444d91821876d447f58906 bulgarian.dict cb6bfc56d6b1e70c812061086d7ec5ad6aaf6d35acd927a035f1cee0188ea477 bulgarian.affix | sha256sum -c - \
+ && install -m 0644 -o root -g root bulgarian.dict bulgarian.affix "$(pg_config --sharedir)/tsearch_data/" \
+ && cd / \
+ && rm -rf /tmp/tsearch
+
+COPY tsearch_data/LICENSE-MPL-2.0.txt tsearch_data/Copyright_spell.txt tsearch_data/README.md /usr/share/doc/postgres-pgvector/bgoffice-bulgarian/
