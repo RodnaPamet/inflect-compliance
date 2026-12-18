@@ -1,5 +1,5 @@
 /**
- * Request shapes of CRM's marketing API (Inflect Business P09.1). Every body
+ * Request shapes of CRM's marketing API (Inflect Business P09.1, P09.2). Every body
  * is strict: a member the route does not take is a 400, never ignored, so a
  * body cannot name a workspace, a status, a contact basis, who added a person
  * or when. What each value means is the usecases' to decide.
@@ -14,7 +14,19 @@ const language = z.string().max(8);
 /** Spelled out so a request never depends on which build of the client runs; a unit test holds them to the enums. */
 export const CRM_MARKETING_RECORD_STATUS_VALUES = ['ACTIVE', 'ARCHIVED'] as const;
 export const CRM_SUBSCRIPTION_STATUS_VALUES = ['ACTIVE', 'REMOVED'] as const;
-export const CRM_CAMPAIGN_STATUS_VALUES = ['DRAFT', 'ARCHIVED'] as const;
+export const CRM_CAMPAIGN_STATUS_VALUES = [
+    'DRAFT',
+    'READY',
+    'PENDING_APPROVAL',
+    'APPROVED',
+    'SENDING',
+    'PAUSED',
+    'SENT',
+    'CANCELLED',
+    'ARCHIVED',
+] as const;
+export const CRM_CAMPAIGN_PERSON_DECISION_VALUES = ['SUBMIT', 'WITHDRAW', 'APPROVE', 'RETURN', 'CANCEL', 'ARCHIVE'] as const;
+export const CRM_CAMPAIGN_LANGUAGE_VALUES = ['bg', 'en'] as const;
 
 const listQuery = {
     limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -117,3 +129,43 @@ export const CrmCampaignUpdateBody = z
         archive: z.literal(true).optional(),
     })
     .strict();
+
+/** A command id, in the body or the `Idempotency-Key` header. */
+const commandId = z.string().max(200);
+
+/** A campaign's message: both languages, an optional published form and its page, an optional review page. */
+export const CrmCampaignRevisionBody = z
+    .object({
+        expectedVersion: version,
+        commandId: commandId.optional(),
+        subjectBg: z.string().max(1000),
+        subjectEn: z.string().max(1000),
+        bodyBg: z.string().max(40_000),
+        bodyEn: z.string().max(40_000),
+        formId: id.nullable().optional(),
+        formPageUrl: z.string().max(1000).nullable().optional(),
+        reviewPageUrl: z.string().max(1000).nullable().optional(),
+    })
+    .strict();
+
+export const CrmCampaignPreviewQuery = z
+    .object({ language: z.enum(CRM_CAMPAIGN_LANGUAGE_VALUES), revisionId: id.optional() })
+    .strip();
+
+/** A test send of the current revision in one language; `revisionId` is the revision read, when given. */
+export const CrmCampaignTestSendBody = z
+    .object({ language: z.enum(CRM_CAMPAIGN_LANGUAGE_VALUES), commandId: commandId.optional(), revisionId: id.optional() })
+    .strict();
+
+export const CrmCampaignFreezeBody = z.object({ expectedVersion: version, commandId: commandId.optional() }).strict();
+
+export const CrmCampaignDecisionBody = z
+    .object({
+        kind: z.enum(CRM_CAMPAIGN_PERSON_DECISION_VALUES),
+        expectedVersion: version,
+        commandId: commandId.optional(),
+        code: z.string().max(40).nullable().optional(),
+    })
+    .strict();
+
+export const CrmCampaignRecipientsQuery = z.object({ cursor: z.string().max(8).optional() }).strip();

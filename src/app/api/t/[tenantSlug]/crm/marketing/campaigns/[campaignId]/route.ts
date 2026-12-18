@@ -6,9 +6,9 @@ import { parseJsonBody } from '@/lib/validation/route';
 import { getCrmCampaign, updateCrmCampaign } from '@/app-layer/usecases/crm/marketing-campaigns';
 import { CrmCampaignUpdateBody } from '@/app-layer/schemas/crm/marketing.schemas';
 
-/** One campaign (P09.1). */
+/** One campaign (P09.1), for a marketer or an approver, which the usecase asks (P09.2). */
 export const GET = withApiErrorHandling(
-    requirePermission<{ tenantSlug: string, campaignId: string }>('crm.campaigns_manage', async (_req: NextRequest, { params }, ctx) => {
+    requirePermission<{ tenantSlug: string, campaignId: string }>('crm.view', async (_req: NextRequest, { params }, ctx) => {
         return jsonResponse(await getCrmCampaign(ctx, params.campaignId));
     }),
 );

@@ -1,19 +1,22 @@
 /**
- * CRM campaigns (Inflect Business P09.1): a marketer names a list, and
+ * CRM campaigns (Inflect Business P09.1, P09.2): a marketer names a list, and
  * optionally one of its segments, for the list's purpose and channel, which
- * the campaign copies and never changes (trigger `crm_campaign_guard`). In
- * this phase a campaign is a DRAFT whose audience is read
- * (`readCrmCampaignAudience`); its message, approval and sending are P09.2's.
- * Every change names the version read; ARCHIVED is final.
+ * the campaign copies and never changes (trigger `crm_campaign_guard`). The
+ * segment changes only while the campaign is a DRAFT. A campaign moves only
+ * by a recorded decision (`campaign-decisions.ts`); its message is a
+ * revision (`campaign-revisions.ts`). Every change names the version read;
+ * ARCHIVED is final, and archiving is itself a decision.
  */
 import type { CrmCampaignStatus, CrmContactChannel, Prisma } from '@prisma/client';
+import { campaignStepTo, CRM_CAMPAIGN_STATUSES } from '@/lib/crm/campaign-lifecycle';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
-import { assertCrmMarketer, isRecordId } from './policy';
+import { assertCrmCampaignReader, assertCrmMarketer, isRecordId } from './policy';
 import { staleVersion } from './records';
 import { lockListInTx, marketingLabelOf } from './marketing-lists';
+import { campaignHashOf } from './marketing-sink';
 
 export const CRM_CAMPAIGN_PAGE_MAX = 100;
 
@@ -28,11 +31,19 @@ export interface CrmCampaignView {
     channel: CrmContactChannel;
     status: CrmCampaignStatus;
     version: number;
+    /** The message's newest revision and the one approved (P09.2). */
+    currentRevisionId: string | null;
+    approvedRevisionId: string | null;
+    /** The audience's freeze, once made (P09.2). */
+    frozenAt: string | null;
+    recipientCount: number | null;
+    eligibleCount: number | null;
+    outsideSegmentCount: number | null;
     createdAt: string;
     updatedAt: string;
 }
 
-const campaignSelect = {
+export const campaignSelect = {
     id: true,
     campaignLabel: true,
     listId: true,
@@ -41,15 +52,24 @@ const campaignSelect = {
     channel: true,
     status: true,
     version: true,
+    createdByUserId: true,
+    currentRevisionId: true,
+    approvedRevisionId: true,
+    audienceFrozenAt: true,
+    frozenByUserId: true,
+    audienceHash: true,
+    recipientCount: true,
+    eligibleCount: true,
+    outsideSegmentCount: true,
     createdAt: true,
     updatedAt: true,
     list: { select: { listLabel: true } },
     segment: { select: { segmentLabel: true } },
 } satisfies Prisma.CrmCampaignSelect;
 
-type CampaignRow = Prisma.CrmCampaignGetPayload<{ select: typeof campaignSelect }>;
+export type CampaignRow = Prisma.CrmCampaignGetPayload<{ select: typeof campaignSelect }>;
 
-function viewOf(row: CampaignRow): CrmCampaignView {
+export function campaignViewOf(row: CampaignRow): CrmCampaignView {
     return {
         id: row.id,
         label: row.campaignLabel,
@@ -61,18 +81,48 @@ function viewOf(row: CampaignRow): CrmCampaignView {
         channel: row.channel,
         status: row.status,
         version: row.version,
+        currentRevisionId: row.currentRevisionId,
+        approvedRevisionId: row.approvedRevisionId,
+        frozenAt: row.audienceFrozenAt?.toISOString() ?? null,
+        recipientCount: row.recipientCount,
+        eligibleCount: row.eligibleCount,
+        outsideSegmentCount: row.outsideSegmentCount,
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
     };
 }
 
-function campaignNotFound(): Error {
+export function campaignNotFound(): Error {
     return notFound('Campaign not found.', { reason: 'CRM_CAMPAIGN_NOT_FOUND' });
 }
 
-async function readCampaignInTx(db: PrismaTx, ctx: RequestContext, campaignId: string): Promise<CampaignRow | null> {
+export async function readCampaignInTx(db: PrismaTx, ctx: RequestContext, campaignId: string): Promise<CampaignRow | null> {
     if (!isRecordId(campaignId)) return null;
     return db.crmCampaign.findFirst({ where: { tenantId: ctx.tenantId, id: campaignId }, select: campaignSelect });
+}
+
+/** Lock a campaign's row for the rest of the transaction and read it, or 404. */
+export async function lockCampaignInTx(db: PrismaTx, ctx: RequestContext, campaignId: string): Promise<CampaignRow> {
+    if (!isRecordId(campaignId)) throw campaignNotFound();
+    await db.$queryRawUnsafe('SELECT "id" FROM "CrmCampaign" WHERE "tenantId" = $1 AND "id" = $2 FOR UPDATE', ctx.tenantId, campaignId);
+    const row = await readCampaignInTx(db, ctx, campaignId);
+    if (!row) throw campaignNotFound();
+    return row;
+}
+
+/** The number the campaign's next decision takes: one after its last. */
+export async function nextDecisionNumberInTx(db: PrismaTx, ctx: RequestContext, campaignId: string): Promise<number> {
+    const last = await db.crmCampaignDecision.findFirst({
+        where: { tenantId: ctx.tenantId, campaignId },
+        orderBy: { decisionNumber: 'desc' },
+        select: { decisionNumber: true },
+    });
+    return (last?.decisionNumber ?? 0) + 1;
+}
+
+/** A step the campaign's status does not allow. */
+export function campaignStepRefused(status: CrmCampaignStatus): ConflictError {
+    return new ConflictError('The campaign cannot take that step now.', { reason: 'CRM_CAMPAIGN_STEP_NOT_ALLOWED', status });
 }
 
 /** An active segment of the list, or a refusal naming which it is not. */
@@ -128,13 +178,16 @@ export async function createCrmCampaign(
                 purposeKey: list.purposeKey,
             },
         });
-        return viewOf(created);
+        return campaignViewOf(created);
     });
 }
 
 /**
- * A marketer renames a draft, changes or clears its segment, or archives it,
- * naming the version read.
+ * A marketer renames a campaign, changes or clears a draft's segment, or
+ * archives it, naming the version read. Archiving is an ARCHIVE decision,
+ * allowed from DRAFT, READY, SENT and CANCELLED; it is recorded under the
+ * command id `crm-campaign-archive:<campaignId>`, since a campaign is archived
+ * once.
  */
 export async function updateCrmCampaign(
     ctx: RequestContext,
@@ -144,11 +197,7 @@ export async function updateCrmCampaign(
     await assertCrmMarketer(ctx, 'CrmCampaign', isRecordId(campaignId) ? campaignId : '-');
     const label = input.label === undefined ? undefined : marketingLabelOf(input.label, 'label');
     return runInTenantContext(ctx, async (db) => {
-        if (isRecordId(campaignId)) {
-            await db.$queryRawUnsafe('SELECT "id" FROM "CrmCampaign" WHERE "tenantId" = $1 AND "id" = $2 FOR UPDATE', ctx.tenantId, campaignId);
-        }
-        const before = await readCampaignInTx(db, ctx, campaignId);
-        if (!before) throw campaignNotFound();
+        const before = await lockCampaignInTx(db, ctx, campaignId);
         if (before.status === 'ARCHIVED') {
             throw new ConflictError('An archived campaign cannot be changed.', { reason: 'CRM_CAMPAIGN_ARCHIVED' });
         }
@@ -162,15 +211,38 @@ export async function updateCrmCampaign(
         if (input.segmentId !== undefined) {
             const segmentId = input.segmentId === null ? null : await segmentOfList(db, ctx, before.listId, input.segmentId);
             if (segmentId !== before.segmentId) {
+                if (before.status !== 'DRAFT') {
+                    throw new ConflictError('A campaign’s segment changes only before its audience is frozen.', {
+                        reason: 'CRM_CAMPAIGN_AUDIENCE_FROZEN',
+                    });
+                }
                 data.segmentId = segmentId;
                 changed.push('segment');
             }
         }
         if (input.archive === true) {
-            data.status = 'ARCHIVED';
+            const to = campaignStepTo('ARCHIVE', before.status);
+            if (to === null) throw campaignStepRefused(before.status);
+            await db.crmCampaignDecision.create({
+                data: {
+                    tenantId: ctx.tenantId,
+                    campaignId: before.id,
+                    decisionNumber: await nextDecisionNumberInTx(db, ctx, before.id),
+                    kind: 'ARCHIVE',
+                    fromStatus: before.status,
+                    toStatus: to,
+                    revisionId: before.currentRevisionId,
+                    audienceHash: before.audienceHash,
+                    decidedByUserId: ctx.userId as string,
+                    commandId: `crm-campaign-archive:${before.id}`,
+                    commandFingerprint: campaignArchiveFingerprint(before.id, ctx.userId as string),
+                },
+                select: { id: true },
+            });
+            data.status = to;
             changed.push('status');
         }
-        if (changed.length === 0) return viewOf(before);
+        if (changed.length === 0) return campaignViewOf(before);
         const moved = await db.crmCampaign.updateMany({
             where: { id: before.id, tenantId: ctx.tenantId, version: before.version },
             data: { ...data, version: { increment: 1 } },
@@ -184,17 +256,25 @@ export async function updateCrmCampaign(
             details: 'Campaign changed',
             detailsJson: { category: 'custom', event: 'crm_campaign_updated', changedFields: changed, toStatus: after.status },
         });
-        return viewOf(after);
+        return campaignViewOf(after);
     });
 }
 
-/** The workspace's campaigns, newest change first; archived ones only when asked. */
+/** An archive's command fingerprint: who archived which campaign. */
+function campaignArchiveFingerprint(campaignId: string, userId: string): string {
+    return campaignHashOf({ scope: 'crm-campaign-archive/1', campaignId, userId });
+}
+
+/**
+ * The workspace's campaigns, newest change first; archived ones only when
+ * asked. A marketer or an approver reads them.
+ */
 export async function listCrmCampaigns(
     ctx: RequestContext,
     query: { status?: CrmCampaignStatus; listId?: string; cursor?: string; limit?: number } = {},
 ): Promise<{ items: CrmCampaignView[]; nextCursor: string | null }> {
-    await assertCrmMarketer(ctx, 'CrmCampaign');
-    if (query.status !== undefined && query.status !== 'DRAFT' && query.status !== 'ARCHIVED') {
+    await assertCrmCampaignReader(ctx);
+    if (query.status !== undefined && !(CRM_CAMPAIGN_STATUSES as readonly string[]).includes(query.status)) {
         throw badRequest('Choose a status.', { reason: 'CRM_FIELD_INVALID', field: 'status' });
     }
     const take = Math.max(1, Math.min(CRM_CAMPAIGN_PAGE_MAX, Math.trunc(query.limit ?? 50)));
@@ -211,17 +291,17 @@ export async function listCrmCampaigns(
             select: campaignSelect,
         });
         const page = rows.slice(0, take);
-        const items = page.map(viewOf);
+        const items = page.map(campaignViewOf);
         return { items, nextCursor: rows.length > take ? items[items.length - 1].id : null };
     });
 }
 
-/** One campaign. */
+/** One campaign, for a marketer or an approver. */
 export async function getCrmCampaign(ctx: RequestContext, campaignId: string): Promise<CrmCampaignView> {
-    await assertCrmMarketer(ctx, 'CrmCampaign', isRecordId(campaignId) ? campaignId : '-');
+    await assertCrmCampaignReader(ctx, isRecordId(campaignId) ? campaignId : '-');
     return runInTenantContext(ctx, async (db) => {
         const row = await readCampaignInTx(db, ctx, campaignId);
         if (!row) throw campaignNotFound();
-        return viewOf(row);
+        return campaignViewOf(row);
     });
 }
