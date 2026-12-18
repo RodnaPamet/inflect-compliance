@@ -149,6 +149,8 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM quote' }),
     [`${T}/crm/marketing/lists/[listId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM marketing list' }),
+    [`${T}/crm/marketing/campaigns/[campaignId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM marketing campaign' }),
     // A customer's booking link (P08.3d): its token is stored hashed, and a
     // link opens only in a workspace that holds CRM.
     ['/crm-booking/[token]']: async () =>

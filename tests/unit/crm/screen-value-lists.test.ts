@@ -47,7 +47,13 @@ import {
     CrmSuppressionSource,
 } from '@prisma/client';
 import { CRM_SUPPRESSION_CODES, CRM_SUPPRESSION_LIFT_CODES, CRM_SUPPRESSION_MANUAL_CODES } from '@/lib/crm/marketing-audience';
+import { CRM_CAMPAIGN_CANCEL_CODES, CRM_CAMPAIGN_PAUSE_CODES, CRM_CAMPAIGN_RETURN_CODES } from '@/lib/crm/campaign-lifecycle';
+import { CRM_CAMPAIGN_LANGUAGES } from '@/lib/crm/campaign-template';
 import {
+    CAMPAIGN_CANCEL_CODES,
+    CAMPAIGN_LANGUAGES,
+    CAMPAIGN_PAUSE_CODES,
+    CAMPAIGN_RETURN_CODES,
     CAMPAIGN_STATUS_VALUES,
     CAMPAIGN_STATUS_VARIANT,
     CRM_ACCOUNT_STATUSES as SCREEN_SEGMENT_ACCOUNT_STATUSES,
@@ -200,5 +206,12 @@ describe("the CRM screens' value lists are the server's", () => {
         expect([...SUPPRESSION_LIFT_CODES]).toEqual([...CRM_SUPPRESSION_LIFT_CODES]);
         for (const code of SUPPRESSION_MANUAL_CODES) expect(CRM_SUPPRESSION_CODES).toContain(code);
         expect([...SCREEN_SEGMENT_ACCOUNT_STATUSES].sort()).toEqual(Object.values(CrmAccountStatus).sort());
+    });
+
+    it('a campaign\'s return, cancel and pause codes and its languages (P09.2b)', () => {
+        expect([...CAMPAIGN_RETURN_CODES]).toEqual([...CRM_CAMPAIGN_RETURN_CODES]);
+        expect([...CAMPAIGN_CANCEL_CODES]).toEqual([...CRM_CAMPAIGN_CANCEL_CODES]);
+        expect([...CAMPAIGN_PAUSE_CODES]).toEqual([...CRM_CAMPAIGN_PAUSE_CODES]);
+        expect([...CAMPAIGN_LANGUAGES]).toEqual([...CRM_CAMPAIGN_LANGUAGES]);
     });
 });

@@ -17,7 +17,7 @@
  */
 import { IMMUTABLE_USER_REFERENCES, planErasure, type ErasurePlanDb } from '@/app-layer/jobs/dsar-erasure';
 
-interface FkRow { table_name: string; column_name: string; confdeltype: string }
+interface FkRow { table_schema?: string; table_name: string; column_name: string; confdeltype: string }
 
 /** Records every SQL statement, answers catalog queries and counts. */
 function recordingDb(
@@ -32,7 +32,8 @@ function recordingDb(
             sql.push(statement);
             if (statement.includes('current_user')) return [session] as unknown as T;
             if (statement.includes('FROM "User" WHERE')) return [{ n: BigInt(subjectVisible ? 1 : 0) }] as unknown as T;
-            if (statement.includes('pg_constraint')) return fks as unknown as T;
+            // A row names its schema as the catalog does; `public` unless a test says otherwise.
+            if (statement.includes('pg_constraint')) return fks.map((f) => ({ table_schema: 'public', ...f })) as unknown as T;
             // `SELECT count(*)::bigint AS n FROM "X" WHERE "y" = $1`
             const table = /FROM "([^"]+)"/.exec(statement)?.[1] ?? '';
             void values;
@@ -153,6 +154,18 @@ describe('planErasure — the dry run', () => {
         // have to be weakened the moment a control was added, which is how a
         // guard quietly stops guarding.
         expect(sql.filter((s) => s.includes('we"ird'))).toEqual([]);
+    });
+
+    it('reads a module schema table by its qualified name and reports it as <schema>.<table> (P8)', async () => {
+        const { db, sql } = recordingDb(
+            [{ table_schema: 'pm', table_name: 'WorkItem', column_name: 'createdByUserId', confdeltype: 'r' }],
+            {},
+        );
+        const plan = await planErasure('subject-1', { db });
+        expect(sql).toContain('SELECT count(*)::bigint AS n FROM "pm"."WorkItem" WHERE "createdByUserId" = $1');
+        expect(plan.references.map((r) => r.table)).toEqual(['pm.WorkItem']);
+        // The catalog read names User in public only, from every schema.
+        expect(sql.find((q) => q.includes('pg_constraint'))).toMatch(/tgtns\.nspname = 'public'/);
     });
 
     it('accepts ordinary catalog identifiers', async () => {

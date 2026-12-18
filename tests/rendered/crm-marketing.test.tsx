@@ -15,6 +15,19 @@
  *                  the Undo window closes; Undo sends nothing. The consented
  *                  window has one primary button, which confirms and then
  *                  closes.
+ *
+ * And its campaign screens (P09.2b):
+ *
+ *   The hold       a held workspace says so above every view, and offers the
+ *                  release to a sales manager only, naming the version read.
+ *   A campaign     offers the step that moves it on as its one primary, sends
+ *                  one decision naming the version on screen, and reads again;
+ *                  a stale refusal says so. A return asks for a code from the
+ *                  closed list; freezing says how many can be reached now. The
+ *                  message editor marks the part the server refuses and keeps
+ *                  its command id while the same message is sent again. The
+ *                  frozen audience and the sending figures are the server's
+ *                  counts, and a paused campaign says why.
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -139,10 +152,19 @@ jest.mock('@/components/ui/tooltip', () => ({
 import { MarketingClient, type MarketingFirstPage } from '@/app/t/[tenantSlug]/(app)/crm/marketing/MarketingClient';
 import { ListDetailClient } from '@/app/t/[tenantSlug]/(app)/crm/marketing/lists/[listId]/ListDetailClient';
 import { MembersTab } from '@/app/t/[tenantSlug]/(app)/crm/marketing/lists/[listId]/MembersTab';
+import { CampaignClient } from '@/app/t/[tenantSlug]/(app)/crm/marketing/campaigns/[campaignId]/CampaignClient';
 import {
+    DISPATCH_HOLD_PATH,
+    campaignAudiencePath,
+    campaignDetailPath,
+    campaignRecipientsPath,
     marketingListPath,
     segmentsPath,
     subscriptionsPath,
+    type CampaignDetailWire,
+    type CampaignWire,
+    type DispatchHoldWire,
+    type MarketingAccess,
     type MarketingListWire,
     type SegmentWire,
     type SubscriptionWire,
@@ -276,16 +298,19 @@ function click(id: string) {
 const LISTS_PATH = marketingListPath('lists', 'current');
 const STOPS_PATH = marketingListPath('suppressions', 'current');
 
-function renderHub(over: { initial?: MarketingFirstPage; initialPath?: string; marketer?: boolean; liftsSuppressions?: boolean } = {}) {
+function renderHub(
+    over: { initial?: MarketingFirstPage; initialPath?: string; marketer?: boolean; access?: MarketingAccess; liftsSuppressions?: boolean } = {},
+) {
     const marketer = over.marketer ?? true;
+    const access = over.access ?? { marketer, campaignReader: marketer, suppressionReader: true };
     const initial = over.initial ?? (marketer ? { view: 'lists' as const, items: [list()], nextCursor: null } : { view: 'suppressions' as const, items: [suppression()], nextCursor: null });
     const view = initial.view;
     return render(
         <MarketingClient
             initial={initial}
             initialPath={over.initialPath ?? (view === 'lists' ? LISTS_PATH : STOPS_PATH)}
-            initialLocation={{ view, scope: 'current', campaign: null }}
-            marketer={marketer}
+            initialLocation={{ view, scope: 'current' }}
+            access={access}
             liftsSuppressions={over.liftsSuppressions ?? false}
         />,
     );
@@ -296,7 +321,8 @@ describe('the marketing hub', () => {
         renderHub();
         expect(LISTS_PATH).toBe('/crm/marketing/lists?limit=50');
         expect(within(screen.getByTestId('crm-marketing-lists-table')).getAllByText('Winter newsletter').length).toBeGreaterThan(0);
-        expect(new Set(mockSwrPaths)).toEqual(new Set([LISTS_PATH]));
+        // The lists' one path, and the workspace's hold, read above every view.
+        expect(new Set(mockSwrPaths)).toEqual(new Set([LISTS_PATH, DISPATCH_HOLD_PATH]));
 
         mockSwrPaths.length = 0;
         click('crm-marketing-view-campaigns');
@@ -581,5 +607,326 @@ describe("a list's people", () => {
         expect(mockRereads).toContain(MEMBERS);
         expect(onChanged).toHaveBeenCalledTimes(1);
         expect(document.getElementById('crm-marketing-members-notice')).not.toBeNull();
+    });
+});
+
+// ─── The hold (P09.2b) ──────────────────────────────────────────────────
+
+function hold(over: Partial<DispatchHoldWire> = {}): DispatchHoldWire {
+    return {
+        held: true,
+        holdCode: 'RESTORE_SUSPECTED',
+        heldAt: AT,
+        releasedAt: null,
+        releasedByUserId: null,
+        lastSyncedAt: AT,
+        feedCursor: 12,
+        sinkHead: 12,
+        version: 5,
+        canRelease: true,
+        ...over,
+    } as DispatchHoldWire;
+}
+
+describe('the campaign hold', () => {
+    it('says nothing while campaigns are not held', () => {
+        mockSwrStore.set(DISPATCH_HOLD_PATH, hold({ held: false, holdCode: null, heldAt: null }));
+        renderHub();
+        expect(document.getElementById('crm-marketing-hold')).toBeNull();
+    });
+
+    it('tells a reader who may not release it who does, and offers no release', () => {
+        mockSwrStore.set(DISPATCH_HOLD_PATH, hold({ canRelease: false }));
+        renderHub();
+        expect(document.getElementById('crm-marketing-hold')).not.toBeNull();
+        expect(document.getElementById('crm-marketing-hold-release')).toBeNull();
+        expect(screen.getByText(msg('crm.marketing.hold.whoReleases'))).toBeTruthy();
+    });
+
+    it('releases with the version read, then says so', async () => {
+        mockSwrStore.set(DISPATCH_HOLD_PATH, hold());
+        renderHub();
+        click('crm-marketing-hold-release');
+        answers.push(async () => jsonResponse(200, hold({ held: false, holdCode: null, version: 6 })));
+        click('crm-marketing-hold-release-confirm');
+        await flush();
+        expect(sent()).toEqual([{ url: '/api/t/acme/crm/marketing/dispatch-hold/release', method: 'POST', body: { expectedVersion: 5 } }]);
+        expect(document.getElementById('crm-marketing-hold')).toBeNull();
+        expect(document.getElementById('crm-marketing-hold-released')).not.toBeNull();
+    });
+
+    it('keeps the hold, and says why, while the sink’s record is not read back', async () => {
+        mockSwrStore.set(DISPATCH_HOLD_PATH, hold({ feedCursor: 3 }));
+        renderHub();
+        click('crm-marketing-hold-release');
+        answers.push(async () => refusal(409, 'CRM_MARKETING_HOLD_UNRECONCILED'));
+        click('crm-marketing-hold-release-confirm');
+        await flush();
+        expect(document.getElementById('crm-marketing-hold-release-error')?.textContent).toBe(msg('crm.marketing.hold.releaseForm.unreconciled'));
+        expect(document.getElementById('crm-marketing-hold')).not.toBeNull();
+    });
+
+    it('shows an approver the campaigns alone', () => {
+        renderHub({
+            access: { marketer: false, campaignReader: true, suppressionReader: false },
+            initial: { view: 'campaigns', items: [], nextCursor: null },
+            initialPath: marketingListPath('campaigns', 'current'),
+        });
+        expect(document.getElementById('crm-marketing-view-lists')).toBeNull();
+        expect(document.getElementById('crm-marketing-view-suppressions')).toBeNull();
+        expect(mockSwrPaths).toContain('/crm/marketing/campaigns?limit=50');
+    });
+});
+
+// ─── A campaign (P09.2b) ────────────────────────────────────────────────
+
+const NO_STEPS: CampaignDetailWire['can'] = {
+    revise: false,
+    testSend: false,
+    editSegment: false,
+    freeze: false,
+    submit: false,
+    withdraw: false,
+    approve: false,
+    return: false,
+    start: false,
+    pause: false,
+    resume: false,
+    cancel: false,
+    archive: false,
+};
+
+function campaign(over: Partial<CampaignWire> = {}): CampaignWire {
+    return {
+        id: 'k-1',
+        label: 'Spring offer',
+        listId: 'l-1',
+        listLabel: 'Winter newsletter',
+        segmentId: null,
+        segmentLabel: null,
+        purposeKey: 'newsletter',
+        channel: 'EMAIL',
+        status: 'PENDING_APPROVAL',
+        version: 7,
+        currentRevisionId: 'r-1',
+        approvedRevisionId: null,
+        frozenAt: AT,
+        recipientCount: 10,
+        eligibleCount: 7,
+        outsideSegmentCount: 0,
+        createdAt: AT,
+        updatedAt: AT,
+        ...over,
+    } as CampaignWire;
+}
+
+const REVISION = {
+    id: 'r-1',
+    revisionNumber: 2,
+    mergeVersion: 'crm-campaign-merge/1',
+    subjectBg: 'Пролетна оферта',
+    subjectEn: 'Spring offer',
+    bodyBg: 'Здравей, {{first_name|приятелю}}. {{unsubscribe_link}}',
+    bodyEn: 'Hello {{first_name|there}}. {{unsubscribe_link}}',
+    formId: null,
+    formTitle: null,
+    formPageUrl: null,
+    reviewPageUrl: null,
+    contentHash: 'c'.repeat(64),
+    authorUserId: 'u-mira',
+    createdAt: AT,
+};
+
+const FROZEN = {
+    frozenAt: AT,
+    frozenByUserId: 'u-mira',
+    audienceHash: 'a'.repeat(64),
+    recipientCount: 10,
+    eligibleCount: 7,
+    outsideSegmentCount: 0,
+    excluded: [
+        { reason: 'SUPPRESSED', count: 2 },
+        { reason: 'WITHDRAWN_FOR_PURPOSE', count: 1 },
+    ],
+    eligibleByLanguage: { bg: 4, en: 3 },
+};
+
+function detail(over: Partial<CampaignDetailWire> = {}, can: Partial<CampaignDetailWire['can']> = {}): CampaignDetailWire {
+    return {
+        campaign: campaign(),
+        revision: REVISION,
+        revisions: [{ id: 'r-1', revisionNumber: 2, contentHash: 'c'.repeat(64), authorUserId: 'u-mira', createdAt: AT }],
+        decisions: [],
+        testSends: [],
+        audience: FROZEN,
+        submitBlocker: 'NOT_READY',
+        parties: { authorUserId: 'u-mira', frozenByUserId: 'u-mira', submittedByUserId: 'u-mira' },
+        deliveries: null,
+        dispatch: { held: false, stopped: false },
+        ...over,
+        can: { ...NO_STEPS, ...can },
+    } as CampaignDetailWire;
+}
+
+const DETAIL_PATH = campaignDetailPath('k-1');
+
+function renderCampaign(initial: CampaignDetailWire, marketer = false) {
+    return render(<CampaignClient initial={initial} marketer={marketer} />);
+}
+
+function decisionResponse() {
+    return jsonResponse(201, { campaign: campaign(), decision: {}, replayed: false });
+}
+
+describe('a campaign’s steps', () => {
+    it('offers an approver Approve as the one primary, sends one decision with the version on screen, and reads again', async () => {
+        renderCampaign(detail({}, { approve: true, return: true, cancel: true }));
+        const approve = document.getElementById('crm-marketing-campaign-step-approve');
+        expect(approve?.textContent).toBe(msg('crm.marketing.campaign.step.APPROVE'));
+        expect(document.getElementById('crm-marketing-campaign-step-return')).not.toBeNull();
+        expect(document.getElementById('crm-marketing-campaign-step-submit')).toBeNull();
+
+        answers.push(async () => decisionResponse());
+        click('crm-marketing-campaign-step-approve');
+        await flush();
+        const [call] = sent();
+        expect(call.url).toBe('/api/t/acme/crm/marketing/campaigns/k-1/decisions');
+        expect(call.body).toEqual({ kind: 'APPROVE', expectedVersion: 7, commandId: expect.stringMatching(/^[A-Za-z0-9._:-]{8,200}$/) });
+        expect(mockRereads).toContain(DETAIL_PATH);
+        expect(document.getElementById('crm-marketing-campaign-notice')?.textContent).toBe(msg('crm.marketing.campaign.done.APPROVE'));
+    });
+
+    it('reads the campaign again after a stale refusal and asks the person to act again', async () => {
+        renderCampaign(detail({}, { approve: true }));
+        answers.push(async () => refusal(409, 'CRM_STALE_VERSION'));
+        click('crm-marketing-campaign-step-approve');
+        await flush();
+        expect(mockRereads).toContain(DETAIL_PATH);
+        expect(document.getElementById('crm-marketing-campaign-notice')?.textContent).toBe(msg('crm.marketing.common.stale'));
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns a campaign with a reason from the closed list', async () => {
+        renderCampaign(detail({}, { approve: true, return: true }));
+        click('crm-marketing-campaign-step-return');
+        fireEvent.change(screen.getByTestId('crm-marketing-campaign-step-code'), { target: { value: 'TEST_SEND_PROBLEM' } });
+        answers.push(async () => decisionResponse());
+        click('crm-marketing-campaign-step-confirm');
+        await flush();
+        expect(sent()[0].body).toEqual({ kind: 'RETURN', expectedVersion: 7, commandId: expect.any(String), code: 'TEST_SEND_PROBLEM' });
+        expect(document.getElementById('crm-marketing-campaign-notice')?.textContent).toBe(msg('crm.marketing.campaign.done.RETURN'));
+    });
+
+    it('says how many can be reached now before a marketer freezes, and freezes with the version on screen', async () => {
+        mockSwrStore.set(campaignAudiencePath('k-1'), { eligible: 7, candidates: 10 });
+        renderCampaign(
+            detail({ campaign: campaign({ status: 'DRAFT', frozenAt: null }), audience: null, submitBlocker: 'NOT_READY' }, { freeze: true, revise: true }),
+            true,
+        );
+        click('crm-marketing-campaign-step-freeze');
+        expect(document.getElementById('crm-marketing-campaign-freeze-count')?.textContent).toBe('Right now 7 of 10 can be reached.');
+        answers.push(async () => jsonResponse(201, { campaign: campaign() }));
+        click('crm-marketing-campaign-step-confirm');
+        await flush();
+        expect(sent()).toEqual([
+            { url: '/api/t/acme/crm/marketing/campaigns/k-1/freeze', method: 'POST', body: { expectedVersion: 7, commandId: expect.any(String) } },
+        ]);
+    });
+});
+
+describe('a campaign’s message editor', () => {
+    function openEditor() {
+        renderCampaign(detail({ campaign: campaign({ status: 'READY' }) }, { revise: true, freeze: false, submit: false }), true);
+        click('crm-marketing-campaign-write');
+    }
+
+    it('marks the part the server refuses, and sends the same message again under the same command id', async () => {
+        openEditor();
+        fireEvent.change(document.getElementById('crm-marketing-message-subject-en')!, { target: { value: 'Spring offer, again' } });
+        answers.push(async () =>
+            jsonResponse(400, {
+                error: {
+                    code: 'BAD_REQUEST',
+                    message: 'Refused.',
+                    details: { reason: 'CRM_CAMPAIGN_TEMPLATE_INVALID', problems: [{ part: 'bodyEn', reason: 'MERGE_FIELD_UNKNOWN', field: 'nickname' }] },
+                },
+            }),
+        );
+        click('crm-marketing-message-save');
+        await flush();
+        expect(screen.getByText('nickname is not a merge field.')).toBeTruthy();
+
+        // A lost answer: the person sends the same message again.
+        answers.push(async () => jsonResponse(503, { error: { code: 'UNAVAILABLE', message: 'Try again.' } }));
+        click('crm-marketing-message-save');
+        await flush();
+        answers.push(async () => jsonResponse(201, { campaign: campaign(), revision: REVISION, unchanged: false, replayed: true }));
+        click('crm-marketing-message-save');
+        await flush();
+        const bodies = sent().map((c) => c.body as { commandId: string; subjectEn: string; expectedVersion: number; formId: null });
+        expect(bodies).toHaveLength(3);
+        expect(bodies[0].subjectEn).toBe('Spring offer, again');
+        expect(bodies[0].expectedVersion).toBe(7);
+        expect(bodies[0].formId).toBeNull();
+        expect(new Set(bodies.map((b) => b.commandId)).size).toBe(1);
+        expect(document.getElementById('crm-marketing-message-save')).toBeNull();
+        expect(document.getElementById('crm-marketing-campaign-notice')?.textContent).toBe(msg('crm.marketing.campaign.messageSaved'));
+    });
+
+    it('checks a message before sending it, and sends nothing the server would refuse', async () => {
+        openEditor();
+        fireEvent.change(document.getElementById('crm-marketing-message-body-bg')!, { target: { value: 'Здравей без връзка за отписване' } });
+        click('crm-marketing-message-save');
+        await flush();
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(screen.getByText(msg('crm.marketing.campaign.problem.UNSUBSCRIBE_REQUIRED'))).toBeTruthy();
+    });
+});
+
+describe('a campaign’s audience, sending and history', () => {
+    it('shows the frozen ten as the server counted them, and names nobody since made private', () => {
+        mockSwrStore.set(campaignRecipientsPath('k-1'), {
+            rows: [
+                { position: 1, personId: 'p-1', fullName: 'Mila Georgieva', addressHint: 'm…@example.test', language: 'bg' },
+                { position: 2, personId: 'p-2', fullName: null, addressHint: null, language: 'en' },
+            ],
+            nextCursor: null,
+        });
+        renderCampaign(detail());
+        fireEvent.click(screen.getByRole('tab', { name: new RegExp(msg('crm.marketing.campaign.tabAudience')) }));
+        const recipients = document.getElementById('crm-marketing-campaign-recipients')!;
+        expect(within(recipients).getByText('Mila Georgieva')).toBeTruthy();
+        expect(within(recipients).getByText(msg('crm.marketing.campaign.audience.privatePerson'))).toBeTruthy();
+        expect(screen.getByText(msg('crm.marketing.campaign.audience.stillChecked'))).toBeTruthy();
+    });
+
+    it('says why sending is paused, and counts what was handed to the sink against the frozen audience', () => {
+        renderCampaign(
+            detail({
+                campaign: campaign({ status: 'PAUSED' }),
+                deliveries: { submitting: 0, accepted: 4, refused: 0, skipped: 1 },
+                decisions: [
+                    {
+                        id: 'd-2',
+                        decisionNumber: 6,
+                        kind: 'PAUSE',
+                        fromStatus: 'SENDING',
+                        toStatus: 'PAUSED',
+                        revisionId: 'r-1',
+                        contentHash: null,
+                        audienceHash: null,
+                        decidedByUserId: null,
+                        decisionCode: 'WORKSPACE_HELD',
+                        decidedAt: AT,
+                    },
+                ] as CampaignDetailWire['decisions'],
+            }),
+        );
+        // A paused campaign opens on its sending.
+        expect(screen.getByText(msg('crm.marketing.campaign.pauseCode.WORKSPACE_HELD'))).toBeTruthy();
+        expect(document.getElementById('crm-marketing-campaign-sending-accepted')?.textContent).toContain('4');
+        expect(document.getElementById('crm-marketing-campaign-sending-remaining')?.textContent).toContain('2');
+        fireEvent.click(screen.getByRole('tab', { name: new RegExp(msg('crm.marketing.campaign.tabHistory')) }));
+        expect(screen.getByText(msg('crm.marketing.campaign.pauseCode.WORKSPACE_HELD'))).toBeTruthy();
     });
 });

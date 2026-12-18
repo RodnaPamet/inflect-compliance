@@ -52,6 +52,7 @@ import {
     writeCustomRoleInTx,
 } from './custom-roles';
 import { lockTenantOwners } from './tenant-owner-lock';
+import { runMemberRemovalHooks } from './member-removal-hooks';
 
 // Safety cap on the two whole-tenant membership scans below. Both feed
 // surfaces that legitimately want every member (the admin roster, and the
@@ -91,6 +92,12 @@ export async function listTenantMembers(ctx: RequestContext) {
                 },
                 customRole: {
                     select: { id: true, name: true },
+                },
+                // Each role-layered module's row (decision 802), with the
+                // version the members page sends back on a change.
+                moduleRoles: {
+                    select: { module: true, role: true, version: true },
+                    take: 8,
                 },
             },
             orderBy: { createdAt: 'asc' },
@@ -648,6 +655,14 @@ export async function removeTenantMember(
         if (membership.role === 'ADMIN' && membership.status === 'ACTIVE') {
             await assertNotLastActiveAdmin(db, ctx, 'Cannot remove the last admin. Promote another member first.');
         }
+
+        // Each module's rows naming the person are cleared, around the
+        // membership's row lock, before the delete (P8; `member-removal-hooks.ts`).
+        await runMemberRemovalHooks(db, ctx, {
+            tenantId: ctx.tenantId,
+            userId: membership.userId,
+            membershipId: membership.id,
+        });
 
         await db.tenantMembership.delete({
             where: { id: input.membershipId },

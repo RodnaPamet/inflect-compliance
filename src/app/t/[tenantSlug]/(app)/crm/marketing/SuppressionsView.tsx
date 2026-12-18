@@ -30,11 +30,14 @@ export function SuppressionsView({
     scope,
     initial,
     switches,
+    hold,
     liftsSuppressions,
 }: {
     scope: MarketingScope;
     initial: { path: string; page: CrmPage<SuppressionWire> };
     switches: ReactNode;
+    /** The workspace's campaign hold, when there is one. */
+    hold: ReactNode;
     liftsSuppressions: boolean;
 }) {
     const t = useCrmT();
@@ -146,15 +149,18 @@ export function SuppressionsView({
             }}
             kpis={switches}
             banner={
-                list.failed ? (
-                    <InlineNotice variant="error" id="crm-marketing-suppressions-error">
-                        {t('crm.common.loadFailed')}
-                    </InlineNotice>
-                ) : notice ? (
-                    <InlineNotice variant={notice.tone} id="crm-marketing-suppressions-notice">
-                        {notice.text}
-                    </InlineNotice>
-                ) : undefined
+                <>
+                    {hold}
+                    {list.failed ? (
+                        <InlineNotice variant="error" id="crm-marketing-suppressions-error">
+                            {t('crm.common.loadFailed')}
+                        </InlineNotice>
+                    ) : notice ? (
+                        <InlineNotice variant={notice.tone} id="crm-marketing-suppressions-notice">
+                            {notice.text}
+                        </InlineNotice>
+                    ) : null}
+                </>
             }
             table={{
                 data: list.rows,

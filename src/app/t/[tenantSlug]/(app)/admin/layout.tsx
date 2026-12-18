@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { RequirePermission } from '@/components/require-permission';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
+import { layeredModuleAdminSectionOf } from '@/lib/modules/layered-admin-section';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
 import {
@@ -46,9 +47,15 @@ import {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const t = useTranslations('admin');
     const tenant = useTenantContext();
-    const route = adminPageRouteForPath(usePathname() ?? '');
+    const pathname = usePathname() ?? '';
+    const route = adminPageRouteForPath(pathname);
 
     if (route !== null && admitsAdminPage(tenant, ADMIN_PAGE_REQUIREMENTS[route])) {
+        return <>{children}</>;
+    }
+    // Decision 822: a role-layered module's admin section is its own Admins';
+    // its page asks the module's key on the server, as the edge leaves it to.
+    if (layeredModuleAdminSectionOf(pathname) !== null) {
         return <>{children}</>;
     }
 
