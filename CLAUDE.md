@@ -6138,6 +6138,38 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   one that may have moved the booking reads it again. The new links a
   confirmation or a move gives are shown once. Nothing here names a person,
   a host or a calendar, and nothing sends a message.
+- **CRM's marketing audience** (P09.1a, `crm-marketing.prisma`
+  `CrmMarketingList` / `CrmListSubscription` / `CrmSegment` /
+  `CrmSuppression` / `CrmCampaign`, pure rules in
+  `src/lib/crm/marketing-audience.ts`, `usecases/crm/marketing-*.ts`, routes
+  `crm/marketing/…`). Preparing marketing is `crm.campaigns_manage` (OWNER
+  and ADMIN by default), a PERSON, never a key (`assertCrmMarketer`). A list
+  names one purpose code (never `*`) and the e-mail channel, both frozen. A
+  subscription is a person on a list; added from consent it keeps its basis
+  (the grant, its form and version as `policyVersion`, when), added by hand
+  it has none and decides nothing. One ACTIVE subscription per list and
+  person (partial unique); removal stamps it, never deletes or revives it.
+  The AUDIENCE is never stored: `decideAudienceInTx` decides it on every
+  read from the list's ACTIVE subscriptions, the segment's strict rules
+  (languages, account statuses, subscribed between), and per address the
+  latest consent fact for the purpose (a withdrawal from `*` counts) and the
+  latest suppression, each one batched read. Reasons are asked in one order
+  (RESTRICTED, NO_ADDRESS, DUPLICATE_ADDRESS, SUPPRESSED, then consent), and
+  anything not known is excluded (NO_CONSENT_RECORDED). A reviewer gets
+  counts by reason and the eligible people a page at a time with a masked
+  address (`addressHintOf`); an excluded or private person is only counted,
+  never named, and adding another member's private person answers
+  NOT_FOUND. More than `CRM_AUDIENCE_MAX` subscriptions is refused, never
+  decided in part. A suppression is a written-once fact per address hash
+  (`CrmSuppression`, no DELETE for `app_user`): any CRM reader records a stop
+  (a repeat replays), only a person holding `crm.team_manage` lifts the
+  latest one, naming it (409 `CRM_SUPPRESSION_LIFT_STALE` otherwise), under
+  an advisory lock per address. The latest fact wins: a later grant does not
+  undo a stop. A campaign is a DRAFT naming a list (its purpose copied and
+  held equal by trigger) and optionally one of its segments; nothing is sent,
+  frozen or approved in P09.1a. Lists, segments and campaigns name the
+  version read (409 `CRM_STALE_VERSION`), and archived ones are final. An
+  import reversal keeps a person on any list.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

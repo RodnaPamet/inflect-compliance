@@ -776,6 +776,26 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'may see (equality on tenantId, a start from a time, optional schedule, person, host or status, ORDER BY ' +
         'startsAt, id, take 201), served by [tenantId, scheduleId, startsAt], [tenantId, hostUserId, startsAt], ' +
         '[tenantId, personId] and [tenantId, status, startsAt]; a command by the unique [tenantId, commandId].',
+    CrmMarketingList:
+        'usecases/crm/marketing-lists.ts lists a workspace\'s marketing lists (equality on tenantId and status, ' +
+        'ORDER BY updatedAt DESC, id DESC, take 101, keyset by id), served by [tenantId, status, updatedAt].',
+    CrmListSubscription:
+        'usecases/crm/marketing-lists.ts lists one list\'s members (equality on tenantId, listId and status, ORDER BY ' +
+        'subscribedAt DESC, id DESC, take 101) and usecases/crm/marketing-audience.ts reads one list\'s active members ' +
+        '(equality on tenantId, listId and status, ORDER BY subscribedAt, id, take 5001), both served by ' +
+        '[tenantId, listId, status, subscribedAt]; a person\'s subscriptions (import reversal) by [tenantId, personId]; ' +
+        'an active pair by the partial unique [tenantId, listId, personId].',
+    CrmSegment:
+        'usecases/crm/marketing-segments.ts lists one list\'s segments (equality on tenantId, listId and status, ' +
+        'ORDER BY segmentLabel, take 100), served by [tenantId, listId, status].',
+    CrmSuppression:
+        'usecases/crm/marketing-suppressions.ts lists a workspace\'s suppressions (equality on tenantId, optional kind, ' +
+        'ORDER BY occurredAt DESC, id DESC, take 101), served by [tenantId, occurredAt]; the latest fact per address is ' +
+        'read by DISTINCT ON over [tenantId, channel, contactHash, occurredAt].',
+    CrmCampaign:
+        'usecases/crm/marketing-campaigns.ts lists a workspace\'s campaigns (equality on tenantId and status, optional ' +
+        'listId, ORDER BY updatedAt DESC, id DESC, take 101), served by [tenantId, status, updatedAt] and ' +
+        '[tenantId, listId].',
     CrmChannelFixtureEvent:
         'usecases/crm/calendar-sync.ts reads the synthetic calendar of one connection (equality on tenantId and ' +
         'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +

@@ -24,19 +24,21 @@ If your workspace uses custom roles, these follow the permissions your custom ro
 
 ## What you see
 
-Two tabs choose whose requests you see: **{{ui:requestGroups.mine}}**, the requests you ask or are asked, and **{{ui:requestGroups.team}}**, every request you may see. When you do no audit fieldwork, the page opens on **{{ui:requestGroups.mine}}**.
+Requests are grouped by audit, each audit a section you can fold away, with its number of requests. Every section starts open.
+
+Two views share the page: **{{ui:requestGroups.mine}}**, the requests you ask or are asked, and **{{ui:requestGroups.team}}**, every request you can see. When you do no audit fieldwork, the page opens on **{{ui:requestGroups.mine}}**.
 
 The requests are grouped by audit, each audit a section you can fold away. Each row shows:
 
-- **{{ui:audits.evidenceRequests.colTitle}}**: the request's number in its audit and what is asked, as one link, with the details beneath it.
+- **{{ui:audits.evidenceRequests.colRequest}}**: the request's number in its audit and what is asked, as one link. While **{{ui:requestGroups.showDetails}}** is on, which it is at first, the request's description is shown beneath it, and, if you do audit fieldwork, how many notes your firm keeps on it.
 - **{{ui:audits.evidenceRequests.colStatus}}**: **{{ui:audits.evidenceRequests.status.DRAFT}}**, **{{ui:audits.evidenceRequests.status.OPEN}}**, **{{ui:audits.evidenceRequests.status.SUBMITTED}}**, **{{ui:audits.evidenceRequests.status.RETURNED}}**, **{{ui:audits.evidenceRequests.status.ACCEPTED}}** or **{{ui:audits.evidenceRequests.status.CANCELLED}}**.
 - **{{ui:audits.evidenceRequests.colDue}}**, marked **{{ui:audits.evidenceRequests.overdue}}** once it has passed.
 - **{{ui:audits.evidenceRequests.colRequestees}}**: the people asked.
 - **{{ui:audits.evidenceRequests.colEvidence}}**: how many pieces of evidence are linked.
 
-Accepted and cancelled requests are left out until you switch on **{{ui:audits.evidenceRequests.showFinished}}**, or filter on one of those statuses. **{{ui:requestGroups.showDetails}}** (on at first) shows each request's details under its title, and, if you do audit fieldwork, how many notes your firm keeps on it; switch it off for a shorter list.
+Accepted and cancelled requests are out of the way at first: switch on **{{ui:audits.evidenceRequests.showFinished}}** to see them. Filtering for one of those statuses shows them anyway.
 
-Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**. The search box finds a request by its number, title or audit.
+Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**. The search box finds a request by its number, title, audit or description.
 
 ### {{ui:myDay.title}}
 
@@ -48,7 +50,7 @@ A draft is seen only by people doing audit fieldwork. Nobody is asked anything u
 
 ### Open a request
 
-Click its row. See [An evidence request](audit-evidence-request.md).
+Click its number and title. See [An evidence request](audit-evidence-request.md).
 
 ### Ask for evidence
 

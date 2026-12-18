@@ -1,0 +1,177 @@
+// Inflect Business CRM marketing (P09): the audiences a marketer prepares
+// campaigns for. Owned by the CRM module (docs/inflect-business/ownership-map.json),
+// read and written only by CRM's usecases, each behind the module gate; every
+// table carries the RESTRICTIVE `module_visibility` policy.
+//
+// A LIST sends one consent purpose's messages on one channel. A person is ON a
+// list by a SUBSCRIPTION, which records the contact basis it rested on when it
+// was made (the grant, its form version and the words agreed to). Being on a
+// list is not consent: who may be sent to is decided when it is asked, from
+// the LATEST consent fact for the list's purpose (`CrmConsentEvent`) and the
+// LATEST suppression of the address, and anything not known is excluded. A
+// SEGMENT narrows a list by saved rules. A SUPPRESSION is the operator's stop
+// on an address (a bounce, a complaint, a request), separate from the
+// person's own withdrawal: the latest suppression decides, and only a person
+// holding `crm.team_manage` lifts one, never an import. A CAMPAIGN names a
+// list and optionally a segment; what it sends is P09.2's.
+
+/// A marketing list (P09.1): one consent purpose on one channel. The purpose
+/// and the channel are fixed at creation (trigger); every change names the
+/// version read and moves it by one. ARCHIVED is final.
+model CrmMarketingList {
+  id              String                   @id @default(cuid())
+  tenantId        String
+  /// As the marketer named it, and its folded key.
+  listLabel       String
+  listLabelKey    String
+  /// The consent purpose its messages are sent for (a form's purpose code).
+  purposeKey      String
+  /// EMAIL only in this release (CHECK).
+  channel         CrmContactChannel
+  /// The language a new subscription takes when none is named: `bg` or `en`.
+  defaultLanguage String
+  status          CrmMarketingRecordStatus @default(ACTIVE)
+  version         Int                      @default(1)
+  createdByUserId String
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscriptions CrmListSubscription[]
+  segments      CrmSegment[]
+  campaigns     CrmCampaign[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, updatedAt])
+  @@index([tenantId, purposeKey])
+  @@schema("public")
+}
+
+/// A person on a list (P09.1), and the contact basis that was on record when
+/// they were added: the deciding consent grant for the list's purpose, when
+/// there was one, its time, the form version whose words were agreed to and
+/// those words' hash. All four are NULL together when there was no grant.
+/// One ACTIVE subscription per list and person (partial unique); removing
+/// one stamps it, and adding the person again is a new row. Nothing else of a
+/// subscription changes (trigger).
+model CrmListSubscription {
+  id               String                @id @default(cuid())
+  tenantId         String
+  listId           String
+  personId         String
+  /// The person's address's keyed hash when they were added, NULL if they had none.
+  contactHash      String?
+  /// `bg` or `en`: the language of what they are sent.
+  language         String
+  status           CrmSubscriptionStatus @default(ACTIVE)
+  source           CrmSubscriptionSource
+  /// The grant the subscription rested on when it was made.
+  consentEventId   String?
+  consentAt        DateTime?
+  /// The form version whose words were agreed to (`cif_…@v<n>`), and those words' SHA-256.
+  policyVersion    String?
+  labelHash        String?
+  subscribedByUserId String
+  subscribedAt     DateTime              @default(now())
+  removedAt        DateTime?
+  removedByUserId  String?
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  list         CrmMarketingList @relation(fields: [tenantId, listId], references: [tenantId, id], onDelete: NoAction)
+  person       CrmPerson        @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
+  consentEvent CrmConsentEvent? @relation(fields: [tenantId, consentEventId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, listId, status, subscribedAt])
+  @@index([tenantId, personId])
+  @@index([tenantId, consentEventId])
+  @@schema("public")
+}
+
+/// A saved narrowing of one list (P09.1): rules the usecase reads
+/// (`src/lib/crm/marketing-audience.ts`). Every change names the version read
+/// and moves it by one; ARCHIVED is final.
+model CrmSegment {
+  id              String                   @id @default(cuid())
+  tenantId        String
+  listId          String
+  segmentLabel    String
+  /// `{ accountStatuses?, languages?, subscribedFrom?, subscribedUntil? }`.
+  rulesJson       Json
+  status          CrmMarketingRecordStatus @default(ACTIVE)
+  version         Int                      @default(1)
+  createdByUserId String
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  list      CrmMarketingList @relation(fields: [tenantId, listId], references: [tenantId, id], onDelete: NoAction)
+  campaigns CrmCampaign[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, listId, status])
+  @@schema("public")
+}
+
+/// A suppression fact for an address (P09.1): SUPPRESSED (a stop, with a
+/// code) or LIFTED (naming the suppression it lifts, by a person, with a
+/// code). The latest fact for a channel and address decides; at the same
+/// instant a suppression outranks a lift. The time is the database's own
+/// (trigger), so a fact learnt later always outranks one learnt earlier.
+/// Written once (trigger); no DELETE for `app_user`.
+model CrmSuppression {
+  id               String               @id @default(cuid())
+  tenantId         String
+  channel          CrmContactChannel
+  /// The address's keyed hash, in CRM's own domain.
+  contactHash      String
+  /// The address's first character and domain (`a…@example.com`), for a list a person can read.
+  addressHint      String
+  kind             CrmSuppressionKind
+  source           CrmSuppressionSource
+  /// `CRM_SUPPRESSION_CODES` for a suppression, `CRM_SUPPRESSION_LIFT_CODES` for a lift.
+  suppressionCode  String
+  /// The suppression a lift lifts: the latest for the address when it was lifted.
+  liftsId          String?
+  recordedByUserId String?
+  occurredAt       DateTime             @default(now())
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lifts  CrmSuppression? @relation("CrmSuppressionLift", fields: [tenantId, liftsId], references: [tenantId, id], onDelete: NoAction)
+  liftedBy CrmSuppression[] @relation("CrmSuppressionLift")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, channel, contactHash, occurredAt])
+  @@index([tenantId, occurredAt])
+  @@index([tenantId, liftsId])
+  @@schema("public")
+}
+
+/// A campaign (P09.1): a list, optionally narrowed by one of its segments,
+/// for the list's purpose and channel (copied at creation, never changed).
+/// What it sends, to whom and when is P09.2's. Every change names the version
+/// read and moves it by one; ARCHIVED is final.
+model CrmCampaign {
+  id              String            @id @default(cuid())
+  tenantId        String
+  campaignLabel   String
+  listId          String
+  segmentId       String?
+  purposeKey      String
+  channel         CrmContactChannel
+  status          CrmCampaignStatus @default(DRAFT)
+  version         Int               @default(1)
+  createdByUserId String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  list    CrmMarketingList @relation(fields: [tenantId, listId], references: [tenantId, id], onDelete: NoAction)
+  segment CrmSegment?      @relation(fields: [tenantId, segmentId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, updatedAt])
+  @@index([tenantId, listId])
+  @@index([tenantId, segmentId])
+  @@schema("public")
+}
