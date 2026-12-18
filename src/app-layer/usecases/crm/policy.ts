@@ -272,6 +272,16 @@ export function isCrmMarketer(ctx: RequestContext): boolean {
     return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'campaigns_manage');
 }
 
+/** Whether the caller may lift a suppression: a person holding `crm.team_manage` (P09). */
+export function mayLiftCrmSuppression(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'team_manage');
+}
+
+/** Whether the caller reads the suppression list: a marketer, or a sales manager, in person (P09). */
+export function isCrmSuppressionReader(ctx: RequestContext): boolean {
+    return isCrmMarketer(ctx) || mayLiftCrmSuppression(ctx);
+}
+
 /** Refuse a marketing act to anybody but a marketer, recorded. */
 export async function assertCrmMarketer(ctx: RequestContext, entity = 'CrmMarketingList', entityId = '-'): Promise<void> {
     await crmGate(ctx);
@@ -292,7 +302,7 @@ export async function assertCrmMarketer(ctx: RequestContext, entity = 'CrmMarket
  */
 export async function assertMayLiftSuppression(ctx: RequestContext, suppressionId: string): Promise<void> {
     await crmGate(ctx);
-    if (!ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'team_manage')) return;
+    if (mayLiftCrmSuppression(ctx)) return;
     const reason = ctx.apiKeyId || !ctx.userId ? 'CRM_SUPPRESSION_LIFT_NEEDS_A_PERSON' : 'CRM_TEAM_MANAGE_REQUIRED';
     await recordDenial(ctx, 'CrmSuppression', suppressionId, reason);
     throw forbidden(
@@ -311,7 +321,7 @@ export async function assertMayLiftSuppression(ctx: RequestContext, suppressionI
  */
 export async function assertCrmSuppressionReader(ctx: RequestContext): Promise<void> {
     await crmGate(ctx);
-    if (isCrmMarketer(ctx) || (!ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'team_manage'))) return;
+    if (isCrmSuppressionReader(ctx)) return;
     const reason = ctx.apiKeyId || !ctx.userId ? 'CRM_MARKETING_NEEDS_A_PERSON' : 'CRM_CAMPAIGNS_MANAGE_REQUIRED';
     await recordDenial(ctx, 'CrmSuppression', '-', reason);
     throw forbidden(

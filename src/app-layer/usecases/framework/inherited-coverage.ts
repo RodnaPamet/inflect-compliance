@@ -41,10 +41,17 @@ import {
     loadInheritedCoverage,
     type InheritedCoverage,
 } from '../../services/inherited-requirement-coverage';
+import {
+    INHERITED_REACH_CANDIDATE_CAP,
+    INHERITED_REQUIREMENT_CAP,
+    inheritedReachCutsOf,
+    type InheritedReachCut,
+    type InheritedReportCut,
+} from '@/lib/inherited-reach-bounds';
 import type { RequestContext } from '../../types';
 
 /** Bound on one framework's requirement rows; the largest shipped is in the hundreds. */
-const REQUIREMENT_CAP = 2000;
+const REQUIREMENT_CAP = INHERITED_REQUIREMENT_CAP;
 
 export type InheritedRequirementStatus =
     /** The tenant holds a control linked to this requirement itself. */
@@ -89,6 +96,11 @@ export interface InheritedCoverageReport {
      * first N of more", so the report says which it was.
      */
     readonly truncated: boolean;
+    /**
+     * Which read was cut, when `truncated`: the requirement read, the
+     * mapping-edge read, or both. Empty exactly when nothing was.
+     */
+    readonly truncatedBy: readonly InheritedReportCut[];
 }
 
 const byStrengthThenSource = (a: InheritedCoverage, b: InheritedCoverage) =>
@@ -211,14 +223,18 @@ export async function computeInheritedCoverage(
                 .sort((a, b) => b.requirements - a.requirements || a.key.localeCompare(b.key)),
             requirements: entries,
             truncated: requirementsTruncated || inherited.truncated,
+            truncatedBy: [
+                ...(inherited.truncated ? (['MAPPING_EDGES'] as const) : []),
+                ...(requirementsTruncated ? (['REQUIREMENTS'] as const) : []),
+            ],
         };
     });
 }
 
 // ─── The Frameworks list's hint (#6030) ──────────────────────────────────────
 
-/** How many frameworks one list render works the reach out for. */
-export const INHERITED_REACH_CANDIDATE_CAP = 12;
+/** How many frameworks one list render works the reach out for (client-safe home: `lib/inherited-reach-bounds`). */
+export { INHERITED_REACH_CANDIDATE_CAP };
 
 export interface InheritedReachSummary {
     /**
@@ -234,6 +250,12 @@ export interface InheritedReachSummary {
      * requirement read hit its cap, so its count is a lower bound).
      */
     readonly truncated: boolean;
+    /**
+     * Which bounds fired, so the banner can name each with its own limit
+     * (`lib/inherited-reach-bounds.ts`). Additive beside `truncated`, which
+     * stays TRUE exactly when this is non-empty.
+     */
+    readonly truncatedBy: readonly InheritedReachCut[];
 }
 
 /**
@@ -305,13 +327,14 @@ export async function summariseInheritedReach(
     const reach: Record<string, number> = {};
     // A counted framework whose own report was cut makes the hint a lower
     // bound, and the summary says so rather than dropping the report's flag.
-    let reportCut = false;
+    const reportCuts: (readonly InheritedReportCut[])[] = [];
     settled.forEach((result, i) => {
         if (result.status !== 'fulfilled') return;
-        if (result.value.truncated) reportCut = true;
+        reportCuts.push(result.value.truncatedBy);
         const reached = result.value.summary.partiallyCovered + result.value.summary.reviewNeeded;
         if (reached > 0) reach[chosen[i]] = reached;
     });
 
-    return { reach, truncated: candidates.length > chosen.length || reportCut };
+    const truncatedBy = inheritedReachCutsOf(candidates.length, chosen.length, reportCuts);
+    return { reach, truncated: truncatedBy.length > 0, truncatedBy };
 }

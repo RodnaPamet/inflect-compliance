@@ -647,7 +647,17 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // (in its own file, under the slot list). The cancel link's one act is a
 // destructive button, and the week, reload and slot buttons are ghost or
 // secondary.
-const MAX_PRIMARY_COUNT = 206;
+// 2026-12-18 — Inflect Business P09.1b CRM marketing audience pages: 206 ->
+// 215, nine genuinely-earned primaries, each the LAST action of its dialog:
+// "Create list", "Save changes" on a list, "Create segment" / "Save changes"
+// on a segment (one button), "Add N people", the consented add's "Add them"
+// (which turns into its "Done" once the counts are shown, in the same button),
+// "Create campaign", the campaign sheet's "Save changes", "Stop address" and
+// "Lift stop". The views' "List", "Campaign", "Address", "Segment" and "People"
+// triggers, the members' "Take off", the segments' "Edit" and the list's
+// "Edit" / "Archive" only open a dialog or a confirmation and are secondary or
+// ghost; every archive uses the shared confirm dialog.
+const MAX_PRIMARY_COUNT = 215;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -39,6 +39,29 @@ import { CRM_BOOKING_SCHEDULE_LABEL_MAX, CRM_BOOKING_SCHEDULE_NUMBERS } from '@/
 import { CRM_BOOKING_STATUS_VALUES } from '@/app-layer/schemas/crm/booking.schemas';
 import { BOOKING_CLOSED_DATES_MAX, BOOKING_WEEKLY_WINDOWS_MAX } from '@/lib/crm/booking-slots';
 import {
+    CrmCampaignStatus,
+    CrmMarketingRecordStatus,
+    CrmSubscriptionSource,
+    CrmSubscriptionStatus,
+    CrmSuppressionKind,
+    CrmSuppressionSource,
+} from '@prisma/client';
+import { CRM_SUPPRESSION_CODES, CRM_SUPPRESSION_LIFT_CODES, CRM_SUPPRESSION_MANUAL_CODES } from '@/lib/crm/marketing-audience';
+import {
+    CAMPAIGN_STATUS_VALUES,
+    CAMPAIGN_STATUS_VARIANT,
+    CRM_ACCOUNT_STATUSES as SCREEN_SEGMENT_ACCOUNT_STATUSES,
+    MARKETING_RECORD_STATUS_VALUES,
+    RECORD_STATUS_VARIANT,
+    SUBSCRIPTION_SOURCE_VALUES,
+    SUBSCRIPTION_STATUS_VALUES,
+    SUPPRESSION_KIND_VALUES,
+    SUPPRESSION_KIND_VARIANT,
+    SUPPRESSION_LIFT_CODES,
+    SUPPRESSION_MANUAL_CODES,
+    SUPPRESSION_SOURCE_VALUES,
+} from '@/app/t/[tenantSlug]/(app)/crm/marketing/marketing-ui';
+import {
     BOOKING_CANCEL_REASONS,
     BOOKING_OUTCOMES,
     BOOKING_STATUS_VALUES,
@@ -161,5 +184,21 @@ describe("the CRM screens' value lists are the server's", () => {
     it('"open" leads are the new and the qualified, both lead statuses', () => {
         expect([...CRM_OPEN_LEAD_STATUSES].sort()).toEqual(['NEW', 'QUALIFIED']);
         for (const s of CRM_OPEN_LEAD_STATUSES) expect(CRM_LEAD_STATUSES).toContain(s);
+    });
+
+    it('marketing statuses, sources and suppression codes (P09.1b)', () => {
+        expect([...MARKETING_RECORD_STATUS_VALUES].sort()).toEqual(Object.values(CrmMarketingRecordStatus).sort());
+        expect(Object.keys(RECORD_STATUS_VARIANT).sort()).toEqual(Object.values(CrmMarketingRecordStatus).sort());
+        expect([...SUBSCRIPTION_STATUS_VALUES].sort()).toEqual(Object.values(CrmSubscriptionStatus).sort());
+        expect([...SUBSCRIPTION_SOURCE_VALUES].sort()).toEqual(Object.values(CrmSubscriptionSource).sort());
+        expect([...CAMPAIGN_STATUS_VALUES].sort()).toEqual(Object.values(CrmCampaignStatus).sort());
+        expect(Object.keys(CAMPAIGN_STATUS_VARIANT).sort()).toEqual(Object.values(CrmCampaignStatus).sort());
+        expect([...SUPPRESSION_KIND_VALUES].sort()).toEqual(Object.values(CrmSuppressionKind).sort());
+        expect(Object.keys(SUPPRESSION_KIND_VARIANT).sort()).toEqual(Object.values(CrmSuppressionKind).sort());
+        expect([...SUPPRESSION_SOURCE_VALUES].sort()).toEqual(Object.values(CrmSuppressionSource).sort());
+        expect([...SUPPRESSION_MANUAL_CODES]).toEqual([...CRM_SUPPRESSION_MANUAL_CODES]);
+        expect([...SUPPRESSION_LIFT_CODES]).toEqual([...CRM_SUPPRESSION_LIFT_CODES]);
+        for (const code of SUPPRESSION_MANUAL_CODES) expect(CRM_SUPPRESSION_CODES).toContain(code);
+        expect([...SCREEN_SEGMENT_ACCOUNT_STATUSES].sort()).toEqual(Object.values(CrmAccountStatus).sort());
     });
 });

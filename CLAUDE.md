@@ -6170,6 +6170,23 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   frozen or approved in P09.1a. Lists, segments and campaigns name the
   version read (409 `CRM_STALE_VERSION`), and archived ones are final. An
   import reversal keeps a person on any list.
+  The screens (P09.1b) are two pages, linked from the CRM home only for a
+  reader of the suppression list (`isCrmSuppressionReader`: a marketer or a
+  `crm.team_manage` holder, in person). `crm/marketing` is one hub whose view
+  (lists, campaigns, suppressions), scope (in use or archived; for stops, in
+  force or every fact) and open campaign live in the URL; a sales manager who
+  is not a marketer sees the suppression view alone, and Lift is offered only
+  to a `crm.team_manage` person (`mayLiftCrmSuppression`) and only on a stop
+  that decides now. `crm/marketing/lists/[listId]` is a marketer's: the
+  audience (counts by reason, eligible people a page at a time, masked
+  addresses, a warning when the totals do not add up), the people (taken off
+  behind the Undo toast), and the segments. A segment's rules go out in the
+  server's order with no rule for an empty choice, an edit sends only what
+  changed with the version on screen, and a stale refusal reads the record
+  again and asks the person to act again; unreadable rules offer no edit.
+  Every page asks the usecase its API uses and the browser then reads the API
+  with the same path (`marketing-ui.ts`). Nothing on either page sends a
+  message.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

@@ -21,11 +21,14 @@ export function CrmOverview({
     overview,
     managesTeam,
     reviewsFinance,
+    readsMarketing,
 }: {
     overview: CrmOverviewData;
     managesTeam: boolean;
     /** Holds `crm.finance_review` as a person: the home links to the finance queue. */
     reviewsFinance: boolean;
+    /** A marketer, or a sales manager who reads the stop list (P09.1b). */
+    readsMarketing: boolean;
 }) {
     const t = useCrmT();
     const href = useCrmHref();
@@ -46,6 +49,11 @@ export function CrmOverview({
                         {reviewsFinance && (
                             <Link href={href('crm/finance')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-finance">
                                 {t('crm.overview.openFinance')}
+                            </Link>
+                        )}
+                        {readsMarketing && (
+                            <Link href={href('crm/marketing')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-marketing">
+                                {t('crm.overview.openMarketing')}
                             </Link>
                         )}
                     </div>

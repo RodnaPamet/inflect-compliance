@@ -337,7 +337,8 @@
       "crmImports": "Imports",
       "crmDeals": "CRM deals",
       "crmHome": "CRM",
-      "crmFinance": "Finance queue"
+      "crmFinance": "Finance queue",
+      "crmMarketing": "Marketing"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -6496,6 +6497,13 @@
         "saveFailed": "Could not save the authority.",
         "unavailable": "The authority could not be loaded. Changing it requires security settings access."
       },
+      "evidenceGapPanel": {
+        "title": "Evidence-gap panel",
+        "description": "Show admins, on each framework's Coverage tab, the controls that hold current, approved evidence today and none in 30 days, once evidence past its retention date has been archived. It is advisory: it changes no coverage figure. Off by default.",
+        "label": "Show the evidence-gap panel to admins",
+        "unavailable": "This setting could not be loaded.",
+        "saveFailed": "The setting could not be saved. Try again."
+      },
       "agentTurnCaps": {
         "title": "Agent per-turn limits",
         "description": "The most one agent turn may start in this workspace. Your organization sets the limit; this workspace can only lower it.",
@@ -11396,7 +11404,12 @@
       "coverageBelowOnePercent": "<1%",
       "coverageAria": "{name} coverage",
       "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks",
-      "inheritedTruncated": "The “partly covered from your other frameworks” counts were worked out from part of the mappings between frameworks, so they may be lower than the truth."
+      "inheritedTruncated": "The “partly covered from your other frameworks” counts were worked out from part of the mappings between frameworks, so they may be lower than the truth.",
+      "inheritedTruncatedBy": {
+        "MAPPING_EDGES": "The mappings between frameworks were read up to this many for a framework, so its “partly covered from your other frameworks” count may be lower than the truth.",
+        "REQUIREMENTS": "A framework's requirements were read up to this many, so its “partly covered from your other frameworks” count may be lower than the truth.",
+        "CANDIDATE_FRAMEWORKS": "The “partly covered from your other frameworks” counts were worked out for this many frameworks; another framework your controls reach may show no count."
+      }
     },
     "kinds": {
       "isoStandard": "ISO standard",
@@ -11463,6 +11476,35 @@
         "errorTitle": "Couldn't load inherited coverage",
         "errorLoad": "Try again in a moment.",
         "retry": "Retry"
+      },
+      "evidenceGap": {
+        "heading": "Evidence gaps in the next {days} days",
+        "description": "Controls that hold current, approved evidence today and none on {date}, once evidence past its retention date has been archived, and the requirements of this framework they reach. This is an evidence gap, not coverage: no coverage figure on this page counts it.",
+        "truncated": "A read behind this projection stopped at its limit, so no evidence gap is claimed for this framework.",
+        "notAssessedTitle": "Not assessed",
+        "notAssessedNoEvidence": "This workspace holds no current, approved evidence, so there is nothing whose loss could be projected.",
+        "notAssessedNoEvidenceOnFramework": "No control linked to this framework holds current, approved evidence, so there is nothing whose loss could be projected here.",
+        "noneTitle": "No evidence gap in the next {days} days",
+        "noneDescription": "Every control on this framework that holds current evidence today still holds some on {date}.",
+        "countControls": "Controls losing their last current evidence",
+        "countRequirements": "Requirements they reach",
+        "requirementsHeading": "Requirements reached",
+        "controlsHeading": "Controls and the evidence that lapses",
+        "viaDirect": "Linked directly",
+        "viaMapping": "Through a mapping ({strength})",
+        "mappedFrom": "Reached from {framework} {code}",
+        "causeRetention": "archived after its retention date, {date}",
+        "causeExpiry": "expires on {date}",
+        "errorTitle": "Evidence gaps could not be loaded",
+        "errorLoad": "The evidence-gap projection did not load. The coverage figures above are unaffected.",
+        "retry": "Retry",
+        "strength": {
+          "equal": "equal",
+          "superset": "superset",
+          "subset": "subset",
+          "intersect": "intersect",
+          "related": "related"
+        }
       },
       "treeLoadFailed": "The requirements could not load.",
       "packsLoadFailed": "The packs could not load.",
@@ -20381,6 +20423,7 @@
       "EVIDENCE_EXPIRY_RECONCILED": "Evidence expiry reconciled",
       "EVIDENCE_FILE_REPLACED": "Evidence file replaced",
       "EVIDENCE_FILE_UPLOADED": "Evidence file uploaded",
+      "EVIDENCE_GAP_PANEL_SWITCH_CHANGED": "Evidence-gap panel switched on or off",
       "EVIDENCE_PREVIEWED": "Evidence previewed",
       "EVIDENCE_RETENTION_UPDATED": "Evidence retention updated",
       "EVIDENCE_UNARCHIVED": "Evidence unarchived",
@@ -23005,7 +23048,8 @@
         "kpiCustomers": "Customers",
         "kpiProspects": "Prospects",
         "kpiAccounts": "Accounts",
-        "openFinance": "Open the finance queue"
+        "openFinance": "Open the finance queue",
+        "openMarketing": "Open marketing"
       },
       "leads": {
         "title": "Leads",
@@ -25603,6 +25647,339 @@
           "CRM_BOOKING_LINK_NOT_FOUND": "This link opens nothing any more. Ask the person who sent it for a new link.",
           "tooMany": "Too many tries. Wait a minute and try again.",
           "other": "That did not work. Try again."
+        }
+      },
+      "marketing": {
+        "title": "Marketing",
+        "description": "Lists of people kept for one purpose, the segments that narrow them and draft campaigns. Nothing here sends anything.",
+        "forbidden": "Only marketers and sales managers can open marketing.",
+        "loadingAria": "Loading the list",
+        "common": {
+          "stale": "Somebody changed this first. It has been read again; make the change again if it is still needed."
+        },
+        "view": {
+          "label": "Show",
+          "lists": "Lists",
+          "campaigns": "Campaigns",
+          "suppressions": "Stop list"
+        },
+        "scope": {
+          "label": "Which",
+          "records": {
+            "current": "In use",
+            "past": "Archived"
+          },
+          "stops": {
+            "current": "Stopped now",
+            "past": "Every record"
+          }
+        },
+        "channel": {
+          "EMAIL": "E-mail"
+        },
+        "language": {
+          "bg": "Bulgarian",
+          "en": "English"
+        },
+        "accountStatus": {
+          "PROSPECT": "Prospect",
+          "CUSTOMER": "Customer",
+          "INACTIVE": "Inactive"
+        },
+        "recordStatus": {
+          "ACTIVE": "In use",
+          "ARCHIVED": "Archived"
+        },
+        "campaignStatus": {
+          "DRAFT": "Draft",
+          "ARCHIVED": "Archived"
+        },
+        "suppressionKind": {
+          "SUPPRESSED": "Stopped",
+          "LIFTED": "Lifted"
+        },
+        "suppressionCode": {
+          "REQUESTED": "The person asked",
+          "INVALID_ADDRESS": "Address does not work",
+          "COMPLAINT": "Complaint",
+          "HARD_BOUNCE": "Hard bounce",
+          "OTHER": "Other reason"
+        },
+        "liftCode": {
+          "ENTERED_IN_ERROR": "Recorded in error",
+          "ADDRESS_VERIFIED": "Address checked and working",
+          "OTHER": "Other reason"
+        },
+        "suppressionSource": {
+          "MANUAL": "Recorded by a person",
+          "DELIVERY_EVENT": "Delivery event"
+        },
+        "lists": {
+          "colLabel": "List",
+          "colPurpose": "Purpose",
+          "colLanguage": "Language",
+          "colPeople": "People",
+          "colStatus": "Status",
+          "colUpdated": "Changed",
+          "newList": "List",
+          "resourcePlural": "lists",
+          "resourceSingular": "list",
+          "emptyTitle": "Make the first list",
+          "emptyDesc": "A list keeps people for one purpose. Only those whose consent for that purpose is on record can be reached.",
+          "emptyPastTitle": "Nothing archived",
+          "emptyPastDesc": "Archived lists appear here.",
+          "archiveTitle": "Archive this list?",
+          "archiveBody": "{name} keeps its people, but nobody can be added and no new campaign can use it. Archiving cannot be undone.",
+          "archiveConfirm": "Archive list",
+          "form": {
+            "title": "New list",
+            "description": "A list keeps people for one purpose, written to by e-mail.",
+            "label": "Name",
+            "purpose": "Purpose",
+            "purposeHint": "The purpose code your intake forms ask consent for, such as newsletter. It decides whose consent counts and cannot be changed later.",
+            "purposeInvalid": "Use 2 to 40 lowercase letters, digits or underscores, starting with a letter.",
+            "language": "Default language",
+            "failed": "The list could not be made.",
+            "create": "Create list",
+            "editTitle": "Edit list",
+            "editDescription": "The purpose and the channel stay as they are: whose consent counts depends on them.",
+            "save": "Save changes",
+            "saveFailed": "The list could not be saved."
+          },
+          "detail": {
+            "archive": "Archive",
+            "archiveFailed": "The list could not be archived.",
+            "archived": "The list was archived.",
+            "archivedNotice": "This list is archived. Its people and segments are kept as they were.",
+            "edit": "Edit",
+            "saved": "The list was saved.",
+            "metaStatus": "Status",
+            "metaPurpose": "Purpose",
+            "metaChannel": "Channel",
+            "metaLanguage": "Default language",
+            "metaPeople": "People",
+            "metaCreated": "Made",
+            "tabAudience": "Audience",
+            "tabMembers": "People",
+            "tabSegments": "Segments",
+            "audienceFor": "Audience of"
+          }
+        },
+        "audience": {
+          "failed": "The audience could not be read.",
+          "reading": "Reading the audience…",
+          "subscriptions": "On the list",
+          "outsideSegment": "Outside the segment",
+          "excluded": "Left out",
+          "eligible": "Can be reached",
+          "decidedAt": "Decided {when}",
+          "byLanguage": "Bulgarian {bg} · English {en}",
+          "unreconciled": "These counts do not add up. Do not use this audience; read it again or report it.",
+          "reasonsTitle": "Why people are left out",
+          "reasonsNone": "Nobody is left out.",
+          "reason": {
+            "RESTRICTED": "Private record",
+            "NO_ADDRESS": "No e-mail address",
+            "DUPLICATE_ADDRESS": "Address shared with another person",
+            "SUPPRESSED": "On the stop list",
+            "NO_CONSENT_RECORDED": "No consent on record for this purpose",
+            "WITHDRAWN_FOR_PURPOSE": "Withdrew consent for this purpose",
+            "WITHDRAWN_FROM_EVERY_PURPOSE": "Withdrew consent for everything"
+          },
+          "consentNote": "The audience is decided again on every read, from the latest consent and stop list. Anybody whose consent is unknown is left out.",
+          "peopleTitle": "People who can be reached",
+          "eligibleNone": "Nobody on this list can be reached yet."
+        },
+        "members": {
+          "showLabel": "Show",
+          "showActive": "On the list",
+          "showRemoved": "Taken off",
+          "addPeople": "People",
+          "addConsented": "Add everyone who consented",
+          "consentNote": "Being on a list is not consent. The audience still asks for consent for the list’s purpose.",
+          "activeNone": "Nobody is on this list yet.",
+          "removedNone": "Nobody has been taken off this list.",
+          "privatePerson": "Private person",
+          "byHand": "Added by hand",
+          "fromConsent": "From consent given {date}, policy {policy}",
+          "addedOn": "added {date}",
+          "removedOn": "taken off {date}",
+          "remove": "Take off",
+          "removedToast": "Taken off the list",
+          "undo": "Undo",
+          "removeFailed": "The person could not be taken off.",
+          "consentedAdded": "{count, plural, =0 {# added: nobody new had consented.} one {# person added.} other {# people added.}}",
+          "addForm": {
+            "title": "Add people",
+            "description": "Choose people from your CRM. Adding somebody is not consent; the audience asks for it.",
+            "person": "People",
+            "personHint": "Up to {max} at a time.",
+            "personPlaceholder": "Find a person",
+            "personSearch": "Name, e-mail address or phone",
+            "chosen": "Chosen",
+            "unchoose": "Remove {name} from the choice",
+            "language": "Language to write in",
+            "failed": "The people could not be added.",
+            "outcomeTitle": "What happened",
+            "close": "Done",
+            "confirm": "Add {count, plural, one {# person} other {# people}}",
+            "outcome": {
+              "ADDED": "Added",
+              "EXISTING": "Already on the list",
+              "EXCLUDED": "Not added"
+            },
+            "excluded": {
+              "NOT_FOUND": "Not found",
+              "RESTRICTED": "Private record",
+              "NO_ADDRESS": "No e-mail address"
+            },
+            "consent": {
+              "GRANTED": "consent on record",
+              "NO_CONSENT_RECORDED": "no consent on record yet",
+              "WITHDRAWN_FOR_PURPOSE": "withdrew consent for this purpose",
+              "WITHDRAWN_FROM_EVERY_PURPOSE": "withdrew consent for everything"
+            }
+          },
+          "consentedForm": {
+            "title": "Add everyone who consented",
+            "description": "Adds every person whose latest consent for {purpose} is a grant from a form. Nobody else is added.",
+            "failed": "The people could not be added.",
+            "confirm": "Add them",
+            "done": "Done",
+            "added": "{count, plural, =0 {# people added.} one {# person added.} other {# people added.}}",
+            "skipped": {
+              "EXISTING": "Already on the list",
+              "NO_PERSON": "Consent not linked to a person",
+              "SHARED_ADDRESS": "Address shared with another person",
+              "RESTRICTED": "Private record"
+            }
+          }
+        },
+        "segments": {
+          "showLabel": "Show",
+          "showActive": "In use",
+          "showArchived": "Archived",
+          "newSegment": "Segment",
+          "narrowNote": "A segment only narrows the list. Consent and the stop list still decide who can be reached.",
+          "reading": "Reading the segments…",
+          "activeNone": "This list has no segments yet.",
+          "archivedNone": "No segment of this list is archived.",
+          "changedOn": "Changed {date}",
+          "edit": "Edit",
+          "archive": "Archive",
+          "archiveFailed": "The segment could not be archived.",
+          "archived": "The segment was archived.",
+          "created": "The segment was made.",
+          "saved": "The segment was saved.",
+          "archiveTitle": "Archive this segment?",
+          "archiveBody": "{name} can no longer be chosen for a campaign. Archiving cannot be undone.",
+          "archiveConfirm": "Archive segment",
+          "rulesUnreadable": "These rules cannot be read. Campaigns cannot use this segment.",
+          "ruleAccountStatuses": "Account is {statuses}",
+          "ruleLanguages": "Writes in {languages}",
+          "ruleBetween": "Joined from {from} to {until}",
+          "ruleFrom": "Joined on or after {from}",
+          "ruleUntil": "Joined on or before {until}",
+          "ruleEverybody": "Everybody on the list",
+          "form": {
+            "newTitle": "New segment",
+            "editTitle": "Edit segment",
+            "description": "Every rule is optional, and they all apply together.",
+            "label": "Name",
+            "accountStatuses": "Account status",
+            "accountStatusesHint": "None chosen means any status.",
+            "languages": "Language",
+            "languagesHint": "None chosen means either language.",
+            "subscribedFrom": "Joined on or after",
+            "subscribedUntil": "Joined on or before",
+            "dateInvalid": "Choose a day.",
+            "rangeInvalid": "The first day must not be after the last.",
+            "rulesNote": "A person whose account is private is never in a segment.",
+            "failed": "The segment could not be saved.",
+            "create": "Create segment",
+            "save": "Save changes"
+          }
+        },
+        "campaigns": {
+          "colLabel": "Campaign",
+          "colList": "List",
+          "colSegment": "Segment",
+          "colPurpose": "Purpose",
+          "colStatus": "Status",
+          "colUpdated": "Changed",
+          "newCampaign": "Campaign",
+          "resourcePlural": "campaigns",
+          "resourceSingular": "campaign",
+          "wholeList": "The whole list",
+          "emptyTitle": "Draft the first campaign",
+          "emptyDesc": "A campaign names a list and, if you like, a segment of it. Templates and sending come next.",
+          "emptyPastTitle": "Nothing archived",
+          "emptyPastDesc": "Archived campaigns appear here.",
+          "archiveTitle": "Archive this campaign?",
+          "archiveBody": "{name} is kept as it is and can no longer be changed. Archiving cannot be undone.",
+          "archiveConfirm": "Archive campaign",
+          "form": {
+            "title": "New campaign",
+            "description": "A draft names its list and, if you like, a segment. Nothing is sent.",
+            "label": "Name",
+            "list": "List",
+            "listPlaceholder": "Choose a list",
+            "listsNone": "Make a list first.",
+            "segment": "Segment",
+            "segmentHint": "Optional. Narrows the list; consent still decides.",
+            "failed": "The campaign could not be made.",
+            "create": "Create campaign"
+          },
+          "sheet": {
+            "loading": "Reading the campaign…",
+            "readFailed": "The campaign could not be read.",
+            "forList": "List: {list}",
+            "purpose": "Purpose",
+            "segment": "Segment: {segment}",
+            "archive": "Archive",
+            "save": "Save changes",
+            "saved": "The campaign was saved.",
+            "archived": "The campaign was archived.",
+            "failed": "The campaign could not be saved."
+          }
+        },
+        "suppressions": {
+          "description": "Addresses that must not be written to. The latest record for an address decides, over any list or import.",
+          "colAddress": "Address",
+          "colKind": "Record",
+          "colCode": "Reason",
+          "colSource": "Recorded by",
+          "colCurrent": "Decides",
+          "colWhen": "When",
+          "latest": "Latest",
+          "superseded": "Replaced",
+          "newSuppression": "Address",
+          "resourcePlural": "records",
+          "resourceSingular": "record",
+          "emptyTitle": "Nobody is stopped",
+          "emptyDesc": "Addresses you stop appear here. An import or a list can never take one off.",
+          "emptyPastTitle": "Nothing recorded",
+          "emptyPastDesc": "Every stop and every lift is kept here.",
+          "lift": "Lift",
+          "recorded": "The address is stopped.",
+          "alreadyStopped": "That address was already stopped; nothing changed.",
+          "lifted": "The stop was lifted.",
+          "form": {
+            "title": "Stop an address",
+            "description": "Nothing is sent to a stopped address, whatever list or import names it.",
+            "address": "E-mail address",
+            "code": "Reason",
+            "failed": "The address could not be stopped.",
+            "record": "Stop address"
+          },
+          "liftForm": {
+            "title": "Lift the stop",
+            "description": "Lifting lets {address} be reached again where consent allows. It is recorded, and the stop stays in the history.",
+            "code": "Reason",
+            "failed": "The stop could not be lifted.",
+            "stale": "A newer record decides this address now. The list was read again.",
+            "confirm": "Lift stop"
+          }
         }
       }
     },
