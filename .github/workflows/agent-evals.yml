@@ -366,6 +366,19 @@ jobs:
           grep -E '"component":"automation(-event-dispatch)?"|"jobName":"(automation-event-dispatch|agent-invoke-dispatch)"' /tmp/worker.log | tail -n 100 | cut -c1-400 || true
           grep -vE '^\{' /tmp/worker.log | tail -n 40 | cut -c1-400 || true
 
+      # What each Flue run was offered and how each of its model calls ended,
+      # as the worker logged them: tool names, omission codes, finish reasons
+      # and counts, never a reply's text or a run's input (#3667, Phase 2). A
+      # Flue sample that settles after one model call and no tool step is
+      # otherwise unexplained: the model was offered nothing, or was offered
+      # tools and stopped. Each line is picked to its code-shaped fields.
+      - name: Flue dispatch and model calls (codes and counts)
+        if: always() && steps.key.outputs.present == 'true'
+        run: |
+          grep -E '"msg":"flue-driver: (dispatching|model call settled)"|flue-driver: (dispatching|model call settled)' -h /tmp/worker.log /tmp/app.log \
+            | node -e 'const rl=require("readline").createInterface({input:process.stdin});const keep=["msg","runId","workflow","toolsOffered","toolsOmitted","offeredNames","omitted","call","purpose","role","finishReason","isError","toolCalls","outputBlocks","requestedModel"];rl.on("line",(l)=>{let o;try{o=JSON.parse(l)}catch{return}const out={};for(const k of keep)if(k in o)out[k]=o[k];console.log(JSON.stringify(out).slice(0,600))})' \
+            | tail -n 200 || true
+
       - name: Upload records + Inspect logs
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7

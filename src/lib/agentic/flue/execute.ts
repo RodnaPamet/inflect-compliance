@@ -489,7 +489,23 @@ export async function executeFlueRun(
         if (event.type !== 'turn' || eventCtx.id !== runId) return;
         modelCallsSeen += 1;
         // The reply's tool-call IDS, never its text (`toolCallIdsOf`).
-        for (const id of toolCallIdsOf(event.response)) turnOfCall.set(id, { segment: fromSeq, call: modelCallsSeen });
+        const callIds = toolCallIdsOf(event.response);
+        for (const id of callIds) turnOfCall.set(id, { segment: fromSeq, call: modelCallsSeen });
+        // How this call ended, as codes and counts: why a run that was offered
+        // tools made none is otherwise unreadable (the reply's text is never
+        // logged). Inspect's Flue samples are read from this line (#3667, 2.2).
+        logger.info('flue-driver: model call settled', {
+            component: 'agentic',
+            runId,
+            call: modelCallsSeen,
+            purpose: event.purpose,
+            role: event.taskId ? 'worker' : 'supervisor',
+            finishReason: event.response.finishReason ?? null,
+            isError: event.isError,
+            toolCalls: callIds.length,
+            outputBlocks: (event.response.output?.content ?? []).map((block) => block.type),
+            requestedModel: event.request.requestedModel,
+        });
         const usage = event.response.usage;
         // Absent "when the provider reported none". Nothing was measured, so
         // nothing is claimed — the same reading `readUsage` takes.
@@ -888,6 +904,10 @@ export async function executeFlueRun(
             workflow: def.key,
             toolsOffered: tools.length,
             toolsOmitted: offered.omitted.length,
+            // Names and omission codes only: product identifiers, never a
+            // tool's description or a run's input.
+            offeredNames: offered.tools.map((tool) => tool.name),
+            omitted: offered.omitted.map((o) => `${o.name}:${o.reason}`),
         });
 
         const agent = init(InflectAgent, { id: runId });
