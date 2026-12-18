@@ -352,7 +352,13 @@ describe('Executor Registry — structural tenant-scope guards', () => {
     // entra-id / active-directory connections, no tenant content. It enqueues a
     // per-(tenant, provider) identity-joiner-pass, which IS tenant-scoped and is
     // NOT exempt.
-    'identity-joiner-dispatch'];
+    'identity-joiner-dispatch',
+    // module-maintenance-dispatch (Islestone module A2d) is a cross-tenant
+    // fan-out of the same class: it reads only the ids of live workspaces
+    // holding a module, no tenant content, and enqueues each module's nightly
+    // jobs per workspace; those children (pm-work-item-purge,
+    // pm-work-item-sortkey-rebalance) carry tenantId and are NOT exempt.
+    'module-maintenance-dispatch'];
 
     test('no executor uses _payload (unused parameter = ignored tenantId)', () => {
         const pattern = /executorRegistry\.register\('[^']+',\s*async\s*\(_payload\)/g;

@@ -1319,6 +1319,28 @@ As built (A2c, comments, watchers, links and the Activity):
   exemptions and their reasons (a restore's re-placed row, and a member
   removal's unassignment in Platform's transaction).
 
+As built (A2d, the purge and the rebalance):
+- **A module's nightly jobs go through a Platform fan-out.** A module job runs
+  for one workspace and only while it holds the module, and the registry
+  refuses one naming no workspace, so a module cannot schedule a sweep. The
+  manifest names `nightlyJobs`; `module-maintenance-dispatch` (03:25 UTC)
+  enqueues each once a day for every live workspace holding the module
+  (`listWorkspacesHoldingModule`, at most 5,000, a pass past it logged), its
+  job id naming the job, workspace and day, so a second pass enqueues nothing.
+- **The purge** (`pm-work-item-purge`, `work-item-purge.ts`): items deleted
+  more than 30 days ago in batches of 500, each batch and the rows naming one
+  of them as a parent locked in id order, a surviving child detached first;
+  then each project deleted more than 30 days ago with all its items. One
+  counts-only `WORK_ITEM_PURGED` a run. Time entries (A20) will leave a
+  tombstone, as Islestone's decision 281 did.
+- **The rebalance** (`pm-work-item-sortkey-rebalance`): each project holding a
+  key past `SORT_KEY_REBALANCE_LENGTH` (asked one project at a time, an
+  index-only probe each), its whole order read first, deleted rows included,
+  then every row locked in id order and rewritten; no version moves.
+- **Plans and notices**: three plan checks with Islestone's budgets; the purge's
+  two deletes and the rebalance's rewrite are exempt from the notice rule, no
+  view showing what they change.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

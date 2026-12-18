@@ -202,8 +202,9 @@ describe('owners', () => {
         // the orders' schema file; P11.3a the automation schema file and the
         // idle-deal sweep; P11.3b the organization's rule-template API. PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
-        // API route, A1 its first schema file (the work core). A later phase
-        // that adds one widens this list in the same diff.
+        // API route, A1 its first schema file (the work core), A2d its first
+        // jobs (the purge and the sort-key rebalance). A later phase that
+        // adds one widens this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-automation-sweep',
             'jobs.crm-campaign-dispatch',
@@ -212,6 +213,8 @@ describe('owners', () => {
             'jobs.crm-mail-reply-send',
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
+            'jobs.pm-work-item-purge',
+            'jobs.pm-work-item-sortkey-rebalance',
             'routes.api:admin/crm',
             'routes.api:crm',
             'routes.api:erp',
