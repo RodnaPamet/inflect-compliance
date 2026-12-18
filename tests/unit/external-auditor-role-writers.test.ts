@@ -73,6 +73,8 @@ const mockRunInTx = runInTenantContext as jest.MockedFunction<any>;
 
 /** Files whose code names EXTERNAL_AUDITOR, and why. None of them writes it. */
 const NAMING_FILES: Readonly<Record<string, string>> = {
+    'src/app-layer/notifications/evidence-request-bells.ts': 'an External auditor holds no request bell, so a stored choice of one is dropped (4Uk); reads only',
+    'src/app-layer/usecases/evidence-request-bells.ts': 'refuses an External auditor a request bell (4Uk); reads only',
     'src/lib/roles.ts': 'TENANT_ROLES (readers), BUILT_IN_SCOPE_ROLES, and its unassignable wording',
     'src/lib/permissions.ts': 'getPermissionsForRole: noPermissions()',
     'src/lib/modules/pm/contract/roles.ts': 'defaultPmRole and resolvePmRole: an External auditor holds no PM module role (owner decision 802); writes no membership',

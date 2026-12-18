@@ -32,6 +32,7 @@ import type { Prisma } from '@prisma/client';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { applyRequestBells, choicesOf, readRequestBellChoices } from '../notifications/evidence-request-bells';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -403,6 +404,25 @@ async function loadRequest(db: PrismaTx, ctx: RequestContext, requestId: string)
         throw notFound('Evidence request not found');
     }
     return row;
+}
+
+/**
+ * A request the caller may see, as its id and the people on each side (Infleqt
+ * Audit 4Uk's bell). A draft the caller may not see reads as missing, as in
+ * every other read; the caller asks `assertCanReadEvidenceRequests` first.
+ */
+export async function readVisibleEvidenceRequestPeople(
+    db: PrismaTx,
+    ctx: RequestContext,
+    requestId: string,
+): Promise<{ id: string; number: number; requesterIds: string[]; requesteeIds: string[] }> {
+    const row = await loadRequest(db, ctx, requestId);
+    return {
+        id: row.id,
+        number: row.number,
+        requesterIds: row.requesters.map((p) => p.userId),
+        requesteeIds: row.requestees.map((p) => p.userId),
+    };
 }
 
 // ─── Reading ────────────────────────────────────────────────────────
@@ -1621,8 +1641,12 @@ export async function notifyEvidenceRequestStep(
                     ctx.userId,
                 ).filter((id) => !only || only.has(id)),
             }));
+            // Infleqt Audit 4Uk: a person's own bell for a request. ON hears
+            // every step whatever the general switch says; OFF hears nothing.
+            const bells = await readRequestBellChoices(db, ctx.tenantId, rows.map((r) => r.id));
+            const subscribed = rows.some((r) => choicesOf(bells, r.id).on.size > 0);
             const everyone = [...new Set(wanted.flatMap((w) => w.people))];
-            if (everyone.length === 0) return;
+            if (everyone.length === 0 && !subscribed) return;
             const memberships = await db.tenantMembership.findMany({
                 where: { tenantId: ctx.tenantId, userId: { in: everyone }, status: 'ACTIVE' },
                 select: { userId: true, evidenceRequestStatusBells: true },
@@ -1637,9 +1661,11 @@ export async function notifyEvidenceRequestStep(
             for (const { row, people } of wanted) {
                 const actAt = opts.actAt ?? stepStamp(kind, row) ?? new Date();
                 const askedOf = new Set(row.requestees.map((p) => p.userId));
-                const told = people.filter(
-                    (id) => active.has(id) && (!auditEdition || askedOf.has(id) || bellsOn.has(id)),
-                );
+                const told = applyRequestBells(
+                    people.filter((id) => active.has(id) && (!auditEdition || askedOf.has(id) || bellsOn.has(id))),
+                    choicesOf(bells, row.id),
+                    { subscribersHear: true, actorUserId: ctx.userId },
+                ).filter((id) => !only || only.has(id));
                 // guardrail-allow: n+1 — one insert per request; an act touches one audit's requests
                 await createEvidenceRequestNotifications(
                     db,

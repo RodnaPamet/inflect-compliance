@@ -428,6 +428,11 @@ only the requests asked of their company and a dashboard of them.
 | 140 | (4Uj) Only somebody who could open a draft now may schedule it (the same rule as Open, asked when it is set and again on the day). Anybody who may edit the draft may take the date off. |
 | 141 | (4Uj) A release date is set in the new and edit request form, on the request page (schedule, change, take off), and for many drafts of one audit at once from the list. |
 | 142 | (4Uj) Copying a request forward never copies its release date: a date belongs to one year's fieldwork. |
+| 143 | (4Uk) There is no "following": no list of followers, no filter of followed requests, no count. 4Uk is a bell switch on one request, each person's own. |
+| 144 | (4Uk) The bell has three states. Default (nothing chosen) keeps today's rules. Everything brings every step and every comment of that request. Nothing brings nothing from it: no step, comment or due reminder. |
+| 145 | (4Uk) Every firm person who can read the request has the switch, whether or not they ask or are asked it; each sets only their own. A client holds no bell: a client asked to answer is always told. |
+| 146 | (4Uk) Everything beats the general status switch of decision 69 for that request; until a person chooses, the general switch still decides. Due reminders and a failed release are not steps, so Everything adds nobody to them, while Nothing silences them. |
+| 147 | (4Uk) The switch sits in the request page's header only. A choice is never copied forward, and counts only while its person is still an active member who reads the request. |
 
 ## Rules every step obeys
 
@@ -529,7 +534,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 | 4Uh | Tags on a request, created by typing; a filter. |
 | 4Ui | A primary owner among the requesters and a primary requestee among the requestees. |
 | 4Uj | A release date: a drafted request reaches the client on that day by itself. |
-| 4Uk | Following a request: its notifications reach a follower who is neither asking nor asked. |
+| 4Uk | A bell on a request: each firm person turns that request's notifications on (everything), off (nothing) or back to the usual rules (decisions 143-147). |
 | 4Ul | Per-request restrictions: who sees the request, whether clients may reassign it, whether its files may be downloaded. |
 | 4Um | A description on each uploaded file, up to 500 characters. |
 | 4Un | Export of the request list with its details, as a spreadsheet. |

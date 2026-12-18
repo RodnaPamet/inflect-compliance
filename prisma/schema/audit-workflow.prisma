@@ -926,6 +926,7 @@ model AuditEvidenceRequest {
   notes              AuditEvidenceRequestNote[]
   templates          AuditEvidenceRequestTemplate[]
   tags               AuditEvidenceRequestTag[]
+  bells              AuditEvidenceRequestBell[]
   comments           Comment[]
 
   @@unique([id, tenantId])
@@ -1057,6 +1058,29 @@ model AuditEvidenceRequestTag {
 
   @@unique([tenantId, requestId, tagKey])
   @@index([tenantId, tagKey])
+  @@schema("public")
+}
+
+/// A person's bell for one evidence request (Infleqt Audit 4Uk, #6454; owner
+/// decisions 143-147). No row is the default: today's rules decide what they
+/// hear. ON: every step and every comment of this request, whatever their
+/// general status switch says. OFF: nothing from this request. Firm people
+/// only, each setting their own; a Client asked to answer is always told.
+/// Written only by `usecases/evidence-request-bells.ts`; never copied forward.
+model AuditEvidenceRequestBell {
+  id        String   @id @default(cuid())
+  tenantId  String
+  requestId String
+  userId    String
+  bellOn    Boolean
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  request AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, requestId, userId])
+  @@index([tenantId, userId])
   @@schema("public")
 }
 

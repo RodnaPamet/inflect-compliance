@@ -34,6 +34,7 @@ import { dayIn, dayAsDate, releaseFailureOf, type ReleaseFailure } from '@/lib/a
 import { buildTenantSystemJobContext, resolveMemberContextWithReason } from '../context-system';
 import { openEvidenceRequests, recordReleaseFailureInTx } from '../usecases/audit-evidence-requests';
 import { createEvidenceRequestNotifications } from '../notifications/evidence-request';
+import { applyRequestBells, choicesOf, readRequestBellChoices } from '../notifications/evidence-request-bells';
 
 export interface EvidenceRequestReleaseOptions {
     /** When provided, scope the scan to this single tenant. */
@@ -257,11 +258,18 @@ async function recordFailure(
         ).map((m) => m.userId),
     );
     const day = releaseOn.toISOString().slice(0, 10);
+    // Infleqt Audit 4Uk: somebody who switched this request's bell off is not
+    // told; a failed release is not a step, so an ON adds nobody.
+    const bells = await readRequestBellChoices(db, d.tenantId, [d.id]);
     await createEvidenceRequestNotifications(
         db,
         'EVIDENCE_REQUEST_RELEASE_FAILED',
         { tenantId: d.tenantId, tenantSlug: d.tenant.slug, requestId: d.id, number: d.number, title: d.title },
-        recipients.filter((id) => activeIds.has(id)),
+        applyRequestBells(
+            recipients.filter((id) => activeIds.has(id)),
+            choicesOf(bells, d.id),
+            { subscribersHear: false, actorUserId: null },
+        ),
         (userId) => `${d.tenantId}:EVIDENCE_REQUEST_RELEASE_FAILED:${d.id}:${userId}:${day}`,
     );
 }

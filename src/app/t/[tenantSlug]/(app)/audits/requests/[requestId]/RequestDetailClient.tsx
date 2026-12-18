@@ -38,6 +38,7 @@ import { RequestNotesPanel } from '../_components/RequestNotesPanel';
 import { RequestTemplatesSection } from '../_components/RequestTemplatesSection';
 import { RequestTagsField } from '../_components/RequestTagsField';
 import { RequestActions } from '../_components/RequestActions';
+import { RequestBell } from '../_components/RequestBell';
 import { requestFormHref } from '../_components/RequestFormPage';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import {
@@ -130,7 +131,14 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                     />
                 ) : undefined
             }
-            actions={r ? <RequestActions request={r} onChanged={onChanged} onEdit={() => push(requestFormHref(tenantSlug, { requestId, back: `/t/${tenantSlug}/audits/requests/${encodeURIComponent(requestId)}` }))} /> : undefined}
+            actions={
+                r ? (
+                    <div className="flex flex-wrap items-center gap-tight">
+                        <RequestBell requestId={r.id} />
+                        <RequestActions request={r} onChanged={onChanged} onEdit={() => push(requestFormHref(tenantSlug, { requestId, back: `/t/${tenantSlug}/audits/requests/${encodeURIComponent(requestId)}` }))} />
+                    </div>
+                ) : undefined
+            }
             loading={isLoading || (!data && !error)}
             error={
                 error && !notFound

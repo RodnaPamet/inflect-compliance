@@ -116,6 +116,7 @@ Choose one audit in the **{{ui:audits.evidenceRequests.filterAudit}}** filter, t
 
 - **The bell.** When a request moves, the people it concerns hear of it, never the person who moved it. The people asked hear when it is sent to them, returned, or reopened; the requesters hear when an answer is submitted; both sides hear when it is accepted or cancelled. Someone added to a request that is already out hears of it as if it had just been sent. A draft tells nobody, and choosing **{{ui:audits.evidenceRequests.email.skip}}** skips only the email, never the bell.
 - **Due reminders.** For an open or returned request, both sides get a bell one week before its due date, the day before, and on the day.
+- **One request's bell.** On a request's page, the bell button lets you hear everything about that request (every step and comment, even if you are not on it), nothing about it, or the usual rules. See [Choose what this request tells you](audit-evidence-request.md#choose-what-this-request-tells-you).
 - **The calendar and the digest.** The due date is on the {{ui:calendar.title}} for each person asked, under their own deadlines, and in the daily deadline email of every requester and every person asked.
 
 ## Empty and error states
