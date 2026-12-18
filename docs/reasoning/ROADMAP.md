@@ -91,6 +91,10 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   filed pack document. The framework Coverage tab's inherited panel already said so. The mapping BFS's depth bound
   (finding F4) now reports `stats.depthLimited` from one batched probe of the nodes at the bound, carried into the
   traceability report and the gap analysis; no page renders those two results yet, so nothing shows it.
+- **Name the bound** (done 18 December 2026, #6464). The Frameworks list's hint carries `truncatedBy` beside
+  `truncated` — `MAPPING_EDGES`, `REQUIREMENTS` or `CANDIDATE_FRAMEWORKS`, each once — and the page shows one banner
+  per bound that fired, with that bound's own limit (2,000 edges, 2,000 requirements, 12 frameworks) and sentence
+  (`src/lib/inherited-reach-bounds.ts`). A payload without it still shows the general banner.
 
 - **F2 · evidence-gap panel** (done 18 December 2026; owner decisions of the same day). "Evidence gap" is stated
   beside coverage as an advisory policy; "current" is the coverage predicate (`isCoverageQualifyingEvidence`, the
