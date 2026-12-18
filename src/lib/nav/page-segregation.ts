@@ -150,6 +150,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/crm/inbox',
     '/crm/bookings',
     '/crm/leads',
+    '/crm/orders',
     '/crm/search',
     '/crm/tasks',
     '/dashboard',
@@ -233,6 +234,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/channels',
     // P08.3c: its booking schedules.
     '/admin/crm/booking-schedules',
+    // P10.1b: its order policy.
+    '/admin/crm/order-settings',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',
