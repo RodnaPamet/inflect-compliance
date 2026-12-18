@@ -418,6 +418,7 @@
     "crm.prisma": "CRM",
     "crm-channels.prisma": "CRM",
     "crm-marketing.prisma": "CRM",
+    "crm-orders.prisma": "CRM",
     "enums.prisma": "PLATFORM",
     "evals.prisma": "PLATFORM",
     "evidence.prisma": "GRC",

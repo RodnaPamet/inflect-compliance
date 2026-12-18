@@ -488,6 +488,10 @@ model Tenant {
   crmAccountingFixtureInvoices  CrmAccountingFixtureInvoice[]
   crmInvoiceBalanceObservations CrmInvoiceBalanceObservation[]
   crmInvoiceStatusFacts         CrmInvoiceStatusFact[]
+  crmOrderSettings              CrmOrderSettings?
+  crmSalesOrders                CrmSalesOrder[]
+  crmSalesOrderLines            CrmSalesOrderLine[]
+  crmSalesOrderEvents           CrmSalesOrderEvent[]
   taskReminders                 TaskReminder[]
 
   @@index([organizationId])

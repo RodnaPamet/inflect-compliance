@@ -63,6 +63,15 @@ import { singleLineText } from '@/lib/crm/invoice-reference';
 import { effectiveAttemptState, type CrmInvoiceAttemptStateValue } from '@/lib/crm/accounting/issue';
 import { CRM_ACCOUNTING_WRITES_ACTIVE, CRM_INVOICE_DISPATCH_GRACE_MS } from '@/lib/crm/accounting/issue-policy';
 import { invoiceStatusInTx, type CrmInvoiceStatusView } from './invoice-status-view';
+import {
+    ORDER_EXCLUSION_MESSAGE,
+    orderExclusionInTx,
+    orderExclusionOfDbError,
+    readLiveOrderInTx,
+    readOrderPolicyInTx,
+    salesOrderReference,
+    type CrmOrderExclusion,
+} from './order-policy';
 
 /** The handoff contract an intent is written under; a later shape is a new version. */
 export const CRM_INVOICE_INTENT_CONTRACT = 'crm-invoice-intent/1';
@@ -95,14 +104,19 @@ export const CRM_INVOICE_ISSUERS = ['MANUAL', 'CONNECTION'] as const;
 export const CRM_INVOICE_ATTEMPTS_SHOWN = 50;
 export type CrmInvoiceIssuer = (typeof CRM_INVOICE_ISSUERS)[number];
 
-/** Why a revision is not offered to finance. */
+/**
+ * Why a revision is not offered to finance. P10.1 adds the order path's
+ * three (`order-policy.ts`): the workspace requires a confirmed order, the
+ * revision's order is a draft, or its only order was cancelled.
+ */
 export type CrmInvoiceIntentExclusion =
     | 'NOT_FOUND'
     | 'NOT_ACCEPTED'
     | 'INTEGRITY'
     | 'ACCOUNT_PRIVATE'
     | 'DEAL_LOST'
-    | 'NOT_YOURS';
+    | 'NOT_YOURS'
+    | CrmOrderExclusion;
 
 const EXCLUSION_MESSAGE: Record<CrmInvoiceIntentExclusion, string> = {
     NOT_FOUND: 'Quote revision not found.',
@@ -111,6 +125,7 @@ const EXCLUSION_MESSAGE: Record<CrmInvoiceIntentExclusion, string> = {
     ACCOUNT_PRIVATE: 'The account is private: make it a team account so finance can see it.',
     DEAL_LOST: 'The deal was lost; its quote is not handed to finance.',
     NOT_YOURS: 'Only the deal’s owner or a sales manager hands its quote to finance.',
+    ...ORDER_EXCLUSION_MESSAGE,
 };
 
 export interface CrmInvoiceIntentDocument {
@@ -281,6 +296,12 @@ export interface CrmInvoiceIntentDetail {
      */
     status: CrmInvoiceStatusView;
     /**
+     * P10.1: the revision's sales order that is not cancelled, if any. Its
+     * status is its own (confirmed, fulfilled) and moves apart from the
+     * intent's.
+     */
+    order: { id: string; orderReference: string; status: string; confirmedAt: Date | null } | null;
+    /**
      * What the caller may do with it now. `openQuote` (P06.3d): the caller
      * sees the deal, so the quote page and its PDFs open for them; finance
      * reads an intent whose account was made private since, but not its deal.
@@ -306,9 +327,15 @@ export interface CrmInvoiceIntentDetail {
     };
 }
 
+/**
+ * One row of an offer. `orderId` is the sales order the row was named by
+ * (P10.1), or null for a revision named directly; `revisionId` is null only
+ * for an order the caller cannot see.
+ */
 export type CrmInvoiceIntentOutcome =
     | {
         revisionId: string;
+        orderId: string | null;
         outcome: 'CREATED' | 'EXISTING';
         intent: CrmInvoiceIntentView;
         exclusion: null;
@@ -319,13 +346,26 @@ export type CrmInvoiceIntentOutcome =
          */
         orderReferenceDiffers: boolean;
     }
-    | { revisionId: string; outcome: 'EXCLUDED'; intent: null; exclusion: { code: CrmInvoiceIntentExclusion; message: string } };
+    | {
+        revisionId: string | null;
+        orderId: string | null;
+        outcome: 'EXCLUDED';
+        intent: null;
+        exclusion: { code: CrmInvoiceIntentExclusion; message: string };
+    };
 
 export interface OfferCrmInvoiceIntentsInput {
-    revisionIds: string[];
+    /** Accepted revisions offered directly. With `orderIds`, 1 to 20 in all. */
+    revisionIds?: string[] | null;
+    /**
+     * P10.1: confirmed sales orders, each offering its revision. The intent's
+     * order reference is the one given for the order, else the customer's
+     * own reference on the order, else the order's number (`SO-0001`).
+     */
+    orderIds?: string[] | null;
     /** The language of the PDF stored with the offer if none is stored yet (`bg` by default). */
     documentLocale?: string | null;
-    /** P07.1: an order reference per revision id, each one of `revisionIds`. */
+    /** P07.1: an order reference per revision id or (P10.1) order id named above. */
     orderReferences?: Record<string, string> | null;
 }
 
@@ -365,6 +405,9 @@ export interface CrmQuoteFinanceView {
     intent: Pick<CrmInvoiceIntentView, 'id' | 'revisionId' | 'status' | 'holdReasonCode' | 'version' | 'offeredAt' | 'grossMinor' | 'currency'> | null;
     /** Whether the caller may offer the current revision now, and if not, why. */
     offer: { allowed: boolean; refusal: CrmInvoiceIntentExclusion | 'ALREADY_OFFERED' | null };
+    /** P10.1: the workspace's order policy, and the current revision's order that is not cancelled, if any. */
+    orderPolicy: 'DIRECT' | 'ORDER_REQUIRED';
+    order: { id: string; orderNumber: number; orderReference: string; status: string; version: number } | null;
 }
 
 // ─── Rows ───────────────────────────────────────────────────────────────────
@@ -649,8 +692,8 @@ function exclusionOf(
     return null;
 }
 
-function excluded(revisionId: string, code: CrmInvoiceIntentExclusion): CrmInvoiceIntentOutcome {
-    return { revisionId, outcome: 'EXCLUDED', intent: null, exclusion: { code, message: EXCLUSION_MESSAGE[code] } };
+function excluded(revisionId: string | null, code: CrmInvoiceIntentExclusion, orderId: string | null = null): CrmInvoiceIntentOutcome {
+    return { revisionId, orderId, outcome: 'EXCLUDED', intent: null, exclusion: { code, message: EXCLUSION_MESSAGE[code] } };
 }
 
 async function readIntentByRevision(db: PrismaTx, tenantId: string, revisionId: string): Promise<IntentRow | null> {
@@ -678,7 +721,7 @@ async function checkOne(ctx: RequestContext, revisionId: string): Promise<Checke
         const existing = await readIntentByRevision(db, ctx.tenantId, revisionId);
         if (existing) return { kind: 'existing', intent: existing };
         const deal = await readVisibleDeal(db, ctx, row.quote.dealId);
-        const code = exclusionOf(ctx, row, deal);
+        const code = exclusionOf(ctx, row, deal) ?? (await orderExclusionInTx(db, ctx.tenantId, revisionId));
         if (code) return { kind: 'excluded', code };
         try {
             await assertMayWorkDeal(ctx, deal);
@@ -693,6 +736,7 @@ async function checkOne(ctx: RequestContext, revisionId: string): Promise<Checke
 function existing(revisionId: string, row: IntentRow, orderReference: string | null): CrmInvoiceIntentOutcome {
     return {
         revisionId,
+        orderId: null,
         outcome: 'EXISTING',
         intent: toView(row),
         exclusion: null,
@@ -724,7 +768,7 @@ async function offerOne(
         const row = await readVisibleRevision(db, ctx, revisionId);
         if (!row) return excluded(revisionId, 'NOT_FOUND');
         const deal = await readVisibleDeal(db, ctx, row.quote.dealId);
-        const code = exclusionOf(ctx, row, deal);
+        const code = exclusionOf(ctx, row, deal) ?? (await orderExclusionInTx(db, ctx.tenantId, revisionId));
         if (code) return excluded(revisionId, code);
         if (!mayWorkDeal(ctx, deal)) return excluded(revisionId, 'NOT_YOURS');
 
@@ -802,11 +846,18 @@ async function offerOne(
                 hasOrderReference: orderReference !== null,
             },
         });
-        return { revisionId, outcome: 'CREATED', intent: toView(intent), exclusion: null, orderReferenceDiffers: false };
+        return { revisionId, orderId: null, outcome: 'CREATED', intent: toView(intent), exclusion: null, orderReferenceDiffers: false };
+    }).catch((err: unknown) => {
+        // A policy changed between the check under the lock and the insert:
+        // the database refused it (`crm_invoice_intent_order_guard`), and the
+        // row says why rather than failing the whole offer.
+        const orderCode = orderExclusionOfDbError(err);
+        if (orderCode) return excluded(revisionId, orderCode);
+        throw err;
     });
 }
 
-/** Each order reference names a revision of the offer, as one line of at most 100 characters. */
+/** Each order reference names a revision or an order of the offer, as one line of at most 100 characters. */
 function parseOrderReferences(ids: readonly string[], input: Record<string, string> | null | undefined): Map<string, string> {
     const out = new Map<string, string>();
     if (!input) return out;
@@ -839,20 +890,50 @@ function parseOrderReferences(ids: readonly string[], input: Record<string, stri
 export async function offerCrmInvoiceIntents(ctx: RequestContext, input: OfferCrmInvoiceIntentsInput): Promise<{ rows: CrmInvoiceIntentOutcome[] }> {
     await assertCrm(ctx, 'view', 'CrmInvoiceIntent');
     await assertCrm(ctx, 'deals_manage', 'CrmInvoiceIntent');
-    const ids = Array.isArray(input.revisionIds) ? input.revisionIds : [];
+    const revisionIds = Array.isArray(input.revisionIds) ? input.revisionIds : [];
+    const orderIds = Array.isArray(input.orderIds) ? input.orderIds : [];
+    const ids = [...revisionIds, ...orderIds];
     if (ids.length === 0 || ids.length > CRM_INVOICE_INTENT_BATCH_MAX) {
-        throw badRequest(`Name 1 to ${CRM_INVOICE_INTENT_BATCH_MAX} revisions.`, { reason: 'CRM_INVOICE_INTENT_BATCH', max: CRM_INVOICE_INTENT_BATCH_MAX });
+        throw badRequest(`Name 1 to ${CRM_INVOICE_INTENT_BATCH_MAX} revisions or orders.`, { reason: 'CRM_INVOICE_INTENT_BATCH', max: CRM_INVOICE_INTENT_BATCH_MAX });
     }
     if (new Set(ids).size !== ids.length) {
-        throw badRequest('A revision is named once.', { reason: 'CRM_INVOICE_INTENT_BATCH_DUPLICATE' });
+        throw badRequest('A revision or an order is named once.', { reason: 'CRM_INVOICE_INTENT_BATCH_DUPLICATE' });
     }
     const locale = parseQuoteDocumentLocale(input.documentLocale ?? 'bg');
     const orderReferences = parseOrderReferences(ids, input.orderReferences);
     const rows: CrmInvoiceIntentOutcome[] = [];
-    for (const revisionId of ids) {
+    for (const revisionId of revisionIds) {
         rows.push(await offerOne(ctx, revisionId, locale, orderReferences.get(revisionId) ?? null));
     }
+    for (const orderId of orderIds) {
+        rows.push(await offerOrder(ctx, orderId, locale, orderReferences.get(orderId) ?? null));
+    }
     return { rows };
+}
+
+/**
+ * Offer a confirmed sales order's revision (P10.1): the same intent a
+ * direct offer of the revision makes or already made. An order the caller
+ * cannot see is `NOT_FOUND`; a draft is `ORDER_NOT_CONFIRMED`; a cancelled
+ * one `ORDER_CANCELLED`.
+ */
+async function offerOrder(
+    ctx: RequestContext,
+    orderId: string,
+    locale: QuoteDocumentLocale,
+    orderReference: string | null,
+): Promise<CrmInvoiceIntentOutcome> {
+    if (!isRecordId(orderId)) return excluded(null, 'NOT_FOUND', orderId);
+    const order = await runInTenantContext(ctx, (db) => db.crmSalesOrder.findFirst({
+        where: { id: orderId, tenantId: ctx.tenantId, revision: { quote: { deal: visibleDealWhere(ctx) } } },
+        select: { revisionId: true, status: true, orderNumber: true, customerReference: true },
+    }));
+    if (!order) return excluded(null, 'NOT_FOUND', orderId);
+    if (order.status === 'DRAFT') return excluded(order.revisionId, 'ORDER_NOT_CONFIRMED', orderId);
+    if (order.status === 'CANCELLED') return excluded(order.revisionId, 'ORDER_CANCELLED', orderId);
+    const reference = orderReference ?? order.customerReference ?? salesOrderReference(order.orderNumber);
+    const row = await offerOne(ctx, order.revisionId, locale, reference);
+    return { ...row, orderId };
 }
 
 // ─── Reads ──────────────────────────────────────────────────────────────────
@@ -980,7 +1061,7 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
     await assertCrm(ctx, 'view', 'CrmInvoiceIntent', intentId);
     return runInTenantContext(ctx, async (db) => {
         const intent = await readVisibleIntent(db, ctx, intentId);
-        const [row, events, decision, deal, links, handoffRow, attemptRows, effectiveLink] = await Promise.all([
+        const [row, events, decision, deal, links, handoffRow, attemptRows, effectiveLink, order] = await Promise.all([
             db.crmQuoteRevision.findFirst({
                 where: { id: intent.revisionId, tenantId: ctx.tenantId },
                 select: revisionWithQuoteSelect,
@@ -1019,6 +1100,7 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
                 where: { tenantId: ctx.tenantId, intentId: intent.id, state: 'EFFECTIVE' },
                 select: { id: true, linkSource: true },
             }),
+            readLiveOrderInTx(db, ctx.tenantId, intent.revisionId),
         ]);
         const finance = isCrmFinanceReviewer(ctx);
         const linked = intent.status === 'LINKED' && effectiveLink !== null;
@@ -1045,6 +1127,9 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
             links: links.map(toLinkView),
             attempts,
             status,
+            order: order
+                ? { id: order.id, orderReference: salesOrderReference(order.orderNumber), status: order.status, confirmedAt: order.confirmedAt }
+                : null,
             can: {
                 hold: mayHold(ctx, intent, deal),
                 release: intent.status === 'HELD' && finance,
@@ -1073,10 +1158,17 @@ export async function quoteFinanceViewInTx(
     current: RevisionWithQuote,
     deal: { ownerUserId: string | null; stage: { kind: string }; account: { visibility: string } },
 ): Promise<CrmQuoteFinanceView> {
-    const intent = await db.crmInvoiceIntent.findFirst({
-        where: { tenantId: ctx.tenantId, quoteId: current.quote.id },
-        select: intentSelect,
-    });
+    const [intent, live, orderPolicy] = await Promise.all([
+        db.crmInvoiceIntent.findFirst({
+            where: { tenantId: ctx.tenantId, quoteId: current.quote.id },
+            select: intentSelect,
+        }),
+        readLiveOrderInTx(db, ctx.tenantId, current.id),
+        readOrderPolicyInTx(db, ctx.tenantId),
+    ]);
+    const order = live
+        ? { id: live.id, orderNumber: live.orderNumber, orderReference: salesOrderReference(live.orderNumber), status: live.status, version: live.version }
+        : null;
     if (intent) {
         return {
             intent: {
@@ -1090,10 +1182,14 @@ export async function quoteFinanceViewInTx(
                 currency: intent.currency,
             },
             offer: { allowed: false, refusal: 'ALREADY_OFFERED' },
+            orderPolicy,
+            order,
         };
     }
-    const code = exclusionOf(ctx, current, deal) ?? (mayWorkDeal(ctx, deal) ? null : 'NOT_YOURS');
-    return { intent: null, offer: { allowed: code === null, refusal: code } };
+    const code = exclusionOf(ctx, current, deal)
+        ?? (current.status === 'ACCEPTED' ? await orderExclusionInTx(db, ctx.tenantId, current.id) : null)
+        ?? (mayWorkDeal(ctx, deal) ? null : 'NOT_YOURS');
+    return { intent: null, offer: { allowed: code === null, refusal: code }, orderPolicy, order };
 }
 
 // ─── Hold and release ───────────────────────────────────────────────────────

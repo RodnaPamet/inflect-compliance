@@ -3181,6 +3181,12 @@ enum CrmTimelineKind {
   QUOTE_ACCEPTED
   QUOTE_DECLINED
   QUOTE_EXPIRED
+  /// A sales order opened from an accepted revision of one of the account's
+  /// quotes, confirmed by the customer, or cancelled (P10.1): `dataJson`
+  /// names the order, its number and the revision.
+  ORDER_CREATED
+  ORDER_CONFIRMED
+  ORDER_CANCELLED
 
   @@schema("public")
 }
@@ -3267,6 +3273,37 @@ enum CrmInvoiceIntentStatus {
   LINKED
   IN_REVIEW
   ISSUING
+
+  @@schema("public")
+}
+
+/// How a workspace hands accepted quotes to finance (P10.1): straight to the
+/// finance queue, or only through a confirmed sales order.
+enum CrmOrderPolicy {
+  DIRECT
+  ORDER_REQUIRED
+
+  @@schema("public")
+}
+
+/// A sales order's standing (P10.1), separate from its invoice intent's.
+/// PARTIALLY_FULFILLED and FULFILLED are written by the fulfilment mirror
+/// (P10.2) and by nothing in P10.1.
+enum CrmSalesOrderStatus {
+  DRAFT
+  CONFIRMED
+  PARTIALLY_FULFILLED
+  FULFILLED
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// One step of a sales order's history (P10.1).
+enum CrmSalesOrderEventKind {
+  CREATED
+  CONFIRMED
+  CANCELLED
 
   @@schema("public")
 }

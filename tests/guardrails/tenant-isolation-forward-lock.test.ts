@@ -265,6 +265,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // releases nothing of A's finance queue.
     CrmInvoiceIntent: 'tests/integration/crm-invoice-intents.test.ts',
     CrmInvoiceIntentEvent: 'tests/integration/crm-invoice-intents.test.ts',
+    CrmOrderSettings: 'tests/integration/crm-orders.test.ts',
+    CrmSalesOrder: 'tests/integration/crm-orders.test.ts',
+    CrmSalesOrderLine: 'tests/integration/crm-orders.test.ts',
+    CrmSalesOrderEvent: 'tests/integration/crm-orders.test.ts',
     // P07.1 — another workspace holding CRM previews, hands off, downloads,
     // links and reviews nothing of A's.
     CrmInvoiceHandoffBatch: 'tests/integration/crm-invoice-handoffs.test.ts',

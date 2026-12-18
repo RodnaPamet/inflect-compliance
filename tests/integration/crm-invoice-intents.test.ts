@@ -330,7 +330,7 @@ describe('the offer', () => {
 
         const before = await getCrmQuote(seller, q.quoteId);
         expect(before.current).toMatchObject({ netMinor: 400_000, taxMinor: 80_000, grossMinor: 480_000, currency: 'EUR', status: 'ACCEPTED' });
-        expect(before.finance).toEqual({ intent: null, offer: { allowed: true, refusal: null } });
+        expect(before.finance).toEqual({ intent: null, offer: { allowed: true, refusal: null }, orderPolicy: 'DIRECT', order: null });
 
         const { rows } = await offerCrmInvoiceIntents(seller, { revisionIds: [q.revisionId] });
         expect(rows).toHaveLength(1);

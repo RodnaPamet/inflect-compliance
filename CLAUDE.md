@@ -6397,6 +6397,40 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   refusals first, then in the order dispatch asks), what the sink reported
   with the stops and withdrawals it caused, and the reports still waiting
   to be recorded. Before the freeze it reads no report.
+- **CRM's sales orders and order policy** (P10.1a, `crm-orders.prisma`
+  `CrmOrderSettings` / `CrmSalesOrder` / `CrmSalesOrderLine` /
+  `CrmSalesOrderEvent`, `usecases/crm/{order-policy,orders}.ts`, routes
+  `crm/orders…` and `admin/crm/order-settings`). A seller who may work the
+  deal opens an order for an ACCEPTED revision whose content still checks
+  out, at a TEAM account, on a deal not lost; the order copies the
+  revision's figures and lines and is frozen (trigger
+  `crm_sales_order_guard`, a deferred line count). One order that is not
+  cancelled per revision (partial unique `CrmSalesOrder_live_revision_key`),
+  so a second open answers `EXISTING`; a create key replays, 409
+  `CRM_ORDER_KEY_REUSED` otherwise. Its status is its own (DRAFT, CONFIRMED,
+  PARTIALLY_FULFILLED, FULFILLED, CANCELLED) and moves apart from the
+  invoice intent's: confirming records how (a closed channel list) and when
+  (not in the future, not before the revision); cancelling takes a closed
+  reason (`OTHER` needs a note) and is refused once finance has the
+  revision (409 `CRM_ORDER_INVOICE_INTENT_EXISTS`, and the database's
+  `CRM_SALES_ORDER_INVOICE_INTENT`). Every step names the version read and
+  a command id, takes the revision's finance lock
+  (`crm-invoice-intent:<tenant>:<revision>`), and writes an event, a
+  timeline entry and an audit row; the note is encrypted (`orderNote`) and
+  in no audit row. The workspace's ORDER POLICY (`CrmOrderSettings`, DIRECT
+  by default) is set on CRM's admin section by a PERSON holding
+  `crm.team_manage`, naming the version read and the number of open orders
+  reviewed (409 `CRM_ORDER_POLICY_REVIEW_STALE` when it moved). DIRECT
+  offers an accepted revision straight to finance unless its order is a
+  draft or its only order was cancelled; ORDER_REQUIRED only once an order
+  is confirmed. Both paths end in ONE invoice intent per revision: the
+  finance offer takes `orderIds` beside `revisionIds`, and
+  `orderExclusionInTx` / the trigger `crm_invoice_intent_order_guard` decide
+  the same exclusions (`ORDER_REQUIRED`, `ORDER_NOT_CONFIRMED`,
+  `ORDER_CANCELLED`), a racing policy change read back from the database's
+  refusal (`orderExclusionOfDbError`). `CRM_ORDER_CREATION_ACTIVE`
+  (`src/lib/crm/order-brake.ts`) stops new orders and nothing else.
+  Nothing here writes stock, books an invoice or sends a message.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

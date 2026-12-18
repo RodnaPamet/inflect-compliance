@@ -21057,7 +21057,11 @@
       "EVIDENCE_REQUEST_RELEASE_SCHEDULED": "Release date set on an evidence request",
       "EVIDENCE_REQUEST_RELEASE_CLEARED": "Release date taken off an evidence request",
       "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released on its date",
-      "EVIDENCE_REQUEST_BELL_CHANGED": "Evidence request bell changed"
+      "EVIDENCE_REQUEST_BELL_CHANGED": "Evidence request bell changed",
+      "CRM_SALES_ORDER_CREATED": "CRM sales order opened",
+      "CRM_SALES_ORDER_CONFIRMED": "CRM sales order confirmed by the customer",
+      "CRM_SALES_ORDER_CANCELLED": "CRM sales order cancelled",
+      "CRM_ORDER_POLICY_CHANGED": "CRM order policy changed"
     },
     "entity": {
       "access_review": "Access review",
@@ -21466,7 +21470,11 @@
       "audit_evidence_request_tag": "Evidence request tag",
       "audit_firm_request_field": "Firm request field",
       "audit_firm_request_field_value": "Firm request field value",
-      "audit_evidence_request_bell": "Evidence request bell"
+      "audit_evidence_request_bell": "Evidence request bell",
+      "crm_order_settings": "CRM order policy",
+      "crm_sales_order": "CRM sales order",
+      "crm_sales_order_line": "CRM sales order line",
+      "crm_sales_order_event": "CRM sales order step"
     }
   },
   "workspaceText": {
@@ -23469,7 +23477,10 @@
           "TASK_REOPENED": "Task reopened",
           "TASK_CANCELLED": "Task cancelled",
           "TASK_REASSIGNED": "Task reassigned",
-          "TASK_RESCHEDULED": "Task deadline changed"
+          "TASK_RESCHEDULED": "Task deadline changed",
+          "ORDER_CREATED": "Sales order opened",
+          "ORDER_CONFIRMED": "Sales order confirmed",
+          "ORDER_CANCELLED": "Sales order cancelled"
         }
       },
       "search": {
@@ -24926,7 +24937,10 @@
             "ACCOUNT_PRIVATE": "The account is private. Make it a team account first.",
             "DEAL_LOST": "The deal is lost.",
             "NOT_YOURS": "Only someone who works this deal can offer it.",
-            "ALREADY_OFFERED": "Already offered to finance."
+            "ALREADY_OFFERED": "Already offered to finance.",
+            "ORDER_REQUIRED": "This workspace hands quotes to finance through a confirmed sales order. Open one first.",
+            "ORDER_NOT_CONFIRMED": "The sales order is not confirmed yet. Record the customer’s confirmation first.",
+            "ORDER_CANCELLED": "The sales order was cancelled. Open a new one if the customer orders after all."
           }
         },
         "history": {
