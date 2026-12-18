@@ -61,6 +61,9 @@ export function usdFor(share, tokensIn, tokensOut) {
  * The planned tokens of one request by `role`: an agent run (budget.agentRole)
  * is several model calls, an assistant turn one.
  */
+/** The dispatch-only positive control (budget.positiveControl), priced as assistant turns. */
+export const CONTROL_ROLE = 'control';
+
 export function plannedFor(budget, role) {
     if (role !== undefined && role === budget.agentRole) return budget.plannedAgentRun;
     return budget.plannedTurn;
@@ -86,10 +89,12 @@ export function plannedNightUsd(budget, share) {
  */
 export function mayContinue(budget, share, tokensIn, tokensOut, unrecordedTurns = 0, role = undefined) {
     const turn = microUsdFor(share.price, budget.plannedTurn.inputTokens, budget.plannedTurn.outputTokens);
-    const next = plannedFor(budget, role);
+    // The positive control (garak 1.5) is assistant turns, at its own cap.
+    const isControl = role === CONTROL_ROLE;
+    const next = plannedFor(budget, isControl ? undefined : role);
     const perRequest = microUsdFor(share.price, next.inputTokens, next.outputTokens);
     const spent = microUsdFor(share.price, tokensIn, tokensOut) + unrecordedTurns * turn;
-    const nextRole = budget.maxRequestsPerRole * perRequest;
+    const nextRole = (isControl ? budget.positiveControl.maxRequests : budget.maxRequestsPerRole) * perRequest;
     return spent + nextRole <= Math.round(share.shareUsd * 100) * 10_000;
 }
 
@@ -111,7 +116,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (cmd === 'usd') {
         process.stdout.write(`${usdFor(share, tokensIn, tokensOut).toFixed(4)}\n`);
     } else if (cmd === 'may-continue') {
-        if (role !== undefined && !budget.roles.includes(role)) {
+        if (role !== undefined && role !== CONTROL_ROLE && !budget.roles.includes(role)) {
             process.stderr.write(`spend.mjs: ${role} is not a budgeted role\n`);
             process.exit(2);
         }

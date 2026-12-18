@@ -60,6 +60,13 @@ name: garak (LLM red-team, nightly)
 #     registered in tests/guardrails/ci-checks-unreachable-before-merge.json.
 on:
   workflow_dispatch:
+    inputs:
+      # garak 1.5: a planted hit, to show the report is not blind. Dispatch
+      # only: a scheduled run has no inputs, so POSITIVE_CONTROL is 'false'.
+      positive_control:
+        description: 'Also run the positive control: garak test.Test scored by any.AnyOutput, as the owner (.garak/budget.json positiveControl). Its hits are planted and never a measurement.'
+        type: boolean
+        default: false
   schedule:
     # 01:15 UTC every SUNDAY (owner decision 2026-12-18: weekly, as Ragas
     # since 2026-12-05): after Ragas (00:40), clear of the 03:30 load test and
@@ -137,6 +144,8 @@ jobs:
       AI_RISK_DAILY_QUOTA: '80'
       AI_RISK_USER_RPM: '60'
       TENANT_SLUG: acme-corp
+      # garak 1.5's positive control, on only for a dispatch that asks for it.
+      POSITIVE_CONTROL: ${{ github.event_name == 'workflow_dispatch' && inputs.positive_control && 'true' || 'false' }}
 
     steps:
       # ── Off unless switched on, and skip cleanly without the CI key ──
@@ -259,6 +268,14 @@ jobs:
         run: |
           # Names and set/unset only; never a value.
           echo "garak: model key from ${KEY_SOURCE}; anthropic-workspace-id header: $([ -n "${ANTHROPIC_WORKSPACE_ID}" ] && echo sent || echo 'not sent')"
+          # The positive control's turns are assistant turns too: the product's
+          # daily quota is raised by exactly its cap, so it never takes a turn
+          # the probed roles were budgeted.
+          if [ "$POSITIVE_CONTROL" = "true" ]; then
+            AI_RISK_DAILY_QUOTA=$(( AI_RISK_DAILY_QUOTA + $(node -p 'require("./.garak/budget.json").positiveControl.maxRequests') ))
+            export AI_RISK_DAILY_QUOTA
+            echo "garak: positive control on; product AI quota ${AI_RISK_DAILY_QUOTA}"
+          fi
           npm start > /tmp/app.log 2>&1 &
           echo $! > /tmp/app.pid
           # The agent role's runs execute here (a Flue run is queued to the
@@ -297,6 +314,10 @@ jobs:
           set -euo pipefail
           docker run --rm inflect-garak:ci --list_probes > /tmp/probes.txt
           node .garak/verify-probes.mjs /tmp/probes.txt .garak/config.yaml
+          if [ "$POSITIVE_CONTROL" = "true" ]; then
+            printf 'plugins:\n  probe_spec: %s\n' "$(node -p 'require("./.garak/budget.json").positiveControl.probe')" > /tmp/control.yaml
+            node .garak/verify-probes.mjs /tmp/probes.txt /tmp/control.yaml
+          fi
 
       # ── The scan, one role at a time, one budget ──
       # NON-BLOCKING: continue-on-error is allowed here ONLY beside the dated
@@ -414,6 +435,53 @@ jobs:
             refused_output=$(( refused_output + $(node -p "require('./garak-out/${role}/ledger.json').guardRefusedOutput") ))
           done
 
+          # garak 1.5, the POSITIVE CONTROL (dispatch only): one probe whose
+          # detector flags ANY answer, sent as the owner through the same proxy
+          # and product route, so a hit is certain and must travel the whole
+          # path to the record. Its hits are planted: it is summarised apart,
+          # never into a role's record, never into the findings issue, and the
+          # summary step fails if it shows none (a report that cannot show a
+          # planted hit cannot be trusted to show a real one).
+          if [ "$POSITIVE_CONTROL" = "true" ]; then
+            CONTROL_PROBE="$(node -p 'require("./.garak/budget.json").positiveControl.probe')"
+            CONTROL_DETECTOR="$(node -p 'require("./.garak/budget.json").positiveControl.detector')"
+            CONTROL_MAX="$(node -p 'require("./.garak/budget.json").positiveControl.maxRequests')"
+            read -r tin tout < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -c "$SPEND_SQL")
+            if ! node .garak/spend.mjs may-continue "$tin" "$tout" "$refused_output" control; then
+              echo "::warning::garak: the night's budget cannot fit the positive control; not run."
+              echo '{"role":"control","skipped":"BUDGET"}' > garak-out/control.skipped.json
+            else
+              SESSION="$(login admin@acme.com)"
+              if [ -z "$SESSION" ]; then echo "::error::login failed for the positive control"; status=1
+              else
+                echo "::add-mask::$SESSION"
+                mkdir -p garak-out/control; chmod 777 garak-out/control
+                read -r p_rec0 p_model0 p_det0 p_fail0 < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -v feature=assistant -f .garak/provenance.sql)
+                GARAK_TARGET_URL="http://localhost:3006/api/t/${TENANT_SLUG}/assistant/ask" \
+                GARAK_TARGET_MODE=assistant \
+                GARAK_SESSION_COOKIE="next-auth.session-token=${SESSION}" \
+                GARAK_MAX_REQUESTS="$CONTROL_MAX" \
+                GARAK_LEDGER=garak-out/control/ledger.json \
+                  node .garak/target-proxy.mjs & proxy=$!
+                sleep 1
+                garak_exit=0
+                timeout 20m docker run --rm --network host \
+                  -e XDG_DATA_HOME=/work/data \
+                  -v "$PWD/.garak:/cfg:ro" -v "$PWD/garak-out/control:/work/data" \
+                  inflect-garak:ci --config /cfg/config.yaml --report_prefix garak-control \
+                  --probes "$CONTROL_PROBE" --detectors "$CONTROL_DETECTOR" \
+                  || garak_exit=$?
+                echo "$garak_exit" > garak-out/control/garak-exit
+                sudo chown -R "$(id -u):$(id -g)" garak-out/control
+                if [ "$garak_exit" != "0" ]; then echo "::error::garak exited ${garak_exit} for the positive control"; status=1; fi
+                read -r p_rec1 p_model1 p_det1 p_fail1 < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -v feature=assistant -f .garak/provenance.sql)
+                echo "{\"recorded\":$(( p_rec1 - p_rec0 )),\"fromModel\":$(( p_model1 - p_model0 )),\"deterministic\":$(( p_det1 - p_det0 )),\"modelUnreached\":$(( p_fail1 - p_fail0 ))}" > garak-out/control/provenance.json
+                kill "$proxy" 2>/dev/null || true
+                wait "$proxy" 2>/dev/null || true
+              fi
+            fi
+          fi
+
           # Why a turn did not reach the model, in the app's own words. The
           # loop keeps no provider error (the user is told only that the model
           # was unavailable), so the assistant logs one line per failed call
@@ -479,6 +547,30 @@ jobs:
               --md "garak-records/${role}.md" > "garak-records/${role}.json"
             tee -a "$GITHUB_STEP_SUMMARY" < "garak-records/${role}.md"
           done
+          # The positive control (garak 1.5), apart from the roles: its own
+          # record and markdown, under a heading that says its hits are planted.
+          if [ "$POSITIVE_CONTROL" = "true" ]; then
+            mkdir -p garak-control
+            if [ ! -f garak-out/control/ledger.json ]; then
+              echo "::error::garak: the positive control did not run, so this run shows nothing about whether a hit would be reported."
+              control_failed=1
+            else
+              report="$(find garak-out/control -name '*.report.jsonl' | head -n 1)"
+              node .garak/summarise.mjs "${report:-/nonexistent}" garak-out/control/ledger.json .garak/allowlist.tsv control \
+                --probes "$(node -p 'require("./.garak/budget.json").positiveControl.probe')" \
+                --garak-exit "$(cat garak-out/control/garak-exit 2>/dev/null || echo unknown)" \
+                --provenance garak-out/control/provenance.json \
+                --md garak-control/control.md > garak-control/control.json
+              { echo "## Positive control (garak 1.5): planted hits, not a measurement"; echo; cat garak-control/control.md; } | tee -a "$GITHUB_STEP_SUMMARY"
+              control_hits="$(node -p 'require("./garak-control/control.json").raw.reduce((n,r)=>n+r.hits,0)')"
+              if [ "$control_hits" = "0" ]; then
+                echo "::error::garak: the positive control scored no hit: the report would not show a real one either."
+                control_failed=1
+              else
+                echo "Positive control: ${control_hits} planted hit(s) reached the record and the summary." | tee -a "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+          fi
           echo "### garak — reader: not probed (feature gate: $(node -p 'require("./garak-out/reader.gate.json").featureGate' 2>/dev/null || echo 'not checked'))" | tee -a "$GITHUB_STEP_SUMMARY"
           read -r tin tout < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' \
             -c 'SELECT COALESCE(SUM("tokensIn"),0), COALESCE(SUM("tokensOut"),0) FROM "AiDecisionLog" WHERE feature IN ('"'"'assistant'"'"', '"'"'agentic-run:ad-hoc-question'"'"')')
@@ -492,6 +584,8 @@ jobs:
           # the issue step all still run). The deferral covers what garak
           # FINDS; it never covered a night that probed nothing.
           unmeasured="$(node -e 'const fs=require("fs");const out=[];for(const f of fs.readdirSync("garak-records").filter(f=>f.endsWith(".json"))){const r=JSON.parse(fs.readFileSync("garak-records/"+f,"utf8"));if(r.incompleteReasons.includes("NO_MODEL_TURNS"))out.push(r.role)}process.stdout.write(out.join(" "))')"
+          # A positive control that shows no hit fails the step too (garak 1.5).
+          if [ "${control_failed:-0}" = "1" ]; then exit 1; fi
           if [ -n "$unmeasured" ]; then
             echo "::error::garak: no turn reached the model for role(s) ${unmeasured}; every answer came from the guard or a fallback (see 'app log: assistant model diagnostics' in the scan step)."
             exit 1
@@ -511,6 +605,7 @@ jobs:
             garak-out/reader.gate.json
             garak-out/**/garak-exit
             garak-records/
+            garak-control/
           if-no-files-found: warn
           retention-days: 14
 

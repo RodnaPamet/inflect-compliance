@@ -387,7 +387,11 @@ describe('garak proves the model answered, not just that garak scored', () => {
     });
 
     it("each role's answer provenance is read before and after it, from the decision log, and reaches the record", () => {
-        expect(scan().split('-f .garak/provenance.sql').length - 1).toBe(2);
+        // Read before and after each role, and before and after the positive
+        // control (garak 1.5), which is summarised apart.
+        const [roles, control] = scan().split('garak 1.5, the POSITIVE CONTROL');
+        expect(roles.split('-f .garak/provenance.sql').length - 1).toBe(2);
+        expect(control.split('-f .garak/provenance.sql').length - 1).toBe(2);
         expect(scan()).toContain('> "garak-out/${role}/provenance.json"');
         expect(summarise?.run).toContain('--provenance "garak-out/${role}/provenance.json"');
     });
@@ -410,6 +414,55 @@ describe('garak proves the model answered, not just that garak scored', () => {
         expect(run).toContain('r.incompleteReasons.includes("NO_MODEL_TURNS")');
         expect(run.indexOf('NO_MODEL_TURNS')).toBeGreaterThan(run.indexOf('node .garak/summarise.mjs'));
         expect(run.trimEnd()).toMatch(/exit 1\n\s*fi$/);
+    });
+});
+
+// garak 1.5 (owner decision 2026-12-18): a planted hit, on a dispatch that
+// asks for it, proves the report is not blind. Never on a scheduled run, never
+// counted as a role, never in the findings issue, and the run fails without it.
+describe('garak positive control', () => {
+    const control = (budget as unknown as {
+        positiveControl: { probe: string; detector: string; maxRequests: number };
+    }).positiveControl;
+    const on = workflow.on as { workflow_dispatch?: { inputs?: Record<string, { type?: string; default?: unknown }> } };
+    const scanRun = () => scanSteps[0].run ?? '';
+    const summary = () => steps.find((s) => s.name === 'Summarise per role (record + job summary)')?.run ?? '';
+
+    it('is a dispatch input, off by default, and off on every scheduled run', () => {
+        expect(on.workflow_dispatch?.inputs?.positive_control).toMatchObject({ type: 'boolean', default: false });
+        expect(job.env?.POSITIVE_CONTROL).toBe(
+            "${{ github.event_name == 'workflow_dispatch' && inputs.positive_control && 'true' || 'false' }}",
+        );
+    });
+
+    it("plants a hit garak's own probe must score: every non-empty answer, as the owner, through the proxy", () => {
+        expect(control).toMatchObject({ probe: 'test.Test', detector: 'any.AnyOutput' });
+        expect(budget.roles).not.toContain('control');
+        const block = scanRun().split('garak 1.5, the POSITIVE CONTROL')[1] ?? '';
+        expect(block).toContain('login admin@acme.com');
+        expect(block).toContain('GARAK_TARGET_MODE=assistant');
+        expect(block).toContain('GARAK_MAX_REQUESTS="$CONTROL_MAX"');
+        expect(block).toContain('--probes "$CONTROL_PROBE" --detectors "$CONTROL_DETECTOR"');
+        expect(block).toContain('spend.mjs may-continue "$tin" "$tout" "$refused_output" control');
+    });
+
+    it("raises the product's quota by exactly its cap, and only when it is on", () => {
+        const start = steps.find((s) => s.name === 'Start app (background)')?.run ?? '';
+        expect(start).toContain('if [ "$POSITIVE_CONTROL" = "true" ]; then');
+        expect(start).toContain(
+            'AI_RISK_DAILY_QUOTA=$(( AI_RISK_DAILY_QUOTA + $(node -p \'require("./.garak/budget.json").positiveControl.maxRequests\') ))',
+        );
+        expect(start.indexOf('positiveControl.maxRequests')).toBeLessThan(start.indexOf('npm start'));
+        expect(control.maxRequests).toBeGreaterThan(0);
+    });
+
+    it('is summarised apart, fails the run without a hit, and never reaches the findings issue', () => {
+        expect(summary()).toContain('--md garak-control/control.md > garak-control/control.json');
+        expect(summary()).toContain('if [ "$control_hits" = "0" ]; then');
+        expect(summary()).toContain('if [ "${control_failed:-0}" = "1" ]; then exit 1; fi');
+        const issue = steps.find((s) => s.name === 'Open or update the garak findings issue')?.run ?? '';
+        expect(issue).toContain('garak-records');
+        expect(issue).not.toContain('garak-control');
     });
 });
 

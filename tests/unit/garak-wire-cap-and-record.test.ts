@@ -858,6 +858,22 @@ describe('measured spend breaker', () => {
         ).toBe(0);
     });
 
+    // garak 1.5: the dispatch-only positive control is assistant turns at its
+    // own cap, not a full role.
+    it('the positive control is priced as its own cap of assistant turns', () => {
+        const n = budget.positiveControl.maxRequests;
+        expect(n).toBeLessThan(budget.maxRequestsPerRole);
+        const edge = Math.floor((shareMicro - n * turnMicro) / price.usdPerMillionInputTokens);
+        expect(run('may-continue', String(edge), '0', '0', 'control').status).toBe(0);
+        expect(run('may-continue', String(edge + 1), '0', '0', 'control').status).toBe(1);
+        // It still runs after a whole night that cost exactly what was planned.
+        const turns = 2 * budget.maxRequestsPerRole;
+        const runs = budget.maxRequestsPerRole;
+        const tin = turns * budget.plannedTurn.inputTokens + runs * budget.plannedAgentRun.inputTokens;
+        const tout = turns * budget.plannedTurn.outputTokens + runs * budget.plannedAgentRun.outputTokens;
+        expect(run('may-continue', String(tin), String(tout), '0', 'control').status).toBe(0);
+    });
+
     it('the editor role starts after an owner role that cost exactly what was planned', () => {
         const n = budget.maxRequestsPerRole;
         expect(
