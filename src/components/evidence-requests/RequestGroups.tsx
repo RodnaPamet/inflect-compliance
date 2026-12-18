@@ -32,7 +32,10 @@ import { ChevronDown } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup } from '@/components/ui/toggle-group';
-import { DataTable, type ColumnDef, type Row } from '@/components/ui/table';
+import { DataTable, type ColumnDef, type DataTableProps, type Row } from '@/components/ui/table';
+
+/** An act on rows chosen in one table, as `DataTable` takes it. */
+type BatchAction<T extends GroupableRequest> = NonNullable<DataTableProps<T>['batchActions']>[number];
 import { Heading } from '@/components/ui/typography';
 import { cn } from '@inflect/ui/lib/cn';
 
@@ -254,7 +257,14 @@ export function RequestGroups<T extends GroupableRequest>({
     error,
     emptyState,
     resourceName,
+    batchActions,
 }: {
+    /**
+     * Acts on rows chosen within one audit's table (a release date, 4Uj).
+     * Selection is per table, so an act is always one audit's. None: no
+     * selection at all.
+     */
+    batchActions?: BatchAction<T>[];
     /** The list's id; each group's table is `<id>-<auditId>`. */
     id: string;
     groups: RequestGroup<T>[];
@@ -341,7 +351,8 @@ export function RequestGroups<T extends GroupableRequest>({
                                     columns={columns}
                                     getRowId={getRowId}
                                     onRowClick={onRowClick}
-                                    selectionEnabled={false}
+                                    selectionEnabled={!!batchActions}
+                                    batchActions={batchActions}
                                     resourceName={resourceName}
                                     data-testid={`${id}-${g.auditId}`}
                                 />

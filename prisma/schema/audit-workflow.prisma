@@ -866,38 +866,51 @@ model AuditWorkpaperNarrative {
 /// (Epic B manifest) and sanitised on write; no audit row, notification or
 /// email carries them.
 model AuditEvidenceRequest {
-  id                   String                     @id @default(cuid())
-  tenantId             String
-  auditId              String
+  id                       String                     @id @default(cuid())
+  tenantId                 String
+  auditId                  String
   /// Per audit, from `AuditEvidenceRequestSequence`; never changes.
-  number               Int
-  title                String
-  description          String?
+  number                   Int
+  title                    String
+  description              String?
   /// Optional pointers to what the request is about. Column-scoped SET NULL in
   /// the migration, so deleting a control or checklist item keeps the request.
-  controlId            String?
-  auditChecklistItemId String?
-  dueDate              DateTime?
-  status               AuditEvidenceRequestStatus @default(DRAFT)
-  createdByUserId      String
-  openedAt             DateTime?
-  openedByUserId       String?
-  submittedAt          DateTime?
-  submittedByUserId    String?
-  responseNote         String?
-  decidedAt            DateTime?
-  decidedByUserId      String?
-  returnReason         String?
-  cancelledAt          DateTime?
-  cancelledByUserId    String?
+  controlId                String?
+  auditChecklistItemId     String?
+  dueDate                  DateTime?
+  status                   AuditEvidenceRequestStatus @default(DRAFT)
+  createdByUserId          String
+  openedAt                 DateTime?
+  openedByUserId           String?
+  submittedAt              DateTime?
+  submittedByUserId        String?
+  responseNote             String?
+  decidedAt                DateTime?
+  decidedByUserId          String?
+  returnReason             String?
+  cancelledAt              DateTime?
+  cancelledByUserId        String?
   /// The values of the firm's three request fields (Infleqt Audit 4Ug): each
   /// a value of the field in that slot, of this workspace's firm (trigger
   /// `audit_evidence_request_firm_field_values`).
-  firmFieldValue1Id    String?
-  firmFieldValue2Id    String?
-  firmFieldValue3Id    String?
-  createdAt            DateTime                   @default(now())
-  updatedAt            DateTime                   @updatedAt
+  firmFieldValue1Id        String?
+  firmFieldValue2Id        String?
+  firmFieldValue3Id        String?
+  /// A release date (Infleqt Audit 4Uj): a draft carrying it is opened on that
+  /// day by the release job, as `releaseScheduledByUserId`, their authority
+  /// read again on the day. The four schedule columns are set together; only a
+  /// draft carries them, and a request that leaves draft loses them (trigger
+  /// `audit_evidence_request_release_leaves_with_draft`).
+  releaseOn                DateTime?                  @db.Date
+  releaseNotifyByEmail     Boolean?
+  releaseScheduledByUserId String?
+  releaseScheduledAt       DateTime?
+  /// A release that could not be done: the day and a code from a closed list
+  /// (CHECK `AuditEvidenceRequest_release_failure_shape`).
+  releaseFailedOn          DateTime?                  @db.Date
+  releaseFailure           String?
+  createdAt                DateTime                   @default(now())
+  updatedAt                DateTime                   @updatedAt
 
   tenant             Tenant                           @relation(fields: [tenantId], references: [id])
   firmFieldValue1    AuditFirmRequestFieldValue?      @relation("FirmFieldValue1", fields: [firmFieldValue1Id], references: [id], onDelete: Restrict)

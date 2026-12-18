@@ -2264,6 +2264,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: 'Open drafts of one audit, all or none; the caller must be a requester on each.',
     },
     {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/release$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Give drafts of one audit a release date, or take it off, all or none (4Uj); scheduling needs the right to open each now.',
+    },
+    {
         path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/import$`),
         methods: ['POST'],
         permission: 'audits.fieldwork',

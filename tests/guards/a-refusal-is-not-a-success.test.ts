@@ -168,9 +168,12 @@ describe('an executor that computes a refusal must report one', () => {
             // (P09.2a2), which refuse nothing: a recipient skipped or refused,
             // a campaign that paused itself and a fact the sink already held
             // are the dispatcher working, reported as `outcome`.
-            callSites: 70,
+            // 71 since `evidence-request-release` (Infleqt Audit 4Uj), which
+            // refuses nothing: a draft that could not be released is the job
+            // working, recorded on the draft and counted in `failed`.
+            callSites: 71,
             carryingASignal: 15,
-            withoutASignal: 55,
+            withoutASignal: 56,
         });
     });
 

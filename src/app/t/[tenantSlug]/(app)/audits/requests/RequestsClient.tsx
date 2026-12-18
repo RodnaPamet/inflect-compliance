@@ -35,7 +35,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { createColumns } from '@/components/ui/table';
+import { createColumns, type DataTableProps } from '@/components/ui/table';
 import { FileContent, Plus } from '@inflect/ui/components/ui/icons/glyphs';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -47,6 +47,7 @@ import { useCurrentUserId, useTenantApiUrl } from '@/lib/tenant-context-provider
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
     STATUS_VARIANT,
+    refusalMessage,
     personName,
     useRequestStatusLabel,
     type EvidenceRequestListPayload,
@@ -55,6 +56,8 @@ import {
 } from './_components/request-types';
 import { REQUEST_FILTER_KEYS, buildRequestFilters, type FirmFieldFilter, type PrimaryPeopleFilter } from './filter-defs';
 import { requestFormHref } from './_components/RequestFormPage';
+import { ReleaseModal } from './_components/ReleaseFields';
+import { useToast } from '@/components/ui/hooks';
 import type { MyDay } from '@/app-layer/usecases/evidence-request-my-day';
 import { MyDayRail, MyDaySummary } from '@/components/evidence-requests/MyDayPanel';
 
@@ -234,6 +237,56 @@ function RequestsInner({
     const listQuery = searchParams?.toString() ?? '';
     const listHref = `/t/${tenantSlug}/audits/requests` + (listQuery ? '?' + listQuery : '');
     const showDetails = switches.showDetails;
+    const toast = useToast();
+
+    // A release date for drafts chosen in one audit's table (4Uj). Only drafts
+    // the viewer may open now are sent; the server asks again, all or none.
+    const [releaseIds, setReleaseIds] = useState<string[] | null>(null);
+    const [releaseBusy, setReleaseBusy] = useState(false);
+    const [releaseError, setReleaseError] = useState('');
+    const batchActions = useMemo<DataTableProps<EvidenceRequestRow>['batchActions']>(
+        () =>
+            mayImport
+                ? [
+                      {
+                          label: t('evidenceRequests.release.scheduleAction'),
+                          onClick: (chosen) => {
+                              const ids = chosen.map((r) => r.original).filter((r) => r.actions.transitions.includes('OPEN')).map((r) => r.id);
+                              if (ids.length === 0) {
+                                  toast.error(t('evidenceRequests.release.nothingToSchedule'));
+                                  return;
+                              }
+                              setReleaseError('');
+                              setReleaseIds(ids);
+                          },
+                      },
+                  ]
+                : undefined,
+        [mayImport, t, toast],
+    );
+    async function scheduleRelease(release: { on: string; notifyByEmail: boolean }) {
+        if (!releaseIds) return;
+        setReleaseBusy(true);
+        setReleaseError('');
+        try {
+            const res = await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/release`), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ requestIds: releaseIds, release }),
+            });
+            if (!res.ok) {
+                setReleaseError(await refusalMessage(res, t('evidenceRequests.act.failed')));
+                return;
+            }
+            toast.success(t('evidenceRequests.release.scheduled', { count: releaseIds.length }));
+            setReleaseIds(null);
+            void query.mutate();
+        } catch {
+            setReleaseError(t('evidenceRequests.act.failed'));
+        } finally {
+            setReleaseBusy(false);
+        }
+    }
 
     const rows = useMemo(
         () => filterRequests(allRows, state, search, me, { view: switches.view, showFinished: switches.showFinished }),
@@ -326,7 +379,22 @@ function RequestsInner({
                     header: t('evidenceRequests.colStatus'),
                     accessorFn: (r) => r.status,
                     cell: ({ row }) => (
-                        <StatusBadge variant={STATUS_VARIANT[row.original.status]}>{statusLabel(row.original.status)}</StatusBadge>
+                        <div className="space-y-tight">
+                            <StatusBadge variant={STATUS_VARIANT[row.original.status]}>{statusLabel(row.original.status)}</StatusBadge>
+                            {/* A draft's release date, or that it was not released (4Uj). */}
+                            {row.original.release ? (
+                                <span
+                                    className="block whitespace-nowrap text-xs text-content-muted"
+                                    data-testid="evidence-request-releases-on"
+                                >
+                                    {t('evidenceRequests.release.chip', { date: formatDate(row.original.release.on) })}
+                                </span>
+                            ) : row.original.releaseFailure ? (
+                                <span className="block whitespace-nowrap text-xs text-content-warning" data-testid="evidence-request-not-released">
+                                    {t('evidenceRequests.release.notReleased')}
+                                </span>
+                            ) : null}
+                        </div>
                     ),
                 },
                 {
@@ -483,6 +551,7 @@ function RequestsInner({
                     columns={columns}
                     rowHref={rowHref}
                     onNavigate={guardedPush}
+                    batchActions={batchActions}
                     loading={query.isLoading}
                     error={loadError}
                     resourceName={(plural) =>
@@ -497,7 +566,18 @@ function RequestsInner({
                     }
                 />
             }
-        />
+        >
+            <ReleaseModal
+                // A fresh dialog each time it opens, so no earlier choice lingers.
+                key={releaseIds ? releaseIds.join(',') : 'closed'}
+                open={releaseIds !== null}
+                count={releaseIds?.length ?? 0}
+                busy={releaseBusy}
+                error={releaseError}
+                onSchedule={(release) => void scheduleRelease(release)}
+                onClose={() => setReleaseIds(null)}
+            />
+        </EntityListPage>
     );
 }
 

@@ -130,6 +130,7 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'data-lifecycle',
     'dau-mau-aggregator',
     'evidence-request-due-notification',
+    'evidence-request-release',
     'evidence-stale-review-sweep',
     'exception-expiry-monitor',
     'external-write-dispatch',

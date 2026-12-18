@@ -349,6 +349,7 @@
     "evidence-expiry-monitor": {"owner": "GRC"},
     "evidence-import": {"owner": "GRC"},
     "evidence-request-due-notification": {"owner": "GRC", "shared": ["AUDIT"], "note": "Evidence requests run in both editions; only the Client items are the audit edition's."},
+    "evidence-request-release": {"owner": "GRC", "shared": ["AUDIT"], "note": "Opens drafts on their release date as their scheduler; evidence requests run in both editions (4Uj)."},
     "evidence-stale-review-sweep": {"owner": "GRC"},
     "exception-expiry-monitor": {"owner": "GRC"},
     "external-write-dispatch": {"owner": "GRC"},

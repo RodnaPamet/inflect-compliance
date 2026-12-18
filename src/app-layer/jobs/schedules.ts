@@ -17,6 +17,7 @@
  *   - policy-review-reminder:  daily at 08:00 UTC (overdue review audit)
  *   - task-due-notification:   daily at 08:00 local (NOTIFICATIONS_TZ) (in-app task deadline reminders)
  *   - evidence-request-due-notification: daily at 08:05 local (NOTIFICATIONS_TZ) (in-app evidence request deadline reminders)
+ *   - evidence-request-release: hourly 08:02-20:02 local (NOTIFICATIONS_TZ) (drafts opened on their release date)
  *   - client-request-digest: Mondays at 08:10 local (NOTIFICATIONS_TZ) (the client users' weekly summary email)
  *   - retention-sweep:         daily at 04:00 UTC (evidence archival)
  *   - notification-dispatch:   daily at 07:00 UTC (single-pass: monitors + digest dispatch)
@@ -615,6 +616,19 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         tz: env.NOTIFICATIONS_TZ,
         description:
             'Create in-app evidence request reminders for open or returned requests one week before, one day before, and on their due date.',
+        defaultPayload: {},
+    },
+    {
+        name: 'evidence-request-release',
+        // Hourly from 08:00 to 20:00 in NOTIFICATIONS_TZ (Infleqt Audit 4Uj,
+        // #6453; owner decision 137): the first run of a day opens the drafts
+        // whose release date it is, at the hour the due reminders run; the
+        // later runs only catch a release a deploy or a restart held back. At
+        // minute 2, off the 08:00 and 08:05 reminder ticks.
+        pattern: '2 8-20 * * *',
+        tz: env.NOTIFICATIONS_TZ,
+        description:
+            'Open the draft evidence requests whose release date is today, each as the person who scheduled it.',
         defaultPayload: {},
     },
     {

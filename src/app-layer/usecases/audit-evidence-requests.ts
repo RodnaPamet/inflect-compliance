@@ -93,6 +93,13 @@ import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { countRequestNotes } from './evidence-request-notes';
 import { addTagsInTx, cleanTag, copyTagsInTx, TAG_SELECT, tagViewOf } from './evidence-request-tags';
 import { REQUEST_TAG_CAP, tagKeyOf, type RequestTagView } from '@/lib/audit-evidence-requests/tags';
+import {
+    dayAsDate,
+    dayIn,
+    releaseDayRefusal,
+    type ReleaseFailure,
+} from '@/lib/audit-evidence-requests/release';
+import { env } from '@/env';
 
 /** At most this many requests are read in one list; one more says it was cut. */
 export const EVIDENCE_REQUEST_READ_CAP = 500;
@@ -125,6 +132,12 @@ const requestSelect = {
     firmFieldValue1Id: true,
     firmFieldValue2Id: true,
     firmFieldValue3Id: true,
+    releaseOn: true,
+    releaseNotifyByEmail: true,
+    releaseScheduledByUserId: true,
+    releaseScheduledAt: true,
+    releaseFailedOn: true,
+    releaseFailure: true,
     audit: { select: { title: true, status: true } },
     control: { select: { id: true, code: true, name: true } },
     auditChecklistItem: { select: { id: true, prompt: true } },
@@ -236,6 +249,13 @@ export interface EvidenceRequestView {
     noteCount?: number | null;
     /** Whether the caller may read and write the firm's notes on it (4Ue). */
     notesVisible: boolean;
+    /**
+     * A draft's release date (Infleqt Audit 4Uj): the day it opens by itself,
+     * as `scheduledBy`, with or without the opening email. Null when none.
+     */
+    release: { on: string; notifyByEmail: boolean; scheduledBy: { id: string; name: string | null }; scheduledAt: string } | null;
+    /** The last release that could not be done: its day and why (4Uj). Null when none. */
+    releaseFailure: { on: string; reason: ReleaseFailure } | null;
 }
 
 function factsOf(row: RequestRow): EvidenceRequestFacts {
@@ -268,6 +288,7 @@ async function namesFor(db: PrismaTx, rows: readonly RequestRow[]): Promise<Name
                 ...[...r.requesters, ...r.requestees].map((p) => p.userId),
                 ...r.clientItems.map((i) => i.addedByUserId),
                 ...r.templates.map((t) => t.addedByUserId),
+                ...(r.releaseScheduledByUserId ? [r.releaseScheduledByUserId] : []),
             ]),
         ),
     ];
@@ -333,6 +354,22 @@ function toView(
             factsOf(row),
         ),
         notesVisible: mayDoAuditFieldwork(ctx),
+        release:
+            row.releaseOn && row.releaseScheduledByUserId && row.releaseScheduledAt
+                ? {
+                      on: row.releaseOn.toISOString().slice(0, 10),
+                      notifyByEmail: row.releaseNotifyByEmail === true,
+                      scheduledBy: {
+                          id: row.releaseScheduledByUserId,
+                          name: names.get(row.releaseScheduledByUserId) ?? null,
+                      },
+                      scheduledAt: row.releaseScheduledAt.toISOString(),
+                  }
+                : null,
+        releaseFailure:
+            row.releaseFailedOn && row.releaseFailure
+                ? { on: row.releaseFailedOn.toISOString().slice(0, 10), reason: row.releaseFailure as ReleaseFailure }
+                : null,
     };
 }
 
@@ -634,6 +671,8 @@ export interface CreateEvidenceRequestInput {
     firmFields?: FirmFieldInput;
     /** Tags typed on the form (4Uh); put on by `createEvidenceRequest` for someone doing fieldwork. */
     tags?: string[];
+    /** A draft's release date (4Uj); refused with `open`. */
+    release?: ReleaseInput | null;
 }
 
 async function assertAuditWritable(db: PrismaTx, ctx: RequestContext, auditId: string) {
@@ -751,9 +790,13 @@ export async function createEvidenceRequest(
         await assertCanTagEvidenceRequests(ctx, input.auditId);
         tags.forEach(cleanTag);
     }
+    if (input.open && input.release) {
+        throw badRequest('A request opened now cannot also have a release date.', { reason: 'RELEASE_WITH_OPEN' });
+    }
     const view = await runInTenantContext(ctx, async (db) => {
         await assertAuditWritable(db, ctx, input.auditId);
         const id = await createEvidenceRequestInTx(db, ctx, { ...input, firmValues });
+        if (input.release) await scheduleReleaseInTx(db, ctx, [await loadRequest(db, ctx, id)], input.release, new Date());
         const tagged = await addTagsInTx(db, ctx, id, tags);
         if (tagged > 0) {
             await logEvent(db, ctx, {
@@ -786,6 +829,8 @@ export interface UpdateEvidenceRequestInput {
     primaryRequesteeId?: string;
     /** The firm's request fields (4Ug): a value id per slot, null to clear, absent to keep. */
     firmFields?: FirmFieldInput;
+    /** A draft's release date (4Uj): a day to schedule it, null to clear it, absent to keep. */
+    release?: ReleaseInput | null;
 }
 
 /**
@@ -876,6 +921,9 @@ export async function updateEvidenceRequest(
         if (changed.count !== 1) throwChanged();
         if (peopleChanged) await replacePeople(db, ctx, requestId, requesterIds, requesteeIds);
         if (primaryChanged || peopleChanged) await movePrimaries(db, ctx, requestId, primaries);
+        // The release date last, so it is judged against the people just saved.
+        if (input.release) await scheduleReleaseInTx(db, ctx, [await loadRequest(db, ctx, requestId)], input.release, editedAt);
+        if (input.release === null) await clearReleaseInTx(db, ctx, [row]);
 
         await logEvent(db, ctx, {
             action: 'EVIDENCE_REQUEST_UPDATED',
@@ -922,6 +970,12 @@ function throwChanged(): never {
 export async function openEvidenceRequests(
     ctx: RequestContext,
     input: { requestIds: string[]; notifyByEmail: boolean },
+    /**
+     * The release job's opening (4Uj): each request must still be a draft this
+     * caller scheduled for `dueOn` or earlier, or nothing is opened
+     * (`RELEASE_CHANGED`). Only `jobs/evidence-request-release.ts` passes it.
+     */
+    release?: { dueOn: string },
 ): Promise<{ opened: EvidenceRequestView[] }> {
     assertCanReadEvidenceRequests(ctx);
     const ids = [...new Set(input.requestIds)];
@@ -946,6 +1000,21 @@ export async function openEvidenceRequests(
             ctx,
             visible.flatMap((r) => [...r.requesters, ...r.requestees].map((p) => p.userId)),
         );
+        if (release) {
+            const due = dayAsDate(release.dueOn).getTime();
+            const stillScheduled = visible.every(
+                (r) =>
+                    r.status === 'DRAFT' &&
+                    r.releaseOn !== null &&
+                    r.releaseOn.getTime() <= due &&
+                    r.releaseScheduledByUserId === ctx.userId,
+            );
+            if (!stillScheduled) {
+                throw new ConflictError('A request changed after it was scheduled; it was not released.', {
+                    reason: 'RELEASE_CHANGED',
+                });
+            }
+        }
         // Every check before any write: the act is all or nothing.
         for (const row of visible) {
             await assertCanTransitionEvidenceRequest(ctx, row.id, factsOf(row), 'OPEN');
@@ -963,7 +1032,13 @@ export async function openEvidenceRequests(
                 data: { status: 'OPEN', openedAt: now, openedByUserId: ctx.userId },
             });
             if (changed.count !== 1) throwChanged();
-            await logTransition(db, ctx, row, 'OPEN', {});
+            await logTransition(
+                db,
+                ctx,
+                row,
+                'OPEN',
+                release && row.releaseOn ? { released: true, releaseOn: row.releaseOn.toISOString().slice(0, 10) } : {},
+            );
         }
         const after = await db.auditEvidenceRequest.findMany({
             where: { id: { in: ids }, tenantId: ctx.tenantId },
@@ -979,6 +1054,225 @@ export async function openEvidenceRequests(
     // The bell rings whatever the email choice: Skip suppresses only the email.
     await notifyEvidenceRequestStep(ctx, opened.map((v) => v.id), 'EVIDENCE_REQUEST_OPENED');
     return { opened };
+}
+
+// ─── Release date (Infleqt Audit 4Uj) ───────────────────────────────
+
+/** A day a draft is to open by itself, and whether that opening emails. */
+export interface ReleaseInput {
+    /** `YYYY-MM-DD`, tomorrow or later in the release job's zone. */
+    on: string;
+    notifyByEmail: boolean;
+}
+
+/** Today, as the release job counts days (`NOTIFICATIONS_TZ`). */
+export function releaseToday(now = new Date()): string {
+    return dayIn(now, env.NOTIFICATIONS_TZ);
+}
+
+function parseRelease(input: ReleaseInput, now: Date): Date {
+    const refusal = releaseDayRefusal(input.on, releaseToday(now));
+    if (refusal === 'RELEASE_DATE_INVALID') {
+        throw badRequest('The release date is not a valid day.', { reason: refusal });
+    }
+    if (refusal === 'RELEASE_DATE_NOT_FUTURE') {
+        throw badRequest('A release date must be tomorrow or later. To send a draft today, open it.', { reason: refusal });
+    }
+    if (refusal === 'RELEASE_DATE_TOO_FAR') {
+        throw badRequest('A release date can be at most a year ahead.', { reason: refusal });
+    }
+    return dayAsDate(input.on);
+}
+
+/**
+ * Inside a transaction: give drafts a release date (owner decision 140). Only
+ * somebody who could open each draft now may schedule it, so the OPEN rule and
+ * the people rule are asked here, for every row before any write, and asked
+ * again on the day by the release job. A new date clears an earlier failure.
+ */
+async function scheduleReleaseInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    rows: readonly RequestRow[],
+    input: ReleaseInput,
+    at: Date,
+): Promise<void> {
+    const on = parseRelease(input, at);
+    const eligibility = await readEligibility(
+        db,
+        ctx,
+        rows.flatMap((r) => [...r.requesters, ...r.requestees].map((p) => p.userId)),
+    );
+    for (const row of rows) {
+        await assertCanTransitionEvidenceRequest(ctx, row.id, factsOf(row), 'OPEN');
+        assertPeopleFit(
+            eligibility,
+            row.requesters.map((p) => p.userId),
+            row.requestees.map((p) => p.userId),
+            'OPEN',
+        );
+    }
+    for (const row of rows) {
+        const changed = await db.auditEvidenceRequest.updateMany({
+            where: { id: row.id, tenantId: ctx.tenantId, status: 'DRAFT' },
+            data: {
+                releaseOn: on,
+                releaseNotifyByEmail: input.notifyByEmail,
+                releaseScheduledByUserId: ctx.userId,
+                releaseScheduledAt: at,
+                releaseFailedOn: null,
+                releaseFailure: null,
+            },
+        });
+        if (changed.count !== 1) throwChanged();
+        await logEvent(db, ctx, {
+            action: 'EVIDENCE_REQUEST_RELEASE_SCHEDULED',
+            entityType: 'AuditEvidenceRequest',
+            entityId: row.id,
+            details: `Evidence request ${evidenceRequestLabel(row.number)} scheduled for release on ${input.on}`,
+            detailsJson: {
+                category: 'custom',
+                event: 'evidence_request_release_scheduled',
+                auditId: row.auditId,
+                number: row.number,
+                releaseOn: input.on,
+            },
+        });
+    }
+}
+
+/**
+ * Inside a transaction: take drafts' release dates off, and any record of a
+ * release that failed. Whoever may edit the draft may do it (decision 140).
+ */
+async function clearReleaseInTx(db: PrismaTx, ctx: RequestContext, rows: readonly RequestRow[]): Promise<void> {
+    for (const row of rows) await assertCanEditEvidenceRequest(ctx, row.id, factsOf(row));
+    for (const row of rows) {
+        if (!row.releaseOn && !row.releaseFailure) continue;
+        const changed = await db.auditEvidenceRequest.updateMany({
+            where: { id: row.id, tenantId: ctx.tenantId, status: 'DRAFT' },
+            data: {
+                releaseOn: null,
+                releaseNotifyByEmail: null,
+                releaseScheduledByUserId: null,
+                releaseScheduledAt: null,
+                releaseFailedOn: null,
+                releaseFailure: null,
+            },
+        });
+        if (changed.count !== 1) throwChanged();
+        await logEvent(db, ctx, {
+            action: 'EVIDENCE_REQUEST_RELEASE_CLEARED',
+            entityType: 'AuditEvidenceRequest',
+            entityId: row.id,
+            details: `Evidence request ${evidenceRequestLabel(row.number)}: release date taken off`,
+            detailsJson: {
+                category: 'custom',
+                event: 'evidence_request_release_cleared',
+                auditId: row.auditId,
+                number: row.number,
+                hadReleaseOn: row.releaseOn ? row.releaseOn.toISOString().slice(0, 10) : null,
+            },
+        });
+    }
+}
+
+/**
+ * Record a release the job could not do (decision 138): the date cleared, the
+ * day and the reason kept, one audit row. Conditional on the draft still
+ * carrying the same scheduled day and scheduler, so a person who re-dated it
+ * meanwhile keeps their new date. Returns whether it was recorded. The release
+ * job (`jobs/evidence-request-release.ts`) is the only caller, in the tenant's
+ * system context; it sends the bells after the commit.
+ */
+export async function recordReleaseFailureInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    draft: {
+        id: string;
+        auditId: string;
+        number: number;
+        releaseOn: Date;
+        scheduledByUserId: string;
+        failure: ReleaseFailure;
+    },
+): Promise<boolean> {
+    const changed = await db.auditEvidenceRequest.updateMany({
+        where: {
+            id: draft.id,
+            tenantId: ctx.tenantId,
+            status: 'DRAFT',
+            releaseOn: draft.releaseOn,
+            releaseScheduledByUserId: draft.scheduledByUserId,
+        },
+        data: {
+            releaseOn: null,
+            releaseNotifyByEmail: null,
+            releaseScheduledByUserId: null,
+            releaseScheduledAt: null,
+            releaseFailedOn: draft.releaseOn,
+            releaseFailure: draft.failure,
+        },
+    });
+    if (changed.count !== 1) return false;
+    await logEvent(db, ctx, {
+        action: 'EVIDENCE_REQUEST_RELEASE_FAILED',
+        entityType: 'AuditEvidenceRequest',
+        entityId: draft.id,
+        details: `Evidence request ${evidenceRequestLabel(draft.number)} was not released: ${draft.failure}`,
+        detailsJson: {
+            category: 'custom',
+            event: 'evidence_request_release_failed',
+            auditId: draft.auditId,
+            number: draft.number,
+            releaseOn: draft.releaseOn.toISOString().slice(0, 10),
+            reason: draft.failure,
+            targetUserId: draft.scheduledByUserId,
+        },
+    });
+    return true;
+}
+
+/**
+ * Schedule, or with `release: null` clear, the release of one or many drafts
+ * of one audit (owner decisions 136-142), all or none. Scheduling takes the
+ * caller's right to open each draft now; clearing, the right to edit it.
+ */
+export async function setEvidenceRequestRelease(
+    ctx: RequestContext,
+    input: { requestIds: string[]; release: ReleaseInput | null },
+): Promise<{ requests: EvidenceRequestView[] }> {
+    assertCanReadEvidenceRequests(ctx);
+    const ids = [...new Set(input.requestIds)];
+    if (ids.length === 0) throw badRequest('Choose at least one evidence request.', { reason: 'NOTHING_TO_RELEASE' });
+    if (ids.length > EVIDENCE_REQUEST_OPEN_BATCH) {
+        throw badRequest('At most 500 evidence requests can be scheduled at once.', { reason: 'TOO_MANY_TO_RELEASE' });
+    }
+    const at = new Date();
+    const requests = await runInTenantContext(ctx, async (db) => {
+        const rows = await db.auditEvidenceRequest.findMany({
+            where: { id: { in: ids }, tenantId: ctx.tenantId, audit: { deletedAt: null } },
+            select: requestSelect,
+            take: ids.length,
+        });
+        const visible = rows.filter((r) => maySeeEvidenceRequest(viewer(ctx), r.status as EvidenceRequestStatus));
+        if (visible.length !== ids.length) throw notFound('Evidence request not found');
+        if (new Set(visible.map((r) => r.auditId)).size > 1) {
+            throw badRequest('Schedule the requests of one audit at a time.', { reason: 'MIXED_AUDITS' });
+        }
+        if (input.release) await scheduleReleaseInTx(db, ctx, visible, input.release, at);
+        else await clearReleaseInTx(db, ctx, visible);
+        const after = await db.auditEvidenceRequest.findMany({
+            where: { id: { in: ids }, tenantId: ctx.tenantId },
+            select: requestSelect,
+            orderBy: { number: 'asc' },
+            take: ids.length,
+        });
+        const names = await namesFor(db, after);
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
+        return after.map((r) => toView(ctx, r, names, new Date(), firmDefs));
+    });
+    return { requests };
 }
 
 // ─── Moving ─────────────────────────────────────────────────────────
@@ -1277,8 +1571,10 @@ function stepStamp(
             return r.cancelledAt;
         case 'EVIDENCE_REQUEST_RECALLED':
         case 'EVIDENCE_REQUEST_COLLEAGUES_ADDED':
-            // A recall clears the submission stamp, and adding people writes
-            // none; their callers name the act.
+        case 'EVIDENCE_REQUEST_RELEASE_FAILED':
+            // A recall clears the submission stamp, adding people writes none,
+            // and a failed release is the release job's bell, not a step's;
+            // their callers name the act.
             return null;
     }
 }

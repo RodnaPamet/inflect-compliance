@@ -621,6 +621,7 @@ api	audits/evidence-requests/export	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/firm-fields	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/import	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/open	POST	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/release	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/tags	GET	ADMIT	ADMIT	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	ADMIT
 api	audits/nis2-gap/external	GET	ADMIT	ADMIT	ADMIT

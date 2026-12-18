@@ -86,7 +86,20 @@ export interface EvidenceRequestRow {
     noteCount?: number | null;
     /** Whether the caller may read and write the firm's notes (4Ue). */
     notesVisible?: boolean;
+    /** A draft's release date (Infleqt Audit 4Uj): the day it opens by itself. */
+    release?: { on: string; notifyByEmail: boolean; scheduledBy: PersonRef; scheduledAt: string } | null;
+    /** The last release that could not be done, and why (4Uj). */
+    releaseFailure?: { on: string; reason: ReleaseFailureReason } | null;
 }
+
+/** Why a release could not be done (4Uj); mirrors `RELEASE_FAILURES`. */
+export type ReleaseFailureReason =
+    | 'SCHEDULER_NOT_A_MEMBER'
+    | 'SCHEDULER_NOT_ACTIVE'
+    | 'SCHEDULER_MAY_NOT_OPEN'
+    | 'NO_REQUESTEE'
+    | 'PEOPLE_NOT_ELIGIBLE'
+    | 'AUDIT_READ_ONLY';
 
 /** The firm's notes on a request (Infleqt Audit 4Ue), as the notes route returns them. */
 export interface RequestNoteRow {

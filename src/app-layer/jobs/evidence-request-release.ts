@@ -1,0 +1,267 @@
+/**
+ * Releases (Infleqt Audit 4Uj, #6453; owner decisions 136-142): a drafted
+ * evidence request reaches the client on its release date by itself.
+ *
+ * Hourly from 08:00 to 20:00 in `NOTIFICATIONS_TZ`, the scan opens every draft
+ * whose release date is today or earlier. The first run of the day releases
+ * them at 08:00; the later runs are there so that a deploy or a worker restart
+ * across 08:00 delays a release by an hour, not a day.
+ *
+ * Each release is the SCHEDULER's act (decision 136), never the job's: the
+ * person who set the date is resolved again as a member when it runs
+ * (`resolveMemberContextWithReason`), and the opening goes through
+ * `openEvidenceRequests` in their context, so the OPEN rule, the people rule
+ * and the audit's state are asked again on the day, exactly as their own click
+ * would ask them. `release.dueOn` makes it refuse a request that is no longer a
+ * draft they scheduled for that day (somebody opened, cancelled or re-dated it
+ * meanwhile), and the job leaves such a request alone.
+ *
+ * Drafts of one audit, scheduled by one person with one email choice, open in
+ * one act, so each person asked gets one email for them, as a bulk Open sends.
+ * If that act is refused, each draft is tried alone, so one draft that can no
+ * longer be opened holds back nobody else's.
+ *
+ * A release that cannot be done (decision 138) is not retried: the date is
+ * cleared, the day and the reason are recorded on the request
+ * (`releaseFailedOn` / `releaseFailure`), and its requesters and its scheduler
+ * hear of it on the bell. A failure that is not about the request (the
+ * database, the mailer) is logged and left for the next hourly run.
+ */
+import type { PrismaClient } from '@prisma/client';
+import { logger } from '@/lib/observability/logger';
+import { runInTenantContext } from '@/lib/db-context';
+import { dayIn, dayAsDate, releaseFailureOf, type ReleaseFailure } from '@/lib/audit-evidence-requests/release';
+import { buildTenantSystemJobContext, resolveMemberContextWithReason } from '../context-system';
+import { openEvidenceRequests, recordReleaseFailureInTx } from '../usecases/audit-evidence-requests';
+import { createEvidenceRequestNotifications } from '../notifications/evidence-request';
+
+export interface EvidenceRequestReleaseOptions {
+    /** When provided, scope the scan to this single tenant. */
+    tenantId?: string;
+    /** Override the "now" anchor — test-only seam. */
+    now?: Date;
+    /** IANA timezone the release day is counted in. Defaults to `'UTC'`. */
+    tz?: string;
+}
+
+export interface EvidenceRequestReleaseResult {
+    /** Drafts due for release that the scan read. */
+    scanned: number;
+    /** Drafts opened. */
+    released: number;
+    /** Drafts that could not be released: their date cleared, the reason recorded. */
+    failed: number;
+    /** Drafts changed by a person meanwhile, or that hit an error the next run may not: left alone. */
+    left: number;
+    /** Failures by reason. */
+    byFailure: Partial<Record<ReleaseFailure, number>>;
+}
+
+/** At most this many drafts are released in one run; more wait for the next hour. */
+export const EVIDENCE_REQUEST_RELEASE_SCAN_CAP = 2000;
+
+const JOB = 'evidence-request-release';
+
+interface DueDraft {
+    id: string;
+    tenantId: string;
+    auditId: string;
+    number: number;
+    title: string;
+    releaseOn: Date | null;
+    releaseNotifyByEmail: boolean | null;
+    releaseScheduledByUserId: string | null;
+    tenant: { slug: string };
+    requesters: Array<{ userId: string }>;
+}
+
+function errorReason(err: unknown): string | undefined {
+    if (typeof err !== 'object' || err === null) return undefined;
+    const details = (err as { details?: unknown }).details;
+    if (typeof details === 'object' && details !== null && 'reason' in details) {
+        const reason = (details as { reason?: unknown }).reason;
+        return typeof reason === 'string' ? reason : undefined;
+    }
+    return undefined;
+}
+
+export async function processEvidenceRequestReleases(
+    db: PrismaClient,
+    options: EvidenceRequestReleaseOptions = {},
+): Promise<EvidenceRequestReleaseResult> {
+    const now = options.now ?? new Date();
+    const tz = options.tz ?? 'UTC';
+    const today = dayIn(now, tz);
+    const result: EvidenceRequestReleaseResult = { scanned: 0, released: 0, failed: 0, left: 0, byFailure: {} };
+
+    const drafts: DueDraft[] = await db.auditEvidenceRequest.findMany({
+        where: {
+            status: 'DRAFT',
+            releaseOn: { lte: dayAsDate(today) },
+            audit: { deletedAt: null },
+            // A removed workspace releases nothing.
+            tenant: { deletedAt: null },
+            ...(options.tenantId ? { tenantId: options.tenantId } : {}),
+        },
+        select: {
+            id: true,
+            tenantId: true,
+            auditId: true,
+            number: true,
+            title: true,
+            releaseOn: true,
+            releaseNotifyByEmail: true,
+            releaseScheduledByUserId: true,
+            tenant: { select: { slug: true } },
+            requesters: { select: { userId: true } },
+        },
+        orderBy: [{ releaseOn: 'asc' }, { id: 'asc' }],
+        take: EVIDENCE_REQUEST_RELEASE_SCAN_CAP + 1,
+    });
+    if (drafts.length > EVIDENCE_REQUEST_RELEASE_SCAN_CAP) {
+        logger.warn('evidence-request-release scan capped; the rest wait for the next run', {
+            component: JOB,
+            cap: EVIDENCE_REQUEST_RELEASE_SCAN_CAP,
+        });
+        drafts.length = EVIDENCE_REQUEST_RELEASE_SCAN_CAP;
+    }
+    result.scanned = drafts.length;
+
+    // One act per audit, scheduler and email choice.
+    const groups = new Map<string, DueDraft[]>();
+    for (const d of drafts) {
+        if (!d.releaseScheduledByUserId) continue;
+        const key = `${d.tenantId}:${d.auditId}:${d.releaseScheduledByUserId}:${d.releaseNotifyByEmail === true}`;
+        const group = groups.get(key) ?? [];
+        group.push(d);
+        groups.set(key, group);
+    }
+
+    for (const group of groups.values()) {
+        const first = group[0];
+        const schedulerId = first.releaseScheduledByUserId as string;
+        // guardrail-allow: n+1 — one membership read per scheduler group; the scan is capped
+        const resolved = await resolveMemberContextWithReason({
+            tenantId: first.tenantId,
+            userId: schedulerId,
+            job: JOB,
+            discriminator: first.auditId,
+        });
+        if (!resolved.ok) {
+            const failure: ReleaseFailure = resolved.reason === 'NOT_A_MEMBER' ? 'SCHEDULER_NOT_A_MEMBER' : 'SCHEDULER_NOT_ACTIVE';
+            for (const d of group) await recordFailure(db, d, failure, result);
+            continue;
+        }
+        const ctx = resolved.ctx;
+        const notifyByEmail = first.releaseNotifyByEmail === true;
+        try {
+            const { opened } = await openEvidenceRequests(
+                ctx,
+                { requestIds: group.map((d) => d.id), notifyByEmail },
+                { dueOn: today },
+            );
+            result.released += opened.length;
+            continue;
+        } catch (err) {
+            if (group.length === 1) {
+                await settleRefusal(db, first, err, result);
+                continue;
+            }
+        }
+        // The act was refused: try each draft alone, so one holds back nobody else.
+        for (const d of group) {
+            try {
+                // guardrail-allow: n+1 — the fallback after a refused group act, one draft at a time
+                const { opened } = await openEvidenceRequests(ctx, { requestIds: [d.id], notifyByEmail }, { dueOn: today });
+                result.released += opened.length;
+            } catch (err) {
+                await settleRefusal(db, d, err, result);
+            }
+        }
+    }
+
+    logger.info('evidence-request-release scan complete', {
+        component: JOB,
+        scope: options.tenantId ? 'tenant-scoped' : 'system-wide',
+        today,
+        ...result,
+    });
+    return result;
+}
+
+/** A refused opening: a failure the request carries, or one the job leaves alone. */
+async function settleRefusal(
+    db: PrismaClient,
+    d: DueDraft,
+    err: unknown,
+    result: EvidenceRequestReleaseResult,
+): Promise<void> {
+    const failure = releaseFailureOf(errorReason(err));
+    if (failure) {
+        await recordFailure(db, d, failure, result);
+        return;
+    }
+    result.left++;
+    const reason = errorReason(err);
+    if (reason !== 'RELEASE_CHANGED' && reason !== 'WRONG_STATUS' && reason !== 'EVIDENCE_REQUEST_CHANGED') {
+        logger.warn('evidence-request-release: a draft was not released and is left for the next run', {
+            component: JOB,
+            tenantId: d.tenantId,
+            requestId: d.id,
+            reason: reason ?? 'UNEXPECTED',
+        });
+    }
+}
+
+/**
+ * Record a release that cannot be done: the date cleared, the day and the
+ * reason kept, an audit row, and a bell to the requesters and the scheduler.
+ * Conditional on the draft still carrying the same scheduled day, so a person
+ * who re-dated it meanwhile keeps their new date.
+ */
+async function recordFailure(
+    db: PrismaClient,
+    d: DueDraft,
+    failure: ReleaseFailure,
+    result: EvidenceRequestReleaseResult,
+): Promise<void> {
+    if (!d.releaseOn || !d.releaseScheduledByUserId) return;
+    const releaseOn = d.releaseOn;
+    const scheduledBy = d.releaseScheduledByUserId;
+    // guardrail-allow: n+1 — one system context per failed draft; failures are rare and the scan is capped
+    const ctx = await buildTenantSystemJobContext({ tenantId: d.tenantId, tenantSlug: d.tenant.slug, job: JOB });
+    const recorded = await runInTenantContext(ctx, (tx) =>
+        recordReleaseFailureInTx(tx, ctx, {
+            id: d.id,
+            auditId: d.auditId,
+            number: d.number,
+            releaseOn,
+            scheduledByUserId: scheduledBy,
+            failure,
+        }),
+    );
+    if (!recorded) {
+        result.left++;
+        return;
+    }
+    result.failed++;
+    result.byFailure[failure] = (result.byFailure[failure] ?? 0) + 1;
+    const recipients = [...new Set([...d.requesters.map((p) => p.userId), scheduledBy])].sort();
+    const activeIds = new Set(
+        (
+            await db.tenantMembership.findMany({
+                where: { tenantId: d.tenantId, userId: { in: recipients }, status: 'ACTIVE' },
+                select: { userId: true },
+                take: recipients.length,
+            })
+        ).map((m) => m.userId),
+    );
+    const day = releaseOn.toISOString().slice(0, 10);
+    await createEvidenceRequestNotifications(
+        db,
+        'EVIDENCE_REQUEST_RELEASE_FAILED',
+        { tenantId: d.tenantId, tenantSlug: d.tenant.slug, requestId: d.id, number: d.number, title: d.title },
+        recipients.filter((id) => activeIds.has(id)),
+        (userId) => `${d.tenantId}:EVIDENCE_REQUEST_RELEASE_FAILED:${d.id}:${userId}:${day}`,
+    );
+}

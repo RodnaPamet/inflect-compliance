@@ -915,6 +915,14 @@ export const EvidenceRequestListQuerySchema = z
     })
     .strict();
 
+/** A draft's release date (Infleqt Audit 4Uj): a calendar day and the opening's email choice. */
+export const EvidenceRequestReleaseSchema = z
+    .object({
+        on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A release date is a day, YYYY-MM-DD.'),
+        notifyByEmail: z.boolean(),
+    })
+    .strict();
+
 export const CreateEvidenceRequestSchema = z
     .object({
         auditId: z.string().min(1).max(64),
@@ -931,11 +939,12 @@ export const CreateEvidenceRequestSchema = z
         notifyByEmail: z.boolean().optional(),
         firmFields: EvidenceRequestFirmFieldsSchema.optional(),
         tags: z.array(z.string().min(1).max(80)).max(10).optional(),
+        release: EvidenceRequestReleaseSchema.nullish(),
     })
     .strict()
     .openapi('EvidenceRequestCreateRequest', {
         description:
-            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent.',
+            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent. A draft may carry `release`, the day (tomorrow or later) it opens by itself as the caller, with or without the opening email.',
     });
 
 export const UpdateEvidenceRequestSchema = z
@@ -950,11 +959,12 @@ export const UpdateEvidenceRequestSchema = z
         primaryRequesterId: z.string().min(1).max(64).optional(),
         primaryRequesteeId: z.string().min(1).max(64).optional(),
         firmFields: EvidenceRequestFirmFieldsSchema.optional(),
+        release: EvidenceRequestReleaseSchema.nullable().optional(),
     })
     .strict()
     .openapi('EvidenceRequestUpdateRequest', {
         description:
-            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field.',
+            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off).',
     });
 
 export const OpenEvidenceRequestsSchema = z
@@ -966,6 +976,17 @@ export const OpenEvidenceRequestsSchema = z
     .openapi('EvidenceRequestOpenRequest', {
         description:
             'Open drafts of one audit. With `notifyByEmail`, each requestee gets one email listing every request this act opened for them.',
+    });
+
+export const SetEvidenceRequestReleaseSchema = z
+    .object({
+        requestIds: z.array(z.string().min(1).max(64)).min(1).max(500),
+        release: EvidenceRequestReleaseSchema.nullable(),
+    })
+    .strict()
+    .openapi('EvidenceRequestReleaseRequest', {
+        description:
+            'Give drafts of one audit a release date, all or none: each opens by itself from 08:00 on that day, as the caller, with or without the opening email. The caller must be able to open each draft now. `release: null` takes the dates off.',
     });
 
 export const EvidenceRequestTransitionSchema = z

@@ -9,6 +9,7 @@
  *   SUBMITTED                   → the requesters     ("…submitted for your review")
  *   RECALLED (a Client, 3b)     → the requesters     ("…was taken back by the client")
  *   COLLEAGUES_ADDED (3c)       → the requesters     ("the client added people to answer…")
+ *   RELEASE_FAILED (4Uj)        → the requesters and the scheduler, from the release job
  *   ACCEPTED, CANCELLED         → both sides
  *   DUE_WEEK / DUE_DAY / TODAY  → both sides, for OPEN or RETURNED requests
  *
@@ -47,7 +48,8 @@ export type EvidenceRequestStepKind =
     | 'EVIDENCE_REQUEST_REOPENED'
     | 'EVIDENCE_REQUEST_CANCELLED'
     | 'EVIDENCE_REQUEST_RECALLED'
-    | 'EVIDENCE_REQUEST_COLLEAGUES_ADDED';
+    | 'EVIDENCE_REQUEST_COLLEAGUES_ADDED'
+    | 'EVIDENCE_REQUEST_RELEASE_FAILED';
 
 export type EvidenceRequestDueKind =
     | 'EVIDENCE_REQUEST_DUE_WEEK'
@@ -73,6 +75,7 @@ export const EVIDENCE_REQUEST_AUDIENCE: Record<EvidenceRequestBellKind, Audience
     EVIDENCE_REQUEST_SUBMITTED: 'REQUESTERS',
     EVIDENCE_REQUEST_RECALLED: 'REQUESTERS',
     EVIDENCE_REQUEST_COLLEAGUES_ADDED: 'REQUESTERS',
+    EVIDENCE_REQUEST_RELEASE_FAILED: 'REQUESTERS',
     EVIDENCE_REQUEST_ACCEPTED: 'BOTH',
     EVIDENCE_REQUEST_CANCELLED: 'BOTH',
     EVIDENCE_REQUEST_DUE_WEEK: 'BOTH',

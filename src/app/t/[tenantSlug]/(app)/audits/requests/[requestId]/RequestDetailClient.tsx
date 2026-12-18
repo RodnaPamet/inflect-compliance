@@ -152,6 +152,28 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                 label: tp('fact.due'),
                                 value: r.dueDate ? formatDate(r.dueDate) : tp('noDue'),
                             },
+                            // A draft's release date (4Uj): when it opens by itself, and how.
+                            ...(r.status === 'DRAFT'
+                                ? [
+                                      {
+                                          key: 'release',
+                                          label: t('evidenceRequests.release.fact'),
+                                          value: r.release
+                                              ? t(
+                                                    r.release.notifyByEmail
+                                                        ? 'evidenceRequests.release.factValueEmail'
+                                                        : 'evidenceRequests.release.factValueQuiet',
+                                                    {
+                                                        date: formatDate(r.release.on),
+                                                        name:
+                                                            r.release.scheduledBy.name ??
+                                                            t('evidenceRequests.release.someone'),
+                                                    },
+                                                )
+                                              : t('evidenceRequests.release.none'),
+                                      },
+                                  ]
+                                : []),
                             {
                                 key: 'requesters',
                                 label: tp('fact.askedBy'),
@@ -200,6 +222,16 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                             r.status === 'RETURNED' && r.returnReason ? (
                                 <InlineNotice variant="warning" title={tp('step.RETURNED')} id="evidence-request-returned">
                                     <span className="whitespace-pre-wrap">{r.returnReason}</span>
+                                </InlineNotice>
+                            ) : r.status === 'DRAFT' && r.releaseFailure && !r.release ? (
+                                <InlineNotice
+                                    variant="warning"
+                                    title={t('evidenceRequests.release.failedTitle', {
+                                        date: formatDate(r.releaseFailure.on),
+                                    })}
+                                    id="evidence-request-release-failed"
+                                >
+                                    {t(`evidenceRequests.release.failure.${r.releaseFailure.reason}`)}
                                 </InlineNotice>
                             ) : undefined
                         }

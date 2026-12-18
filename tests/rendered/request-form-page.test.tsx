@@ -132,6 +132,7 @@ describe('the rules', () => {
                 auditChecklistItemId: 'c',
                 firmValues: { '1': 'v-1', '2': '', '3': '' },
                 tags: ['Stock'],
+                release: { on: '2027-03-15', notifyByEmail: false },
             }),
         ).toEqual({
             title: '',
@@ -147,6 +148,8 @@ describe('the rules', () => {
             firmValues: { '1': '', '2': '', '3': '' },
             // So are its tags (4Uh).
             tags: [],
+            // And its release date (4Uj): each request is scheduled on its own.
+            release: { on: null, notifyByEmail: true },
         });
     });
 });
