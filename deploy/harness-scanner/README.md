@@ -49,7 +49,7 @@ What the move changed, and what it did not:
 | Environment variables | the five in `scanner.env.example` | the same five, read the same way |
 | Signing key | `SCANNER_SIGNING_KEY` in `.env.scanner` | the same key, kept: the registered public key stays valid |
 | Report | contract `/4` | contract `/4`, from the same `@rodnapamet/scanent-contract` the ingest uses |
-| User, filesystem | uid 1000, read-only | uid 1000, read-only, distroless (no shell), `pids_limit: 256` |
+| User, filesystem | uid 1000, read-only | uid 1000 at the move, 65532 since 2026-12-18 (the overlay's HARDENING says why), read-only, distroless (no shell), `pids_limit: 256` |
 | Memory | 512m | 256m (capacity C1b, from measured peaks of 155 and 134 MiB): scanent's own 1.5 GiB is for its `file` output's rendering, which does not run here |
 
 scanent reads each credential once, when `schedule` starts. `configure`
@@ -59,6 +59,7 @@ because its environment changed.
 | File | What it is |
 | --- | --- |
 | `config.pilot.example.json` | The pilot estate's scanent configuration. The workflow fills in the four ids from secrets. |
+| `config.openshell-source.json` | The OpenShell gateway source. `stage-config.sh` appends it to the filled-in configuration to make `config.openshell.json`, which only `openshell-dry-run` reads. |
 | `scanner.env.example` | The variables `.env.scanner` holds, for reference. The workflow writes the real file. |
 | `stage-config.sh` | On the runner: fills the template and writes the credential lines. |
 | `vm.sh` | On the runner: stages `remote.sh` on the VM over IAP and runs it as root. |
@@ -187,17 +188,47 @@ the overlay's `EGRESS_ALLOW`.
 
 | Action | Does | Done when |
 | --- | --- | --- |
-| `preflight` | Lists what is on the VM, by name, and pulls the pinned image | `image pull: ok` |
-| `configure` | Checks the configuration with the pinned image, then installs the overlay, the configuration and `.env.scanner` (root, 0600). Generates the signing key on the VM the first time and keeps it after | `configuration: accepted …` and `configured: …` |
+| `preflight` | Lists what is on the VM, by name, whether an account or group holds uid 65532, the OpenShell identity's files (names, modes, owners), and pulls the pinned image | `image pull: ok` |
+| `configure` | Refuses if an account or group on the VM holds uid 65532. Checks both configurations with the pinned image, then installs the overlay, `config.json`, `config.openshell.json` and `.env.scanner` (root, 0600), and makes `/etc/inflect/harness-scanner/openshell/`. Generates the signing key on the VM the first time and keeps it after | `configurations: accepted …` and `configured: …` |
 | `public-key` | Prints the scanner's public key, and its ML-DSA-65 half when the key has one | Register it against the scanner agent in Inflect |
 | `add-ml-dsa` | Adds an ML-DSA-65 key beside the Ed25519 key in `.env.scanner`, once, and prints its public half. Restarts nothing | `signing key: ML-DSA-65 key added …` (or `already holds …`) |
 | `dry-run` | Starts the egress proxy, then one scan, not posted, summarised per source, with the egress proof and the H4/H5 verdict counts of registered agents | `every source COMPLETE` and `egress: enforced` |
+| `openshell-dry-run` | The same scan of `config.openshell.json`: the schedule's sources plus the OpenShell gateway. Checks the client identity first (files, key owner and mode, expiry, pair, signer). Needs the gateway VM started; see below | `runtime: COMPLETE` among `every source COMPLETE` |
 | `start` | `up -d harness-scanner`. It scans at once, then every 24 hours | `status` shows it running |
 | `status` | The container's state and its last 30 log lines | |
 | `stop` | Stops and removes the scanner and its egress proxy | |
 
 `configure` can be re-run at any time, to rotate a credential or change an id.
 It keeps the signing key, so the registered public key stays valid.
+
+## Reading the OpenShell gateway — test runs only
+
+Owner decision 2026-12-18. scanent 0.30.0 reads an OpenShell gateway over gRPC
+with mutual TLS (`ListSandboxes`, `GetSandbox`, `GetSandboxPolicyStatus`;
+`readProviders` is off, so the two provider reads are never made). The
+gateway is read by `openshell-dry-run` and by nothing else: the schedule's
+`config.json` does not name it. The gateway VM is stopped most of the time,
+and an unreachable source marks the whole scan incomplete — which would hold
+the month's harness evidence at Needs review and stop orphan-credential
+findings from opening or closing — and an idle gateway has no sandboxes to
+show. Moving it into the schedule is a new owner decision.
+
+What it needs:
+
+- The scanner's client certificate in `/etc/inflect/harness-scanner/openshell/`
+  (`ca.crt`, `tls.crt`, `tls.key`, the key owned by uid 65532 and mode 0400).
+  Issuing it is in `deploy/openshell/README.md`, "The harness scanner's client
+  certificate".
+- The gateway VM started and answering `readyz`, then stopped again after the
+  run. Nothing here starts it: the scanner holds no cloud credential.
+
+The proxy admits the gateway by its internal DNS name on port 17670
+(`EGRESS_ALLOW`) and its one address, `10.132.0.28/32`
+(`EGRESS_PRIVATE_CIDR_ALLOWLIST`); the scanner checks the gateway's
+certificate against `openshell-gateway`, a name the certificate carries. A
+certificate with `OU=openshell-user` can also create and delete sandboxes:
+the scanner's five declared reads are the only limit (R-OS2 in
+`docs/agentic-harness-scanner-dpia.md`).
 
 ## Giving the key its ML-DSA-65 half
 

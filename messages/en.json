@@ -5359,6 +5359,28 @@
           "OFF": "No more notifications about this request"
         },
         "failed": "The bell could not be changed. Try again."
+      },
+      "restrictions": {
+        "fact": "Client restrictions",
+        "formSection": "Restrictions on the client",
+        "option": {
+          "visibility": "Only the people asked see it",
+          "downloads": "Client users download only their own files",
+          "colleagues": "Clients cannot add colleagues"
+        },
+        "hint": {
+          "visibility": "A client manager who is not asked does not see this request. Your firm still does.",
+          "downloads": "A client user downloads only the files they uploaded, and your templates. Colleagues' uploads show by name only. Your firm still downloads everything.",
+          "colleagues": "No client user adds colleagues to this request. Only your firm changes who it is asked of."
+        },
+        "none": "None",
+        "change": "Change",
+        "dialogTitle": "Restrictions on the client",
+        "dialogDescription": "The client sees which restrictions apply but cannot change them.",
+        "save": "Save",
+        "cancel": "Cancel",
+        "saved": "Restrictions saved",
+        "failed": "The restrictions could not be saved."
       }
     },
     "auditorsMoved": {
@@ -11657,6 +11679,63 @@
         "errorTitle": "Could not load the SOC 2 and NIS2 estimate",
         "errorLoad": "The estimate did not load. Try again.",
         "retry": "Try again"
+      },
+      "mappingDepth": {
+        "depthLimited": "The mapping walk stopped at depth {depth}, so more mappings may exist beyond it.",
+        "truncatedBy": {
+          "FINDINGS": "Only the strongest mappings are listed, so more requirements in other frameworks may map to this one.",
+          "REQUIREMENTS": "Only the compared framework's first requirements are included, so the counts cover part of it."
+        },
+        "strength": {
+          "EQUAL": "Equivalent",
+          "SUPERSET": "Broader",
+          "SUBSET": "Narrower",
+          "INTERSECT": "Overlapping",
+          "RELATED": "Related"
+        },
+        "direct": "Direct",
+        "viaHops": "Through {count} mappings",
+        "noControls": "None of your controls",
+        "errorLoad": "Couldn't load the mappings. Try again in a moment.",
+        "retry": "Retry"
+      },
+      "trace": {
+        "title": "Traceability for {code}",
+        "description": "Requirements in other frameworks this one maps to, and your controls on them. A mapping is a starting point, not coverage.",
+        "frameworksHeading": "Maps into",
+        "frameworkCount": "{name} · {count, plural, one {# requirement} other {# requirements}}",
+        "colFramework": "Framework",
+        "colRequirement": "Requirement",
+        "colStrength": "Mapping",
+        "colRoute": "Route",
+        "colControls": "Your controls",
+        "emptyTitle": "Nothing to trace",
+        "emptyDescription": "No curated mapping leads from this requirement to another framework.",
+        "close": "Close"
+      },
+      "compare": {
+        "heading": "Compare with another framework",
+        "description": "Choose a framework to see which of its requirements this framework's mappings reach, and what it adds on top. A mapping is a starting point, not coverage, and nothing here changes the figures above.",
+        "choose": "Choose a framework",
+        "search": "Search frameworks…",
+        "chooseHint": "Choose a framework to compare with.",
+        "countAdds": "Not reached — what it adds",
+        "countPartial": "Partially reached",
+        "countReview": "Related only",
+        "countCovered": "Reached",
+        "status": {
+          "COVERED": "Reached",
+          "PARTIALLY_COVERED": "Partially reached",
+          "REVIEW_NEEDED": "Review needed",
+          "NOT_COVERED": "Not reached"
+        },
+        "colRequirement": "Requirement",
+        "colStatus": "Status",
+        "colFrom": "Reached from",
+        "colControls": "Your controls",
+        "emptyTitle": "Nothing to compare",
+        "emptyDescription": "One of the two frameworks has no requirements to compare.",
+        "sameFramework": "Choose a different framework to compare with."
       }
     },
     "diff": {
@@ -17328,7 +17407,8 @@
       "mappedControls": "Mapped Controls ({count})",
       "mappedControlsEmpty": "No controls are currently mapped to this requirement.",
       "outOfScope": "Out of scope",
-      "outOfScopeDetail": "No pack you installed covers this requirement, so coverage does not count it. It counts once you install a pack that does."
+      "outOfScopeDetail": "No pack you installed covers this requirement, so coverage does not count it. It counts once you install a pack that does.",
+      "traceability": "Traceability"
     },
     "reverseLookup": {
       "title": "Where this control is used",
@@ -21058,6 +21138,7 @@
       "EVIDENCE_REQUEST_RELEASE_CLEARED": "Release date taken off an evidence request",
       "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released on its date",
       "EVIDENCE_REQUEST_BELL_CHANGED": "Evidence request bell changed",
+      "EVIDENCE_REQUEST_RESTRICTIONS_CHANGED": "Evidence request restrictions changed",
       "CRM_SALES_ORDER_CREATED": "CRM sales order opened",
       "CRM_SALES_ORDER_CONFIRMED": "CRM sales order confirmed by the customer",
       "CRM_SALES_ORDER_CANCELLED": "CRM sales order cancelled",
@@ -23080,7 +23161,13 @@
     "submitDesc": "Your auditors are told the request is ready for them. You can add a note.",
     "submitEmpty": "Add a file, a link or a note first.",
     "back": "Back",
-    "responseHeading": "Your note to the auditors"
+    "responseHeading": "Your note to the auditors",
+    "restrictions": {
+      "fact": "Restrictions",
+      "visibility": "Only the people this request is asked of see it.",
+      "downloads": "You can download only the files you added and the auditors' templates.",
+      "colleagues": "Only the audit firm changes who this request is asked of."
+    }
   },
   "clientDashboard": {
     "figuresAria": "Requests in open audits",
@@ -23111,7 +23198,8 @@
     "remove": "Remove",
     "waitingForCheck": "Waiting for its safety check",
     "waitingForCheckHint": "It can be opened once the virus check has cleared it.",
-    "flagged": "Flagged as unsafe"
+    "flagged": "Flagged as unsafe",
+    "downloadRestricted": "Only its uploader can download it"
   },
   "requestTemplates": {
     "heading": "Templates",
@@ -23191,7 +23279,8 @@
         "tasks": "Tasks",
         "search": "Search",
         "inbox": "Inbox",
-        "bookings": "Bookings"
+        "bookings": "Bookings",
+        "orders": "Orders"
       },
       "common": {
         "unknownMember": "A former member",
@@ -24189,6 +24278,27 @@
             "windowOVERLAP": "On {day}, ranges must not overlap.",
             "closed": "A schedule takes at most 366 closed days."
           }
+        },
+        "orderSettings": {
+          "navLabel": "Order policy",
+          "breadcrumb": "CRM order policy",
+          "heading": "CRM order policy",
+          "intro": "Whether an accepted quote goes to finance directly or only through a confirmed sales order. A change moves no order or finance entry already written.",
+          "policyHeading": "Policy",
+          "policyBody": "Applies to every quote offered to finance from now on.",
+          "reviewHeading": "Open orders",
+          "openOrders": "Orders still open now: {count}.",
+          "reviewLink": "Review them",
+          "reviewBody": "A draft order keeps its quote from finance under either policy. Review the open orders before you change the policy.",
+          "reviewed": "I reviewed the open orders ({count}).",
+          "missing": {
+            "nothing": "Nothing has changed.",
+            "review": "Confirm that you reviewed the open orders."
+          },
+          "saved": "The order policy is saved.",
+          "stale": "Someone changed the order policy while you were working. The latest policy is shown now: make your change again.",
+          "reviewStale": "The open orders changed since you reviewed them. Review them again, then save.",
+          "lastSaved": "Last saved {when}"
         }
       },
       "deals": {
@@ -24950,6 +25060,26 @@
           "byServer": "recorded automatically",
           "acceptance": "{method} on {when}",
           "revisionsTitle": "Revisions"
+        },
+        "order": {
+          "policy": {
+            "DIRECT": "This workspace hands accepted quotes to finance directly; a sales order is optional.",
+            "ORDER_REQUIRED": "This workspace hands accepted quotes to finance only through a confirmed sales order."
+          },
+          "open": "Open sales order",
+          "view": "Order {reference}",
+          "opened": "The sales order is open.",
+          "existing": "This revision already has a sales order.",
+          "refusal": {
+            "NOT_FOUND": "This revision is not available.",
+            "NOT_ACCEPTED": "Only an accepted revision can be ordered.",
+            "INTEGRITY": "The revision’s stored content does not check out.",
+            "ACCOUNT_PRIVATE": "The account is private. Make it a team account first.",
+            "DEAL_LOST": "The deal is lost.",
+            "NOT_YOURS": "Only someone who works this deal can open its order.",
+            "ORDER_EXISTS": "This revision already has a sales order.",
+            "PAUSED": "Opening sales orders is paused."
+          }
         }
       },
       "finance": {
@@ -25008,7 +25138,8 @@
           "accepted": "{method} on {when}",
           "noAcceptance": "No acceptance recorded",
           "customerReference": "Customer reference: {reference}",
-          "privateNote": "This quote’s deal is on a private account, so its PDF opens only for the account’s owner."
+          "privateNote": "This quote’s deal is on a private account, so its PDF opens only for the account’s owner.",
+          "orderConfirmed": "{status} on {when}"
         },
         "field": {
           "buyer": "Buyer",
@@ -25023,7 +25154,8 @@
           "handoff": "Handoff",
           "orderReference": "Order reference",
           "decision": "Decision",
-          "decisionReason": "Reason"
+          "decisionReason": "Reason",
+          "salesOrder": "Sales order"
         },
         "reconciliation": {
           "title": "Reconciliation",
@@ -25132,7 +25264,7 @@
         "evidenceChain": {
           "action": "Evidence chain",
           "title": "Evidence chain",
-          "description": "Entries finance has taken whose record has a gap: no invoice attached after a handoff, an issue attempt nobody has resolved, a reference waiting in review, or an attached invoice with nothing recorded about it. Read-only: nothing here changes an entry.",
+          "description": "Entries finance has taken whose record has a gap: no invoice attached after a handoff, an issue attempt nobody has resolved, a reference waiting in review, an attached invoice with nothing recorded about it, or an entry under way that no longer agrees with its accepted quote. Read-only: nothing here changes an entry.",
           "loading": "Reading the entries…",
           "loadFailed": "The evidence chain could not be read. Close this and try again.",
           "notAssessedTitle": "Nothing to assess yet",
@@ -25147,13 +25279,15 @@
             "reviewLinks": "Invoice references in review",
             "recordLinks": "Attached invoices to check for records",
             "observations": "Balance readings",
-            "facts": "Delivery, void and dispute facts"
+            "facts": "Delivery, void and dispute facts",
+            "reconcile": "Entries under way to check against their accepted quote"
           },
           "assessed": "{count, plural, one {# entry checked} other {# entries checked}}",
           "gapCount": "{count, plural, one {# gap} other {# gaps}}",
           "noGapsTitle": "No gaps in the record",
           "thresholds": "A handed-off entry is a gap after {handoffDays} days without an invoice; an attached invoice after {linkDays} days with no balance reading and no recorded fact.",
           "age": "{days, plural, one {# day} other {# days}} · since {since}",
+          "readNow": "Read now",
           "openEntry": "Open",
           "code": {
             "ATTEMPT_UNRESOLVED": {
@@ -25171,6 +25305,10 @@
             "LINKED_NO_RECORD": {
               "title": "Invoice attached, nothing recorded since",
               "desc": "No balance reading and no delivery, void or dispute fact has been recorded for the invoice."
+            },
+            "REVISION_NOT_RECONCILED": {
+              "title": "No longer matches the accepted quote",
+              "desc": "The entry is still under way, and it, its accepted quote and its stored PDFs no longer agree. Open the entry to see what differs."
             }
           }
         },
@@ -26497,6 +26635,140 @@
             "confirm": "Release hold"
           }
         }
+      },
+      "orders": {
+        "title": "Sales orders",
+        "description": "Orders opened from accepted quotes. Record the customer’s confirmation, and hand each order to finance when the workspace requires one.",
+        "resourceSingular": "order",
+        "resourcePlural": "orders",
+        "emptyTitle": "No sales orders yet",
+        "emptyDesc": "An order appears here when a seller opens one from an accepted quote.",
+        "emptyMatchingTitle": "No matching orders",
+        "emptyMatchingDesc": "Change the filter to see more orders.",
+        "colOrder": "Order",
+        "colAccount": "Account",
+        "colQuote": "Quote",
+        "colGross": "Gross",
+        "colStatus": "Status",
+        "colCustomerReference": "Customer’s reference",
+        "colConfirmed": "Confirmed",
+        "colCreated": "Opened",
+        "quoteReference": "{reference}, revision {revision}",
+        "filters": {
+          "status": "Status",
+          "statusDesc": "Where the order stands"
+        },
+        "status": {
+          "DRAFT": "Draft",
+          "CONFIRMED": "Confirmed",
+          "PARTIALLY_FULFILLED": "Partly delivered",
+          "FULFILLED": "Delivered",
+          "CANCELLED": "Cancelled"
+        },
+        "channel": {
+          "EMAIL": "By email",
+          "PHONE": "By phone",
+          "IN_PERSON": "In person",
+          "SIGNED_DOCUMENT": "Signed document",
+          "PURCHASE_ORDER": "Customer’s purchase order"
+        },
+        "cancelReason": {
+          "CUSTOMER_REQUEST": "Customer’s request",
+          "NOT_CONFIRMED": "Never confirmed",
+          "PRICE_ERROR": "Price error",
+          "DUPLICATE": "Duplicate",
+          "OTHER": "Other reason"
+        },
+        "policy": {
+          "DIRECT": {
+            "label": "Direct",
+            "hint": "An accepted quote goes to finance as it is; a sales order is optional."
+          },
+          "ORDER_REQUIRED": {
+            "label": "Order required",
+            "hint": "Finance takes an accepted quote only once its sales order is confirmed."
+          }
+        },
+        "field": {
+          "account": "Account",
+          "deal": "Deal",
+          "quote": "Quote",
+          "gross": "Gross",
+          "customerReference": "Customer’s reference",
+          "shopReference": "Shop or sales point",
+          "confirmation": "Confirmation",
+          "opened": "Opened",
+          "channel": "How the customer confirmed",
+          "confirmedOn": "Confirmed on",
+          "confirmedAt": "Time",
+          "note": "Note",
+          "cancelReason": "Reason"
+        },
+        "sheet": {
+          "title": "Order {reference}",
+          "loading": "Loading the order…",
+          "loadFailed": "The order could not be loaded. Close it and try again.",
+          "openQuote": "Open quote {reference}",
+          "confirmedBy": "{channel}, {when}",
+          "notConfirmed": "Not confirmed yet",
+          "openedBy": "{when} by {who}",
+          "invoiceNote": "No invoice is issued from here: finance invoices the order."
+        },
+        "finance": {
+          "title": "Finance",
+          "offered": "{status} since {when}",
+          "notOffered": "Not handed to finance yet."
+        },
+        "lines": {
+          "title": "Lines",
+          "quantity": "{quantity} {unit}",
+          "tax": "Tax"
+        },
+        "history": {
+          "title": "History",
+          "kind": {
+            "CREATED": "Opened",
+            "CONFIRMED": "Confirmed by the customer",
+            "CANCELLED": "Cancelled"
+          }
+        },
+        "confirm": {
+          "action": "Record confirmation",
+          "title": "Record the customer’s confirmation",
+          "description": "How and when the customer confirmed the order. The time cannot be in the future or before the quote.",
+          "confirm": "Record confirmation",
+          "failed": "The confirmation was not recorded. Try again.",
+          "need": {
+            "channel": "Choose how the customer confirmed.",
+            "time": "Enter the day and time of the confirmation."
+          }
+        },
+        "cancel": {
+          "action": "Cancel order",
+          "title": "Cancel this order",
+          "description": "A cancelled order stays in the history. An order already handed to finance cannot be cancelled.",
+          "confirm": "Cancel order",
+          "keep": "Keep order",
+          "failed": "The order was not cancelled. Try again.",
+          "need": {
+            "reason": "Choose a reason.",
+            "note": "Say why in a note."
+          }
+        },
+        "offer": {
+          "action": "Hand to finance",
+          "done": "Handed to finance.",
+          "failed": "The order could not be handed to finance."
+        },
+        "open": {
+          "title": "Open a sales order",
+          "description": "The order starts as a draft until you record the customer’s confirmation.",
+          "customerReferenceHint": "The customer’s own purchase order number, if they gave one.",
+          "shopReferenceHint": "The shop or sales point the order was taken at.",
+          "confirm": "Open order",
+          "failed": "The order could not be opened. Try again."
+        },
+        "stale": "Someone changed the order meanwhile. It is reloaded: make your change again."
       }
     },
     "erp": {

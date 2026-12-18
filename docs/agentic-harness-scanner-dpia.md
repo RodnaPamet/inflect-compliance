@@ -758,11 +758,20 @@ revocation: retiring one certificate early means regenerating the CA and
 re-issuing the worker's as well. The procedure and its reasons are in
 `deploy/openshell/README.md` ("The harness scanner's client certificate").
 
+Two further owner decisions of 2026-12-18 narrow it. The scanner reads the
+gateway in test runs only (the `Scanner VM` workflow's `openshell-dry-run`),
+never on its schedule, so the source's reports are not posted and the gateway
+VM is up only for a run somebody starts. And the scanner runs as uid 65532,
+which no account or group on the app VM holds (the workflow's `configure`
+refuses otherwise): the key file belongs to that uid with mode `0400`, so on
+the host only root can read it.
+
 Residual: a leaked scanner key can create, execute in and delete sandboxes on
 Inflect's gateway until it expires or the CA is regenerated. The gateway admits
-connections from the app VM only, so the key is useful only to something
-already running there. A client estate on mutual TLS is in the same position,
-and accepting it there is the client's decision; the onboarding guide says so.
+connections from the app VM only, and only while the gateway VM is running, so
+the key is useful only to something already running there with root's reach.
+A client estate on mutual TLS is in the same position, and accepting it there
+is the client's decision; the onboarding guide says so.
 Closing R-OS2 means configuring OIDC and measuring that a `sandbox:read` token
 is refused a mutation — the proto declares that refusal, and nobody has yet
 observed it.

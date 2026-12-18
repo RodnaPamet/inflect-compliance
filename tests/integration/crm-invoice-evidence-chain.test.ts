@@ -1,10 +1,11 @@
 /**
- * Roadmap F5, first gate — CRM: THE INVOICE EVIDENCE CHAIN, against the real
+ * Roadmap F5, first and second gates — CRM: THE INVOICE EVIDENCE CHAIN, against the real
  * database with row-level security live. Finance entries are put into every
  * state the chain reads through the product's own usecases (handed off,
  * linked by hand with and without a balance check or a fact, issued through
  * the synthetic company's book with the reply lost, a second reference put to
- * review, and one left in the queue), and the verdict is held to an ORACLE:
+ * review, one handed off whose stored PDF was then altered, and one left in
+ * the queue), and the verdict is held to an ORACLE:
  * the gaps worked out independently from each entry's own detail
  * (`getCrmInvoiceIntent`) at the same instant, with zero mismatches. Also:
  * another workspace sees nothing of it, a seller is refused, the read writes
@@ -365,8 +366,31 @@ async function expectedGaps(finance: RequestContext, now: Date): Promise<{ asses
                 gaps.push({ intentId: id, code: 'LINKED_NO_RECORD', since: link.recordedAt.toISOString() });
             }
         }
+        // In flight only: a LINKED entry is settled and never re-priced, whatever its reconciliation reads.
+        if ((status === 'HANDED_OFF' || status === 'ISSUING' || status === 'IN_REVIEW') && d.reconciliation.state === 'NEEDS_REVIEW') {
+            gaps.push({ intentId: id, code: 'REVISION_NOT_RECONCILED', since: now.toISOString() });
+        }
     }
     return { assessed, gaps };
+}
+
+/**
+ * Run `fn` while each entry's first stored PDF reads as altered (its file
+ * record's hash changed), as the handoff and intent suites do; restored after.
+ */
+async function withAlteredDocuments<T>(intents: CrmInvoiceIntentView[], fn: () => Promise<T>): Promise<T> {
+    const saved: { fileRecordId: string; sha256: string }[] = [];
+    for (const intent of intents) {
+        const doc = await prisma.crmQuoteDocument.findUniqueOrThrow({ where: { id: intent.documents[0].documentId }, select: { fileRecordId: true } });
+        const file = await prisma.fileRecord.findUniqueOrThrow({ where: { id: doc.fileRecordId }, select: { sha256: true } });
+        saved.push({ fileRecordId: doc.fileRecordId, sha256: file.sha256 });
+        await prisma.fileRecord.update({ where: { id: doc.fileRecordId }, data: { sha256: 'f'.repeat(64) } });
+    }
+    try {
+        return await fn();
+    } finally {
+        for (const f of saved) await prisma.fileRecord.update({ where: { id: f.fileRecordId }, data: { sha256: f.sha256 } });
+    }
 }
 
 const key = (g: { intentId: string; code: string; since: string }) => `${g.intentId}|${g.code}|${g.since}`;
@@ -457,23 +481,35 @@ describe('the evidence chain', () => {
         mockFaults.current = {};
         expect(lost.attempt.state).toBe('UNKNOWN');
 
+        // (second gate): an in-flight entry whose stored PDF no longer matches, and a
+        // LINKED one altered the same way, which is settled and never re-priced.
+        const drifted = await handedOff(finance);
+
         const before = await snapshot();
-        for (const now of [new Date(), LATER()]) {
-            const oracle = await expectedGaps(finance, now);
-            const verdict = complete(await getCrmInvoiceEvidenceChain(finance, { now }));
-            expect(verdict.assessed).toBe(oracle.assessed);
-            const got = verdict.gaps.map(key).sort();
-            const want = oracle.gaps.map(key).sort();
-            expect(got.filter((g) => !want.includes(g))).toEqual([]);
-            expect(want.filter((g) => !got.includes(g))).toEqual([]);
-            expect(verdict.gaps.every((g) => g.quoteReference === `Q-${String(g.quoteNumber).padStart(4, '0')}`)).toBe(true);
-        }
+        await withAlteredDocuments([drifted, bare], async () => {
+            expect((await getCrmInvoiceIntent(finance, drifted.id)).reconciliation.state).toBe('NEEDS_REVIEW');
+            expect((await getCrmInvoiceIntent(finance, bare.id)).reconciliation.state).toBe('NEEDS_REVIEW');
+            for (const now of [new Date(), LATER()]) {
+                const oracle = await expectedGaps(finance, now);
+                const verdict = complete(await getCrmInvoiceEvidenceChain(finance, { now }));
+                expect(verdict.assessed).toBe(oracle.assessed);
+                const got = verdict.gaps.map(key).sort();
+                const want = oracle.gaps.map(key).sort();
+                expect(got.filter((g) => !want.includes(g))).toEqual([]);
+                expect(want.filter((g) => !got.includes(g))).toEqual([]);
+                expect(verdict.gaps.every((g) => g.quoteReference === `Q-${String(g.quoteNumber).padStart(4, '0')}`)).toBe(true);
+                const reconcileGaps = verdict.gaps.filter((g) => g.code === 'REVISION_NOT_RECONCILED');
+                expect(reconcileGaps.map((g) => [g.intentId, g.since, g.ageDays])).toEqual([[drifted.id, now.toISOString(), 0]]);
+            }
+        });
         expect(await snapshot()).toEqual(before);
 
         // The oracle's answer, spelled out, so a broken oracle cannot agree with a broken chain.
         const later = complete(await getCrmInvoiceEvidenceChain(finance, { now: LATER() }));
         const codesOf = (id: string) => later.gaps.filter((g) => g.intentId === id).map((g) => g.code);
         expect(codesOf(fresh.id)).toEqual(['HANDED_OFF_NO_LINK']);
+        // Restored: the drifted entry reconciles again, so only its handoff gap is left.
+        expect(codesOf(drifted.id)).toEqual(['HANDED_OFF_NO_LINK']);
         expect(codesOf(bare.id)).toEqual(['LINKED_NO_RECORD']);
         expect(codesOf(checked.id)).toEqual([]);
         expect(codesOf(delivered.id)).toEqual([]);
@@ -492,6 +528,12 @@ describe('the evidence chain', () => {
         expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['handedOff'], gaps: [] });
         const links = await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { recordLinks: 1 } });
         expect(links).toMatchObject({ status: 'INCOMPLETE', cutReads: ['recordLinks'], gaps: [] });
+        const inFlight = await prisma.crmInvoiceIntent.count({ where: { tenantId: T1, status: { in: ['HANDED_OFF', 'ISSUING', 'IN_REVIEW'] } } });
+        expect(inFlight).toBeGreaterThan(1);
+        // One past the cap is cut; exactly at it is not.
+        const cut = await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { reconcile: inFlight - 1 } });
+        expect(cut).toMatchObject({ status: 'INCOMPLETE', cutReads: ['reconcile'], gaps: [] });
+        expect((await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { reconcile: inFlight } })).status).toBe('COMPLETE');
     });
 
     it('reads the outstanding work, not the history: settled invoices never fill a cap', async () => {

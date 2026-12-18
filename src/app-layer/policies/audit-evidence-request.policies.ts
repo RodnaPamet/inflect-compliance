@@ -14,6 +14,7 @@ import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 import {
     editRefusal,
     linkRefusal,
+    restrictionRefusal,
     transitionRefusal,
     type EvidenceRequestFacts,
     type EvidenceRequestRefusal,
@@ -125,6 +126,19 @@ export async function assertCanTransitionEvidenceRequest(
 
 export async function assertCanEditEvidenceRequest(ctx: RequestContext, requestId: string, facts: EvidenceRequestFacts): Promise<void> {
     const refusal = editRefusal(viewerOf(ctx), facts);
+    if (refusal) await throwRefusal(ctx, requestId, refusal);
+}
+
+/**
+ * The firm's restrictions on the client (Infleqt Audit 4Ul, decision 151):
+ * whoever may edit the request, at any status before it is accepted.
+ */
+export async function assertCanSetEvidenceRequestRestrictions(
+    ctx: RequestContext,
+    requestId: string,
+    facts: EvidenceRequestFacts,
+): Promise<void> {
+    const refusal = restrictionRefusal(viewerOf(ctx), facts);
     if (refusal) await throwRefusal(ctx, requestId, refusal);
 }
 

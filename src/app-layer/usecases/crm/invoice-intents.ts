@@ -62,6 +62,7 @@ import { quoteText, utcToday } from './quote-values';
 import { singleLineText } from '@/lib/crm/invoice-reference';
 import { effectiveAttemptState, type CrmInvoiceAttemptStateValue } from '@/lib/crm/accounting/issue';
 import { CRM_ACCOUNTING_WRITES_ACTIVE, CRM_INVOICE_DISPATCH_GRACE_MS } from '@/lib/crm/accounting/issue-policy';
+import { CRM_ORDER_CREATION_ACTIVE } from '@/lib/crm/order-brake';
 import { invoiceStatusInTx, type CrmInvoiceStatusView } from './invoice-status-view';
 import {
     ORDER_EXCLUSION_MESSAGE,
@@ -408,7 +409,23 @@ export interface CrmQuoteFinanceView {
     /** P10.1: the workspace's order policy, and the current revision's order that is not cancelled, if any. */
     orderPolicy: 'DIRECT' | 'ORDER_REQUIRED';
     order: { id: string; orderNumber: number; orderReference: string; status: string; version: number } | null;
+    /**
+     * P10.1b: whether the caller may open a sales order for the current
+     * revision now, decided as `createCrmSalesOrder` decides it (an order
+     * already open, a revision that is not accepted or verified, a private
+     * account, a lost deal, a deal the caller may not work, or the brake).
+     */
+    orderOpen: { allowed: boolean; refusal: CrmQuoteOrderOpenRefusal | null };
 }
+
+export type CrmQuoteOrderOpenRefusal =
+    | 'ORDER_EXISTS'
+    | 'NOT_ACCEPTED'
+    | 'INTEGRITY'
+    | 'ACCOUNT_PRIVATE'
+    | 'DEAL_LOST'
+    | 'NOT_YOURS'
+    | 'PAUSED';
 
 // ─── Rows ───────────────────────────────────────────────────────────────────
 
@@ -684,7 +701,7 @@ function exclusionOf(
     ctx: RequestContext,
     row: RevisionWithQuote,
     deal: { stage: { kind: string }; account: { visibility: string } },
-): Exclude<CrmInvoiceIntentExclusion, 'NOT_FOUND' | 'NOT_YOURS'> | null {
+): 'NOT_ACCEPTED' | 'INTEGRITY' | 'ACCOUNT_PRIVATE' | 'DEAL_LOST' | null {
     if (row.status !== 'ACCEPTED') return 'NOT_ACCEPTED';
     if (viewOf(ctx, row, utcToday()).integrity !== 'VERIFIED') return 'INTEGRITY';
     if (deal.account.visibility !== 'TEAM') return 'ACCOUNT_PRIVATE';
@@ -1169,6 +1186,12 @@ export async function quoteFinanceViewInTx(
     const order = live
         ? { id: live.id, orderNumber: live.orderNumber, orderReference: salesOrderReference(live.orderNumber), status: live.status, version: live.version }
         : null;
+    const openRefusal: CrmQuoteOrderOpenRefusal | null = order
+        ? 'ORDER_EXISTS'
+        : exclusionOf(ctx, current, deal)
+            ?? (mayWorkDeal(ctx, deal) ? null : 'NOT_YOURS')
+            ?? (CRM_ORDER_CREATION_ACTIVE ? null : 'PAUSED');
+    const orderOpen = { allowed: openRefusal === null, refusal: openRefusal };
     if (intent) {
         return {
             intent: {
@@ -1184,12 +1207,13 @@ export async function quoteFinanceViewInTx(
             offer: { allowed: false, refusal: 'ALREADY_OFFERED' },
             orderPolicy,
             order,
+            orderOpen,
         };
     }
     const code = exclusionOf(ctx, current, deal)
         ?? (current.status === 'ACCEPTED' ? await orderExclusionInTx(db, ctx.tenantId, current.id) : null)
         ?? (mayWorkDeal(ctx, deal) ? null : 'NOT_YOURS');
-    return { intent: null, offer: { allowed: code === null, refusal: code }, orderPolicy, order };
+    return { intent: null, offer: { allowed: code === null, refusal: code }, orderPolicy, order, orderOpen };
 }
 
 // ─── Hold and release ───────────────────────────────────────────────────────

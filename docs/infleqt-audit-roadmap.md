@@ -433,6 +433,10 @@ only the requests asked of their company and a dashboard of them.
 | 145 | (4Uk) Every firm person who can read the request has the switch, whether or not they ask or are asked it; each sets only their own. A client holds no bell: a client asked to answer is always told. |
 | 146 | (4Uk) Everything beats the general status switch of decision 69 for that request; until a person chooses, the general switch still decides. Due reminders and a failed release are not steps, so Everything adds nobody to them, while Nothing silences them. |
 | 147 | (4Uk) The switch sits in the request page's header only. A choice is never copied forward, and counts only while its person is still an active member who reads the request. |
+| 148 | (4Ul) "Who sees it": when the firm switches it on, only the client users the request is asked of see it. A client manager it is not asked of does not, in the list, the page, the discussion, the dashboard or My Day. The firm's side is unchanged. |
+| 149 | (4Ul) "Downloads": when switched on, a client user downloads only the files they uploaded themselves and the firm's template files; a colleague's upload shows by name only. The firm still downloads everything. A web link is not a file and stays as it is. |
+| 150 | (4Ul) "Reassign": when switched on, no client user adds colleagues to the request; only the firm changes who it is asked of. Add colleagues is not offered, and the server refuses it. |
+| 151 | (4Ul) Anyone at the firm who may edit the request sets them, in the form and on the request page, at any status before it is accepted (a submitted request included). All three start off, are copied forward, and every change is audited with what it was before and after. A client sees which apply and cannot change them. Audit edition only. |
 
 ## Rules every step obeys
 
@@ -535,7 +539,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 | 4Ui | A primary owner among the requesters and a primary requestee among the requestees. |
 | 4Uj | A release date: a drafted request reaches the client on that day by itself. |
 | 4Uk | A bell on a request: each firm person turns that request's notifications on (everything), off (nothing) or back to the usual rules (decisions 143-147). |
-| 4Ul | Per-request restrictions: who sees the request, whether clients may reassign it, whether its files may be downloaded. |
+| 4Ul | Per-request restrictions on the client: only the people asked see it, client users download only their own files, clients add no colleagues (decisions 148-151). |
 | 4Um | A description on each uploaded file, up to 500 characters. |
 | 4Un | Export of the request list with its details, as a spreadsheet. |
 | 4Uo | Related requests, linked to each other and shown as a tab. |

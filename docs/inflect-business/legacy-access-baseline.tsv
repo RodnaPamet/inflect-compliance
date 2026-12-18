@@ -21,6 +21,7 @@ page	admin/crm	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/accounting	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/booking-schedules	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/channels	-	REFUSE	REFUSE	REFUSE
+page	admin/crm/order-settings	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/products	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/quote-settings	-	REFUSE	REFUSE	REFUSE
 page	admin/devices	-	ADMIT	ADMIT	REFUSE
@@ -134,6 +135,7 @@ page	crm/leads/[leadId]	-	REFUSE	REFUSE	REFUSE
 page	crm/marketing	-	REFUSE	REFUSE	REFUSE
 page	crm/marketing/campaigns/[campaignId]	-	REFUSE	REFUSE	REFUSE
 page	crm/marketing/lists/[listId]	-	REFUSE	REFUSE	REFUSE
+page	crm/orders	-	REFUSE	REFUSE	REFUSE
 page	crm/people/[personId]	-	REFUSE	REFUSE	REFUSE
 page	crm/quotes/[quoteId]	-	REFUSE	REFUSE	REFUSE
 page	crm/search	-	REFUSE	REFUSE	REFUSE
@@ -615,6 +617,7 @@ api	audits/evidence-requests/[requestId]/notes	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/notes	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/notes/[noteId]	PATCH	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/notes/[noteId]	DELETE	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/[requestId]/restrictions	PUT	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/tags	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/tags/[tagId]	DELETE	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/templates	GET	ADMIT	ADMIT	ADMIT

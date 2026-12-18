@@ -66,6 +66,13 @@ import {
     type FirmFieldPicks,
 } from './RequestFormFirmFields';
 import { RequestFormTags } from './RequestTagsField';
+import { RestrictionChoices } from './RequestRestrictions';
+import { useEdition } from '@/lib/edition/use-edition';
+import {
+    NO_RESTRICTIONS,
+    REQUEST_RESTRICTIONS,
+    type RequestRestrictions,
+} from '@/lib/audit-evidence-requests/restrictions';
 import type { FirmFieldDefinition } from '@/lib/audit-evidence-requests/firm-fields-shape';
 import {
     NO_TEMPLATE_CHANGES,
@@ -137,6 +144,8 @@ interface FormState {
     tags: string[];
     /** A draft's release date (4Uj): the day it opens by itself; none while `on` is null. */
     release: ReleaseValue;
+    /** The firm's restrictions on the client (4Ul); all off on a new request. */
+    restrictions: RequestRestrictions;
 }
 
 const EMPTY: FormState = {
@@ -151,6 +160,7 @@ const EMPTY: FormState = {
     firmValues: NO_FIRM_FIELD_PICKS,
     tags: [],
     release: { on: null, notifyByEmail: true },
+    restrictions: NO_RESTRICTIONS,
 };
 
 /**
@@ -170,6 +180,27 @@ export function releaseBody(
     if (!chosen) return before ? { release: null } : {};
     if (before && before.on === chosen.on && before.notifyByEmail === chosen.notifyByEmail) return {};
     return { release: chosen };
+}
+
+/**
+ * What a save sends for the restrictions (4Ul): a new request the ones turned
+ * on; an edited one only the switches that changed, so an unrelated save never
+ * writes them. Nothing outside the audit edition. Exported for tests.
+ */
+export function restrictionsBody(
+    form: RequestRestrictions,
+    existing: { clientRestrictions?: { set: RequestRestrictions } } | null,
+    offered: boolean,
+): { restrictions?: Partial<RequestRestrictions> } {
+    if (!offered) return {};
+    if (!existing) {
+        const on = REQUEST_RESTRICTIONS.filter((k) => form[k]);
+        return on.length > 0 ? { restrictions: Object.fromEntries(on.map((k) => [k, true])) } : {};
+    }
+    const before = existing.clientRestrictions?.set;
+    if (!before) return {};
+    const changed = REQUEST_RESTRICTIONS.filter((k) => form[k] !== before[k]);
+    return changed.length > 0 ? { restrictions: Object.fromEntries(changed.map((k) => [k, form[k]])) } : {};
 }
 
 /** A request's field values as the form holds them. */
@@ -263,6 +294,7 @@ export function RequestFormPage({
             release: existing.release
                 ? { on: existing.release.on, notifyByEmail: existing.release.notifyByEmail }
                 : { on: null, notifyByEmail: true },
+            restrictions: existing.clientRestrictions?.set ?? NO_RESTRICTIONS,
         });
     }, [existing]);
 
@@ -271,6 +303,10 @@ export function RequestFormPage({
     // The firm's named fields and their lists (4Ug); none outside an audit firm.
     const firmFieldsQuery = useTenantSWR<{ fields: FirmFieldDefinition[] }>(`${EVIDENCE_REQUESTS_ENDPOINT}/firm-fields`);
     const firmFields = firmFieldsQuery.data?.fields ?? [];
+    // Restrictions on the client (4Ul): an audit firm's client workspace only;
+    // an edit shows them while the server says the caller may change them.
+    const edition = useEdition();
+    const restrictionsOffered = editing ? existing?.clientRestrictions?.editable === true : edition === 'AUDIT';
 
     const checklistOptions = useMemo<ComboboxOption[]>(
         () => [
@@ -304,6 +340,7 @@ export function RequestFormPage({
             ...(!editing && form.tags.length > 0 ? { tags: form.tags } : {}),
             // A release date belongs to a draft (4Uj): never sent with "Request", which opens it now.
             ...(extra.open === true ? {} : releaseBody(form.release, editing ? (existing ?? null) : null)),
+            ...restrictionsBody(form.restrictions, editing ? (existing ?? null) : null, restrictionsOffered),
             ...extra,
         };
     }
@@ -507,6 +544,19 @@ export function RequestFormPage({
                                     onChange={(next) => update('release', next)}
                                     hint={editing ? undefined : t('evidenceRequests.release.formHint')}
                                     clearable
+                                />
+                            </FormSection>
+                        )}
+
+                        {restrictionsOffered && (
+                            <FormSection
+                                eyebrow={t('evidenceRequests.restrictions.formSection')}
+                                data-testid="evidence-request-form-restrictions"
+                            >
+                                <RestrictionChoices
+                                    idPrefix="evidence-request-form-restrictions"
+                                    value={form.restrictions}
+                                    onChange={(next) => update('restrictions', next)}
                                 />
                             </FormSection>
                         )}

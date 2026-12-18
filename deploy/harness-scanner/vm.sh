@@ -10,14 +10,15 @@
 # and removes the stage whatever happened.
 #
 #   vm.sh <action>
-#   configure also needs CONFIG_FILE and ENV_PARTIAL: the filled-in
-#   configuration and the credential lines, both written by the workflow.
+#   configure also needs CONFIG_FILE, CONFIG_OPENSHELL_FILE and ENV_PARTIAL:
+#   the filled-in configuration, the same with the OpenShell source, and the
+#   credential lines, all written by the workflow.
 #
 set -euo pipefail
 
 ACTION="${1:?action}"
 case "$ACTION" in
-    preflight | configure | public-key | add-ml-dsa | dry-run | start | status | stop) ;;
+    preflight | configure | public-key | add-ml-dsa | dry-run | openshell-dry-run | start | status | stop) ;;
     *) echo "unknown action: $ACTION" >&2; exit 2 ;;
 esac
 
@@ -51,6 +52,7 @@ cp "$HERE/remote.sh" "$LOCAL_STAGE/remote.sh"
 if [ "$ACTION" = configure ]; then
     cp "$OVERLAY" "$LOCAL_STAGE/docker-compose.harness-scanner.yml"
     install -m 0600 "${CONFIG_FILE:?CONFIG_FILE}" "$LOCAL_STAGE/config.json"
+    install -m 0600 "${CONFIG_OPENSHELL_FILE:?CONFIG_OPENSHELL_FILE}" "$LOCAL_STAGE/config.openshell.json"
     install -m 0600 "${ENV_PARTIAL:?ENV_PARTIAL}" "$LOCAL_STAGE/env.partial"
 fi
 

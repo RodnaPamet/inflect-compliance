@@ -35,7 +35,7 @@ See how far your workspace is towards meeting a framework: which of its requirem
 | **{{ui:frameworks.detail.coverageTab}}** | How many requirements have a control mapped to them, overall and by section, and which do not |
 | **{{ui:frameworks.detail.builderTab}}** | The order of sections and requirements, which Owners and Admins can change |
 
-**The coverage.** Three cards: **{{ui:frameworks.detail.totalRequirements}}**, **{{ui:frameworks.detail.mapped}}** and **{{ui:frameworks.detail.unmapped}}**, and a fourth, **{{ui:frameworks.detail.outOfScope}}**, when some requirements belong to packs you did not choose. Then **{{ui:frameworks.detail.overallCoverage}}** as a percentage, **{{ui:frameworks.detail.coverageBySection}}**, and the list of requirements with no control. At the bottom, **{{ui:frameworks.detail.inherited.heading}}**: {{ui:frameworks.detail.inherited.description}}
+**The coverage.** Three cards: **{{ui:frameworks.detail.totalRequirements}}**, **{{ui:frameworks.detail.mapped}}** and **{{ui:frameworks.detail.unmapped}}**, and a fourth, **{{ui:frameworks.detail.outOfScope}}**, when some requirements belong to packs you did not choose. Then **{{ui:frameworks.detail.overallCoverage}}** as a percentage, **{{ui:frameworks.detail.coverageBySection}}**, and the list of requirements with no control. Below them, **{{ui:frameworks.detail.inherited.heading}}**: {{ui:frameworks.detail.inherited.description}} Then **{{ui:frameworks.detail.compare.heading}}**: {{ui:frameworks.detail.compare.description}}
 
 **{{ui:frameworks.detail.isoEstimate.heading}}.** On ISO 27001's Coverage tab only, below the inherited coverage. For SOC 2 and NIS2, whichever your workspace does not use yet, it estimates how far your ISO 27001 controls already go, by the standard guidance that relates Annex A controls to SOC 2 criteria and NIS2 areas. Each framework shows how many of its criteria relate to one of your controls and the estimated implementation across those criteria. Open the list of criteria under each framework to see each criterion's estimate, how many related controls are implemented and how many carry evidence. A criterion that relates to none of your controls says so, and is left out of the estimate. These are estimates, not coverage: once you install SOC 2 or NIS2 and map controls to it, its own page shows its real coverage and it leaves this panel. When your workspace uses both, the panel does not appear.
 
@@ -44,6 +44,18 @@ See how far your workspace is towards meeting a framework: which of its requirem
 ### Find a requirement
 
 On **{{ui:frameworks.detail.reqTab}}**, search by code or wording, or open a section. Selecting a requirement shows the controls mapped to it, or says no control is mapped yet.
+
+### See where a requirement leads
+
+On **{{ui:frameworks.detail.reqTab}}**, select a requirement and click **{{ui:panels.framework.traceability}}**. A panel lists the requirements in other frameworks it maps to, how strong each mapping is, whether it is direct or reached through other mappings, and the controls you hold on each. A mapping is a starting point, not coverage. When no mapping leads anywhere, the panel says **{{ui:frameworks.detail.trace.emptyTitle}}**.
+
+The mappings are followed at most three steps from the requirement. When at least one continues past that, the panel says so: more mappings may exist beyond what it lists.
+
+### Compare with another framework
+
+On **{{ui:frameworks.detail.coverageTab}}**, under **{{ui:frameworks.detail.compare.heading}}**, choose a framework. You see each of its requirements and whether this framework's mappings reach it: **{{ui:frameworks.detail.compare.status.COVERED}}**, **{{ui:frameworks.detail.compare.status.PARTIALLY_COVERED}}**, **{{ui:frameworks.detail.compare.status.REVIEW_NEEDED}}** or **{{ui:frameworks.detail.compare.status.NOT_COVERED}}**. The ones not reached are what that framework adds. Each row names the requirement here that reaches it, and the controls you already hold on it. Nothing here changes this framework's coverage.
+
+As on the traceability panel, mappings are followed at most three steps, and the panel says so when one continues past that: a requirement shown as not reached may still be reached further on. When either framework has no requirements to compare, it says **{{ui:frameworks.detail.compare.emptyTitle}}**.
 
 ### Install a pack
 
@@ -76,6 +88,10 @@ On **{{ui:frameworks.detail.builderTab}}**, drag sections and requirements into 
 | **{{ui:frameworks.detail.packRemoveFailed}}** | The pack is still in scope | Reload the page and try again |
 | **{{ui:frameworks.detail.inherited.emptyTitle}}** | No framework you hold controls on is mapped to this one | Nothing to do |
 | **{{ui:frameworks.detail.inherited.errorTitle}}** | The inherited coverage could not load | Click **{{ui:frameworks.detail.inherited.retry}}** |
+| **{{ui:frameworks.detail.trace.emptyTitle}}** | No mapping leads from the requirement to another framework | Nothing to do |
+| **{{ui:frameworks.detail.compare.emptyTitle}}** | One of the two frameworks has no requirements to compare | Choose another framework |
+| **{{ui:frameworks.detail.compare.sameFramework}}** | The chosen framework is this one under another name | Choose another framework |
+| **{{ui:frameworks.detail.mappingDepth.errorLoad}}** | The traceability or the comparison could not load | Click **{{ui:frameworks.detail.mappingDepth.retry}}** |
 | **{{ui:frameworks.detail.isoEstimate.errorTitle}}** | The SOC 2 and NIS2 estimate could not load | Click **{{ui:frameworks.detail.isoEstimate.retry}}** |
 
 ## Related

@@ -923,6 +923,18 @@ export const EvidenceRequestReleaseSchema = z
     })
     .strict();
 
+/**
+ * Infleqt Audit 4Ul — the firm's restrictions on the client, per request: each
+ * switch named is set, a switch left out keeps its value (off on a new request).
+ */
+export const EvidenceRequestRestrictionsSchema = z
+    .object({
+        visibility: z.boolean().optional(),
+        downloads: z.boolean().optional(),
+        colleagues: z.boolean().optional(),
+    })
+    .strict();
+
 export const CreateEvidenceRequestSchema = z
     .object({
         auditId: z.string().min(1).max(64),
@@ -940,11 +952,12 @@ export const CreateEvidenceRequestSchema = z
         firmFields: EvidenceRequestFirmFieldsSchema.optional(),
         tags: z.array(z.string().min(1).max(80)).max(10).optional(),
         release: EvidenceRequestReleaseSchema.nullish(),
+        restrictions: EvidenceRequestRestrictionsSchema.optional(),
     })
     .strict()
     .openapi('EvidenceRequestCreateRequest', {
         description:
-            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent. A draft may carry `release`, the day (tomorrow or later) it opens by itself as the caller, with or without the opening email.',
+            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent. A draft may carry `release`, the day (tomorrow or later) it opens by itself as the caller, with or without the opening email. In an audit firm\'s client workspace, `restrictions` restricts it on the client: `visibility` (only the client users asked see it), `downloads` (a client user downloads only the files they uploaded), `colleagues` (no client user adds colleagues).',
     });
 
 export const UpdateEvidenceRequestSchema = z
@@ -960,11 +973,12 @@ export const UpdateEvidenceRequestSchema = z
         primaryRequesteeId: z.string().min(1).max(64).optional(),
         firmFields: EvidenceRequestFirmFieldsSchema.optional(),
         release: EvidenceRequestReleaseSchema.nullable().optional(),
+        restrictions: EvidenceRequestRestrictionsSchema.optional(),
     })
     .strict()
     .openapi('EvidenceRequestUpdateRequest', {
         description:
-            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off).',
+            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm\'s client workspace, `restrictions` sets the switches it names on the client and keeps the others.',
     });
 
 export const OpenEvidenceRequestsSchema = z
@@ -1056,6 +1070,15 @@ export const EvidenceRequestNoteSchema = z
     .object({ text: z.string().min(1).max(8000) })
     .strict()
     .openapi('EvidenceRequestNoteRequest', { description: 'A note the firm keeps on an evidence request; never shown to the client.' });
+
+/** Infleqt Audit 4Ul — change a request's restrictions on the client from its page; at least one switch. */
+export const SetEvidenceRequestRestrictionsSchema = EvidenceRequestRestrictionsSchema.refine(
+    (r) => r.visibility !== undefined || r.downloads !== undefined || r.colleagues !== undefined,
+    { message: 'Name at least one restriction to set.' },
+).openapi('EvidenceRequestRestrictionsRequest', {
+    description:
+        "Audit firm client workspaces only. Whoever may edit the request sets its restrictions on the client, at any status before it is accepted: `visibility` (only the client users it is asked of see it), `downloads` (a client user downloads only the files they uploaded, and the firm's template files), `colleagues` (no client user adds colleagues; only the firm changes who it is asked of). A switch left out keeps its value.",
+});
 
 /** Infleqt Audit 4Uk — the caller's own bell for a request: ON, OFF or back to DEFAULT. */
 export const EvidenceRequestBellSchema = z

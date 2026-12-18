@@ -10,13 +10,19 @@
 #   remote.sh <action> <stage-dir> <image>
 #
 #   preflight   what is present, and whether the VM can pull the pinned image
-#   configure   install the overlay, the configuration and .env.scanner from
-#               <stage-dir>; generate the signing key on the VM, once
+#   configure   install the overlay, both configurations and .env.scanner
+#               from <stage-dir>; generate the signing key on the VM, once;
+#               make the directory the OpenShell identity is installed in
 #   public-key  print the scanner's public key, to register in Inflect, and
 #               its ML-DSA-65 half when the key has one
 #   add-ml-dsa  add an ML-DSA-65 key beside the Ed25519 key, once, and print
 #               its public half (post-quantum step 4, #6089)
 #   dry-run     one scan, NOT posted, summarised to each source's state
+#   openshell-dry-run
+#               the same, of config.openshell.json: the schedule's sources and
+#               the OpenShell gateway (owner decision 2026-12-18: the gateway
+#               is read in test runs only). Needs the gateway VM started and
+#               the scanner's client certificate installed.
 #   start       start the scheduled scanner
 #   status      the container's state and its last log lines
 #   stop        stop and remove the scanner container
@@ -44,6 +50,12 @@ IMAGE="${3:?image}"
 REMOTE_DIR=/opt/inflect
 OVERLAY=docker-compose.harness-scanner.yml
 CONFIG_IN_CONTAINER=/etc/scanent/config.json
+OPENSHELL_CONFIG_IN_CONTAINER=/etc/scanent/config.openshell.json
+# The overlay's `user:` for both containers. Its OpenShell key belongs to this
+# uid, so no account or group on the VM may hold it (configure checks).
+SCANNER_UID=65532
+# The scanner's OpenShell client identity, mounted read-only at the same path.
+OPENSHELL_DIR=/etc/inflect/harness-scanner/openshell
 
 case "$IMAGE" in
     ghcr.io/rodnapamet/scanent@sha256:*) ;;
@@ -63,13 +75,70 @@ need() {
     done
 }
 
+# Whether an account or a group on the VM holds the scanner's uid. Prints
+# nothing about who: only that one does.
+uid_held() {
+    getent passwd "$SCANNER_UID" >/dev/null 2>&1 || getent group "$SCANNER_UID" >/dev/null 2>&1
+}
+
+# The OpenShell client identity, described and judged, never read out: file
+# names, modes, owners, the certificate's subject and expiry (both public
+# data), and whether the certificate and the key are a pair. Returns non-zero
+# when the scanner would refuse it or the gateway could not accept it.
+openshell_identity() {
+    local f bad=0
+    for f in ca.crt tls.crt tls.key; do
+        if [ -L "$OPENSHELL_DIR/$f" ]; then
+            echo "openshell identity: $f is a symbolic link, which the scanner refuses"; bad=1
+        elif [ -f "$OPENSHELL_DIR/$f" ]; then
+            echo "openshell identity: $f present, mode $(stat -c '%a' "$OPENSHELL_DIR/$f"), owner $(stat -c '%u:%g' "$OPENSHELL_DIR/$f")"
+        else
+            echo "openshell identity: $f absent"; bad=1
+        fi
+    done
+    [ "$bad" -eq 0 ] || return 1
+    if [ "$(stat -c '%u' "$OPENSHELL_DIR/tls.key")" != "$SCANNER_UID" ]; then
+        echo "openshell identity: tls.key is not owned by uid $SCANNER_UID, so the scanner cannot open it"; bad=1
+    fi
+    case "$(stat -c '%a' "$OPENSHELL_DIR/tls.key")" in
+        400 | 600) ;;
+        *) echo "openshell identity: tls.key is readable by others than its owner, which the scanner refuses"; bad=1 ;;
+    esac
+    if command -v openssl >/dev/null 2>&1; then
+        echo "openshell identity: certificate $(openssl x509 -in "$OPENSHELL_DIR/tls.crt" -noout -nameopt oneline -subject -enddate 2>/dev/null | tr '\n' ' ')"
+        if ! openssl x509 -in "$OPENSHELL_DIR/tls.crt" -noout -checkend 0 >/dev/null 2>&1; then
+            echo "openshell identity: the certificate has expired"; bad=1
+        fi
+        if [ "$(openssl x509 -in "$OPENSHELL_DIR/tls.crt" -noout -pubkey 2>/dev/null | sha256sum)" \
+            != "$(openssl pkey -in "$OPENSHELL_DIR/tls.key" -pubout 2>/dev/null | sha256sum)" ]; then
+            echo "openshell identity: the certificate and the key are not a pair"; bad=1
+        fi
+        if ! openssl verify -CAfile "$OPENSHELL_DIR/ca.crt" "$OPENSHELL_DIR/tls.crt" >/dev/null 2>&1; then
+            echo "openshell identity: ca.crt did not sign the certificate"; bad=1
+        fi
+    else
+        echo "openshell identity: no openssl on the VM, so the expiry, the pair and the signer are not checked here"
+    fi
+    return "$bad"
+}
+
 case "$ACTION" in
 preflight)
     echo "docker: $(docker --version | cut -d, -f1)"
     echo "compose: $(docker compose version --short)"
-    for f in docker-compose.prod.yml .env .env.prod "$OVERLAY" harness-scanner/config.json .env.scanner; do
+    for f in docker-compose.prod.yml .env .env.prod "$OVERLAY" harness-scanner/config.json harness-scanner/config.openshell.json .env.scanner; do
         if [ -e "$f" ]; then echo "present: $f"; else echo "absent:  $f"; fi
     done
+    if uid_held; then
+        echo "uid $SCANNER_UID: HELD by an account or a group on this VM — configure will refuse"
+    else
+        echo "uid $SCANNER_UID: held by no account or group"
+    fi
+    if [ -d "$OPENSHELL_DIR" ]; then
+        openshell_identity || true
+    else
+        echo "openshell identity: $OPENSHELL_DIR absent (configure makes it)"
+    fi
     if docker pull -q "$IMAGE" >/dev/null 2>&1; then
         echo "image pull: ok"
     else
@@ -79,9 +148,16 @@ preflight)
     ;;
 
 configure)
-    for f in "$OVERLAY" config.json env.partial; do
+    for f in "$OVERLAY" config.json config.openshell.json env.partial; do
         [ -s "$STAGE/$f" ] || { echo "the stage is missing $f" >&2; exit 1; }
     done
+    # Both containers run as this uid, and the OpenShell key will belong to
+    # it: an account or a group holding it on the host could read the key and
+    # the scanner's environment. Refused before anything is installed.
+    if uid_held; then
+        echo "uid $SCANNER_UID is held by an account or a group on this VM: pick another uid for the overlay's user: and SCANNER_UID" >&2
+        exit 1
+    fi
     # The overlay runs the egress proxy from the scanner's own image (#5004
     # part C), at the path scanent ships it. An image without it would start a
     # scanner with no way out, so refuse it here, before anything is installed.
@@ -92,34 +168,45 @@ configure)
         exit 1
     fi
 
-    # The pinned image reads the staged configuration, offline, before
+    # The pinned image reads both staged configurations, offline, before
     # anything is installed: a configuration it refuses stops here (exit 4,
-    # issues by path, never a value), and so does one whose hosts are not
-    # exactly the overlay's EGRESS_ALLOW, which would leave a source
+    # issues by path, never a value), and so does a pair whose hosts together
+    # are not exactly the overlay's EGRESS_ALLOW, which would leave a source
     # UNREACHABLE behind the proxy or the proxy admitting a host nothing reads.
     check_dir="$(mktemp -d)"
     chmod 0755 "$check_dir"
     install -m 0644 "$STAGE/config.json" "$check_dir/config.json"
+    install -m 0644 "$STAGE/config.openshell.json" "$check_dir/config.openshell.json"
     hosts_rc=0
     wanted="$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-        --user 1000:1000 -v "$check_dir:/etc/scanent:ro" "$IMAGE" \
+        --user "$SCANNER_UID:$SCANNER_UID" -v "$check_dir:/etc/scanent:ro" "$IMAGE" \
         hosts --config /etc/scanent/config.json --format egress-allow)" || hosts_rc=$?
+    openshell_rc=0
+    wanted_openshell="$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+        --user "$SCANNER_UID:$SCANNER_UID" -v "$check_dir:/etc/scanent:ro" "$IMAGE" \
+        hosts --config /etc/scanent/config.openshell.json --format egress-allow)" || openshell_rc=$?
     rm -rf "$check_dir"
-    if [ "$hosts_rc" -ne 0 ]; then
-        echo "the pinned scanent image refuses the staged configuration (exit $hosts_rc)" >&2
+    if [ "$hosts_rc" -ne 0 ] || [ "$openshell_rc" -ne 0 ]; then
+        echo "the pinned scanent image refuses a staged configuration (config.json exit $hosts_rc, config.openshell.json exit $openshell_rc)" >&2
         exit 1
     fi
     allowed="$(sed -n 's/^ *EGRESS_ALLOW: *//p' "$STAGE/$OVERLAY")"
-    if [ "$(printf '%s' "$wanted" | tr ',' '\n' | sort -u)" != "$(printf '%s' "$allowed" | tr ',' '\n' | sort -u)" ]; then
-        echo "the configuration reaches: $wanted" >&2
+    reached="$(printf '%s,%s' "$wanted" "$wanted_openshell" | tr ',' '\n' | sed '/^$/d' | sort -u | paste -sd, -)"
+    if [ "$(printf '%s' "$reached" | tr ',' '\n' | sort -u)" != "$(printf '%s' "$allowed" | tr ',' '\n' | sort -u)" ]; then
+        echo "the configurations reach: $reached" >&2
         echo "the overlay's EGRESS_ALLOW: $allowed" >&2
-        echo "they differ: put the configuration's hosts on EGRESS_ALLOW in deploy/docker-compose.harness-scanner.yml" >&2
+        echo "they differ: put the configurations' hosts on EGRESS_ALLOW in deploy/docker-compose.harness-scanner.yml" >&2
         exit 1
     fi
-    echo "configuration: accepted by the pinned image; hosts equal EGRESS_ALLOW ($wanted)"
+    echo "configurations: accepted by the pinned image; their hosts equal EGRESS_ALLOW ($reached)"
     install -m 0644 -o root -g root "$STAGE/$OVERLAY" "$OVERLAY"
     install -d -m 0755 -o root -g root harness-scanner
     install -m 0644 -o root -g root "$STAGE/config.json" harness-scanner/config.json
+    install -m 0644 -o root -g root "$STAGE/config.openshell.json" harness-scanner/config.openshell.json
+    # Where the OpenShell identity is installed (deploy/openshell/README.md).
+    # Made here so the overlay's mount never makes it, and left as it is: the
+    # files in it are installed by hand and kept across reconfigures.
+    install -d -m 0755 -o root -g root /etc/inflect/harness-scanner "$OPENSHELL_DIR"
 
     # The signing key is generated HERE, once, and kept across reconfigures: its
     # public half is registered in Inflect, so a new key would stop every
@@ -211,8 +298,18 @@ add-ml-dsa)
     compose run --rm --no-deps -T harness-scanner public-key --ml-dsa --config "$CONFIG_IN_CONTAINER"
     ;;
 
-dry-run)
-    need "$OVERLAY" harness-scanner/config.json .env.scanner
+dry-run | openshell-dry-run)
+    if [ "$ACTION" = openshell-dry-run ]; then
+        # The schedule's sources plus the gateway. Refused before the scan
+        # when the scanner could not open its identity, so a missing or
+        # wrongly owned key reads as itself rather than as AUTH_FAILED.
+        need "$OVERLAY" harness-scanner/config.openshell.json .env.scanner
+        openshell_identity || { echo "the OpenShell identity is not ready: see deploy/openshell/README.md, \"The harness scanner's client certificate\"" >&2; exit 1; }
+        config_path="$OPENSHELL_CONFIG_IN_CONTAINER"
+    else
+        need "$OVERLAY" harness-scanner/config.json .env.scanner
+        config_path="$CONFIG_IN_CONTAINER"
+    fi
     # The scanner's only way out is its egress proxy (#5004 part C), so the
     # proxy is up before the scan, and the scan runs without re-creating it.
     # The report goes to a summariser and nowhere else; the scanner's own log
@@ -222,7 +319,7 @@ dry-run)
     # `scanent-integrations/1`). The summariser prints kinds, states and
     # counts of each, and refuses unless every source of both is COMPLETE.
     compose up -d harness-egress
-    compose run --rm --no-deps -T harness-scanner scan --dry-run --config "$CONFIG_IN_CONTAINER" \
+    compose run --rm --no-deps -T harness-scanner scan --dry-run --config "$config_path" \
         | docker run --rm -i --network none --entrypoint node "$IMAGE" -e '
 let s = "";
 process.stdin.on("data", (d) => (s += d)).on("end", () => {

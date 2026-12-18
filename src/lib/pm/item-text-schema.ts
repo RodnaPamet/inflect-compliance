@@ -1,0 +1,88 @@
+/**
+ * The PM module's item-text editor extensions (Islestone; module map, F2;
+ * Islestone's owner decisions 340, 351, 354 and 368): what a work item's
+ * description, an item or page comment and an item template's description
+ * may hold, as Tiptap builds it.
+ *
+ * The same set is stated without Tiptap in `./item-text.ts`, which the
+ * server's validator and the renderer read; `tests/unit/pm/item-text.test.ts`
+ * holds the two equal. A change to the extensions here is a change to the
+ * table there, in the same pull request. Routes never import this module: it
+ * loads Tiptap.
+ *
+ * Tiptap's API comes through `@tiptap/react`, never `@tiptap/core`, so one
+ * copy of the core is loaded. Copied from Islestone (`src/lib/pages/schema.ts`,
+ * the item-text subset: `core(false)` and `PersonMention`), same licensor.
+ */
+import { Node, mergeAttributes, type Extensions } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import Link from '@tiptap/extension-link';
+
+import { isAllowedPageUri } from './link-uri';
+import { isRefId } from './ref-id';
+
+/**
+ * A person, by id (decision 354): an atom holding one `id`, never a name.
+ * `data-person-mention` names it in HTML; nothing in it is text, so a
+ * projection's plain text holds none of it.
+ */
+export const PersonMention = Node.create({
+    name: 'personMention',
+    group: 'inline',
+    inline: true,
+    atom: true,
+    selectable: true,
+    draggable: false,
+    addAttributes() {
+        return {
+            id: {
+                default: null,
+                parseHTML: (el: HTMLElement) => {
+                    const id = el.getAttribute('data-id');
+                    return isRefId(id) ? id : null;
+                },
+                renderHTML: (attrs: { id?: unknown }) => (isRefId(attrs.id) ? { 'data-id': attrs.id } : {}),
+            },
+        };
+    },
+    parseHTML() {
+        return [{ tag: 'span[data-person-mention]' }];
+    },
+    renderHTML({ HTMLAttributes }) {
+        return ['span', mergeAttributes(HTMLAttributes, { 'data-person-mention': '' })];
+    },
+    renderText() {
+        return '';
+    },
+});
+
+/** The hardened link mark: the module's schemes, no automatic opening, safe `rel`. */
+function itemTextLink() {
+    return Link.configure({
+        openOnClick: false,
+        autolink: true,
+        linkOnPaste: true,
+        HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: null },
+        isAllowedUri: (url) => isAllowedPageUri(url),
+        shouldAutoLink: (url) => isAllowedPageUri(url),
+    });
+}
+
+/**
+ * The item-text set: the core blocks with headings 1 to 3 and the hardened
+ * link, and person mentions. The editor binds history to Yjs on pages, so
+ * Tiptap's own undo is off here too, as Islestone has it.
+ */
+export function itemTextSchemaExtensions(): Extensions {
+    return [
+        StarterKit.configure({
+            heading: { levels: [1, 2, 3] },
+            link: false,
+            underline: false,
+            undoRedo: false,
+            trailingNode: false,
+        }),
+        itemTextLink(),
+        PersonMention,
+    ];
+}

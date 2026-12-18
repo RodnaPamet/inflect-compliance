@@ -45,6 +45,7 @@ import {
 import {
     CLIENT_RECALL,
     CLIENT_VISIBLE_STATUSES,
+    clientItemDownloadRefusal,
     clientItemRemovalRefusal,
     clientOfferedActions,
     type ClientOfferedActions,
@@ -53,6 +54,7 @@ import {
 import {
     assertClientMay,
     assertClientMayAddColleagues,
+    assertClientMayDownloadItem,
     assertClientMayRemoveItem,
     clientEvidenceRequestWhere,
     clientViewerOf,
@@ -84,6 +86,7 @@ import { notifyEvidenceRequestStep } from './audit-evidence-requests';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import { requestHistory, type RequestHistoryEntry } from '@/lib/audit-evidence-requests/history';
+import { restrictionsOf, type RequestRestrictions } from '@/lib/audit-evidence-requests/restrictions';
 
 /** At most this many requests in one list; one more says it was cut. */
 export const CLIENT_REQUEST_READ_CAP = 500;
@@ -107,6 +110,9 @@ const requestSelect = {
     firmFieldValue1Id: true,
     firmFieldValue2Id: true,
     firmFieldValue3Id: true,
+    restrictClientVisibility: true,
+    restrictClientDownloads: true,
+    restrictClientColleagues: true,
     audit: { select: { title: true, status: true } },
     // The primary requestee first (4Ui), then in the order added.
     requestees: { select: { userId: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
@@ -144,6 +150,12 @@ export interface ClientRequestItemView {
     /** An auditor's acceptance put it into the register. */
     accepted: boolean;
     canRemove: boolean;
+    /**
+     * FILE only: whether this person may download it. False for a colleague's
+     * upload while the firm keeps the request's files to their uploaders
+     * (4Ul, decision 149); the file then shows by name only.
+     */
+    canDownload: boolean;
 }
 
 export interface ClientRequestListRow {
@@ -188,13 +200,21 @@ export interface ClientRequestView extends ClientRequestListRow {
     actions: ClientOfferedActions;
     /** What an upload is held to, shown before a file is chosen (3H, decision 77). */
     uploadLimits: UploadLimits;
+    /** The firm's restrictions on this request (4Ul): shown, never changed, by the client. */
+    restrictions: RequestRestrictions;
 }
 
-function factsOf(row: Pick<RequestRow, 'status' | 'requestees' | 'audit'>): ClientRequestFacts {
+type FactsRow = Pick<
+    RequestRow,
+    'status' | 'requestees' | 'audit' | 'restrictClientVisibility' | 'restrictClientDownloads' | 'restrictClientColleagues'
+>;
+
+function factsOf(row: FactsRow): ClientRequestFacts {
     return {
         status: row.status as EvidenceRequestStatus,
         requesteeIds: row.requestees.map((p) => p.userId),
         auditReadOnly: isAuditReadOnly(row.audit.status),
+        restrictions: restrictionsOf(row),
     };
 }
 
@@ -362,6 +382,10 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             canRemove:
                 viewer !== null &&
                 clientItemRemovalRefusal(viewer, facts, { addedByUserId: i.addedByUserId, promoted: i.promotedAt !== null }) === null,
+            canDownload:
+                i.kind === 'FILE' &&
+                viewer !== null &&
+                clientItemDownloadRefusal(viewer, facts, { addedByUserId: i.addedByUserId }) === null,
         });
         return {
             ...listRowOf(ctx, row, new Date(), await readFirmRequestFields(ctx.tenantId)),
@@ -377,6 +401,7 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
                 ? clientOfferedActions(viewer, facts)
                 : { LINK: false, SUBMIT: false, COMMENT: false, REASSIGN: false, RECALL: false },
             uploadLimits: uploadLimits(),
+            restrictions: facts.restrictions,
         };
     });
 }
@@ -756,17 +781,21 @@ async function logStep(
 
 /**
  * The bytes of a file the company uploaded to a request, for a Client who sees
- * the request. The item is read beside the request scope; `serveClientItemFile`
- * then passes every gate a file read passes.
+ * the request. The item is read beside the request scope, and a colleague's
+ * upload is refused while the firm keeps the request's files to their
+ * uploaders (4Ul, decision 149); `serveClientItemFile` then passes every gate
+ * a file read passes.
  */
 export async function downloadClientRequestFile(ctx: RequestContext, requestId: string, itemId: string) {
     return runInTenantContext(ctx, async (db) => {
         const row = await loadVisibleRequest(db, ctx, requestId);
-        await assertClientMay(ctx, requestId, factsOf(row), 'READ');
+        const facts = factsOf(row);
+        await assertClientMay(ctx, requestId, facts, 'READ');
         const item = await db.auditEvidenceRequestClientItem.findFirst({
             where: { id: itemId, tenantId: ctx.tenantId, requestId: row.id, kind: 'FILE' },
-            select: CLIENT_ITEM_FILE_SELECT,
+            select: { ...CLIENT_ITEM_FILE_SELECT, addedByUserId: true },
         });
+        if (item) await assertClientMayDownloadItem(ctx, requestId, facts, { addedByUserId: item.addedByUserId });
         return serveClientItemFile(db, ctx, row, item);
     });
 }
@@ -774,7 +803,8 @@ export async function downloadClientRequestFile(ctx: RequestContext, requestId: 
 /**
  * The bytes of a template the firm attached (Infleqt Audit 4Uf), for a Client
  * who sees the request. Read beside the request scope; no audit row (owner
- * decision 123).
+ * decision 123). The firm's own files: the downloads restriction (4Ul) never
+ * stops one.
  */
 export async function downloadClientRequestTemplate(ctx: RequestContext, requestId: string, templateId: string) {
     return runInTenantContext(ctx, async (db) => {

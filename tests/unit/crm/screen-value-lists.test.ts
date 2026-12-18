@@ -34,6 +34,22 @@ import { CRM_INVOICE_INTENT_HOLD_REASONS } from '@/app-layer/usecases/crm/invoic
 import { CrmMailReplyStatus, CrmMailThreadStatus } from '@prisma/client';
 import { CRM_MAIL_THREAD_VIEWS } from '@/app-layer/usecases/crm/mail-threads';
 import { CrmBookingScheduleStatus, CrmBookingStatus } from '@prisma/client';
+import { CrmOrderPolicy, CrmSalesOrderStatus } from '@prisma/client';
+import {
+    CRM_ORDER_CANCEL_REASON_VALUES,
+    CRM_ORDER_CONFIRMATION_CHANNEL_VALUES,
+    CRM_ORDER_POLICY_VALUES,
+} from '@/app-layer/schemas/crm/order.schemas';
+import { CRM_ORDER_NOTE_MAX, CRM_ORDER_REFERENCE_MAX } from '@/app-layer/usecases/crm/orders';
+import {
+    ORDER_CANCEL_REASON_VALUES,
+    ORDER_CHANNEL_VALUES,
+    ORDER_NOTE_MAX,
+    ORDER_REFERENCE_MAX,
+    ORDER_STATUS_VALUES,
+    ORDER_STATUS_VARIANT,
+} from '@/app/t/[tenantSlug]/(app)/crm/orders/order-ui';
+import { ORDER_POLICY_VALUES } from '@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/order-settings-ui';
 import { CRM_BOOKING_CANCEL_REASONS, CRM_BOOKING_OUTCOMES } from '@/app-layer/usecases/crm/bookings';
 import { CRM_BOOKING_SCHEDULE_LABEL_MAX, CRM_BOOKING_SCHEDULE_NUMBERS } from '@/app-layer/usecases/crm/booking-schedules';
 import { CRM_BOOKING_STATUS_VALUES } from '@/app-layer/schemas/crm/booking.schemas';
@@ -213,5 +229,16 @@ describe("the CRM screens' value lists are the server's", () => {
         expect([...CAMPAIGN_CANCEL_CODES]).toEqual([...CRM_CAMPAIGN_CANCEL_CODES]);
         expect([...CAMPAIGN_PAUSE_CODES]).toEqual([...CRM_CAMPAIGN_PAUSE_CODES]);
         expect([...CAMPAIGN_LANGUAGES]).toEqual([...CRM_CAMPAIGN_LANGUAGES]);
+    });
+
+    it('sales order statuses, confirmation channels, cancel reasons, policies and limits (P10.1b)', () => {
+        expect([...ORDER_STATUS_VALUES].sort()).toEqual(Object.values(CrmSalesOrderStatus).sort());
+        expect(Object.keys(ORDER_STATUS_VARIANT).sort()).toEqual(Object.values(CrmSalesOrderStatus).sort());
+        expect([...ORDER_CHANNEL_VALUES]).toEqual([...CRM_ORDER_CONFIRMATION_CHANNEL_VALUES]);
+        expect([...ORDER_CANCEL_REASON_VALUES]).toEqual([...CRM_ORDER_CANCEL_REASON_VALUES]);
+        expect([...ORDER_POLICY_VALUES]).toEqual([...CRM_ORDER_POLICY_VALUES]);
+        expect([...ORDER_POLICY_VALUES].sort()).toEqual(Object.values(CrmOrderPolicy).sort());
+        expect(ORDER_REFERENCE_MAX).toBe(CRM_ORDER_REFERENCE_MAX);
+        expect(ORDER_NOTE_MAX).toBe(CRM_ORDER_NOTE_MAX);
     });
 });
