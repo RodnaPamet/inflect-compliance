@@ -25104,5 +25104,30 @@
       "RETURNED": "Returned by {name}",
       "CANCELLED": "Cancelled by {name}"
     }
+  },
+  "myDay": {
+    "title": "My day",
+    "today": "Today, {day}",
+    "empty": "Nothing of yours is late or due in the next {days} days.",
+    "zone": "Days are counted in your time zone ({zone}), on working days: Monday to Friday, less Bulgarian public holidays.",
+    "group": {
+      "overdue": "Overdue",
+      "dueToday": "Due today",
+      "upcoming": "Due in the next {days} days",
+      "toDecide": "Waiting for your decision"
+    },
+    "count": {
+      "overdue": "{count} overdue",
+      "dueToday": "{count} due today",
+      "upcoming": "{count} due in {days} days",
+      "toDecide": "{count} to decide"
+    },
+    "due": "Due {day}",
+    "dueTodayChip": "Due today",
+    "late": "{count, plural, one {# working day late} other {# working days late}}",
+    "lateNoWorkingDay": "Late",
+    "left": "{count, plural, one {# working day left} other {# working days left}}",
+    "noneLeft": "No working day left",
+    "more": "and {count} more"
   }
 }
