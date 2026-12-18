@@ -11489,6 +11489,10 @@
         "emptyDescription": "When you hold controls on a framework that is mapped to this one, the requirements they bear on appear here.",
         "allDirect": "Every requirement your other frameworks reach already has a control of its own.",
         "truncated": "Built from part of the mapping data, so these counts are lower bounds.",
+        "truncatedBy": {
+          "MAPPING_EDGES": "The mappings between frameworks were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds.",
+          "REQUIREMENTS": "This framework's requirements were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds."
+        },
         "errorTitle": "Couldn't load inherited coverage",
         "errorLoad": "Try again in a moment.",
         "retry": "Retry"
