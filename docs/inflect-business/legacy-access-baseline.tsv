@@ -173,6 +173,9 @@ page	notifications	-	ADMIT	ADMIT	ADMIT
 page	onboarding	-	ADMIT	ADMIT	REFUSE
 page	pm	-	REFUSE	REFUSE	REFUSE
 page	pm/[probe]	-	REFUSE	REFUSE	REFUSE
+page	pm/projects	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]	-	REFUSE	REFUSE	REFUSE
+page	pm/work-items	-	REFUSE	REFUSE	REFUSE
 page	policies	-	ADMIT	ADMIT	REFUSE
 page	policies/[policyId]	-	ADMIT	ADMIT	REFUSE
 page	policies/new	-	ADMIT	ADMIT	REFUSE
@@ -1115,6 +1118,7 @@ api	pm/labels	GET	REFUSE	REFUSE	REFUSE
 api	pm/labels	POST	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/members	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	GET	REFUSE	REFUSE	REFUSE

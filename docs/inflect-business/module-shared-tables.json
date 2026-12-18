@@ -49,9 +49,10 @@
     },
     "TenantMembership": {
       "kinds": [
+        "read",
         "raw"
       ],
-      "reason": "Whether a person a PM write names is an ACTIVE member, read FOR KEY SHARE so a member's removal waits for the write and is then refused (PmMemberRepository.lockActiveUserIds, Islestone's issue #113); member removal's hook clears PM's rows naming the member. As a service, PM would call the identity service's member lookup, and the removal would send PM an event."
+      "reason": "Whether a person a PM write names is an ACTIVE member, read FOR KEY SHARE so a member's removal waits for the write and is then refused (PmMemberRepository.lockActiveUserIds, Islestone's issue #113); the pickers' roster of ACTIVE members holding a module role (GET /pm/members); member removal's hook clears PM's rows naming the member. As a service, PM would call the identity service's member lookup and roster, and the removal would send PM an event."
     },
     "TenantModuleRole": {
       "kinds": [

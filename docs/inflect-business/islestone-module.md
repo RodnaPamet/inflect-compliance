@@ -1122,7 +1122,7 @@ sub-phases it brings and its rough size.
 |---|---|---|---|
 | A1 (built) | Work core model: teams, states, projects, keys, types, items, relations, labels, `PmComment`, watchers, links | 2.1 | L |
 | A2 (in four parts) | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
-| A3 | List, board, detail, My Work | 2.3 | L |
+| A3 (in four parts) | List, board, detail, My Work | 2.3 | L |
 | A4 | The module's settings | decision 55 | M |
 | A5 | Custom fields and saved views | 2.4 | M |
 | A6 | Cycles, the transition record, burn-up, rollover | 2.5a | M |
@@ -1340,6 +1340,37 @@ As built (A2d, the purge and the rebalance):
 - **Plans and notices**: three plan checks with Islestone's budgets; the purge's
   two deletes and the rebalance's rewrite are exempt from the notice rule, no
   view showing what they change.
+
+As built (A3a; A3 lands in four parts: a, the data layer, the list and the
+create dialog; b, the detail; c, the board; d, My Work):
+- **The pages.** `/pm/work-items` (every item the reader sees) and
+  `/pm/projects/<key>` (one project's), both `WorkItemsView` on
+  `EntityListPage`, and `/pm/projects`, the projects the reader sees. Each
+  reads its context on the server (`pmWorkItemPageContext`: `getTenantCtx`,
+  then `getPmWorkItemViewConfig`); a refusal is a 404. The rail gains Work
+  items and Projects, each behind its key.
+- **One configuration, one roster.** The view configuration (projects,
+  teams, live states, types, labels) is read once on the server, so filter
+  options never depend on which rows a page loaded; the pickers read
+  `GET /pm/members`, the ACTIVE members holding a module role that sees the
+  projects (`PmMemberRepository.listNameable`, the rule every write that
+  names a person asks). What the page offers is `workItemAffordances`, the
+  keys the usecases assert, asked on the server; no component asks a role.
+- **One query, one cache.** `useWorkItemList` (cursor pages through
+  `useSWRInfinite`, registered with `work-item-cache.ts`) and
+  `useWorkItemMutations` (optimistic with rollback, `If-Match` on every
+  versioned write through `pmSend`, a version conflict retried once when the
+  fields it changes did not move, deletes through the undo toast) are
+  Islestone's, cut to A2's writes. The live placement arrives with A28.
+- **Filters in the address.** The shared filter system over the server
+  page's `searchParams` (`serverFilters`), so the first render of a
+  navigation reads the page it lands on: category, state (on a project's
+  page), priority, type, label, assignee, project and the due windows.
+- **The create dialog.** A2's fields; the description is plain text the
+  server keeps as an item-text document by its lines (its editor arrives with
+  A12). A refused create keeps the text and shows the server's sentence.
+- **Copy** is `modules.pm.workItems.*` and `modules.pm.nav.*`, English and
+  Bulgarian.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

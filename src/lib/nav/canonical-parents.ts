@@ -70,6 +70,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2',
     'parentLabels.nis2Gap',
     'parentLabels.nis2External',
+    'parentLabels.pmProjects',
     'parentLabels.riskRegister',
     'parentLabels.soa',
     'parentLabels.vendorTemplates',
@@ -316,6 +317,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // P03.3c: imports are reached from the customer list.
     '/crm/imports': { href: '/crm/accounts', labelKey: 'parentLabels.crmAccounts' },
     '/crm/imports/[importId]': { href: '/crm/imports', labelKey: 'parentLabels.crmImports' },
+    // Islestone module A3.
+    '/pm/projects/[projectKey]': { href: '/pm/projects', labelKey: 'parentLabels.pmProjects' },
     // P06.3c: a quote belongs to a deal and is reached from the deal sheet.
     '/crm/quotes/[quoteId]': { href: '/crm/deals', labelKey: 'parentLabels.crmDeals' },
     // P06.3d: the finance queue is reached from the CRM home.

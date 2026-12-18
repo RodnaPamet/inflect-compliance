@@ -52,6 +52,7 @@ import {
     watchWorkItem,
 } from '@/app-layer/usecases/pm/work-item-collab';
 import { bulkAssignWorkItems, bulkDeleteWorkItems, bulkSetWorkItemDueDate, bulkSetWorkItemState } from '@/app-layer/usecases/pm/work-item-bulk';
+import { getPmWorkItemViewConfig, listPmMembers, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -360,5 +361,22 @@ describeFn('the PM work items', () => {
         const second = await getWorkItemActivity(owner, item.id, { limit: 2, cursor: first.pageInfo.nextCursor });
         expect(second.items.map((e) => (e.kind === 'comment' ? 'comment' : e.action))).toEqual(['WORK_ITEM_UPDATED', 'WORK_ITEM_CREATED']);
         expect(await reason(getWorkItemActivity(owner, 'missing-item'))).toMatch(/^404/);
+    });
+    it('the view configuration and the roster the pages read (A3): the reader\'s projects, teams, states, types, and the members holding a module role', async () => {
+        const viewer = as('viewer', 'VIEWER', A, 'READER');
+        const config = await getPmWorkItemViewConfig(viewer);
+        expect(config.projects.map((p) => p.keyPrefix)).toContain('WEB');
+        expect(config.teams.map((t) => t.id)).toContain(teamId);
+        expect(config.states.filter((s) => s.teamId === teamId).map((s) => s.name)).toEqual(expect.arrayContaining(['Todo', 'Done']));
+        expect(config.types.length).toBeGreaterThan(0);
+        const roster = (await listPmMembers(viewer)).map((m) => m.id);
+        // An AI_ADMIN holds no role in the module, so no picker offers them.
+        expect(roster).toEqual(expect.arrayContaining([users.owner, users.member, users.viewer]));
+        expect(roster).not.toContain(users.outsider);
+        expect(workItemAffordances(viewer)).toEqual({ create: false, edit: false, assign: false, comment: false, delete: false });
+        expect(workItemAffordances(as('member', 'MEMBER', A, 'EDITOR'))).toMatchObject({ create: true, edit: true, comment: true });
+        // A workspace that does not hold the module reads none of it.
+        expect(await reason(getPmWorkItemViewConfig(as('owner', 'OWNER', B)))).toBe('MODULE_NOT_GRANTED');
+        expect(await reason(listPmMembers(as('owner', 'OWNER', B)))).toBe('MODULE_NOT_GRANTED');
     });
 });
