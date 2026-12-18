@@ -1627,3 +1627,17 @@ every module, and several of Islestone's names (`WORK_ITEM_ASSIGNED`,
   tell a module's type at a glance and no later module's name collides.
 - B. Keep Islestone's names unprefixed where they do not collide.
 - *Decided, as recommended: A.*
+
+**846. The index the item Activity reads (A2c).** Islestone's Activity reads
+the audit trail by entity id on `AuditLog(tenantId, entityId, createdAt)`;
+inflect's Platform `AuditLog` has no such index, and a migration cannot build
+one CONCURRENTLY, so a plain CREATE INDEX blocks every audited write in the
+product while it builds.
+- A. An operator builds it first, CONCURRENTLY, through a `VM apply` action,
+  and the migration then says CREATE INDEX IF NOT EXISTS.
+- B. A plain migration, as inflect did for `AiDecisionLog`.
+- C. The module keeps its own activity record beside the audit trail.
+- D. No index for now; decide in A41.
+- *Decided, as recommended: A.* The action is `audit-entity-index`
+  (`deploy/vm-apply/remote.sh`), shipped before the release that carries the
+  migration; `docs/deployment.md` names it.

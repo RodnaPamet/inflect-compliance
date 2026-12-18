@@ -72,6 +72,20 @@
 #                                never moves it: the service names a moving
 #                                tag with no pull_policy, so `up -d` keeps
 #                                whatever image the VM already has
+#   audit-entity-index-preflight reports whether AuditLog's entity index
+#                                (`AuditLog_tenantId_entityId_createdAt_idx`)
+#                                exists and is valid, and the table's estimated
+#                                row count; changes nothing
+#   audit-entity-index           the same report, then, only if the index is
+#                                missing or invalid, builds it CONCURRENTLY
+#                                (an invalid leftover dropped CONCURRENTLY
+#                                first), so no audited write waits on it, and
+#                                fails unless it ends valid. Decision 846: the
+#                                Islestone module's item Activity reads the
+#                                trail by entity id, and a migration cannot
+#                                build an index CONCURRENTLY; it runs before
+#                                the release whose migration says CREATE INDEX
+#                                IF NOT EXISTS
 #
 # Each checks its preconditions before it changes anything, and stops if one
 # fails.
@@ -250,6 +264,25 @@ PG_REPO="${PG_IMAGE%:*}"
 
 # The one postgres container, by its two compose labels (as retire_tei_service
 # selects). A plain assignment, so a `docker ps` that fails stops the run.
+# One statement in the production database, as the container's superuser over
+# its local socket, with no statement timeout (a concurrent build may take
+# minutes). The SQL is a literal in this file, never an input.
+audit_psql() {
+    local pg
+    pg="$(postgres_ids)"
+    [ -n "$pg" ] || { echo "no postgres container" >&2; exit 1; }
+    printf '%s;\n' "SET statement_timeout = 0" "$1" | docker exec -i "$pg" sh -c 'psql -X -q -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+}
+
+# Sets AUDIT_INDEX to `valid`, `invalid` or `missing`, and prints it with
+# AuditLog's estimated row count (the planner's estimate, a number only).
+audit_index_state() {
+    local row
+    row="$(audit_psql "SELECT COALESCE((SELECT CASE WHEN i.indisvalid THEN 'valid' ELSE 'invalid' END FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = 'AuditLog_tenantId_entityId_createdAt_idx'), 'missing') || ' ' || (SELECT reltuples::bigint FROM pg_class WHERE relname = 'AuditLog')" | tail -n 1)"
+    AUDIT_INDEX="${row%% *}"
+    echo "AuditLog entity index: $AUDIT_INDEX (AuditLog holds about ${row#* } rows)"
+}
+
 postgres_ids() {
     docker ps -aq --filter "label=com.docker.compose.project=$(basename "$PWD")" \
         --filter "label=com.docker.compose.service=$PG_SERVICE"
@@ -622,6 +655,34 @@ postgres-refresh)
     [ "$health" = healthy ] || { echo "postgres is not healthy 90 s after the recreate" >&2; exit 1; }
     [ "$PG_RUNNING" = "$WANT" ] || { echo "postgres runs ${PG_RUNNING:-an image with no $PG_REPO digest}, not the $WANT this run pulled; the registry may have moved meanwhile, so run postgres-refresh-preflight" >&2; exit 1; }
     echo "postgres refreshed to $WANT"
+    ;;
+
+audit-entity-index-preflight)
+    audit_index_state
+    case "$AUDIT_INDEX" in
+        valid) echo "audit-entity-index would change nothing" ;;
+        invalid) echo "audit-entity-index would drop the invalid index and build it again CONCURRENTLY" ;;
+        *) echo "audit-entity-index would build the index CONCURRENTLY" ;;
+    esac
+    ;;
+
+audit-entity-index)
+    # CONCURRENTLY: writes to AuditLog go on while it builds. A failed
+    # concurrent build leaves an INVALID index, which IF NOT EXISTS would keep,
+    # so an invalid one is dropped (also concurrently) and built again.
+    audit_index_state
+    if [ "$AUDIT_INDEX" = valid ]; then
+        echo "nothing to build: the index exists and is valid"
+        exit 0
+    fi
+    if [ "$AUDIT_INDEX" = invalid ]; then
+        audit_psql 'DROP INDEX CONCURRENTLY IF EXISTS "AuditLog_tenantId_entityId_createdAt_idx"' >/dev/null
+    fi
+    audit_psql 'CREATE INDEX CONCURRENTLY IF NOT EXISTS "AuditLog_tenantId_entityId_createdAt_idx" ON "AuditLog" ("tenantId", "entityId", "createdAt")' >/dev/null
+    echo "after:"
+    audit_index_state
+    [ "$AUDIT_INDEX" = valid ] || { echo "the index is $AUDIT_INDEX after the build" >&2; exit 1; }
+    echo "AuditLog's entity index is built and valid"
     ;;
 
 *)
