@@ -1,7 +1,8 @@
 /**
  * CRM's invoice evidence chain (roadmap F5, first gate): the finance page's
  * read-only answer to "where is the record of an invoice incomplete?". The
- * rules (population, gap codes, thresholds, completeness) are the pure
+ * rules (population, gap codes, thresholds, completeness, and why each read
+ * is bounded by outstanding work rather than by history) are the pure
  * `src/lib/crm/invoice-evidence-chain.ts`; this module only reads the rows.
  *
  * It WRITES NOTHING: no intent moves, no row is added, and the only audit row
@@ -10,12 +11,22 @@
  * finance queue is theirs and an entry is read by finance even after its
  * account was made private.
  *
- * SIX READS, whatever the population: the intents in the chain, then their
- * HANDED_OFF events, their effective or in-review references and their open
- * attempts (DISPATCHING or UNKNOWN, the only states that can read UNKNOWN
- * now), then the balance observations and status facts of the references old
- * enough to be a LINKED_NO_RECORD gap. Every read is tenant-led on an
- * existing index and read one past its cap; a cut read makes the verdict
+ * NINE READS, whatever the population, in three rounds:
+ *  1. the population COUNTED by status (one GROUP BY, never capped);
+ *  2. the HANDED_OFF entries with no effective reference; the workspace's
+ *     attempts in DISPATCHING or UNKNOWN (`[tenantId, state, dispatchedAt]`);
+ *     its references IN_REVIEW; and the LINKED entries' effective references
+ *     recorded before the 7-day line that carry no record at all or carry a
+ *     correction or retraction (the database filters through the reference's
+ *     `balanceObservations` / `statusFacts`, each on its `[tenantId, linkId]`
+ *     index);
+ *  3. the HANDED_OFF events of round 2's entries; the entries the attempts and
+ *     references name, by id, for display; and the observations and facts of
+ *     round 2's references.
+ * The reference reads are tenant-led on `[tenantId, intentId, state]` with
+ * `state` filtered after the prefix: no `[tenantId, state]` index was added,
+ * as the sets read are the outstanding work, small by construction. Every
+ * capped read takes one row past its cap; a cut read makes the verdict
  * INCOMPLETE.
  */
 import type { RequestContext } from '@/app-layer/types';
@@ -24,9 +35,10 @@ import {
     CRM_EVIDENCE_CHAIN_READ_CAPS,
     CRM_EVIDENCE_CHAIN_STATUSES,
     evidenceChainVerdict,
-    recordCandidateLinkIds,
+    recordLinkCutoff,
     type CrmEvidenceChainCaps,
     type CrmEvidenceChainReadName,
+    type CrmEvidenceChainStatus,
     type CrmEvidenceChainVerdict,
     type CrmEvidenceGap,
     type EvidenceChainRead,
@@ -52,6 +64,9 @@ function capped<T>(rows: readonly T[], cap: number): EvidenceChainRead<T> {
     return rows.length > cap ? { rows: rows.slice(0, cap), cut: true } : { rows, cut: false };
 }
 
+const intentDisplaySelect = { id: true, status: true, quoteNumber: true, revisionNumber: true, issuerLockedAt: true } as const;
+const linkSelect = { id: true, intentId: true, state: true, recordedAt: true } as const;
+
 /** The evidence chain of the workspace's finance entries. Finance reviewers only; read-only. */
 export async function getCrmInvoiceEvidenceChain(
     ctx: RequestContext,
@@ -60,47 +75,73 @@ export async function getCrmInvoiceEvidenceChain(
     await assertCrmFinanceReviewer(ctx, 'CrmInvoiceIntent', 'evidence-chain');
     const caps: CrmEvidenceChainCaps = { ...CRM_EVIDENCE_CHAIN_READ_CAPS, ...(options.caps ?? {}) };
     const now = options.now ?? new Date();
+    const cutoff = recordLinkCutoff(now);
 
     return runInTenantContext(ctx, async (db) => {
-        const intents = capped(
-            await db.crmInvoiceIntent.findMany({
+        const [byStatus, handedOff, attempts, reviewLinks, recordLinks] = await Promise.all([
+            db.crmInvoiceIntent.groupBy({
+                by: ['status'],
                 where: { tenantId: ctx.tenantId, status: { in: [...CRM_EVIDENCE_CHAIN_STATUSES] } },
-                orderBy: [{ offeredAt: 'asc' }, { id: 'asc' }],
-                take: caps.intents + 1,
-                select: { id: true, status: true, quoteNumber: true, revisionNumber: true, issuerLockedAt: true },
+                _count: { _all: true },
             }),
-            caps.intents,
-        );
-        const intentIds = intents.rows.map((i) => i.id);
+            db.crmInvoiceIntent.findMany({
+                where: { tenantId: ctx.tenantId, status: 'HANDED_OFF', links: { none: { state: 'EFFECTIVE' } } },
+                orderBy: [{ offeredAt: 'asc' }, { id: 'asc' }],
+                take: caps.handedOff + 1,
+                select: intentDisplaySelect,
+            }),
+            db.crmInvoiceAttempt.findMany({
+                where: { tenantId: ctx.tenantId, state: { in: ['DISPATCHING', 'UNKNOWN'] } },
+                orderBy: [{ dispatchedAt: 'asc' }, { id: 'asc' }],
+                take: caps.attempts + 1,
+                select: { id: true, intentId: true, state: true, dispatchedAt: true },
+            }),
+            db.crmInvoiceLink.findMany({
+                where: { tenantId: ctx.tenantId, state: 'IN_REVIEW' },
+                orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+                take: caps.reviewLinks + 1,
+                select: linkSelect,
+            }),
+            db.crmInvoiceLink.findMany({
+                where: {
+                    tenantId: ctx.tenantId,
+                    state: 'EFFECTIVE',
+                    recordedAt: { lte: cutoff },
+                    intent: { status: 'LINKED' },
+                    // Exact, not an approximation: a reference with records and no
+                    // correction or retraction has a live record (see the core's header).
+                    OR: [
+                        { balanceObservations: { none: {} }, statusFacts: { none: {} } },
+                        { balanceObservations: { some: { correctsObservationId: { not: null } } } },
+                        { statusFacts: { some: { retractsFactId: { not: null } } } },
+                    ],
+                },
+                orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+                take: caps.recordLinks + 1,
+                select: linkSelect,
+            }),
+        ]);
+        const handedOffRead = capped(handedOff, caps.handedOff);
+        const attemptRead = capped(attempts, caps.attempts);
+        const reviewRead = capped(reviewLinks, caps.reviewLinks);
+        const recordRead = capped(recordLinks, caps.recordLinks);
+        const recordLinkIds = recordRead.rows.map((l) => l.id);
+        const named = [...new Set([...attemptRead.rows, ...reviewRead.rows, ...recordRead.rows].map((r) => r.intentId))].sort();
 
-        const [events, links, attempts] = await Promise.all([
+        const [events, intents, observations, facts] = await Promise.all([
             db.crmInvoiceIntentEvent.findMany({
-                where: { tenantId: ctx.tenantId, intentId: { in: intentIds }, kind: 'HANDED_OFF' },
+                where: { tenantId: ctx.tenantId, intentId: { in: handedOffRead.rows.map((i) => i.id) }, kind: 'HANDED_OFF' },
                 orderBy: [{ intentId: 'asc' }, { toVersion: 'asc' }],
                 take: caps.events + 1,
                 select: { intentId: true, kind: true, createdAt: true },
             }),
-            db.crmInvoiceLink.findMany({
-                where: { tenantId: ctx.tenantId, intentId: { in: intentIds }, state: { in: ['EFFECTIVE', 'IN_REVIEW'] } },
-                orderBy: [{ intentId: 'asc' }, { recordedAt: 'asc' }, { id: 'asc' }],
-                take: caps.links + 1,
-                select: { id: true, intentId: true, state: true, recordedAt: true },
+            db.crmInvoiceIntent.findMany({
+                where: { tenantId: ctx.tenantId, id: { in: named } },
+                take: named.length,
+                select: intentDisplaySelect,
             }),
-            db.crmInvoiceAttempt.findMany({
-                where: { tenantId: ctx.tenantId, intentId: { in: intentIds }, state: { in: ['DISPATCHING', 'UNKNOWN'] } },
-                orderBy: [{ intentId: 'asc' }, { attemptNumber: 'asc' }],
-                take: caps.attempts + 1,
-                select: { id: true, intentId: true, state: true, dispatchedAt: true },
-            }),
-        ]);
-        const linkRead = capped(links, caps.links);
-        // A cut reference read cannot say which references are old enough: the
-        // verdict is INCOMPLETE anyway, so the candidates are read from what was read.
-        const candidates = recordCandidateLinkIds(intents.rows, linkRead.rows, now);
-
-        const [observations, facts] = await Promise.all([
             db.crmInvoiceBalanceObservation.findMany({
-                where: { tenantId: ctx.tenantId, linkId: { in: candidates } },
+                where: { tenantId: ctx.tenantId, linkId: { in: recordLinkIds } },
                 orderBy: [{ linkId: 'asc' }, { observedAt: 'asc' }, { id: 'asc' }],
                 take: caps.observations + 1,
                 select: {
@@ -116,7 +157,7 @@ export async function getCrmInvoiceEvidenceChain(
                 },
             }),
             db.crmInvoiceStatusFact.findMany({
-                where: { tenantId: ctx.tenantId, linkId: { in: candidates } },
+                where: { tenantId: ctx.tenantId, linkId: { in: recordLinkIds } },
                 orderBy: [{ linkId: 'asc' }, { recordedAt: 'asc' }, { id: 'asc' }],
                 take: caps.facts + 1,
                 select: {
@@ -131,13 +172,18 @@ export async function getCrmInvoiceEvidenceChain(
             }),
         ]);
 
+        const counts: Partial<Record<CrmEvidenceChainStatus, number>> = {};
+        for (const row of byStatus) counts[row.status as CrmEvidenceChainStatus] = row._count._all;
+
         const verdict = evidenceChainVerdict({
             now,
             caps,
-            intents,
+            counts,
+            handedOff: handedOffRead,
             events: capped(events, caps.events),
-            links: linkRead,
-            attempts: capped(attempts, caps.attempts),
+            attempts: attemptRead,
+            reviewLinks: reviewRead,
+            recordLinks: recordRead,
             // Text columns under a CHECK of the same closed lists, as the standing's own reader casts them.
             observations: capped(
                 observations.map((o) => ({ ...o, observationSource: o.observationSource as CrmInvoiceBalanceSource })),
@@ -147,6 +193,7 @@ export async function getCrmInvoiceEvidenceChain(
                 facts.map((f) => ({ ...f, factKind: f.factKind as CrmInvoiceFactKind })),
                 caps.facts,
             ),
+            intents,
         });
         if (verdict.status !== 'COMPLETE') return verdict;
         return { ...verdict, gaps: verdict.gaps.map((g) => ({ ...g, quoteReference: quoteReference(g.quoteNumber) })) };

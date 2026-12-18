@@ -25057,10 +25057,11 @@
           "incompleteDesc": "These reads stopped at their limit. A record past the limit could close a gap, so no entry is listed rather than a partial list:",
           "cutRead": "{read}: more than {cap}",
           "read": {
-            "intents": "Entries handed off, being issued, with an invoice or in review",
+            "handedOff": "Entries handed off with no invoice attached",
             "events": "Handoff steps",
-            "links": "Invoice references",
-            "attempts": "Open issue attempts",
+            "attempts": "Issue attempts not yet settled",
+            "reviewLinks": "Invoice references in review",
+            "recordLinks": "Attached invoices to check for records",
             "observations": "Balance readings",
             "facts": "Delivery, void and dispute facts"
           },

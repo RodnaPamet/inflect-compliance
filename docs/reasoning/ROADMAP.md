@@ -170,12 +170,15 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   `HANDED_OFF_NO_LINK` (14 days from the HANDED_OFF event with no effective link), `LINKED_NO_RECORD` (7 days from the
   effective link's `recordedAt` with no live balance observation and no live status fact), `ATTEMPT_UNRESOLVED` (an
   attempt whose effective state is UNKNOWN, at once) and `IN_REVIEW_OPEN` (a link in review, its age shown). An empty
-  population is NOT_ASSESSED; any read past its cap makes the verdict INCOMPLETE, naming the read and listing no
-  entry. Six reads whatever the population. It writes nothing and changes no intent. Measured like F1′: an oracle
+  population (counted by the database) is NOT_ASSESSED; any read past its cap makes the verdict INCOMPLETE, naming
+  the read and listing no entry. Each read is bounded by the work outstanding, never by history: handed-off entries
+  with no link, open attempts and references in review workspace-wide, and only those linked references that carry
+  no record or carry a correction or retraction (exact, because the shape CHECKs make every other record live).
+  Nine reads whatever the population. It writes nothing and changes no intent. Measured like F1′: an oracle
   worked out from each entry's own detail, zero mismatches (`tests/integration/crm-invoice-evidence-chain.test.ts`).
   Whether the accepted revision and its PDFs still reconcile is NOT one of its gaps: that check re-prices every
-  revision (up to 100 lines each), which would cap the population low enough that a working finance team passes it
-  in months; handoff and issuing both refuse an entry that does not reconcile, and each entry's sheet shows it.
+  revision (up to 100 lines each) of every entry, a read that grows with history; handoff and issuing both refuse an
+  entry that does not reconcile, and each entry's sheet shows it.
 - **Next.** P13 (the CRM-only release on external books), and the ERP side of the status message once ERP has a
   ledger.
 

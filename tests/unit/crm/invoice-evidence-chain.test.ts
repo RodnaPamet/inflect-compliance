@@ -8,8 +8,9 @@ import {
     CRM_EVIDENCE_HANDOFF_LINK_DAYS,
     CRM_EVIDENCE_LINK_RECORD_DAYS,
     evidenceChainVerdict,
-    recordCandidateLinkIds,
+    recordLinkCutoff,
     type CrmEvidenceChainReadName,
+    type CrmEvidenceChainStatus,
     type EvidenceChainAttemptRow,
     type EvidenceChainEventRow,
     type EvidenceChainInput,
@@ -63,24 +64,40 @@ const fact = (id: string, linkId: string, over: Partial<InvoiceStatusFactFacts> 
 
 const read = <T,>(rows: T[], cut = false) => ({ rows, cut });
 
-function input(over: Partial<Omit<EvidenceChainInput, 'intents' | 'events' | 'links' | 'attempts' | 'observations' | 'facts'>> & {
+/**
+ * The rows as the usecase hands them over. By default every entry is counted
+ * in its status, the HANDED_OFF ones are the handed-off read, and the links
+ * are split by state into the review and record reads.
+ */
+function input(over: {
+    now?: Date;
+    caps?: EvidenceChainInput['caps'];
+    graceMs?: number;
     intents?: EvidenceChainIntentRow[];
+    counts?: Partial<Record<CrmEvidenceChainStatus, number>>;
     events?: EvidenceChainEventRow[];
     links?: EvidenceChainLinkRow[];
     attempts?: EvidenceChainAttemptRow[];
     observations?: InvoiceBalanceObservationFacts[];
     facts?: InvoiceStatusFactFacts[];
 } = {}): EvidenceChainInput {
+    const intents = over.intents ?? [];
+    const counts: Partial<Record<CrmEvidenceChainStatus, number>> = {};
+    for (const i of intents) counts[i.status as CrmEvidenceChainStatus] = (counts[i.status as CrmEvidenceChainStatus] ?? 0) + 1;
+    const links = over.links ?? [];
     return {
         now: over.now ?? NOW,
         caps: over.caps ?? { ...CRM_EVIDENCE_CHAIN_READ_CAPS },
         graceMs: over.graceMs ?? 120_000,
-        intents: read(over.intents ?? []),
+        counts: over.counts ?? counts,
+        handedOff: read(intents.filter((i) => i.status === 'HANDED_OFF')),
         events: read(over.events ?? []),
-        links: read(over.links ?? []),
         attempts: read(over.attempts ?? []),
+        reviewLinks: read(links.filter((l) => l.state === 'IN_REVIEW')),
+        recordLinks: read(links.filter((l) => l.state !== 'IN_REVIEW')),
         observations: read(over.observations ?? []),
         facts: read(over.facts ?? []),
+        intents,
     };
 }
 
@@ -95,8 +112,14 @@ describe('the population', () => {
     });
 
     it('leaves out QUEUED and HELD entries, so a queue of them alone is NOT_ASSESSED', () => {
-        const v = evidenceChainVerdict(input({ intents: [intent('q', 'QUEUED'), intent('h', 'HELD')] }));
+        const v = evidenceChainVerdict(input({ intents: [intent('q', 'QUEUED'), intent('h', 'HELD')], counts: {} }));
         expect(v.status).toBe('NOT_ASSESSED');
+    });
+
+    it('takes the population from the counts, not from the rows read', () => {
+        const v = evidenceChainVerdict(input({ counts: { LINKED: 250, HANDED_OFF: 1 } }));
+        expect(v).toMatchObject({ status: 'COMPLETE', assessed: 251, gaps: [] });
+        expect(evidenceChainVerdict(input({ counts: { LINKED: 0 } })).status).toBe('NOT_ASSESSED');
     });
 
     it('counts every entry in the chain, gaps or not', () => {
@@ -132,13 +155,10 @@ describe('HANDED_OFF_NO_LINK', () => {
         expect(codes(v)).toEqual(['a:HANDED_OFF_NO_LINK']);
     });
 
-    it('is not raised for an entry that already carries an effective reference', () => {
-        const v = evidenceChainVerdict(input({
-            intents: [intent('a', 'HANDED_OFF')],
-            events: [handed('a', ago(30 * DAY))],
-            links: [link('l', 'a', 'EFFECTIVE', ago(29 * DAY))],
-        }));
-        expect(codes(v)).toEqual([]);
+    it('is decided only from the handed-off read, which the database narrows to entries with no effective reference', () => {
+        const base = input({ intents: [intent('a', 'HANDED_OFF')], events: [handed('a', ago(30 * DAY))] });
+        expect(codes(evidenceChainVerdict(base))).toEqual(['a:HANDED_OFF_NO_LINK']);
+        expect(codes(evidenceChainVerdict({ ...base, handedOff: { rows: [], cut: false } }))).toEqual([]);
     });
 });
 
@@ -167,12 +187,24 @@ describe('LINKED_NO_RECORD', () => {
         expect(codes(evidenceChainVerdict(input({ ...base, observations: [observation('o', 'other')], facts: [fact('f', 'other')] })))).toEqual(['b:LINKED_NO_RECORD']);
     });
 
-    it('reads only an EFFECTIVE reference of a LINKED entry', () => {
-        expect(recordCandidateLinkIds(
-            [intent('b', 'LINKED'), intent('d', 'IN_REVIEW')],
-            [link('l1', 'b', 'SUPERSEDED', ago(30 * DAY)), link('l2', 'b', 'EFFECTIVE', ago(30 * DAY)), link('l3', 'd', 'EFFECTIVE', ago(30 * DAY))],
-            NOW,
-        )).toEqual(['l2']);
+    it('judges only an EFFECTIVE reference of a LINKED entry, whatever rows it is given', () => {
+        const v = evidenceChainVerdict(input({
+            intents: [intent('b', 'LINKED'), intent('d', 'ISSUING')],
+            links: [link('l1', 'b', 'SUPERSEDED', ago(30 * DAY)), link('l3', 'd', 'EFFECTIVE', ago(30 * DAY))],
+        }));
+        expect(codes(v)).toEqual([]);
+    });
+
+    it('raises one gap per entry, on its earliest reference with nothing live', () => {
+        const v = evidenceChainVerdict(input({
+            intents: [intent('b', 'LINKED')],
+            links: [link('l2', 'b', 'EFFECTIVE', ago(20 * DAY)), link('l1', 'b', 'EFFECTIVE', ago(30 * DAY))],
+        }));
+        expect(v.status === 'COMPLETE' && v.gaps.map((g) => [g.code, g.since])).toEqual([['LINKED_NO_RECORD', ago(30 * DAY).toISOString()]]);
+    });
+
+    it('puts the database line exactly where the rule puts it', () => {
+        expect(recordLinkCutoff(NOW).getTime()).toBe(NOW.getTime() - CRM_EVIDENCE_LINK_RECORD_DAYS * DAY);
     });
 });
 
@@ -187,6 +219,14 @@ describe('ATTEMPT_UNRESOLVED', () => {
         expect(codes(evidenceChainVerdict(within))).toEqual([]);
         const past = input({ intents: [intent('c', 'ISSUING')], attempts: [attempt('t', 'c', 'DISPATCHING', ago(120_000))] });
         expect(codes(evidenceChainVerdict(past))).toEqual(['c:ATTEMPT_UNRESOLVED']);
+    });
+
+    it('names an entry from the rows read by id, and none outside the chain', () => {
+        const v = evidenceChainVerdict(input({
+            intents: [intent('c', 'ISSUING'), intent('q', 'QUEUED')],
+            attempts: [attempt('t1', 'c', 'UNKNOWN', ago(DAY)), attempt('t2', 'q', 'UNKNOWN', ago(DAY)), attempt('t3', 'gone', 'UNKNOWN', ago(DAY))],
+        }));
+        expect(codes(v)).toEqual(['c:ATTEMPT_UNRESOLVED']);
     });
 
     it('is not raised by a settled attempt', () => {
@@ -218,12 +258,12 @@ describe('completeness', () => {
 
     it('names every cut read, in the caps order', () => {
         const base = input({ intents: [intent('a', 'HANDED_OFF')] });
-        const v = evidenceChainVerdict({ ...base, facts: { rows: [], cut: true }, intents: { rows: base.intents.rows, cut: true } });
-        expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['intents', 'facts'] });
+        const v = evidenceChainVerdict({ ...base, facts: { rows: [], cut: true }, handedOff: { rows: base.handedOff.rows, cut: true } });
+        expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['handedOff', 'facts'] });
     });
 
-    it('is INCOMPLETE even when the cut read leaves an empty population', () => {
-        const v = evidenceChainVerdict({ ...input(), intents: { rows: [], cut: true } });
+    it('is INCOMPLETE even when the counts say the chain is empty', () => {
+        const v = evidenceChainVerdict({ ...input(), handedOff: { rows: [], cut: true } });
         expect(v.status).toBe('INCOMPLETE');
     });
 });

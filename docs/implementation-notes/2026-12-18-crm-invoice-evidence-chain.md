@@ -12,7 +12,7 @@ below, finance reviewers only (`crm.finance_review`, a person), no switch, and n
 FinanceQueueClient ── "Evidence chain" ──▶ EvidenceChainSheet
                                               │ GET /api/t/:slug/crm/finance/evidence-chain
                                               ▼   (literal requirePermission('crm.finance_review'))
-usecases/crm/invoice-evidence-chain.ts  ── six reads, one past each cap ──▶  lib/crm/invoice-evidence-chain.ts
+usecases/crm/invoice-evidence-chain.ts  ── a count + eight reads ──▶  lib/crm/invoice-evidence-chain.ts
    assertCrmFinanceReviewer                                                     evidenceChainVerdict (pure)
 ```
 
@@ -25,17 +25,37 @@ usecases/crm/invoice-evidence-chain.ts  ── six reads, one past each cap ─�
   with the standing's own `liveObservations` / `liveFacts`).
 - **Verdicts:** `NOT_ASSESSED` (empty population, never "no gaps"), `INCOMPLETE` (a read past its cap:
   the cut reads named, no entry listed), `COMPLETE` (the count assessed, the gaps, counts per code).
-- **Reads:** intents in the chain; their HANDED_OFF events, EFFECTIVE / IN_REVIEW references and
-  DISPATCHING / UNKNOWN attempts; the observations and facts of the references old enough to be a
-  LINKED_NO_RECORD gap. Every read is tenant-led on an existing index. Twelve statements per call
-  (the six reads plus the gate and the transaction's own), the same at two population sizes.
+- **Assessed** is COUNTED by the database (one GROUP BY on status over the chain's four statuses),
+  never read row by row, so it stays exact however large the history grows.
+- **Reads are bounded by the work outstanding, never by history** (revised after review, same day):
+  1. the population counted by status;
+  2. HANDED_OFF entries with no effective reference; the workspace's attempts in DISPATCHING or
+     UNKNOWN (`[tenantId, state, dispatchedAt]`); its references IN_REVIEW; and the LINKED entries'
+     effective references recorded at or before now − 7 days that carry NO observation and NO fact,
+     or carry a correction or a retraction (Prisma relation filters `balanceObservations` /
+     `statusFacts` on the reference, each on `[tenantId, linkId]`);
+  3. the handoff events of round 2's entries, the entries round 2 names (by id, for display), and the
+     observations and facts of round 2's references, judged by `liveObservations` / `liveFacts`.
+  Nine reads, fifteen statements per call (the reads plus the gate and the transaction's own),
+  the same at two population sizes. ISSUING and IN_REVIEW entries are not read as such: each is a
+  gap only through an unknown attempt or a reference in review, which are read workspace-wide, so
+  neither depends on any entry cap. No `[tenantId, state]` index was added for the reference reads:
+  they are tenant-led on `[tenantId, intentId, state]`, and the sets read are small by construction.
+- **Why leaving out a reference with records and no correction is EXACT.** An observation is dead
+  only when another corrects it or it is a withdrawal; a fact only when another retracts it or it is a
+  retraction. The CHECKs `CrmInvoiceBalanceObservation_shape` (a withdrawal, ENTERED_IN_ERROR with no
+  figures, is exactly a correction) and `CrmInvoiceStatusFact_shape` (RETRACTED exactly when it names
+  the fact it retracts) mean that on a reference with no correction and no retraction row every row is
+  live. Such a reference has a live record and cannot become a gap again until a correction or a
+  retraction is added, which puts it back in the read. The core still checks every rule on the rows
+  it is given, so the filter only narrows what is read.
 
 ## Files
 
 | File | Role |
 | --- | --- |
 | `src/lib/crm/invoice-evidence-chain.ts` | Pure rules: population, codes, thresholds, caps, verdict |
-| `src/app-layer/usecases/crm/invoice-evidence-chain.ts` | The gate and the six reads; adds the printed quote reference |
+| `src/app-layer/usecases/crm/invoice-evidence-chain.ts` | The gate, the count and the eight row reads; adds the printed quote reference |
 | `src/app/api/t/[tenantSlug]/crm/finance/evidence-chain/route.ts` | GET, `crm.finance_review` |
 | `src/app/t/[tenantSlug]/(app)/crm/finance/EvidenceChainSheet.tsx` | The sheet; a gap opens its entry (`?intent=<id>`) |
 | `src/app/t/[tenantSlug]/(app)/crm/finance/FinanceQueueClient.tsx` | The toolbar button |
@@ -45,14 +65,16 @@ usecases/crm/invoice-evidence-chain.ts  ── six reads, one past each cap ─�
 ## Decisions
 
 - **Revision reconciliation is not a gap here.** `reconcileWith` needs every revision re-priced from
-  its lines (up to 100 each, decrypted) and every stored PDF. Over the whole chain that caps the
-  population low enough (a few hundred) that a working finance team's history passes it in months,
-  after which the sheet would read INCOMPLETE for good. Handoff and issuing already refuse an entry
-  that does not reconcile, and each entry's sheet shows the reconciliation read now.
-- **Caps are generous, and a cut is honest.** 2,000 entries, 5,000 references and attempts, 20,000
-  observations and facts. Observations and facts are read only for references past the 7-day line,
-  since a younger reference cannot be a gap. A cut read is INCOMPLETE rather than a partial list,
-  because the unread row could be the one that closes a gap.
+  its lines (up to 100 each, decrypted) and every stored PDF, for every entry in the chain: a read that
+  grows with history, which is what this gate refuses to do. Handoff and issuing already refuse an
+  entry that does not reconcile, and each entry's sheet shows the reconciliation read now.
+- **The first build read history and was revised.** It read every LINKED entry (cap 2,000) and every
+  observation of their references (cap 20,000), so a workspace invoicing a few dozen times a week
+  would have read INCOMPLETE for good within about a year. The database now filters each read to the
+  work outstanding; the integration test fills the history (six settled invoices with refreshes and
+  facts) under caps of four and two and still reads COMPLETE, and reverting the filter turns it red.
+- **A cut is honest.** A cut read is INCOMPLETE rather than a partial list, because the unread row
+  could be the one that closes a gap.
 - **The handoff clock is the HANDED_OFF event**, as decided; `issuerLockedAt` is used only when no
   event was read (it is set by the same step, so it is the same instant in practice).
 - **CRM code cannot import `services/reach` or the F1′ projection** (module boundaries), so the F1′

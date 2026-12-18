@@ -419,6 +419,28 @@ describe('the evidence chain', () => {
         await recordCrmInvoiceBalanceCheck(finance, checked.id, { unpaid: '7900', sourceTimestamp: new Date(Date.now() - 60_000).toISOString(), commandId: command() });
         const delivered = await manuallyLinked(finance);
         await recordCrmInvoiceFact(finance, delivered.id, { kind: 'DELIVERED', code: 'EMAIL', occurredAt: new Date(Date.now() - 60_000).toISOString(), commandId: command() });
+        // (b): a record taken back leaves nothing live; a corrected one stays live.
+        const withdrawn = await manuallyLinked(finance);
+        const wrong = await recordCrmInvoiceBalanceCheck(finance, withdrawn.id, { unpaid: '7900', sourceTimestamp: new Date(Date.now() - 60_000).toISOString(), commandId: command() });
+        const takenBack = await recordCrmInvoiceBalanceCheck(finance, withdrawn.id, {
+            correctsObservationId: wrong.observation!.id,
+            correctionCode: 'ENTERED_IN_ERROR',
+            note: 'Read from the wrong customer’s ledger.',
+            commandId: command(),
+        });
+        expect(takenBack.status.dimensions.payment.state).toBe('NOT_OBSERVED');
+        const retracted = await manuallyLinked(finance);
+        const mistaken = await recordCrmInvoiceFact(finance, retracted.id, { kind: 'DELIVERED', code: 'EMAIL', occurredAt: new Date(Date.now() - 60_000).toISOString(), commandId: command() });
+        await recordCrmInvoiceFact(finance, retracted.id, { kind: 'RETRACTED', code: 'ENTERED_IN_ERROR', retractsFactId: mistaken.fact.id, commandId: command() });
+        const corrected = await manuallyLinked(finance);
+        const first = await recordCrmInvoiceBalanceCheck(finance, corrected.id, { unpaid: '7900', sourceTimestamp: new Date(Date.now() - 60_000).toISOString(), commandId: command() });
+        await recordCrmInvoiceBalanceCheck(finance, corrected.id, {
+            unpaid: '3900',
+            sourceTimestamp: new Date(Date.now() - 60_000).toISOString(),
+            correctsObservationId: first.observation!.id,
+            correctionCode: 'WRONG_AMOUNT',
+            commandId: command(),
+        });
         const reviewed = await manuallyLinked(finance);
         const differs = await recordCrmInvoiceReference(finance, reviewed.id, {
             externalIssuer: 'Manual books',
@@ -455,6 +477,9 @@ describe('the evidence chain', () => {
         expect(codesOf(bare.id)).toEqual(['LINKED_NO_RECORD']);
         expect(codesOf(checked.id)).toEqual([]);
         expect(codesOf(delivered.id)).toEqual([]);
+        expect(codesOf(withdrawn.id)).toEqual(['LINKED_NO_RECORD']);
+        expect(codesOf(retracted.id)).toEqual(['LINKED_NO_RECORD']);
+        expect(codesOf(corrected.id)).toEqual([]);
         expect(codesOf(reviewed.id)).toEqual(['IN_REVIEW_OPEN']);
         expect(codesOf(toIssue.id)).toEqual(['ATTEMPT_UNRESOLVED']);
         const now = complete(await getCrmInvoiceEvidenceChain(finance));
@@ -463,10 +488,35 @@ describe('the evidence chain', () => {
 
     it('lists nobody when a read is cut, and names the read', async () => {
         const finance = await ctxOf(T1, user.manager);
-        const v = await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { intents: 1 } });
-        expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['intents'], gaps: [] });
-        const links = await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { links: 1 } });
-        expect(links).toMatchObject({ status: 'INCOMPLETE', cutReads: ['links'], gaps: [] });
+        const v = await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { handedOff: 0 } });
+        expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['handedOff'], gaps: [] });
+        const links = await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps: { recordLinks: 1 } });
+        expect(links).toMatchObject({ status: 'INCOMPLETE', cutReads: ['recordLinks'], gaps: [] });
+    });
+
+    it('reads the outstanding work, not the history: settled invoices never fill a cap', async () => {
+        const finance = await ctxOf(T1, user.manager);
+        // What the earlier cases left outstanding at LATER: four references to judge
+        // (one bare, three with a correction or retraction), four observations and two facts.
+        const caps = { recordLinks: 4, observations: 4, facts: 2 };
+        const before = complete(await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps }));
+        // Six more invoices, each with a live record and a few refreshes: history, not work.
+        const settled: string[] = [];
+        for (let i = 0; i < 6; i++) {
+            const linked = await manuallyLinked(finance);
+            settled.push(linked.id);
+            for (const unpaid of ['7900', '3900']) {
+                await recordCrmInvoiceBalanceCheck(finance, linked.id, { unpaid, sourceTimestamp: new Date(Date.now() - 60_000).toISOString(), commandId: command() });
+            }
+            await recordCrmInvoiceFact(finance, linked.id, { kind: 'DELIVERED', code: 'EMAIL', occurredAt: new Date(Date.now() - 60_000).toISOString(), commandId: command() });
+        }
+        const after = complete(await getCrmInvoiceEvidenceChain(finance, { now: LATER(), caps }));
+        expect(after.assessed).toBe(before.assessed + 6);
+        expect(after.gaps.filter((g) => settled.includes(g.intentId))).toEqual([]);
+        expect(after.gaps.map(key).sort()).toEqual(before.gaps.map(key).sort());
+        // And the oracle still agrees at these caps.
+        const oracle = await expectedGaps(finance, LATER());
+        expect(after.gaps.map(key).sort()).toEqual(oracle.gaps.map(key).sort());
     });
 
     it('sends the same statements whatever the population', async () => {

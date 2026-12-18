@@ -101,7 +101,7 @@ describe('the evidence chain sheet', () => {
         show({
             status: 'INCOMPLETE',
             now: NOW,
-            cutReads: ['intents', 'facts'],
+            cutReads: ['handedOff', 'facts'],
             caps: { ...CRM_EVIDENCE_CHAIN_READ_CAPS },
             gaps: [],
         });
@@ -109,7 +109,7 @@ describe('the evidence chain sheet', () => {
         expect(notice).not.toBeNull();
         const items = within(notice).getAllByRole('listitem').map((li) => li.textContent);
         expect(items).toEqual([
-            'Entries handed off, being issued, with an invoice or in review: more than 2000',
+            'Entries handed off with no invoice attached: more than 2000',
             'Delivery, void and dispute facts: more than 20000',
         ]);
         expect(within(sheet()).queryByRole('button', { name: 'Open' })).toBeNull();

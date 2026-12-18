@@ -5964,8 +5964,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   days from the HANDED_OFF event), `LINKED_NO_RECORD` (7 days from the
   effective reference's `recordedAt`, no live observation or fact),
   `ATTEMPT_UNRESOLVED` (at once) and `IN_REVIEW_OPEN`; an empty population is
-  NOT_ASSESSED, a read past its cap INCOMPLETE listing nobody, six reads
-  whatever the population, nothing written. Revision reconciliation stays on
+  NOT_ASSESSED (counted, never read row by row), a read past its cap
+  INCOMPLETE listing nobody, nothing written. Every read is the work
+  OUTSTANDING, never history: a linked reference is read only with no record
+  at all or with a correction or retraction (exact, by the two shape CHECKs);
+  do not widen a read to all LINKED entries. Revision reconciliation stays on
   each entry's sheet.
 - **CRM's mailbox and calendar connections** (P08.1a, `crm-channels.prisma`
   `CrmChannelConnection`, `src/lib/crm/channels/`,

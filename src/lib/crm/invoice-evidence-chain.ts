@@ -8,7 +8,8 @@
  * THE POPULATION is every intent whose chain has begun: HANDED_OFF, ISSUING,
  * LINKED and IN_REVIEW. QUEUED and HELD entries are outside it: the chain
  * starts when finance takes an entry (a handoff or a first issue attempt), and
- * until then the finance queue itself is the record. An empty population is
+ * until then the finance queue itself is the record. Its size, `assessed`, is
+ * COUNTED by the database, never read row by row; a population of zero is
  * NOT_ASSESSED, never "no gaps".
  *
  * THE GAPS, a closed list (owner decisions, 2026-12-18):
@@ -27,17 +28,52 @@
  *  - IN_REVIEW_OPEN: a reference waiting in review; its age is shown, and it
  *    is a gap however young.
  *
+ * WHAT IS READ: THE OUTSTANDING WORK, NEVER THE HISTORY. Every read is bounded
+ * by what could still be a gap, so the reads do not grow with a workspace's
+ * past and a COMPLETE verdict covers every entry of the population by
+ * construction:
+ *  - `handedOff`: the HANDED_OFF entries with no effective reference, and
+ *    their HANDED_OFF events. An entry leaves that state when finance acts.
+ *  - `attempts`: the workspace's attempts in DISPATCHING or UNKNOWN, the only
+ *    states that can read UNKNOWN now. An ISSUING entry is a gap only through
+ *    one of them, so ISSUING entries are not read as such.
+ *  - `reviewLinks`: the workspace's references IN_REVIEW. An IN_REVIEW entry
+ *    is a gap only through one of them.
+ *  - `recordLinks`: the EFFECTIVE references of LINKED entries recorded at or
+ *    before now − 7 days that EITHER carry no balance observation and no
+ *    status fact at all, OR carry a correction (an observation naming one it
+ *    corrects) or a retraction (a fact naming one it retracts); and, for
+ *    those, every observation and fact, judged here by `liveObservations` and
+ *    `liveFacts`.
+ *  - `intents`: the entries the attempts, review links and record links name,
+ *    for display (number, revision, status).
+ *
+ * WHY LEAVING OUT A REFERENCE WITH RECORDS AND NO CORRECTION IS EXACT. An
+ * observation is dead only when another observation corrects it, or when it
+ * is itself a withdrawal; a fact is dead only when another fact retracts it,
+ * or when it is itself a retraction. The database holds that a withdrawal
+ * (ENTERED_IN_ERROR, no figures) is exactly a correction
+ * (`CrmInvoiceBalanceObservation_shape`) and that a RETRACTED fact is exactly
+ * one naming the fact it retracts (`CrmInvoiceStatusFact_shape`). So on a
+ * reference with no correction and no retraction row, every observation and
+ * every fact is live: one row means a live record, and it cannot become a gap
+ * again until a correction or a retraction is added, which puts it back in the
+ * read. A reference with no rows at all is read and is a gap.
+ *
+ * This module still checks every rule on the rows it is given (the entry is
+ * LINKED, the reference EFFECTIVE and old enough, nothing live), so the
+ * database filter only narrows what is read and never decides a gap.
+ *
  * WHAT IS NOT HERE. Whether the accepted revision and its stored PDFs still
  * reconcile is not a gap of this gate: checking it re-prices every revision
- * (up to 100 lines each, decrypted), which would bound the population at a
- * size a working finance team passes in months. Handoff and issuing both
- * refuse an entry that does not reconcile, and the entry's own sheet shows
- * the reconciliation read now.
+ * (up to 100 lines each, decrypted) of every entry in the chain, a read that
+ * grows with history. Handoff and issuing both refuse an entry that does not
+ * reconcile, and the entry's own sheet shows the reconciliation read now.
  *
- * COMPLETENESS. The usecase reads every population one past its cap; when any
- * read was cut, the verdict is INCOMPLETE, names the cut reads and lists NO
- * entry, because a cut read could hide the very row that closes a gap (a
- * reference, an observation) and so invent one.
+ * COMPLETENESS. Each capped read takes one row past its cap; when any read was
+ * cut, the verdict is INCOMPLETE, names the cut reads and lists NO entry,
+ * because a cut read could hide the very row that closes a gap (an
+ * observation, a fact) and so invent one.
  */
 import { effectiveAttemptState, type CrmInvoiceAttemptStateValue } from './accounting/issue';
 import { CRM_INVOICE_DISPATCH_GRACE_MS } from './accounting/issue-policy';
@@ -64,20 +100,25 @@ export const CRM_EVIDENCE_GAP_CODES = ['ATTEMPT_UNRESOLVED', 'IN_REVIEW_OPEN', '
 export type CrmEvidenceGapCode = (typeof CRM_EVIDENCE_GAP_CODES)[number];
 
 /**
- * Production read caps. A test may pass smaller ones; no caller changes these.
- * `observations` and `facts` are read only for the references old enough to
- * be a LINKED_NO_RECORD gap.
+ * Production read caps, each on a set of outstanding work, never on history.
+ * A test may pass smaller ones; no caller changes these.
  */
 export const CRM_EVIDENCE_CHAIN_READ_CAPS = {
-    intents: 2000,
+    handedOff: 2000,
     events: 2000,
-    links: 5000,
-    attempts: 5000,
+    attempts: 2000,
+    reviewLinks: 2000,
+    recordLinks: 2000,
     observations: 20_000,
     facts: 20_000,
 } as const;
 export type CrmEvidenceChainReadName = keyof typeof CRM_EVIDENCE_CHAIN_READ_CAPS;
 export type CrmEvidenceChainCaps = Record<CrmEvidenceChainReadName, number>;
+
+/** The latest a LINKED entry's effective reference may have been recorded and still be a LINKED_NO_RECORD gap now. */
+export function recordLinkCutoff(now: Date): Date {
+    return new Date(now.getTime() - CRM_EVIDENCE_LINK_RECORD_DAYS * DAY_MS);
+}
 
 export interface EvidenceChainIntentRow {
     id: string;
@@ -117,12 +158,22 @@ export interface EvidenceChainRead<T> {
 export interface EvidenceChainInput {
     now: Date;
     caps: CrmEvidenceChainCaps;
-    intents: EvidenceChainRead<EvidenceChainIntentRow>;
+    /** How many entries are in each status of the chain: counted, never capped. */
+    counts: Partial<Record<CrmEvidenceChainStatus, number>>;
+    /** HANDED_OFF entries with no effective reference. */
+    handedOff: EvidenceChainRead<EvidenceChainIntentRow>;
+    /** Their HANDED_OFF events. */
     events: EvidenceChainRead<EvidenceChainEventRow>;
-    links: EvidenceChainRead<EvidenceChainLinkRow>;
+    /** The workspace's attempts in DISPATCHING or UNKNOWN. */
     attempts: EvidenceChainRead<EvidenceChainAttemptRow>;
+    /** The workspace's references IN_REVIEW. */
+    reviewLinks: EvidenceChainRead<EvidenceChainLinkRow>;
+    /** LINKED entries' effective references that could be a LINKED_NO_RECORD gap. */
+    recordLinks: EvidenceChainRead<EvidenceChainLinkRow>;
     observations: EvidenceChainRead<InvoiceBalanceObservationFacts>;
     facts: EvidenceChainRead<InvoiceStatusFactFacts>;
+    /** The entries the attempts, review links and record links name (read by id, so never cut). */
+    intents: readonly EvidenceChainIntentRow[];
     /** Grace for an attempt still being sent; the issue policy's by default. */
     graceMs?: number;
 }
@@ -145,26 +196,12 @@ export type CrmEvidenceChainVerdict =
     | {
           status: 'COMPLETE';
           now: string;
-          /** Entries in the population. */
+          /** Entries in the chain (HANDED_OFF, ISSUING, LINKED, IN_REVIEW), counted. */
           assessed: number;
           gaps: CrmEvidenceGap[];
           counts: Record<CrmEvidenceGapCode, number>;
           thresholds: { handoffLinkDays: number; linkRecordDays: number };
       };
-
-/** The links whose age makes them LINKED_NO_RECORD candidates: the effective references of LINKED entries recorded long enough ago. */
-export function recordCandidateLinkIds(
-    intents: readonly EvidenceChainIntentRow[],
-    links: readonly EvidenceChainLinkRow[],
-    now: Date,
-): string[] {
-    const linked = new Set(intents.filter((i) => i.status === 'LINKED').map((i) => i.id));
-    const limit = now.getTime() - CRM_EVIDENCE_LINK_RECORD_DAYS * DAY_MS;
-    return links
-        .filter((l) => l.state === 'EFFECTIVE' && linked.has(l.intentId) && l.recordedAt.getTime() <= limit)
-        .map((l) => l.id)
-        .sort();
-}
 
 function earliest<T>(rows: readonly T[], at: (row: T) => Date): T | null {
     let best: T | null = null;
@@ -185,29 +222,34 @@ function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[
     return out;
 }
 
+const IN_CHAIN = new Set<string>(CRM_EVIDENCE_CHAIN_STATUSES);
+
 /** The evidence chain's verdict, from the rows read. */
 export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChainVerdict {
     const now = input.now;
     const nowIso = now.toISOString();
     const reads: Record<CrmEvidenceChainReadName, EvidenceChainRead<unknown>> = {
-        intents: input.intents,
+        handedOff: input.handedOff,
         events: input.events,
-        links: input.links,
         attempts: input.attempts,
+        reviewLinks: input.reviewLinks,
+        recordLinks: input.recordLinks,
         observations: input.observations,
         facts: input.facts,
     };
     const cutReads = (Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[]).filter((r) => reads[r].cut);
     if (cutReads.length > 0) return { status: 'INCOMPLETE', now: nowIso, cutReads, caps: input.caps, gaps: [] };
 
-    const population = input.intents.rows.filter((i) => (CRM_EVIDENCE_CHAIN_STATUSES as readonly string[]).includes(i.status));
-    if (population.length === 0) return { status: 'NOT_ASSESSED', now: nowIso, reason: 'NO_INTENTS_IN_CHAIN' };
+    const assessed = CRM_EVIDENCE_CHAIN_STATUSES.reduce((sum, s) => sum + (input.counts[s] ?? 0), 0);
+    if (assessed === 0) return { status: 'NOT_ASSESSED', now: nowIso, reason: 'NO_INTENTS_IN_CHAIN' };
 
     const graceMs = input.graceMs ?? CRM_INVOICE_DISPATCH_GRACE_MS;
-    const handedOffAt = groupBy(input.events.rows.filter((e) => e.kind === 'HANDED_OFF'), (e) => e.intentId);
-    const linksOf = groupBy(input.links.rows, (l) => l.intentId);
-    const attemptsOf = groupBy(input.attempts.rows, (a) => a.intentId);
-    const candidates = new Set(recordCandidateLinkIds(population, input.links.rows, now));
+    const intentById = new Map<string, EvidenceChainIntentRow>();
+    for (const i of [...input.intents, ...input.handedOff.rows]) intentById.set(i.id, i);
+    const inChain = (id: string): EvidenceChainIntentRow | null => {
+        const intent = intentById.get(id);
+        return intent && IN_CHAIN.has(intent.status) ? intent : null;
+    };
 
     const gaps: CrmEvidenceGap[] = [];
     const gap = (intent: EvidenceChainIntentRow, code: CrmEvidenceGapCode, since: Date) => {
@@ -222,37 +264,47 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
         });
     };
 
-    for (const intent of population) {
-        const links = linksOf.get(intent.id) ?? [];
-        const effective = links.filter((l) => l.state === 'EFFECTIVE');
+    // ATTEMPT_UNRESOLVED: the earliest unknown attempt of each entry.
+    const unresolved = groupBy(
+        input.attempts.rows.filter((a) => effectiveAttemptState(a, now, graceMs) === 'UNKNOWN'),
+        (a) => a.intentId,
+    );
+    for (const [intentId, attempts] of unresolved) {
+        const intent = inChain(intentId);
+        if (intent) gap(intent, 'ATTEMPT_UNRESOLVED', earliest(attempts, (a) => a.dispatchedAt)!.dispatchedAt);
+    }
 
-        const unresolved = earliest(
-            (attemptsOf.get(intent.id) ?? []).filter((a) => effectiveAttemptState(a, now, graceMs) === 'UNKNOWN'),
-            (a) => a.dispatchedAt,
-        );
-        if (unresolved) gap(intent, 'ATTEMPT_UNRESOLVED', unresolved.dispatchedAt);
+    // IN_REVIEW_OPEN: the earliest reference in review of each entry.
+    for (const [intentId, links] of groupBy(input.reviewLinks.rows.filter((l) => l.state === 'IN_REVIEW'), (l) => l.intentId)) {
+        const intent = inChain(intentId);
+        if (intent) gap(intent, 'IN_REVIEW_OPEN', earliest(links, (l) => l.recordedAt)!.recordedAt);
+    }
 
-        const inReview = earliest(links.filter((l) => l.state === 'IN_REVIEW'), (l) => l.recordedAt);
-        if (inReview) gap(intent, 'IN_REVIEW_OPEN', inReview.recordedAt);
-
-        if (intent.status === 'HANDED_OFF' && effective.length === 0) {
-            const event = earliest(handedOffAt.get(intent.id) ?? [], (e) => e.createdAt);
-            const since = event?.createdAt ?? intent.issuerLockedAt;
-            if (since && now.getTime() - since.getTime() >= CRM_EVIDENCE_HANDOFF_LINK_DAYS * DAY_MS) {
-                gap(intent, 'HANDED_OFF_NO_LINK', since);
-            }
+    // HANDED_OFF_NO_LINK.
+    const handedOffAt = groupBy(input.events.rows.filter((e) => e.kind === 'HANDED_OFF'), (e) => e.intentId);
+    for (const intent of input.handedOff.rows) {
+        if (intent.status !== 'HANDED_OFF') continue;
+        const event = earliest(handedOffAt.get(intent.id) ?? [], (e) => e.createdAt);
+        const since = event?.createdAt ?? intent.issuerLockedAt;
+        if (since && now.getTime() - since.getTime() >= CRM_EVIDENCE_HANDOFF_LINK_DAYS * DAY_MS) {
+            gap(intent, 'HANDED_OFF_NO_LINK', since);
         }
+    }
 
-        if (intent.status === 'LINKED') {
-            for (const link of effective) {
-                if (!candidates.has(link.id)) continue;
-                const observed = liveObservations(input.observations.rows, link.id).length > 0;
-                const recorded = liveFacts(input.facts.rows, link.id).length > 0;
-                if (!observed && !recorded) {
-                    gap(intent, 'LINKED_NO_RECORD', link.recordedAt);
-                    break;
-                }
-            }
+    // LINKED_NO_RECORD: once per entry, on its earliest effective reference with nothing live.
+    const cutoff = recordLinkCutoff(now).getTime();
+    const recordCandidates = input.recordLinks.rows
+        .filter((l) => l.state === 'EFFECTIVE' && l.recordedAt.getTime() <= cutoff)
+        .sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const recorded = new Set<string>();
+    for (const link of recordCandidates) {
+        const intent = intentById.get(link.intentId);
+        if (!intent || intent.status !== 'LINKED' || recorded.has(intent.id)) continue;
+        const observed = liveObservations(input.observations.rows, link.id).length > 0;
+        const factual = liveFacts(input.facts.rows, link.id).length > 0;
+        if (!observed && !factual) {
+            gap(intent, 'LINKED_NO_RECORD', link.recordedAt);
+            recorded.add(intent.id);
         }
     }
 
@@ -268,7 +320,7 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
     return {
         status: 'COMPLETE',
         now: nowIso,
-        assessed: population.length,
+        assessed,
         gaps,
         counts,
         thresholds: { handoffLinkDays: CRM_EVIDENCE_HANDOFF_LINK_DAYS, linkRecordDays: CRM_EVIDENCE_LINK_RECORD_DAYS },
