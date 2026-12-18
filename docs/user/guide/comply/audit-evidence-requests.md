@@ -30,7 +30,7 @@ Two views share the page: **{{ui:requestGroups.mine}}**, the requests you ask or
 
 The requests are grouped by audit, each audit a section you can fold away. Each row shows:
 
-- **{{ui:audits.evidenceRequests.colRequest}}**: the request's number in its audit and what is asked, as one link. While **{{ui:requestGroups.showDetails}}** is on, which it is at first, the request's description is shown beneath it.
+- **{{ui:audits.evidenceRequests.colRequest}}**: the request's number in its audit and what is asked, as one link. While **{{ui:requestGroups.showDetails}}** is on, which it is at first, the request's description is shown beneath it, and, if you do audit fieldwork, how many notes your firm keeps on it.
 - **{{ui:audits.evidenceRequests.colStatus}}**: **{{ui:audits.evidenceRequests.status.DRAFT}}**, **{{ui:audits.evidenceRequests.status.OPEN}}**, **{{ui:audits.evidenceRequests.status.SUBMITTED}}**, **{{ui:audits.evidenceRequests.status.RETURNED}}**, **{{ui:audits.evidenceRequests.status.ACCEPTED}}** or **{{ui:audits.evidenceRequests.status.CANCELLED}}**.
 - **{{ui:audits.evidenceRequests.colDue}}**, marked **{{ui:audits.evidenceRequests.overdue}}** once it has passed.
 - **{{ui:audits.evidenceRequests.colRequestees}}**: the people asked.

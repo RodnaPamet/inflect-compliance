@@ -30,6 +30,7 @@ import { RequestItemList } from '@/components/evidence-requests/RequestItemList'
 import { RequestHistoryList, RequestPageBody } from '@/components/evidence-requests/RequestPageBody';
 
 import { EvidenceLinker } from '../_components/EvidenceLinker';
+import { RequestNotesPanel } from '../_components/RequestNotesPanel';
 import { RequestActions } from '../_components/RequestActions';
 import { requestFormHref } from '../_components/RequestFormPage';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
@@ -137,6 +138,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                             ) : undefined
                         }
                         description={r.description}
+                        besideDescription={r.notesVisible ? <RequestNotesPanel requestId={r.id} /> : undefined}
                         tabs={[
                             {
                                 key: 'documents',

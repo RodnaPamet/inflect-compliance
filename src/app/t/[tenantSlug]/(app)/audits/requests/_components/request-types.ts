@@ -69,6 +69,26 @@ export interface EvidenceRequestRow {
     returnReason: string | null;
     cancelledAt: string | null;
     actions: { edit: boolean; link: boolean; transitions: RequestTransition[] };
+    /** How many notes the firm keeps on it: on the list, for someone doing fieldwork (4Ue). */
+    noteCount?: number | null;
+    /** Whether the caller may read and write the firm's notes (4Ue). */
+    notesVisible?: boolean;
+}
+
+/** The firm's notes on a request (Infleqt Audit 4Ue), as the notes route returns them. */
+export interface RequestNoteRow {
+    id: string;
+    authorUserId: string;
+    authorName: string | null;
+    text: string;
+    createdAt: string;
+    editedAt: string | null;
+    mine: boolean;
+}
+
+export interface RequestNotesPayload {
+    notes: RequestNoteRow[];
+    writable: boolean;
 }
 
 export interface EvidenceRequestListPayload {

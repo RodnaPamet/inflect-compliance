@@ -1008,6 +1008,12 @@ export const LinkEvidenceToRequestSchema = z
     .strict()
     .openapi('EvidenceRequestLinkRequest', { description: 'A requestee links evidence to an open or returned request.' });
 
+/** Infleqt Audit 4Ue — the firm's note on a request; the usecase sanitises and bounds it. */
+export const EvidenceRequestNoteSchema = z
+    .object({ text: z.string().min(1).max(8000) })
+    .strict()
+    .openapi('EvidenceRequestNoteRequest', { description: 'A note the firm keeps on an evidence request; never shown to the client.' });
+
 // ─── Task Bulk Actions ───
 
 export const BulkTaskAssignSchema = z.object({

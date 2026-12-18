@@ -60,6 +60,7 @@ export function RequestPageBody({
     factsFooter,
     notice,
     description,
+    besideDescription,
     tabs,
 }: {
     /** `evidence-request` or `client-request`: every id below starts with it. */
@@ -70,6 +71,8 @@ export function RequestPageBody({
     /** Above the description: why it came back, or that it is with the auditor. */
     notice?: ReactNode;
     description: string | null;
+    /** Beside the description on a wide screen, under it otherwise: the firm's notes (4Ue). */
+    besideDescription?: ReactNode;
     tabs: RequestTab[];
 }) {
     const t = useTranslations('requestPage');
@@ -99,28 +102,31 @@ export function RequestPageBody({
 
             <div className="min-w-0 space-y-section">
                 {notice}
-                <section aria-labelledby={`${idPrefix}-description-heading`} className="space-y-compact">
-                    <Heading level={3} as="h2" id={`${idPrefix}-description-heading`}>
-                        <button
-                            type="button"
-                            aria-expanded={descriptionOpen}
-                            aria-controls={`${idPrefix}-description`}
-                            onClick={() => setDescriptionOpen((v) => !v)}
-                            className="flex items-center gap-compact rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                            <ChevronDown
-                                aria-hidden
-                                className={cn('size-4 shrink-0 text-content-muted transition-transform', !descriptionOpen && '-rotate-90')}
-                            />
-                            {t('description')}
-                        </button>
-                    </Heading>
-                    {descriptionOpen && (
-                        <p className="whitespace-pre-wrap text-sm text-content-default wrap-anywhere" id={`${idPrefix}-description`}>
-                            {description || t('noDescription')}
-                        </p>
-                    )}
-                </section>
+                <div className={cn(besideDescription && 'grid grid-cols-1 gap-section xl:grid-cols-2')}>
+                    <section aria-labelledby={`${idPrefix}-description-heading`} className="space-y-compact">
+                        <Heading level={3} as="h2" id={`${idPrefix}-description-heading`}>
+                            <button
+                                type="button"
+                                aria-expanded={descriptionOpen}
+                                aria-controls={`${idPrefix}-description`}
+                                onClick={() => setDescriptionOpen((v) => !v)}
+                                className="flex items-center gap-compact rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                <ChevronDown
+                                    aria-hidden
+                                    className={cn('size-4 shrink-0 text-content-muted transition-transform', !descriptionOpen && '-rotate-90')}
+                                />
+                                {t('description')}
+                            </button>
+                        </Heading>
+                        {descriptionOpen && (
+                            <p className="whitespace-pre-wrap text-sm text-content-default wrap-anywhere" id={`${idPrefix}-description`}>
+                                {description || t('noDescription')}
+                            </p>
+                        )}
+                    </section>
+                    {besideDescription}
+                </div>
 
                 <div className="space-y-default">
                     <TabSelect<RequestTabKey>

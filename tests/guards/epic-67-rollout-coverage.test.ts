@@ -52,6 +52,13 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
         handlers: ['unlinkEvidence'],
     },
     {
+        // Infleqt Audit 4Ue (#6448) — deleting one's own note on a request.
+        // The DELETE is sent when the window closes; Undo restores the note.
+        file: 'src/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestNotesPanel.tsx',
+        name: 'evidence request: delete a note',
+        handlers: ['deleteNote'],
+    },
+    {
         // AGENTIC UI 3/4 (#2453). `AgentToolGrant` has NO soft-delete rail: a
         // revoke deletes the row, and re-granting is a new grant by a new actor
         // at a new time. The undo window is the only thing that preserves the

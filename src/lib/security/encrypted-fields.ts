@@ -372,6 +372,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // Named `webAddress`, not `url`: the manifest is keyed by field name and
     // `ControlEvidenceLink.url` is an indexed lookup column.
     AuditEvidenceRequestClientItem: ['webAddress'],
+    // Infleqt Audit 4Ue (#6448) — the firm's notes on a request: free text
+    // about the audit, never shown to the client. Sanitised on write; the
+    // CHECK `AuditEvidenceRequestNote_text_present` reads it as non-blank
+    // only, which every ciphertext is. Named `noteText`, a name no other
+    // model carries, because the manifest is keyed by field name.
+    AuditEvidenceRequestNote: ['noteText'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [

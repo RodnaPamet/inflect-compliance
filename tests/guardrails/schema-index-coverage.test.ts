@@ -1473,6 +1473,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditEvidenceRequestClientItem:
         'read by one request, oldest first, through @@index([tenantId, requestId, createdAt]); the removal ' +
         'checks read by file record through @@index([tenantId, fileRecordId]). At most 50 rows a request (Infleqt Audit 3b).',
+    AuditEvidenceRequestNote:
+        'read by one request, oldest first, through @@index([tenantId, requestId, createdAt]); the list counts per ' +
+        'request through the same index. At most 200 notes a request (Infleqt Audit 4Ue).',
     Comment:
         'read per item through a tenant-leading composite on each target column ([tenantId, <target>Id, createdAt]) and per thread through [tenantId, parentId]; no curated list composite needed.',
     TaskWatcher:

@@ -29,6 +29,8 @@ The buttons on the page are exactly what you can do now. A button you do not see
 
 **{{ui:requestPage.description}}.** The details the requesters gave, in a panel you can fold away.
 
+**{{ui:audits.evidenceRequests.notes.heading}}.** Beside the description, notes your firm keeps on the request: who wrote each one and when. Only people doing audit fieldwork see them; the company's users never do. Write one under **{{ui:audits.evidenceRequests.notes.addLabel}}** and click **{{ui:audits.evidenceRequests.notes.add}}**. You can **{{ui:audits.evidenceRequests.notes.edit}}** or **{{ui:audits.evidenceRequests.notes.delete}}** your own notes, not anybody else's; a changed note is marked **{{ui:audits.evidenceRequests.notes.edited}}**. Once the audit is completed or cancelled its notes no longer change.
+
 **The tabs.**
 
 - **{{ui:requestPage.tabs.documents}}**: what the company provided through its own pages (**{{ui:audits.evidenceRequests.detail.clientItemsHeading}}**), the **{{ui:audits.evidenceRequests.detail.evidenceHeading}}** linked to the request, and **{{ui:audits.evidenceRequests.detail.responseHeading}}** given with the answer. Linking evidence to a request lets the people who can see the request download it.

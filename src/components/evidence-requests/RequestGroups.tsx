@@ -145,12 +145,15 @@ export function RequestTitleCell({
     title,
     description,
     showDetails,
+    detailsExtra,
 }: {
     href: string;
     label: string;
     title: string;
     description: string | null;
     showDetails: boolean;
+    /** Shown with the description while "Show details" is on (the auditor's notes count, 4Ue). */
+    detailsExtra?: ReactNode;
 }) {
     return (
         <div className="min-w-0 max-w-prose space-y-tight py-tight">
@@ -163,6 +166,7 @@ export function RequestTitleCell({
             {showDetails && description && (
                 <p className="line-clamp-3 whitespace-pre-line text-sm text-content-muted wrap-anywhere">{description}</p>
             )}
+            {showDetails && detailsExtra}
         </div>
     );
 }
