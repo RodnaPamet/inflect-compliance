@@ -49,5 +49,9 @@ export type {
     InheritedRequirementStatus,
 } from './inherited-coverage';
 
+// The evidence-gap panel (F2): advisory, admins only, never coverage
+export { getFrameworkEvidenceGaps, EVIDENCE_GAP_PANEL_HORIZON_DAYS } from './evidence-gaps';
+export type { FrameworkEvidenceGaps } from './evidence-gaps';
+
 // Requirements diff (read-only)
 export { computeRequirementsDiff } from './fixtures';

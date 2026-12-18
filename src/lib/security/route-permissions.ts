@@ -1786,6 +1786,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: 'Creates a task and links it to the asset — both task keys are asked before the task exists.',
     },
 
+    // ── Framework evidence-gap panel (F2, owner decisions 2026-12-18) ──
+    // `admin.view`, the owner's "admins only". Not under `/admin/`, because it
+    // is a panel on the framework Coverage tab; the rule is here so the gate
+    // is a reviewed line and a refusal writes `AUTHZ_DENIED`.
+    {
+        path: new RegExp(`^${T}\\/frameworks\\/[^/]+\\/evidence-gaps$`),
+        methods: ['GET'],
+        permission: 'admin.view',
+        note:
+            'The evidence-gap projection for one framework: controls that hold ' +
+            'current evidence now and none in 30 days, and the requirements they ' +
+            'reach. Advisory and admin-only; behind the per-tenant switch ' +
+            '`evidenceGapPanelEnabled`, and never a coverage figure.',
+    },
+
     // ── Tenant security settings ────────────────────────────────────
     // Admin-only on BOTH verbs, unlike the sibling MFA-policy route whose
     // GET is member-visible: this payload carries the session cap and
