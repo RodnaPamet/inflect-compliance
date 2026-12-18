@@ -1,6 +1,6 @@
 import { getTenantCtx } from '@/app-layer/context';
 import { getCrmOverview } from '@/app-layer/usecases/crm/overview';
-import { holdsCrmKey, isCrmFinanceReviewer } from '@/app-layer/usecases/crm/policy';
+import { holdsCrmKey, isCrmFinanceReviewer, isCrmSuppressionReader } from '@/app-layer/usecases/crm/policy';
 import { CrmOverview } from './CrmOverview';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +18,7 @@ export default async function CrmOverviewPage({ params }: { params: Promise<{ te
             overview={await getCrmOverview(ctx)}
             managesTeam={holdsCrmKey(ctx, 'team_manage')}
             reviewsFinance={isCrmFinanceReviewer(ctx)}
+            readsMarketing={isCrmSuppressionReader(ctx)}
         />
     );
 }

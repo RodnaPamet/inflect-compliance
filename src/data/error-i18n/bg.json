@@ -1153,6 +1153,7 @@
   "The estate name is empty once sanitised": "Името на средата е празно след почистване",
   "The evaluation nightlies are switched by the platform operator.": "Нощните оценки се превключват от оператора на платформата.",
   "The evidence owner must be an active member of this tenant.": "Отговорникът на доказателството трябва да е активен член на това работно пространство.",
+  "The evidence-gap panel is shown to admins only": "Панелът за пропуски в доказателствата се показва само на администратори",
   "The expected close date is not a date.": "Очакваната дата на приключване не е дата.",
   "The expiry date is not a valid date": "Датата на изтичане не е валидна дата",
   "The expiry date must be in the future": "Датата на изтичане трябва да е в бъдещето",
