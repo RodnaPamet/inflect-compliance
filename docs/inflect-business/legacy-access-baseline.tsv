@@ -373,6 +373,10 @@ api	admin/crm/accounting-connections	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/accounting-connections/[connectionId]	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/accounting-connections/[connectionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/accounting-connections/[connectionId]/capability-check	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/booking-schedules	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/booking-schedules	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/booking-schedules/[scheduleId]	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/booking-schedules/[scheduleId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]	GET	REFUSE	REFUSE	REFUSE
@@ -755,6 +759,15 @@ api	crm/accounts/[accountId]/private-notes	GET	REFUSE	REFUSE	REFUSE
 api	crm/accounts/[accountId]/private-notes	POST	REFUSE	REFUSE	REFUSE
 api	crm/accounts/[accountId]/timeline	GET	REFUSE	REFUSE	REFUSE
 api	crm/accounts/[accountId]/timeline	POST	REFUSE	REFUSE	REFUSE
+api	crm/booking-schedules	GET	REFUSE	REFUSE	REFUSE
+api	crm/booking-schedules/[scheduleId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/booking-schedules/[scheduleId]/slots	GET	REFUSE	REFUSE	REFUSE
+api	crm/bookings	GET	REFUSE	REFUSE	REFUSE
+api	crm/bookings	POST	REFUSE	REFUSE	REFUSE
+api	crm/bookings/[bookingId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/bookings/[bookingId]/cancel	POST	REFUSE	REFUSE	REFUSE
+api	crm/bookings/[bookingId]/links	POST	REFUSE	REFUSE	REFUSE
+api	crm/bookings/[bookingId]/outcome	POST	REFUSE	REFUSE	REFUSE
 api	crm/consent/eligibility	POST	REFUSE	REFUSE	REFUSE
 api	crm/consent/withdrawals	POST	REFUSE	REFUSE	REFUSE
 api	crm/deals	GET	REFUSE	REFUSE	REFUSE
@@ -1329,6 +1342,8 @@ flat	auth/verify-email	GET	UNGATED	UNGATED	UNGATED
 flat	auth/verify-email/resend	POST	UNGATED	UNGATED	UNGATED
 flat	clauses	GET	ADMIT	ADMIT	ADMIT
 flat	clauses/[id]	PUT	ADMIT	ADMIT	ADMIT
+flat	crm-booking/[token]	GET	REFUSE	REFUSE	REFUSE
+flat	crm-booking/[token]	POST	REFUSE	REFUSE	REFUSE
 flat	crm-intake/[publicId]	GET	REFUSE	REFUSE	REFUSE
 flat	crm-intake/[publicId]	POST	REFUSE	REFUSE	REFUSE
 flat	crm-quote-document/[token]	GET	REFUSE	REFUSE	REFUSE

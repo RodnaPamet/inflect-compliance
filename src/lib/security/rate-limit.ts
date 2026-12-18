@@ -478,6 +478,27 @@ export const CRM_QUOTE_DOCUMENT_READ_LIMIT: RateLimitConfig = {
     windowMs: 60 * 1000,
 };
 
+/**
+ * Opening a CRM booking link (Inflect Business P08.3b): 30 per minute per IP.
+ * A customer opens a confirm, reschedule or cancel link a handful of times,
+ * and a reschedule link reads the free times a week at a time; the budget
+ * bounds a caller guessing tokens (256 random bits each).
+ */
+export const CRM_BOOKING_LINK_READ_LIMIT: RateLimitConfig = {
+    maxAttempts: 30,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * Using a CRM booking link (Inflect Business P08.3b): 10 per minute per IP.
+ * Each link is spent by its one use, so a customer needs one or two; the
+ * budget bounds a caller racing a reschedule over many times.
+ */
+export const CRM_BOOKING_LINK_ACT_LIMIT: RateLimitConfig = {
+    maxAttempts: 10,
+    windowMs: 60 * 1000,
+};
+
 // ═══════════════════════════════════════════════════════════════════
 // Progressive rate limit — Epic A.3 auth brute-force protection
 // ═══════════════════════════════════════════════════════════════════

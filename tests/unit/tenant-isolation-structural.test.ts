@@ -265,6 +265,13 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // the link's creator in that workspace
             // (`usecases/crm/quote-document-public.ts`). Mirrors `crm-intake`.
             'crm-quote-document',
+            // Inflect Business P08.3b — `/api/crm-booking/[token]`, a CRM
+            // booking link. The caller is a customer with no session; the
+            // workspace comes from the link row found by its token's SHA-256,
+            // never from the request; the one booking is read and changed by
+            // CRM's own system principal in that workspace
+            // (`usecases/crm/booking-public.ts`). Mirrors `crm-quote-document`.
+            'crm-booking',
         ]);
 
         // Legacy routes are allowed as documented thin wrappers

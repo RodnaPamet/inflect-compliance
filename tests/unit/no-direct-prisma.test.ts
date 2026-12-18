@@ -144,6 +144,12 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // `runInTenantContext`, as the link's creator for the read and as a
         // system principal for counting the open.
         'quote-document-public.ts',
+        // Inflect Business P08.3b — the public CRM booking link, the same
+        // shape as the quote link above: the one global read is the link by
+        // its UNIQUE token hash (a few columns, its booking's host and its
+        // workspace's slug, organization and deletion). Everything afterwards
+        // runs inside `runInTenantContext` as CRM's own system principal.
+        'booking-public.ts',
         // Epic 41 — configurable dashboard widget CRUD. OrgDashboardWidget
         // is org-scoped, NOT tenant-scoped (not in TENANT_SCOPED_MODELS).
         // Same access shape as org-members.ts / org-invites.ts: global

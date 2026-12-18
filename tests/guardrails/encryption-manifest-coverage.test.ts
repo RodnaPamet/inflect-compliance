@@ -168,6 +168,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'Who turned on reading message bodies for a mailbox connection (Inflect Business P08.1): a user id, ' +
         'never content; "content" names the access switch it stamps, and the connection\'s address and grant ' +
         'token are the encrypted columns.',
+    'CrmBooking.cancelReason':
+        'Why a booking was cancelled (Inflect Business P08.3b): a code from a closed list (CUSTOMER_REQUEST, ' +
+        'SELLER_REQUEST, HOST_UNAVAILABLE, CALENDAR_CONFLICT, OTHER) that the booking CHECK pins, set by the seller ' +
+        'acts and the customer link, never free text. A booking keeps no note.',
     'TenantSkillVersion.contentHash':
         'A `sha256:` digest of the instructions, CHECKed to that format — an identifier, not content. ' +
         'It must be plaintext: the evaluation set names it, the run pin records it, the approval ' +

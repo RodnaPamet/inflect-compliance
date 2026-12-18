@@ -94,12 +94,17 @@ const STATIC_EXTENSIONS = /\.(ico|png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|tt
  *     (P06.3a): the token's hash names the link, and the handler refuses a
  *     revoked or expired link, a workspace that does not hold CRM, and a link
  *     whose creator may no longer read the revision
+ *   - `GET|POST /api/crm-booking/<token>`            — a CRM booking link
+ *     (P08.3b): the token's hash names the link, and the handler refuses a
+ *     revoked or lapsed link, a workspace that does not hold CRM, and a
+ *     booking whose host may no longer read CRM
  */
 export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/t\/[^/]+\/devices\/report$/,
     /^\/api\/trust\/(?:[^/]+\/access-request|download\/[^/]+)$/,
     /^\/api\/crm-intake\/[^/]+$/,
     /^\/api\/crm-quote-document\/[^/]+$/,
+    /^\/api\/crm-booking\/[^/]+$/,
 ];
 
 /**

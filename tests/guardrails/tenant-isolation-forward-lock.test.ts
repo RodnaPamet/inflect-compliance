@@ -279,6 +279,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // revokes none of A's calendar busy times or test calendar.
     CrmCalendarEvent: 'tests/integration/crm-calendar-sync.test.ts',
     CrmChannelFixtureEvent: 'tests/integration/crm-calendar-sync.test.ts',
+    // P08.3b — another workspace holding CRM lists, reads, holds over,
+    // cancels and opens the links of none of A's schedules and bookings.
+    CrmBookingSchedule: 'tests/integration/crm-bookings.test.ts',
+    CrmBooking: 'tests/integration/crm-bookings.test.ts',
+    CrmBookingLink: 'tests/integration/crm-bookings.test.ts',
     // P08.2 — another workspace holding CRM queues, cancels, resolves and
     // reads none of A's replies.
     CrmMailReply: 'tests/integration/crm-mail-replies.test.ts',

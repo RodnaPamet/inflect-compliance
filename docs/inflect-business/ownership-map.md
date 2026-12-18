@@ -100,11 +100,12 @@ owner of its schema file unless `modelOverrides` names it.
    GRC with `shared: ["AUDIT"]`.
 5. **CRM and ERP own only their reserved roots.** `crm` and `erp` are
    reserved for their modules: since P01 each holds the module's pages and API
-   routes, behind the module gate. P03.1a gave CRM its schema file. Two
+   routes, behind the module gate. P03.1a gave CRM its schema file. Three
    CRM routes sit outside its root: the public intake endpoint
-   (`flat:crm-intake`, P03.1b) and the customer's quote document link
-   (`flat:crm-quote-document`, P06.3a). Each is reached with no session and
-   no workspace in the address, and its usecase asks the module gate of the
+   (`flat:crm-intake`, P03.1b), the customer's quote document link
+   (`flat:crm-quote-document`, P06.3a) and the customer's booking link
+   (`flat:crm-booking`, P08.3b). Each is reached with no session and no
+   workspace in the address, and its usecase asks the module gate of the
    workspace the form or the link names. No job, role or side door belongs
    to either module yet.
 
@@ -248,7 +249,9 @@ both rows read `REFUSE REFUSE REFUSE` and the explicit profile is admitted
 only where it holds CRM.
 P06.3a added the second, the customer's quote document link
 (`flat:crm-quote-document/[token]`, GET), read the same way: its usecase asks
-the module gate of the link's workspace first.
+the module gate of the link's workspace first. P08.3b added the third, the
+customer's booking link (`flat:crm-booking/[token]`, GET and POST), read the
+same way.
 
 ### Changing a row
 
