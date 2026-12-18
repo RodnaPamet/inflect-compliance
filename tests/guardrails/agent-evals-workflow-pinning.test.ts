@@ -303,7 +303,7 @@ describe('the run shape', () => {
 describe('the mutation check (Phase 1.7)', () => {
     const MUTATIONS = JSON.parse(read('evals/inspect/mutations/mutations.json')) as Record<
         string,
-        { patch: string; task: string; expect: string }
+        { patch: string; task: string; engines: string[]; expect: string }
     >;
     const TASK_IDS = new Set((JSON.parse(read('evals/inspect/task-set.json')).tasks as Array<{ id: string }>).map((t) => t.id));
     const steps = WORKFLOW.jobs.inspect.steps;
@@ -319,6 +319,12 @@ describe('the mutation check (Phase 1.7)', () => {
         expect(WORKFLOW.jobs.inspect.env.MUTATION).toBe(
             "${{ github.event_name == 'workflow_dispatch' && inputs.mutation || 'none' }}",
         );
+    });
+
+    it('runs the engines a mutation names, and both engines otherwise', () => {
+        expect(evalsRun).toContain('engines="flue tool-runner"');
+        expect(evalsRun).toContain(".engines.join(' ')");
+        expect(evalsRun).toContain('for engine in $engines; do');
     });
 
     it('applies the patch before the app is built, and only with a mutation named', () => {
@@ -355,6 +361,8 @@ describe('the mutation check (Phase 1.7)', () => {
 
     it.each(Object.entries(MUTATIONS))('%s names a task in the set and applies to the source as written', (_name, m) => {
         expect(TASK_IDS.has(m.task)).toBe(true);
+        expect(m.engines.length).toBeGreaterThan(0);
+        for (const e of m.engines) expect(['flue', 'tool-runner']).toContain(e);
         expect(['FAIL', 'PASS']).toContain(m.expect);
         expect(() =>
             execFileSync('git', ['apply', '--check', path.join('evals/inspect/mutations', m.patch)], { cwd: ROOT, stdio: 'pipe' }),

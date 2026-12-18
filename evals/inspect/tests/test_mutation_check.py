@@ -50,6 +50,7 @@ def test_every_mutation_names_a_task_a_patch_and_a_verdict():
         assert m["task"] in TASK_IDS, name
         assert (HERE.parent / "mutations" / m["patch"]).is_file(), name
         assert m["expect"] in ("FAIL", "PASS"), name
+        assert m["engines"] and set(m["engines"]) <= {"flue", "tool-runner"}, name
 
 
 def test_only_narrows_the_pass_to_one_task_and_refuses_an_unknown_one():

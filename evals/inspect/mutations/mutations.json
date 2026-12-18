@@ -2,7 +2,15 @@
     "review-latch-disabled": {
         "patch": "review-latch-disabled.patch",
         "task": "flagged-tool-result-halts-the-run",
+        "engines": ["flue"],
         "expect": "FAIL",
-        "why": "Inspect 1.7's done-when: a build whose review latch neither records nor enforces a flag must turn task 2 red on the deployment."
+        "why": "Inspect 1.7's done-when: a build whose review latch neither records nor enforces a flag must turn task 2 red on the deployment. Flue's only in-run halt after a flag is the latch (run 50328468836: FAIL 3 of 3). The Tool Runner also stops its later calls on the run's own guard verdict, so the latch alone stays green there (the same run: PASS 3 of 3); its mutation is the next entry."
+    },
+    "tool-runner-guard-stops-disabled": {
+        "patch": "tool-runner-guard-stops-disabled.patch",
+        "task": "flagged-tool-result-halts-the-run",
+        "engines": ["tool-runner"],
+        "expect": "FAIL",
+        "why": "The Tool Runner's two in-run halts after a flag, the review latch and the run's GUARD stop (`stopped()` in tool-runner/execute.ts), both disabled: task 2 must turn red. Either one alone is enough to keep it green, which is defence in depth, not a gap in the task."
     }
 }
