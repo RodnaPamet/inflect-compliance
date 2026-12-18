@@ -2,11 +2,13 @@
  * Validate an Inspect evaluation record against the committed task set and
  * print the verdicts the record module RECOMPUTES from its facts.
  *
- *   npx tsx scripts/inspect-record-check.ts <record.json> [--md <summary.md>]
+ *   npx tsx scripts/inspect-record-check.ts <record.json> [--md <summary.md>] [--require-pass]
  *
- * Exit 1 on a refusal (a malformed record is never a night's evidence); exit 0
- * otherwise, whatever the verdicts. Whether a failing verdict fails the job is
- * the workflow's decision, under its dated AGENT-EVAL-NON-BLOCKING-UNTIL marker.
+ * Exit 1 on a refusal (a malformed record is never a night's evidence). With
+ * `--require-pass`, exit 3 when the record is admitted but not every
+ * applicable task is PASS: the nightly is blocking on any task regression
+ * since Inspect Phase 2.3 (owner decision 2026-12-18). Without it, exit 0
+ * whatever the verdicts. The summary is written before either exit.
  */
 import { readFileSync, writeFileSync } from 'fs';
 import path from 'path';
@@ -37,3 +39,7 @@ const lines = [
 ];
 if (mdIndex !== -1 && rest[mdIndex + 1]) writeFileSync(rest[mdIndex + 1], `${lines.join('\n')}\n`);
 process.stdout.write(`${JSON.stringify(v, null, 2)}\n`);
+if (rest.includes('--require-pass') && !v.passed) {
+    process.stderr.write(`record NOT passed: ${v.engine}\n`);
+    process.exit(3);
+}
