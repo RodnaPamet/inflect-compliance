@@ -254,6 +254,7 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/teams/[teamId]',
     '/admin/pm/work-item-types',
     '/admin/pm/labels',
+    '/admin/pm/projects',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',
