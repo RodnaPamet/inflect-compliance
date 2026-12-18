@@ -28282,6 +28282,43 @@
           "progressLabel": "Sub-items done",
           "markDone": "Mark {key} done",
           "empty": "No sub-items yet"
+        },
+        "board": {
+          "label": "Board",
+          "instructions": "To move a card with the keyboard, press Space to pick it up, the arrow keys to move it, Space again to drop it, or Escape to cancel. Press Enter to open it.",
+          "instructionsReadOnly": "Press Enter to open a card.",
+          "cardLabel": "{key}: {title}",
+          "moveTo": "Move {key} to another column",
+          "due": "Due {date}",
+          "assignedTo": "Assigned to {name}",
+          "noAssignee": "No assignee",
+          "noLabel": "No label",
+          "noValue": "Other",
+          "countMore": "{count}+",
+          "addIn": "Add a work item to {column}",
+          "pickedUp": "Picked up {key}.",
+          "moving": "Moving {key}.",
+          "position": "{column}, position {position} of {total}.",
+          "inLane": "Lane {lane}.",
+          "dropped": "Dropped {key} in {column} at position {position}.",
+          "cancelled": "Move cancelled. {key} is back where it was.",
+          "cannotMove": "You cannot move work items.",
+          "teamLacksState": "The work item’s team has no state in {column}.",
+          "announcements": "Board announcements"
+        },
+        "layout": {
+          "label": "Layout",
+          "list": "List",
+          "board": "Board"
+        },
+        "lanes": {
+          "choose": "Swimlanes",
+          "none": "No swimlanes",
+          "assignee": "By assignee",
+          "priority": "By priority",
+          "type": "By type",
+          "label": "By label",
+          "project": "By project"
         }
       }
     }
