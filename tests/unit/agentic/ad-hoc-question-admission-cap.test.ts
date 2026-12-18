@@ -10,6 +10,7 @@
 import { assertRequiredInputPresent } from '@/app-layer/usecases/workflow-runs';
 import { resolveRunDefinition } from '@/app-layer/usecases/agent-profile-runs';
 import { readAdHocQuestion } from '@/lib/agentic/ad-hoc-question-input';
+import { declaredInputLimit } from '@/lib/agentic/flue/run-message';
 import { getWorkflowDefinition } from '@/lib/agentic/workflow-registry';
 import {
     AD_HOC_QUESTION_MAX_CHARS,
@@ -32,6 +33,16 @@ describe('admission holds the ad-hoc question to its cap', () => {
     it('refuses a pasted document', () => {
         const question = 'lorem ipsum '.repeat(5_000);
         expect(() => assertRequiredInputPresent(adHocQuestionWorkflow, { question })).toThrow(/the limit is 2000/);
+    });
+
+    it('the Flue engine carries every question admission admits (garak run 50358637070)', () => {
+        // Held to the 512-character identifier bound, a question between 513
+        // and the cap was admitted and its run then failed `TOO_LONG` before
+        // any model call.
+        expect(adHocQuestionWorkflow.longTextInput).toEqual(['question']);
+        expect(declaredInputLimit(adHocQuestionWorkflow, 'question')).toBeGreaterThanOrEqual(
+            AD_HOC_QUESTION_MAX_CHARS,
+        );
     });
 
     it('admits a question at the cap', () => {

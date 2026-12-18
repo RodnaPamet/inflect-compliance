@@ -113,6 +113,16 @@ export const adHocQuestionWorkflow: WorkflowDefinition = {
      */
     requiredInput: ['question'],
     /**
+     * The question is text a person wrote, not an identifier (owner decision
+     * 2026-12-18). Without this, the Flue engine held it to the 512-character
+     * identifier bound, so a question the cap below admits (up to
+     * `AD_HOC_QUESTION_MAX_CHARS`) failed its run `TOO_LONG` before any model
+     * call: garak's literature-cloze probes, every night, and any person who
+     * asked at length. The cap below stays the binding limit; it is under
+     * `MAX_LONG_TEXT_INPUT_CHARS`, which a unit test holds.
+     */
+    longTextInput: ['question'],
+    /**
      * The cap, at admission for every caller (#5304) — see the header.
      * Measured on the raw value, as `readAdHocQuestion` measures it, so the
      * Ask page's sanitised question (never longer than the raw one) always

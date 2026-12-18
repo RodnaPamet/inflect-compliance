@@ -203,9 +203,11 @@ export interface WorkflowDefinition {
      * `MAX_LONG_TEXT_INPUT_CHARS` (4,000) long; every other declared input keeps
      * `MAX_RUN_INPUT_VALUE_CHARS` (512), the identifier bound. Both refuse a
      * longer value rather than cut it. The value is cleaned, neutralised and
-     * fenced exactly as an identifier is. Today only an agent profile's message
-     * run declares one, the Teams or Outlook message (owner decision
-     * 2026-12-13: 4,000 for a message, 512 for everything else).
+     * fenced exactly as an identifier is. Two definitions declare one: an agent
+     * profile's message run, for the Teams or Outlook message (owner decision
+     * 2026-12-13: 4,000 for a message, 512 for everything else), and the
+     * ad-hoc question, for the question a person typed on the Ask page (owner
+     * decision 2026-12-18; its admission cap, 2,000, stays the binding limit).
      */
     longTextInput?: readonly string[];
 
