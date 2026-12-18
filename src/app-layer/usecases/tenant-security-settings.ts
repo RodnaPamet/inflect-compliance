@@ -229,6 +229,12 @@ export interface TenantSecurityConfig {
      */
     requireRegisteredAgent: boolean;
     /**
+     * Whether the framework Coverage tab shows the evidence-gap panel to
+     * admins (owner decision, 2026-12-18). Off unless an admin turned it on;
+     * an absent row reads off, exactly as `getFrameworkEvidenceGaps` reads it.
+     */
+    evidenceGapPanelEnabled: boolean;
+    /**
      * Who is accountable for recertifications raised without a human asking,
      * or null when this tenant has named nobody and none are raised.
      *
@@ -275,6 +281,8 @@ export interface TenantSecurityConfigPatch {
     aiLocalModel?: string | null;
     mfaFailClosed?: boolean;
     requireRegisteredAgent?: boolean;
+    /** Show the evidence-gap panel on the framework Coverage tab to admins. */
+    evidenceGapPanelEnabled?: boolean;
     /**
      * The user accountable for recertifications raised without a human asking.
      *
@@ -375,6 +383,7 @@ export async function getTenantSecurityConfig(
                 recertificationOwnerUserId: true,
                 mfaFailClosed: true,
                 requireRegisteredAgent: true,
+                evidenceGapPanelEnabled: true,
                 apiKeyRotationDays: true,
                 incidentAuthority: true,
                 agentMaxSubagentsPerTurn: true,
@@ -398,6 +407,7 @@ export async function getTenantSecurityConfig(
             // the gate is how an operator turns off something already off and
             // believes the opposite.
             requireRegisteredAgent: row?.requireRegisteredAgent ?? true,
+            evidenceGapPanelEnabled: row?.evidenceGapPanelEnabled ?? false,
             // Null is the DEFAULT and it is meaningful: nobody nominated, so
             // nothing is raised automatically.
             recertificationOwnerUserId: row?.recertificationOwnerUserId ?? null,
@@ -584,7 +594,7 @@ export async function updateTenantSecurityConfig(
         changed.push('auditStreamSecret');
     }
 
-    for (const key of ['aiGuardMode', 'aiResidency', 'legacyMatchAiMode', 'mfaFailClosed', 'requireRegisteredAgent'] as const) {
+    for (const key of ['aiGuardMode', 'aiResidency', 'legacyMatchAiMode', 'mfaFailClosed', 'requireRegisteredAgent', 'evidenceGapPanelEnabled'] as const) {
         if (patch[key] !== undefined) {
             data[key] = patch[key];
             changed.push(key);
@@ -616,6 +626,7 @@ export async function updateTenantSecurityConfig(
                 incidentAuthority: true,
                 agentMaxSubagentsPerTurn: true,
                 agentMaxToolCallsPerTurn: true,
+                evidenceGapPanelEnabled: true,
             },
         });
 
@@ -777,6 +788,32 @@ export async function updateTenantSecurityConfig(
             });
         }
 
+        // THE EVIDENCE-GAP PANEL SWITCH GETS ITS OWN EVENT, with both values,
+        // for the reason the rotation age does below: "since when have our
+        // admins been shown the evidence-gap projection" is the question, and
+        // `SECURITY_SETTINGS_UPDATED` records field names only. Saving the
+        // stored value again writes none.
+        if (patch.evidenceGapPanelEnabled !== undefined) {
+            const prior = before?.evidenceGapPanelEnabled ?? false;
+            const next = patch.evidenceGapPanelEnabled;
+            if (prior !== next) {
+                await logEvent(db, ctx, {
+                    action: 'EVIDENCE_GAP_PANEL_SWITCH_CHANGED',
+                    entityType: 'TenantSecuritySettings',
+                    entityId: ctx.tenantId,
+                    details: `Evidence-gap panel turned ${next ? 'on' : 'off'}`,
+                    detailsJson: {
+                        category: 'entity_lifecycle',
+                        entityName: 'TenantSecuritySettings',
+                        operation: 'updated',
+                        changedFields: ['evidenceGapPanelEnabled'],
+                        before: { evidenceGapPanelEnabled: prior },
+                        after: { evidenceGapPanelEnabled: next },
+                    },
+                });
+            }
+        }
+
         // THE ROTATION AGE GETS ITS OWN EVENT, with both values — for the same
         // reason the adjudication mode does above. `SECURITY_SETTINGS_UPDATED`
         // records field names only, and "somebody changed apiKeyRotationDays"
@@ -936,6 +973,7 @@ export async function updateTenantSecurityConfig(
                 recertificationOwnerUserId: true,
                 mfaFailClosed: true,
                 requireRegisteredAgent: true,
+                evidenceGapPanelEnabled: true,
                 apiKeyRotationDays: true,
                 incidentAuthority: true,
                 agentMaxSubagentsPerTurn: true,
@@ -959,6 +997,7 @@ export async function updateTenantSecurityConfig(
             // the gate is how an operator turns off something already off and
             // believes the opposite.
             requireRegisteredAgent: row?.requireRegisteredAgent ?? true,
+            evidenceGapPanelEnabled: row?.evidenceGapPanelEnabled ?? false,
             // Null is the DEFAULT and it is meaningful: nobody nominated, so
             // nothing is raised automatically.
             recertificationOwnerUserId: row?.recertificationOwnerUserId ?? null,

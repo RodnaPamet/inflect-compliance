@@ -19,7 +19,11 @@
 #     pinned version;
 #   - a cosine nearest-neighbour query returns the expected row, once by
 #     sequential scan and once through an HNSW index with iterative scans on
-#     (pgvector 0.8.0+, which the backend's filtered search relies on).
+#     (pgvector 0.8.0+, which the backend's filtered search relies on);
+#   - pg_trgm, btree_gin and btree_gist are created, and a text-search
+#     dictionary over the image's Bulgarian files (owner decision 813) stems
+#     Bulgarian inflections to their lemmas, while English words still reach
+#     english_stem and an unknown Cyrillic word falls through to `simple`.
 #
 # The output is names, versions and counts. No secret is involved: the password
 # is a throwaway for a container that publishes no port and is removed on exit.
@@ -141,6 +145,35 @@ if [ "$answer" != "$expected" ]; then
     exit 1
 fi
 
+# The PM module's search: its extensions, and the Bulgarian dictionary the
+# Dockerfile installs, in a configuration mapped as the module's is. Each word
+# is one fixture: an inflection that stems to its lemma proves the dictionary
+# loaded, an English word proves english_stem, and an unknown Cyrillic word
+# proves the fall-through to `simple`.
+stems=$(psql_q <<'SQL'
+CREATE EXTENSION pg_trgm;
+CREATE EXTENSION btree_gin;
+CREATE EXTENSION btree_gist;
+CREATE TEXT SEARCH DICTIONARY smoke_bulgarian (TEMPLATE = ispell, DictFile = bulgarian, AffFile = bulgarian);
+CREATE TEXT SEARCH CONFIGURATION smoke_bg_en (COPY = pg_catalog.english);
+ALTER TEXT SEARCH CONFIGURATION smoke_bg_en
+    ALTER MAPPING FOR word, hword, hword_part WITH smoke_bulgarian, simple;
+SELECT string_agg(array_to_string(tsvector_to_array(to_tsvector('smoke_bg_en', w)), ','), ' ' ORDER BY n)
+    FROM unnest(ARRAY['книгите', 'задачата', 'сроковете', 'работихме', 'Задачата', 'running', 'щъркелоподобни'])
+        WITH ORDINALITY AS t(w, n);
+SELECT count(*) FROM pg_extension WHERE extname IN ('pg_trgm', 'btree_gin', 'btree_gist');
+SQL
+) || {
+    echo "::error::the Bulgarian dictionary or the search extensions could not be created"
+    exit 1
+}
+
+expected_stems=$'книга задача срок работя задача run щъркелоподобни\n3'
+if [ "$stems" != "$expected_stems" ]; then
+    echo "::error::unexpected stems from the Bulgarian dictionary: $(printf '%s' "$stems" | tr '\n' '|')"
+    exit 1
+fi
+
 state=$(docker inspect -f 'running={{.State.Running}} oom={{.State.OOMKilled}}' "$NAME")
 case "$state" in
     "running=true oom=false") ;;
@@ -148,4 +181,4 @@ case "$state" in
 esac
 
 server=$(psql_q -c 'SHOW server_version;')
-echo "postgres-pgvector smoke: server=$server, vector=$version, gosu=${gosu_version%% *} ($GO_VERSION), musl, no toolchain, cosine seq+hnsw ok, $state"
+echo "postgres-pgvector smoke: server=$server, vector=$version, gosu=${gosu_version%% *} ($GO_VERSION), musl, no toolchain, cosine seq+hnsw ok, bulgarian dictionary and search extensions ok, $state"

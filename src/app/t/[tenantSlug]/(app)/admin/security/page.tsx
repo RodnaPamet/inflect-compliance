@@ -15,6 +15,7 @@ import { AgentEnforcementCard } from './AgentEnforcementCard';
 import { ApiKeyRotationCard } from './ApiKeyRotationCard';
 import { AgentTurnCapsCard } from './AgentTurnCapsCard';
 import { IncidentAuthorityCard } from './IncidentAuthorityCard';
+import { EvidenceGapPanelCard } from './EvidenceGapPanelCard';
 import { ShieldCheck, Save, AlertTriangle, LogOut, Users, UserX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InfoTooltip } from '@/components/ui/tooltip';
@@ -416,6 +417,9 @@ export default function AdminSecurityPage() {
 
             {/* ──── Agent per-turn limits, under the organization's ceiling (#4594) ──── */}
             <AgentTurnCapsCard />
+
+            {/* ──── The evidence-gap panel on framework Coverage tabs (F2, 2026-12-18) ──── */}
+            <EvidenceGapPanelCard />
 
             {/* ──── Session Management ──── */}
             <div className={cn(cardVariants(), 'space-y-default')}>

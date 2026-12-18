@@ -71,8 +71,10 @@ const gateOf = (job: Job): Step | undefined =>
 describe('deploy/postgres/Dockerfile — postgres:16-alpine plus pinned pgvector, and nothing else', () => {
     const ops = instructions(read(DOCKERFILE));
 
-    it('is a gosu build stage, then FROM, COPY, two ARGs and one RUN (the scan is not vacuous)', () => {
-        expect(ops.map((o) => o.op)).toEqual(['FROM', 'ARG', 'ARG', 'RUN', 'FROM', 'COPY', 'ARG', 'ARG', 'RUN']);
+    it('is a gosu build stage, then FROM, COPY, two ARGs, one RUN and the dictionary layer (the scan is not vacuous)', () => {
+        expect(ops.map((o) => o.op)).toEqual([
+            'FROM', 'ARG', 'ARG', 'RUN', 'FROM', 'COPY', 'ARG', 'ARG', 'RUN', 'COPY', 'RUN', 'COPY',
+        ]);
     });
 
     it('builds the final stage FROM the official 16-alpine TAG: same musl, no digest (2026-10-10, D-L4-8)', () => {
@@ -118,6 +120,22 @@ describe('deploy/postgres/Dockerfile — postgres:16-alpine plus pinned pgvector
             'apk del --no-network .pgvector-build',
         ]);
     });
+    it('installs the Bulgarian dictionary into the server\'s tsearch_data, hash-checked, and leaves nothing behind (owner decision 813)', () => {
+        expect(ops[9].args).toBe('tsearch_data/bulgarian.dict tsearch_data/bulgarian.affix /tmp/tsearch/');
+        const commands = ops[10].args.split('&&').map((c) => c.trim().replace(/\s+/g, ' '));
+        // The hashes are held to the record by tests/guards/postgres-dictionary-pinned.test.ts.
+        expect(commands.map((c) => (c.startsWith('printf ') ? 'printf <the recorded hashes> | sha256sum -c -' : c))).toEqual([
+            'set -eux',
+            'cd /tmp/tsearch',
+            'printf <the recorded hashes> | sha256sum -c -',
+            'install -m 0644 -o root -g root bulgarian.dict bulgarian.affix "$(pg_config --sharedir)/tsearch_data/"',
+            'cd /',
+            'rm -rf /tmp/tsearch',
+        ]);
+        expect(ops[11].args).toBe(
+            'tsearch_data/LICENSE-MPL-2.0.txt tsearch_data/Copyright_spell.txt tsearch_data/README.md /usr/share/doc/postgres-pgvector/bgoffice-bulgarian/',
+        );
+    });
 });
 
 describe('deploy/postgres/smoke.sh — the extension loads and a cosine query answers', () => {
@@ -148,6 +166,18 @@ describe('deploy/postgres/smoke.sh — the extension loads and a cosine query an
     it('refuses an image that is not musl or still carries the toolchain', () => {
         expect(src.split('\n').filter((l) => l.includes("ls /lib/ld-musl-*.so.1"))).toHaveLength(1);
         expect(/^for tool in (.*); do$/m.exec(src)?.[1].split(' ')).toEqual(['gcc', 'cc', 'make', 'git']);
+    });
+
+    it('creates the search extensions and stems the Bulgarian fixtures through the image\'s dictionary', () => {
+        for (const needle of [
+            'CREATE EXTENSION pg_trgm;',
+            'CREATE EXTENSION btree_gin;',
+            'CREATE EXTENSION btree_gist;',
+            'CREATE TEXT SEARCH DICTIONARY smoke_bulgarian (TEMPLATE = ispell, DictFile = bulgarian, AffFile = bulgarian);',
+            "expected_stems=$'книга задача срок работя задача run щъркелоподобни\\n3'",
+        ]) {
+            expect(src.split('\n').filter((l) => l.includes(needle))).toHaveLength(1);
+        }
     });
 
     it('is executable, as both workflows invoke it directly', () => {

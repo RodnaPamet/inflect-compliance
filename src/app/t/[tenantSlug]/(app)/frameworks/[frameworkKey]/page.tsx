@@ -8,6 +8,7 @@ import { ProgressBar } from '@/components/ui/progress-bar';
 import { FrameworkExplorer } from '@/components/frameworks/FrameworkExplorer';
 import { FrameworkBuilder } from '@/components/ui/FrameworkBuilder';
 import { InheritedCoveragePanel } from '@/components/frameworks/InheritedCoveragePanel';
+import { EvidenceGapPanel } from '@/components/frameworks/EvidenceGapPanel';
 import { IsoEstimatePanel } from '@/components/frameworks/IsoEstimatePanel';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { useCelebration, useToast, useToastWithUndo } from '@/components/ui/hooks';
@@ -541,6 +542,12 @@ export default function FrameworkDetailPage() {
                         a framework nobody opens the Coverage tab of costs
                         nothing; never added to the figures above. */}
                     <InheritedCoveragePanel tenantSlug={tenantSlug} frameworkKey={frameworkKey} />
+
+                    {/* F2 — the evidence-gap panel, beside the inherited one:
+                        controls that hold current evidence now and none in 30
+                        days. Admins only and behind the workspace's switch; it
+                        decides both itself and changes no figure above. */}
+                    <EvidenceGapPanel tenantSlug={tenantSlug} frameworkKey={frameworkKey} />
 
                     {/* The SOC 2 and NIS2 estimate is worked out from ISO
                         27001 controls, so it lives on ISO 27001's Coverage

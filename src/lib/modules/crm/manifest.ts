@@ -23,6 +23,8 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/inbox',
         'crm/leads',
         'crm/leads/[leadId]',
+        'crm/marketing',
+        'crm/marketing/lists/[listId]',
         'crm/people/[personId]',
         'crm/quotes/[quoteId]',
         'crm/search',

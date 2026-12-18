@@ -547,6 +547,21 @@ As built (P6), against the plan above:
   - nothing sets `search_path`;
   - each declaration is in its file's schema.
 
+As built (P7, the image), against the plan above: `deploy/postgres/tsearch_data/`
+carries the dictionary's two files, its licence, the upstream copyright statement
+and a README stating the change, unchanged from Islestone's image; the record is
+`deploy/postgres/dictionary.json` and the licence's entry is `docs/attributions.md`
+(this repository has no ADR 0007), held equal by
+`tests/guards/postgres-dictionary-pinned.test.ts`; the Dockerfile checks both
+hashes before it installs them into `$SHAREDIR/tsearch_data`, and `smoke.sh`
+creates `pg_trgm`, `btree_gin` and `btree_gist` (contrib, already in the upstream
+image) and stems the Bulgarian fixtures through a throwaway configuration. The
+image creates no dictionary or configuration. The search configuration in `pm`,
+its fixtures and the conditional startup and readiness checks are not built:
+CI and production read the published `16-alpine` image, so a migration that
+needs the dictionary waits for that image to be republished and production's
+Postgres to run it; they are A11's (decision 841).
+
 ### Unique names in one Prisma client
 
 Model and enum names are unique across the whole client whatever the schema,
@@ -792,7 +807,7 @@ with `CANCELED`. Inside one repository they coexist by scope (decision 815):
 | Area | Islestone | Here | Plan |
 |---|---|---|---|
 | PostgreSQL | 17, Debian, pgvector 0.8.7, the Bulgarian dictionary | 16, Alpine, pgvector 0.8.7 | Decision 813, recommended: stay on 16 and add the dictionary to this repository's image (P7). Islestone's migrations use no 17-only feature (no `MERGE`, `JSON_TABLE`, `json_value` or `MAINTAIN`; measured). The dictionary's files, their SHA-256 record (`deploy/postgres/dictionary.json`), the MPL-1.1/2.0 record (Islestone's ADR 0007 E10), `PROVENANCE` and `NOTICE` lines and the pin guard come over; `btree_gin` and `btree_gist` join `pg_trgm` and `vector`; the image's tag moves and `ci.yml` builds it. A 16 → 17 upgrade is its own decision, later. |
-| Search configuration | Startup and `/api/readyz` refuse a database without it | The module's check joins the web startup (`src/instrumentation.ts`), the worker's (`scripts/worker.ts`) and `/api/readyz` only while the module is enabled for some workspace, so a deployment without the dictionary keeps serving GRC | P7 |
+| Search configuration | Startup and `/api/readyz` refuse a database without it | The module's check joins the web startup (`src/instrumentation.ts`), the worker's (`scripts/worker.ts`) and `/api/readyz` only while the module is enabled for some workspace, so a deployment without the dictionary keeps serving GRC | A11 (decision 841) |
 | Collaboration | `collab` from the worker image, public port under `/collab` through Agrent's Caddy, HMAC-signed private port | none | A25: `collab` service in `deploy/docker-compose.prod.yml` (384 MB, a 256 MB heap), the `/collab` route in `deploy/caddy/Caddyfile`, `COLLAB_INTERNAL_URL` for app and worker, `connect-src` in `src/lib/security/csp.ts`, the service in `deploy/check-drift.sh`, its memory in the capacity budget. The worker image's bundle gains `collab.mjs`. |
 | Storage and ClamAV | local or S3 (GCS's XML API), clamd 1.4.7 by digest, 1.5 GB, `islestone-uploads` staging volume | the same storage code, `clamav/clamav:1.4` by tag, 3 GB | One ClamAV, pinned by digest (decision 826); the module's staging volume on app and worker; the bucket is inflect's. |
 | Redis | 7.4, `ioredis` 5.11.1, `noeviction` | 7, `ioredis` ^6.1.1, `noeviction`, `maxmemory 256mb` | The module's Redis code (the change-notice hub and the OAuth states' single-use claims) is ported to ioredis 6. Its channels are prefixed `pm:`. The 256 MB ceiling is measured against the module's load before the internal preview (A41). |
@@ -828,7 +843,7 @@ and its behaviour tests ported from Islestone.
 | P4 (built) | Role layer, deploy 1: `TenantModuleRole`, `withModuleRoles` in every resolver, the module domains in `PermissionSet`, custom roles refuse them, `moduleRoles` on the context | M–L | P2, decisions 817 to 819 | Resolution property tests; one resolver path; custom-role refusal; confined-role CHECK |
 | P5 | Role layer, deploy 2: the writer, the members page column, the census | M | P4 deployed, decision 818 | Writer census; audit row by id; version conflict |
 | P6 (built) | The `pm` Postgres schema: `schemas`, `@@schema` on every declaration, the twelve files that assume `public` widened | L (mechanical), SIGNIFICANT | P2, decision 808 | RLS coverage and drift over both schemas; a guard that module raw SQL qualifies `pm` |
-| P7 | Postgres image: the dictionary, `btree_gin`, `btree_gist`; the search configuration in `pm`; the conditional startup and readiness checks | M, SIGNIFICANT | P6, decision 813 | Dictionary pin guard; image pin; configuration fixtures |
+| P7 (built) | Postgres image: the dictionary, `btree_gin`, `btree_gist` (the search configuration and its checks are A11's, decision 841) | M, SIGNIFICANT | P6, decision 813 | Dictionary pin guard; image pin; smoke-tested stems |
 | P8 | Platform hooks: member removal, tenant purge and user erasure across schemas, the edge and admin layout defer a layered module's admin section | M, SIGNIFICANT | P4, P6, decision 822 | Removal with a module row naming the member; purge leaves nothing in `pm`; edge cases for `admin/pm` |
 | P9 | Notifications: `readAt`, `archivedAt`, the module's types readers-first, the bell's module rows | M | P2, decision 812 | Enum isolation; bell hides a module's rows where it is not held |
 | P10 (built) | Agent engine models' ownership: `agentic.prisma` and `knowledge.prisma` models the engine shares become PLATFORM in the map | S | decision 831 | `module-data-access` and `module-schema-relations` stay green with the module's keys |
@@ -858,7 +873,7 @@ sub-phases it brings and its rough size.
 | A8 | Intake: internal forms and triage | 2.6a | M |
 | A9 | Public forms and inbound email (off in production) | 2.6b–c | M |
 | A10 | Waiting on, field sets, questions | 2.4b | M |
-| A11 | Search: titles, keys, descriptions and comments, the bound on content matches | 2.7b, 2.7f | L |
+| A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
 | A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists | 2.7c–e | L |
 | A13 | Reviews | 2.8 | L |
 | A14 | Scheduling engine and working calendars | 3.1a | M |
@@ -1200,4 +1215,21 @@ the module ships"; this asks which moment that is.
   legacy Compliance organization, by grant; never in an audit-edition
   workspace; with CRM or ERP only after U16 is decided for them.
 - B. The module alone only.
+- *Decided, as recommended: A.*
+
+## Decided by the owner during the build (841 on)
+
+**841. Where the module's search configuration is made (P7).** CI and
+production read the published `postgres-pgvector:16-alpine` image, so a
+migration that needs the Bulgarian dictionary fails until the image is
+republished, and in production until the Postgres container runs on it.
+- A. P7 ships the image alone (the dictionary, the pin guard, the smoke test,
+  the licence records). The configuration `pm.pm_bg_en`, its dictionary object,
+  its fixtures and the conditional startup and readiness checks move to A11,
+  whose migration refuses a database without the dictionary and lands only
+  after the image is republished and production's Postgres runs it.
+- B. A conditional migration in P7 that creates the configuration only when
+  the files exist, and a later step that creates it once they do.
+- C. Hold P7 until the image is published and production's Postgres is
+  recreated on it.
 - *Decided, as recommended: A.*

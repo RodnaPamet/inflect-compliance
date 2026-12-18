@@ -73,6 +73,11 @@ export const UpdateTenantSecuritySettingsInput = z
          */
         requireRegisteredAgent: z.boolean().optional(),
         /**
+         * Whether the framework Coverage tab shows the evidence-gap panel to
+         * admins (owner decision, 2026-12-18). Default off. A plain boolean.
+         */
+        evidenceGapPanelEnabled: z.boolean().optional(),
+        /**
          * The API-key rotation age the credential-hygiene pass applies, in
          * whole days (#3708). Null clears it, and the pass then applies the
          * product default and SAYS it is the default. The range is the DB
