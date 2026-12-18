@@ -259,7 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP granted to an organization, switched off per workspace (Inflect Business P02.1); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, known to every reader and refused by every writer until P3), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written by nothing until P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -267,7 +267,11 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                           for the seam rationale. Adding a new model: pick the matching
                           domain file (keep files ≤~30 models). Generator and datasource
                           ONLY live in base.prisma — Prisma rejects duplicates across the
-                          folder. Enums ONLY in enums.prisma.
+                          folder. Enums ONLY in enums.prisma. Every declaration says
+                          @@schema("public"); the datasource names two Postgres schemas,
+                          and the Islestone module's files (pm-<area>.prisma) say
+                          @@schema("pm") (owner decision 808; prisma/schema/README.md,
+                          tests/guards/pm-schema-qualified-sql.test.ts).
 ```
 
 ### Request Context (`RequestContext`)
@@ -1217,6 +1221,27 @@ new tenant-membership creation path).
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
+- **A role-layered module's keys come from the person's role WITHIN the module**
+  (owner decision 802; the Islestone module map, section 5; today only PM). The
+  module's domains (`pm`, `pm_…`, from `src/lib/modules/pm/contract/roles.ts`)
+  are in `PermissionSet` and `PERMISSION_SCHEMA`, all false in every inflect
+  role's set; `withModuleRoles` lays them from the member's `TenantModuleRole`
+  row, else the default from the inflect role (decision 817: OWNER → OWNER,
+  ADMIN → ADMIN, EDITOR → MEMBER, READER and AUDITOR → VIEWER, AI_ADMIN and the
+  confined roles none). inflect's OWNER is always the module's OWNER, a confined
+  membership holds none (two triggers refuse its row), and a workspace that does
+  not hold the module holds none of its keys. There is ONE path from a
+  membership to its keys, `permissionsForMembership`, which every resolver calls
+  (`resolveTenantContext`, the job and initiator contexts, the automation actor);
+  a caller that does not pass the rows (`moduleRoles`) gets no module key, never
+  the default. A custom role never carries a module key (decision 819):
+  `validatePermissionsJson` refuses one true, `parsePermissionsJson` never reads
+  one, and the grid offers none. An API key holds none until the module's API
+  (A37). A job's system context holds the layer's `systemRole` (PM's ADMIN).
+  The context carries `moduleRoles` (each held layered module's role, read fresh);
+  module code asks keys, and reads a role only through `moduleRoleOf`. The layer
+  is registered once in `src/lib/modules/role-layers.ts`, and the module's
+  manifest names the same object (`roleLayer`).
 - **Payroll, bank and treasury keys are held by a person, never by a role**
   (Inflect Business P02.1c; U20, owner decision 2026-12-13). `erp.payroll_view`,
   `erp.bank_view` and `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in
@@ -5933,10 +5958,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
 - **CRM's inbox** (P08.2a, `CrmMailThread` / `CrmMailMessage` /
   `CrmChannelFixtureMessage`, `usecases/crm/{mail-sync,mail-threads}.ts`,
   routes `crm/inbox/threads…` and `admin/crm/channels/[connectionId]/sync`).
-  A manager asks for a mailbox to be read (`requestCrmMailboxSync`): ONE
-  `crm-channel-sync` outbox event per connection at a time (a request while
-  one waits joins it), and the job (`applyCrmChannelSync`) runs
-  `syncCrmMailbox` as the workspace's system principal, the workspace taken
+  A manager asks for a mailbox to be read (`requestCrmChannelSync`,
+  `channel-sync.ts`): ONE `crm-channel-sync` outbox event per connection at
+  a time (a request while one waits joins it), and the job
+  (`applyCrmChannelSync`, `channel-sync-job.ts`, which dispatches by the
+  connection's kind) runs `syncCrmMailbox` as the workspace's system principal, the workspace taken
   from the outbox row. The read is page by page from the cursor OUTSIDE any
   transaction (at most 10 pages of 100 a run, `MORE_TO_READ` beyond); each
   page is written in its own transaction that locks the connection and asks
@@ -5966,7 +5992,152 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   Addresses are `sanitizePlainText` and capped, and are person columns. The
   thread and message triggers freeze what the provider said (a message moves
   only by having its body removed); `app_user` has no DELETE. Replies, the
-  reviewed outbox and a periodic read are P08.2a2; nothing is sent.
+  reviewed outbox are the next bullet; a periodic read is deferred.
+- **CRM's inbox replies** (P08.2a2, `CrmMailReply`,
+  `usecases/crm/mail-replies.ts`, routes `crm/inbox/threads/[threadId]/replies`,
+  `crm/inbox/replies/[replyId]/{cancel,resolve}`). A reply is a REVIEWED
+  OUTBOX: queueing stores it QUEUED with a `crm-mail-reply-send` outbox event
+  in one transaction, and nothing leaves CRM then. Only the conversation's
+  assignee or a sales manager replies, only on an open conversation of a
+  mailbox whose reply switch is on, and the recipient is the sender of the
+  latest inbound message, never an address the caller names. The send job
+  asks everything again under the connection's and the reply's locks (author
+  still active, sees the conversation and may reply; mailbox live, unpaused
+  and still allowed to send; text still kept; recipient not suppressed) and
+  settles a refusal FAILED or SUPPRESSED with its code. Suppression is the
+  latest consent fact for the address under purpose `mail_reply` or `*`;
+  no record is not suppression. Before the provider is asked the reply is
+  committed SENDING, so the attempt is on record first. The answer settles it
+  once: SENT (with the provider's id and an OUTBOUND copy on the
+  conversation), FAILED only for the failures that say nothing was sent
+  (`SEND_FAILURES_NOT_SENT`), UNKNOWN for anything else, a throw and a reply
+  left SENDING past `CRM_MAIL_REPLY_SEND_GRACE_MS` included. An UNKNOWN
+  reply is NEVER sent again on a guess: its author or a sales manager records
+  what the mailbox shows (`resolveCrmMailReply`, RESOLVED_SENT or
+  RESOLVED_NOT_SENT, keeping the unknown's code). Delivery is asked
+  afterwards (after a send and after each sync); a bounce is delivery FAILED
+  and audited, never a consent withdrawal. Queueing takes a command id
+  (replayed for the same author, conversation and text, 409 otherwise);
+  cancel (a QUEUED reply only) and resolve name the version read, by its
+  author or a sales manager. The trigger `crm_mail_reply_guard` freezes the text, the
+  author and the conversation, holds the version chain and the step graph,
+  and lets delivery move only from PENDING; `app_user` has no DELETE.
+  Turning the content switch off or revoking removes reply bodies with the
+  messages'. Only the synthetic provider sends, inside Inflect.
+  The page (P08.2b) is `crm/inbox`: one list (the API's pages, the view and
+  the mailbox in the URL, `thread=<id>` beside them) whose views are mine,
+  nobody's, open, closed and all, and private review for
+  `crm.mail_review` holders only (a URL naming it reads as the inbox for
+  anybody else). The mailbox filter lists the mailboxes the person is on
+  (`listCrmInboxMailboxes`: labels only, never the address or the grant).
+  The conversation sheet offers every command as the detail's `can` says
+  (take, leave, assign, link, unlink, share, close, reopen, reply), each
+  naming the version on screen; a stale refusal reads the conversation again
+  and asks the person to act again. The reply box keeps one command id
+  across retries of the same text and says a reply is queued, never sent; a
+  reply's row says what the outbox did, and an UNKNOWN one offers "Record
+  what happened" (sent or not sent, as the mailbox shows) to its author or a sales
+  manager, never a resend. Unlinking keeps the mail and only drops CRM's link.
+- **CRM's calendar busy times** (P08.3a, `CrmCalendarEvent` /
+  `CrmChannelFixtureEvent`, `usecases/crm/calendar-sync.ts`, pure expansion
+  in `src/lib/crm/calendar-busy.ts`). A calendar connection is read with
+  free/busy access only: times, status and recurrence, never a title, a
+  description or the people. It is synchronised exactly as a mailbox is
+  (the same request, outbox event, job and per-page locked re-check), and
+  an event is kept once per connection and provider id with the provider's
+  revision: a change applies only when its revision is HIGHER (the trigger
+  `crm_calendar_event_guard` refuses a lower one), so copies collapse and a
+  delayed older revision never brings a cancelled time back. A cancelled
+  event is kept as a tombstone; cancelling one occurrence is an exception row
+  naming its series, so the series stays. A read from no cursor (the first,
+  or after an expired cursor) is a full read: once every page is read, an
+  event it did not see is marked removed (`syncFullReadSince`). Busy times
+  are read only through `readCalendarBusyInTx`, over at most 92 days, and
+  are offered only while FRESH (last sync succeeded, every page read, no
+  full read pending, younger than `CRM_CALENDAR_FRESH_MS`); a stale calendar
+  offers NO time, never the cached ones, and reading it asks for one
+  coalesced sync until `CRM_CHANNEL_SYNC_RETRY_LIMIT` failures in a row
+  (UNAVAILABLE, a manager's request still asks). Revoking deletes the
+  connection's events in the revocation's transaction; the delete trigger
+  refuses it for a live connection. Series repeat at the same wall time in
+  their zone: a time in the spring gap moves an hour later, an ambiguous
+  autumn time takes the first. Bookings (P08.3b) read these.
+- **CRM's bookings** (P08.3b, `CrmBookingSchedule` / `CrmBooking` /
+  `CrmBookingLink`, pure slots in `src/lib/crm/booking-slots.ts`,
+  `usecases/crm/{booking-schedules,bookings,booking-public}.ts`). A
+  schedule names a host, the calendar connection read for them, an IANA
+  zone and weekly hours read on each local day in that zone, so a
+  spring-gap start is never offered and an autumn-repeat start is offered
+  once, at the earlier instant. Schedules are CRM's admin section
+  (`admin/crm/booking-schedules`, `crm.team_manage`); the host must be an
+  ACTIVE member who reads CRM and is named on the calendar connection. A
+  seller (`crm.accounts_manage`) HOLDS an offered start for a person,
+  taken only from FRESH busy times of that calendar (a stale calendar
+  offers and holds nothing), and gets a `cbk_` CONFIRM link to hand on;
+  nothing is sent and nothing is written to the host's calendar. The
+  database holds one booking per host time: the exclusion constraint
+  `CrmBooking_host_no_overlap` over the blocked range (meeting plus
+  buffers) of every HELD, CONFIRMED, ATTENDED or NO_SHOW booking, so two
+  holds of one slot leave one (409 `CRM_BOOKING_SLOT_TAKEN`). A hold
+  lapses by the DATABASE clock (trigger `crm_booking_guard` refuses
+  confirming a lapsed hold); the next hold needing its time stamps it
+  EXPIRED a few seconds after it lapsed on CRM's clock, never sooner. A
+  booking's time, host and person are frozen; a move is a new CONFIRMED
+  booking naming the RESCHEDULED one. The public route
+  `/api/crm-booking/:token` (in `PUBLIC_API_REGEXES`, its own IP limits,
+  never cached) reads the link by its hash with the global client, then
+  works in the link's workspace as `system:crm-booking` while the workspace
+  holds CRM and the host may still read it; every refusal is one 404. A
+  link shows the time, zone, schedule label and state only, and is
+  single-use: using it is a conditional update the trigger
+  `crm_booking_link_guard` refuses on a used, revoked or expired link, in
+  the act's transaction, and posting to a used link replays, also a post
+  that lost the claim to one made at the same moment (`claimOrReplay`,
+  P08.H: a double click never reads "hold expired"). Confirming
+  re-reads the calendar and cancels the hold (SYSTEM, CALENDAR_CONFLICT)
+  rather than confirm over a busy time; a confirmed booking the calendar
+  later takes is only flagged (`calendarConflict`), never moved by CRM.
+  The link's column is `linkPurpose`: `purpose` is an encrypted manifest
+  field name.
+  The screens (P08.3c) are two pages. `admin/crm/booking-schedules` is a
+  page of CRM's admin section (`admin.view` and `crm.team_manage`): one
+  list of every schedule, archived included, and one form that adds and
+  edits a schedule (calendar and host only when adding; weekly hours as
+  local times in the schedule's zone, `24:00` allowed as an end; closed
+  dates; the numbers the server bounds). It sends only what changed and the
+  version on screen; pausing and resuming are a status change, archiving
+  asks first and is final. `crm/bookings` is one list of the bookings the
+  reader sees (upcoming, calendar clashes, the last 30 days), each time on
+  its HOST's clock with the zone named, and a sheet per booking
+  (`booking=<id>`). Holding a time picks a schedule, a person and one of
+  the server's offered starts, a week at a time, under one command id per
+  opening, so a retry replays; a slot taken meanwhile is cleared and the
+  slots read again. Cancel, outcome and new customer links are offered by
+  the read's `can`, each naming the version on screen. A customer link's
+  address (`/crm-booking/<token>`) is shown once, when it is made; the
+  customer's page is P08.3d. Nothing on either page sends a message.
+  The customer's page (P08.3d) is `/crm-booking/<token>`, outside the
+  tenant tree (`PUBLIC_PATH_PREFIXES`; owned by CRM, `public:crm-booking`,
+  because a file under a `crm-` root is CRM's and may read its usecases).
+  The edge limits it by address alone (middleware 0d2), never by the token,
+  which no rate-limit key, log line or vital route may carry. On the server
+  it asks the API's own link check (`readCrmBookingLinkPage`, the same
+  `resolveLink`, so the workspace must still hold CRM): a link that opens
+  nothing renders that sentence and reads nothing, and a link that opens
+  renders its own catalogue in the workspace's language
+  (`BOOKING_LINK_MESSAGE_PATHS`, every namespace the page reaches). That
+  check is the page's module self-gate, so the baseline reads
+  `public:crm-booking/[token]` REFUSE for a workspace without CRM
+  (`moduleSelfGateOf` reads public pages as it reads flat routes). The
+  booking itself comes from the rate-limited API in the browser, so the page
+  says nothing the API would not. It is `noindex` and sends no referrer. A
+  link offers its one act as the view's `can` allows: confirm a hold, move
+  to one of the server's offered times a week at a time (never before the
+  first week the link offers), or cancel. A refusal is a sentence of the
+  page's own, read by reason (`refusalKeyOf`), never the server's English;
+  one that may have moved the booking reads it again. The new links a
+  confirmation or a move gives are shown once. Nothing here names a person,
+  a host or a calendar, and nothing sends a message.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
@@ -6395,6 +6566,16 @@ stands for that PR only — not as a precedent.
   enums — a 10× difference, and renaming the *model* would also change
   every Prisma accessor (`db.task` → `db.workItem`) and the physical
   table name in the RLS policies.
+
+  This rule is the Platform task engine's. The Islestone module (root
+  `pm`) keeps a separate work-item engine of its own by owner decision
+  799, reversing D11 for it (`docs/inflect-business/islestone-module.md`):
+  its `WorkItem` is that engine's model, in its own `pm-…` schema files
+  and `src/app-layer/repositories/pm/`, never a second name for `Task`.
+  Module code never imports the task engine (`exceptFor` in
+  `eslint-rules/module-boundaries.js`), and
+  `tests/guardrails/module-task-engine.test.ts` and
+  `tests/unit/task-repository-seam.test.ts` hold the two apart.
 
   New code uses `Task*` for everything in this subsystem. The five
   enums were renamed on 2026-08-12 (`WorkItemStatus` → `TaskStatus`,

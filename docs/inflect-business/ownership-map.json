@@ -1,7 +1,7 @@
 {
   "$comment": "Inflect Business P00/P01: one owner per resource. Rules in docs/inflect-business/ownership-map.md; held by tests/unit/module-ownership-map.test.ts.",
-  "modules": ["PLATFORM", "GRC", "AUDIT", "CRM", "ERP"],
-  "reservedRoots": {"crm": "CRM", "erp": "ERP"},
+  "modules": ["PLATFORM", "GRC", "AUDIT", "CRM", "ERP", "PM"],
+  "reservedRoots": {"crm": "CRM", "erp": "ERP", "pm": "PM"},
   "routes": {
     "api:access-reviews": {"owner": "GRC"},
     "api:admin/a2a": {"owner": "GRC"},
@@ -125,6 +125,7 @@
     "flat:audits": {"owner": "GRC", "shared": ["AUDIT"]},
     "flat:auth": {"owner": "PLATFORM"},
     "flat:clauses": {"owner": "GRC", "shared": ["AUDIT"]},
+    "flat:crm-booking": {"owner": "CRM", "note": "P08.3b: the public booking link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."},
     "flat:crm-intake": {"owner": "CRM", "note": "P03.1b: the public intake endpoint. The form names the workspace; the usecase refuses one that does not hold CRM."},
     "flat:crm-quote-document": {"owner": "CRM", "note": "P06.3a: the public quote customer link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."},
     "flat:csp-report": {"owner": "PLATFORM"},
@@ -260,6 +261,7 @@
     "public:account": {"owner": "PLATFORM"},
     "public:audit": {"owner": "GRC", "shared": ["AUDIT"], "note": "Shared audit pack link (token), read by the pack's recipient."},
     "public:bots": {"owner": "GRC", "note": "Bot directory pages for the agent register."},
+    "public:crm-booking": {"owner": "CRM", "note": "P08.3d: a customer's booking link page (token). It reads only the link's workspace language; the booking comes from flat:crm-booking, which refuses a workspace that does not hold CRM."},
     "public:dashboard": {"owner": "PLATFORM", "note": "Redirects a signed-in person to a workspace."},
     "public:forgot-password": {"owner": "PLATFORM"},
     "public:invite": {"owner": "PLATFORM"},
@@ -319,6 +321,7 @@
     "module-outbox-dispatch": {"owner": "PLATFORM"},
     "crm-deal-stage-changed": {"owner": "CRM", "note": "P04.1: applies a deal-stage event from the CRM outbox (a won deal makes a prospect a customer)."},
     "crm-channel-sync": {"owner": "CRM", "note": "P08.2: reads one team mailbox into the CRM inbox, as a manager's request from the CRM outbox asks."},
+    "crm-mail-reply-send": {"owner": "CRM", "note": "P08.2: sends one queued inbox reply from the CRM outbox, asking the author, the mailbox and the recipient's consent again first."},
     "audit-pack-snapshot-encryption": {"owner": "GRC"},
     "audit-workpaper-sample-review": {"owner": "GRC"},
     "automation-event-dispatch": {"owner": "PLATFORM"},

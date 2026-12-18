@@ -37,6 +37,20 @@ describe('ChecklistGearButton (rendered)', () => {
         );
     });
 
+    it('reaches 44px wide on a touch screen, both gears (#6295)', () => {
+        // The mobile audit measured the column gear 24px wide on every list
+        // page's toolbar. `pointer-coarse:min-w-11` widens it on touch only.
+        render(
+            <>
+                <EditFiltersButton items={ITEMS} onToggle={() => {}} someModified={false} />
+                <ColumnsDropdown items={ITEMS} onToggle={() => {}} someModified={false} />
+            </>,
+        );
+        for (const id of ['edit-filters-button', 'toggle-columns-button']) {
+            expect(screen.getByTestId(id).className.split(/\s+/)).toContain('pointer-coarse:min-w-11');
+        }
+    });
+
     it('rings the trigger when someModified is true', () => {
         render(
             <ChecklistGearButton

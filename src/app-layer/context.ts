@@ -228,6 +228,7 @@ export async function getTenantCtx(
         // for the task engine's row policy, read once by `resolveTenantContext`
         // (which also switched off every key of a module not held, P02.2b).
         heldModules: ctx.heldModules ?? [],
+        moduleRoles: ctx.moduleRoles,
     };
 }
 
@@ -437,6 +438,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
         // for the task engine's row policy, read once by `resolveTenantContext`
         // (which also switched off every key of a module not held, P02.2b).
         heldModules: ctx.heldModules ?? [],
+        moduleRoles: ctx.moduleRoles,
     };
 }
 

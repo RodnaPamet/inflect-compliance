@@ -65,14 +65,23 @@ describe('getPermissionsForRole', () => {
             // `erp` is Inflect Business P02.1c (U20, owner decision
             // 2026-12-13): payroll, bank and treasury keys no role holds.
             // `crm` is Inflect Business P03.1a: CRM's records, switched off
-            // wherever the workspace does not hold CRM.
+            // wherever the workspace does not hold CRM. The `pm` and `pm_…`
+            // domains are the PM module's role layer (owner decision 802): in
+            // every set, all false, their keys from a person's module role.
             expect(Object.keys(perms).sort()).toEqual([
                 'access_reviews', 'admin', 'assets', 'audits', 'comments', 'continuity',
                 'controls', 'crm', 'erp', 'evidence', 'findings', 'frameworks', 'identity_reconciliation',
                 'incidents', 'personnel',
+                'pm', 'pm_admin', 'pm_analytics', 'pm_automations', 'pm_checklists', 'pm_cycles',
+                'pm_goals', 'pm_intake', 'pm_integrations', 'pm_pages', 'pm_projects', 'pm_time',
+                'pm_views', 'pm_work_items', 'pm_workload',
                 'policies', 'processes', 'reports', 'risks', 'tasks', 'tests',
                 'vendors',
             ]);
+            for (const domain of Object.keys(perms).filter((d) => d === 'pm' || d.startsWith('pm_'))) {
+                const actions = perms[domain as keyof typeof perms] as Record<string, boolean>;
+                expect({ role, domain, granted: Object.values(actions).some(Boolean) }).toEqual({ role, domain, granted: false });
+            }
         }
     });
 });

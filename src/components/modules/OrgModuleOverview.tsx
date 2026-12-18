@@ -34,6 +34,12 @@ function workspaceModuleHref(module: GrantedModuleId, slug: string): string {
             return `/t/${slug}/crm`;
         case 'ERP':
             return `/t/${slug}/erp`;
+        case 'PM':
+            // No PM page exists until pull request F1, and no organization
+            // page lists PM's workspaces before then (its manifest names no
+            // organization page), so this is unreachable. F1 returns the
+            // module's home here, beside the page itself.
+            throw new Error('The PM module has no workspace page yet.');
     }
 }
 

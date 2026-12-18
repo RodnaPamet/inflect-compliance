@@ -147,6 +147,10 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM import' }),
     [`${T}/crm/quotes/[quoteId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM quote' }),
+    // A customer's booking link (P08.3d): its token is stored hashed, and a
+    // link opens only in a workspace that holds CRM.
+    ['/crm-booking/[token]']: async () =>
+        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM booking link' }),
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>

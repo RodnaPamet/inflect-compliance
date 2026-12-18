@@ -11,12 +11,14 @@
  */
 import { CRM_MANIFEST } from './crm/manifest';
 import { ERP_MANIFEST } from './erp/manifest';
+import { PM_MANIFEST } from './pm/manifest';
 import { GRANTED_MODULE_ROOTS, type GrantedModuleId } from './gate';
 import type { EditionModuleManifest, GrantedModuleManifest, ModuleId, PlatformManifest } from './manifest-types';
 
 export const GRANTED_MODULE_MANIFESTS: Readonly<Record<GrantedModuleId, GrantedModuleManifest>> = {
     CRM: CRM_MANIFEST,
     ERP: ERP_MANIFEST,
+    PM: PM_MANIFEST,
 };
 
 export const EDITION_MODULE_MANIFESTS: Readonly<Record<'GRC' | 'AUDIT', EditionModuleManifest>> = {
@@ -43,7 +45,7 @@ export const PLATFORM_MANIFEST: PlatformManifest = {
 };
 
 /** Every module, in the order the switcher lists them. */
-export const MODULE_ORDER: readonly ModuleId[] = ['GRC', 'AUDIT', 'CRM', 'ERP'];
+export const MODULE_ORDER: readonly ModuleId[] = ['GRC', 'AUDIT', 'CRM', 'ERP', 'PM'];
 
 /** The manifest of the granted module that owns `root`, if any. */
 export function grantedManifestOfRoot(root: string): GrantedModuleManifest | null {

@@ -520,6 +520,17 @@ export const FIXTURES: readonly Fixture[] = [
         },
     },
     {
+        // The external NIS2 assessment's page (#6287) needs one to open. The
+        // owner opens it through its own route; it holds no file, which is the
+        // state a new assessment starts in.
+        what: 'external NIS2 assessment',
+        audience: 'tenant',
+        exists: async ({ db, tenantId }) => !!(await db.nis2ExternalAssessment.findFirst({ where: { tenantId }, select: { id: true } })),
+        run: async ({ api, c }) => {
+            await api.post(`/api/t/${c.tenantSlug}/audits/nis2-gap/external`, { title: 'Supplier NIS2 evidence review' });
+        },
+    },
+    {
         what: 'org security initiative',
         audience: 'org',
         exists: async ({ db, orgId }) => !orgId || !!(await db.orgSecurityInitiative.findFirst({ where: { organizationId: orgId }, select: { id: true } })),

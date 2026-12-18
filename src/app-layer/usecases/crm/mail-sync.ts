@@ -1,11 +1,12 @@
 /**
  * Reading a team mailbox into CRM's inbox (Inflect Business P08.2).
  *
- * A manager asks for a synchronisation (`requestCrmMailboxSync`), which
- * records ONE event in the module outbox per connection at a time; the
- * `crm-channel-sync` job reads it (`applyCrmChannelSync`) and runs
- * `syncCrmMailbox` as the workspace's system principal. The job's workspace
- * comes from the outbox row, never from a caller.
+ * A manager asks for a synchronisation (`requestCrmChannelSync` in
+ * channel-sync.ts), which records ONE event in the module outbox per
+ * connection at a time; the `crm-channel-sync` job reads it
+ * (`applyCrmChannelSync` in channel-sync-job.ts) and runs `syncCrmMailbox`
+ * as the workspace's system principal. The job's workspace comes from the
+ * outbox row, never from a caller.
  *
  * A synchronisation reads the provider page by page from the connection's
  * cursor, OUTSIDE any transaction, then writes each page in a transaction of
@@ -39,30 +40,18 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import {
-    appendModuleEvent,
-    consumeModuleEventInTx,
-    type ModuleEventJobPayload,
-} from '@/app-layer/automation/module-outbox';
-import { buildTenantSystemJobContext } from '@/app-layer/context-system';
-import { ConflictError } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { emailForLookup } from '@/lib/crm/normalize';
 import { CRM_MAIL_DIRECTIONS, type ChannelFailure, type ChannelMailMessage } from '@/lib/crm/channels/contract';
 import { channelAdapterFor } from '@/lib/crm/channels/resolve';
 import type { SyntheticMailbox, SyntheticMailboxMessage } from '@/lib/crm/channels/synthetic';
-import { assertCrmChannelManager } from './policy';
 import { crmEmailHash } from './records';
-import { readChannelConnection, toChannelConnectionView, type CrmChannelConnectionView } from './channel-connections';
+import { checkCrmMailDeliveries } from './mail-replies';
 
-/** The job that reads a mailbox, one outbox event per request. */
-export const CRM_CHANNEL_SYNC_JOB = 'crm-channel-sync';
 /** Messages asked of the provider per page. */
 export const CRM_MAIL_SYNC_PAGE_SIZE = 100;
 /** Pages read per synchronisation; the rest waits for the next one. */
 export const CRM_MAIL_SYNC_MAX_PAGES = 10;
-/** A request while an unapplied one is younger than this joins it. */
-export const CRM_MAIL_SYNC_COALESCE_MS = 15 * 60_000;
 /** Addresses read on the other side of one message; more is ambiguous. */
 export const CRM_MAIL_COUNTERPARTS_MAX = 20;
 /** CRM people read to route one page; more routes the page private. */
@@ -538,6 +527,9 @@ export async function syncCrmMailbox(ctx: RequestContext, connectionId: string):
     );
     if (recorded.count === 0) return done('OVERTAKEN');
     await logSync(ctx, connectionId, { ...result, outcome });
+    // The sent replies' delivery is asked about with each synchronisation; a
+    // question that fails waits for the next one and fails nothing here.
+    await checkCrmMailDeliveries(ctx, connectionId).catch(() => undefined);
     return done(outcome);
 }
 
@@ -561,91 +553,4 @@ async function logSync(ctx: RequestContext, connectionId: string, result: CrmMai
             },
         }),
     );
-}
-
-export interface CrmMailboxSyncRequest {
-    /** False when an earlier request is still waiting to be applied; this one joined it. */
-    requested: boolean;
-    requestedAt: Date;
-    connection: CrmChannelConnectionView;
-}
-
-/**
- * A manager asks for a mailbox to be read. One event per connection at a
- * time: a request while an earlier one waits (unapplied, not held back, less
- * than 15 minutes old) joins it.
- */
-export async function requestCrmMailboxSync(ctx: RequestContext, connectionId: string): Promise<CrmMailboxSyncRequest> {
-    await assertCrmChannelManager(ctx, connectionId);
-    return runInTenantContext(ctx, async (db) => {
-        await db.$queryRawUnsafe(
-            'SELECT "id" FROM "CrmChannelConnection" WHERE "tenantId" = $1 AND "id" = $2 FOR UPDATE',
-            ctx.tenantId,
-            connectionId,
-        );
-        const row = await readChannelConnection(db, ctx, connectionId);
-        if (row.revokedAt) throw new ConflictError('This connection was revoked.', { reason: 'CRM_CHANNEL_CONNECTION_REVOKED' });
-        if (row.kind !== 'MAILBOX') {
-            throw new ConflictError('Only a mailbox is read into the inbox.', { reason: 'CRM_CHANNEL_SYNC_NOT_OFFERED' });
-        }
-        if (row.syncPausedAt) {
-            throw new ConflictError('Synchronisation of this mailbox is paused.', { reason: 'CRM_CHANNEL_SYNC_PAUSED' });
-        }
-        const waiting = await db.moduleOutboxEvent.findFirst({
-            where: {
-                tenantId: ctx.tenantId,
-                jobName: CRM_CHANNEL_SYNC_JOB,
-                entityType: 'CrmChannelConnection',
-                entityId: connectionId,
-                consumedAt: null,
-                heldBackAt: null,
-                createdAt: { gte: new Date(Date.now() - CRM_MAIL_SYNC_COALESCE_MS) },
-            },
-            orderBy: { createdAt: 'desc' },
-            select: { createdAt: true },
-        });
-        if (waiting) return { requested: false, requestedAt: waiting.createdAt, connection: toChannelConnectionView(row) };
-        await appendModuleEvent(db, ctx, {
-            owner: 'CRM',
-            jobName: CRM_CHANNEL_SYNC_JOB,
-            entityType: 'CrmChannelConnection',
-            entityId: connectionId,
-        });
-        await logEvent(db, ctx, {
-            action: 'CRM_MAILBOX_SYNC_REQUESTED',
-            entityType: 'CrmChannelConnection',
-            entityId: connectionId,
-            details: 'Mailbox synchronisation requested',
-            detailsJson: { category: 'custom', event: 'crm_mailbox_sync_requested' },
-        });
-        return { requested: true, requestedAt: new Date(), connection: toChannelConnectionView(row) };
-    });
-}
-
-export type CrmChannelSyncJobOutcome = CrmMailboxSyncOutcome | 'ALREADY_CONSUMED' | 'NOT_A_CONNECTION';
-
-/**
- * Apply one published `crm-channel-sync` event. An event already applied is
- * not read again; the event is stamped consumed once the synchronisation has
- * finished (whatever it found), and a synchronisation that throws leaves it
- * for the job's retry, which writes nothing twice.
- */
-export async function applyCrmChannelSync(payload: ModuleEventJobPayload): Promise<CrmChannelSyncJobOutcome> {
-    const ctx = await buildTenantSystemJobContext({
-        tenantId: payload.tenantId,
-        job: CRM_CHANNEL_SYNC_JOB,
-        discriminator: payload.outboxEventId,
-    });
-    const event = await runInTenantContext(ctx, (db) =>
-        db.moduleOutboxEvent.findFirst({
-            where: { id: payload.outboxEventId, tenantId: ctx.tenantId },
-            select: { consumedAt: true },
-        }),
-    );
-    if (!event || event.consumedAt) return 'ALREADY_CONSUMED';
-    const outcome: CrmChannelSyncJobOutcome = payload.entityType === 'CrmChannelConnection'
-        ? (await syncCrmMailbox(ctx, payload.entityId)).outcome
-        : 'NOT_A_CONNECTION';
-    const consumed = await runInTenantContext(ctx, (db) => consumeModuleEventInTx(db, ctx, payload.outboxEventId));
-    return consumed ? outcome : 'ALREADY_CONSUMED';
 }

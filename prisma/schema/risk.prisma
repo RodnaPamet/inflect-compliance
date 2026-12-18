@@ -125,46 +125,46 @@ model Risk {
   /// Estimated annual revenue at risk if this risk materialises.
   revenueAtRisk     Float?
 
-  status           RiskStatus           @default(OPEN)
-  treatment        TreatmentDecision?
-  treatmentOwner   String?
-  treatmentNotes   String?
-  ownerUserId      String?
-  createdByUserId  String?
-  targetDate       DateTime?
-  nextReviewAt     DateTime?
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @updatedAt
-  deletedAt        DateTime?
-  deletedByUserId  String?
-  retentionUntil   DateTime?
-  assetLinks       AssetRiskLink[]
+  status                       RiskStatus           @default(OPEN)
+  treatment                    TreatmentDecision?
+  treatmentOwner               String?
+  treatmentNotes               String?
+  ownerUserId                  String?
+  createdByUserId              String?
+  targetDate                   DateTime?
+  nextReviewAt                 DateTime?
+  createdAt                    DateTime             @default(now())
+  updatedAt                    DateTime             @updatedAt
+  deletedAt                    DateTime?
+  deletedByUserId              String?
+  retentionUntil               DateTime?
+  assetLinks                   AssetRiskLink[]
   // Vulnerabilities converted into this risk (#4465). SET NULL on purge.
   convertedFromVulnerabilities AssetVulnerability[] @relation("VulnerabilityConvertedRisk")
-  tenant           Tenant               @relation(fields: [tenantId], references: [id])
-  controls         RiskControl[]
+  tenant                       Tenant               @relation(fields: [tenantId], references: [id])
+  controls                     RiskControl[]
   // Epic G-7 — structured treatment plans (replaces free-text
   // `treatmentNotes` for ISO 27001 6.1.3 conformance).
-  treatmentPlans   RiskTreatmentPlan[]
-  findingLinks     FindingRisk[]
+  treatmentPlans               RiskTreatmentPlan[]
+  findingLinks                 FindingRisk[]
   // Evidence attached directly to this risk (Evidence Library tag +
   // the risk Evidence tab). Mirrors Control/Task.
-  evidence         Evidence[]
-  evidenceLinks    EvidenceRiskLink[]
+  evidence                     Evidence[]
+  evidenceLinks                EvidenceRiskLink[]
   // RQ-2 — appetite breaches attributed to this risk.
-  appetiteBreaches RiskAppetiteBreach[]
+  appetiteBreaches             RiskAppetiteBreach[]
   // RQ-5 — hierarchy node memberships.
-  hierarchyLinks   RiskHierarchyLink[]
+  hierarchyLinks               RiskHierarchyLink[]
   // RQ-6 — key risk indicators linked to this risk.
-  kris             KeyRiskIndicator[]
+  kris                         KeyRiskIndicator[]
   // RQ-8 — pairwise correlations (this risk on either side of the pair).
-  correlationsA    RiskCorrelation[]    @relation("CorrelationA")
-  correlationsB    RiskCorrelation[]    @relation("CorrelationB")
+  correlationsA                RiskCorrelation[]    @relation("CorrelationA")
+  correlationsB                RiskCorrelation[]    @relation("CorrelationB")
   // RQ-9 — historical snapshots.
-  snapshots        RiskSnapshot[]
+  snapshots                    RiskSnapshot[]
   // RQ2-1 — per-mutation score provenance ledger.
-  scoreEvents      RiskScoreEvent[]
-  lossEvents       LossEvent[]
+  scoreEvents                  RiskScoreEvent[]
+  lossEvents                   LossEvent[]
 
   /// Composite parent key — supports the
   /// `RiskTreatmentPlan.(riskId, tenantId) → Risk.(id, tenantId)`
@@ -195,6 +195,7 @@ model Risk {
   // `inherentScore desc`. Without this Postgres sorts the full
   // tenant result set per call.
   @@index([tenantId, inherentScore])
+  @@schema("public")
 }
 
 /// Per-tenant monotonic counter for minting `RSK-N` risk keys.
@@ -204,6 +205,8 @@ model Risk {
 model RiskKeySequence {
   tenantId  String @id
   lastValue Int    @default(0)
+
+  @@schema("public")
 }
 
 model RiskTemplate {
@@ -221,6 +224,8 @@ model RiskTemplate {
   linddunCategories Json?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
+
+  @@schema("public")
 }
 
 /// Tenant-scoped risk-matrix configuration (Epic 44).
@@ -264,6 +269,7 @@ model RiskMatrixConfig {
   tenant              Tenant   @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
+  @@schema("public")
 }
 
 /// RQ-2 — board-approved risk appetite. One row per tenant; absent row
@@ -295,6 +301,7 @@ model RiskAppetiteConfig {
   tenant                Tenant        @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
+  @@schema("public")
 }
 
 /// RQ-2 — a point-in-time record of an appetite threshold breach.
@@ -326,6 +333,7 @@ model RiskAppetiteBreach {
   @@index([tenantId, breachType])
   @@index([tenantId, resolvedAt])
   @@index([riskId])
+  @@schema("public")
 }
 
 /// RQ-3 — a single Monte Carlo simulation execution. Immutable after
@@ -366,6 +374,7 @@ model RiskSimulationRun {
 
   @@index([tenantId, createdAt])
   @@index([tenantId, status])
+  @@schema("public")
 }
 
 /// RQ-4 — a hypothetical "what-if" scenario that patches the portfolio
@@ -392,6 +401,7 @@ model RiskScenario {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 /// RQ-5 — a node in a tenant-defined org hierarchy for risk aggregation.
@@ -410,16 +420,16 @@ model RiskHierarchyNode {
   tenant       Tenant              @relation(fields: [tenantId], references: [id])
 
   @@unique([tenantId, type, name])
-  @@index([tenantId, type])
-  @@index([tenantId, parentId])
-  @@index([parentId])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId, type])
+  @@index([tenantId, parentId])
+  @@index([parentId])
+  @@schema("public")
 }
 
 /// RQ-5 — M:N join: a risk can sit in multiple hierarchy nodes.
@@ -437,6 +447,7 @@ model RiskHierarchyLink {
   @@index([tenantId, nodeId])
   @@index([tenantId, riskId])
   @@index([nodeId])
+  @@schema("public")
 }
 
 /// RQ-6 — a leading/lagging indicator that signals whether a risk is
@@ -463,18 +474,18 @@ model KeyRiskIndicator {
   owner            User?        @relation("KriOwner", fields: [ownerUserId], references: [id])
   readings         KriReading[]
 
-  @@index([tenantId])
-  @@index([tenantId, riskId])
-  @@index([tenantId, isActive])
-  @@index([riskId])
-  @@index([ownerUserId])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId])
+  @@index([tenantId, riskId])
+  @@index([tenantId, isActive])
+  @@index([riskId])
+  @@index([ownerUserId])
+  @@schema("public")
 }
 
 /// RQ-6 — a single KRI measurement; RAG computed at write time.
@@ -503,6 +514,7 @@ model KriReading {
   @@index([tenantId, recordedAt])
   @@index([tenantId, kriId])
   @@index([tenantId, remediationTaskId])
+  @@schema("public")
 }
 
 /// RQ-8 — pairwise correlation between two risks, used by the Monte
@@ -528,6 +540,7 @@ model RiskCorrelation {
   @@index([tenantId])
   @@index([riskAId])
   @@index([riskBId])
+  @@schema("public")
 }
 
 /// RQ-9 — daily point-in-time capture of a risk's key metrics for
@@ -557,6 +570,7 @@ model RiskSnapshot {
   @@index([tenantId, riskId, snapshotAt])
   @@index([tenantId, snapshotAt])
   @@index([riskId, snapshotAt])
+  @@schema("public")
 }
 
 /// RQ2-1 — per-mutation score provenance ledger.
@@ -596,6 +610,7 @@ model RiskScoreEvent {
   @@index([tenantId, riskId, createdAt])
   @@index([tenantId, createdAt])
   @@index([tenantId, kind, createdAt])
+  @@schema("public")
 }
 
 /// RQ3-6 — recorded loss event ("an actual"). The system predicts
@@ -634,6 +649,7 @@ model LossEvent {
   @@index([tenantId, occurredAt])
   @@index([tenantId, riskId, occurredAt])
   @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 /// RQ-9 — daily aggregate snapshot of the whole portfolio (one per
@@ -655,6 +671,7 @@ model PortfolioSnapshot {
 
   @@unique([tenantId, snapshotAt])
   @@index([tenantId, snapshotAt])
+  @@schema("public")
 }
 
 /// RQ-10 — a reusable report template (structure + data sources).
@@ -672,15 +689,15 @@ model ReportTemplate {
   runs        ReportRun[]
   schedules   ReportSchedule[]
 
-  @@index([tenantId])
-  @@index([tenantId, type])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId])
+  @@index([tenantId, type])
+  @@schema("public")
 }
 
 /// RQ-10 — a single report generation execution.
@@ -705,6 +722,7 @@ model ReportRun {
   @@index([tenantId, createdAt])
   @@index([tenantId, status])
   @@index([templateId])
+  @@schema("public")
 }
 
 /// RQ-10 — scheduled report delivery configuration.
@@ -743,6 +761,7 @@ model ReportSchedule {
   @@index([tenantId])
   @@index([nextRunAt, isActive])
   @@index([templateId])
+  @@schema("public")
 }
 
 model RiskSuggestionSession {
@@ -760,15 +779,16 @@ model RiskSuggestionSession {
   createdBy       User                    @relation("SuggestionSessionCreator", fields: [createdByUserId], references: [id])
   tenant          Tenant                  @relation(fields: [tenantId], references: [id])
 
-  @@index([tenantId])
-  @@index([tenantId, createdAt])
-  @@index([tenantId, status])
   /// Composite parent key for tenant-carrying child foreign keys.
   /// Postgres runs FK checks as the table owner, which bypasses RLS, so a
   /// single-column child `xId -> RiskSuggestionSession(id)` leaves a cross-tenant reference
   /// REPRESENTABLE however carefully the application filters. Referencing
   /// [sessionId, tenantId] -> [id, tenantId] makes it unrepresentable. Issue #2356.
   @@unique([id, tenantId])
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, status])
+  @@schema("public")
 }
 
 model RiskSuggestionItem {
@@ -797,6 +817,7 @@ model RiskSuggestionItem {
   @@index([sessionId])
   @@index([tenantId])
   @@index([tenantId, sessionId])
+  @@schema("public")
 }
 
 model RiskTreatmentPlan {
@@ -847,6 +868,7 @@ model RiskTreatmentPlan {
   @@index([tenantId, targetDate])
   @@index([tenantId, deletedAt])
   @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 model TreatmentMilestone {
@@ -883,4 +905,5 @@ model TreatmentMilestone {
   @@index([tenantId, dueDate])
   @@index([tenantId, completedAt])
   @@index([treatmentPlanId, sortOrder])
+  @@schema("public")
 }

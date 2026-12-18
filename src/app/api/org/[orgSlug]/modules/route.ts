@@ -21,10 +21,10 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { requireOrgPermission } from '@/lib/security/org-permission-middleware';
 import { parseJsonBody } from '@/lib/validation/route';
 import { getOrgModuleSettings, setWorkspaceModuleOptOut } from '@/app-layer/usecases/org-module-grants';
-import type { GrantedModuleId } from '@/lib/modules/gate';
+import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 
 /** The granted modules, as the body names them. */
-const MODULE_VALUES = ['CRM', 'ERP'] as const satisfies readonly GrantedModuleId[];
+const MODULE_VALUES = GRANTED_MODULES as readonly [GrantedModuleId, ...GrantedModuleId[]];
 
 interface RouteContext {
     params: Promise<{ orgSlug: string }>;

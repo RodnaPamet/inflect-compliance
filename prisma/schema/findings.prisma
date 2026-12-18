@@ -3,83 +3,83 @@
 // Enums live in enums.prisma; relations resolve across the schema folder.
 
 model Finding {
-  id                    String            @id @default(cuid())
-  tenantId              String
-  auditId               String?
-  severity              FindingSeverity
-  type                  FindingType
-  title                 String
-  description           String
-  rootCause             String?
-  correctiveAction      String?
+  id                           String               @id @default(cuid())
+  tenantId                     String
+  auditId                      String?
+  severity                     FindingSeverity
+  type                         FindingType
+  title                        String
+  description                  String
+  rootCause                    String?
+  correctiveAction             String?
   // Free-text analyst notes / commentary on the finding. Encrypted at
   // rest (see encrypted-fields manifest).
-  analysis              String?
-  owner                 String?
+  analysis                     String?
+  owner                        String?
   // Assignee — a tenant member accountable for the finding (supersedes
   // the legacy free-text `owner`).
-  assigneeUserId        String?
+  assigneeUserId               String?
   // The control this finding is raised against.
-  controlId             String?
+  controlId                    String?
   // A compensating control that mitigates the finding.
-  compensatingControlId String?
-  dueDate               DateTime?
-  status                FindingStatus     @default(OPEN)
-  verificationNotes     String?
-  verifiedBy            String?
-  verifiedAt            DateTime?
+  compensatingControlId        String?
+  dueDate                      DateTime?
+  status                       FindingStatus        @default(OPEN)
+  verificationNotes            String?
+  verifiedBy                   String?
+  verifiedAt                   DateTime?
   // Generic provenance tag — identifies findings auto-materialized from
   // a derived source (e.g. sourceKind='NIS2_SELF_ASSESSMENT',
   // sourceRef=<questionId>) so re-running the materializer is idempotent
   // and can reconcile (close on now-passing answers). NULL for
   // hand-raised findings.
-  sourceKind            String?
-  sourceRef             String?
+  sourceKind                   String?
+  sourceRef                    String?
   // ─── The audit team's review track (#6036) ───
   // Beside the remediation `status`, a finding raised in an audit is
   // prepared by one auditor and reviewed by another: Draft → Prepared →
   // Reviewed. NULL means not on the track (raised outside an audit, or
   // before the track existed). Written only by `usecases/finding-review.ts`
   // (and `createFinding`, which puts a finding on the track as DRAFT).
-  reviewState           FindingReviewState?
+  reviewState                  FindingReviewState?
   // Who raised the finding. A plain id, as `verifiedBy` is: the trail of a
   // finding outlives its people. NULL for findings raised before #6036.
-  raisedByUserId        String?
-  preparedByUserId      String?
-  preparedAt            DateTime?
-  reviewedByUserId      String?
-  reviewedAt            DateTime?
+  raisedByUserId               String?
+  preparedByUserId             String?
+  preparedAt                   DateTime?
+  reviewedByUserId             String?
+  reviewedAt                   DateTime?
   // The reviewer's notes, required when a finding is returned to Draft.
   // Encrypted at rest (see encrypted-fields manifest).
-  reviewNotes           String?
+  reviewNotes                  String?
   // The cycle a finding belongs to directly — a finding carried forward
   // into a new cycle has no audit yet. A finding raised in an audit reaches
   // its cycle through `audit.auditCycleId` instead.
-  auditCycleId          String?
+  auditCycleId                 String?
   // The finding of the previous cycle this one was copied from (#6036). A
   // plain id: purging an original never blocks on, or cascades into, its
   // copy. A partial unique index (migration) holds one copy per original.
-  carriedForwardFromId  String?
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
-  deletedAt             DateTime?
-  deletedByUserId       String?
-  audit                 Audit?            @relation(fields: [auditId, tenantId], references: [id, tenantId])
-  auditCycle            AuditCycle?       @relation(fields: [auditCycleId, tenantId], references: [id, tenantId])
-  tenant                Tenant            @relation(fields: [tenantId], references: [id])
+  carriedForwardFromId         String?
+  createdAt                    DateTime             @default(now())
+  updatedAt                    DateTime             @updatedAt
+  deletedAt                    DateTime?
+  deletedByUserId              String?
+  audit                        Audit?               @relation(fields: [auditId, tenantId], references: [id, tenantId])
+  auditCycle                   AuditCycle?          @relation(fields: [auditCycleId, tenantId], references: [id, tenantId])
+  tenant                       Tenant               @relation(fields: [tenantId], references: [id])
   // Auditor step 8 (#6037) — discussion on the finding. Cascades with it.
-  comments              Comment[]
-  assignee              User?             @relation("FindingAssignee", fields: [assigneeUserId], references: [id])
-  control               Control?          @relation("FindingControl", fields: [controlId], references: [id], onDelete: SetNull)
-  compensatingControl   Control?          @relation("FindingCompensatingControl", fields: [compensatingControlId], references: [id], onDelete: SetNull)
-  evidenceLinks         FindingEvidence[]
-  riskLinks             FindingRisk[]
-  assetLinks            FindingAsset[]
+  comments                     Comment[]
+  assignee                     User?                @relation("FindingAssignee", fields: [assigneeUserId], references: [id])
+  control                      Control?             @relation("FindingControl", fields: [controlId], references: [id], onDelete: SetNull)
+  compensatingControl          Control?             @relation("FindingCompensatingControl", fields: [compensatingControlId], references: [id], onDelete: SetNull)
+  evidenceLinks                FindingEvidence[]
+  riskLinks                    FindingRisk[]
+  assetLinks                   FindingAsset[]
   // Vulnerabilities converted into this finding (#4465). SET NULL on purge.
   convertedFromVulnerabilities AssetVulnerability[] @relation("VulnerabilityConvertedFinding")
   // TP-3 — remediation tasks auto-created from this finding (audit
   // checklist / NIS2 gap materializers). SetNull on this side.
-  tasks                 Task[]            @relation("FindingTasks")
+  tasks                        Task[]               @relation("FindingTasks")
 
   @@unique([id, tenantId])
   @@index([tenantId])
@@ -93,6 +93,7 @@ model Finding {
   @@index([tenantId, compensatingControlId])
   // Idempotent materializer lookup: findings for one derived source.
   @@index([tenantId, sourceKind, sourceRef])
+  @@schema("public")
 }
 
 // Many-to-many: a finding can implicate several risks. Composite parent
@@ -112,6 +113,7 @@ model FindingRisk {
   @@index([tenantId])
   @@index([tenantId, findingId])
   @@index([tenantId, riskId])
+  @@schema("public")
 }
 
 model FindingEvidence {
@@ -133,4 +135,5 @@ model FindingEvidence {
   @@index([tenantId])
   @@index([tenantId, findingId])
   @@index([tenantId, evidenceId])
+  @@schema("public")
 }

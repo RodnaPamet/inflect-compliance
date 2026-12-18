@@ -205,6 +205,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // A's; the organization admin's switch refuses another organization's
     // workspace.
     TenantModuleOptOut: 'tests/integration/org-module-grants.test.ts',
+    // Owner decision 802 (the Islestone module's P4) — a member's role within a
+    // role-layered module: with RLS live, each workspace reads only its own
+    // rows and A cannot change B's.
+    TenantModuleRole: 'tests/integration/tenant-module-role.test.ts',
     // Inflect Business P02.3b — a module's outbox event: with RLS live, B reads
     // none of A's events and cannot consume one; a workspace not holding the
     // module can neither write nor read its own.
@@ -275,6 +279,18 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmMailThread: 'tests/integration/crm-mail-sync.test.ts',
     CrmMailMessage: 'tests/integration/crm-mail-sync.test.ts',
     CrmChannelFixtureMessage: 'tests/integration/crm-mail-sync.test.ts',
+    // P08.3 — another workspace holding CRM synchronises into, reads and
+    // revokes none of A's calendar busy times or test calendar.
+    CrmCalendarEvent: 'tests/integration/crm-calendar-sync.test.ts',
+    CrmChannelFixtureEvent: 'tests/integration/crm-calendar-sync.test.ts',
+    // P08.3b — another workspace holding CRM lists, reads, holds over,
+    // cancels and opens the links of none of A's schedules and bookings.
+    CrmBookingSchedule: 'tests/integration/crm-bookings.test.ts',
+    CrmBooking: 'tests/integration/crm-bookings.test.ts',
+    CrmBookingLink: 'tests/integration/crm-bookings.test.ts',
+    // P08.2 — another workspace holding CRM queues, cancels, resolves and
+    // reads none of A's replies.
+    CrmMailReply: 'tests/integration/crm-mail-replies.test.ts',
     // P07.3 — another workspace holding CRM issues, reads and reconciles
     // nothing of A's, and its synthetic book holds none of A's invoices.
     CrmInvoiceAttempt: 'tests/integration/crm-invoice-issue.test.ts',

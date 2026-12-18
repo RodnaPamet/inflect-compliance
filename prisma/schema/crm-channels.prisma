@@ -55,6 +55,9 @@ model CrmChannelConnection {
   lastSyncCode           String?
   syncFailureCount       Int                @default(0)
   syncCursor             String?
+  /// A calendar's full read under way (P08.3): when it started, from no
+  /// cursor. When it has read every page, an event it did not see has gone.
+  syncFullReadSince      DateTime?
   /// The last access check a manager ran (what the grant still allows):
   /// when, by whom, its outcome (`OK`, `FAILED`, `REVOKED`) and code.
   lastCheckedAt          DateTime?
@@ -72,13 +75,18 @@ model CrmChannelConnection {
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 
-  tenant          Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  mailThreads     CrmMailThread[]
-  fixtureMessages CrmChannelFixtureMessage[]
+  tenant           Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mailThreads      CrmMailThread[]
+  fixtureMessages  CrmChannelFixtureMessage[]
+  mailReplies      CrmMailReply[]
+  calendarEvents   CrmCalendarEvent[]
+  fixtureEvents    CrmChannelFixtureEvent[]
+  bookingSchedules CrmBookingSchedule[]
 
   @@unique([tenantId, id])
   @@index([tenantId, kind, createdAt])
   @@index([tenantId, channelAddressHash])
+  @@schema("public")
 }
 
 /// A conversation read from a team mailbox (P08.2), one per provider thread
@@ -126,6 +134,7 @@ model CrmMailThread {
   account    CrmAccount?          @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
   person     CrmPerson?           @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
   messages   CrmMailMessage[]
+  replies    CrmMailReply[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, providerThreadId])
@@ -133,6 +142,7 @@ model CrmMailThread {
   @@index([tenantId, assigneeUserId])
   @@index([tenantId, accountId])
   @@index([tenantId, personId])
+  @@schema("public")
 }
 
 /// One message of a conversation (P08.2), written once per connection and
@@ -162,12 +172,85 @@ model CrmMailMessage {
   sentAt             DateTime
   createdAt          DateTime         @default(now())
 
-  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  thread CrmMailThread @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: NoAction)
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  thread      CrmMailThread  @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: NoAction)
+  answeredBy  CrmMailReply[] @relation("CrmMailReplyAnswers")
+  sentReplies CrmMailReply[] @relation("CrmMailReplySent")
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, providerMessageId])
   @@index([tenantId, threadId, sentAt])
+  @@schema("public")
+}
+
+/// A reply a member writes on an inbox conversation (P08.2), held in CRM's
+/// outbox until the `crm-mail-reply-send` job sends it. Its recipient is the
+/// sender of the conversation's latest inbound message when it was written.
+/// The job asks again, AS THE AUTHOR, before sending: still a member who sees
+/// the conversation and works it, the mailbox still live, unpaused and allowed
+/// to send, and the recipient not suppressed. It records SENDING, and commits,
+/// before it asks the provider, so a process that dies mid-call leaves a
+/// record; the answer settles it once (see `CrmMailReplyStatus`). Nothing
+/// sends a reply twice: an UNKNOWN reply, or a SENDING one past its grace,
+/// waits for its author or a sales manager to say whether it went. A sent
+/// reply's copy is the OUTBOUND message it names, and its delivery is kept as
+/// the provider reports it. The recipient, subject and text are encrypted and
+/// in no audit row; the text is removed with the mailbox's other content.
+model CrmMailReply {
+  id                 String                @id @default(cuid())
+  tenantId           String
+  connectionId       String
+  threadId           String
+  /// The inbound message it answers.
+  inReplyToMessageId String
+  authorUserId       String
+  /// The reply command's id, unique per workspace, and the SHA-256 of what it asked.
+  commandId          String
+  commandFingerprint String
+  /// Whom it is sent to (encrypted) and that address's keyed hash, by which
+  /// its suppression is read.
+  replyRecipient     String
+  replyRecipientHash String
+  /// Its subject and plain text (encrypted); the text is removed
+  /// (`bodyRemovedAt`) when the mailbox's content is turned off or revoked.
+  replySubject       String
+  replyBody          String?
+  bodyRemovedAt      DateTime?
+  status             CrmMailReplyStatus    @default(QUEUED)
+  /// Why it did not plainly go, from a closed list: a refusal at send, the
+  /// provider's failure, a suppression, or why its outcome is unknown (kept
+  /// through the resolution).
+  outcomeCode        String?
+  /// When the send job claimed it, and when it settled.
+  sendingAt          DateTime?
+  settledAt          DateTime?
+  /// The provider's id for the sent message, and CRM's copy of it.
+  providerMessageId  String?
+  sentMessageId      String?
+  /// A sent reply's delivery, and when the provider was last asked.
+  deliveryState      CrmMailDeliveryState?
+  deliveryCheckedAt  DateTime?
+  cancelledByUserId  String?
+  /// Who said whether an UNKNOWN reply went, and when.
+  resolvedByUserId   String?
+  resolvedAt         DateTime?
+  version            Int                   @default(1)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection  CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  thread      CrmMailThread        @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: NoAction)
+  inReplyTo   CrmMailMessage       @relation("CrmMailReplyAnswers", fields: [tenantId, inReplyToMessageId], references: [tenantId, id], onDelete: NoAction)
+  sentMessage CrmMailMessage?      @relation("CrmMailReplySent", fields: [tenantId, sentMessageId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, threadId, createdAt])
+  @@index([tenantId, connectionId, status])
+  @@index([tenantId, inReplyToMessageId])
+  @@index([tenantId, sentMessageId])
+  @@schema("public")
 }
 
 /// The SYNTHETIC provider's own mailbox (P08.2): the messages it answers a
@@ -197,4 +280,223 @@ model CrmChannelFixtureMessage {
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, seq])
+  @@schema("public")
+}
+
+/// One event of a team calendar as CRM keeps it (P08.3), once per connection
+/// and provider event id. A calendar is read with free and busy access only,
+/// so an event has its times, whether it takes them and how it repeats, and
+/// no title, description or people. A change applies only at a HIGHER
+/// provider revision (trigger), so a replayed or delayed older copy never
+/// brings back what a later one took away. An event a finished full read no
+/// longer finds is CANCELLED and stamped `removedAt`. A series (`recurrence*`
+/// and its zone) repeats at the same wall time in its zone; an exception
+/// (`seriesEventId` and the `originalStartsAt` it replaces) moves or cancels
+/// one occurrence and leaves the series. Deleted when its connection is
+/// revoked, as cached content of a grant that is gone.
+model CrmCalendarEvent {
+  id                  String                          @id @default(cuid())
+  tenantId            String
+  connectionId        String
+  /// The provider's id for the event, unique per connection.
+  providerEventId     String
+  /// The provider's revision of the event; only a higher one replaces it.
+  providerVersion     Int
+  status              CrmCalendarEventStatus
+  startsAt            DateTime
+  endsAt              DateTime
+  /// A series: the IANA zone it repeats in, and how it repeats.
+  timeZone            String?
+  recurrenceFrequency CrmCalendarRecurrenceFrequency?
+  recurrenceInterval  Int?
+  recurrenceCount     Int?
+  recurrenceUntil     DateTime?
+  /// An exception: the series' provider id and the occurrence start it replaces.
+  seriesEventId       String?
+  originalStartsAt    DateTime?
+  /// When a synchronisation last saw it, and when a finished full read found it gone.
+  lastSeenAt          DateTime
+  removedAt           DateTime?
+  createdAt           DateTime                        @default(now())
+  updatedAt           DateTime                        @updatedAt
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, providerEventId])
+  @@index([tenantId, connectionId, startsAt])
+  @@schema("public")
+}
+
+/// The SYNTHETIC provider's own calendar (P08.3): the event changes it
+/// answers a calendar connection with, in the order it made them (`seq`),
+/// each an event's whole state at a revision, so a calendar sync can be
+/// rehearsed with no provider. Changes removed from the front of the list
+/// expire a cursor that pointed before them, and an event none of whose
+/// changes is left has gone from the calendar. Synthetic test data only;
+/// written once, never by a person.
+model CrmChannelFixtureEvent {
+  id                  String                          @id @default(cuid())
+  tenantId            String
+  connectionId        String
+  /// Its place in the calendar's changes, 1, 2, 3… per connection.
+  seq                 Int
+  providerEventId     String
+  providerVersion     Int
+  status              CrmCalendarEventStatus
+  startsAt            DateTime
+  endsAt              DateTime
+  timeZone            String?
+  recurrenceFrequency CrmCalendarRecurrenceFrequency?
+  recurrenceInterval  Int?
+  recurrenceCount     Int?
+  recurrenceUntil     DateTime?
+  seriesEventId       String?
+  originalStartsAt    DateTime?
+  createdAt           DateTime                        @default(now())
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, seq])
+  @@schema("public")
+}
+
+/// When a host can be booked (P08.3b): a team calendar's host, the zone and
+/// weekly hours they work in, the length of a meeting, the gaps kept around
+/// it, how soon and how far ahead a time may be booked, and how long a held
+/// time waits for the customer. A sales manager sets it; a change applies to
+/// times offered from then on, never to bookings already made. Every change
+/// moves the version by one (trigger); RETIRED is final.
+model CrmBookingSchedule {
+  id                   String                   @id @default(cuid())
+  tenantId             String
+  /// As the manager named it, shown to the customer (e.g. "Product demo").
+  scheduleLabel        String
+  /// The member booked: one of the calendar connection's named members.
+  hostUserId           String
+  /// The calendar whose busy times hide overlapping starts.
+  connectionId         String
+  /// IANA zone the weekly hours and closed days are read in.
+  timeZone             String
+  durationMinutes      Int
+  slotStepMinutes      Int
+  bufferBeforeMinutes  Int                      @default(0)
+  bufferAfterMinutes   Int                      @default(0)
+  minimumNoticeMinutes Int                      @default(0)
+  horizonDays          Int
+  holdMinutes          Int
+  /// A JSON list of `{ weekday: 1..7 (Monday 1), startMinute, endMinute }`.
+  weeklyHours          Json
+  /// A JSON list of local days (`YYYY-MM-DD`) offered no time.
+  closedDates          Json                     @default("[]")
+  status               CrmBookingScheduleStatus @default(ACTIVE)
+  version              Int                      @default(1)
+  createdByUserId      String
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  bookings   CrmBooking[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, connectionId])
+  @@index([tenantId, hostUserId])
+  @@schema("public")
+}
+
+/// A time booked with a host for a CRM person (P08.3b). A seller HOLDS an
+/// offered time, which waits for the customer until `holdExpiresAt`; only the
+/// customer's confirmation, through a single-use link, makes it CONFIRMED. A
+/// host's held and booked times never overlap, buffers included: the database
+/// refuses the second (exclusion constraint `CrmBooking_host_no_overlap`). The
+/// time, the host, the person and the hold never change; the status moves
+/// only along its graph, by one version at a time (trigger). A reschedule is
+/// a new booking naming the one it replaces. No DELETE for `app_user`.
+model CrmBooking {
+  id                String           @id @default(cuid())
+  tenantId          String
+  scheduleId        String
+  hostUserId        String
+  personId          String
+  startsAt          DateTime
+  endsAt            DateTime
+  /// The time the host is kept from other bookings: the meeting and its buffers.
+  blockedFrom       DateTime
+  blockedUntil      DateTime
+  /// The schedule's zone when it was booked, for showing the time.
+  timeZone          String
+  status            CrmBookingStatus @default(HELD)
+  holdExpiresAt     DateTime
+  confirmedAt       DateTime?
+  /// Who ended it (`SELLER`, `CUSTOMER`, `SYSTEM`), why (a code) and when.
+  cancelledAt       DateTime?
+  cancelledBy       String?
+  cancelledByUserId String?
+  cancelReason      String?
+  rescheduledAt     DateTime?
+  outcomeAt         DateTime?
+  outcomeByUserId   String?
+  /// The booking this one replaced, for a customer's reschedule.
+  rescheduledFromId String?
+  /// The caller's id for the command that made it, unique per workspace.
+  commandId         String
+  version           Int              @default(1)
+  createdByUserId   String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  schedule        CrmBookingSchedule @relation(fields: [tenantId, scheduleId], references: [tenantId, id], onDelete: NoAction)
+  person          CrmPerson          @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
+  rescheduledFrom CrmBooking?        @relation("CrmBookingRescheduled", fields: [tenantId, rescheduledFromId], references: [tenantId, id], onDelete: NoAction)
+  rescheduledTo   CrmBooking?        @relation("CrmBookingRescheduled")
+  links           CrmBookingLink[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, rescheduledFromId])
+  @@index([tenantId, scheduleId, startsAt])
+  @@index([tenantId, hostUserId, startsAt])
+  @@index([tenantId, personId])
+  @@index([tenantId, status, startsAt])
+  @@schema("public")
+}
+
+/// A customer's link to one booking (P08.3b): CONFIRM a held time, or
+/// RESCHEDULE or CANCEL a confirmed one. Only the token's SHA-256 is kept and
+/// the token is shown once. A link works once and until it expires: it is
+/// stamped used in the transaction that does what it says, and a seller may
+/// revoke an unused one. Nothing else about it changes (trigger); no DELETE
+/// for `app_user`.
+model CrmBookingLink {
+  id              String                @id @default(cuid())
+  tenantId        String
+  bookingId       String
+  /// Named apart from `purpose`, which the encryption manifest claims on
+  /// every model outside it.
+  linkPurpose     CrmBookingLinkPurpose
+  /// SHA-256 of the token (lowercase hex).
+  tokenHash       String                @unique
+  expiresAt       DateTime
+  /// The member who asked for it; NULL when the customer's own act issued it.
+  createdByUserId String?
+  /// The caller's id for a seller's reissue, unique per workspace.
+  commandId       String?
+  usedAt          DateTime?
+  revokedAt       DateTime?
+  revokedByUserId String?
+  createdAt       DateTime              @default(now())
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  booking CrmBooking @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookingId, linkPurpose])
+  @@schema("public")
 }

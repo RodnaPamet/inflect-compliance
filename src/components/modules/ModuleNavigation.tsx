@@ -27,15 +27,18 @@ import { useTranslations } from 'next-intl';
 import {
     BadgeCheck,
     BulletList,
+    Calendar6,
     CircleUser,
     GridIcon,
     InvoiceDollar,
     Magnifier,
     MarketingTarget,
     MoneyBills2,
+    Msgs,
     OfficeBuilding,
     Receipt2,
     ShieldCheck,
+    SquareCheck,
     SquareLayoutGrid5,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { useTenantContext } from '@/lib/tenant-context-provider';
@@ -56,6 +59,7 @@ const MODULE_GLYPH: Record<ModuleId, NavGlyph> = {
     AUDIT: BadgeCheck,
     CRM: CircleUser,
     ERP: InvoiceDollar,
+    PM: SquareCheck,
 };
 
 /** Rail glyphs by page path; a page with none gets the grid. */
@@ -65,6 +69,8 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'crm/accounts': OfficeBuilding,
     'crm/deals': MoneyBills2,
     'crm/tasks': BulletList,
+    'crm/inbox': Msgs,
+    'crm/bookings': Calendar6,
     'crm/search': Magnifier,
     erp: SquareLayoutGrid5,
     'erp/accounting': Receipt2,

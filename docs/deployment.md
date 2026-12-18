@@ -843,8 +843,9 @@ AI_RERANK_LOCAL_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
 Setting them changes the retriever revision, so knowledge search refuses
 (the mount gate) until a RAG record measured under the reranked revision is
 committed. Set them together with that record, never before. The record comes
-from dispatching the `RAG eval` workflow with `rerank` ticked, which runs
-`tei-rerank` beside the embedder; the scheduled Sunday run never reranks. Unset, search
+from the `RAG eval` workflow with `rerank` ticked, which runs `tei-rerank`
+beside the embedder; every scheduled Sunday run reranks (production has set
+them since 2026-12-17), and a dispatch does unless `rerank` is unticked. Unset, search
 keeps the vector store's order. `AI_RERANK_LOCAL_MODEL` must equal
 `--model-id`: the client reads `/info` first and sends no passage to a
 reranker that names another model.

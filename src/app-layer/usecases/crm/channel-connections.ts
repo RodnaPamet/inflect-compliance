@@ -317,14 +317,19 @@ async function releaseGrant(provider: CrmChannelProvider, token: string): Promis
  * Remove the message bodies CRM kept from a mailbox (P08.2): when its content
  * opt-in is turned off and when it is revoked. Each message keeps its
  * metadata and is stamped with when its body went; the provider's mail is
- * not touched.
+ * not touched. The text of the replies written on it goes too, so a reply
+ * still waiting is refused when the send job asks again.
  */
 async function removeMailBodiesInTx(db: PrismaTx, ctx: RequestContext, connectionId: string, at: Date): Promise<number> {
     const removed = await db.crmMailMessage.updateMany({
         where: { tenantId: ctx.tenantId, connectionId, bodyRemovedAt: null, messageBody: { not: null } },
         data: { messageBody: null, bodyRemovedAt: at },
     });
-    return removed.count;
+    const replies = await db.crmMailReply.updateMany({
+        where: { tenantId: ctx.tenantId, connectionId, bodyRemovedAt: null, replyBody: { not: null } },
+        data: { replyBody: null, bodyRemovedAt: at },
+    });
+    return removed.count + replies.count;
 }
 
 /** The workspace's connections, live first, then by kind and name. */
@@ -638,8 +643,9 @@ export interface CrmChannelConnectionRevocation {
 
 /**
  * A manager revokes a connection. It is revoked here FIRST (the token cleared
- * in the same write), so nothing reads through it from that moment, then the
- * grant is released at the provider. A provider that cannot be reached is
+ * in the same write, the mail bodies and calendar busy times CRM kept removed
+ * in the same transaction), so nothing reads through it from that moment, then
+ * the grant is released at the provider. A provider that cannot be reached is
  * reported and recorded. Revoking a revoked connection answers it as it is.
  */
 export async function revokeCrmChannelConnection(
@@ -669,8 +675,10 @@ export async function revokeCrmChannelConnection(
             throw staleVersion('CrmChannelConnection', latest.version);
         }
         // The bodies CRM kept go with the grant; the conversations, their
-        // metadata and their links to CRM records stay.
+        // metadata and their links to CRM records stay. A calendar's busy
+        // times go whole: nothing else in CRM points at them (P08.3).
         const bodiesRemoved = await removeMailBodiesInTx(db, ctx, connectionId, at);
+        const eventsRemoved = (await db.crmCalendarEvent.deleteMany({ where: { tenantId: ctx.tenantId, connectionId } })).count;
         const after = await readChannelConnection(db, ctx, connectionId);
         await logEvent(db, ctx, {
             action: 'CRM_CHANNEL_CONNECTION_REVOKED',
@@ -683,6 +691,7 @@ export async function revokeCrmChannelConnection(
                 kind: after.kind,
                 provider: after.provider,
                 bodiesRemoved,
+                eventsRemoved,
             },
         });
         return { row: after, token: before.grantToken, provider: before.provider };

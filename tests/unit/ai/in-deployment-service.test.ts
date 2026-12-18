@@ -268,6 +268,16 @@ describe('inDeploymentRequest — a private address is dialled, pinned to what w
         expect(mockFetch.mock.calls[0][1]?.dispatcher).toBeDefined();
     });
 
+    // undici's own per-phase timers default to 300 s and cut a 600 s Docling
+    // parse at 300 s, whatever the caller's deadline said (2026-12-18). The
+    // AbortSignal over the whole request is the one bound.
+    it('the caller\'s deadline is the one bound: undici\'s header and body timers are off', async () => {
+        mockLookup.mockResolvedValue([{ address: '10.0.3.4', family: 4 }]);
+        mockFetch.mockResolvedValue(ok('{}'));
+        await inDeploymentRequest('doc-parser', 'http://docling:5001/v1/convert/source', POST, BOUNDS);
+        expect(mockAgentOptions.mock.calls[0][0]).toMatchObject({ headersTimeout: 0, bodyTimeout: 0 });
+    });
+
     it('loopback is inside: a service on the same host is dialled', async () => {
         mockLookup.mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
         mockFetch.mockResolvedValue(ok('{}'));

@@ -10,10 +10,12 @@
 model ControlKeySequence {
   tenantId  String @id
   lastValue Int    @default(0)
+
+  @@schema("public")
 }
 
 model Control {
-  id                           String                   @id @default(cuid())
+  id                           String                    @id @default(cuid())
   /// NULLABLE ON PURPOSE. A NULL tenant is a GLOBAL LIBRARY control — the
   /// shared catalogue every tenant can read but none can write:
   ///
@@ -48,7 +50,7 @@ model Control {
   successCriteria              String?
   testingMethodology           String?
   category                     String?
-  status                       ControlStatus            @default(NOT_STARTED)
+  status                       ControlStatus             @default(NOT_STARTED)
   effectiveness                Int?
   /// RQ3-8 — annual cost (operate + maintain) in the tenant's
   /// currency. Float matches the existing money-field pattern
@@ -57,7 +59,7 @@ model Control {
   /// a typed `NO_COST` reason rather than fabricating a number.
   annualCost                   Float?
   lastTested                   DateTime?
-  isCustom                     Boolean                  @default(false)
+  isCustom                     Boolean                   @default(false)
   ownerUserId                  String?
   createdByUserId              String?
   frequency                    ControlFrequency?
@@ -91,19 +93,19 @@ model Control {
   automationKey                String?
   automationType               ControlAutomationType?
   mitigationType               ControlMitigationType?
-  applicability                Applicability            @default(APPLICABLE)
+  applicability                Applicability             @default(APPLICABLE)
   applicabilityJustification   String?
   applicabilityDecidedByUserId String?
   applicabilityDecidedAt       DateTime?
-  createdAt                    DateTime                 @default(now())
-  updatedAt                    DateTime                 @updatedAt
+  createdAt                    DateTime                  @default(now())
+  updatedAt                    DateTime                  @updatedAt
   deletedAt                    DateTime?
   deletedByUserId              String?
   retentionUntil               DateTime?
-  applicabilityDecidedBy       User?                    @relation("ControlApplicabilityDecider", fields: [applicabilityDecidedByUserId], references: [id])
-  createdBy                    User?                    @relation("ControlCreator", fields: [createdByUserId], references: [id])
-  owner                        User?                    @relation("ControlOwner", fields: [ownerUserId], references: [id])
-  tenant                       Tenant?                  @relation(fields: [tenantId], references: [id])
+  applicabilityDecidedBy       User?                     @relation("ControlApplicabilityDecider", fields: [applicabilityDecidedByUserId], references: [id])
+  createdBy                    User?                     @relation("ControlCreator", fields: [createdByUserId], references: [id])
+  owner                        User?                     @relation("ControlOwner", fields: [ownerUserId], references: [id])
+  tenant                       Tenant?                   @relation(fields: [tenantId], references: [id])
   // Auditor step 8 (#6037) — discussion on the control. Cascades with it.
   comments                     Comment[]
   // Auditor step 9 (#6038) — evidence requests about this control. SET NULL ("controlId").
@@ -118,8 +120,8 @@ model Control {
   evidenceControlLinks         EvidenceControlLink[]
   agenticEvidenceArtefacts     AgenticEvidenceArtefact[]
   frameworkMappings            FrameworkMapping[]
-  findings                     Finding[]                @relation("FindingControl")
-  compensatingForFindings      Finding[]                @relation("FindingCompensatingControl")
+  findings                     Finding[]                 @relation("FindingControl")
+  compensatingForFindings      Finding[]                 @relation("FindingCompensatingControl")
   integrationExecutions        IntegrationExecution[]
   policyLinks                  PolicyControlLink[]
   processEdgeControls          ProcessEdgeControl[]
@@ -131,8 +133,8 @@ model Control {
   // (a) exceptions registered against THIS control,
   // (b) exceptions that name THIS control as their compensating
   //     control (i.e. "we mitigate the gap by doing this").
-  exceptions                   ControlException[]       @relation("ControlExceptionAffected")
-  compensatingForExceptions    ControlException[]       @relation("ControlExceptionCompensating")
+  exceptions                   ControlException[]        @relation("ControlExceptionAffected")
+  compensatingForExceptions    ControlException[]        @relation("ControlExceptionCompensating")
   /// `@@index([tenantId, category])` was DROPPED on 2026-08-08 (roadmap P3.4),
   /// together with the raw `category` list filter it backed. The Category
   /// column renders a DERIVED value (`categorizeControl`: ISO Annex clause →
@@ -194,6 +196,7 @@ model Control {
   // Postgres can't selectively scan one tenant's slice for a
   // specific owner without an additional filter pass.
   @@index([tenantId, ownerUserId])
+  @@schema("public")
 }
 
 model RiskControl {
@@ -212,6 +215,7 @@ model RiskControl {
   @@unique([tenantId, riskId, controlId])
   @@index([tenantId, controlId])
   @@index([tenantId])
+  @@schema("public")
 }
 
 model ControlAsset {
@@ -231,6 +235,7 @@ model ControlAsset {
   @@unique([tenantId, controlId, assetId])
   @@index([tenantId, assetId])
   @@index([tenantId])
+  @@schema("public")
 }
 
 model ControlContributor {
@@ -245,6 +250,7 @@ model ControlContributor {
 
   @@unique([controlId, userId])
   @@index([tenantId])
+  @@schema("public")
 }
 
 model ControlEvidenceLink {
@@ -274,6 +280,7 @@ model ControlEvidenceLink {
   @@index([tenantId])
   @@index([controlId])
   @@index([tenantId, biaId])
+  @@schema("public")
 }
 
 model ControlTemplate {
@@ -307,6 +314,8 @@ model ControlTemplate {
   requirementLinks   ControlTemplateRequirementLink[]
   tasks              ControlTemplateTask[]
   packLinks          PackTemplateLink[]
+
+  @@schema("public")
 }
 
 model ControlTemplateTask {
@@ -350,6 +359,7 @@ model ControlTemplateTask {
   /// (templateId, deprecatedAt) ordered by sortOrder.
   @@index([templateId, contentHash])
   @@index([templateId, deprecatedAt])
+  @@schema("public")
 }
 
 model ControlTemplateRequirementLink {
@@ -360,6 +370,7 @@ model ControlTemplateRequirementLink {
   template      ControlTemplate      @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
   @@unique([templateId, requirementId])
+  @@schema("public")
 }
 
 model ControlRequirementLink {
@@ -380,6 +391,7 @@ model ControlRequirementLink {
 
   @@unique([controlId, requirementId])
   @@index([tenantId, requirementId])
+  @@schema("public")
 }
 
 model ControlTestPlan {
@@ -417,6 +429,12 @@ model ControlTestPlan {
   runs               ControlTestRun[]
   steps              ControlTestStep[]
 
+  /// #2356 batch 3 — the composite an FK from a tenant-scoped child
+  /// references. `id` alone is already unique; this exists so Postgres
+  /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
+  /// makes a cross-tenant reference unrepresentable rather than merely
+  /// filtered.
+  @@unique([id, tenantId])
   @@index([tenantId])
   @@index([tenantId, controlId])
   @@index([tenantId, nextDueAt])
@@ -424,13 +442,7 @@ model ControlTestPlan {
   @@index([tenantId, nextRunAt])
   @@index([tenantId, automationType, status])
   @@index([tenantId, deletedAt])
-
-  /// #2356 batch 3 — the composite an FK from a tenant-scoped child
-  /// references. `id` alone is already unique; this exists so Postgres
-  /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
-  /// makes a cross-tenant reference unrepresentable rather than merely
-  /// filtered.
-  @@unique([id, tenantId])
+  @@schema("public")
 }
 
 model ControlTestRun {
@@ -457,18 +469,18 @@ model ControlTestRun {
   // (90d) erases its runs too (runs' evidence links already cascade).
   testPlan         ControlTestPlan           @relation(fields: [testPlanId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
-  @@index([tenantId])
-  @@index([tenantId, testPlanId])
-  @@index([tenantId, result])
-  @@index([tenantId, executedAt])
-  @@index([tenantId, controlId])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId])
+  @@index([tenantId, testPlanId])
+  @@index([tenantId, result])
+  @@index([tenantId, executedAt])
+  @@index([tenantId, controlId])
+  @@schema("public")
 }
 
 model ControlTestEvidenceLink {
@@ -494,6 +506,7 @@ model ControlTestEvidenceLink {
   @@unique([testRunId, kind, fileId])
   @@index([tenantId])
   @@index([tenantId, testRunId])
+  @@schema("public")
 }
 
 model ControlTestStep {
@@ -509,6 +522,7 @@ model ControlTestStep {
   testPlan       ControlTestPlan @relation(fields: [testPlanId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
   @@index([tenantId, testPlanId])
+  @@schema("public")
 }
 
 model ControlException {
@@ -594,4 +608,5 @@ model ControlException {
   @@index([tenantId, deletedAt])
   @@index([tenantId, createdAt])
   @@index([renewedFromId])
+  @@schema("public")
 }

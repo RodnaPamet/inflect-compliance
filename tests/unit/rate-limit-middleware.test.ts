@@ -53,6 +53,8 @@ import {
     CRM_INTAKE_SUBMIT_LIMIT,
     CRM_INTAKE_READ_LIMIT,
     CRM_QUOTE_DOCUMENT_READ_LIMIT,
+    CRM_BOOKING_LINK_READ_LIMIT,
+    CRM_BOOKING_LINK_ACT_LIMIT,
 } from '@/lib/security/rate-limit';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -543,6 +545,10 @@ describe('Preset policy sanity', () => {
         // A customer opens a quote link a handful of times (P06.3a); a token
         // is 256 random bits, so the budget is about a link passed around.
         ['CRM_QUOTE_DOCUMENT_READ_LIMIT', CRM_QUOTE_DOCUMENT_READ_LIMIT, 30, 60 * 1000, undefined],
+        // A customer opens a booking link a handful of times and spends it
+        // once (P08.3b); the use budget bounds racing a reschedule.
+        ['CRM_BOOKING_LINK_READ_LIMIT', CRM_BOOKING_LINK_READ_LIMIT, 30, 60 * 1000, undefined],
+        ['CRM_BOOKING_LINK_ACT_LIMIT', CRM_BOOKING_LINK_ACT_LIMIT, 10, 60 * 1000, undefined],
     ];
 
     it('the pinned table covers every preset the module exports', () => {

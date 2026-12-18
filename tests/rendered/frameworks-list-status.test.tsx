@@ -413,3 +413,51 @@ describe('the crosswalk hint on a touch screen', () => {
         );
     });
 });
+
+describe('a cut inherited-reach read (#6381 follow-up)', () => {
+    // The "partly covered from your other frameworks" counts come from reads
+    // that stop at a cap. When one did, the list says the counts may be low;
+    // when none did, it says nothing — a banner on every render would be noise
+    // nobody reads, and one never shown hides the cut it exists for.
+    const coverages = { ISO27001: { coveragePercent: 4, mapped: 4, total: 93 } };
+
+    it('shows the banner, naming what may be low, when the summary was cut', () => {
+        render(
+            <FrameworksClient
+                frameworks={FRAMEWORKS}
+                coverages={coverages}
+                inheritedReach={{ NIS2: 3 }}
+                inheritedTruncated
+                tenantSlug="acme"
+            />,
+        );
+        const banner = screen.getByTestId('list-truncation-banner');
+        expect(banner.textContent).toContain(en.frameworks.list.inheritedTruncated);
+    });
+
+    it('shows no banner when the summary was whole, or when the prop is absent', () => {
+        render(
+            <FrameworksClient
+                frameworks={FRAMEWORKS}
+                coverages={coverages}
+                inheritedReach={{ NIS2: 3 }}
+                inheritedTruncated={false}
+                tenantSlug="acme"
+            />,
+        );
+        // The hint itself renders, so the page is the one under test.
+        expect(screen.getByTestId('fw-inherited-reach-NIS2')).toBeTruthy();
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+        cleanup();
+
+        render(<FrameworksClient frameworks={FRAMEWORKS} coverages={coverages} inheritedReach={{ NIS2: 3 }} tenantSlug="acme" />);
+        expect(screen.getByTestId('fw-inherited-reach-NIS2')).toBeTruthy();
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+    });
+
+    it('carries the sentence in both locales', () => {
+        expect(typeof en.frameworks.list.inheritedTruncated).toBe('string');
+        expect(typeof bg.frameworks.list.inheritedTruncated).toBe('string');
+        expect(bg.frameworks.list.inheritedTruncated).not.toBe(en.frameworks.list.inheritedTruncated);
+    });
+});

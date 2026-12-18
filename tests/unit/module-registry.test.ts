@@ -65,10 +65,16 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
     });
 
     it('opens its organization page on its root, which the organization switcher links to (P01.4)', () => {
+        // A module with no page yet (PM until F1) has no organization page either.
+        if (manifest.pages.length === 0) {
+            expect(manifest.orgPages).toEqual([]);
+            return;
+        }
         expect(manifest.orgPages).toContain(manifest.root);
     });
 
     it('renders every organization page under its own layout, which asks the organization', () => {
+        if (manifest.orgPages.length === 0) return;
         const layout = `src/app/org/[orgSlug]/(app)/${manifest.root}/layout.tsx`;
         const body = fs.existsSync(path.join(ROOT, layout)) ? read(layout) : '';
         const asks = body.includes(`orgModulePageRefusal(orgSlug, '${id}')`) && body.includes('if (refusal) redirect(refusal);');
@@ -189,8 +195,8 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
 });
 
 describe('the registry', () => {
-    it('lists the four modules once, and GRC and Audit are tagged in place by the ownership map', () => {
-        expect([...MODULE_ORDER].sort()).toEqual(['AUDIT', 'CRM', 'ERP', 'GRC']);
+    it('lists the five modules once, and GRC and Audit are tagged in place by the ownership map', () => {
+        expect([...MODULE_ORDER].sort()).toEqual(['AUDIT', 'CRM', 'ERP', 'GRC', 'PM']);
         for (const m of Object.values(EDITION_MODULE_MANIFESTS)) {
             expect(fs.existsSync(path.join(ROOT, m.taggedIn))).toBe(true);
         }

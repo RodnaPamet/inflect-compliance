@@ -414,8 +414,6 @@ network_policies:
       port: 443
     - host: workstations.googleapis.com
       port: 443
-    - host: aiplatform.googleapis.com
-      port: 443
     - host: redis.googleapis.com
       port: 443
     - host: oauth2.googleapis.com
