@@ -160,6 +160,8 @@ export const MAIN_PAGES: readonly string[] = [
     '/framework-updates',
     '/issues',
     '/notifications',
+    // The Islestone module's home (module map, F1), a rail destination as above.
+    '/pm',
     '/policies',
     '/processes',
     '/reports',

@@ -12,11 +12,12 @@
  */
 import { useMemo } from 'react';
 import { useTenantContext } from '@/lib/tenant-context-provider';
-import { heldGrantedModules, type GrantedModuleId } from '@/lib/modules/gate';
+import { heldGrantedModulesOfKey, heldModulesKey, type GrantedModuleId } from '@/lib/modules/gate';
 
 export function useHeldModules(): GrantedModuleId[] {
     const { modules } = useTenantContext();
-    const crm = modules.crm === true;
-    const erp = modules.erp === true;
-    return useMemo(() => heldGrantedModules({ crm, erp }), [crm, erp]);
+    // Every root of the registry, not a named few: a module added there is
+    // read here with no change (PM was missed while this named CRM and ERP).
+    const key = heldModulesKey(modules);
+    return useMemo(() => heldGrantedModulesOfKey(key), [key]);
 }

@@ -400,7 +400,8 @@ As built, beside those steps: an empty `PM_MANIFEST` and `PM_AGENT_TOOLS`
 organization page either; the switchers' PM glyph; the legacy access
 baseline's four `pm` probe rows and a "PM only" explicit profile, the probes'
 owner read from `reservedRoots` while nothing lives under the root; and no
-`page:pm` or `api:pm` route entry in the map until F1 puts something there.
+`page:pm` or `api:pm` route entry in the map until F1 put something there (it
+did: see "As built (F1)").
 
 **Deploy 2 (pull request P3): writers.** The grant command and the
 workspace opt-out accept `PM` for a Compliance organization (an audit-edition
@@ -666,8 +667,8 @@ As built (P8):
 As built (P9, decisions 812 and 842):
 - **The module's types, readers-first.** 21 `NotificationType` values and 13
   `EmailNotificationType` values, each prefixed `PM_` (decision 842), each enum
-  in its own migration (`20261218150000_notification_type_pm`,
-  `20261218150100_email_notification_type_pm`), declared after `GENERAL` and
+  in its own migration (`20261218200000_notification_type_pm`,
+  `20261218200100_email_notification_type_pm`), declared after `GENERAL` and
   after `CLIENT_REQUEST_DIGEST`. Nothing writes them yet: A12 does, and
   `tests/guards/pm-notification-types-not-written.test.ts` refuses any file
   outside the module's own directories that names one. The admin settings page
@@ -676,7 +677,7 @@ As built (P9, decisions 812 and 842):
   `tests/guardrails/enum-member-order-matches-migrations.test.ts` grow by the
   appended values; no existing member moved.
 - **Read and done.** `Notification.readAt` and `archivedAt`
-  (`20261218150200_notification_read_archived`). The trigger
+  (`20261218200200_notification_read_archived`). The trigger
   `notification_read_at_follows_read` sets `readAt` when a row becomes read and
   clears it when it becomes unread, for every writer, so a container on the
   previous release that writes only `read` keeps the pair true; the CHECK
@@ -950,9 +951,46 @@ P9 and P10 are needed only by A12 and Phase 6 respectively, and may land later.
 
 | PR | Scope | Size | Depends on |
 |---|---|---|---|
-| F1 | Skeleton: `src/lib/modules/pm/` (manifest with sections, `agent-tools.ts` empty, `jobs.ts` empty), the home page and access probe, the rail, the schema file convention, the module copy namespace | S | P3, P6 |
+| F1 (built) | Skeleton: `src/lib/modules/pm/` (manifest with sections, `agent-tools.ts` empty, `jobs.ts` empty), the home page and access probe, the rail, the schema file convention, the module copy namespace | S | P3, P6 |
 | F2 | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
 | F3 | The module's perf project: the scale seed's skeleton and the plan-check harness for `pm` tables (decision 830) | M | F2 |
+
+As built (F1):
+- **The skeleton.** `PM_MANIFEST` names its home (`pm`), its access route
+  (`pm/access`), its organization page (`pm`, the organization's workspaces
+  using PM, as P01.4 built CRM's) and a rail of one entry, the home.
+  `src/lib/modules/pm/jobs.ts` is empty beside the empty `agent-tools.ts`.
+- **The gate and the keys.** `src/app-layer/usecases/pm/policy.ts`:
+  `pmGate` (the caller reads and the workspace holds PM, else 404) and
+  `assertPm(ctx, [domain, action])`, which asks one key of the module's domains
+  and writes `AUTHZ_DENIED` (reason `PM_<DOMAIN>_<ACTION>_REQUIRED`) before a
+  403. Every later PM usecase starts with one of them. The keys come from the
+  role in the module (decision 802), so an inflect OWNER's own set opens
+  nothing of it.
+- **The home and the access probe.** `GET /api/t/:slug/pm/access` and the home
+  page ask `confirmPmAccess`: the gate and `pm.view`. The home shows the
+  module's name until A3's pages take its place. The frame (`ModuleFrame`) is
+  the one CRM and ERP use.
+- **The rail.** D4's sections: `ModuleNavItem` gains `sectionKey` (a heading
+  in the `modules` namespace) and `permission` (one of the module's keys);
+  `railGroups` groups the entries in order of first appearance and leaves out
+  an entry whose key the person does not hold (the page's gate still decides).
+  CRM's and ERP's rails name neither and draw as before.
+- **Held modules read from every root.** `useHeldModules` and the palette's
+  scope bridge read only `crm` and `erp`, so a workspace holding PM drew no
+  switcher or rail; both now read `heldModulesKey`, which names every root of
+  the registry. The switcher marks any granted module current inside it (it
+  named CRM and ERP).
+- **The schema file convention** is P6's (`pm.prisma`, `pm-<area>.prisma`,
+  `@@schema("pm")`, the `Pm` prefix where a name is taken), held by
+  `tests/guards/pm-schema-qualified-sql.test.ts`; F1 adds nothing to it.
+- **Copy** is `modules.pm.*` in English and Bulgarian.
+- Tests: `tests/unit/pm-module-access.test.ts` (the gate, the key, the audited
+  refusal, the route's 404, 403 and 200), cases in
+  `tests/unit/module-navigation.test.ts` and
+  `tests/rendered/module-switcher.test.tsx` (a PM workspace's switcher, and a
+  rail entry hidden without its key); the access baseline gains the route's and
+  the organization page's rows.
 
 **Feature areas, in Islestone's build order.** Each row names the Islestone
 sub-phases it brings and its rough size.

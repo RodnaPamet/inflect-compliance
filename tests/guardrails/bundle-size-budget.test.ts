@@ -715,7 +715,21 @@ const BUDGETS_KB: Record<string, number> = {
     // the rest is the regrouping, which every route but the risk pages takes
     // alike. Local builds read within 0.1 KB of CI here. 586 is measured + ~4,
     // the convention.
-    'root': 586,
+    //
+    // Raised by the PM module's skeleton (Islestone module map, F1, #6527).
+    // F1 names PM in the module registry, the manifests' rail sections and the
+    // gate's held-modules key, which the tenant and org shells share, and
+    // webpack regroups the shared chunks again: a 2.4 KB popover-menu chunk
+    // the product already ships moves into the org dashboard's client entry,
+    // which Next merges into every org route. `org/…/settings/page`, KB:
+    //       main (a2b5c727d), local webpack build    581.5
+    //       branch, local webpack build              584.1
+    //       main, CI (merge group of #6525)          584.1
+    //       branch, CI                               586.6
+    // Local builds read about 2.5 KB under CI here; the difference between
+    // the two builds (2.6 KB) is the same in both. 591 is measured + ~4, the
+    // convention.
+    'root': 591,
 };
 
 /** Map an app route key to a budget key. */

@@ -3,7 +3,7 @@
 /**
  * The module switcher and a module's own rail (Inflect Business P01.2).
  *
- * The switcher is drawn only for a workspace that holds CRM or ERP, so the
+ * The switcher is drawn only for a workspace that holds a granted module, so the
  * sidebar of every other workspace is exactly what it was. It lists the
  * workspace's own product (Compliance or Audit) and each module it holds, and
  * nothing else; each module link opens where the person last left that module
@@ -12,7 +12,7 @@
  * Inside a module, the sidebar shows that module's rail, read from its
  * manifest, in place of the product's sections.
  *
- * `SidebarNav` loads this module only for a workspace that holds CRM or ERP
+ * `SidebarNav` loads this module only for a workspace that holds a granted module
  * (`ModuleSidebar`, through `next/dynamic`), so no other workspace carries the
  * switcher, the rail, the manifests or their glyphs in its first load.
  *
@@ -41,13 +41,13 @@ import {
     SquareCheck,
     SquareLayoutGrid5,
 } from '@inflect/ui/components/ui/icons/glyphs';
-import { useTenantContext } from '@/lib/tenant-context-provider';
+import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
 import { useEdition } from '@/lib/edition/use-edition';
 import { brandNameFor } from '@/lib/edition/brand';
 import { GRANTED_MODULES, moduleOfPathname, type GrantedModuleId } from '@/lib/modules/gate';
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import type { ModuleId } from '@/lib/modules/manifest-types';
-import { moduleRail, switcherEntries } from '@/lib/modules/navigation';
+import { holdsDottedKey, moduleRail, railGroups, switcherEntries } from '@/lib/modules/navigation';
 import { NavItem } from '@/components/layout/nav-item';
 import type { NavGlyph } from '@/components/layout/nav-item';
 import { NavSection } from '@/components/layout/nav-section';
@@ -74,6 +74,7 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'crm/search': Magnifier,
     erp: SquareLayoutGrid5,
     'erp/accounting': Receipt2,
+    pm: SquareLayoutGrid5,
 };
 
 interface ModuleSwitcherProps {
@@ -117,7 +118,7 @@ export function ModuleSwitcher({ onNavClick }: ModuleSwitcherProps) {
         <NavSection title={t('switcherTitle')} isFirst>
             <div role="list" aria-label={t('switcherLabel')} data-testid="module-switcher">
                 {entries.map((entry) => {
-                    const granted = entry.id === 'CRM' || entry.id === 'ERP';
+                    const granted = (GRANTED_MODULES as readonly ModuleId[]).includes(entry.id);
                     const active = granted ? here === entry.id : here === null;
                     return (
                         <div role="listitem" key={entry.id}>
@@ -146,27 +147,37 @@ export interface ModuleRailItem {
     exact: boolean;
 }
 
+/** One group of the rail: its heading, and its entries. */
+export interface ModuleRailSection {
+    title: string;
+    items: ModuleRailItem[];
+}
+
 /**
  * The rail to draw in place of the product's sections: the module's own
  * pages when the path is under a module this workspace holds, else `null`.
+ * Entries are grouped by the manifest's section headings (the module's name
+ * heads the entries without one), and an entry naming a permission the person
+ * does not hold is left out.
  */
-export function useModuleRail(pathname: string): { title: string; items: ModuleRailItem[] } | null {
+export function useModuleRail(pathname: string): ModuleRailSection[] | null {
     const t = useTranslations('modules');
     const { tenantSlug } = useTenantContext();
+    const permissions = usePermissions();
     const held = useHeldModules();
     const here = moduleOfPathname(pathname);
     if (here === null || !held.includes(here)) return null;
     const manifest = GRANTED_MODULE_MANIFESTS[here];
     const label = t as unknown as (key: string) => string;
-    return {
-        title: label(`names.${here}`),
-        items: moduleRail(here).map((item) => ({
+    return railGroups(moduleRail(here), (key) => holdsDottedKey(permissions, key)).map((group) => ({
+        title: group.sectionKey === null ? label(`names.${here}`) : label(group.sectionKey),
+        items: group.items.map((item) => ({
             href: `/t/${tenantSlug}/${item.href}`,
             label: label(item.labelKey),
             icon: RAIL_GLYPH[item.href] ?? GridIcon,
             exact: item.href === manifest.home,
         })),
-    };
+    }));
 }
 
 interface ModuleSidebarProps {
@@ -184,9 +195,9 @@ export function ModuleSidebar({ onNavClick }: ModuleSidebarProps) {
     return (
         <>
             <ModuleSwitcher onNavClick={onNavClick} />
-            {rail && (
-                <NavSection title={rail.title}>
-                    {rail.items.map((item) => (
+            {rail?.map((section) => (
+                <NavSection key={section.title} title={section.title}>
+                    {section.items.map((item) => (
                         <NavItem
                             key={item.href}
                             href={item.href}
@@ -198,7 +209,7 @@ export function ModuleSidebar({ onNavClick }: ModuleSidebarProps) {
                         />
                     ))}
                 </NavSection>
-            )}
+            ))}
         </>
     );
 }

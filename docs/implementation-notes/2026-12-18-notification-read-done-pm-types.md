@@ -19,9 +19,9 @@ readers-first, so A12 can write them without a second deploy.
 
 | File | Role |
 |---|---|
-| `prisma/migrations/20261218150000_notification_type_pm` | The 21 `NotificationType` values |
-| `prisma/migrations/20261218150100_email_notification_type_pm` | The 13 `EmailNotificationType` values |
-| `prisma/migrations/20261218150200_notification_read_archived` | `readAt`, `archivedAt`, trigger, CHECK, backfill, index |
+| `prisma/migrations/20261218200000_notification_type_pm` | The 21 `NotificationType` values |
+| `prisma/migrations/20261218200100_email_notification_type_pm` | The 13 `EmailNotificationType` values |
+| `prisma/migrations/20261218200200_notification_read_archived` | `readAt`, `archivedAt`, trigger, CHECK, backfill, index |
 | `prisma/schema/enums.prisma`, `automation.prisma` | The values and columns |
 | `src/app-layer/repositories/NotificationRepository.ts` | The bell skips Done rows; `markAsRead` names `readAt` |
 | `tests/guards/pm-notification-types-not-written.test.ts` | Nothing outside the module writes a `PM_` type |

@@ -25,6 +25,19 @@ export interface ModuleNavItem {
     readonly href: string;
     /** The key of its label in the `modules` translation namespace. */
     readonly labelKey: string;
+    /**
+     * The heading of the group it sits under, a key in the `modules`
+     * namespace (Islestone module map, D4, pull request F1). Entries without
+     * one sit under the module's name; the groups keep the order of their
+     * first entry.
+     */
+    readonly sectionKey?: string;
+    /**
+     * One of the module's own permission keys: the entry is drawn only for a
+     * person who holds it. The rail hides what the page's own gate would
+     * refuse; the gate still decides.
+     */
+    readonly permission?: string;
 }
 
 /**

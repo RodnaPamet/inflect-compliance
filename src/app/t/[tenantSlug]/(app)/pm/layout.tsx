@@ -1,0 +1,30 @@
+import { randomUUID } from 'node:crypto';
+import type { ReactNode } from 'react';
+import { ModuleFrame } from '@/components/modules/ModuleFrame';
+import { redirect } from 'next/navigation';
+import { modulePageRefusalTarget } from '@/lib/modules/module-page';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * The PM module's frame (Islestone; module map, F1). Asks the module gate on
+ * every server render, so every navigation into the module is judged here,
+ * and hands the frame a fresh render id so a copy restored from a cache is
+ * confirmed before it is shown (see `ModuleFrame`).
+ */
+export default async function PMModuleLayout({
+    children,
+    params,
+}: {
+    children: ReactNode;
+    params: Promise<{ tenantSlug: string }>;
+}) {
+    const { tenantSlug } = await params;
+    const refusal = await modulePageRefusalTarget('PM', tenantSlug);
+    if (refusal) redirect(refusal);
+    return (
+        <ModuleFrame module="PM" renderId={randomUUID()}>
+            {children}
+        </ModuleFrame>
+    );
+}

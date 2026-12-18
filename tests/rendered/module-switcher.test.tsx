@@ -48,12 +48,15 @@ import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { useUnsavedNavigationGuard } from '@/lib/hooks';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import { moduleLocationKey } from '@/lib/modules/navigation';
 import { recentsStorageKey } from '@/lib/palette/recents';
 
 import { makeRequestContext } from '../helpers/make-context';
 
-function tenant(modules: { crm?: boolean; erp?: boolean }, edition?: TenantContextValue['edition']): TenantContextValue {
+type Held = { crm?: boolean; erp?: boolean; pm?: boolean };
+
+function tenant(modules: Held, edition?: TenantContextValue['edition'], appPermissions = getPermissionsForRole('OWNER')): TenantContextValue {
     return {
         userId: 'user-1',
         tenantId: 'tenant-1',
@@ -62,7 +65,7 @@ function tenant(modules: { crm?: boolean; erp?: boolean }, edition?: TenantConte
         role: 'OWNER',
         membershipRole: 'OWNER',
         permissions: makeRequestContext('OWNER').permissions,
-        appPermissions: getPermissionsForRole('OWNER'),
+        appPermissions,
         modules: { processCanvas: true, ...modules },
         ...(edition === undefined ? {} : { edition }),
     };
@@ -73,10 +76,10 @@ function Guard({ dirty }: { dirty: boolean }) {
     return null;
 }
 
-function mount(modules: { crm?: boolean; erp?: boolean }, opts: { edition?: TenantContextValue['edition']; dirty?: boolean } = {}) {
+function mount(modules: Held, opts: { edition?: TenantContextValue['edition']; dirty?: boolean; appPermissions?: TenantContextValue['appPermissions'] } = {}) {
     return render(
         <KeyboardShortcutProvider>
-            <TenantProvider value={tenant(modules, opts.edition)}>
+            <TenantProvider value={tenant(modules, opts.edition, opts.appPermissions)}>
                 <Guard dirty={opts.dirty ?? false} />
                 <SidebarContent user={{ name: 'Ada' }} onLogout={() => {}} />
             </TenantProvider>
@@ -172,6 +175,25 @@ describe('inside a module, the rail replaces the product sections', () => {
         expect(links.filter((h) => !/\/(crm|erp)(\/|$)/.test(h))).toEqual(['/t/acme/dashboard', '/t/acme/admin']);
         const active = container.querySelector('a[href="/t/acme/crm/accounts"][aria-current="page"]');
         expect(active).not.toBeNull();
+    });
+
+    it('lists PM for a workspace holding it, and marks it current inside the module', () => {
+        // The held flags are read for every root of the registry: the switcher
+        // once read only CRM and ERP, and a PM workspace drew no switcher.
+        mockPathname = '/t/acme/pm';
+        const { container } = mount({ pm: true }, { appPermissions: { ...getPermissionsForRole('OWNER'), ...pmPermissionsForRole('MEMBER') } });
+        expect(switcherLinks()).toEqual(['/t/acme/dashboard', '/t/acme/pm']);
+        expect(container.querySelector('[data-testid="module-switcher"] a[href="/t/acme/pm"][aria-current="page"]')).not.toBeNull();
+        expect(allLinks(container).filter((h) => h.startsWith('/t/acme/pm'))).toEqual(['/t/acme/pm', '/t/acme/pm']);
+    });
+
+    it('leaves out a rail entry whose key the person does not hold', () => {
+        // An inflect OWNER's own set holds no module key: the role in the module does.
+        mockPathname = '/t/acme/pm';
+        const { container } = mount({ pm: true });
+        expect(switcherLinks()).toEqual(['/t/acme/dashboard', '/t/acme/pm']);
+        // Only the switcher's link: the rail's home entry needs pm.view.
+        expect(allLinks(container).filter((h) => h.startsWith('/t/acme/pm'))).toEqual(['/t/acme/pm']);
     });
 
     it('keeps the product sections on a module path the workspace does not hold', () => {

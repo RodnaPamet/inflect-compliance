@@ -639,11 +639,13 @@ async function orgAtEdge(token: object, pathname: string): Promise<EdgeOutcome> 
     return { passed, refusedByEdition, refusedByModule };
 }
 
-function setModuleAllowlists(crm: string | undefined, erp: string | undefined) {
+function setModuleAllowlists(crm: string | undefined, erp: string | undefined, pm: string | undefined = undefined) {
     if (crm === undefined) delete process.env.MODULE_PREVIEW_CRM_TENANTS;
     else process.env.MODULE_PREVIEW_CRM_TENANTS = crm;
     if (erp === undefined) delete process.env.MODULE_PREVIEW_ERP_TENANTS;
     else process.env.MODULE_PREVIEW_ERP_TENANTS = erp;
+    if (pm === undefined) delete process.env.MODULE_PREVIEW_PM_TENANTS;
+    else process.env.MODULE_PREVIEW_PM_TENANTS = pm;
 }
 
 /** The console's pages that are not a granted module's (those are 6b's). */
@@ -698,7 +700,7 @@ describe('6b. an organization\'s module pages (Inflect Business P01.4)', () => {
     afterEach(() => setModuleAllowlists(undefined, undefined));
 
     it('walks them on disk', () => {
-        expect(ORG_MODULE_URLS.sort()).toEqual(['/org/firm/crm', '/org/firm/erp']);
+        expect(ORG_MODULE_URLS.sort()).toEqual(['/org/firm/crm', '/org/firm/erp', '/org/firm/pm']);
     });
 
     it.each(ORG_ROLES)('%s: the module gate sends them home while no workspace holds the module, in either edition', async (role) => {
@@ -713,7 +715,7 @@ describe('6b. an organization\'s module pages (Inflect Business P01.4)', () => {
     });
 
     it.each(ORG_ROLES)('%s: once a workspace holds it, the page is the layout\'s to judge, and a grant never widens the edition', async (role) => {
-        setModuleAllowlists('acme', 'acme');
+        setModuleAllowlists('acme', 'acme', 'acme');
         const wrong: string[] = [];
         for (const url of ORG_MODULE_URLS) {
             const plain = await orgAtEdge(orgTokenFor(role), url);

@@ -1053,6 +1053,7 @@ api	personnel	POST	ADMIT	ADMIT	REFUSE
 api	personnel/[employeeId]/manager	PUT	ADMIT	ADMIT	REFUSE
 api	pm/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	pm/[probe]	POST	REFUSE	REFUSE	REFUSE
+api	pm/access	GET	REFUSE	REFUSE	REFUSE
 api	policies	GET	ADMIT	ADMIT	REFUSE
 api	policies	POST	ADMIT	ADMIT	REFUSE
 api	policies/[id]	GET	ADMIT	ADMIT	REFUSE
@@ -1484,6 +1485,7 @@ org-page	evidence	-	N/A	ADMIT	REFUSE
 org-page	initiatives	-	N/A	ADMIT	REFUSE
 org-page	initiatives/[initiativeId]	-	N/A	ADMIT	REFUSE
 org-page	members	-	N/A	ADMIT	ADMIT
+org-page	pm	-	N/A	REFUSE	REFUSE
 org-page	risks	-	N/A	ADMIT	REFUSE
 org-page	settings	-	N/A	ADMIT	ADMIT
 org-page	tenants	-	N/A	ADMIT	ADMIT
