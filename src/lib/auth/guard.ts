@@ -39,6 +39,13 @@ const PUBLIC_PATH_PREFIXES = [
     '/api/audit/shared', // Shared audit pack API endpoint (token-gated)
     '/vendor-assessment/',     // Epic G-3 — external respondent page (token-gated)
     '/api/vendor-assessment/', // Epic G-3 — external respondent API (token-gated)
+    // Inflect Business P08.3d — a CRM booking link's page (token-gated). The
+    // page asks the API's own link check (does it open, in which language);
+    // the booking is read in the browser from `/api/crm-booking/<token>`
+    // (PUBLIC_API_REGEXES below), which refuses every link it will not open
+    // with one 404. Middleware edge-rate-limits this prefix per address
+    // BEFORE this allow.
+    '/crm-booking/',
     // Trust Center — INTENTIONALLY public, unauthenticated compliance page at
     // /trust/<slug>. The page reads ONLY the curated TrustCenter row (enabled
     // ones), never tenant data. Middleware edge-rate-limits /trust/ BEFORE
@@ -94,12 +101,17 @@ const STATIC_EXTENSIONS = /\.(ico|png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|tt
  *     (P06.3a): the token's hash names the link, and the handler refuses a
  *     revoked or expired link, a workspace that does not hold CRM, and a link
  *     whose creator may no longer read the revision
+ *   - `GET|POST /api/crm-booking/<token>`            — a CRM booking link
+ *     (P08.3b): the token's hash names the link, and the handler refuses a
+ *     revoked or lapsed link, a workspace that does not hold CRM, and a
+ *     booking whose host may no longer read CRM
  */
 export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/t\/[^/]+\/devices\/report$/,
     /^\/api\/trust\/(?:[^/]+\/access-request|download\/[^/]+)$/,
     /^\/api\/crm-intake\/[^/]+$/,
     /^\/api\/crm-quote-document\/[^/]+$/,
+    /^\/api\/crm-booking\/[^/]+$/,
 ];
 
 /**

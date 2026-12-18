@@ -5,6 +5,7 @@ import type { Role, OrgRole } from '@prisma/client';
 import type { PermissionSet, OrgPermissionSet } from '@/lib/permissions';
 import type { ActorType } from '@/lib/audit/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import type { ModuleRoles } from '@/lib/modules/role-layers';
 
 export interface RequestContext {
     /** Unique request identifier for log correlation */
@@ -221,6 +222,16 @@ export interface RequestContext {
      * policy shows to the module's own rows.
      */
     heldModules?: readonly GrantedModuleId[];
+    /**
+     * The person's role in each held, role-layered module (owner decision 802;
+     * today PM): what `withModuleRoles` laid the module's keys from, read fresh
+     * when the context is built and never from a session claim (D16). A held
+     * module the person has no role in maps to `null`. ABSENCE IS NO ROLE: a
+     * context without it (an API key, a job holding no layered module) holds
+     * none, and the module's keys in `appPermissions` say the same. Module code
+     * asks keys; a role is read only through `moduleRoleOf`.
+     */
+    moduleRoles?: ModuleRoles;
 }
 
 /** What `getClientCtx` loads for a Client: its level, and nothing else. */

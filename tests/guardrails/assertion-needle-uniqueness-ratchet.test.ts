@@ -679,7 +679,7 @@ const HIGH_MULTIPLICITY = 5;
 // formatter, other languages word the numbers themselves), so
 // `rq3-4-tail-language`'s `/formatTailAwareAle\(/` now names its one call
 // instead of two. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1099;
+const AMBIGUOUS_NEEDLE_BASELINE = 1097;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -820,7 +820,7 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1099;
 // 152 -> 145 on 2026-11-28 (#5996): seven of the compliance-digest needles
 // that left with its source reads (see the ambiguous baseline) had five or
 // more satisfying positions. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 145;
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 144;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise

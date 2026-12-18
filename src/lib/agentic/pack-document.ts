@@ -52,6 +52,7 @@
  * own, so re-rendering a stored pack cannot silently restamp it.
  */
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
 
 import { UNATTENDED_AUTONOMY } from './agent-risk-scoring';
 import {
@@ -387,17 +388,21 @@ export function renderGovernancePackDocument(input: PackDocumentInput): string {
     L.push('comparable and are never summed.');
     L.push('');
 
-    const section = (heading: string, env: Envelope, bodyLines: string[]): void => {
+    const ROW_CAP_LINES = [
+        `TRUNCATED — the underlying population exceeded this pack's row cap, so the`,
+        'rows below are not the whole of it. Narrow the window or read the register.',
+        '',
+    ];
+    /**
+     * `cutLines` overrides the row-cap sentence for a report whose body says
+     * WHICH bound fired (ASI coverage), so a cut it does not describe does not
+     * borrow it. Absent, the envelope's flag decides, as for every other report.
+     */
+    const section = (heading: string, env: Envelope, bodyLines: string[], cutLines?: string[]): void => {
         L.push(THIN);
         L.push(heading);
         L.push(THIN);
-        if (env.truncated) {
-            L.push(
-                `TRUNCATED — the underlying population exceeded this pack's row cap, so the`,
-            );
-            L.push('rows below are not the whole of it. Narrow the window or read the register.');
-            L.push('');
-        }
+        L.push(...(cutLines ?? (env.truncated ? ROW_CAP_LINES : [])));
         L.push('Figures:');
         L.push(...renderMetrics(env.metrics));
         L.push('');
@@ -482,6 +487,9 @@ export function renderGovernancePackDocument(input: PackDocumentInput): string {
 
     // ── 2 — ASI coverage ────────────────────────────────────────────────────
     const asi = pack.asiCoverage.body as {
+        /** Absent on a pack built before the body named its bounds. */
+        agentsTruncated?: boolean;
+        mappingEdgesTruncated?: boolean;
         frameworkInstalled: boolean;
         framework: { key: string; name: string } | null;
         agents: {
@@ -531,7 +539,24 @@ export function renderGovernancePackDocument(input: PackDocumentInput): string {
             );
         }
     }
-    section('2 — ASI RISK COVERAGE', pack.asiCoverage, asiLines);
+    // Which bound cut the ASI report, when the body says. The mapping-edge cut is
+    // not a row cap and must not read as one: it leaves a risk uncovered or
+    // awaiting review that a route past the cut would reach.
+    const asiCutLines =
+        asi.agentsTruncated === undefined && asi.mappingEdgesTruncated === undefined
+            ? undefined
+            : [
+                  ...(asi.agentsTruncated ? ROW_CAP_LINES : []),
+                  ...(asi.mappingEdgesTruncated
+                      ? [
+                            `TRUNCATED — more than ${MAPPING_EDGE_CAP.toLocaleString('en-GB')} mappings between frameworks bear on these`,
+                            'risks and only that many were read, so a risk listed uncovered or awaiting',
+                            'review may be reached by an inherited route that was not read.',
+                            '',
+                        ]
+                      : []),
+              ];
+    section('2 — ASI RISK COVERAGE', pack.asiCoverage, asiLines, asiCutLines);
 
     // ── 3 — approval quality ────────────────────────────────────────────────
     const appr = pack.approvals.body as {

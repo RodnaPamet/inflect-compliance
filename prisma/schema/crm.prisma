@@ -37,14 +37,14 @@ model CrmAccount {
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
-  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  people         CrmAccountPerson[]
-  identifiers    CrmIdentifier[]
-  convertedLeads CrmLead[]          @relation("CrmLeadConvertedAccount")
-  timeline       CrmTimelineEvent[]
-  importAliases  CrmImportAlias[]
-  deals          CrmDeal[]
-  privateNotes   CrmPrivateNote[]
+  tenant          Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  people          CrmAccountPerson[]
+  identifiers     CrmIdentifier[]
+  convertedLeads  CrmLead[]                   @relation("CrmLeadConvertedAccount")
+  timeline        CrmTimelineEvent[]
+  importAliases   CrmImportAlias[]
+  deals           CrmDeal[]
+  privateNotes    CrmPrivateNote[]
   accountingLinks CrmAccountingCustomerLink[]
   mailThreads     CrmMailThread[]
 
@@ -53,6 +53,7 @@ model CrmAccount {
   @@index([tenantId, status, updatedAt])
   @@index([tenantId, nameKey])
   @@index([tenantId, ownerUserId])
+  @@schema("public")
 }
 
 /// A person the workspace knows, at one or more accounts.
@@ -85,6 +86,7 @@ model CrmPerson {
   timeline       CrmTimelineEvent[]
   importAliases  CrmImportAlias[]
   mailThreads    CrmMailThread[]
+  bookings       CrmBooking[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])
@@ -92,6 +94,7 @@ model CrmPerson {
   @@index([tenantId, emailHash])
   @@index([tenantId, phoneHash])
   @@index([tenantId, ownerUserId])
+  @@schema("public")
 }
 
 /// A person at an account. One row per pair.
@@ -110,6 +113,7 @@ model CrmAccountPerson {
 
   @@unique([tenantId, accountId, personId])
   @@index([tenantId, personId])
+  @@schema("public")
 }
 
 /// A company identifier an account carries (a Bulgarian ЕИК/UIC, a VAT
@@ -136,6 +140,7 @@ model CrmIdentifier {
 
   @@unique([tenantId, accountId, kind, jurisdiction, value])
   @@index([tenantId, kind, jurisdiction, value])
+  @@schema("public")
 }
 
 /// A prospect not yet a customer. Converted at most once, in one transaction
@@ -182,9 +187,9 @@ model CrmLead {
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
-  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  convertedAccount CrmAccount?        @relation("CrmLeadConvertedAccount", fields: [tenantId, convertedAccountId], references: [tenantId, id], onDelete: NoAction)
-  convertedPerson  CrmPerson?         @relation("CrmLeadConvertedPerson", fields: [tenantId, convertedPersonId], references: [tenantId, id], onDelete: NoAction)
+  tenant           Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  convertedAccount CrmAccount?           @relation("CrmLeadConvertedAccount", fields: [tenantId, convertedAccountId], references: [tenantId, id], onDelete: NoAction)
+  convertedPerson  CrmPerson?            @relation("CrmLeadConvertedPerson", fields: [tenantId, convertedPersonId], references: [tenantId, id], onDelete: NoAction)
   timeline         CrmTimelineEvent[]
   submissions      CrmIntakeSubmission[]
 
@@ -196,6 +201,7 @@ model CrmLead {
   @@index([tenantId, convertedAccountId])
   @@index([tenantId, convertedPersonId])
   @@index([tenantId, emailHash])
+  @@schema("public")
 }
 
 /// What happened, append only: one row per fact about an account, a person or
@@ -221,6 +227,7 @@ model CrmTimelineEvent {
   @@index([tenantId, accountId, createdAt])
   @@index([tenantId, personId, createdAt])
   @@index([tenantId, leadId, createdAt])
+  @@schema("public")
 }
 
 // ─── Intake forms and consent (P03.1b) ──────────────────────────────────────
@@ -256,6 +263,7 @@ model CrmIntakeForm {
 
   @@unique([tenantId, id])
   @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 /// One published version of a form. Written once, by publishing; never changed.
@@ -286,6 +294,7 @@ model CrmIntakeFormVersion {
 
   @@unique([tenantId, id])
   @@unique([tenantId, formId, number])
+  @@schema("public")
 }
 
 /// One submission of a form, as received. The same key is the same submission.
@@ -312,6 +321,7 @@ model CrmIntakeSubmission {
   @@unique([tenantId, formId, submissionKey])
   @@index([tenantId, formVersionId])
   @@index([tenantId, leadId])
+  @@schema("public")
 }
 
 /// One fact in a contact point's consent history: granted (only by a form,
@@ -347,6 +357,7 @@ model CrmConsentEvent {
   @@index([tenantId, channel, contactHash, occurredAt])
   @@index([tenantId, submissionId])
   @@index([tenantId, formVersionId])
+  @@schema("public")
 }
 
 // ─── CSV import (P03.3) ─────────────────────────────────────────────────────
@@ -401,18 +412,19 @@ model CrmImportBatch {
   @@unique([tenantId, id])
   @@unique([tenantId, importKey])
   @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 /// One row of an import file, as received and as planned.
 model CrmImportRow {
-  id              String              @id @default(cuid())
+  id              String             @id @default(cuid())
   tenantId        String
   batchId         String
   /// The file line the row starts on; the header is line 1.
   lineNumber      Int
   /// The row's cells as received, a JSON array of strings. Encrypted (Epic B).
   stagedCells     String
-  status          CrmImportRowStatus  @default(STAGED)
+  status          CrmImportRowStatus @default(STAGED)
   /// How the source row is known again (`ext:<id>` or `sha:<hash>`). NULL until mapped or when rejected.
   rowKey          String?
   plan            CrmImportRowPlan?
@@ -434,8 +446,8 @@ model CrmImportRow {
   decidedByUserId String?
   decidedAt       DateTime?
   committedAt     DateTime?
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
   tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   batch  CrmImportBatch @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Cascade)
@@ -443,6 +455,7 @@ model CrmImportRow {
   @@unique([tenantId, id])
   @@unique([tenantId, batchId, lineNumber])
   @@index([tenantId, batchId, status, lineNumber])
+  @@schema("public")
 }
 
 /// How a source row is known again: the record an import made or matched for
@@ -468,6 +481,7 @@ model CrmImportAlias {
   @@index([tenantId, accountId])
   @@index([tenantId, personId])
   @@index([tenantId, batchId])
+  @@schema("public")
 }
 
 /// One thing a commit did, written as it was done. Never changed but for the
@@ -497,6 +511,7 @@ model CrmImportJournalEntry {
   @@unique([tenantId, id])
   @@index([tenantId, batchId, createdAt])
   @@index([tenantId, rowId])
+  @@schema("public")
 }
 
 // ─── The deal pipeline (P04) ────────────────────────────────────────────────
@@ -531,6 +546,7 @@ model CrmPipeline {
 
   @@unique([tenantId, id])
   @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 /// One stage of a pipeline. OPEN stages carry a position; WON and LOST carry
@@ -556,6 +572,7 @@ model CrmStage {
   @@unique([tenantId, id])
   @@unique([tenantId, pipelineId, id])
   @@index([tenantId, pipelineId, position])
+  @@schema("public")
 }
 
 /// A deal at an account. Its stage is always a stage of its own pipeline (the
@@ -592,13 +609,13 @@ model CrmDeal {
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
-  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  pipeline CrmPipeline      @relation(fields: [tenantId, pipelineId], references: [tenantId, id], onDelete: NoAction)
-  stage    CrmStage         @relation(fields: [tenantId, pipelineId, stageId], references: [tenantId, pipelineId, id], onDelete: NoAction)
-  account  CrmAccount       @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
-  changes  CrmStageChange[]
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pipeline     CrmPipeline      @relation(fields: [tenantId, pipelineId], references: [tenantId, id], onDelete: NoAction)
+  stage        CrmStage         @relation(fields: [tenantId, pipelineId, stageId], references: [tenantId, pipelineId, id], onDelete: NoAction)
+  account      CrmAccount       @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
+  changes      CrmStageChange[]
   privateNotes CrmPrivateNote[]
-  quotes   CrmQuote[]
+  quotes       CrmQuote[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, createKey])
@@ -607,6 +624,7 @@ model CrmDeal {
   @@index([tenantId, accountId])
   @@index([tenantId, ownerUserId])
   @@index([tenantId, expectedCloseDate])
+  @@schema("public")
 }
 
 /// One change of a deal's stage, append only. `commandId` is the caller's
@@ -644,6 +662,7 @@ model CrmStageChange {
   @@index([tenantId, dealId, createdAt])
   @@index([tenantId, fromStageId])
   @@index([tenantId, toStageId])
+  @@schema("public")
 }
 
 // ─── Private notes (P05.1b) ─────────────────────────────────────────────────
@@ -674,6 +693,7 @@ model CrmPrivateNote {
   @@index([tenantId, authorUserId, accountId, createdAt])
   @@index([tenantId, accountId])
   @@index([tenantId, dealId])
+  @@schema("public")
 }
 
 // ─── Quotes (P06) ───────────────────────────────────────────────────────────
@@ -716,35 +736,38 @@ model CrmProduct {
 
   @@unique([tenantId, id])
   @@index([tenantId, active, productNameKey])
+  @@schema("public")
 }
 
 /// The workspace's quote settings: who sells (copied into every revision when
 /// it is written) and the defaults a new revision starts from. One row per
 /// workspace, made on first use.
 model CrmQuoteSettings {
-  id                  String   @id @default(cuid())
-  tenantId            String   @unique
+  id                     String   @id @default(cuid())
+  tenantId               String   @unique
   /// The seller as printed on a quote: legal name, address, company and VAT
   /// numbers, contact address and phone. Configuration, copied into
   /// `CrmQuoteRevision.sellerJson`.
-  sellerJson          Json     @default("{}")
+  sellerJson             Json     @default("{}")
   /// Days from a revision's writing to its `validUntil`, unless it names a date.
-  defaultValidityDays Int      @default(30)
+  defaultValidityDays    Int      @default(30)
   /// The tax rate a line starts from when neither it nor its product names one.
-  defaultTaxRateBp    Int      @default(2000)
+  defaultTaxRateBp       Int      @default(2000)
   /// P06.2: a revision whose largest effective line discount is ABOVE this
   /// needs a commercial approval before it is presented; a discount exactly
   /// at it does not. 10000 means no discount needs one.
-  approvalDiscountBp  Int      @default(1000)
+  approvalDiscountBp     Int      @default(1000)
   /// P06.2: whether a revision with a line of its own (no catalogue product)
   /// needs a commercial approval.
-  approvalForCustomLines Boolean @default(true)
-  version             Int      @default(1)
-  updatedByUserId     String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  approvalForCustomLines Boolean  @default(true)
+  version                Int      @default(1)
+  updatedByUserId        String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@schema("public")
 }
 
 /// A numbered offer on a deal. Seen exactly where its deal is seen.
@@ -778,6 +801,7 @@ model CrmQuote {
   @@unique([tenantId, createKey])
   @@index([tenantId, dealId])
   @@index([tenantId, updatedAt])
+  @@schema("public")
 }
 
 /// One priced version of a quote, frozen when written (trigger): only its
@@ -823,9 +847,9 @@ model CrmQuoteRevision {
   createdByUserId    String?
   createdAt          DateTime               @default(now())
 
-  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  quote     CrmQuote           @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Cascade)
-  lines     CrmQuoteLine[]
+  tenant        Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  quote         CrmQuote               @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Cascade)
+  lines         CrmQuoteLine[]
   decisions     CrmQuoteDecision[]
   documents     CrmQuoteDocument[]
   presentations CrmQuotePresentation[]
@@ -835,35 +859,36 @@ model CrmQuoteRevision {
   @@unique([tenantId, quoteId, revisionNumber])
   @@unique([tenantId, commandId])
   @@index([tenantId, status, statusChangedAt])
+  @@schema("public")
 }
 
 /// One line of a revision, written with it and never changed (trigger; no
 /// DELETE for `app_user`). Its amounts are the pricing rule's output.
 model CrmQuoteLine {
-  id         String   @id @default(cuid())
-  tenantId   String
-  revisionId String
+  id            String   @id @default(cuid())
+  tenantId      String
+  revisionId    String
   /// 1..lineCount, the order printed.
-  position   Int
+  position      Int
   /// The catalogue entry it started from, for provenance only: nothing reads
   /// the product to price or print the line.
-  productId  String?
+  productId     String?
   /// What is offered, as printed.
-  lineLabel  String
-  unitLabel  String
+  lineLabel     String
+  unitLabel     String
   /// Decimal text, as entered.
-  quantity   String
+  quantity      String
   /// Decimal text in major units, as entered.
-  unitPrice  String
+  unitPrice     String
   /// The product's price when the line was written, the reference its
   /// effective discount is measured against. NULL for a line of its own.
   listUnitPrice String?
-  discountBp Int
-  taxRateBp  Int
-  netMinor   Int
-  taxMinor   Int
-  grossMinor Int
-  createdAt  DateTime @default(now())
+  discountBp    Int
+  taxRateBp     Int
+  netMinor      Int
+  taxMinor      Int
+  grossMinor    Int
+  createdAt     DateTime @default(now())
 
   tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   revision CrmQuoteRevision @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
@@ -871,6 +896,7 @@ model CrmQuoteLine {
 
   @@unique([tenantId, revisionId, position])
   @@index([tenantId, productId])
+  @@schema("public")
 }
 
 /// One step of a revision's approval and presentation (P06.2): submitted,
@@ -880,7 +906,7 @@ model CrmQuoteLine {
 /// names it (trigger `crm_quote_revision_guard`). A decision names the content
 /// hash it was made on, which must be the revision's own.
 model CrmQuoteDecision {
-  id                  String                     @id @default(cuid())
+  id                  String                    @id @default(cuid())
   tenantId            String
   quoteId             String
   revisionId          String
@@ -910,7 +936,7 @@ model CrmQuoteDecision {
   /// The caller's id for the command, unique per workspace.
   commandId           String
   commandFingerprint  String
-  createdAt           DateTime                   @default(now())
+  createdAt           DateTime                  @default(now())
 
   tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   quote    CrmQuote         @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: NoAction)
@@ -920,6 +946,7 @@ model CrmQuoteDecision {
   @@unique([tenantId, commandId])
   @@unique([tenantId, revisionId, decisionNumber])
   @@index([tenantId, quoteId])
+  @@schema("public")
 }
 
 /// A quote revision's PDF in one language (P06.3a), rendered once the revision
@@ -954,6 +981,7 @@ model CrmQuoteDocument {
   @@unique([tenantId, id])
   @@unique([tenantId, revisionId, locale])
   @@index([tenantId, fileRecordId])
+  @@schema("public")
 }
 
 /// An expiring link a seller hands a customer to one stored quote document
@@ -987,6 +1015,7 @@ model CrmQuoteDocumentLink {
   @@unique([tenantId, commandId])
   @@index([tenantId, documentId])
   @@index([tenantId, revisionId, createdAt])
+  @@schema("public")
 }
 
 /// One time a seller presented a quote revision, as they record it (P06.3a):
@@ -1024,6 +1053,7 @@ model CrmQuotePresentation {
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@index([tenantId, revisionId, presentedAt])
+  @@schema("public")
 }
 
 /// An accepted quote revision handed to finance (P06.3b): the finance queue's
@@ -1080,18 +1110,19 @@ model CrmInvoiceIntent {
   offeredAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt
 
-  tenant       Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  revision     CrmQuoteRevision        @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
-  events       CrmInvoiceIntentEvent[]
-  handoffRows  CrmInvoiceHandoffRow[]
-  links        CrmInvoiceLink[]
-  attempts     CrmInvoiceAttempt[]
+  tenant              Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  revision            CrmQuoteRevision               @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
+  events              CrmInvoiceIntentEvent[]
+  handoffRows         CrmInvoiceHandoffRow[]
+  links               CrmInvoiceLink[]
+  attempts            CrmInvoiceAttempt[]
   balanceObservations CrmInvoiceBalanceObservation[]
-  statusFacts  CrmInvoiceStatusFact[]
+  statusFacts         CrmInvoiceStatusFact[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, revisionId])
   @@index([tenantId, status, offeredAt])
+  @@schema("public")
 }
 
 /// One step of an invoice intent's history (P06.3b, P07.1): offered, held,
@@ -1132,6 +1163,7 @@ model CrmInvoiceIntentEvent {
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, intentId, toVersion])
+  @@schema("public")
 }
 
 /// A manual handoff of invoice intents to finance's own books (P07.1): which
@@ -1170,6 +1202,7 @@ model CrmInvoiceHandoffBatch {
   @@unique([tenantId, batchNumber])
   @@unique([tenantId, commandId])
   @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 /// One intent a handoff was asked to take (P07.1), in the order asked:
@@ -1177,28 +1210,28 @@ model CrmInvoiceHandoffBatch {
 /// with a closed code. An intent is INCLUDED once, ever (partial unique).
 /// Written once.
 model CrmInvoiceHandoffRow {
-  id              String                      @id @default(cuid())
-  tenantId        String
-  batchId         String
+  id             String                      @id @default(cuid())
+  tenantId       String
+  batchId        String
   /// 1..n, the order asked.
-  position        Int
+  position       Int
   /// What the caller named.
-  requestedId     String
+  requestedId    String
   /// The intent it named, or null when none in the workspace has that id.
-  intentId        String?
-  outcome         CrmInvoiceHandoffRowOutcome
+  intentId       String?
+  outcome        CrmInvoiceHandoffRowOutcome
   /// Why it was left out (exactly when EXCLUDED).
-  exclusionCode   String?
+  exclusionCode  String?
   /// The intent's figures when it was taken (exactly when INCLUDED).
-  quoteNumber     Int?
-  revisionNumber  Int?
-  currency        String?
-  netMinor        Int?
-  taxMinor        Int?
-  grossMinor      Int?
-  contentHash     String?
-  orderReference  String?
-  createdAt       DateTime                    @default(now())
+  quoteNumber    Int?
+  revisionNumber Int?
+  currency       String?
+  netMinor       Int?
+  taxMinor       Int?
+  grossMinor     Int?
+  contentHash    String?
+  orderReference String?
+  createdAt      DateTime                    @default(now())
 
   tenant Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   batch  CrmInvoiceHandoffBatch @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Cascade)
@@ -1207,6 +1240,7 @@ model CrmInvoiceHandoffRow {
   @@unique([tenantId, id])
   @@unique([tenantId, batchId, position])
   @@index([tenantId, intentId])
+  @@schema("public")
 }
 
 /// An invoice an intent became in an external book, as finance recorded it
@@ -1269,6 +1303,7 @@ model CrmInvoiceLink {
   @@unique([tenantId, commandId])
   @@index([tenantId, intentId, state])
   @@index([tenantId, externalReferenceKey, state])
+  @@schema("public")
 }
 
 /// An accounting book finance connects CRM to (P07.2): a provider and finance's
@@ -1314,6 +1349,7 @@ model CrmAccountingConnection {
   @@unique([tenantId, id])
   @@unique([tenantId, connectionLabelKey])
   @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 /// A CRM account's customer in a connected book (P07.2): the customer's
@@ -1352,6 +1388,7 @@ model CrmAccountingCustomerLink {
   @@unique([tenantId, commandId])
   @@index([tenantId, connectionId, state])
   @@index([tenantId, accountId])
+  @@schema("public")
 }
 
 /// A CRM product's item in a connected book (P07.2), with the same rules as
@@ -1383,6 +1420,7 @@ model CrmAccountingItemLink {
   @@unique([tenantId, commandId])
   @@index([tenantId, connectionId, state])
   @@index([tenantId, productId])
+  @@schema("public")
 }
 
 /// One try to issue an intent's invoice through an accounting connection
@@ -1455,6 +1493,7 @@ model CrmInvoiceAttempt {
   @@unique([tenantId, attemptReference])
   @@index([tenantId, connectionId, state])
   @@index([tenantId, state, dispatchedAt])
+  @@schema("public")
 }
 
 /// An invoice in the synthetic test company's book (P07.3): what an issue
@@ -1465,26 +1504,26 @@ model CrmInvoiceAttempt {
 /// figures and a tag, no descriptions and no names. Written once (trigger; no
 /// DELETE for `app_user`). Nothing here is a real invoice or reaches anyone.
 model CrmAccountingFixtureInvoice {
-  id              String   @id @default(cuid())
-  tenantId        String
-  connectionId    String
+  id             String   @id @default(cuid())
+  tenantId       String
+  connectionId   String
   /// The book's numeric id (digits), unique per connection.
-  bookInvoiceId   String
+  bookInvoiceId  String
   /// The book's sequential number, 1, 2, 3… per connection.
-  bookNumber      Int
+  bookNumber     Int
   /// The customer id the request named.
-  bookCustomerId  String
-  currencyCode    String
-  netMinor        Int
-  vatMinor        Int
-  grossMinor      Int
+  bookCustomerId String
+  currencyCode   String
+  netMinor       Int
+  vatMinor       Int
+  grossMinor     Int
   /// How many items the request carried.
-  itemCount       Int
+  itemCount      Int
   /// The tags the request carried (strings).
-  tagsJson        Json
+  tagsJson       Json
   /// The invoice date the request named (`YYYY-MM-DD`).
-  invoicedOn      String
-  createdAt       DateTime @default(now())
+  invoicedOn     String
+  createdAt      DateTime @default(now())
 
   tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   connection CrmAccountingConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
@@ -1493,6 +1532,7 @@ model CrmAccountingFixtureInvoice {
   @@unique([tenantId, connectionId, bookInvoiceId])
   @@unique([tenantId, connectionId, bookNumber])
   @@index([tenantId, connectionId, createdAt])
+  @@schema("public")
 }
 
 /// What is unpaid on an issued invoice, as one source stated it at one time
@@ -1542,6 +1582,7 @@ model CrmInvoiceBalanceObservation {
   @@unique([tenantId, correctsObservationId])
   @@index([tenantId, intentId, observedAt])
   @@index([tenantId, linkId])
+  @@schema("public")
 }
 
 /// A fact about an issued invoice's standing (P07.3b), recorded by finance:
@@ -1579,4 +1620,5 @@ model CrmInvoiceStatusFact {
   @@unique([tenantId, retractsFactId])
   @@index([tenantId, intentId, recordedAt])
   @@index([tenantId, linkId])
+  @@schema("public")
 }

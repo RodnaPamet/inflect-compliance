@@ -72,6 +72,24 @@ export const MODULE_POLICY_ORG_HAS_WORKSPACES = 'MODULE_POLICY_ORG_HAS_WORKSPACE
 /** The refusal code for moving an organization out of EXPLICIT. */
 export const MODULE_POLICY_ONE_WAY = 'MODULE_POLICY_ONE_WAY' as const;
 
+/** The refusal code for a module every reader knows and no writer takes yet. */
+export const MODULE_NOT_OFFERED_YET = 'MODULE_NOT_OFFERED_YET' as const;
+
+/**
+ * Granted modules that ship readers first (the enum rule: a Prisma client
+ * meeting a value it was not generated with fails the whole read). Deploy 1
+ * teaches every reader the value; no grant or opt-out names it until deploy 2
+ * removes it from this list. PM, Islestone's module (owner decisions 798 and
+ * 807), is here until pull request P3.
+ */
+export const MODULES_NOT_OFFERED_YET: readonly GrantedModuleId[] = ['PM'];
+
+function assertModuleOffered(module: GrantedModuleId): void {
+    if (MODULES_NOT_OFFERED_YET.includes(module)) {
+        throw new ConflictError(`The ${module} module is not offered yet.`, { reason: MODULE_NOT_OFFERED_YET });
+    }
+}
+
 /** More live workspaces than any organization runs, as the organization console reads them. */
 const ORG_WORKSPACE_READ_CAP = 500;
 
@@ -125,6 +143,7 @@ export async function setOrganizationModuleGrantAsPlatform(input: {
         select: { id: true, slug: true },
     });
     if (!org) throw notFound(`Organization not found: ${input.organizationSlug}`);
+    assertModuleOffered(input.module);
     if (input.granted && (await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
         throw new ConflictError('An audit-edition organization is not offered CRM or ERP.', {
             reason: MODULE_NOT_OFFERED_TO_EDITION,
@@ -361,6 +380,7 @@ export async function setWorkspaceModuleOptOut(
     if (!ctx.permissions.canManageModules) {
         throw forbidden('Only an organization owner or admin can switch a module for a workspace.');
     }
+    assertModuleOffered(input.module);
     const tenant = await prisma.tenant.findFirst({
         where: { slug: input.tenantSlug, organizationId: ctx.organizationId, deletedAt: null },
         select: { id: true, slug: true },

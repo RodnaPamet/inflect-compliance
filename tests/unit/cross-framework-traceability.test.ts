@@ -669,6 +669,38 @@ describe('Gap Analysis', () => {
  * only when the BFS was asked for the whole family, so both halves get their
  * own test: neither one alone makes the report non-empty.
  */
+// ─── The depth bound carried into the reports ───────────────────────
+//
+// `resolveMapping` says when its depth bound stopped a walk with a reportable
+// path one hop further (`stats.depthLimited`). Both reports built on it carry
+// that, so a requirement reading NOT_COVERED at maxDepth 1 is not mistaken for
+// one nothing reaches. A.5.1 → GV.OC-01 → CC5 is the two-hop route here.
+describe('depth bound in traceability and gap reports', () => {
+    const cc5Target = [
+        { requirementId: 'req-cc5', requirementCode: 'CC5', requirementTitle: 'Control Activities', frameworkKey: 'SOC2', frameworkName: 'SOC 2' },
+    ];
+
+    it('the traceability report says the bound cut a longer route, and stops saying so once it fits', async () => {
+        const cut = await resolveTraceability('req-a51', 'SOC2', testLoader, { maxDepth: 1 });
+        expect(cut.findings.map((f) => f.target.requirementCode)).toEqual(['CC1']);
+        expect(cut.depthLimited).toBe(true);
+
+        const whole = await resolveTraceability('req-a51', 'SOC2', testLoader, { maxDepth: 2 });
+        expect(whole.findings.map((f) => f.target.requirementCode).sort()).toEqual(['CC1', 'CC5']);
+        expect(whole.depthLimited).toBe(false);
+    });
+
+    it('the gap analysis says a NOT_COVERED entry may only be out of reach of the bound', async () => {
+        const cut = await analyzeGaps(['req-a51'], cc5Target, 'ISO27001', 'SOC2', testLoader, { maxDepth: 1 });
+        expect(cut.entries[0].status).toBe('NOT_COVERED');
+        expect(cut.depthLimited).toBe(true);
+
+        const whole = await analyzeGaps(['req-a51'], cc5Target, 'ISO27001', 'SOC2', testLoader, { maxDepth: 2 });
+        expect(whole.entries[0].status).toBe('COVERED');
+        expect(whole.depthLimited).toBe(false);
+    });
+});
+
 describe('framework identity across representations', () => {
     it('frameworkFamilyKeys hands the BFS every key in the family', () => {
         // `resolveMapping` discards candidate paths whose target framework key

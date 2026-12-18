@@ -270,6 +270,14 @@ stays isolated, and what each module may assume about the others.
   never a key) see it. Linking a conversation to an account changes only CRM's
   link, never the provider's mail, and bodies are kept only while the content
   switch is on: turning it off or revoking removes them.
+- **CRM replies through a reviewed outbox (P08.2).** A reply is stored and
+  queued, and the job that sends it asks again, under locks, whether its
+  author may still reply, the mailbox may still send and the recipient has
+  not asked not to be written to. The attempt is on record before the
+  provider is asked. An answer CRM cannot read as sent or as not sent leaves
+  the reply UNKNOWN, and nothing sends it again on a guess: its author or a
+  manager records what the mailbox shows. A bounce is a failed delivery, not
+  a withdrawal of consent.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -403,10 +411,14 @@ generation, its provider accounts, credit reservations, render jobs, media
 library, approvals and publishing. Ordinary campaigns and document attachments
 stay in scope. See [journeys.md](journeys.md).
 
-### D11. One task engine spans every module
+### D11. One task engine spans GRC, Audit, CRM and ERP
 
-Owner decision, 2026-12-13: tasks are the glue between the modules, current
-and future, so they belong to Platform and are never forked per module.
+Owner decision, 2026-12-13: tasks are the glue between the modules, so they
+belong to Platform and are never forked per module. Owner decision 799
+(2026-12-17, Islestone's sequence) narrowed it: the Islestone module (root
+`pm`) keeps a work-item engine of its own, separate from `Task`. What that
+reversal does and does not license is in
+[islestone-module.md](islestone-module.md), "799: D11 reversed".
 
 - **One engine.** `Task` and its children (`TaskLink`, `TaskComment`,
   `TaskWatcher`, `TaskKeySequence`), the task usecases, the due-date
@@ -416,6 +428,18 @@ and future, so they belong to Platform and are never forked per module.
   model: CRM follow-ups (P05), automation-created tasks (P11), the period-close
   checklist (P18), payment approvals (P21), employment steps (P22), stock
   counts (P25) and the cutover checklist (P27) are all tasks.
+- **One module runs a separate engine, by decision.** The Islestone module
+  keeps Islestone's work-item engine (`WorkItem`, its projects, workflow
+  states, relations, cycles, milestones, reviews and the transition record).
+  The two engines never link but through a versioned contract (D8): module
+  code never reads, writes or imports the task engine (the import rule's
+  `exceptFor` on the task entries of `PLATFORM_APP_LAYER`), and no Platform,
+  GRC, Audit, CRM or ERP code reads or writes a module table.
+  `tests/guardrails/module-task-engine.test.ts` names the module in
+  `SEPARATE_WORK_ENGINES`, with the decision: its schema files are not judged
+  as task look-alikes, and it holds no key into a task table. Another module
+  joins that list only by a recorded decision of its own; the list never
+  reads "any module".
 - **Modules plug in by registration.** A module attaches a task to its records
   through a `TaskLink` entity type that its manifest declares, together with
   the read rule for that record type. A new module adds entity types and
@@ -632,6 +656,11 @@ was queued.
     effect is idempotent on its own (one message per connection and provider
     id, the cursor moved only from the value it read), so a second run writes
     nothing twice, and the event is stamped once the run has finished.
+    CRM's reply sender (`crm-mail-reply-send`, P08.2) spans two
+    transactions too: it commits the reply SENDING before the provider is
+    asked, and stamps the event in the transaction that settles the answer.
+    Between the two the reply's own status holds the effect once (only a
+    QUEUED reply is sent), so a second run sends nothing.
   - *Policy revision.* Every event records `MODULE_POLICY_REVISION`, the
     revision of the module access rules its writer enforced, and so does every
     worker decision the registry logs. A dispatcher or worker running older

@@ -154,6 +154,9 @@ describe('OpenShell is not a second inference router (#3966)', () => {
         'openrouter.ai',
         'generativelanguage.googleapis.com',
         'aiplatform.googleapis.com',
+        // Where the GCP plugin's own Vertex AI clients would dial (#5331).
+        'us-central1-aiplatform.googleapis.com',
+        'europe-west1-aiplatform.googleapis.com',
         'bedrock-runtime.us-east-1.amazonaws.com',
         'inflect.openai.azure.com',
     ];
@@ -170,65 +173,27 @@ describe('OpenShell is not a second inference router (#3966)', () => {
             e.host.startsWith('*.') ? host.endsWith(e.host.slice(1)) : e.host === host,
         );
 
-    /**
-     * Inference origins this deployment DELIBERATELY admits, each with the
-     * reason it cannot be removed. Anything reachable and not listed here is a
-     * finding; anything listed and no longer reachable is a stale entry to
-     * delete, which the exact-set assertion below also catches.
-     */
-    const ADMITTED_WITH_REASON: ReadonlyArray<{ readonly host: string; readonly why: string }> = [
-        {
-            host: 'aiplatform.googleapis.com',
-            why:
-                'the GCP plugin audits Vertex AI configuration, and the same origin serves ' +
-                ':predict / :generateContent — no host-level rule can permit one and deny the ' +
-                'other. Closing it needs an L7 method/path rule (4.1, #3961).',
-        },
-    ];
-
-    it.each(BENCHMARKS)('%s names no UNEXPLAINED inference endpoint', (benchmark) => {
-        // Named outright is now ALLOWED for a listed origin, because 4.1
-        // narrowed GCP from `*.googleapis.com` to an explicit per-service list
-        // and `aiplatform.googleapis.com` had to survive it — the plugin audits
-        // Vertex AI, and that audit shares an origin with Vertex AI inference.
-        // Naming it is better than admitting it by wildcard: it is now a
-        // reviewed line with a reason beside it.
+    it.each(BENCHMARKS)('%s names no inference endpoint at all', (benchmark) => {
+        // NONE, since #5331. The last member, `aiplatform.googleapis.com`, sat
+        // here for a year with a reason ("the plugin audits Vertex AI on the
+        // same origin"), and measuring the pinned versions disproved the
+        // reason: the mod queries no Vertex AI table, and the plugin dials
+        // regional `<location>-aiplatform` hosts, never this one. So there is
+        // no admitted-with-reason list any more. An inference origin a future
+        // collector genuinely needs is a decision to record, not a line to add.
         const hosts = collectorSandboxPolicy(benchmark).networkPolicies.map((e) => e.host);
         expect(hosts.length).toBeGreaterThan(0);
-        const explained = new Set(ADMITTED_WITH_REASON.map((a) => a.host));
-        const named = hosts.filter((h) => INFERENCE_HOSTS.includes(h) && !explained.has(h));
-        expect(named).toEqual([]);
+        expect(hosts.filter((h) => INFERENCE_HOSTS.includes(h))).toEqual([]);
     });
 
-    it('records exactly which inference hosts are reachable, and why each is', () => {
-        // The exact set, as before, but now every member carries a reason. 4.1
-        // removed `generativelanguage.googleapis.com` from this list by dropping
-        // the GCP wildcard — the first of the two holes 4.4 found, closed.
+    it('admits no inference host by any rule, named or by suffix', () => {
+        // The matcher, not just the names: a wildcard re-introduced on any
+        // provider would admit one of these by suffix, which is how both the
+        // AWS and the GCP wildcards once reached inference.
         const admitted = BENCHMARKS.flatMap((b) =>
             INFERENCE_HOSTS.filter((h) => admits(b, h)).map((h) => `${b} -> ${h}`),
         );
-        expect(admitted.sort()).toEqual([
-            // ONE member now. The AWS entry is gone, and that is the improvement
-            // #4569 actually delivered rather than a bookkeeping change: the
-            // `*.amazonaws.com` wildcard matched `bedrock-runtime.*` by suffix,
-            // so the collector could reach AWS inference. The explicit list
-            // names Bedrock's CONTROL planes — `bedrock`, `bedrock-agent`,
-            // `bedrock-agentcore-control` — and `api.sagemaker`, and none of
-            // them is an invoke origin. `bedrock-runtime` and
-            // `runtime.sagemaker` are absent, so no AWS inference host is
-            // reachable at all. Same shape as 4.1 dropping
-            // `generativelanguage.googleapis.com` off the GCP wildcard.
-            //
-            // Explicit now, not by wildcard, and irreducible at host level.
-            'gcp_compliance.benchmark.cis_v300 -> aiplatform.googleapis.com',
-        ]);
-
-        // Every reachable inference origin is explained, and every explanation
-        // still describes something reachable — a stale reason is as misleading
-        // as a missing one.
-        const reachable = new Set(admitted.map((a) => a.split(' -> ')[1]));
-        expect(ADMITTED_WITH_REASON.map((a) => a.host).sort()).toEqual([...reachable].sort());
-        for (const a of ADMITTED_WITH_REASON) expect(a.why.length).toBeGreaterThan(60);
+        expect(admitted).toEqual([]);
     });
 
     it('the AWS wildcard is gone, and no AWS inference origin is reachable', () => {

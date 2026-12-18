@@ -53,6 +53,7 @@ import {
     RESTRICTED_PERMISSION_KEYS,
     type PermissionSet,
 } from '@/lib/permissions';
+import { layerOfPermissionDomain } from '@/lib/modules/role-layers';
 import type { Role } from '@prisma/client';
 import { ADMIN_BASE_ONLY_PERMISSIONS } from '@/lib/custom-role-admin-base-rule';
 
@@ -160,8 +161,12 @@ async function openCreateGrid() {
     await waitFor(() => expect(byId('perm-controls-view')).not.toBeNull());
 }
 
-const DOMAINS = Object.keys(PERMISSION_SCHEMA) as (keyof PermissionSet)[];
-const ACTIONS = Array.from(new Set(Object.values(PERMISSION_SCHEMA).flat()));
+// A role-layered module's domain (owner decision 802; `pm`, `pm_…`) is never
+// a custom role's (decision 819): the grid offers none, so it needs no label.
+const DOMAINS = (Object.keys(PERMISSION_SCHEMA) as (keyof PermissionSet)[]).filter(
+    (d) => layerOfPermissionDomain(d) === null,
+);
+const ACTIONS = Array.from(new Set(DOMAINS.flatMap((d) => PERMISSION_SCHEMA[d])));
 // The grid offers no restricted key (U20): a person holds those by an owner's
 // grant on their membership, never by a role.
 // A module's domain is offered only where the workspace holds the module; the
@@ -275,6 +280,10 @@ describe('custom roles page — labels, not codes', () => {
         for (const key of RESTRICTED_PERMISSION_KEYS) {
             const [d, a] = key.split('.');
             expect(byId(`perm-${d}-${a}`)).toBeNull();
+        }
+        // Nor any key of a role-layered module (decision 819).
+        for (const d of Object.keys(PERMISSION_SCHEMA).filter((x) => layerOfPermissionDomain(x) !== null)) {
+            for (const a of PERMISSION_SCHEMA[d as keyof PermissionSet]) expect(byId(`perm-${d}-${a}`)).toBeNull();
         }
         for (const d of GRID_DOMAINS) {
             const first = byId(`perm-${d}-${PERMISSION_SCHEMA[d].find((a) => !isRestrictedPermission(d, a))}`)!;

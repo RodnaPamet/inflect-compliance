@@ -246,6 +246,10 @@ describeFn('inherited coverage past the mapping-edge cap', () => {
 
         const asiReport = await buildAsiCoverageReport(ctx());
         expect(asiReport.truncated).toBe(true);
+        // Which bound fired: the mapping edges, not the agent rows (one agent),
+        // so the page and the pack document say so in the right words.
+        expect(asiReport.body.mappingEdgesTruncated).toBe(true);
+        expect(asiReport.body.agentsTruncated).toBe(false);
     });
 
     it('judges the mapping window at the instant the caller passes', async () => {

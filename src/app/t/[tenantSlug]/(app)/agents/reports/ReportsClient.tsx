@@ -8,11 +8,13 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonCard } from '@/components/ui/skeleton';
 import { InlineNotice } from '@/components/ui/inline-notice';
+import { TruncationBanner } from '@/components/ui/TruncationBanner';
 import { Heading } from '@/components/ui/typography';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantHref } from '@/lib/tenant-context-provider';
+import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
 import type { HarnessMatrixView, HarnessScannerKeysView } from '@/lib/agentic/harness-read-model';
 import type { HarnessEstateHealthView } from '@/lib/agentic/harness-estate-health';
 import type { ThirdPartyAppInventoryView } from '@/lib/agentic/third-party-app-read-model';
@@ -116,6 +118,10 @@ export interface PackView {
         frameworkInstalled: boolean;
         framework: { key: string; name: string } | null;
         agents: AsiAgentRow[];
+        /** The agent row cap fired. Absent: the envelope's `truncated` decides, as before. */
+        agentsTruncated?: boolean;
+        /** The mapping-edge read behind the inherited routes was cut (`MAPPING_EDGE_CAP`). */
+        mappingEdgesTruncated?: boolean;
     }>;
     approvals: EnvelopeView<{ unobservable: readonly string[] }>;
     incidents: EnvelopeView<{ kills: KillHistoryRow[]; drills: unknown[] }>;
@@ -140,10 +146,15 @@ function Metrics({ envelope }: { envelope: EnvelopeView<unknown> }) {
     );
 }
 
-/** A report whose read hit its row cap says so, beside the figures it bounded. */
-function Truncated({ envelope }: { envelope: EnvelopeView<unknown> }) {
+/**
+ * A report whose read hit its row cap says so, beside the figures it bounded.
+ * `cut` overrides the envelope's flag for a report whose body says WHICH bound
+ * fired (the ASI report), so a cut this sentence does not describe does not
+ * borrow it.
+ */
+function Truncated({ envelope, cut }: { envelope: EnvelopeView<unknown>; cut?: boolean }) {
     const t = useTranslations('agents');
-    if (!envelope.truncated) return null;
+    if (!(cut ?? envelope.truncated)) return null;
     return (
         <InlineNotice variant="warning" icon={null} data-testid={`truncated-${envelope.reportId}`}>
             {/* "A report over 'the most recent 500' that presents itself as a
@@ -462,7 +473,18 @@ function PackReports({
                 ) : (
                     <>
                         <Metrics envelope={pack.asiCoverage} />
-                        <Truncated envelope={pack.asiCoverage} />
+                        <Truncated
+                            envelope={pack.asiCoverage}
+                            cut={pack.asiCoverage.body.agentsTruncated}
+                        />
+                        {/* The other bound the envelope folds in: the mapping
+                            edges behind the inherited routes. Its own sentence,
+                            because "the most recent rows" is not what it cut. */}
+                        <TruncationBanner
+                            truncated={pack.asiCoverage.body.mappingEdgesTruncated === true}
+                            cap={MAPPING_EDGE_CAP}
+                            hint={t('reports.asiInheritedTruncated')}
+                        />
                         <ul className="space-y-compact" data-testid="reports-asi-agents">
                             {pack.asiCoverage.body.agents.map((a) => (
                                 <li key={a.agentId} data-testid={`asi-agent-${a.agentId}`}>

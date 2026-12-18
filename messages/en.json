@@ -7113,7 +7113,8 @@
           "zeroToolGrants": "This agent holds no tool grants, so it can call no tool. That is about the tool boundary only — it does not mean the agent touches nothing.",
           "suggestOnly": "This agent is registered at autonomy 0 — it suggests only and takes no action of its own."
         },
-        "applicableSplitNone": "Every risk in the framework applies to this agent"
+        "applicableSplitNone": "Every risk in the framework applies to this agent",
+        "inheritedTruncated": "Inherited coverage was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered."
       },
       "breaker": {
         "handClosed": "This breaker was closed by hand on {at} as {reason}. The verdict below is the one that tripped it: it predates the close and is not a judgement that the behaviour resolved.",
@@ -11365,7 +11366,8 @@
       "coverageUnknownShort": "—",
       "coverageBelowOnePercent": "<1%",
       "coverageAria": "{name} coverage",
-      "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks"
+      "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks",
+      "inheritedTruncated": "The “partly covered from your other frameworks” counts were worked out from part of the mappings between frameworks, so they may be lower than the truth."
     },
     "kinds": {
       "isoStandard": "ISO standard",
@@ -13395,7 +13397,8 @@
       "behaviourNone": "No anomalies in the window. The detector last scored a day on {day} (UTC).",
       "unobservableQuestion": {
         "DIFF_EXPANSION": "whether the proposed content was looked at before it was approved"
-      }
+      },
+      "asiInheritedTruncated": "The inherited coverage behind these figures was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered."
     },
     "crumbDashboard": "Dashboard",
     "crumbAdmin": "Admin",
@@ -20774,12 +20777,27 @@
       "CRM_CHANNEL_GRANT_RELEASE_FAILED": "CRM mailbox or calendar grant not released by the provider",
       "CRM_MAILBOX_SYNC_REQUESTED": "CRM mailbox synchronisation requested",
       "CRM_MAILBOX_SYNCED": "CRM mailbox synchronised",
+      "CRM_CALENDAR_SYNC_REQUESTED": "CRM calendar synchronisation requested",
+      "CRM_CALENDAR_SYNCED": "CRM calendar busy times synchronised",
+      "CRM_BOOKING_SCHEDULE_CREATED": "CRM booking schedule created",
+      "CRM_BOOKING_SCHEDULE_UPDATED": "CRM booking schedule changed",
+      "CRM_BOOKING_HELD": "CRM meeting time held",
+      "CRM_BOOKING_CONFIRMED": "CRM booking confirmed by the customer",
+      "CRM_BOOKING_RESCHEDULED": "CRM booking moved by the customer",
+      "CRM_BOOKING_CANCELLED": "CRM booking cancelled",
+      "CRM_BOOKING_OUTCOME_RECORDED": "Whether a CRM meeting happened recorded",
+      "CRM_BOOKING_LINK_ISSUED": "CRM booking links issued",
       "CRM_MAIL_THREAD_ASSIGNED": "CRM mail conversation assigned",
       "CRM_MAIL_THREAD_LINKED": "CRM mail conversation linked to a record",
       "CRM_MAIL_THREAD_UNLINKED": "CRM mail conversation unlinked from its record",
       "CRM_MAIL_THREAD_CLOSED": "CRM mail conversation closed",
       "CRM_MAIL_THREAD_REOPENED": "CRM mail conversation reopened",
       "CRM_MAIL_THREAD_SHARED": "Private CRM mail conversation shared with the team",
+      "CRM_MAIL_REPLY_QUEUED": "CRM inbox reply queued",
+      "CRM_MAIL_REPLY_SETTLED": "CRM inbox reply sent, refused or failed",
+      "CRM_MAIL_REPLY_CANCELLED": "CRM inbox reply cancelled",
+      "CRM_MAIL_REPLY_RESOLVED": "Outcome of a CRM inbox reply recorded",
+      "CRM_MAIL_REPLY_DELIVERY_FAILED": "CRM inbox reply not delivered",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21116,6 +21134,7 @@
       "agent_entra_identity": "Agent Entra identity",
       "organization_module_grant": "Organization module grant",
       "tenant_module_opt_out": "Tenant module opt-out",
+      "tenant_module_role": "Member module role",
       "crm_account": "CRM account",
       "crm_person": "CRM contact",
       "crm_account_person": "CRM account contact",
@@ -21160,6 +21179,12 @@
       "crm_mail_thread": "CRM mail conversation",
       "crm_mail_message": "CRM mail message",
       "crm_channel_fixture_message": "CRM test mailbox message",
+      "crm_mail_reply": "CRM inbox reply",
+      "crm_calendar_event": "CRM calendar busy time",
+      "crm_channel_fixture_event": "CRM test calendar change",
+      "crm_booking_schedule": "CRM booking schedule",
+      "crm_booking": "CRM booking",
+      "crm_booking_link": "CRM booking link",
       "task_reminder": "Task reminder"
     }
   },
@@ -22804,7 +22829,8 @@
     "names": {
       "GRC": "Compliance",
       "CRM": "CRM",
-      "ERP": "ERP"
+      "ERP": "ERP",
+      "PM": "Islestone"
     },
     "preview": {
       "badge": "Preview",
@@ -22826,7 +22852,9 @@
         "accounts": "Accounts",
         "deals": "Deals",
         "tasks": "Tasks",
-        "search": "Search"
+        "search": "Search",
+        "inbox": "Inbox",
+        "bookings": "Bookings"
       },
       "common": {
         "unknownMember": "A former member",
@@ -23702,6 +23730,123 @@
           "revokeConfirm": "Revoke access",
           "revoked": "{name} revoked.",
           "revokedNotReleased": "{name} revoked in CRM. The provider did not confirm it released the grant: release it at the provider."
+        },
+        "bookingSchedules": {
+          "navLabel": "Booking schedules",
+          "breadcrumb": "Booking schedules",
+          "heading": "Booking schedules",
+          "intro": "A schedule offers one team member’s time on one team calendar: the hours, the meeting length, the gaps around it and how far ahead customers may book. Sellers hold times from these schedules.",
+          "calendarNote": "Times are offered only while the calendar has been read recently, and never over anything busy on it.",
+          "add": "Schedule",
+          "noCalendarHint": "Connect a team calendar under CRM channels first. A schedule needs one.",
+          "emptyTitle": "No booking schedules yet",
+          "emptyDesc": "Add a schedule to let sellers hold a team member’s time for a customer.",
+          "rowWho": "{host} on {calendar}",
+          "rowRules": "{minutes} minute meetings, {zone}",
+          "weekdayShort": {
+            "1": "Mon",
+            "2": "Tue",
+            "3": "Wed",
+            "4": "Thu",
+            "5": "Fri",
+            "6": "Sat",
+            "7": "Sun"
+          },
+          "weekday": {
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday",
+            "7": "Sunday"
+          },
+          "status": {
+            "ACTIVE": "Open",
+            "PAUSED": "Paused",
+            "RETIRED": "Archived"
+          },
+          "statusBody": {
+            "ACTIVE": "Open: sellers can hold its times.",
+            "PAUSED": "Paused: no new times are offered. Bookings already made stay.",
+            "RETIRED": "Archived: it offers nothing and can’t be changed. Bookings already made stay."
+          },
+          "stale": "Someone changed this schedule while you were editing. The latest version is shown; make your change again.",
+          "addTitle": "New booking schedule",
+          "addBody": "Choose whose time it offers and on which calendar. Both are fixed once saved.",
+          "editBody": "Change the hours and rules. Times already held or booked stay as they are.",
+          "archivedBody": "This schedule is archived and can’t be changed.",
+          "labelField": "Name",
+          "calendarField": "Calendar",
+          "hostField": "Host",
+          "hostHint": "Only people the calendar is shared with can host.",
+          "hostPlaceholder": "Choose a host",
+          "zoneField": "Time zone",
+          "zoneHint": "Hours and closed days are read on this clock, daylight saving included.",
+          "hoursHeading": "Weekly hours",
+          "hoursBody": "Up to three ranges a day. A meeting must fit inside a range.",
+          "rangeStart": "{day} from",
+          "rangeEnd": "{day} until",
+          "removeRange": "Remove a range on {day}",
+          "addRange": "Range",
+          "addRangeLabel": "Add a range on {day}",
+          "closedDay": "Closed",
+          "rulesHeading": "Meeting rules",
+          "number": {
+            "durationMinutes": "Meeting length (minutes)",
+            "slotStepMinutes": "Start times every (minutes)",
+            "bufferBeforeMinutes": "Gap before (minutes)",
+            "bufferAfterMinutes": "Gap after (minutes)",
+            "minimumNoticeMinutes": "Least notice (minutes)",
+            "horizonDays": "Book up to (days ahead)",
+            "holdMinutes": "Hold lasts (minutes)"
+          },
+          "numberHint": {
+            "durationMinutes": "How long each meeting is.",
+            "slotStepMinutes": "How far apart the offered start times are.",
+            "bufferBeforeMinutes": "Free time kept before each meeting.",
+            "bufferAfterMinutes": "Free time kept after each meeting.",
+            "minimumNoticeMinutes": "How soon a time can start after it is offered.",
+            "horizonDays": "How far ahead times are offered.",
+            "holdMinutes": "How long a customer has to confirm a held time."
+          },
+          "closedHeading": "Closed days",
+          "closedBody": "Days on the schedule’s clock when nothing is offered, such as public holidays.",
+          "closedAdd": "Day",
+          "closedNone": "No closed days",
+          "closedRemove": "Remove {day}",
+          "statusHeading": "Status",
+          "pause": "Pause",
+          "resume": "Open again",
+          "archive": "Archive",
+          "archiveTitle": "Archive this schedule?",
+          "archiveBody": "{name} stops offering times for good. Bookings already made stay, and an archived schedule can’t be opened again.",
+          "archiveConfirm": "Archive schedule",
+          "calendarGone": "a calendar that is no longer connected",
+          "fixedNote": "Calendar: {calendar}. The calendar and host are fixed once a schedule is saved.",
+          "close": "Close",
+          "addSave": "Add schedule",
+          "added": "{name} added.",
+          "saved": "{name} saved.",
+          "moved": {
+            "ACTIVE": "{name} is open again.",
+            "PAUSED": "{name} is paused.",
+            "RETIRED": "{name} is archived."
+          },
+          "problem": {
+            "label": "Give the schedule a name of up to {max} characters.",
+            "calendar": "Choose a calendar.",
+            "host": "Choose a host the calendar is shared with.",
+            "zone": "Choose a time zone from the list.",
+            "number": "{field} must be a whole number from {min} to {max}.",
+            "numberStep": "{field} must be from {min} to {max}, in steps of {step}.",
+            "hoursMissing": "Add at least one range of weekly hours.",
+            "tooManyHours": "A schedule takes at most 21 ranges a week.",
+            "windowTIME": "Write the times on {day} as HH:MM.",
+            "windowORDER": "On {day}, each range must end after it starts.",
+            "windowOVERLAP": "On {day}, ranges must not overlap.",
+            "closed": "A schedule takes at most 366 closed days."
+          }
         }
       },
       "deals": {
@@ -23965,6 +24110,189 @@
         "next": {
           "title": "Next task",
           "none": "No open task on this account."
+        }
+      },
+      "inbox": {
+        "title": "Inbox",
+        "description": "Conversations from the team mailboxes you are on: take one, link it to a customer, reply and close it.",
+        "resourceSingular": "conversation",
+        "resourcePlural": "conversations",
+        "colSubject": "Conversation",
+        "colStatus": "Status",
+        "colCustomer": "Customer",
+        "colAssignee": "Who works it",
+        "colLast": "Last message",
+        "noSubject": "No subject",
+        "messageCount": "{count, plural, one {# message} other {# messages}} in {mailbox}",
+        "status": {
+          "OPEN": "Open",
+          "CLOSED": "Closed"
+        },
+        "privateBadge": "Private review",
+        "notLinked": "Not linked",
+        "linkedOutOfSight": "Linked to a record you cannot see",
+        "linkedOutOfSightHint": "It is also linked to a record only its owner can see.",
+        "unassigned": "Nobody yet",
+        "view": {
+          "label": "View",
+          "inbox": "Open",
+          "mine": "Mine",
+          "unassigned": "Nobody’s",
+          "review": "Private review",
+          "closed": "Closed",
+          "all": "All"
+        },
+        "filters": {
+          "mailbox": "Mailbox",
+          "mailboxDesc": "Which of your mailboxes the list shows"
+        },
+        "empty": {
+          "inbox": {
+            "title": "No open conversations",
+            "desc": "Mail read from your team mailboxes shows here until somebody closes it."
+          },
+          "mine": {
+            "title": "Nothing on your desk",
+            "desc": "Conversations you take, or a sales manager gives you, show here while they are open."
+          },
+          "unassigned": {
+            "title": "Everything is taken",
+            "desc": "Open conversations nobody works yet show here."
+          },
+          "review": {
+            "title": "Nothing to review",
+            "desc": "Mail from an address several people share, or from a private record, waits here for a reviewer."
+          },
+          "closed": {
+            "title": "Nothing closed yet",
+            "desc": "Closed conversations stay here and open again when the customer writes."
+          },
+          "all": {
+            "title": "No conversations yet",
+            "desc": "A sales manager connects a team mailbox under CRM settings; its mail shows here once it is read."
+          }
+        },
+        "sheet": {
+          "loading": "Loading the conversation…",
+          "loadFailed": "The conversation could not be loaded.",
+          "revoked": "This mailbox was disconnected. Its conversations stay, without the text of the mail."
+        },
+        "privateReason": {
+          "AMBIGUOUS_SENDER": "Private review: the sender’s address belongs to more than one person, so nobody else sees this conversation until a reviewer shares it.",
+          "PRIVATE_RECORD": "Private review: the sender is a private record, so nobody else sees this conversation until a reviewer shares it."
+        },
+        "command": {
+          "take": "Assign to me",
+          "leave": "Hand back",
+          "link": "Link to a customer",
+          "unlink": "Unlink",
+          "share": "Move to the shared inbox",
+          "close": "Close",
+          "reopen": "Reopen",
+          "failed": "The conversation could not be changed. Try again.",
+          "stale": "Someone changed this conversation meanwhile. It now shows as it is; make your change again if it still applies.",
+          "done": {
+            "assign": "Conversation handed on",
+            "link": "Conversation linked",
+            "unlink": "Links removed",
+            "close": "Conversation closed",
+            "reopen": "Conversation reopened",
+            "share": "Moved to the shared inbox"
+          }
+        },
+        "field": {
+          "status": "Status",
+          "assignee": "Who works it",
+          "account": "Account",
+          "person": "Person",
+          "started": "Started"
+        },
+        "messagesHeading": "{count, plural, one {# message} other {# messages}}",
+        "messagesTruncated": "Showing the first {count} messages. Open the mailbox to read the rest.",
+        "message": {
+          "from": "From {address}",
+          "sentFrom": "Sent from {address}",
+          "to": "to {addresses}",
+          "bodyRemoved": "The text was removed on {when}.",
+          "bodyNotKept": "This mailbox keeps no text of its mail."
+        },
+        "reply": {
+          "heading": "Replies",
+          "truncated": "Showing the last {count} replies.",
+          "label": "Reply",
+          "hint": "Goes to the sender of the latest message, from this mailbox. It is checked again when it is sent.",
+          "send": "Send reply",
+          "needText": "Write the reply first.",
+          "failed": "The reply could not be queued. Try again.",
+          "queued": "Reply queued",
+          "unavailable": "You can reply once you work this conversation and its mailbox may send replies.",
+          "byWhen": "by {who}, {when}",
+          "deliveryFailed": "The mailbox reported that it was not delivered.",
+          "cancel": "Discard",
+          "resolve": "Record what happened",
+          "cancelTitle": "Discard this reply?",
+          "cancelBody": "It has not been sent yet. Once discarded it will not be sent; write a new one if you still want to reply.",
+          "cancelConfirm": "Discard reply",
+          "done": {
+            "cancel": "Reply discarded",
+            "resolve": "Outcome recorded"
+          },
+          "status": {
+            "QUEUED": "Waiting to send",
+            "SENDING": "Sending",
+            "SENT": "Sent",
+            "FAILED": "Not sent",
+            "SUPPRESSED": "Not sent: the customer asked not to be written to",
+            "CANCELLED": "Discarded",
+            "UNKNOWN": "Unknown whether sent",
+            "RESOLVED_SENT": "Sent (confirmed by hand)",
+            "RESOLVED_NOT_SENT": "Not sent (confirmed by hand)"
+          },
+          "outcome": {
+            "AUTHOR_NOT_ALLOWED": "Its author no longer works this conversation.",
+            "CONNECTION_REVOKED": "The mailbox was disconnected.",
+            "CONNECTION_PAUSED": "Reading and sending for this mailbox is paused.",
+            "SENDING_NOT_GRANTED": "Replies are turned off for this mailbox.",
+            "PROVIDER_REFUSED": "The mailbox refused the reply.",
+            "GRANT_REVOKED": "The mailbox withdrew access.",
+            "PROVIDER_UNAVAILABLE": "The mailbox could not be reached.",
+            "RECIPIENT_SUPPRESSED": "The customer asked not to be written to.",
+            "TIMEOUT": "The mailbox did not answer in time, so it may or may not have left.",
+            "UNEXPECTED_ANSWER": "The mailbox gave an answer CRM could not read, so it may or may not have left.",
+            "STALLED": "The job sending it stopped, so it may or may not have left."
+          }
+        },
+        "link": {
+          "title": "Link to a customer",
+          "description": "The account the conversation is about, the person who wrote, or both. The mail itself stays as it is.",
+          "accountPlaceholder": "Choose an account",
+          "accountSearch": "Search accounts…",
+          "personPlaceholder": "Choose a person",
+          "personSearch": "Search people…",
+          "needOne": "Choose an account, a person or both.",
+          "failed": "The conversation could not be linked.",
+          "save": "Link"
+        },
+        "unlink": {
+          "title": "Unlink this conversation?",
+          "body": "It will no longer show on the account or the person. The mail stays as it is, and you can link it again.",
+          "confirm": "Unlink customer"
+        },
+        "resolve": {
+          "title": "Was the reply sent?",
+          "description": "CRM cannot tell whether the reply to {recipient} left, and will not send it again. Look in the mailbox’s sent mail and say what you found.",
+          "label": "What you found",
+          "outcome": {
+            "SENT": "It was sent",
+            "NOT_SENT": "It was not sent"
+          },
+          "outcomeHint": {
+            "SENT": "It is in the mailbox’s sent mail.",
+            "NOT_SENT": "It is not there. Write a new reply if the customer still needs one."
+          },
+          "needOutcome": "Say whether it was sent.",
+          "failed": "The answer could not be recorded.",
+          "save": "Record"
         }
       },
       "quotes": {
@@ -24912,6 +25240,253 @@
             "creditNote": "Credit note {reference}",
             "truncated": "Only the latest entries are shown."
           }
+        }
+      },
+      "bookings": {
+        "title": "Bookings",
+        "description": "Meetings held for customers on a team member’s calendar. A customer confirms a hold from the link you pass on; nothing is sent from here.",
+        "colWhen": "When",
+        "colPerson": "Person",
+        "colStatus": "Status",
+        "colSchedule": "Schedule",
+        "colHost": "Host",
+        "timesInZone": "{times} ({zone})",
+        "conflictBadge": "Calendar clash",
+        "newBooking": "Booking",
+        "noScheduleHint": "No schedule is open for booking yet. A sales manager adds one under CRM booking schedules in Admin.",
+        "truncated": "Showing the first {count} bookings. Narrow the filters to see the rest.",
+        "resourcePlural": "bookings",
+        "resourceSingular": "booking",
+        "view": {
+          "label": "Show",
+          "upcoming": "Coming up",
+          "conflicts": "Calendar clashes",
+          "past": "Past 30 days"
+        },
+        "empty": {
+          "upcoming": {
+            "title": "No bookings coming up",
+            "desc": "Hold a time for a customer, and it appears here until the meeting is over."
+          },
+          "conflicts": {
+            "title": "No calendar clashes",
+            "desc": "A coming booking shows here when the host’s calendar takes the same time."
+          },
+          "past": {
+            "title": "No bookings in the past 30 days",
+            "desc": "Bookings that ended in the last thirty days show here."
+          }
+        },
+        "filters": {
+          "schedule": "Schedule",
+          "scheduleDesc": "Bookings of one schedule",
+          "status": "Status",
+          "statusDesc": "Bookings in one state"
+        },
+        "status": {
+          "HELD": "Held",
+          "CONFIRMED": "Confirmed",
+          "EXPIRED": "Lapsed",
+          "CANCELLED": "Cancelled",
+          "RESCHEDULED": "Moved",
+          "ATTENDED": "Attended",
+          "NO_SHOW": "No-show"
+        },
+        "cancelReason": {
+          "CUSTOMER_REQUEST": "The customer asked",
+          "SELLER_REQUEST": "We asked",
+          "HOST_UNAVAILABLE": "The host can’t make it",
+          "CALENDAR_CONFLICT": "The calendar clashes",
+          "OTHER": "Another reason"
+        },
+        "cancelledBy": {
+          "SELLER": "a team member",
+          "CUSTOMER": "the customer",
+          "SYSTEM": "Inflect"
+        },
+        "field": {
+          "person": "Person",
+          "when": "When",
+          "status": "Status",
+          "host": "Host",
+          "createdBy": "Held by",
+          "confirmedAt": "Confirmed",
+          "cancelledAt": "Cancelled",
+          "outcomeAt": "Outcome recorded",
+          "movedFrom": "Moved from",
+          "movedTo": "Moved to"
+        },
+        "book": {
+          "title": "Hold a time",
+          "description": "Choose a schedule, the person and a time. The time is held until the customer confirms it from the link shown next, or the hold lapses.",
+          "schedule": "Schedule",
+          "person": "Person",
+          "personPlaceholder": "Choose a person",
+          "personSearch": "Search people…",
+          "slotsHeading": "Open times ({zone})",
+          "earlier": "Earlier week",
+          "later": "Later week",
+          "reload": "Read the times again",
+          "slotsFailed": "The times could not be read. Try again.",
+          "state": {
+            "OPEN": "Times are open.",
+            "SCHEDULE_PAUSED": "This schedule is paused and offers no times.",
+            "SCHEDULE_RETIRED": "This schedule is archived and offers no times.",
+            "HOST_UNAVAILABLE": "The host can no longer use this calendar, so no times are offered.",
+            "CALENDAR_NOT_FRESH": "The host’s calendar hasn’t been read recently, so no times are offered.",
+            "TOO_MANY_BOOKINGS": "The host has too many bookings this week to work out the open times."
+          },
+          "refreshAsked": "A fresh read of the calendar has been asked for; try again in a minute.",
+          "noSlots": "No open times this week",
+          "slotsLoading": "Reading the times…",
+          "needPerson": "Choose the person the meeting is with.",
+          "needSlot": "Choose a time.",
+          "failed": "The time could not be held. Try again.",
+          "hold": "Hold time",
+          "done": "Done",
+          "heldTitle": "Time held",
+          "heldDescription": "Pass the customer the link below. Nothing has been sent to them.",
+          "heldSummary": "Held for {person} on {day}, {times} ({zone}).",
+          "replayed": "This time was already held. Its confirm link was shown when it was first held; make new links from the booking if the customer needs one.",
+          "heldNotice": "Time held for {person}."
+        },
+        "cancel": {
+          "title": "Cancel this booking?",
+          "description": "The time is freed at once and the customer’s links stop working. Nothing is sent to the customer, so let them know.",
+          "reason": "Why",
+          "keep": "Keep booking",
+          "confirm": "Cancel booking"
+        },
+        "links": {
+          "shownOnce": "Copy these now: they are shown only once. Each works once.",
+          "copy": "Copy link",
+          "purpose": {
+            "CONFIRM": "Confirm link",
+            "RESCHEDULE": "Move link",
+            "CANCEL": "Cancel link"
+          },
+          "until": "Works until {day}, {time} ({zone})."
+        },
+        "sheet": {
+          "loading": "Loading the booking…",
+          "loadFailed": "The booking could not be read.",
+          "failed": "The change could not be made. Try again.",
+          "stale": "Someone changed this booking meanwhile. It is shown as it is now; look again before you act.",
+          "cancelled": "Booking cancelled.",
+          "recorded": {
+            "ATTENDED": "Recorded as attended.",
+            "NO_SHOW": "Recorded as a no-show."
+          },
+          "linksReplayed": "Those links were already made; they were shown at the time.",
+          "conflict": "The host’s calendar now has something else at this time. Check with the host, and cancel or move the booking if needed.",
+          "newLinks": "New customer links",
+          "outcomeButton": {
+            "ATTENDED": "Attended",
+            "NO_SHOW": "No-show"
+          },
+          "cancel": "Cancel booking",
+          "holdUntil": "held until {day}, {time}",
+          "createdBy": "{who}, {when}",
+          "cancelledBy": "{when}, by {by}: {reason}",
+          "openEarlier": "Open the earlier booking",
+          "openLater": "Open the new booking",
+          "outcomeTitle": "Record the outcome?",
+          "outcomeBody": {
+            "ATTENDED": "Record that the meeting took place. This can’t be changed afterwards.",
+            "NO_SHOW": "Record that the customer didn’t come. This can’t be changed afterwards."
+          },
+          "outcomeConfirm": {
+            "ATTENDED": "Record attended",
+            "NO_SHOW": "Record no-show"
+          },
+          "linksTitle": "Make new customer links?",
+          "linksBodyHeld": "A new confirm link is made, and any earlier unused one stops working.",
+          "linksBodyConfirmed": "New links to move and to cancel the meeting are made, and any earlier unused ones stop working.",
+          "linksConfirm": "Make links"
+        }
+      },
+      "bookingLink": {
+        "pageTitle": "Your meeting",
+        "heading": {
+          "CONFIRM": "Confirm your meeting",
+          "RESCHEDULE": "Move your meeting",
+          "CANCEL": "Cancel your meeting"
+        },
+        "notFoundTitle": "This link opens nothing",
+        "notFoundHint": "It may have been used, replaced or expired. Ask the person who sent it for a new link.",
+        "failed": "The meeting could not be read. Try again.",
+        "tryAgain": "Try again",
+        "when": "{day}, {times}",
+        "zone": "Times are shown in {zone}.",
+        "yourZone": "In your time zone ({zone}): {day}, {times}",
+        "duration": "Length: {minutes, plural, one {# minute} other {# minutes}}",
+        "status": {
+          "HELD": "Held for you",
+          "CONFIRMED": "Confirmed",
+          "EXPIRED": "Hold lapsed",
+          "CANCELLED": "Cancelled",
+          "RESCHEDULED": "Moved",
+          "ATTENDED": "Took place",
+          "NO_SHOW": "Missed"
+        },
+        "holdUntil": "This time is held for you until {day}, {time} ({zone}). Confirm it before then.",
+        "confirm": "Confirm meeting",
+        "confirmed": "Your meeting is confirmed.",
+        "cancelPrompt": "If you can no longer come, cancel the meeting here. The time is then free for others.",
+        "cancel": "Cancel meeting",
+        "cancelled": "Your meeting is cancelled.",
+        "slotsHeading": "Open times ({zone})",
+        "earlier": "Earlier week",
+        "later": "Later week",
+        "reload": "Read the times again",
+        "slotsLoading": "Reading the times…",
+        "noSlots": "No open times this week",
+        "noSlotsHint": "Try a later week.",
+        "slotState": {
+          "OPEN": "Times are open.",
+          "SCHEDULE_PAUSED": "No new times are offered right now.",
+          "SCHEDULE_RETIRED": "No new times are offered any more.",
+          "HOST_UNAVAILABLE": "No new times can be offered right now.",
+          "CALENDAR_NOT_FRESH": "The open times could not be checked just now. Try again in a minute.",
+          "TOO_MANY_BOOKINGS": "No new times can be offered for this week."
+        },
+        "chooseSlot": "Choose a new time.",
+        "move": "Move meeting",
+        "moved": "Your meeting is moved to {day}, {times} ({zone}).",
+        "closed": {
+          "HELD": "This link can no longer confirm the meeting.",
+          "CONFIRMED": "This meeting is confirmed. This link can no longer change it.",
+          "EXPIRED": "The hold on this time lapsed before it was confirmed. Ask the person who sent the link for a new time.",
+          "CANCELLED": "This meeting is cancelled.",
+          "RESCHEDULED": "This meeting was moved.",
+          "ATTENDED": "This meeting has taken place.",
+          "NO_SHOW": "This meeting has passed."
+        },
+        "movedTo": "It now takes place on {day}, {times} ({zone}).",
+        "replayed": "This link was already used. The meeting is shown as it is now. Ask the person who sent it if you need new links.",
+        "links": {
+          "title": "Links to change the meeting",
+          "shownOnce": "Keep these links. They are shown only now, and each works once.",
+          "purpose": {
+            "CONFIRM": "Confirm the meeting",
+            "RESCHEDULE": "Move the meeting",
+            "CANCEL": "Cancel the meeting"
+          },
+          "until": "Works until {day}, {time} ({zone})",
+          "copy": "Copy link"
+        },
+        "refusal": {
+          "CRM_BOOKING_HOLD_EXPIRED": "The hold on this time lapsed. Ask the person who sent the link for a new time.",
+          "CRM_BOOKING_LINK_CLOSED": "This meeting can no longer be changed with this link.",
+          "CRM_BOOKING_SLOT_TAKEN": "That time was just taken. Choose another.",
+          "CRM_BOOKING_SLOT_NOT_OFFERED": "That time is no longer offered. Choose another.",
+          "CRM_BOOKING_CALENDAR_NOT_FRESH": "The open times could not be checked just now. Try again in a minute.",
+          "CRM_BOOKING_CALENDAR_CONFLICT": "That time is no longer free, so it was released. Ask the person who sent the link for another time.",
+          "CRM_BOOKING_START_INVALID": "That time cannot be chosen. Choose another.",
+          "CRM_BOOKING_START_NOT_TAKEN": "That time cannot be chosen. Choose another.",
+          "CRM_BOOKING_LINK_NOT_FOUND": "This link opens nothing any more. Ask the person who sent it for a new link.",
+          "tooMany": "Too many tries. Wait a minute and try again.",
+          "other": "That did not work. Try again."
         }
       }
     },

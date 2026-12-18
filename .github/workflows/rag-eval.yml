@@ -87,15 +87,16 @@ name: RAG eval (Ragas, weekly)
 on:
   workflow_dispatch:
     inputs:
-      # Retriever 2.4: a dispatch may measure the REranked revision, with
-      # tei-rerank beside the embedder, so its record can be committed together
-      # with the operator's AI_RERANK_LOCAL_*. Off by default, and a scheduled
-      # run never reranks: the Sunday record stays on the revision production
-      # runs until the operator turns the reranker on.
+      # Retriever 2.4: the run measures the REranked revision, with tei-rerank
+      # beside the embedder, because that is the revision production runs
+      # (AI_RERANK_LOCAL_* set on the VM 2026-12-17). A scheduled run always
+      # reranks; a dispatch reranks unless this is unticked, which measures the
+      # revision without the reranker (the one production falls back to when
+      # the variables are unset).
       rerank:
-        description: Measure the reranked revision (tei-rerank beside the embedder)
+        description: Measure the reranked revision (tei-rerank beside the embedder); untick for the revision without it
         type: boolean
-        default: false
+        default: true
   schedule:
     # 00:40 UTC every SUNDAY (owner decision 2026-12-05: weekly, with a USD 10
     # share, so every case of the set is answered and judged in one run; the
@@ -288,15 +289,16 @@ jobs:
           done
           echo "::error::Docling did not become healthy within five minutes"; docker logs --tail 40 docling 2>&1 | cut -c1-300 || true; exit 1
 
-      # The deployment's reranker, only on a dispatch that asks for it: the
+      # The deployment's reranker, on every scheduled run and on a dispatch
+      # that leaves `rerank` ticked: the
       # image, model, Hub revision and batch size the canonical Compose file
       # gives tei-rerank (tests/guardrails/rag-eval-workflow-pinning.test.ts
       # holds all four), on loopback. Its two variables reach every later
       # step through GITHUB_ENV, so the probe asks the store for the 50-deep
       # pool and the answers come from the reranked search, as production's
-      # would once the operator sets them.
+      # do.
       - name: Start TEI (the deployment's reranker)
-        if: steps.key.outputs.present == 'true' && github.event_name == 'workflow_dispatch' && inputs.rerank
+        if: steps.key.outputs.present == 'true' && (github.event_name == 'schedule' || inputs.rerank)
         run: |
           docker run -d --name tei-rerank -p 127.0.0.1:8081:8080 \
             ghcr.io/rodnapamet/tei-embed@sha256:f091b2adb8533c189da31cb32bc54c82fd31d0b049fa56afddf94749474d0aba \

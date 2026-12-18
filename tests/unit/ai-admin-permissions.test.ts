@@ -60,6 +60,23 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     erp: { payroll_view: false, bank_view: false, treasury_view: false },
     // READER's CRM read, and no CRM write (Inflect Business P03.1a).
     crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false },
+    // The PM module's keys come from a person's role in the module, never from
+    // an inflect role (owner decision 802): AI_ADMIN's set holds none of them.
+    pm: { view: false, export: false },
+    pm_projects: { view: false, create: false, edit: false, archive: false, manage_members: false },
+    pm_work_items: { view: false, create: false, edit: false, assign: false, comment: false, delete: false },
+    pm_views: { view: false, create: false, edit: false, share: false },
+    pm_cycles: { view: false, manage: false },
+    pm_intake: { view: false, triage: false, manage: false },
+    pm_goals: { view: false, manage: false },
+    pm_time: { view: false, track: false, approve: false, rates: false },
+    pm_workload: { view: false, time_off: false, manage: false },
+    pm_analytics: { view: false, share: false, people: false },
+    pm_pages: { view: false, create: false, edit: false, comment: false, delete: false },
+    pm_checklists: { view: false, record: false, manage: false },
+    pm_automations: { view: false, manage: false },
+    pm_integrations: { view: false, manage: false },
+    pm_admin: { view: false, manage: false, allow_files: false },
     admin: {
         // ── tenant-wide: NONE ──
         view: false,

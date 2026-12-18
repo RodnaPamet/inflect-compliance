@@ -31,6 +31,33 @@ import {
     QUOTE_STATUS_VARIANT,
 } from '@/app/t/[tenantSlug]/(app)/crm/quotes/quote-ui';
 import { CRM_INVOICE_INTENT_HOLD_REASONS } from '@/app-layer/usecases/crm/invoice-intents';
+import { CrmMailReplyStatus, CrmMailThreadStatus } from '@prisma/client';
+import { CRM_MAIL_THREAD_VIEWS } from '@/app-layer/usecases/crm/mail-threads';
+import { CrmBookingScheduleStatus, CrmBookingStatus } from '@prisma/client';
+import { CRM_BOOKING_CANCEL_REASONS, CRM_BOOKING_OUTCOMES } from '@/app-layer/usecases/crm/bookings';
+import { CRM_BOOKING_SCHEDULE_LABEL_MAX, CRM_BOOKING_SCHEDULE_NUMBERS } from '@/app-layer/usecases/crm/booking-schedules';
+import { CRM_BOOKING_STATUS_VALUES } from '@/app-layer/schemas/crm/booking.schemas';
+import { BOOKING_CLOSED_DATES_MAX, BOOKING_WEEKLY_WINDOWS_MAX } from '@/lib/crm/booking-slots';
+import {
+    BOOKING_CANCEL_REASONS,
+    BOOKING_OUTCOMES,
+    BOOKING_STATUS_VALUES,
+    BOOKING_STATUS_VARIANT,
+} from '@/app/t/[tenantSlug]/(app)/crm/bookings/bookings-ui';
+import {
+    CLOSED_DATES_MAX,
+    SCHEDULE_LABEL_MAX,
+    SCHEDULE_NUMBERS,
+    SCHEDULE_STATUS_VARIANT,
+    WEEKLY_WINDOWS_MAX,
+} from '@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/booking-schedule-ui';
+import { CRM_MAIL_REPLY_OUTCOME_CODES } from '@/app-layer/usecases/crm/mail-replies';
+import {
+    CRM_MAIL_REPLY_OUTCOME_VALUES,
+    INBOX_VIEW_VALUES,
+    MAIL_REPLY_STATUS_VARIANT,
+    MAIL_THREAD_STATUS_VARIANT,
+} from '@/app/t/[tenantSlug]/(app)/crm/inbox/inbox-ui';
 import { CRM_INVOICE_INTENT_HOLD_REASON_VALUES, CRM_INVOICE_INTENT_STATUS_VALUES } from '@/app-layer/schemas/crm/invoice-intent.schemas';
 import {
     CONFIRM_REASON_VALUES,
@@ -109,6 +136,26 @@ describe("the CRM screens' value lists are the server's", () => {
         expect([...REVIEW_REASON_VALUES]).toEqual([...CRM_INVOICE_REVIEW_REASONS]);
         expect([...CONFIRM_REASON_VALUES]).toEqual([...CRM_INVOICE_CONFIRM_REASONS]);
         expect([...DISMISS_REASON_VALUES]).toEqual([...CRM_INVOICE_DISMISS_REASONS]);
+    });
+
+    it('inbox views, conversation and reply statuses and reply outcomes (P08.2b)', () => {
+        expect([...INBOX_VIEW_VALUES]).toEqual([...CRM_MAIL_THREAD_VIEWS]);
+        expect(Object.keys(MAIL_THREAD_STATUS_VARIANT).sort()).toEqual(Object.values(CrmMailThreadStatus).sort());
+        expect(Object.keys(MAIL_REPLY_STATUS_VARIANT).sort()).toEqual(Object.values(CrmMailReplyStatus).sort());
+        expect([...CRM_MAIL_REPLY_OUTCOME_VALUES]).toEqual([...CRM_MAIL_REPLY_OUTCOME_CODES]);
+    });
+
+    it('booking statuses, cancel reasons and outcomes, and a schedule\'s bounds (P08.3c)', () => {
+        expect([...BOOKING_STATUS_VALUES]).toEqual([...CRM_BOOKING_STATUS_VALUES]);
+        expect([...BOOKING_STATUS_VALUES].sort()).toEqual(Object.values(CrmBookingStatus).sort());
+        expect(Object.keys(BOOKING_STATUS_VARIANT).sort()).toEqual(Object.values(CrmBookingStatus).sort());
+        expect([...BOOKING_CANCEL_REASONS]).toEqual([...CRM_BOOKING_CANCEL_REASONS]);
+        expect([...BOOKING_OUTCOMES]).toEqual([...CRM_BOOKING_OUTCOMES]);
+        expect(Object.keys(SCHEDULE_STATUS_VARIANT).sort()).toEqual(Object.values(CrmBookingScheduleStatus).sort());
+        expect(SCHEDULE_NUMBERS).toEqual(CRM_BOOKING_SCHEDULE_NUMBERS);
+        expect(SCHEDULE_LABEL_MAX).toBe(CRM_BOOKING_SCHEDULE_LABEL_MAX);
+        expect(WEEKLY_WINDOWS_MAX).toBe(BOOKING_WEEKLY_WINDOWS_MAX);
+        expect(CLOSED_DATES_MAX).toBe(BOOKING_CLOSED_DATES_MAX);
     });
 
     it('"open" leads are the new and the qualified, both lead statuses', () => {

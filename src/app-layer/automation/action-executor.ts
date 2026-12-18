@@ -23,7 +23,7 @@ import { setControlStatus } from '../usecases/control/mutations';
 import { bulkSetRiskStatus } from '../usecases/risk';
 import { assertCanCreateTask } from '../policies/task.policies';
 import { AppError } from '@/lib/errors/types';
-import { getPermissionsForRole, parsePermissionsJson, withHeldModules } from '@/lib/permissions';
+import { permissionsForMembership, resolveModuleRoles, withHeldModules } from '@/lib/permissions';
 import { readHeldModules, readModuleJobAdmission } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { computePermissions } from '@/lib/tenant-context';
@@ -88,7 +88,11 @@ type ActorResolution =
 async function resolveActorCtx(db: Db, tenantId: string, userId: string): Promise<ActorResolution> {
     const membership = await db.tenantMembership.findUnique({
         where: { tenantId_userId: { tenantId, userId } },
-        include: { customRole: true, tenant: { select: { slug: true, organizationId: true } } },
+        include: {
+            customRole: true,
+            moduleRoles: { select: { module: true, role: true } },
+            tenant: { select: { slug: true, organizationId: true } },
+        },
     });
     if (!membership) {
         return { ok: false, summary: `Rule actor ${userId} is not a member of this tenant` };
@@ -124,13 +128,23 @@ async function resolveActorCtx(db: Db, tenantId: string, userId: string): Promis
             tenantSlug: membership.tenant?.slug,
             role: effectiveRole,
             permissions: computePermissions(effectiveRole),
+            // The one path from a membership to its keys, module roles
+            // included (owner decision 802). The restricted keys (U20) are
+            // left out on purpose: a rule's actor never carried them, and
+            // this change does not hand them to automations.
             appPermissions: withHeldModules(
-                membership.customRole
-                    ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
-                    : getPermissionsForRole(membership.role),
+                permissionsForMembership({
+                    role: membership.role,
+                    customRole: membership.customRole,
+                    moduleRoles: membership.moduleRoles,
+                }),
                 heldModules,
             ),
             ...(heldModules.length > 0 ? { heldModules } : {}),
+            ...(() => {
+                const moduleRoles = resolveModuleRoles(membership.moduleRoles, effectiveRole, heldModules);
+                return Object.keys(moduleRoles).length > 0 ? { moduleRoles } : {};
+            })(),
         },
     };
 }

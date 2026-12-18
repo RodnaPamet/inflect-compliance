@@ -161,9 +161,12 @@ describe('an executor that computes a refusal must report one', () => {
             // working, counted in `skippedNothingWaiting`.
             // 67 since `crm-channel-sync` (P08.2), which passes its outcome:
             // ERROR when the mailbox provider failed, PASSED otherwise.
-            callSites: 67,
+            // 68 since `crm-mail-reply-send` (P08.2), which passes its outcome
+            // the same way: ERROR when the provider failed the send or its
+            // outcome is unknown, PASSED for a reply sent or refused at send.
+            callSites: 68,
             carryingASignal: 15,
-            withoutASignal: 52,
+            withoutASignal: 53,
         });
     });
 

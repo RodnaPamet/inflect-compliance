@@ -38,7 +38,8 @@ function prismaRiskStatusValues(): string[] {
     return block[1]
         .split('\n')
         .map((l) => codeOf(l).trim())
-        .filter(Boolean)
+        // A block attribute (`@@schema("public")`, owner decision 808) is not a value.
+        .filter((l) => l !== '' && !l.startsWith('@@'))
         .sort();
 }
 

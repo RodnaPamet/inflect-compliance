@@ -52,8 +52,12 @@ import type { MembershipStatus, Role } from '@prisma/client';
 import { computePermissions, type Permissions } from '@/lib/tenant-context';
 import {
     getPermissionsForRole,
+    membershipInflectRole,
     permissionsForMembership,
+    resolveModuleRoles,
+    systemModuleRoles,
     withHeldModules,
+    withModuleRoles,
     type PermissionSet,
 } from '@/lib/permissions';
 import prisma from '@/lib/prisma';
@@ -175,9 +179,24 @@ export function buildSystemContext(input: {
             canAudit: true,
             canExport: false,
         },
-        appPermissions: withHeldModules(getPermissionsForRole('ADMIN'), input.heldModules),
+        // A job's system context holds each held, role-layered module's
+        // system role (owner decision 802; PM's is ADMIN), as it holds
+        // ADMIN's inflect keys.
+        appPermissions: withHeldModules(
+            withModuleRoles(getPermissionsForRole('ADMIN'), systemModuleRoles(input.heldModules)),
+            input.heldModules,
+        ),
         ...heldModulesMember(input.heldModules),
+        ...moduleRolesMember(systemModuleRoles(input.heldModules)),
     };
+}
+
+/**
+ * `moduleRoles` for a job's context: present only when the job holds a
+ * role-layered module, so a context that holds none reads as it did before.
+ */
+function moduleRolesMember(roles: RequestContext['moduleRoles']): { moduleRoles?: RequestContext['moduleRoles'] } {
+    return roles && Object.keys(roles).length > 0 ? { moduleRoles: roles } : {};
 }
 
 /**
@@ -271,8 +290,12 @@ export function buildDelegatedJobContext(input: {
             canAudit: true,
             canExport: false,
         },
-        appPermissions: withHeldModules(input.appPermissions ?? getPermissionsForRole('ADMIN'), input.heldModules),
+        appPermissions: withHeldModules(
+            input.appPermissions ?? withModuleRoles(getPermissionsForRole('ADMIN'), systemModuleRoles(input.heldModules)),
+            input.heldModules,
+        ),
         ...heldModulesMember(input.heldModules),
+        ...(input.appPermissions ? {} : moduleRolesMember(systemModuleRoles(input.heldModules))),
     };
 }
 
@@ -411,7 +434,11 @@ export async function resolveMemberContextWithReason(input: {
 }): Promise<MemberContextResolution> {
     const membership = await prisma.tenantMembership.findUnique({
         where: { tenantId_userId: { tenantId: input.tenantId, userId: input.userId } },
-        include: { customRole: true, tenant: { select: { slug: true, organizationId: true } } },
+        include: {
+            customRole: true,
+            moduleRoles: { select: { module: true, role: true } },
+            tenant: { select: { slug: true, organizationId: true } },
+        },
     });
     if (!membership) return { ok: false, reason: 'NOT_A_MEMBER' };
     if (membership.status !== 'ACTIVE') {
@@ -441,6 +468,7 @@ export async function resolveMemberContextWithReason(input: {
             // A request's rule, restricted grants included (U20).
             appPermissions: withHeldModules(permissionsForMembership(membership), heldModules),
             ...heldModulesMember(heldModules),
+            ...moduleRolesMember(resolveModuleRoles(membership.moduleRoles, membershipInflectRole(membership), heldModules)),
         },
     };
 }
@@ -473,14 +501,25 @@ export function initiatorAuthority(membership: {
     /** The restricted keys an OWNER granted (U20). A caller that does not
      *  select it carries none, which only narrows. */
     restrictedAccess?: readonly string[] | null;
-}, heldModules?: readonly GrantedModuleId[]): { role: Role; permissions: Permissions; appPermissions: PermissionSet } {
-    const role = membership.customRole?.baseRole ?? membership.role;
+    /** The member's module role rows (owner decision 802). A caller that does
+     *  not select them holds no module role, which only narrows. */
+    moduleRoles?: readonly { module: string; role: string }[] | null;
+}, heldModules?: readonly GrantedModuleId[]): {
+    role: Role;
+    permissions: Permissions;
+    appPermissions: PermissionSet;
+    moduleRoles?: RequestContext['moduleRoles'];
+} {
+    const role = membershipInflectRole(membership);
     return {
         role,
         permissions: computePermissions(role),
         // Every key of a module the workspace does not hold is off, as on a
         // request (P02.2b). A caller that read no modules holds none.
         appPermissions: withHeldModules(permissionsForMembership(membership), heldModules),
+        ...(membership.moduleRoles
+            ? moduleRolesMember(resolveModuleRoles(membership.moduleRoles, role, heldModules ?? []))
+            : {}),
     };
 }
 
@@ -638,6 +677,7 @@ export async function resolveInitiatorContext(input: {
             role: true,
             customRole: { select: { baseRole: true, permissionsJson: true } },
             restrictedAccess: true,
+            moduleRoles: { select: { module: true, role: true } },
             tenant: { select: { slug: true, organizationId: true } },
         },
     });

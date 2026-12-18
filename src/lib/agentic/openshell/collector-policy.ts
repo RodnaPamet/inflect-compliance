@@ -311,21 +311,31 @@ const PROVIDER_ENDPOINTS: Readonly<Record<CollectorProvider, ReadonlyArray<{ hos
     // repository", and that stays true — it is derivable from the PLUGIN's
     // repository, which is a different claim and the one that closes this.
     //
-    // ═══ WHAT THIS CLOSES, AND THE HALF IT CANNOT ═══
+    // ═══ WHAT THIS CLOSES ═══
     //
     // 4.4 (#4409) pinned that `*.googleapis.com` admitted two inference hosts.
     // The explicit list drops `generativelanguage.googleapis.com` outright.
     //
-    // It CANNOT drop `aiplatform.googleapis.com`, and the reason is worth
-    // stating rather than leaving as an apparent oversight: the plugin has
-    // Vertex AI tables and audits its configuration, and Vertex AI serves
-    // configuration reads and `:predict` / `:generateContent` inference ON THE
-    // SAME HOST. So no host-level allowlist can permit the audit and deny the
-    // inference — they are one origin. Closing that needs an L7 rule on method
-    // and path, which this gateway does support
-    // (`host:port:METHOD:path_glob`), and which needs a real run's paths to
-    // write safely. Recorded as the residual rather than implied away.
+    // It also drops `aiplatform.googleapis.com` (#5331, NemoClaw 1.2, measured
+    // 2026-12-17 at the versions `deploy/collector/Dockerfile` pins: FDW
+    // v1.15.0, mod v1.3.2). This list kept it for a year as the "L7 residual",
+    // on the belief that the plugin audits Vertex AI configuration on the
+    // same origin that serves `:predict` / `:generateContent`. Measured, the
+    // collector never dials it:
     //
+    //   - the compliance mod queries NO `gcp_vertex_ai_*` table, in any
+    //     benchmark, `all_controls` included, so a run makes no Vertex AI
+    //     request at all;
+    //   - and had it queried one, the plugin builds its Vertex AI clients on
+    //     `<location>-aiplatform.googleapis.com:443` over gRPC
+    //     (`gcp/service.go`), never the global host, which it names only
+    //     inside resource identifiers.
+    //
+    // So the entry admitted inference and nothing the collector uses, and the
+    // L7 rule decision D-L1-12 asked for would have admitted no path. Removed
+    // instead (owner decision 2026-12-17). A mod or FDW bump re-opens the
+    // question, which is why the guard holds those two pins.
+
     // ═══ THE FAILURE MODE IF THIS LIST IS WRONG ═══
     //
     // A service the plugin needs and this list omits makes that query fail,
@@ -369,9 +379,6 @@ const PROVIDER_ENDPOINTS: Readonly<Record<CollectorProvider, ReadonlyArray<{ hos
         { host: 'tpu.googleapis.com', reason: 'queried by the GCP plugin' },
         { host: 'vpcaccess.googleapis.com', reason: 'queried by the GCP plugin' },
         { host: 'workstations.googleapis.com', reason: 'queried by the GCP plugin' },
-        // Vertex AI: audited for configuration, and the same origin serves
-        // inference. See the note above — this entry is the residual.
-        { host: 'aiplatform.googleapis.com', reason: 'Vertex AI config audited; same origin serves inference (L7 residual)' },
         { host: 'redis.googleapis.com', reason: 'queried by the GCP plugin' },
         { host: 'oauth2.googleapis.com', reason: 'token acquisition for the service account' },
     ],

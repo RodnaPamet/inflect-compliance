@@ -140,6 +140,8 @@ const CAPABILITY_PARENTS: ReadonlyMap<string, readonly string[]> = new Map([
     ['/audit/shared', [] as readonly string[]],
     ['/invite', ['org', 'result'] as readonly string[]],
     ['/invite/org', [] as readonly string[]],
+    // Inflect Business P08.3d: a CRM booking link, `cbk_` + 43 base64url.
+    ['/crm-booking', [] as readonly string[]],
 ]);
 
 /**

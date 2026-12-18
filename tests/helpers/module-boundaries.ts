@@ -38,6 +38,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 import {
     readOwnershipMap,
@@ -52,10 +53,12 @@ import { parseSchemaModels } from './prisma-schema-models';
 import { REPO_ROOT } from './repo-files';
 
 // CommonJS on purpose: the same scope the ESLint rule reads.
+// The modules isolated by path are the granted modules (`GRANTED_MODULES`), so
+// the types derive from the gate's list rather than spelling each module.
 const scope = require('../../eslint-rules/module-boundaries') as {
-    PATH_MODULES: readonly ('CRM' | 'ERP')[];
-    moduleOfPath(rel: string): 'CRM' | 'ERP' | null;
-    modulesOfPath(rel: string): ('CRM' | 'ERP')[];
+    PATH_MODULES: readonly GrantedModuleId[];
+    moduleOfPath(rel: string): GrantedModuleId | null;
+    modulesOfPath(rel: string): GrantedModuleId[];
 };
 
 export const { PATH_MODULES, moduleOfPath, modulesOfPath } = scope;

@@ -180,8 +180,8 @@ describe('owners', () => {
         expect(ungatedAudit).toEqual([]);
     });
 
-    it('CRM and ERP own only the routes under their reserved roots, and share nothing', () => {
-        const business = new Set<Module>(['CRM', 'ERP']);
+    it('CRM, ERP and PM own only the routes under their reserved roots, and share nothing', () => {
+        const business = new Set<Module>(['CRM', 'ERP', 'PM']);
         const touching = allEntries()
             .filter(([, e]) => business.has(e.owner) || (e.shared ?? []).some((s) => business.has(s)))
             .map(([where]) => where);
@@ -195,14 +195,20 @@ describe('owners', () => {
         // first job, the consumer of its deal-stage events. No role or side
         // door belongs to a module yet. P04.2b gives CRM its section of the
         // one admin console (U24), behind the module gate like its root, and
-        // P04.2c the page of that section. A later phase that adds one widens
-        // this list in the same diff.
+        // P04.2c the page of that section. P08.2 adds the mailbox read and
+        // the reply sender, and P08.3d the page a customer's booking link
+        // opens at, beside the link's public route. PM (Islestone, P2)
+        // reserves its root and owns nothing yet; F1 adds its first page and
+        // API route. A later phase that adds one widens this list in the same
+        // diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-channel-sync',
             'jobs.crm-deal-stage-changed',
+            'jobs.crm-mail-reply-send',
             'routes.api:admin/crm',
             'routes.api:crm',
             'routes.api:erp',
+            'routes.flat:crm-booking',
             'routes.flat:crm-intake',
             'routes.flat:crm-quote-document',
             'routes.org-page:crm',
@@ -210,13 +216,20 @@ describe('owners', () => {
             'routes.page:admin/crm',
             'routes.page:crm',
             'routes.page:erp',
+            'routes.public:crm-booking',
             'schemaFiles.crm-channels.prisma',
             'schemaFiles.crm.prisma',
         ]);
-        expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP' });
+        expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });
         for (const [root, owner] of Object.entries(map.reservedRoots)) {
             for (const surface of ['page', 'api']) {
                 const entry = map.routes[`${surface}:${root}`];
+                // A root with nothing on disk under it has no entry (the map names
+                // only what exists): PM until F1. Its manifest says the same.
+                if (entry === undefined && owner === 'PM') {
+                    expect(GRANTED_MODULE_MANIFESTS.PM[surface === 'page' ? 'pages' : 'apis']).toEqual([]);
+                    continue;
+                }
                 expect({ root, surface, owner: entry?.owner, shared: entry?.shared }).toEqual({ root, surface, owner, shared: undefined });
             }
         }

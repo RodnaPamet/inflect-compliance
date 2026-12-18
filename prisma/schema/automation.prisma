@@ -21,31 +21,32 @@
 // ─────────────────────────────────────────────────────────────────
 
 model Notification {
-  id        String           @id @default(cuid())
-  tenantId  String
-  userId    String
-  type      NotificationType @default(GENERAL)
-  title     String
-  message   String
-  read      Boolean          @default(false)
-  linkUrl   String?
+  id           String           @id @default(cuid())
+  tenantId     String
+  userId       String
+  type         NotificationType @default(GENERAL)
+  title        String
+  message      String
+  read         Boolean          @default(false)
+  linkUrl      String?
   // Optional idempotency key for job-generated notifications. Mirrors
   // `NotificationOutbox.dedupeKey` — a unique key shaped
   // `{tenantId}:{type}:{entityId}:{userId}:{YYYY-MM-DD}` so a job
   // that re-runs (retry, redeploy) within the same UTC day trips the
   // unique index instead of creating a duplicate. Left NULL by
   // interactive/event-driven notification writers, which don't dedupe.
-  dedupeKey String?          @unique
+  dedupeKey    String?          @unique
   // The module whose record this bell is about (Inflect Business P02.H):
   // set by the task bells for a module's task, NULL for everything the
   // legacy product writes. The bell list shows a module's bells only
   // while the workspace holds the module, as the task itself is shown.
   sourceModule GrantedModule?
-  createdAt DateTime         @default(now())
-  tenant    Tenant           @relation(fields: [tenantId], references: [id])
-  user      User             @relation(fields: [userId], references: [id])
+  createdAt    DateTime         @default(now())
+  tenant       Tenant           @relation(fields: [tenantId], references: [id])
+  user         User             @relation(fields: [userId], references: [id])
 
   @@index([tenantId, userId])
+  @@schema("public")
 }
 
 model ReminderHistory {
@@ -58,6 +59,7 @@ model ReminderHistory {
   tenant     Tenant   @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
+  @@schema("public")
 }
 
 model NotificationOutbox {
@@ -86,13 +88,14 @@ model NotificationOutbox {
 
   @@index([status, sendAfter])
   @@index([tenantId])
+  @@schema("public")
 }
 
 model TenantNotificationSettings {
-  id                String   @id @default(cuid())
-  tenantId          String   @unique
-  enabled           Boolean  @default(true)
-  defaultFromName   String   @default("Inflect Compliance")
+  id                String             @id @default(cuid())
+  tenantId          String             @unique
+  enabled           Boolean            @default(true)
+  defaultFromName   String             @default("Inflect Compliance")
   // No @default, deliberately. This column is the `From` header processOutbox
   // puts on every message for the tenant, so its value is a DEPLOYMENT fact and
   // the application is the only thing that may decide it — `defaults()` in
@@ -119,43 +122,46 @@ model TenantNotificationSettings {
   // is therefore the empty array, which is also the pre-migration behaviour of
   // every existing row.
   mutedInAppTypes   NotificationType[] @default([])
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  tenant            Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  tenant            Tenant             @relation(fields: [tenantId], references: [id])
+
+  @@schema("public")
 }
 
 model UserNotificationPreference {
-  id        String               @id @default(cuid())
-  userId    String
-  tenantId  String
-  delivery  NotificationDelivery @default(IMMEDIATE)
+  id                    String               @id @default(cuid())
+  userId                String
+  tenantId              String
+  delivery              NotificationDelivery @default(IMMEDIATE)
   /// The person's zone for reminders and "today" (Inflect Business P05.3):
   /// Europe/Sofia until they choose another (IANA name).
-  timeZone  String               @default("Europe/Sofia")
+  timeZone              String               @default("Europe/Sofia")
   /// Quiet hours, minutes after local midnight in `timeZone`: no reminder is
   /// sent from start to end (wrapping past midnight when end < start). Both
   /// or neither; equal values are refused.
   quietHoursStartMinute Int?
   quietHoursEndMinute   Int?
-  createdAt DateTime             @default(now())
-  updatedAt DateTime             @updatedAt
-  tenant    Tenant               @relation(fields: [tenantId], references: [id])
-  user      User                 @relation(fields: [userId], references: [id])
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  tenant                Tenant               @relation(fields: [tenantId], references: [id])
+  user                  User                 @relation(fields: [userId], references: [id])
 
   @@unique([userId, tenantId])
   @@index([tenantId])
+  @@schema("public")
 }
 
 model IntegrationConnection {
-  id                String                   @id @default(cuid())
-  tenantId          String
-  provider          String
-  name              String
-  isEnabled         Boolean                  @default(true)
-  configJson        Json                     @default("{}")
-  secretEncrypted   String?
-  lastTestedAt      DateTime?
-  lastTestStatus    String?
+  id                     String    @id @default(cuid())
+  tenantId               String
+  provider               String
+  name                   String
+  isEnabled              Boolean   @default(true)
+  configJson             Json      @default("{}")
+  secretEncrypted        String?
+  lastTestedAt           DateTime?
+  lastTestStatus         String?
   // Credential health as observed by BACKGROUND syncs. Deliberately separate
   // from lastTestedAt/lastTestStatus, which belong to the operator-initiated
   // "Test connection" button — sharing one field would let a manual test paper
@@ -163,8 +169,8 @@ model IntegrationConnection {
   //
   // Set ONLY on 401/403 (IntegrationAuthError), never on 404 or 429, and
   // cleared on every successful sync. See integrations/connection-health.ts.
-  authFailedAt      DateTime?
-  authFailureReason String?
+  authFailedAt           DateTime?
+  authFailureReason      String?
   // Why a background sync cannot RUN AT ALL, as opposed to running and being
   // rejected. The scheduled SharePoint delta sync borrows a member to act as,
   // and a workspace with no active Owner or Admin who may upload evidence
@@ -177,23 +183,23 @@ model IntegrationConnection {
   // over the other. Cleared whenever a sync IS queued, on the same argument
   // clearAuthFailure rests on — a banner that outlives its cause teaches
   // people to ignore it. See integrations/connection-health.ts.
-  syncBlockedAt     DateTime?
-  syncBlockedReason String?
+  syncBlockedAt          DateTime?
+  syncBlockedReason      String?
   // Per-connection sync LEASE. One sync at a time per connection: two
   // concurrent SharePoint delta syncs replay the same change set and each
   // create a fresh Evidence row for the same file (only the mapping is
   // upserted), leaving an orphaned duplicate. Reaped by staleness in the
   // acquire predicate — see integrations/connection-lock.ts.
-  syncLockedAt      DateTime?
-  syncLockToken     String?
+  syncLockedAt           DateTime?
+  syncLockToken          String?
   // H3-2 — multi-run enumeration state for directories over MAX_USERS.
   // syncCursor is the provider's opaque continuation (Okta rel=next URL,
   // Google pageToken, Entra @odata.nextLink); syncPassStartedAt marks when
   // the current multi-run PASS began, and is what the deprovision reconcile
   // compares ConnectedIdentityAccount.syncedAt against on completion.
   // Both NULL means "no pass in flight". See usecases/identity-sync.ts.
-  syncCursor        String?
-  syncPassStartedAt DateTime?
+  syncCursor             String?
+  syncPassStartedAt      DateTime?
   /// #2861 — how far this connection may go when an AGENT drives a write to it.
   ///
   /// A STRING, not a Postgres enum, and that is the lesson the identity ladder
@@ -230,7 +236,7 @@ model IntegrationConnection {
   /// REVIEWED claim that this connection is not a business system, and
   /// defaulting unreviewed rows to that claim would be asserting something
   /// nobody checked.
-  reachesBusinessSystem  Boolean?
+  reachesBusinessSystem Boolean?
   /// #3672 — P11 of the integration passport: the person ACCOUNTABLE for what
   /// this connection lets an agent do. Not the creator (the audit trail records
   /// who created a connection, and creating one is not accepting accountability
@@ -244,28 +250,15 @@ model IntegrationConnection {
   /// which is the fail-closed direction (`RESTRICT` would block erasure,
   /// `CASCADE` would delete the connection). Not backfilled: every connection
   /// started unowned, which is what the passport reports.
-  ownerUserId       String?
-  createdAt         DateTime                 @default(now())
-  updatedAt         DateTime                 @updatedAt
-  tenant            Tenant                   @relation(fields: [tenantId], references: [id])
-  owner             User?                    @relation("IntegrationConnectionOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
-  executions        IntegrationExecution[]
-  syncMappings      IntegrationSyncMapping[]
-  identityAccounts  ConnectedIdentityAccount[]
-  externalWriteJournal ExternalWriteJournal[]
-
-  @@unique([tenantId, provider, name])
-  @@index([tenantId])
-  @@index([tenantId, provider])
-  /// `ownerUserId`'s foreign-key index, tenant-leading (schema-index Layer B).
-  @@index([tenantId, ownerUserId])
-
-  /// #2356 batch 3 — the composite an FK from a tenant-scoped child
-  /// references. `id` alone is already unique; this exists so Postgres
-  /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
-  /// makes a cross-tenant reference unrepresentable rather than merely
-  /// filtered.
-  @@unique([id, tenantId])
+  ownerUserId           String?
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @updatedAt
+  tenant                Tenant                     @relation(fields: [tenantId], references: [id])
+  owner                 User?                      @relation("IntegrationConnectionOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  executions            IntegrationExecution[]
+  syncMappings          IntegrationSyncMapping[]
+  identityAccounts      ConnectedIdentityAccount[]
+  externalWriteJournal  ExternalWriteJournal[]
   /// OVERSHARING: the far end returned columns the `?fields=` projection
   /// did not ask for. Flagged on the CONNECTION as well as on the snapshot
   /// so an operator sees a misbehaving server without opening a pull, and
@@ -277,34 +270,40 @@ model IntegrationConnection {
 
   legacyIdentityAliases LegacyIdentityAlias[]
 
+  @@unique([tenantId, provider, name])
+  /// #2356 batch 3 — the composite an FK from a tenant-scoped child
+  /// references. `id` alone is already unique; this exists so Postgres
+  /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
+  /// makes a cross-tenant reference unrepresentable rather than merely
+  /// filtered.
+  @@unique([id, tenantId])
+  @@index([tenantId])
+  @@index([tenantId, provider])
+  /// `ownerUserId`'s foreign-key index, tenant-leading (schema-index Layer B).
+  @@index([tenantId, ownerUserId])
+  @@schema("public")
 }
 
 model IntegrationExecution {
-  id            String                     @id @default(cuid())
-  tenantId      String
-  connectionId  String?
-  provider      String
-  automationKey String
-  controlId     String?
-  status        IntegrationExecutionStatus @default(PENDING)
-  resultJson    Json?
-  evidenceId    String?
-  errorMessage  String?
-  durationMs    Int?
-  triggeredBy   String                     @default("scheduled")
-  jobRunId      String?
-  executedAt    DateTime                   @default(now())
-  completedAt   DateTime?
-  createdAt     DateTime                   @default(now())
-  connection    IntegrationConnection?     @relation(fields: [connectionId, tenantId], references: [id, tenantId])
-  control       Control?                   @relation(fields: [controlId], references: [id])
-  tenant        Tenant                     @relation(fields: [tenantId], references: [id])
-
-  @@index([tenantId])
-  @@index([tenantId, automationKey])
-  @@index([tenantId, controlId])
-  @@index([tenantId, status])
-  @@index([jobRunId])
+  id                       String                     @id @default(cuid())
+  tenantId                 String
+  connectionId             String?
+  provider                 String
+  automationKey            String
+  controlId                String?
+  status                   IntegrationExecutionStatus @default(PENDING)
+  resultJson               Json?
+  evidenceId               String?
+  errorMessage             String?
+  durationMs               Int?
+  triggeredBy              String                     @default("scheduled")
+  jobRunId                 String?
+  executedAt               DateTime                   @default(now())
+  completedAt              DateTime?
+  createdAt                DateTime                   @default(now())
+  connection               IntegrationConnection?     @relation(fields: [connectionId, tenantId], references: [id, tenantId])
+  control                  Control?                   @relation(fields: [controlId], references: [id])
+  tenant                   Tenant                     @relation(fields: [tenantId], references: [id])
   legacyAccountResolutions LegacyAccountResolution[]
 
   /// Lets a child row's FK be composite, which makes a cross-tenant pointer
@@ -312,7 +311,12 @@ model IntegrationExecution {
   /// is the primary key, so the pair is unique by construction and no existing
   /// row can violate the new index.
   @@unique([id, tenantId])
-
+  @@index([tenantId])
+  @@index([tenantId, automationKey])
+  @@index([tenantId, controlId])
+  @@index([tenantId, status])
+  @@index([jobRunId])
+  @@schema("public")
 }
 
 model IntegrationWebhookEvent {
@@ -334,6 +338,7 @@ model IntegrationWebhookEvent {
   @@index([provider, receivedAt])
   @@index([provider, payloadHash, createdAt])
   @@index([status])
+  @@schema("public")
 }
 
 // Note: @@map is deliberately omitted here to conform to the repository's 
@@ -371,6 +376,7 @@ model IntegrationSyncMapping {
   @@index([tenantId, provider])
   @@index([tenantId, syncStatus])
   @@index([connectionId])
+  @@schema("public")
 }
 
 model AutomationRule {
@@ -463,6 +469,12 @@ model AutomationRule {
   elsePrevRules AutomationRule[]      @relation("RuleElseChain")
 
   @@unique([tenantId, name])
+  /// #2356 batch 3 — the composite an FK from a tenant-scoped child
+  /// references. `id` alone is already unique; this exists so Postgres
+  /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
+  /// makes a cross-tenant reference unrepresentable rather than merely
+  /// filtered.
+  @@unique([id, tenantId])
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([tenantId, triggerEvent])
@@ -471,13 +483,7 @@ model AutomationRule {
   @@index([nextRuleId])
   @@index([elseRuleId])
   @@index([tenantId, subFlowGroupId])
-
-  /// #2356 batch 3 — the composite an FK from a tenant-scoped child
-  /// references. `id` alone is already unique; this exists so Postgres
-  /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
-  /// makes a cross-tenant reference unrepresentable rather than merely
-  /// filtered.
-  @@unique([id, tenantId])
+  @@schema("public")
 }
 
 model AutomationExecution {
@@ -528,6 +534,7 @@ model AutomationExecution {
   @@index([triggerEvent, createdAt])
   @@index([jobRunId])
   @@index([tenantId, parentExecutionId])
+  @@schema("public")
 }
 
 /// Externally-verifiable evidence of an AI/MCP agent action, ingested from an
@@ -608,7 +615,7 @@ model AgentActionReceipt {
   /// evidence pointing at the wrong text into exactly the case it is read.
   toolManifestRevision Int?
 
-  createdAt       DateTime @default(now())
+  createdAt DateTime @default(now())
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   auditLog AuditLog? @relation(fields: [auditLogId, tenantId], references: [id, tenantId])
@@ -616,6 +623,7 @@ model AgentActionReceipt {
   @@index([tenantId, occurredAt])
   @@index([tenantId, mcpKeyId])
   @@index([auditLogId])
+  @@schema("public")
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -704,4 +712,5 @@ model AiDecisionLog {
   /// Mirrors `[tenantId, sessionRef]` directly above, which exists for the same
   /// query shape on the other join key.
   @@index([tenantId, inputDigest])
+  @@schema("public")
 }

@@ -104,6 +104,10 @@ const EXCLUSIONS: Record<string, string> = {
         'Share-link lifetime — a bounded exposure window on an unauthenticated URL; the pack detail lists its shares.',
     'CrmQuoteDocumentLink.expiresAt':
         'Lifetime of a CRM customer link to one stored offer PDF (Inflect Business P06.3a), a bounded exposure window on an unauthenticated URL like `AuditPackShare.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link, and the quote page lists each link with its expiry.',
+    'CrmBookingLink.expiresAt':
+        'Lifetime of a CRM customer link to confirm, move or cancel one booking (Inflect Business P08.3b), a bounded exposure window on an unauthenticated URL like `CrmQuoteDocumentLink.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link the seller issues from the booking, which shows each link\'s state.',
+    'CrmBooking.holdExpiresAt':
+        'How long a held time waits for the customer\'s confirmation (Inflect Business P08.3b), a bound like `AgentOwnershipTransfer.expiresAt` on how long a standing offer may wait, not an obligation with an owner. Lapsing IS the designed outcome: the time is freed for somebody else. The meeting itself, once confirmed, is on the host\'s own calendar, which is where it belongs.',
     'TrustCenterAccessRequest.expiresAt':
         'Gated-document access grant lifetime — a permission window, not an obligation with an owner.',
 

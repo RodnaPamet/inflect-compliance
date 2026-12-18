@@ -38,7 +38,7 @@
  */
 
 /** The modules a workspace reaches only by grant, by the first segment they own. */
-export const GRANTED_MODULE_ROOTS = { crm: 'CRM', erp: 'ERP' } as const;
+export const GRANTED_MODULE_ROOTS = { crm: 'CRM', erp: 'ERP', pm: 'PM' } as const;
 export type GrantedModuleRoot = keyof typeof GRANTED_MODULE_ROOTS;
 export type GrantedModuleId = (typeof GRANTED_MODULE_ROOTS)[GrantedModuleRoot];
 export const GRANTED_MODULES: readonly GrantedModuleId[] = Object.values(GRANTED_MODULE_ROOTS);
@@ -67,6 +67,10 @@ export function heldModulesSetting(held: readonly string[] | null | undefined): 
 export const MODULE_TASK_READ_KEY: Readonly<Record<GrantedModuleId, string | null>> = {
     CRM: 'view',
     ERP: null,
+    // Islestone, the PM module, runs its own work engine (owner decision 799) and
+    // never writes a task row (the CHECK on `Task.sourceModule`), so no task
+    // row is ever the module's to read.
+    PM: null,
 };
 
 /**
@@ -301,9 +305,13 @@ export function orgModuleOfPathname(pathname: string | null | undefined): Grante
 }
 
 /** The tenant context's answer for the granted modules. `true` only counts. */
-export interface HeldModuleFlags {
-    readonly crm?: boolean;
-    readonly erp?: boolean;
+export type HeldModuleFlags = { readonly [root in GrantedModuleRoot]?: boolean };
+
+/** The flags for the modules held, one per root (`true` only for a module in `held`). */
+export function heldModuleFlagsOf(held: readonly string[]): HeldModuleFlags {
+    return Object.fromEntries(
+        (Object.entries(GRANTED_MODULE_ROOTS) as Array<[GrantedModuleRoot, GrantedModuleId]>).map(([root, id]) => [root, held.includes(id)]),
+    ) as HeldModuleFlags;
 }
 
 /**

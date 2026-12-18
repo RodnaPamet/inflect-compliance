@@ -732,7 +732,7 @@ async function changedCreatedRecords(
         const seen = new Set(rows.map((r) => r.id));
         for (const id of persons) if (!seen.has(id)) gone.add(id);
         for (const r of rows) if (r.version !== created.get(r.id)) changed.add(r.id);
-        const [links, aliases, leads, mailThreads] = await Promise.all([
+        const [links, aliases, leads, mailThreads, bookings] = await Promise.all([
             db.crmAccountPerson.findMany({
                 where: { tenantId: ctx.tenantId, personId: { in: persons }, id: { notIn: ownLinks } },
                 select: { personId: true },
@@ -757,8 +757,17 @@ async function changedCreatedRecords(
                 take: persons.length * 2,
                 distinct: ['personId'],
             }),
+            // A booking (P08.3b), in any status, is a meeting a seller held or
+            // a customer confirmed with the person: the person is kept.
+            db.crmBooking.findMany({
+                where: { tenantId: ctx.tenantId, personId: { in: persons } },
+                select: { personId: true },
+                take: persons.length * 2,
+                distinct: ['personId'],
+            }),
         ]);
         for (const t of mailThreads) if (t.personId) changed.add(t.personId);
+        for (const b of bookings) changed.add(b.personId);
         for (const l of links) changed.add(l.personId);
         for (const a of aliases) if (a.personId) changed.add(a.personId);
         for (const l of leads) if (l.convertedPersonId) changed.add(l.convertedPersonId);

@@ -333,3 +333,42 @@ describe('the not-enforcing notice names the page and the control that exist (#4
     });
 });
 
+
+describe('the ASI report names which bound cut it (#6381 follow-up)', () => {
+    // The envelope's `truncated` folds two bounds together. The row-cap
+    // sentence ("the most recent rows") is wrong for the mapping-edge cut, so
+    // each bound gets its own notice, and neither borrows the other's.
+    const en = jest.requireActual('../../messages/en.json');
+    const asi = (cut: { agentsTruncated: boolean; mappingEdgesTruncated: boolean }) => {
+        const base = pack().asiCoverage;
+        return {
+            asiCoverage: {
+                ...base,
+                truncated: cut.agentsTruncated || cut.mappingEdgesTruncated,
+                body: { ...base.body, ...cut },
+            },
+        };
+    };
+
+    it('a mapping-edge cut shows the inherited-coverage banner, not the row-cap notice', () => {
+        renderPack(asi({ agentsTruncated: false, mappingEdgesTruncated: true }));
+        expect(screen.getByTestId('reports-asi-agents')).toBeInTheDocument();
+        expect(screen.getByTestId('list-truncation-banner').textContent).toContain(
+            en.agents.reports.asiInheritedTruncated,
+        );
+        expect(screen.queryByTestId('truncated-asi-coverage')).toBeNull();
+    });
+
+    it('an agent-row cut shows the row-cap notice, not the inherited-coverage banner', () => {
+        renderPack(asi({ agentsTruncated: true, mappingEdgesTruncated: false }));
+        expect(screen.getByTestId('truncated-asi-coverage')).toBeInTheDocument();
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+    });
+
+    it('no cut shows neither', () => {
+        renderPack(asi({ agentsTruncated: false, mappingEdgesTruncated: false }));
+        expect(screen.getByTestId('reports-asi-agents')).toBeInTheDocument();
+        expect(screen.queryByTestId('truncated-asi-coverage')).toBeNull();
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+    });
+});

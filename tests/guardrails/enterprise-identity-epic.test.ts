@@ -16,7 +16,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { readPrismaSchema } from '../helpers/prisma-schema';
-import { codeOf, braceBlockAfter } from '../helpers/source-blocks';
+import { codeOf, braceBlockAfter, functionBodyOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 /**
@@ -164,17 +164,26 @@ describe('API Key Schema', () => {
 // ─── 3. Permission Resolution ───────────────────────────────────────
 
 describe('Permission Resolution', () => {
-    test('tenant-context.ts resolves custom role permissions when present', () => {
-        expect(tenantContext).toContain('parsePermissionsJson');
-        expect(tenantContext).toContain('membership.customRole');
+    // Since the module role layer (owner decision 802) a membership's keys
+    // resolve through ONE function, `permissionsForMembership`, which
+    // `resolveTenantContext` calls instead of keeping an inline copy.
+    const onePath = functionBodyOf(permissions, 'permissionsForMembership');
+
+    test('tenant-context.ts resolves a membership through the one path', () => {
+        expect(tenantContext).toContain('permissionsForMembership(membership)');
+        expect(tenantContext).not.toContain('parsePermissionsJson(');
+    });
+
+    test('the one path resolves custom role permissions when present', () => {
+        expect(onePath).toContain('parsePermissionsJson(membership.customRole.permissionsJson');
     });
 
     test('falls back to enum role when no custom role', () => {
-        expect(tenantContext).toContain('getPermissionsForRole(membership.role)');
+        expect(onePath).toContain('getPermissionsForRole(membership.role)');
     });
 
     test('uses baseRole as fallback in parsePermissionsJson', () => {
-        expect(tenantContext).toContain('customRole.baseRole');
+        expect(onePath).toContain('membership.customRole.baseRole');
     });
 
     test('permissions.ts has validatePermissionsJson', () => {

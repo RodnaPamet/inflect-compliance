@@ -71,6 +71,8 @@ enum Role {
   /// Added in two deploys. Deploy 1 (this value) has NO writer;
   /// `client-role-writers.test.ts` holds the census.
   CLIENT
+
+  @@schema("public")
 }
 
 /// Hub-and-spoke organization roles (Epic O-1).
@@ -103,6 +105,8 @@ enum OrgRole {
   /// column never moves the existing values. Compare roles through
   /// `src/lib/org-roles.ts`, never with a literal 'ORG_ADMIN'.
   ORG_OWNER
+
+  @@schema("public")
 }
 
 /// Epic B — actions tracked in the OrgAuditLog ledger.
@@ -178,6 +182,8 @@ enum OrgAuditAction {
   /// (P02.1b): its workspaces reach Platform and their granted modules only.
   /// One-way; written only while the organization has no live workspace.
   ORG_MODULE_POLICY_EXPLICIT
+
+  @@schema("public")
 }
 
 enum MembershipStatus {
@@ -185,6 +191,8 @@ enum MembershipStatus {
   ACTIVE
   DEACTIVATED
   REMOVED
+
+  @@schema("public")
 }
 
 /// The three lines of defence a tenant member may be declared to sit in
@@ -200,6 +208,8 @@ enum LineOfDefence {
   FIRST
   SECOND
   THIRD
+
+  @@schema("public")
 }
 
 /// A Client's level in an audit firm's client workspace (Infleqt Audit 2b,
@@ -216,6 +226,8 @@ enum LineOfDefence {
 enum ClientLevel {
   MANAGER
   CONTRIBUTOR
+
+  @@schema("public")
 }
 
 /// Epic 41 — configurable org dashboard widget categories.
@@ -235,6 +247,8 @@ enum OrgDashboardWidgetType {
   ORG_THREAT_LEVEL // Human-curated org-wide threat-posture banner
   ORG_MATURITY // Self-assessed security-maturity rating (radar/trend)
   ORG_INITIATIVES // Portfolio security-programme progress tracker
+
+  @@schema("public")
 }
 
 /// Lifecycle of a portfolio-level security initiative (programme).
@@ -244,6 +258,8 @@ enum InitiativeStatus {
   BLOCKED
   COMPLETED
   CANCELLED
+
+  @@schema("public")
 }
 
 /// Org-wide threat-posture tiers (low → high). Named OrgThreatTier
@@ -255,6 +271,8 @@ enum OrgThreatTier {
   ELEVATED
   HIGH
   SEVERE
+
+  @@schema("public")
 }
 
 /// The 6 NIST CSF 2.0 functions — fixed capability domains for the
@@ -266,6 +284,8 @@ enum MaturityDomain {
   DETECT
   RESPOND
   RECOVER
+
+  @@schema("public")
 }
 
 /// CMM maturity levels 1..5 (Initial → Optimizing). A judgment-based
@@ -276,6 +296,8 @@ enum MaturityLevel {
   DEFINED // 3
   MANAGED // 4
   OPTIMIZING // 5
+
+  @@schema("public")
 }
 
 enum ClauseStatus {
@@ -283,6 +305,8 @@ enum ClauseStatus {
   IN_PROGRESS
   READY
   NEEDS_REVIEW
+
+  @@schema("public")
 }
 
 enum AssetType {
@@ -296,6 +320,8 @@ enum AssetType {
   INFRASTRUCTURE
   PROCESS
   OTHER
+
+  @@schema("public")
 }
 
 enum Criticality {
@@ -303,23 +329,31 @@ enum Criticality {
   MEDIUM
   HIGH
   CRITICAL
+
+  @@schema("public")
 }
 
 enum AssetStatus {
   ACTIVE
   RETIRED
+
+  @@schema("public")
 }
 
 enum CoverageType {
   FULL
   PARTIAL
   UNKNOWN
+
+  @@schema("public")
 }
 
 enum ExposureLevel {
   LOW
   MEDIUM
   HIGH
+
+  @@schema("public")
 }
 
 enum TreatmentDecision {
@@ -327,6 +361,8 @@ enum TreatmentDecision {
   TRANSFER
   TOLERATE
   AVOID
+
+  @@schema("public")
 }
 
 /// RQ-1 — analyst confidence in the FAIR inputs for a risk.
@@ -334,6 +370,8 @@ enum FairConfidence {
   LOW // Rough order-of-magnitude — no data
   MEDIUM // Some historical / industry-benchmark data
   HIGH // Calibrated from internal incident or actuarial data
+
+  @@schema("public")
 }
 
 enum ControlStatus {
@@ -344,11 +382,15 @@ enum ControlStatus {
   IMPLEMENTED
   NEEDS_REVIEW
   NOT_APPLICABLE
+
+  @@schema("public")
 }
 
 enum Applicability {
   APPLICABLE
   NOT_APPLICABLE
+
+  @@schema("public")
 }
 
 enum ControlFrequency {
@@ -358,11 +400,15 @@ enum ControlFrequency {
   MONTHLY
   QUARTERLY
   ANNUALLY
+
+  @@schema("public")
 }
 
 enum TestMethod {
   MANUAL
   AUTOMATED
+
+  @@schema("public")
 }
 
 // Refines TestMethod for Epic G-2 scheduled execution. MANUAL plans
@@ -375,6 +421,8 @@ enum AutomationType {
   MANUAL
   SCRIPT
   INTEGRATION
+
+  @@schema("public")
 }
 
 /// Lifecycle for a control test plan.
@@ -392,18 +440,24 @@ enum TestPlanStatus {
   ACTIVE
   PAUSED
   ARCHIVED
+
+  @@schema("public")
 }
 
 enum TestRunStatus {
   PLANNED
   RUNNING
   COMPLETED
+
+  @@schema("public")
 }
 
 enum TestResult {
   PASS
   FAIL
   INCONCLUSIVE
+
+  @@schema("public")
 }
 
 enum TestEvidenceKind {
@@ -411,11 +465,15 @@ enum TestEvidenceKind {
   EVIDENCE
   LINK
   INTEGRATION_RESULT
+
+  @@schema("public")
 }
 
 enum EvidenceSourceType {
   MANUAL
   INTEGRATION
+
+  @@schema("public")
 }
 
 enum EvidenceLinkKind {
@@ -423,12 +481,16 @@ enum EvidenceLinkKind {
   LINK
   INTEGRATION_RESULT
   BIA
+
+  @@schema("public")
 }
 
 enum EvidenceType {
   FILE
   LINK
   TEXT
+
+  @@schema("public")
 }
 
 enum FileRecordStatus {
@@ -436,6 +498,8 @@ enum FileRecordStatus {
   STORED
   FAILED
   DELETED
+
+  @@schema("public")
 }
 
 /// Evidence lifecycle status.
@@ -454,18 +518,24 @@ enum EvidenceStatus {
   APPROVED
   REJECTED
   NEEDS_REVIEW
+
+  @@schema("public")
 }
 
 enum RetentionPolicy {
   NONE
   FIXED_DATE
   DAYS_AFTER_UPLOAD
+
+  @@schema("public")
 }
 
 enum ReviewAction {
   SUBMITTED
   APPROVED
   REJECTED
+
+  @@schema("public")
 }
 
 enum TaskType {
@@ -479,6 +549,7 @@ enum TaskType {
   // @@map pins the physical Postgres type so no ALTER TYPE migration
   // is emitted and a rolling deploy never sees a missing enum type.
   @@map("WorkItemType")
+  @@schema("public")
 }
 
 enum TaskSeverity {
@@ -492,6 +563,7 @@ enum TaskSeverity {
   // @@map pins the physical Postgres type so no ALTER TYPE migration
   // is emitted and a rolling deploy never sees a missing enum type.
   @@map("WorkItemSeverity")
+  @@schema("public")
 }
 
 enum TaskPriority {
@@ -504,6 +576,7 @@ enum TaskPriority {
   // @@map pins the physical Postgres type so no ALTER TYPE migration
   // is emitted and a rolling deploy never sees a missing enum type.
   @@map("WorkItemPriority")
+  @@schema("public")
 }
 
 enum TaskStatus {
@@ -523,6 +596,7 @@ enum TaskStatus {
   // @@map pins the physical Postgres type so no ALTER TYPE migration
   // is emitted and a rolling deploy never sees a missing enum type.
   @@map("WorkItemStatus")
+  @@schema("public")
 }
 
 /// Where a control task sits in the control's lifecycle.
@@ -537,6 +611,8 @@ enum TaskPhase {
   IMPLEMENT
   OPERATE
   REVIEW
+
+  @@schema("public")
 }
 
 enum TaskSource {
@@ -562,6 +638,7 @@ enum TaskSource {
   // @@map pins the physical Postgres type so no ALTER TYPE migration
   // is emitted and a rolling deploy never sees a missing enum type.
   @@map("WorkItemSource")
+  @@schema("public")
 }
 
 enum TaskLinkEntityType {
@@ -579,6 +656,8 @@ enum TaskLinkEntityType {
   ACCOUNT
   /// A CRM deal (Inflect Business P05). Written only by CRM's task usecases.
   DEAL
+
+  @@schema("public")
 }
 
 enum TaskLinkRelation {
@@ -587,6 +666,8 @@ enum TaskLinkRelation {
   BLOCKED_BY
   CAUSED_BY
   MITIGATED_BY
+
+  @@schema("public")
 }
 
 enum PolicyStatus {
@@ -595,23 +676,31 @@ enum PolicyStatus {
   APPROVED
   PUBLISHED
   ARCHIVED
+
+  @@schema("public")
 }
 
 enum PolicyContentType {
   MARKDOWN
   HTML
   EXTERNAL_LINK
+
+  @@schema("public")
 }
 
 enum PolicyApprovalStatus {
   PENDING
   APPROVED
   REJECTED
+
+  @@schema("public")
 }
 
 enum ApprovalDecision {
   APPROVED
   REJECTED
+
+  @@schema("public")
 }
 
 enum AuditStatus {
@@ -619,6 +708,8 @@ enum AuditStatus {
   IN_PROGRESS
   COMPLETED
   CANCELLED
+
+  @@schema("public")
 }
 
 /// Auditor step 9 (#6038) — an evidence request's status. DRAFT is the auditor
@@ -633,6 +724,8 @@ enum AuditEvidenceRequestStatus {
   RETURNED
   ACCEPTED
   CANCELLED
+
+  @@schema("public")
 }
 
 /// What a Client provided on an evidence request (Infleqt Audit 3b): an
@@ -640,6 +733,8 @@ enum AuditEvidenceRequestStatus {
 enum AuditEvidenceRequestClientItemKind {
   FILE
   LINK
+
+  @@schema("public")
 }
 
 /// The audit team's review of a finding raised in an audit (#6036): one
@@ -649,6 +744,8 @@ enum FindingReviewState {
   DRAFT
   PREPARED
   REVIEWED
+
+  @@schema("public")
 }
 
 enum ChecklistResult {
@@ -656,6 +753,8 @@ enum ChecklistResult {
   PASS
   FAIL
   NOT_APPLICABLE
+
+  @@schema("public")
 }
 
 /// Risk lifecycle status.
@@ -677,6 +776,8 @@ enum RiskStatus {
   MITIGATED
   ACCEPTED
   CLOSED
+
+  @@schema("public")
 }
 
 enum FindingSeverity {
@@ -684,12 +785,16 @@ enum FindingSeverity {
   MEDIUM
   HIGH
   CRITICAL
+
+  @@schema("public")
 }
 
 enum FindingType {
   NONCONFORMITY
   OBSERVATION
   OPPORTUNITY
+
+  @@schema("public")
 }
 
 enum FindingStatus {
@@ -697,6 +802,8 @@ enum FindingStatus {
   IN_PROGRESS
   READY_FOR_VERIFICATION
   CLOSED
+
+  @@schema("public")
 }
 
 enum ReviewCadence {
@@ -704,6 +811,8 @@ enum ReviewCadence {
   QUARTERLY
   SEMI_ANNUALLY
   ANNUALLY
+
+  @@schema("public")
 }
 
 enum NotificationType {
@@ -888,6 +997,8 @@ enum NotificationType {
   // first writer (step 11).
   EVIDENCE_REQUEST_UPDATE
   GENERAL
+
+  @@schema("public")
 }
 
 enum EmailNotificationType {
@@ -972,12 +1083,16 @@ enum EmailNotificationType {
   /// Sent only when something is outstanding, and the one client email its
   /// reader can switch off. Added one release before its writer.
   CLIENT_REQUEST_DIGEST
+
+  @@schema("public")
 }
 
 enum EmailOutboxStatus {
   PENDING
   SENT
   FAILED
+
+  @@schema("public")
 }
 
 /// Lifecycle of a queued audit entry (#2657).
@@ -991,12 +1106,16 @@ enum AuditOutboxStatus {
   PENDING
   APPLIED
   FAILED
+
+  @@schema("public")
 }
 
 enum NotificationDelivery {
   IMMEDIATE
   DAILY_DIGEST
   DISABLED
+
+  @@schema("public")
 }
 
 enum OnboardingStatus {
@@ -1004,6 +1123,8 @@ enum OnboardingStatus {
   IN_PROGRESS
   COMPLETED
   SKIPPED
+
+  @@schema("public")
 }
 
 enum SuggestionSessionStatus {
@@ -1011,6 +1132,8 @@ enum SuggestionSessionStatus {
   GENERATED
   APPLIED
   DISMISSED
+
+  @@schema("public")
 }
 
 enum SuggestionItemStatus {
@@ -1052,6 +1175,8 @@ enum SuggestionItemStatus {
   /// Shared with `RiskSuggestionItem`, which never writes it — the same
   /// widen-the-domain-not-the-behaviour trade QUARANTINED made above.
   EXPIRED
+
+  @@schema("public")
 }
 
 /// A retrospective sample-audit's verdict on ONE already-approved agent
@@ -1073,6 +1198,8 @@ enum AgentSampleAuditOutcome {
   CONCURRED
   DISSENTED
   INDETERMINATE
+
+  @@schema("public")
 }
 
 /// The agentic output guard's verdict on ONE agent proposal, persisted on the
@@ -1088,6 +1215,8 @@ enum AgentGuardVerdict {
   CLEAN
   FLAGGED
   QUARANTINED
+
+  @@schema("public")
 }
 
 /// The trust label a piece of content carries — see
@@ -1100,6 +1229,8 @@ enum AgentContentProvenance {
   TENANT_AUTHORED
   THIRD_PARTY_INGESTED
   SYSTEM
+
+  @@schema("public")
 }
 
 /// The entity kind an AgentProposal (Epic MCP Phase 3) proposes. On approval,
@@ -1131,6 +1262,8 @@ enum AgentProposalKind {
   FINDING
   EXTERNAL_WRITE
   PROCESS_MAP
+
+  @@schema("public")
 }
 
 /// WHAT a proposal would do to the record it names — the discriminator the
@@ -1149,6 +1282,8 @@ enum AgentProposalKind {
 enum AgentProposalOperation {
   CREATE
   UPDATE
+
+  @@schema("public")
 }
 
 /// Agentic workflow-engine run lifecycle (Epic Agentic 1A). A run PAUSES to
@@ -1179,6 +1314,8 @@ enum WorkflowRunStatus {
   /// three job actor pickers sort ascending and an inserted value would have
   /// changed seniority.
   EMPTY_CATALOGUE
+
+  @@schema("public")
 }
 
 /// A workflow step's kind. READ = call an MCP read tool; PROPOSE = call an MCP
@@ -1229,6 +1366,8 @@ enum WorkflowStepKind {
   SYNTHESIS
   MODEL_CALL
   TOOL_CALL
+
+  @@schema("public")
 }
 
 enum WorkflowStepStatus {
@@ -1237,6 +1376,8 @@ enum WorkflowStepStatus {
   DONE
   FAILED
   SKIPPED
+
+  @@schema("public")
 }
 
 /// Per-tenant framework-update delta review state (Epic Regwatch 2A).
@@ -1244,22 +1385,30 @@ enum FrameworkDeltaStatus {
   NEW
   REVIEWED
   DISMISSED
+
+  @@schema("public")
 }
 
 enum IdentityProviderType {
   SAML
   OIDC
   ENTRA_ID // EI-1 — Entra-specific; enables group-claim extraction + SCIM Groups paths
+
+  @@schema("public")
 }
 
 enum MfaPolicy {
   DISABLED
   OPTIONAL
   REQUIRED
+
+  @@schema("public")
 }
 
 enum MfaType {
   TOTP
+
+  @@schema("public")
 }
 
 enum FrameworkKind {
@@ -1270,6 +1419,8 @@ enum FrameworkKind {
   REGULATION
   INDUSTRY_STANDARD
   CUSTOM
+
+  @@schema("public")
 }
 
 // Defines the semantic strength of a mapping between two requirement nodes.
@@ -1280,6 +1431,8 @@ enum MappingStrength {
   SUBSET // Source partially covers target: implementing source only partially satisfies target
   INTERSECT // Partial overlap: source and target share common ground but neither fully covers the other
   RELATED // Conceptually related: useful for awareness but no direct coverage claim
+
+  @@schema("public")
 }
 
 enum VendorStatus {
@@ -1287,6 +1440,8 @@ enum VendorStatus {
   ONBOARDING
   OFFBOARDING
   OFFBOARDED
+
+  @@schema("public")
 }
 
 enum VendorCriticality {
@@ -1294,6 +1449,8 @@ enum VendorCriticality {
   MEDIUM
   HIGH
   CRITICAL
+
+  @@schema("public")
 }
 
 enum VendorDataAccess {
@@ -1301,6 +1458,8 @@ enum VendorDataAccess {
   LOW
   MEDIUM
   HIGH
+
+  @@schema("public")
 }
 
 enum VendorDocumentType {
@@ -1318,6 +1477,8 @@ enum VendorDocumentType {
   SOC1_TYPE1
   SOC1_TYPE2
   BRIDGE_LETTER
+
+  @@schema("public")
 }
 
 enum AnswerType {
@@ -1331,6 +1492,8 @@ enum AnswerType {
   // FILE_UPLOAD  — answer is an Evidence row attached to the response.
   SCALE
   FILE_UPLOAD
+
+  @@schema("public")
 }
 
 // Vendor assessment lifecycle.
@@ -1355,6 +1518,8 @@ enum AssessmentStatus {
   SUBMITTED
   REVIEWED
   CLOSED
+
+  @@schema("public")
 }
 
 enum VendorLinkEntityType {
@@ -1362,6 +1527,8 @@ enum VendorLinkEntityType {
   RISK
   ISSUE
   CONTROL
+
+  @@schema("public")
 }
 
 enum VendorLinkRelation {
@@ -1374,6 +1541,8 @@ enum VendorLinkRelation {
   // idempotency keys on THIS marker instead of "any RISK link" (an unrelated
   // manual risk link no longer suppresses assessment-sourced materialization).
   ASSESSMENT_SOURCED
+
+  @@schema("public")
 }
 
 enum AuditCycleStatus {
@@ -1381,6 +1550,8 @@ enum AuditCycleStatus {
   IN_PROGRESS
   READY
   COMPLETE
+
+  @@schema("public")
 }
 
 /// #6042 (auditor step 13) — how far an External auditor's grant reaches:
@@ -1389,6 +1560,8 @@ enum AuditCycleStatus {
 enum ExternalAuditScopeMode {
   WORKSPACE
   CYCLES
+
+  @@schema("public")
 }
 
 /// #6042 — the areas an External auditor's grant names, one row each. Download
@@ -1404,12 +1577,16 @@ enum ExternalAuditArea {
   FINDINGS
   AUDITS
   AUDIT_PACKS
+
+  @@schema("public")
 }
 
 enum AuditPackStatus {
   DRAFT
   FROZEN
   EXPORTED
+
+  @@schema("public")
 }
 
 // feat/auditor-return-channel — discriminator on AuditPackShareComment.
@@ -1421,6 +1598,8 @@ enum AuditShareCommentKind {
   EVIDENCE_REQUEST
   FINDING
   QUESTION
+
+  @@schema("public")
 }
 
 // feat/auditor-return-channel — lifecycle for actionable return-channel
@@ -1429,6 +1608,8 @@ enum AuditShareCommentKind {
 enum AuditShareCommentStatus {
   OPEN
   RESOLVED
+
+  @@schema("public")
 }
 
 enum AuditPackItemEntityType {
@@ -1440,6 +1621,8 @@ enum AuditPackItemEntityType {
   READINESS_REPORT
   FRAMEWORK_COVERAGE
   TEST_RUN
+
+  @@schema("public")
 }
 
 enum BillingPlan {
@@ -1447,6 +1630,8 @@ enum BillingPlan {
   TRIAL
   PRO
   ENTERPRISE
+
+  @@schema("public")
 }
 
 enum BillingStatus {
@@ -1455,6 +1640,8 @@ enum BillingStatus {
   CANCELED
   INCOMPLETE
   TRIALING
+
+  @@schema("public")
 }
 
 enum IntegrationExecutionStatus {
@@ -1475,6 +1662,8 @@ enum IntegrationExecutionStatus {
   // as PASSED, so the operator's only durable record of an incomplete pack
   // said it was clean.
   PARTIAL
+
+  @@schema("public")
 }
 
 /// Lifecycle of ONE pushed calendar event, per (user, provider, deadline).
@@ -1498,6 +1687,8 @@ enum CalendarEventSyncState {
   /// A push or delete failed. Distinct from PENDING_DELETE because the
   /// remedy differs: retry the same operation, rather than schedule a removal.
   FAILED
+
+  @@schema("public")
 }
 
 enum SyncStatus {
@@ -1506,6 +1697,8 @@ enum SyncStatus {
   CONFLICT
   FAILED
   STALE
+
+  @@schema("public")
 }
 
 /// Lifecycle state of an identity account synced from a directory
@@ -1514,6 +1707,8 @@ enum ConnectedAccountStatus {
   ACTIVE
   SUSPENDED
   DEPROVISIONED
+
+  @@schema("public")
 }
 
 /// Employment lifecycle for a personnel record (PR-4). TERMINATED drives
@@ -1533,6 +1728,8 @@ enum PreHireStatus {
   /// The start was withdrawn. Kept rather than deleted so a joiner pass that
   /// already planned against this row can explain why it no longer acts.
   CANCELLED
+
+  @@schema("public")
 }
 
 enum EmploymentStatus {
@@ -1541,6 +1738,8 @@ enum EmploymentStatus {
   OFFBOARDING
   TERMINATED
   LEAVE
+
+  @@schema("public")
 }
 
 /// Device OS platform (PR-5). Drives which posture checks apply
@@ -1549,6 +1748,8 @@ enum DevicePlatform {
   MACOS
   WINDOWS
   LINUX
+
+  @@schema("public")
 }
 
 /// Security-awareness training assignment lifecycle (PR-6).
@@ -1557,6 +1758,8 @@ enum TrainingStatus {
   IN_PROGRESS
   COMPLETED
   OVERDUE
+
+  @@schema("public")
 }
 
 /// Background-check outcome (PR-6). CLEAR = passed; CONSIDER = adjudication
@@ -1567,6 +1770,8 @@ enum BackgroundCheckStatus {
   CLEAR
   CONSIDER
   FAILED
+
+  @@schema("public")
 }
 
 /// Gated trust-center document access-request lifecycle (PR-8).
@@ -1574,6 +1779,8 @@ enum TrustCenterAccessStatus {
   REQUESTED
   APPROVED
   DENIED
+
+  @@schema("public")
 }
 
 /// Inbound-questionnaire campaign lifecycle (PR-9).
@@ -1582,6 +1789,8 @@ enum InboundQuestionnaireStatus {
   DRAFTING
   REVIEW
   EXPORTED
+
+  @@schema("public")
 }
 
 /// Per-question item state (PR-9). FLAGGED = low-confidence, needs a human.
@@ -1590,17 +1799,23 @@ enum QuestionnaireItemStatus {
   DRAFTED
   FLAGGED
   ACCEPTED
+
+  @@schema("public")
 }
 
 enum SyncDirection {
   PUSH
   PULL
+
+  @@schema("public")
 }
 
 enum ConflictStrategy {
   REMOTE_WINS
   LOCAL_WINS
   MANUAL
+
+  @@schema("public")
 }
 
 enum AutomationRuleStatus {
@@ -1608,6 +1823,8 @@ enum AutomationRuleStatus {
   ENABLED
   DISABLED
   ARCHIVED
+
+  @@schema("public")
 }
 
 enum AutomationExecutionStatus {
@@ -1616,6 +1833,8 @@ enum AutomationExecutionStatus {
   SUCCEEDED
   FAILED
   SKIPPED
+
+  @@schema("public")
 }
 
 /// Closed enum of supported side-effect classes. Extend via migration
@@ -1639,6 +1858,8 @@ enum AutomationActionType {
   // allowlist, the key's scopes and the autonomy ceiling. What a rule chooses
   // is WHICH registered agent runs WHICH workflow, never what either may reach.
   INVOKE_AGENT
+
+  @@schema("public")
 }
 
 /// Epic G-4 — Access Review Campaigns (SOC 2 CC6.2).
@@ -1679,6 +1900,8 @@ enum AccessReviewScope {
   /// (`AGENT_CAMPAIGNS_IMPLEMENTED` in `src/lib/access-review/scope.ts`).
   /// Deploy 2 adds the one writer.
   AGENT
+
+  @@schema("public")
 }
 
 /// Step 3a (#3674) — what a reviewer did with one narrowing an agent's pack
@@ -1689,6 +1912,8 @@ enum AgentNarrowingOutcome {
   PENDING
   ACCEPTED
   REJECTED
+
+  @@schema("public")
 }
 
 /// Lifecycle for an access review campaign.
@@ -1699,6 +1924,8 @@ enum AccessReviewStatus {
   OPEN
   IN_REVIEW
   CLOSED
+
+  @@schema("public")
 }
 
 /// Per-user reviewer decision.
@@ -1710,6 +1937,8 @@ enum AccessReviewDecisionType {
   CONFIRM
   REVOKE
   MODIFY
+
+  @@schema("public")
 }
 
 /// Epic G-5 — Control Exception Register lifecycle.
@@ -1729,6 +1958,8 @@ enum ControlExceptionStatus {
   APPROVED
   REJECTED
   EXPIRED
+
+  @@schema("public")
 }
 
 /// Epic G-7 — Risk Treatment Plans (ISO 27001 6.1.3).
@@ -1748,6 +1979,8 @@ enum TreatmentStrategy {
   ACCEPT
   TRANSFER
   AVOID
+
+  @@schema("public")
 }
 
 /// Lifecycle for a structured treatment plan.
@@ -1764,6 +1997,8 @@ enum TreatmentPlanStatus {
   ACTIVE
   COMPLETED
   OVERDUE
+
+  @@schema("public")
 }
 
 /// Roadmap-26 PR-A — Process Map lifecycle.
@@ -1778,6 +2013,8 @@ enum ProcessMapStatus {
   DRAFT
   ACTIVE
   ARCHIVED
+
+  @@schema("public")
 }
 
 // VR-2 — canvas surface mode. DOCUMENT = process-map flowcharts (existing);
@@ -1785,6 +2022,8 @@ enum ProcessMapStatus {
 enum ProcessCanvasMode {
   DOCUMENT
   AUTOMATION
+
+  @@schema("public")
 }
 
 /// Control automation classification (operator-set on the control).
@@ -1796,6 +2035,8 @@ enum ControlAutomationType {
   AUTOMATED
   MANUAL
   IT_DEPENDENT_MANUAL
+
+  @@schema("public")
 }
 
 /// Risk-mitigation nature of a control (how it acts on a risk).
@@ -1805,6 +2046,8 @@ enum ControlMitigationType {
   DETERRENT
   CORRECTIVE
   COMPENSATING
+
+  @@schema("public")
 }
 
 /// RQ2-1 — what a RiskScoreEvent records.
@@ -1813,6 +2056,8 @@ enum ControlMitigationType {
 enum RiskScoreEventKind {
   INHERENT
   RESIDUAL
+
+  @@schema("public")
 }
 
 /// RQ2-1 — provenance of a score change. Distinguishable forever:
@@ -1828,6 +2073,8 @@ enum RiskScoreEventSource {
   PLAN
   AI
   MIGRATION
+
+  @@schema("public")
 }
 
 enum LossEventSource {
@@ -1839,6 +2086,8 @@ enum LossEventSource {
   /// Recorded from an incident / ticket — the realised cost the
   /// incident closed at.
   INCIDENT
+
+  @@schema("public")
 }
 
 /// Data-residency regions a Tenant can be assigned to. A value here is
@@ -1855,12 +2104,16 @@ enum TenantRegion {
   /// own deploy, before any row carries it: a running container whose Prisma
   /// client predates a value fails every Tenant read that meets it.
   EUROPE_WEST1
+
+  @@schema("public")
 }
 
 /// DSAR request type — GDPR Art. 15 (export) vs Art. 17 (erasure).
 enum DataSubjectRequestType {
   EXPORT
   ERASURE
+
+  @@schema("public")
 }
 
 /// DSAR workflow state. RECEIVED → VERIFIED (email click, or an admin
@@ -1881,6 +2134,8 @@ enum DataSubjectRequestStatus {
   COMPLETED
   REJECTED
   CANCELED
+
+  @@schema("public")
 }
 
 /// NIS2 Article 23 incident severity. Four-level scale; HIGH/CRITICAL
@@ -1891,6 +2146,8 @@ enum IncidentSeverity {
   MEDIUM
   HIGH
   CRITICAL
+
+  @@schema("public")
 }
 
 /// The seven-phase NIS2 incident-response flow (+ CLOSED terminal).
@@ -1907,6 +2164,8 @@ enum IncidentPhase {
   DETAILED_REPORT
   RECOVERY
   CLOSED
+
+  @@schema("public")
 }
 
 /// The three Article 23 regulatory notification milestones, each with a
@@ -1916,6 +2175,8 @@ enum IncidentNotificationKind {
   EARLY_WARNING_24H
   DETAILED_72H
   FINAL_1MONTH
+
+  @@schema("public")
 }
 
 /// Notification deadline state. PENDING → DUE (deadline approaching) →
@@ -1927,6 +2188,8 @@ enum IncidentNotificationStatus {
   OVERDUE
   SUBMITTED
   NOT_REQUIRED
+
+  @@schema("public")
 }
 
 /// EU AI Act (Regulation (EU) 2024/1689) — the role a tenant plays for an AI
@@ -1935,6 +2198,8 @@ enum IncidentNotificationStatus {
 enum AiDeploymentRole {
   PROVIDER
   DEPLOYER
+
+  @@schema("public")
 }
 
 /// EU AI Act risk tier. PROHIBITED (Art 5) > HIGH (Art 6 + Annex III) >
@@ -1953,12 +2218,16 @@ enum AiRiskTier {
   HIGH
   LIMITED
   MINIMAL
+
+  @@schema("public")
 }
 
 /// Lifecycle state of a registered AI system.
 enum AiSystemStatus {
   ACTIVE
   RETIRED
+
+  @@schema("public")
 }
 
 /// AI Guard enforcement posture, per tenant, stored on
@@ -2035,6 +2304,8 @@ enum AgentDriverMode {
   FLUE
   TOOL_RUNNER
   MANAGED_AGENTS
+
+  @@schema("public")
 }
 
 enum IdentityWriteMode {
@@ -2042,12 +2313,16 @@ enum IdentityWriteMode {
   DRY_RUN
   PROPOSE
   AUTOMATIC
+
+  @@schema("public")
 }
 
 enum AiGuardMode {
   STRICT
   BALANCED
   AUDIT
+
+  @@schema("public")
 }
 
 /// AI decision human-oversight outcome (EU AI Act Art 14). PENDING until a
@@ -2081,6 +2356,8 @@ enum AiHumanOutcome {
   EDITED
   REJECTED
   AUTONOMOUS
+
+  @@schema("public")
 }
 
 /// Per-tenant AI-residency posture (AI sovereignty / DS-1). EXTERNAL (default)
@@ -2090,6 +2367,8 @@ enum AiHumanOutcome {
 enum AiResidency {
   EXTERNAL
   LOCAL_ONLY
+
+  @@schema("public")
 }
 
 /// Step 6c — whether a tenant lets a model ADJUDICATE the reconciliation
@@ -2123,6 +2402,8 @@ enum LegacyMatchVerdictClass {
   AGREES
   PROPOSES
   UNSURE
+
+  @@schema("public")
 }
 
 /// Step 6c — why no verdict was produced.
@@ -2142,12 +2423,16 @@ enum LegacyMatchNonVerdictReason {
   TIMEOUT
   DEADLINE
   PROVIDER_ERROR
+
+  @@schema("public")
 }
 
 enum LegacyMatchAiMode {
   OFF
   LOCAL_ONLY
   EXTERNAL
+
+  @@schema("public")
 }
 
 /// How an Employee was matched to a directory account.
@@ -2164,6 +2449,8 @@ enum IdentityLinkMethod {
   EXTERNAL_ID
   /// An administrator asserted the pairing by hand.
   MANUAL
+
+  @@schema("public")
 }
 
 /// What became of an attempted identity write.
@@ -2193,6 +2480,8 @@ enum IdentityWriteOutcome {
   INDETERMINATE
   /// A previously APPLIED change has been undone from the captured state.
   REVERTED
+
+  @@schema("public")
 }
 
 /// What an identity write was trying to do.
@@ -2209,6 +2498,8 @@ enum IdentityWriteAction {
   /// to catch and which `prisma migrate diff` cannot see, because it treats
   /// enum values as a set rather than a sequence.
   ISSUE_CREDENTIAL
+
+  @@schema("public")
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -2242,6 +2533,8 @@ enum AgentDataAccessScope {
   /// exposing rung: it is the only one whose blast radius is not bounded by the
   /// tenant's own database.
   EXTERNAL_EGRESS
+
+  @@schema("public")
 }
 
 /// How hard it is to undo what an agent did.
@@ -2255,6 +2548,8 @@ enum AgentReversibility {
   REVERSIBLE
   COMPENSABLE
   TERMINAL
+
+  @@schema("public")
 }
 
 /// Who wrote the agent. THIRD_PARTY requires a Vendor — a supplier the tenant
@@ -2264,6 +2559,8 @@ enum AgentReversibility {
 enum AgentProvenance {
   FIRST_PARTY
   THIRD_PARTY
+
+  @@schema("public")
 }
 
 /// Lifecycle of a registered agent.
@@ -2276,6 +2573,8 @@ enum AgentStatus {
   ACTIVE
   SUSPENDED
   RETIRED
+
+  @@schema("public")
 }
 
 /// Lifecycle of an A2A peer agent (#3673). A peer is an agent in ANOTHER
@@ -2286,6 +2585,8 @@ enum PeerAgentStatus {
   ACTIVE
   SUSPENDED
   RETIRED
+
+  @@schema("public")
 }
 
 /// A peer invitation's state (#3752). PENDING moves once, to ACCEPTED or
@@ -2294,6 +2595,8 @@ enum PeerInvitationStatus {
   PENDING
   ACCEPTED
   REVOKED
+
+  @@schema("public")
 }
 
 /// Lifecycle of a host consumer — a host that calls Inflect as a CLIENT
@@ -2304,6 +2607,8 @@ enum HostConsumerStatus {
   ACTIVE
   SUSPENDED
   RETIRED
+
+  @@schema("public")
 }
 
 /// The lifecycle of one AGENT PROFILE VERSION (Step 1a of
@@ -2317,6 +2622,8 @@ enum AgentProfileVersionStatus {
   APPROVED
   REJECTED
   RETIRED
+
+  @@schema("public")
 }
 
 /// What a run of an agent profile may produce. ANSWER_ONLY compiles to a
@@ -2324,6 +2631,8 @@ enum AgentProfileVersionStatus {
 enum AgentProfileOutputKind {
   ANSWER_ONLY
   ANSWER_AND_PROPOSALS
+
+  @@schema("public")
 }
 
 /// The payment rail an agent's declared spending authority runs on
@@ -2334,6 +2643,8 @@ enum AgentSpendingRail {
   AGENT_PAY_TOKEN
   AP4M
   OTHER
+
+  @@schema("public")
 }
 
 /// Lifecycle of one declared spending authority (Phase 1 of the Agent Pay
@@ -2349,6 +2660,8 @@ enum AgentSpendingAuthorityStatus {
   REVIEWED
   SUSPENDED_REQUESTED
   WITHDRAWN
+
+  @@schema("public")
 }
 
 /// The window an agent's period budget covers.
@@ -2356,6 +2669,8 @@ enum AgentSpendingBudgetPeriod {
   DAY
   WEEK
   MONTH
+
+  @@schema("public")
 }
 
 /// Lifecycle of one version of a tenant-authored skill (#3680, step 4c). A
@@ -2368,6 +2683,8 @@ enum TenantSkillVersionStatus {
   IN_REVIEW
   APPROVED
   RETIRED
+
+  @@schema("public")
 }
 
 /// Why a tenant skill version left service. REJECTED: a reviewer refused it in
@@ -2378,6 +2695,8 @@ enum TenantSkillRetiredReason {
   REJECTED
   SUPERSEDED
   WITHDRAWN
+
+  @@schema("public")
 }
 
 /// Agent-safety risk tier — a DIFFERENT taxonomy from `AiRiskTier`, and the two
@@ -2395,6 +2714,8 @@ enum AgentRiskTier {
   MODERATE
   HIGH
   CRITICAL
+
+  @@schema("public")
 }
 
 /// A rung of the harness ladder (#3665) — `HARNESS_LEVELS` in
@@ -2407,6 +2728,8 @@ enum AgentHarnessLevel {
   H3
   H4
   H5
+
+  @@schema("public")
 }
 
 /// What a discovered agent can reach, as far as the harness bar cares
@@ -2415,6 +2738,8 @@ enum AgentHarnessReach {
   READ_ONLY
   WRITE_OR_EXTERNAL
   UNKNOWN
+
+  @@schema("public")
 }
 
 /// What became of one agent-driven write to a customer's third-party system
@@ -2472,6 +2797,8 @@ enum ExternalWriteOutcome {
   /// is looked at again; an A2A send whose peer reports the task failed, in a
   /// signed answer, becomes INDETERMINATE.
   ACCEPTED
+
+  @@schema("public")
 }
 
 // ─── Legacy access recertification ─────────────────────────────────────────
@@ -2490,6 +2817,8 @@ enum LegacyAccessSnapshotStatus {
   PENDING
   COMPLETE
   PARTIAL
+
+  @@schema("public")
 }
 
 /// Whether a snapshot is KNOWN to hold the application's whole account
@@ -2518,6 +2847,8 @@ enum LegacyAccessSnapshotStatus {
 enum LegacyAccessPopulationCoverage {
   UNKNOWN
   VERIFIED
+
+  @@schema("public")
 }
 
 /// Why a pull did not produce a complete snapshot.
@@ -2550,6 +2881,8 @@ enum LegacyAccessRefusalReason {
   /// VALUE` appends, and `enum-member-order-matches-migrations` checks that the
   /// schema's order matches what the migrations produce.
   OVERSHARED_DENIED_COLUMN
+
+  @@schema("public")
 }
 
 /// An account's state in the legacy application, after value mapping.
@@ -2565,6 +2898,8 @@ enum LegacyAccountStatus {
   LOCKED
   EXPIRED
   UNKNOWN
+
+  @@schema("public")
 }
 
 /// What kind of principal the account is. Shared and service accounts cannot be
@@ -2576,6 +2911,8 @@ enum LegacyAccountType {
   SHARED
   SYSTEM
   UNKNOWN
+
+  @@schema("public")
 }
 
 /// What the engine concluded about one account.
@@ -2589,6 +2926,8 @@ enum LegacyResolutionOutcome {
   AMBIGUOUS
   UNMATCHED
   NON_PERSON
+
+  @@schema("public")
 }
 
 /// How the engine reached its conclusion.
@@ -2623,6 +2962,8 @@ enum LegacyMatchMethod {
   /// A reviewer confirmed the candidate the MODEL proposed, rather than the
   /// engine's own suggestion or one they picked unaided. Appended.
   AI_PROPOSED_CONFIRMED
+
+  @@schema("public")
 }
 
 /// Whether a confirmed alias is still in force.
@@ -2633,6 +2974,8 @@ enum LegacyMatchMethod {
 enum LegacyAliasStatus {
   ACTIVE
   SUSPENDED
+
+  @@schema("public")
 }
 
 /// What a reviewer decided an account IS.
@@ -2654,6 +2997,8 @@ enum LegacyAliasClassification {
   NON_PERSON
   EXTERNAL
   ORPHAN
+
+  @@schema("public")
 }
 
 /// Which product an organization's people see (Infleqt Audit 0b,
@@ -2664,6 +3009,8 @@ enum LegacyAliasClassification {
 enum ProductEdition {
   COMPLIANCE
   AUDIT
+
+  @@schema("public")
 }
 
 /// A module granted to an organization beside its product edition (Inflect
@@ -2671,6 +3018,11 @@ enum ProductEdition {
 enum GrantedModule {
   CRM
   ERP
+  /// Islestone, the project-management module (owner decision 798). Readers
+  /// first: no grant or opt-out takes it until deploy 2 (pull request P3).
+  PM
+
+  @@schema("public")
 }
 
 /// An organization's module policy mode (Inflect Business P02.1b, decision D2
@@ -2680,6 +3032,8 @@ enum GrantedModule {
 enum ModulePolicyMode {
   LEGACY
   EXPLICIT
+
+  @@schema("public")
 }
 
 // ─── Inflect Business CRM (P03) ─────────────────────────────────────────────
@@ -2691,6 +3045,8 @@ enum CrmAccountStatus {
   PROSPECT
   CUSTOMER
   INACTIVE
+
+  @@schema("public")
 }
 
 /// Who may see a CRM record. TEAM: everybody in the workspace with CRM's view
@@ -2699,6 +3055,8 @@ enum CrmAccountStatus {
 enum CrmRecordVisibility {
   TEAM
   PRIVATE
+
+  @@schema("public")
 }
 
 /// Where a CRM record came from.
@@ -2706,6 +3064,8 @@ enum CrmRecordSource {
   MANUAL
   FORM
   IMPORT
+
+  @@schema("public")
 }
 
 /// A lead's lifecycle. NEW → QUALIFIED → CONVERTED, or DISQUALIFIED from NEW
@@ -2715,6 +3075,8 @@ enum CrmLeadStatus {
   QUALIFIED
   CONVERTED
   DISQUALIFIED
+
+  @@schema("public")
 }
 
 /// A company identifier an account carries. Unique per workspace, kind and
@@ -2722,6 +3084,8 @@ enum CrmLeadStatus {
 enum CrmIdentifierKind {
   COMPANY_NUMBER
   VAT_NUMBER
+
+  @@schema("public")
 }
 
 /// What a timeline entry records. Ids only in `dataJson`; a note's text is the
@@ -2767,6 +3131,8 @@ enum CrmTimelineKind {
   QUOTE_ACCEPTED
   QUOTE_DECLINED
   QUOTE_EXPIRED
+
+  @@schema("public")
 }
 
 /// Where a quote revision stands (P06). Written DRAFT; repricing moves the
@@ -2783,6 +3149,8 @@ enum CrmQuoteRevisionStatus {
   DECLINED
   EXPIRED
   SUPERSEDED
+
+  @@schema("public")
 }
 
 /// A step of a revision's approval and presentation (P06.2). SUBMIT moves a
@@ -2797,6 +3165,8 @@ enum CrmQuoteDecisionAction {
   ACCEPT
   DECLINE
   EXPIRE
+
+  @@schema("public")
 }
 
 /// How a customer accepted a revision, as the seller records it (P06.2).
@@ -2806,12 +3176,16 @@ enum CrmQuoteAcceptanceMethod {
   PURCHASE_ORDER
   VERBAL
   OTHER
+
+  @@schema("public")
 }
 
 /// The language a quote document is rendered in (P06.3a).
 enum CrmQuoteDocumentLocale {
   BG
   EN
+
+  @@schema("public")
 }
 
 /// How a seller presented a quote revision, as they record it (P06.3a).
@@ -2823,6 +3197,8 @@ enum CrmQuotePresentationChannel {
   PHONE
   LINK
   OTHER
+
+  @@schema("public")
 }
 
 /// Where an accepted quote revision stands in the finance queue (P06.3b,
@@ -2841,6 +3217,8 @@ enum CrmInvoiceIntentStatus {
   LINKED
   IN_REVIEW
   ISSUING
+
+  @@schema("public")
 }
 
 /// One step of an invoice intent's history (P06.3b, P07.1, P07.3).
@@ -2853,6 +3231,8 @@ enum CrmInvoiceIntentEventKind {
   REVIEW_OPENED
   REVIEW_RESOLVED
   ISSUE_STARTED
+
+  @@schema("public")
 }
 
 /// An external invoice reference's standing on its intent (P07.1). One
@@ -2864,6 +3244,8 @@ enum CrmInvoiceLinkState {
   IN_REVIEW
   DISMISSED
   SUPERSEDED
+
+  @@schema("public")
 }
 
 /// Where one try to issue an intent's invoice through an accounting
@@ -2883,12 +3265,16 @@ enum CrmInvoiceAttemptState {
   UNKNOWN
   RESOLVED_LINKED
   RESOLVED_NOT_ISSUED
+
+  @@schema("public")
 }
 
 /// What a manual handoff did with one intent it was asked to take (P07.1).
 enum CrmInvoiceHandoffRowOutcome {
   INCLUDED
   EXCLUDED
+
+  @@schema("public")
 }
 
 /// The accounting book a CRM accounting connection reads (P07.2). FIXTURE is
@@ -2898,6 +3284,8 @@ enum CrmInvoiceHandoffRowOutcome {
 enum CrmAccountingProvider {
   FIXTURE
   NULA
+
+  @@schema("public")
 }
 
 /// What a CRM channel connection reads (P08.1): a team MAILBOX or a CALENDAR.
@@ -2905,6 +3293,8 @@ enum CrmAccountingProvider {
 enum CrmChannelKind {
   MAILBOX
   CALENDAR
+
+  @@schema("public")
 }
 
 /// Who answers a CRM channel connection (P08.1). SYNTHETIC answers in process
@@ -2912,6 +3302,8 @@ enum CrmChannelKind {
 /// new sub-processor and is added only after its notice window.
 enum CrmChannelProvider {
   SYNTHETIC
+
+  @@schema("public")
 }
 
 /// Which way a message read from a team mailbox went (P08.2): INBOUND to the
@@ -2919,6 +3311,8 @@ enum CrmChannelProvider {
 enum CrmMailDirection {
   INBOUND
   OUTBOUND
+
+  @@schema("public")
 }
 
 /// Who sees a mailbox conversation (P08.2): SHARED with the connection's
@@ -2927,6 +3321,8 @@ enum CrmMailDirection {
 enum CrmMailThreadVisibility {
   SHARED
   PRIVATE
+
+  @@schema("public")
 }
 
 /// A mailbox conversation's state (P08.2). A new inbound message reopens a
@@ -2934,6 +3330,92 @@ enum CrmMailThreadVisibility {
 enum CrmMailThreadStatus {
   OPEN
   CLOSED
+
+  @@schema("public")
+}
+
+/// Where a reply written in CRM's inbox stands (P08.2). Written QUEUED; the
+/// send job records SENDING before it asks the provider, then the answer
+/// settles it once: SENT, FAILED (refused at send or by the provider),
+/// SUPPRESSED (its recipient withdrew) or UNKNOWN (it may have been sent).
+/// An UNKNOWN reply is never sent again: a person says whether it went
+/// (RESOLVED_SENT, RESOLVED_NOT_SENT). Only a QUEUED reply may be CANCELLED.
+enum CrmMailReplyStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+  SUPPRESSED
+  CANCELLED
+  UNKNOWN
+  RESOLVED_SENT
+  RESOLVED_NOT_SENT
+
+  @@schema("public")
+}
+
+/// A sent reply's delivery as the provider last reported it (P08.2):
+/// PENDING until it says DELIVERED or FAILED (a bounce), then final.
+enum CrmMailDeliveryState {
+  PENDING
+  DELIVERED
+  FAILED
+
+  @@schema("public")
+}
+
+/// Whether a calendar event read into CRM takes its time (P08.3): BUSY does,
+/// FREE is shown as available, CANCELLED no longer happens.
+enum CrmCalendarEventStatus {
+  BUSY
+  FREE
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// How a repeating calendar event repeats (P08.3): every N days or weeks, at
+/// the same wall time in its zone.
+enum CrmCalendarRecurrenceFrequency {
+  DAILY
+  WEEKLY
+
+  @@schema("public")
+}
+
+/// Whether a booking schedule offers times (P08.3b): ACTIVE does, PAUSED
+/// stops offering them for now, RETIRED for good. Bookings already made stand.
+enum CrmBookingScheduleStatus {
+  ACTIVE
+  PAUSED
+  RETIRED
+
+  @@schema("public")
+}
+
+/// A booking's standing (P08.3b). HELD keeps a time for the customer until
+/// its hold expires; only the customer's confirmation makes it CONFIRMED.
+/// EXPIRED, CANCELLED and RESCHEDULED free the time; ATTENDED and NO_SHOW are
+/// a confirmed meeting's outcome. Every state but HELD and CONFIRMED is final.
+enum CrmBookingStatus {
+  HELD
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+  RESCHEDULED
+  ATTENDED
+  NO_SHOW
+
+  @@schema("public")
+}
+
+/// What a customer's booking link does, once (P08.3b).
+enum CrmBookingLinkPurpose {
+  CONFIRM
+  RESCHEDULE
+  CANCEL
+
+  @@schema("public")
 }
 
 /// A customer or item link's standing (P07.2): one EFFECTIVE link per CRM
@@ -2942,12 +3424,16 @@ enum CrmMailThreadStatus {
 enum CrmAccountingLinkState {
   EFFECTIVE
   RETIRED
+
+  @@schema("public")
 }
 
 /// Whether a revision's unit prices exclude tax (NET) or include it (GROSS).
 enum CrmQuotePriceBasis {
   NET
   GROSS
+
+  @@schema("public")
 }
 
 /// An intake form's state. DRAFT until first published; PAUSED and ARCHIVED
@@ -2957,6 +3443,8 @@ enum CrmIntakeFormStatus {
   PUBLISHED
   PAUSED
   ARCHIVED
+
+  @@schema("public")
 }
 
 /// What a submission did: made a lead, or added to a lead already open for the
@@ -2964,24 +3452,32 @@ enum CrmIntakeFormStatus {
 enum CrmIntakeOutcome {
   NEW_LEAD
   ADDED_TO_OPEN_LEAD
+
+  @@schema("public")
 }
 
 /// The channel a contact point is.
 enum CrmContactChannel {
   EMAIL
   PHONE
+
+  @@schema("public")
 }
 
 /// A consent fact: granted for a purpose, or withdrawn.
 enum CrmConsentKind {
   GRANTED
   WITHDRAWN
+
+  @@schema("public")
 }
 
 /// What a CRM import brings in: companies, or people (P03.3).
 enum CrmImportKind {
   ACCOUNTS
   PEOPLE
+
+  @@schema("public")
 }
 
 /// A CRM import's lifecycle. STAGED (read, not mapped) → READY (mapped, a dry
@@ -2994,6 +3490,8 @@ enum CrmImportStatus {
   PAUSED
   COMMITTED
   REVERSED
+
+  @@schema("public")
 }
 
 /// One import row's state. STAGED until the batch is mapped; then REJECTED
@@ -3006,12 +3504,16 @@ enum CrmImportRowStatus {
   NEEDS_REVIEW
   SKIPPED
   COMMITTED
+
+  @@schema("public")
 }
 
 /// What a READY row will do: make a new record, or attach to one that exists.
 enum CrmImportRowPlan {
   CREATE
   MATCH
+
+  @@schema("public")
 }
 
 /// One thing an import did, journalled so it can be reversed.
@@ -3022,6 +3524,8 @@ enum CrmImportEffect {
   PERSON_LINKED
   ALIAS_ADDED
   CONSENT_WITHDRAWN
+
+  @@schema("public")
 }
 
 /// What reversing an import did with one journal entry. KEPT_CHANGED: the
@@ -3032,6 +3536,8 @@ enum CrmImportReversal {
   KEPT_CHANGED
   KEPT_SUPPRESSION
   ALREADY_GONE
+
+  @@schema("public")
 }
 
 /// What a pipeline stage means (P04). OPEN stages are worked in the order a
@@ -3041,6 +3547,8 @@ enum CrmStageKind {
   OPEN
   WON
   LOST
+
+  @@schema("public")
 }
 
 /// Why a deal was lost (P04): a code, never prose. A move into the LOST stage
@@ -3052,6 +3560,8 @@ enum CrmDealLostReason {
   NO_DECISION
   TIMING
   OTHER
+
+  @@schema("public")
 }
 
 /// What one stage change of a deal was (P04). CREATED: the deal opened in its
@@ -3064,6 +3574,8 @@ enum CrmStageChangeKind {
   TRANSFERRED
   CORRECTED
   MIGRATED
+
+  @@schema("public")
 }
 
 /// How a task reminder reaches its person (Inflect Business P05.3). Only
@@ -3072,6 +3584,8 @@ enum CrmStageChangeKind {
 enum TaskReminderChannel {
   IN_APP
   EMAIL
+
+  @@schema("public")
 }
 
 /// Where a task reminder stands (Inflect Business P05.3). PENDING waits for
@@ -3083,4 +3597,6 @@ enum TaskReminderStatus {
   SENT
   CANCELLED
   SKIPPED
+
+  @@schema("public")
 }

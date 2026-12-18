@@ -625,7 +625,29 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // add-connection dialog's "Connect". The page's "Connection" trigger and the
 // sheet's pause, check, save-people, rename and revoke buttons only open a
 // dialog or make one reversible change and are secondary or ghost.
-const MAX_PRIMARY_COUNT = 199;
+// 2026-12-17 — Inflect Business P08.2b CRM inbox: 199 -> 202, three
+// genuinely-earned primaries: the reply box's "Send reply" (the one action of the
+// conversation's composer, which queues the reply for the outbox), the link
+// dialog's "Link" and the record-outcome dialog's "Record", each the LAST
+// action of its dialog. The sheet's take, leave, share, close, reopen, link,
+// unlink, discard and record buttons only open a dialog or make one
+// reversible, version-checked change and are secondary or ghost.
+// 2026-12-18 — Inflect Business P08.3c CRM bookings: 202 -> 204, two
+// genuinely-earned primaries, each the LAST action of its dialog: the booking
+// schedule form's "Save" / "Add schedule" and the hold dialog's "Hold time"
+// (which turns into its "Done" once the customer's link is shown, in the same
+// button). The list's "Booking" and "Schedule" triggers, the slot buttons, the
+// sheet's new-links, outcome and cancel buttons and the schedule's pause,
+// resume and archive only open a dialog or a confirmation and are secondary or
+// ghost; the outcome and new-links confirmations and the archive use the shared
+// confirm dialog, and cancelling a booking ends in a destructive button.
+// 2026-12-18 — Inflect Business P08.3d CRM booking link page: 204 -> 206,
+// two genuinely-earned primaries, each the one act of a customer's link: the
+// confirm link's "Confirm meeting" and the reschedule link's "Move meeting"
+// (in its own file, under the slot list). The cancel link's one act is a
+// destructive button, and the week, reload and slot buttons are ghost or
+// secondary.
+const MAX_PRIMARY_COUNT = 206;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

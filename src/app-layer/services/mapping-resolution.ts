@@ -132,6 +132,21 @@ export interface MappingTraceResult {
         readonly maxDepthReached: number;
         readonly uniqueTargetRequirements: number;
         readonly uniqueTargetFrameworks: number;
+        /**
+         * TRUE when the walk stopped at `maxDepth` with something this query
+         * would have reported one hop further: a node at `maxDepth` has an
+         * outgoing edge to a requirement not already reached whose path keeps
+         * `minStrength` and whose framework is in `targetFrameworkKeys` — the
+         * same tests the loop applies before it reports a path. Without it a
+         * result capped at the depth bound cannot tell "nothing lies beyond"
+         * from "the bound stopped the walk".
+         *
+         * It looks ONE hop past the bound, no further. FALSE therefore means
+         * nothing reportable sits at `maxDepth + 1`; with a framework filter
+         * set, a hop to another framework could still lead to a target deeper
+         * than that, and this flag does not claim otherwise.
+         */
+        readonly depthLimited: boolean;
     };
 }
 
@@ -219,7 +234,8 @@ function toPathEdge(edge: ResolvedMappingEdge, depth: number): MappingPathEdge {
  * 2. For each requirement in the queue, load its outgoing edges
  * 3. For each edge target not already visited, create a path and enqueue
  * 4. Continue until queue is empty or max depth is reached
- * 5. Sort results by depth (ascending), then effective strength (descending)
+ * 5. When nodes sat at max depth, probe their edges once (`stats.depthLimited`)
+ * 6. Sort results by depth (ascending), then effective strength (descending)
  *
  * Cycle detection: A visited set tracks all requirement IDs already expanded.
  * Once a requirement is expanded, it is never expanded again (even if reached
@@ -280,6 +296,13 @@ export async function resolveMapping(
      */
     const reached = new Map<string, { depth: number; rank: number; entry: QueueEntry; pathIndex: number | null }>();
 
+    /**
+     * The entries the loop reached AT the depth bound and did not expand. The
+     * probe after the loop reads their edges once, and only when there are any,
+     * so a walk that never reached the bound makes no extra loader call.
+     */
+    const atBound: QueueEntry[] = [];
+
     // Source info — will be populated from the first edge that references the source
     let sourceInfo: MappingTraceResult['source'] | null = null;
 
@@ -287,8 +310,12 @@ export async function resolveMapping(
     while (queue.length > 0) {
         const current = queue.shift()!;
 
-        // Don't expand beyond max depth
-        if (current.depth >= maxDepth) continue;
+        // Don't expand beyond max depth — but remember the node, so the probe
+        // below can say whether the bound hid anything.
+        if (current.depth >= maxDepth) {
+            atBound.push(current);
+            continue;
+        }
 
         // Load outgoing edges for the current requirement
         const edges = await loadEdges(current.requirementId);
@@ -376,6 +403,30 @@ export async function resolveMapping(
         }
     }
 
+    // ─── Depth-bound probe ───────────────────────────────────────
+    // One batch: every node at the bound, through the same loader the loop
+    // uses, one call per node as the loop makes them. Read AFTER the loop, so
+    // each entry's path is final (a same-depth replacement may have swapped it
+    // for a stronger one). An edge counts only when it passes the tests the
+    // loop applies before reporting: an unreached target, the minimum
+    // effective strength over the extended path, and the framework filter.
+    // (A node at the bound was enqueued only with a path at or above the
+    // minimum, so by the weakest-link rule this is the edge's own strength
+    // against it; the extended path is computed anyway so the test reads as
+    // the loop's does.)
+    let depthLimited = false;
+    if (atBound.length > 0) {
+        const probed = await Promise.all(atBound.map((entry) => loadEdges(entry.requirementId)));
+        depthLimited = probed.some((edges, i) =>
+            edges.some((edge) => {
+                if (visited.has(edge.target.requirementId)) return false;
+                const extended = [...atBound[i].pathEdges, toPathEdge(edge, maxDepth + 1)];
+                if (MAPPING_STRENGTH_RANK[computeEffectiveStrength(extended)] < minStrengthRank) return false;
+                return !targetFrameworkKeys || targetFrameworkKeys.includes(edge.target.frameworkKey);
+            }),
+        );
+    }
+
     // ─── Sort Results ────────────────────────────────────────────
     // Primary: depth ascending (direct before transitive)
     // Secondary: effective strength rank descending (strongest first)
@@ -422,6 +473,7 @@ export async function resolveMapping(
             maxDepthReached,
             uniqueTargetRequirements: uniqueTargets.size,
             uniqueTargetFrameworks: uniqueFrameworks.size,
+            depthLimited,
         },
     };
 }

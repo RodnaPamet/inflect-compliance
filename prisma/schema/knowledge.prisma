@@ -68,6 +68,7 @@ model KnowledgeChunk {
 
   @@unique([id, tenantId])
   @@unique([tenantId, sourceModel, sourceId, chunkIndex])
+  @@schema("public")
 }
 
 /// One embedding model's vector of one chunk. VECTORS ONLY (D-L4-2): the
@@ -103,4 +104,5 @@ model KnowledgeChunkEmbedding {
 
   @@unique([tenantId, chunkId, embeddingModel])
   @@index([tenantId, embeddingModel])
+  @@schema("public")
 }
