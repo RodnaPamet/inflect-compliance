@@ -217,6 +217,12 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                                 label: tp('fact.askedOf'),
                                 value: r.requestees.map((p) => p.name ?? tp('someone')).join(', ') || tp('nobody'),
                             },
+                            // The audit firm's named fields, read only (4Ug, decision 127).
+                            ...(r.firmFields ?? []).map((f) => ({
+                                key: `firm-field-${f.slot}`,
+                                label: f.name,
+                                value: f.value?.label ?? tp('noValue'),
+                            })),
                         ]}
                         factsFooter={
                             r.actions.REASSIGN ? (

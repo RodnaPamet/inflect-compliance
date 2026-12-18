@@ -614,6 +614,7 @@ api	audits/evidence-requests/[requestId]/templates/[templateId]/download	GET	ADM
 api	audits/evidence-requests/[requestId]/transition	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/copy-forward	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/export	GET	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/firm-fields	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/import	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/open	POST	ADMIT	ADMIT	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	ADMIT
@@ -1503,6 +1504,10 @@ org-api	modules	GET	N/A	ADMIT	REFUSE
 org-api	modules	PUT	N/A	ADMIT	REFUSE
 org-api	portfolio	GET	N/A	ADMIT	REFUSE
 org-api	portfolio/export	GET	N/A	ADMIT	REFUSE
+org-api	request-fields	GET	N/A	REFUSE	ADMIT
+org-api	request-fields/[slot]	POST	N/A	REFUSE	ADMIT
+org-api	request-fields/[slot]	PUT	N/A	REFUSE	ADMIT
+org-api	request-fields/values/[valueId]	PATCH	N/A	REFUSE	ADMIT
 org-api	tenants	GET	N/A	ADMIT	ADMIT
 org-api	tenants	POST	N/A	ADMIT	ADMIT
 org-api	tenants/[tenantId]	DELETE	N/A	ADMIT	ADMIT

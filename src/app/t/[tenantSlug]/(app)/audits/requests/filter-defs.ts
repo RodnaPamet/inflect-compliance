@@ -9,16 +9,45 @@
  * The audit options are the audits the rows belong to.
  */
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
-import { CalendarClock, ClipboardList, ListChecks } from 'lucide-react';
+import { CalendarClock, ClipboardList, ListChecks, Tag } from 'lucide-react';
 
 type T = (key: string, values?: Record<string, unknown>) => string;
 type TGroup = (key: string) => string;
 
-export const REQUEST_FILTER_KEYS = ['audit', 'status', 'overdue'] as const;
+export const REQUEST_FILTER_KEYS = ['audit', 'status', 'overdue', 'field1', 'field2', 'field3'] as const;
+
+/** One of the firm's named request fields (4Ug): its slot, name and the values the rows hold. */
+export interface FirmFieldFilter {
+    slot: 1 | 2 | 3;
+    name: string;
+    values: ReadonlyArray<{ id: string; label: string }>;
+}
 
 const STATUS_KEYS = ['DRAFT', 'OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPTED', 'CANCELLED'] as const;
 
-export function buildRequestFilters(t: T, tGroup: TGroup, audits: ReadonlyArray<{ id: string; title: string }>) {
+export function buildRequestFilters(
+    t: T,
+    tGroup: TGroup,
+    audits: ReadonlyArray<{ id: string; title: string }>,
+    firmFields: readonly FirmFieldFilter[] = [],
+) {
+    // The firm's named fields (4Ug) filter by the values the rows hold; the
+    // name is the firm's own words, so it is not translated.
+    const field = (slot: 1 | 2 | 3) => {
+        const f = firmFields.find((x) => x.slot === slot);
+        if (!f || f.values.length === 0) return {};
+        return {
+            [`field${slot}`]: {
+                label: f.name,
+                description: t('evidenceRequests.firmFields.filterDesc', { name: f.name }),
+                group: tGroup('attributes'),
+                icon: Tag,
+                options: f.values.map((v) => ({ value: v.id, label: v.label })),
+                multiple: true,
+                resetBehavior: 'clearable' as const,
+            },
+        };
+    };
     return createTypedFilterDefs()({
         audit: {
             label: t('evidenceRequests.filterAudit'),
@@ -47,5 +76,8 @@ export function buildRequestFilters(t: T, tGroup: TGroup, audits: ReadonlyArray<
             multiple: false,
             resetBehavior: 'clearable',
         },
+        ...field(1),
+        ...field(2),
+        ...field(3),
     } as const).filters;
 }

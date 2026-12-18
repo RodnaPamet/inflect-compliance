@@ -214,6 +214,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'AiSystem.name': 'An AI system name.',
     'Asset.name': 'An asset name.',
     'AuditCycle.name': 'An audit cycle name.',
+    'AuditFirmRequestField.fieldName': "An audit firm's request field name (Infleqt Audit 4Ug), such as Area: configuration the firm's partners write.",
     'AuditPack.name': 'An audit pack name.',
     'AccessReview.name': 'A campaign name.',
     'AutomationRule.name': 'An automation rule name.',

@@ -22,6 +22,9 @@ export const GET = withApiErrorHandling(
                 status: query.status,
                 mine: query.mine,
                 overdue: query.overdue === 'true',
+                firmField1: query.firmField1,
+                firmField2: query.firmField2,
+                firmField3: query.firmField3,
             }),
         );
     }),

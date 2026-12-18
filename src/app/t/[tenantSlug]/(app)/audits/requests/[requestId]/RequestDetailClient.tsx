@@ -131,6 +131,12 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                 label: tp('fact.askedOf'),
                                 value: r.requestees.map((p) => personName(p, tp('someone'))).join(', ') || tp('nobody'),
                             },
+                            // The firm's named fields (4Ug); each name is the firm's own words.
+                            ...(r.firmFields ?? []).map((f) => ({
+                                key: `firm-field-${f.slot}`,
+                                label: f.name,
+                                value: f.value?.label ?? tp('noValue'),
+                            })),
                         ]}
                         notice={
                             r.status === 'RETURNED' && r.returnReason ? (

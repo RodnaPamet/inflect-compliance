@@ -546,10 +546,12 @@ model Organization {
   tenants                      Tenant[]
   memberships                  OrgMembership[]
   invites                      OrgInvite[]
-  provisionedTenantMemberships TenantMembership[]        @relation("OrgProvisionedTenantMemberships")
+  provisionedTenantMemberships TenantMembership[]           @relation("OrgProvisionedTenantMemberships")
   auditLogs                    OrgAuditLog[]
   dashboardWidgets             OrgDashboardWidget[]
   threatLevels                 OrgThreatLevel[]
+  auditFirmRequestFields       AuditFirmRequestField[]
+  auditFirmRequestFieldValues  AuditFirmRequestFieldValue[]
   maturityRatings              OrgMaturityRating[]
   securityInitiatives          OrgSecurityInitiative[]
   initiativeLinks              OrgInitiativeLink[]

@@ -8,6 +8,7 @@
  */
 import type { FileSafetyState } from '@/components/evidence-requests/RequestItemList';
 import type { RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
+import type { RequestFirmField } from '@/lib/audit-evidence-requests/firm-fields-shape';
 import { useTranslations } from 'next-intl';
 import { useCallback } from 'react';
 
@@ -61,6 +62,8 @@ export interface EvidenceRequestRow {
     }>;
     /** Files the firm attached for the client to download (Infleqt Audit 4Uf). */
     templates?: RequestTemplate[];
+    /** The firm's named request fields and this request's values (Infleqt Audit 4Ug). */
+    firmFields?: RequestFirmField[];
     createdByUserId: string;
     createdAt: string;
     openedAt: string | null;

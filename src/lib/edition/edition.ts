@@ -320,10 +320,11 @@ export const AUDIT_EDITION_ORG_PAGE_ROOTS: readonly string[] = ['', 'tenants', '
 
 /**
  * The organization API an audit firm keeps. `''` is the organization itself
- * (`GET /api/org/:slug`). The AI switches, the evaluation nightlies and every
+ * (`GET /api/org/:slug`); `request-fields` is the firm's three request
+ * fields (4Ug). The AI switches, the evaluation nightlies and every
  * portfolio read are not part of the edition.
  */
-export const AUDIT_EDITION_ORG_API_ROOTS: readonly string[] = ['', 'tenants', 'members', 'invites', 'audit-log'];
+export const AUDIT_EDITION_ORG_API_ROOTS: readonly string[] = ['', 'tenants', 'members', 'invites', 'audit-log', 'request-fields'];
 
 interface OrgPath {
     readonly api: boolean;

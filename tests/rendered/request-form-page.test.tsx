@@ -121,8 +121,25 @@ describe('the rules', () => {
 
     it('"Add another" keeps the people and clears the request itself', () => {
         expect(
-            nextRequestForm({ title: 'x', description: 'y', dueDate: '2026-12-31', requesterIds: ['a'], requesteeIds: ['b'], auditChecklistItemId: 'c' }),
-        ).toEqual({ title: '', description: '', dueDate: '', requesterIds: ['a'], requesteeIds: ['b'], auditChecklistItemId: '' });
+            nextRequestForm({
+                title: 'x',
+                description: 'y',
+                dueDate: '2026-12-31',
+                requesterIds: ['a'],
+                requesteeIds: ['b'],
+                auditChecklistItemId: 'c',
+                firmValues: { '1': 'v-1', '2': '', '3': '' },
+            }),
+        ).toEqual({
+            title: '',
+            description: '',
+            dueDate: '',
+            requesterIds: ['a'],
+            requesteeIds: ['b'],
+            auditChecklistItemId: '',
+            // The firm's field values are about the request, so they clear too (4Ug).
+            firmValues: { '1': '', '2': '', '3': '' },
+        });
     });
 });
 

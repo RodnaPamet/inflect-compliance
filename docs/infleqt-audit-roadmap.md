@@ -409,6 +409,10 @@ only the requests asked of their company and a dashboard of them.
 | 121 | (4Uf) Templates can be chosen on the request form as well as on the request page; they are attached when the form is saved, and a file that does not go through is named and can be added again on the request page. |
 | 122 | (4Uf) The copy-forward dialog has a switch, on by default, that brings each request's template files with its copy. |
 | 123 | (4Uf) Downloading a template writes no audit-log row and nobody is shown who downloaded it; the file-egress security ledger still records it, as it does every file that leaves. |
+| 124 | (4Ug) The three request fields are named once for the whole firm and used in every client workspace, so a value means the same across clients. |
+| 125 | (4Ug) Only the firm's owners and admins (partners and managers) name the fields and keep their lists; auditors pick values on requests. |
+| 126 | (4Ug) A field holds one value from its list, or none. A value is retired, never deleted: requests that have it keep it, and it is no longer offered. |
+| 127 | (4Ug) Client users see the values on their list and request page, read only; only the firm sets them. |
 
 ## Rules every step obeys
 

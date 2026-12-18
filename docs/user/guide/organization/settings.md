@@ -55,12 +55,26 @@ To change a per-turn limit, use **{{ui:org.settings.agentSwitches.turnCaps.decre
 
 An Owner of the operator's organization can click an evaluation's switch to turn it on or off; the switch names what the evaluation may spend while it is on. The change is saved at once, recorded in the organization's [{{ui:org.nav.auditLog}}](audit-log.md), and takes effect at the evaluation's next scheduled run. An evaluation that is off still runs once when someone starts it by hand from GitHub.
 
+## In an audit firm
+
+An audit firm's {{ui:org.settings.heading}} page shows the firm itself and **{{ui:org.settings.requestFields.heading}}** in place of the agent switches. {{ui:org.settings.requestFields.intro}}
+
+Each of the three fields has a name and a list of values. A field with no name is not in use and appears nowhere. Partners and managers (the firm's Owners and Admins) change them; staff see them with the note **{{ui:org.settings.requestFields.readOnly}}**
+
+- To use a field, type its **{{ui:org.settings.requestFields.nameLabel}}** and click **{{ui:org.settings.requestFields.saveName}}**. Clear the name to stop using it: the values stay on the requests that have them, and the field is hidden until it is named again.
+- To add a value, type it under **{{ui:org.settings.requestFields.newValueLabel}}** and click **{{ui:org.settings.requestFields.addValue}}**. Two live values of one field cannot share a name.
+- **{{ui:org.settings.requestFields.rename}}** changes a value's name on every request that has it.
+- **{{ui:org.settings.requestFields.retire}}** stops offering a value. Requests that have it keep it, marked **{{ui:org.settings.requestFields.retired}}** here; **{{ui:org.settings.requestFields.restore}}** offers it again. A value is never deleted.
+
+Each change is recorded in the firm's [{{ui:org.nav.auditLog}}](audit-log.md). On a request, the fields are filled on its form and shown in the request list, where each has a column and a filter; see [{{ui:audits.evidenceRequests.title}}](../comply/audit-evidence-requests.md).
+
 ## Empty and error states
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | **{{ui:org.settings.agentSwitches.saveFailed}}**, or the reason the server gave | The switch or limit did not change | Try again |
 | **{{ui:org.settings.agentSwitches.readOnly}}** | You are a Reader | Ask an Owner or Admin |
+| **{{ui:org.settings.requestFields.failed}}**, or the reason the server gave | The field or value did not change, for example a second value with the same name | Follow the reason, then try again |
 | **{{ui:org.settings.evaluations.saveFailed}}** | The evaluation's switch did not change | Try again |
 | **{{ui:org.settings.evaluations.readOnly}}** | The evaluations are switched by the platform operator | Ask the operator who runs Inflect |
 

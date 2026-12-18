@@ -45,6 +45,7 @@ export const ORG_AUDIT_ACTIONS = [
     'ORG_MODULE_WORKSPACE_OPTED_OUT',
     'ORG_MODULE_WORKSPACE_OPTED_IN',
     'ORG_MODULE_POLICY_EXPLICIT',
+    'ORG_REQUEST_FIELDS_CHANGED',
 ] as const;
 
 export type OrgAuditActionValue = (typeof ORG_AUDIT_ACTIONS)[number];
@@ -100,6 +101,7 @@ const ACTION_LABEL_KEY: Record<OrgAuditActionValue, string> = {
     ORG_MODULE_WORKSPACE_OPTED_OUT: 'audit.actionModuleWorkspaceOptedOut',
     ORG_MODULE_WORKSPACE_OPTED_IN: 'audit.actionModuleWorkspaceOptedIn',
     ORG_MODULE_POLICY_EXPLICIT: 'audit.actionModulePolicyExplicit',
+    ORG_REQUEST_FIELDS_CHANGED: 'audit.actionRequestFieldsChanged',
 };
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
@@ -128,6 +130,7 @@ const ACTION_VARIANT: Record<OrgAuditActionValue, 'success' | 'error' | 'info' |
     ORG_MODULE_WORKSPACE_OPTED_OUT: 'warning',
     ORG_MODULE_WORKSPACE_OPTED_IN: 'info',
     ORG_MODULE_POLICY_EXPLICIT: 'warning',
+    ORG_REQUEST_FIELDS_CHANGED: 'info',
 };
 
 function isKnownAction(action: string): action is OrgAuditActionValue {
@@ -346,10 +349,26 @@ export function summarize(t: OrgTranslate, row: AuditRow, roles: RoleWords = pag
         case 'ORG_MODULE_WORKSPACE_OPTED_OUT':
         case 'ORG_MODULE_WORKSPACE_OPTED_IN':
             return `${word(t, GRANTED_MODULE_LABEL_KEY, d.module)} · ${typeof d.tenantSlug === 'string' ? d.tenantSlug : '—'}`;
+        case 'ORG_REQUEST_FIELDS_CHANGED': {
+            // The kind of change and the slot; the row names no label (4Ug).
+            const change = typeof d.change === 'string' ? d.change : '';
+            const slot = typeof d.slot === 'number' ? d.slot : '—';
+            return t('audit.requestFieldsChangedSummary', { change: word(t, REQUEST_FIELD_CHANGE_LABEL_KEY, change), slot });
+        }
         default:
             return '';
     }
 }
+
+/** The kinds of change to a firm's request fields (4Ug), as words. */
+const REQUEST_FIELD_CHANGE_LABEL_KEY: Record<string, string> = {
+    FIELD_NAMED: 'audit.requestFieldChange.FIELD_NAMED',
+    FIELD_CLEARED: 'audit.requestFieldChange.FIELD_CLEARED',
+    VALUE_ADDED: 'audit.requestFieldChange.VALUE_ADDED',
+    VALUE_RENAMED: 'audit.requestFieldChange.VALUE_RENAMED',
+    VALUE_RETIRED: 'audit.requestFieldChange.VALUE_RETIRED',
+    VALUE_RESTORED: 'audit.requestFieldChange.VALUE_RESTORED',
+};
 
 export function AuditLogTable({ orgSlug, initialRows, initialNextCursor }: Props) {
     const t = useTranslations('org');

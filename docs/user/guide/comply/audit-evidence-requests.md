@@ -38,6 +38,8 @@ The requests are grouped by audit, each audit a section you can fold away. Each 
 
 Accepted and cancelled requests are out of the way at first: switch on **{{ui:audits.evidenceRequests.showFinished}}** to see them. Filtering for one of those statuses shows them anyway.
 
+In an audit firm, each request field the firm has named (on its settings page) has a column of its own, and a filter of the same name.
+
 Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**. The search box finds a request by its number, title, audit or description.
 
 ### {{ui:myDay.title}}
@@ -60,9 +62,10 @@ Click **{{ui:audits.evidenceRequests.panel.new}}** above the list and choose the
 2. Under **{{ui:audits.evidenceRequests.form.labelRequesters}}**, add up to four more people doing audit fieldwork. You are always a requester.
 3. Under **{{ui:audits.evidenceRequests.form.labelRequestees}}**, choose one to five people who can upload evidence. Nobody can be on both sides.
 4. Under **{{ui:requestTemplates.formSection}}**, choose any files the company should download and fill in, such as a blank workbook, up to ten. They are attached when you save; when you send the request, they are attached first, so the people asked never see it without them. A file that does not go through is named, and you are taken to the request's page to add it again.
-5. Click **{{ui:audits.evidenceRequests.form.saveDraft}}** to keep it to yourselves for now, or **{{ui:audits.evidenceRequests.form.request}}** to send it.
-6. Tick **{{ui:audits.evidenceRequests.form.addAnother}}** to stay on the page for the next request, keeping the audit and the people; otherwise you go back to where you started.
-7. When you send it, you are asked whether to email the people asked. **{{ui:audits.evidenceRequests.email.send}}** emails them; **{{ui:audits.evidenceRequests.email.skip}}** does not. Either way they see the request in Inflect. **{{ui:audits.evidenceRequests.email.back}}** sends nothing.
+5. In an audit firm, under **{{ui:audits.evidenceRequests.firmFields.formSection}}**, choose a value for each of the firm's request fields, or leave it empty. Only the values the firm offers are listed.
+6. Click **{{ui:audits.evidenceRequests.form.saveDraft}}** to keep it to yourselves for now, or **{{ui:audits.evidenceRequests.form.request}}** to send it.
+7. Tick **{{ui:audits.evidenceRequests.form.addAnother}}** to stay on the page for the next request, keeping the audit and the people; otherwise you go back to where you started.
+8. When you send it, you are asked whether to email the people asked. **{{ui:audits.evidenceRequests.email.send}}** emails them; **{{ui:audits.evidenceRequests.email.skip}}** does not. Either way they see the request in Inflect. **{{ui:audits.evidenceRequests.email.back}}** sends nothing.
 
 ### Import requests from a spreadsheet
 
