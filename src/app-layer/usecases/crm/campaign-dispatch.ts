@@ -8,7 +8,11 @@
  * appends the next event until every eligible recipient is settled, when it
  * records COMPLETE itself.
  *
- * A batch first reads the sink back (`reconcileMarketingSink`): the sink's
+ * A batch first hands the sink every e-mail stop, lift, withdrawal and grant
+ * it does not hold (`pushOwedOptOuts`, P09.H: a push held back or paused
+ * while the workspace did not hold CRM, lost, or still waiting), so the
+ * sink's own record is current before anything is sent; while more are owed
+ * than one run pushes, nothing is sent. Then it reads the sink back (`reconcileMarketingSink`): the sink's
  * own record of opt-outs, and the messages it accepted. A stop the sink holds
  * and CRM does not, a message CRM has no delivery for, or CRM's read-back
  * standing behind what the sink says it acknowledged, means CRM was restored
@@ -53,6 +57,7 @@ import { readDecidingConsentByHash, readLatestSuppressionByHash } from './market
 import { lockSuppressionAddressInTx } from './marketing-suppressions';
 import { readRevisionInTx, textsOf } from './campaign-revisions';
 import { CRM_SINK_EVENT_RUN_MAX, ingestMarketingSinkEvents } from './campaign-outcomes';
+import { CRM_OWED_PUSH_RUN_MAX, pushOwedOptOuts } from './marketing-optout-push';
 import {
     acknowledgeSinkInTx,
     campaignHashOf,
@@ -685,7 +690,9 @@ export type CrmCampaignDispatchOutcome =
     | 'COMPLETED'
     | 'CANCELLED_SETTLED'
     /** The sink reported more events than one run records: nothing sent until they are (P09.3a). */
-    | 'EVENTS_PENDING';
+    | 'EVENTS_PENDING'
+    /** More opt-outs are owed to the sink than one run pushes: nothing sent until they are (P09.H). */
+    | 'STOPS_PENDING';
 
 export interface CrmCampaignDispatchRun {
     outcome: CrmCampaignDispatchOutcome;
@@ -847,6 +854,20 @@ export async function runCrmCampaignDispatch(
         return runOf((await consumeOnly(ctx, payload)) ? 'PAUSED' : 'ALREADY_CONSUMED', { pauseCode: code });
     };
     if (!CRM_CAMPAIGN_DISPATCH_ACTIVE) return pause('DISPATCH_STOPPED');
+    // Every e-mail fact the sink does not hold reaches it first (P09.H): a
+    // push held back or paused while the workspace did not hold CRM never
+    // runs. CRM refuses those addresses itself, but the sink's record is
+    // what survives a restore of CRM from an older backup. While more are
+    // owed than one run pushes, nothing is sent.
+    const owed = await pushOwedOptOuts(ctx, { max: CRM_OWED_PUSH_RUN_MAX });
+    if (owed.more) {
+        const again = await runInTenantContext(ctx, async (db) => {
+            if (!(await consumeModuleEventInTx(db, ctx, payload.outboxEventId))) return false;
+            await appendCampaignDispatchInTx(db, ctx, campaignId);
+            return true;
+        });
+        return runOf(again ? 'STOPS_PENDING' : 'ALREADY_CONSUMED', { more: again });
+    }
     const reconciled = await reconcileMarketingSink(ctx);
     if (reconciled.held) return pause('WORKSPACE_HELD');
     if (!(await linkedFormPublished(ctx, campaign))) return pause('FORM_NOT_PUBLISHED');
