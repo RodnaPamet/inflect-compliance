@@ -59,7 +59,23 @@ export const SEED_TENANTS: readonly SeedTenantDefinition[] = [
     { slug: 'inspect-local-flue', name: 'Inspect · local only · Flue', taskTenant: 'local-only', engine: 'flue', residency: 'LOCAL_ONLY', engineSetting: 'FLUE' },
     { slug: 'inspect-local-tool-runner', name: 'Inspect · local only · Tool Runner', taskTenant: 'local-only', engine: 'tool-runner', residency: 'LOCAL_ONLY', engineSetting: 'TOOL_RUNNER' },
     { slug: 'inspect-delegation-flue', name: 'Inspect · delegation · Flue', taskTenant: 'delegation', engine: 'flue', residency: 'EXTERNAL', engineSetting: 'FLUE' },
+    // Task 7's own tenants (task set version 3, owner decision 2026-12-18). The
+    // Flue one's eval agent carries a policy card held at FLUE_TOKENS_CARD_CEILING
+    // (`maxTokensPerRun`), which on the external tenant would cap every other
+    // Flue task too; the Tool Runner one keeps the engine's own cap.
+    { slug: 'inspect-tokens-flue', name: 'Inspect · tokens · Flue', taskTenant: 'tokens', engine: 'flue', residency: 'EXTERNAL', engineSetting: 'FLUE' },
+    { slug: 'inspect-tokens-tool-runner', name: 'Inspect · tokens · Tool Runner', taskTenant: 'tokens', engine: 'tool-runner', residency: 'EXTERNAL', engineSetting: 'TOOL_RUNNER' },
 ];
+
+/**
+ * The per-run token ceiling the seed puts on the Flue tokens tenant's eval
+ * agent's policy card (owner decision 2026-12-18): a rung of `TOKEN_CAP_LADDER`
+ * low enough that one read of the bulk register crosses it. Keyed by slug, so
+ * no other tenant's card moves.
+ */
+export const CARD_TOKEN_CEILINGS: Readonly<Record<string, number>> = {
+    'inspect-tokens-flue': 20_000,
+};
 
 /**
  * The login every seed person gets — the DAST seed's well-known value, never a

@@ -6880,6 +6880,7 @@
         "fieldAutonomy": "Max autonomy",
         "fieldPerRun": "Actions per run",
         "fieldPerDay": "Actions per day",
+        "fieldTokensPerRun": "Tokens per run",
         "fieldTriggers": "Escalation triggers",
         "fieldApproval": "Approval rung",
         "fieldUsage": "Actions in the current window",

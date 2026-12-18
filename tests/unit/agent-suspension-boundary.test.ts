@@ -258,6 +258,7 @@ function cardVersion(over: Record<string, unknown> = {}) {
         maxAutonomyLevel: 3,
         maxActionsPerRun: 25,
         maxActionsPerDay: 100,
+        maxTokensPerRun: 200_000,
         escalationTriggers: [],
         approvalRung: 'SINGLE_APPROVER',
         ...over,

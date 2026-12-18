@@ -494,6 +494,9 @@ export async function executeFlueRun(
         // How this call ended, as codes and counts: why a run that was offered
         // tools made none is otherwise unreadable (the reply's text is never
         // logged). Inspect's Flue samples are read from this line (#3667, 2.2).
+        // Block TYPES only ('thinking', 'text', 'toolCall'), never a block.
+        const replyBlockKinds: string[] = [];
+        for (const block of event.response.output?.content ?? []) replyBlockKinds.push(block.type);
         logger.info('flue-driver: model call settled', {
             component: 'agentic',
             runId,
@@ -503,7 +506,7 @@ export async function executeFlueRun(
             finishReason: event.response.finishReason ?? null,
             isError: event.isError,
             toolCalls: callIds.length,
-            outputBlocks: (event.response.output?.content ?? []).map((block) => block.type),
+            replyBlockKinds,
             requestedModel: event.request.requestedModel,
         });
         const usage = event.response.usage;
@@ -898,16 +901,20 @@ export async function executeFlueRun(
         // durable replay".
         stopObserving = observe(onTurn);
 
+        // Names and omission codes only: product identifiers, never a tool's
+        // description or a run's input.
+        const offeredNames: string[] = [];
+        for (const tool of offered.tools) offeredNames.push(tool.name);
+        const omitted: string[] = [];
+        for (const o of offered.omitted) omitted.push(`${o.name}:${o.reason}`);
         logger.info('flue-driver: dispatching', {
             component: 'agentic',
             runId,
             workflow: def.key,
             toolsOffered: tools.length,
             toolsOmitted: offered.omitted.length,
-            // Names and omission codes only: product identifiers, never a
-            // tool's description or a run's input.
-            offeredNames: offered.tools.map((tool) => tool.name),
-            omitted: offered.omitted.map((o) => `${o.name}:${o.reason}`),
+            offeredNames,
+            omitted,
         });
 
         const agent = init(InflectAgent, { id: runId });

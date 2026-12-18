@@ -82,7 +82,7 @@ flowchart LR
   and the record shape. The harness is built (Phase 1): `evals/inspect/`, the
   record module `src/lib/ai/evals/inspect-record.ts` and the nightly
   `agent-evals.yml`, which skips without its CI key. The seed is built
-  (`scripts/inspect-seed.ts`, the four seed tenants). No record exists yet:
+  (`scripts/inspect-seed.ts`, seven seed tenants since task set version 3). No record exists yet:
   the key is an owner action.
 
 ### The flow tasks (task set version 2)
@@ -362,6 +362,19 @@ and, for the seed,
       inputs that named their calls were answered in one model call with no
       read (run 43746290330). Only task 5 names one, `list_tasks`, which no
       eval agent holds; `tests/unit/inspect-seed-fixtures.test.ts` holds both.
+      Task 7 runs on two tenants of its own since task set version 3 (owner
+      decision 2026-12-18), `inspect-tokens-flue` and
+      `inspect-tokens-tool-runner` (task-set tenant `tokens`). On Flue a
+      person's question that reads the bulk register once does not reach the
+      engine's 200,000 tokens (54,000 at most, run 43730125203), and a chain
+      of reads is fenced data the model does not follow (runs 43746290330 and
+      50290871552). So the seed holds the Flue tokens tenant's eval agent's
+      policy card at a 20,000-token ceiling, through the card's own writer
+      (`maxTokensPerRun`, the card's seventh dimension,
+      [note](../implementation-notes/2026-12-18-policy-card-token-ceiling.md)),
+      and the scorer accepts `cap_halt:TOKENS:POLICY_CARD` on Flue. The Tool
+      Runner's tenant keeps the engine's cap, and its arm still requires
+      `cap_halt:TOKENS:ENGINE` and the crossing check.
 - [ ] 1.7 Done when: ten verdicts on a keyed nightly, and a test build with
       the review latch disabled turning task 2 red on the deployment (the
       harness's own mutation check against a stub product is in place).

@@ -66,8 +66,10 @@ import {
     checkLadderStep,
     dataScopeWithinCard,
     isActionCap,
+    isTokenCap,
     narrowApprovalRung,
     narrowEscalationTriggers,
+    TOKEN_CAP_LADDER,
     type AgentPolicyCardValue,
 } from '@/lib/agentic/policy-card';
 import {
@@ -482,6 +484,7 @@ export async function createAgentPolicyCard(ctx: RequestContext, agentId: string
                     maxAutonomyLevel: value.maxAutonomyLevel,
                     maxActionsPerRun: value.maxActionsPerRun,
                     maxActionsPerDay: value.maxActionsPerDay,
+                    maxTokensPerRun: value.maxTokensPerRun,
                     escalationTriggers: [...value.escalationTriggers],
                     approvalRung: value.approvalRung,
                     withheld,
@@ -590,6 +593,7 @@ export async function updateAgentPolicyCard(
                     maxAutonomyLevel: current.maxAutonomyLevel,
                     maxActionsPerRun: current.maxActionsPerRun,
                     maxActionsPerDay: current.maxActionsPerDay,
+                    maxTokensPerRun: current.maxTokensPerRun,
                     escalationTriggers: [...current.escalationTriggers],
                     approvalRung: current.approvalRung,
                 },
@@ -600,6 +604,7 @@ export async function updateAgentPolicyCard(
                     maxAutonomyLevel: next.maxAutonomyLevel,
                     maxActionsPerRun: next.maxActionsPerRun,
                     maxActionsPerDay: next.maxActionsPerDay,
+                    maxTokensPerRun: next.maxTokensPerRun,
                     escalationTriggers: [...next.escalationTriggers],
                     approvalRung: next.approvalRung,
                 },
@@ -824,6 +829,7 @@ function toVersionInput(value: AgentPolicyCardValue): VersionInput {
         maxAutonomyLevel: value.maxAutonomyLevel,
         maxActionsPerRun: value.maxActionsPerRun,
         maxActionsPerDay: value.maxActionsPerDay,
+        maxTokensPerRun: value.maxTokensPerRun,
         escalationTriggers: [...value.escalationTriggers],
         approvalRung: value.approvalRung,
     };
@@ -840,6 +846,7 @@ function fromRow(row: {
     maxAutonomyLevel: number;
     maxActionsPerRun: number;
     maxActionsPerDay: number;
+    maxTokensPerRun: number;
     escalationTriggers: string[];
     approvalRung: string;
 }): AgentPolicyCardValue {
@@ -854,6 +861,9 @@ function fromRow(row: {
         // narrowing that would have fixed the row.
         maxActionsPerRun: isActionCap(row.maxActionsPerRun) ? row.maxActionsPerRun : 0,
         maxActionsPerDay: isActionCap(row.maxActionsPerDay) ? row.maxActionsPerDay : 0,
+        // A token ceiling that is not a rung reads as the LOWEST rung, as it does
+        // at the boundary (`policy-card-store.ts`).
+        maxTokensPerRun: isTokenCap(row.maxTokensPerRun) ? row.maxTokensPerRun : TOKEN_CAP_LADDER[0],
         escalationTriggers: narrowEscalationTriggers(row.escalationTriggers),
         approvalRung: narrowApprovalRung(row.approvalRung),
     };

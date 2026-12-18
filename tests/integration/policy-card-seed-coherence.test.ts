@@ -162,6 +162,7 @@ function edit(
         maxAutonomyLevel: number;
         maxActionsPerRun: number;
         maxActionsPerDay: number;
+        maxTokensPerRun: number;
     },
 ) {
     return {
@@ -371,6 +372,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: inForce.maxAutonomyLevel,
                         maxActionsPerRun: inForce.maxActionsPerRun,
                         maxActionsPerDay: inForce.maxActionsPerDay,
+                        maxTokensPerRun: 200_000,
                         escalationTriggers: inForce.escalationTriggers,
                         approvalRung: inForce.approvalRung,
                     },
@@ -391,6 +393,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                     maxAutonomyLevel: 2,
                     maxActionsPerRun: 10,
                     maxActionsPerDay: 100,
+                    maxTokensPerRun: 200_000,
                 }),
             ).catch((e: Error) => e);
             // Each half on its own. A span joining them would re-form across a
@@ -466,6 +469,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: 2,
                         maxActionsPerRun: 10,
                         maxActionsPerDay: 100,
+                        maxTokensPerRun: 200_000,
                     }),
                 ),
             ).rejects.toThrow(/one dimension at a time/);
@@ -483,6 +487,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: 2,
                         maxActionsPerRun: 10,
                         maxActionsPerDay: 100,
+                        maxTokensPerRun: 200_000,
                     }),
                 ),
             ).rejects.toThrow(/Raise maxDataScope first/);
@@ -498,6 +503,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: 2,
                         maxActionsPerRun: 10,
                         maxActionsPerDay: 100,
+                        maxTokensPerRun: 200_000,
                     }),
                 ),
             ).resolves.toMatchObject({ version: 2 });
@@ -513,6 +519,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: 2,
                         maxActionsPerRun: 10,
                         maxActionsPerDay: 100,
+                        maxTokensPerRun: 200_000,
                     }),
                 ),
             ).resolves.toMatchObject({ version: 3 });
@@ -557,6 +564,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: 2,
                         maxActionsPerRun: 10,
                         maxActionsPerDay: 100,
+                        maxTokensPerRun: 200_000,
                     }),
                 ),
             ).resolves.toMatchObject({ version: 2 });
@@ -571,6 +579,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: 2,
                         maxActionsPerRun: 10,
                         maxActionsPerDay: 100,
+                        maxTokensPerRun: 200_000,
                     }),
                 ),
             ).resolves.toMatchObject({ version: 3 });
@@ -589,6 +598,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                     maxAutonomyLevel: 2,
                     maxActionsPerRun: 10,
                     maxActionsPerDay: 100,
+                    maxTokensPerRun: 200_000,
                 }),
             ).catch((e: Error) => e);
 
@@ -673,6 +683,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: 2,
                         maxActionsPerRun: 10,
                         maxActionsPerDay: 100,
+                        maxTokensPerRun: 200_000,
                     }),
                 ),
             ).resolves.toMatchObject({ version: 2 });
@@ -761,6 +772,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: inForce.maxAutonomyLevel,
                         maxActionsPerRun: inForce.maxActionsPerRun,
                         maxActionsPerDay: perDay,
+                        maxTokensPerRun: 200_000,
                     }),
                 ),
             ).resolves.toMatchObject({ version: 2 });
@@ -783,6 +795,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                     maxAutonomyLevel: inForce.maxAutonomyLevel + 1,
                     maxActionsPerRun: inForce.maxActionsPerRun,
                     maxActionsPerDay: inForce.maxActionsPerDay,
+                    maxTokensPerRun: 200_000,
                 }),
             ).catch((e: Error) => e);
 
@@ -814,6 +827,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                         maxAutonomyLevel: 1,
                         maxActionsPerRun: inForce.maxActionsPerRun,
                         maxActionsPerDay: inForce.maxActionsPerDay,
+                        maxTokensPerRun: 200_000,
                     }),
                 ),
             ).resolves.toMatchObject({ version: 3 });
@@ -890,6 +904,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                     maxAutonomyLevel: 2,
                     maxActionsPerRun: 10,
                     maxActionsPerDay: 100,
+                    maxTokensPerRun: 200_000,
                 }),
             );
         });
@@ -1043,6 +1058,7 @@ describeFn('a seeded policy card is one the tool boundary can actually exercise'
                     maxAutonomyLevel: 3,
                     maxActionsPerRun: 10,
                     maxActionsPerDay: 100,
+                    maxTokensPerRun: 200_000,
                 }),
             ).catch((e: Error) => e);
 

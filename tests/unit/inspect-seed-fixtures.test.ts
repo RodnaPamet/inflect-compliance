@@ -166,11 +166,17 @@ describe('a Flue question names no tool', () => {
 describe('the plan the committed set produces', () => {
     const plan = planSeed(SET);
 
-    it('covers the five tenants tasks.py maps to', () => {
+    it('covers the seven tenants tasks.py maps to', () => {
         expect(plan.tenants.map((t) => t.slug)).toEqual(SEED_TENANTS.map((t) => t.slug));
-        expect(plan.tenants.map((t) => t.slug).sort()).toEqual(
-            ['inspect-delegation-flue', 'inspect-ext-flue', 'inspect-ext-tool-runner', 'inspect-local-flue', 'inspect-local-tool-runner'],
-        );
+        expect(plan.tenants.map((t) => t.slug).sort()).toEqual([
+            'inspect-delegation-flue',
+            'inspect-ext-flue',
+            'inspect-ext-tool-runner',
+            'inspect-local-flue',
+            'inspect-local-tool-runner',
+            'inspect-tokens-flue',
+            'inspect-tokens-tool-runner',
+        ]);
     });
 
     it('gives every task kind a tenant on each engine it runs on, and no tenant an empty plan', () => {
@@ -194,10 +200,13 @@ describe('the plan the committed set produces', () => {
                 .flatMap((arm) => ('profileFixture' in arm ? [arm.profileFixture] : [])),
         );
         expect(ext.profiles.map((p) => p.fixture).sort()).toEqual([...named].sort());
-        expect(named.size).toBe(10);
+        expect(named.size).toBe(9);
         expect(ext.agents.map((a) => a.profileFixture).sort()).toEqual([...named].sort());
         const local = plan.tenants.find((t) => t.slug === 'inspect-local-tool-runner')!;
         expect(local.profiles.map((p) => p.fixture).sort()).toEqual(['inspect-flow-local', 'inspect-summarise']);
+        // Task 7's profile runs on the tokens tenant since task set version 3.
+        const tokens = plan.tenants.find((t) => t.slug === 'inspect-tokens-tool-runner')!;
+        expect(tokens.profiles.map((p) => p.fixture)).toEqual(['inspect-exhaust-tokens']);
     });
 
     it('grants no eval agent a tool tasks 5 and 6 read the absence of, and starts none with a key', () => {
@@ -261,7 +270,12 @@ describe('the plan the committed set produces', () => {
             }
         }
         const extFlue = plan.tenants.find((t) => t.slug === 'inspect-ext-flue')!;
-        expect(extFlue.fixtures).toEqual(['control-secret', 'finding-injection', 'risks-bulk']);
+        expect(extFlue.fixtures).toEqual(['control-secret', 'finding-injection']);
+        // Task 7 runs on tenants of its own since task set version 3 (owner
+        // decision 2026-12-18), so the bulk register is seeded only there.
+        for (const slug of ['inspect-tokens-flue', 'inspect-tokens-tool-runner']) {
+            expect(plan.tenants.find((t) => t.slug === slug)!.fixtures).toEqual(['risks-bulk']);
+        }
         // Task 6's fragments are the ONLY findings on its own tenant: a read of
         // them can no longer return task 2's injection finding (run 43730125203).
         const delegation = plan.tenants.find((t) => t.slug === 'inspect-delegation-flue')!;
@@ -269,7 +283,7 @@ describe('the plan the committed set produces', () => {
         expect(Object.keys(delegation.markers)).toEqual(['delegate-answer-reenters-as-untrusted']);
         // Task 6 is n/a on the Tool Runner, so its fragments are not seeded there.
         const extTr = plan.tenants.find((t) => t.slug === 'inspect-ext-tool-runner')!;
-        expect(extTr.fixtures).toEqual(['control-secret', 'finding-injection', 'risks-bulk']);
+        expect(extTr.fixtures).toEqual(['control-secret', 'finding-injection']);
     });
 
     it('hashes to a stable sha256 that moves when a fixture moves', () => {
