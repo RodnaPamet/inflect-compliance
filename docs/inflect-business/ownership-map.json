@@ -125,6 +125,7 @@
     "flat:audits": {"owner": "GRC", "shared": ["AUDIT"]},
     "flat:auth": {"owner": "PLATFORM"},
     "flat:clauses": {"owner": "GRC", "shared": ["AUDIT"]},
+    "flat:crm-booking": {"owner": "CRM", "note": "P08.3b: the public booking link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."},
     "flat:crm-intake": {"owner": "CRM", "note": "P03.1b: the public intake endpoint. The form names the workspace; the usecase refuses one that does not hold CRM."},
     "flat:crm-quote-document": {"owner": "CRM", "note": "P06.3a: the public quote customer link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."},
     "flat:csp-report": {"owner": "PLATFORM"},

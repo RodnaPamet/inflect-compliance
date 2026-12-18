@@ -81,6 +81,7 @@ model CrmChannelConnection {
   mailReplies     CrmMailReply[]
   calendarEvents  CrmCalendarEvent[]
   fixtureEvents   CrmChannelFixtureEvent[]
+  bookingSchedules CrmBookingSchedule[]
 
   @@unique([tenantId, id])
   @@index([tenantId, kind, createdAt])
@@ -354,4 +355,138 @@ model CrmChannelFixtureEvent {
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, seq])
+}
+
+/// When a host can be booked (P08.3b): a team calendar's host, the zone and
+/// weekly hours they work in, the length of a meeting, the gaps kept around
+/// it, how soon and how far ahead a time may be booked, and how long a held
+/// time waits for the customer. A sales manager sets it; a change applies to
+/// times offered from then on, never to bookings already made. Every change
+/// moves the version by one (trigger); RETIRED is final.
+model CrmBookingSchedule {
+  id                   String                   @id @default(cuid())
+  tenantId             String
+  /// As the manager named it, shown to the customer (e.g. "Product demo").
+  scheduleLabel        String
+  /// The member booked: one of the calendar connection's named members.
+  hostUserId           String
+  /// The calendar whose busy times hide overlapping starts.
+  connectionId         String
+  /// IANA zone the weekly hours and closed days are read in.
+  timeZone             String
+  durationMinutes      Int
+  slotStepMinutes      Int
+  bufferBeforeMinutes  Int                      @default(0)
+  bufferAfterMinutes   Int                      @default(0)
+  minimumNoticeMinutes Int                      @default(0)
+  horizonDays          Int
+  holdMinutes          Int
+  /// A JSON list of `{ weekday: 1..7 (Monday 1), startMinute, endMinute }`.
+  weeklyHours          Json
+  /// A JSON list of local days (`YYYY-MM-DD`) offered no time.
+  closedDates          Json                     @default("[]")
+  status               CrmBookingScheduleStatus @default(ACTIVE)
+  version              Int                      @default(1)
+  createdByUserId      String
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  bookings   CrmBooking[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, connectionId])
+  @@index([tenantId, hostUserId])
+}
+
+/// A time booked with a host for a CRM person (P08.3b). A seller HOLDS an
+/// offered time, which waits for the customer until `holdExpiresAt`; only the
+/// customer's confirmation, through a single-use link, makes it CONFIRMED. A
+/// host's held and booked times never overlap, buffers included: the database
+/// refuses the second (exclusion constraint `CrmBooking_host_no_overlap`). The
+/// time, the host, the person and the hold never change; the status moves
+/// only along its graph, by one version at a time (trigger). A reschedule is
+/// a new booking naming the one it replaces. No DELETE for `app_user`.
+model CrmBooking {
+  id                String           @id @default(cuid())
+  tenantId          String
+  scheduleId        String
+  hostUserId        String
+  personId          String
+  startsAt          DateTime
+  endsAt            DateTime
+  /// The time the host is kept from other bookings: the meeting and its buffers.
+  blockedFrom       DateTime
+  blockedUntil      DateTime
+  /// The schedule's zone when it was booked, for showing the time.
+  timeZone          String
+  status            CrmBookingStatus @default(HELD)
+  holdExpiresAt     DateTime
+  confirmedAt       DateTime?
+  /// Who ended it (`SELLER`, `CUSTOMER`, `SYSTEM`), why (a code) and when.
+  cancelledAt       DateTime?
+  cancelledBy       String?
+  cancelledByUserId String?
+  cancelReason      String?
+  rescheduledAt     DateTime?
+  outcomeAt         DateTime?
+  outcomeByUserId   String?
+  /// The booking this one replaced, for a customer's reschedule.
+  rescheduledFromId String?
+  /// The caller's id for the command that made it, unique per workspace.
+  commandId         String
+  version           Int              @default(1)
+  createdByUserId   String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  schedule        CrmBookingSchedule @relation(fields: [tenantId, scheduleId], references: [tenantId, id], onDelete: NoAction)
+  person          CrmPerson          @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
+  rescheduledFrom CrmBooking?        @relation("CrmBookingRescheduled", fields: [tenantId, rescheduledFromId], references: [tenantId, id], onDelete: NoAction)
+  rescheduledTo   CrmBooking?        @relation("CrmBookingRescheduled")
+  links           CrmBookingLink[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, rescheduledFromId])
+  @@index([tenantId, scheduleId, startsAt])
+  @@index([tenantId, hostUserId, startsAt])
+  @@index([tenantId, personId])
+  @@index([tenantId, status, startsAt])
+}
+
+/// A customer's link to one booking (P08.3b): CONFIRM a held time, or
+/// RESCHEDULE or CANCEL a confirmed one. Only the token's SHA-256 is kept and
+/// the token is shown once. A link works once and until it expires: it is
+/// stamped used in the transaction that does what it says, and a seller may
+/// revoke an unused one. Nothing else about it changes (trigger); no DELETE
+/// for `app_user`.
+model CrmBookingLink {
+  id              String                @id @default(cuid())
+  tenantId        String
+  bookingId       String
+  /// Named apart from `purpose`, which the encryption manifest claims on
+  /// every model outside it.
+  linkPurpose     CrmBookingLinkPurpose
+  /// SHA-256 of the token (lowercase hex).
+  tokenHash       String                @unique
+  expiresAt       DateTime
+  /// The member who asked for it; NULL when the customer's own act issued it.
+  createdByUserId String?
+  /// The caller's id for a seller's reissue, unique per workspace.
+  commandId       String?
+  usedAt          DateTime?
+  revokedAt       DateTime?
+  revokedByUserId String?
+  createdAt       DateTime              @default(now())
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  booking CrmBooking @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookingId, linkPurpose])
 }

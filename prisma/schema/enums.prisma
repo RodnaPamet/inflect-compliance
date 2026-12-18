@@ -2977,6 +2977,35 @@ enum CrmCalendarRecurrenceFrequency {
   WEEKLY
 }
 
+/// Whether a booking schedule offers times (P08.3b): ACTIVE does, PAUSED
+/// stops offering them for now, RETIRED for good. Bookings already made stand.
+enum CrmBookingScheduleStatus {
+  ACTIVE
+  PAUSED
+  RETIRED
+}
+
+/// A booking's standing (P08.3b). HELD keeps a time for the customer until
+/// its hold expires; only the customer's confirmation makes it CONFIRMED.
+/// EXPIRED, CANCELLED and RESCHEDULED free the time; ATTENDED and NO_SHOW are
+/// a confirmed meeting's outcome. Every state but HELD and CONFIRMED is final.
+enum CrmBookingStatus {
+  HELD
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+  RESCHEDULED
+  ATTENDED
+  NO_SHOW
+}
+
+/// What a customer's booking link does, once (P08.3b).
+enum CrmBookingLinkPurpose {
+  CONFIRM
+  RESCHEDULE
+  CANCEL
+}
+
 /// A customer or item link's standing (P07.2): one EFFECTIVE link per CRM
 /// record and per external id on a connection; a replaced or removed link is
 /// RETIRED, never deleted.

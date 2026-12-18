@@ -85,6 +85,7 @@ model CrmPerson {
   timeline       CrmTimelineEvent[]
   importAliases  CrmImportAlias[]
   mailThreads    CrmMailThread[]
+  bookings       CrmBooking[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])

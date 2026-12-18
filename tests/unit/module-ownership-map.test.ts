@@ -205,6 +205,7 @@ describe('owners', () => {
             'routes.api:admin/crm',
             'routes.api:crm',
             'routes.api:erp',
+            'routes.flat:crm-booking',
             'routes.flat:crm-intake',
             'routes.flat:crm-quote-document',
             'routes.org-page:crm',

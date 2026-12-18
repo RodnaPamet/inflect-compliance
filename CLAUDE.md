@@ -6037,6 +6037,41 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   refuses it for a live connection. Series repeat at the same wall time in
   their zone: a time in the spring gap moves an hour later, an ambiguous
   autumn time takes the first. Bookings (P08.3b) read these.
+- **CRM's bookings** (P08.3b, `CrmBookingSchedule` / `CrmBooking` /
+  `CrmBookingLink`, pure slots in `src/lib/crm/booking-slots.ts`,
+  `usecases/crm/{booking-schedules,bookings,booking-public}.ts`). A
+  schedule names a host, the calendar connection read for them, an IANA
+  zone and weekly hours read on each local day in that zone, so a
+  spring-gap start is never offered and an autumn-repeat start is offered
+  once, at the earlier instant. Schedules are CRM's admin section
+  (`admin/crm/booking-schedules`, `crm.team_manage`); the host must be an
+  ACTIVE member who reads CRM and is named on the calendar connection. A
+  seller (`crm.accounts_manage`) HOLDS an offered start for a person,
+  taken only from FRESH busy times of that calendar (a stale calendar
+  offers and holds nothing), and gets a `cbk_` CONFIRM link to hand on;
+  nothing is sent and nothing is written to the host's calendar. The
+  database holds one booking per host time: the exclusion constraint
+  `CrmBooking_host_no_overlap` over the blocked range (meeting plus
+  buffers) of every HELD, CONFIRMED, ATTENDED or NO_SHOW booking, so two
+  holds of one slot leave one (409 `CRM_BOOKING_SLOT_TAKEN`). A hold
+  lapses by the DATABASE clock (trigger `crm_booking_guard` refuses
+  confirming a lapsed hold); the next hold needing its time stamps it
+  EXPIRED a few seconds after it lapsed on CRM's clock, never sooner. A
+  booking's time, host and person are frozen; a move is a new CONFIRMED
+  booking naming the RESCHEDULED one. The public route
+  `/api/crm-booking/:token` (in `PUBLIC_API_REGEXES`, its own IP limits,
+  never cached) reads the link by its hash with the global client, then
+  works in the link's workspace as `system:crm-booking` while the workspace
+  holds CRM and the host may still read it; every refusal is one 404. A
+  link shows the time, zone, schedule label and state only, and is
+  single-use: using it is a conditional update the trigger
+  `crm_booking_link_guard` refuses on a used, revoked or expired link, in
+  the act's transaction, and posting to a used link replays. Confirming
+  re-reads the calendar and cancels the hold (SYSTEM, CALENDAR_CONFLICT)
+  rather than confirm over a busy time; a confirmed booking the calendar
+  later takes is only flagged (`calendarConflict`), never moved by CRM.
+  The link's column is `linkPurpose`: `purpose` is an encrypted manifest
+  field name.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

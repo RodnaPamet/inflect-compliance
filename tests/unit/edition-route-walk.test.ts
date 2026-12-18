@@ -436,6 +436,8 @@ const API_DIRS: Record<string, string> = {
         'Public CRM intake form by its publicId: a module surface, refused (404) unless the form’s workspace holds CRM, which no audit-edition workspace can (P03.1b).',
     'crm-quote-document':
         'Public CRM quote customer link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P06.3a).',
+    'crm-booking':
+        'Public CRM booking link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P08.3b).',
     webhooks: 'Side door: `integration-inbound`.',
     integrations: 'Side door: `integration-inbound`, except the calendar callbacks, which the edition keeps.',
     audit: 'Public audit-pack share link: Audits are in the edition.',
