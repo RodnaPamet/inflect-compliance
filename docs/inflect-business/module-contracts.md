@@ -562,6 +562,10 @@ workspace.
 - An audit-edition organization is refused a grant
   (`MODULE_NOT_OFFERED_TO_EDITION`), following the proposed answer to U16
   below until the owner decides it.
+- PM, Islestone's module, is not granted beside CRM or ERP, either way round
+  (`MODULE_COMBINATION_NOT_OFFERED`; owner decision 836 in
+  [islestone-module.md](islestone-module.md), until U16 is decided for CRM and
+  ERP).
 
 ### D15. Restricted keys: payroll, bank, treasury
 
