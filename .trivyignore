@@ -5,10 +5,37 @@
 # Adding entries here is a structural escape hatch for the Trivy gate. Use
 # sparingly: prefer fixing the dep over ignoring it.
 #
-# ── Current exemptions: NONE ──
+# ── Current exemptions: ONE group (owner decision, 2026-12-18) ──
 #
-# The gate runs unexempted. Keep it that way if you can: an entry here is a
-# CVE the image ships and nobody is fixing.
+# Keep this short: an entry here is a CVE an image ships and nobody can fix
+# yet. Each entry expires (`exp:`), so the gate fails again on its date.
+#
+# CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049,
+# CVE-2026-97053 (HIGH), in the COLLECTOR image (`deploy/collector/Dockerfile`),
+# not the runtime image: the `powerpipe` v1.9.0 release binary at
+# /opt/powerpipe/bin/powerpipe, a Go binary built with stdlib go1.26.11 and
+# golang.org/x/net v0.63.0.
+#   - Package path: the gobinary `/opt/powerpipe/bin/powerpipe` (its embedded Go
+#     standard library and golang.org/x/net), nothing under /app.
+#   - Why it is safe today: the flaws are in Go's HTTP and HTML handling, which
+#     a server or a client parsing hostile responses reaches. The collector runs
+#     powerpipe only as a one-shot CLI, `powerpipe benchmark run <id> --output
+#     json`, inside the sandbox, against its own private Postgres; it serves
+#     nothing. The premise is held by
+#     `tests/guards/collector-powerpipe-cli-only.test.ts`, not by this paragraph.
+#   - Why not a bump: powerpipe v1.9.3, the newest release when this was
+#     written, is still built with go1.26.11 and x/net v0.63.0, so no release
+#     clears them.
+#   - What retires it: a powerpipe release built with Go >= 1.26.12 and
+#     golang.org/x/net >= 0.64.0. Then bump POWERPIPE_VERSION and its sha256 in
+#     the Dockerfile and delete these five lines in the same change (#6504; the guard
+#     fails on a version bump until the entries are judged again).
+#
+CVE-2026-97044 exp:2027-01-31
+CVE-2026-97047 exp:2027-01-31
+CVE-2026-97048 exp:2027-01-31
+CVE-2026-97049 exp:2027-01-31
+CVE-2026-97053 exp:2027-01-31
 #
 # ── Historical note (2026-10-01): nine entries retired at once ──
 #
