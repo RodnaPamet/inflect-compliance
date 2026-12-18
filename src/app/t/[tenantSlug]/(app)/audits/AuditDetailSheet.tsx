@@ -447,7 +447,6 @@ export function AuditDetailSheet({
                                     auditId={selected.id}
                                     readOnly={readOnly}
                                     mayDoFieldwork={mayDoFieldwork}
-                                    checklistItems={selected.checklist.map((i) => ({ id: i.id, prompt: i.prompt }))}
                                 />
 
                                 <section className="space-y-tight" aria-labelledby="audit-findings-heading">

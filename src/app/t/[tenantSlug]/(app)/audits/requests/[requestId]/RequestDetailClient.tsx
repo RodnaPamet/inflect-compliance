@@ -31,7 +31,8 @@ import { RequestHistoryList, RequestPageBody } from '@/components/evidence-reque
 
 import { EvidenceLinker } from '../_components/EvidenceLinker';
 import { RequestActions } from '../_components/RequestActions';
-import { RequestFormModal } from '../_components/RequestFormModal';
+import { requestFormHref } from '../_components/RequestFormPage';
+import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
     STATUS_VARIANT,
@@ -47,7 +48,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
     const key = `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}`;
     const { data, error, isLoading, mutate } = useTenantSWR<EvidenceRequestRow>(key);
     const [optimistic, setOptimistic] = useState<EvidenceRequestRow | null>(null);
-    const [editOpen, setEditOpen] = useState(false);
+    const push = useGuardedPush();
     const r = optimistic ?? data;
 
     const onChanged = (row: EvidenceRequestRow) => {
@@ -95,7 +96,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                     />
                 ) : undefined
             }
-            actions={r ? <RequestActions request={r} onChanged={onChanged} onEdit={() => setEditOpen(true)} /> : undefined}
+            actions={r ? <RequestActions request={r} onChanged={onChanged} onEdit={() => push(requestFormHref(tenantSlug, { requestId, back: `/t/${tenantSlug}/audits/requests/${encodeURIComponent(requestId)}` }))} /> : undefined}
             loading={isLoading || (!data && !error)}
             error={
                 error && !notFound
@@ -197,16 +198,6 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                             },
                         ]}
                     />
-                    {data && (
-                        <RequestFormModal
-                            open={editOpen}
-                            setOpen={setEditOpen}
-                            tenantSlug={tenantSlug}
-                            auditId={data.auditId}
-                            existing={data}
-                            onSaved={onChanged}
-                        />
-                    )}
                 </>
             ) : null}
         </EntityDetailLayout>

@@ -8,8 +8,7 @@
  *   • Return needs a reason before it can be sent;
  *   • opening asks about email, and Skip and Send reach the wire as
  *     `notifyByEmail` false and true;
- *   • a new request is saved as a draft, or refused locally when "Request" has
- *     nobody to ask;
+ *   • (the request form's own tests are request-form-page.test.tsx);
  *   • the audit pane counts the outstanding requests and offers Request only to
  *     someone doing fieldwork on an audit still open.
  */
@@ -81,7 +80,6 @@ jest.mock('@/components/ui/user-combobox', () => ({
 import { filterRequests } from '@/app/t/[tenantSlug]/(app)/audits/requests/RequestsClient';
 import { requestHistory } from '@/lib/audit-evidence-requests/history';
 import { RequestActions, requestActionLayout } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestActions';
-import { RequestFormModal } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestFormModal';
 import { AuditRequestsPanel } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/AuditRequestsPanel';
 import type { EvidenceRequestRow } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/request-types';
 
@@ -273,42 +271,6 @@ describe('the buttons on a request', () => {
     });
 });
 
-describe('the request form', () => {
-    function renderForm(onSaved = jest.fn()) {
-        render(
-            <RequestFormModal open setOpen={jest.fn()} tenantSlug="acme" auditId="a-1" checklistItems={[]} onSaved={onSaved} />,
-        );
-        return onSaved;
-    }
-
-    it('saves a draft with nobody asked yet', async () => {
-        const onSaved = renderForm();
-        await waitFor(() => expect(document.getElementById('evidence-request-title')).not.toBeNull());
-        fireEvent.change(document.getElementById('evidence-request-title')!, { target: { value: 'Leaver list' } });
-        await act(async () => {
-            fireEvent.click(document.getElementById('evidence-request-save-draft')!);
-        });
-        expect(fetchMock.mock.calls[0][0]).toBe('/api/t/acme/audits/evidence-requests');
-        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
-            auditId: 'a-1',
-            title: 'Leaver list',
-            requesteeIds: [],
-            requesterIds: [],
-            open: false,
-        });
-        expect(onSaved).toHaveBeenCalled();
-    });
-
-    it('will not Request with nobody to ask, and sends nothing', async () => {
-        renderForm();
-        await waitFor(() => expect(document.getElementById('evidence-request-title')).not.toBeNull());
-        fireEvent.change(document.getElementById('evidence-request-title')!, { target: { value: 'Leaver list' } });
-        fireEvent.click(document.getElementById('evidence-request-request')!);
-        expect(screen.getByRole('alert').textContent).toContain('Choose at least one person to ask');
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-});
-
 describe('the audit pane', () => {
     const list = {
         requests: [
@@ -322,10 +284,13 @@ describe('the audit pane', () => {
 
     it('counts the outstanding requests and offers Request to fieldwork on an open audit', () => {
         swr.mockReturnValue({ data: list, isLoading: false, mutate: jest.fn() });
-        render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork checklistItems={[]} />);
+        render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork />);
         expect(swr).toHaveBeenCalledWith('/audits/evidence-requests?auditId=a-1');
         expect(screen.getByText('Evidence requests (2 open)')).toBeTruthy();
-        expect(document.getElementById('new-audit-evidence-request-btn')).not.toBeNull();
+        // Request opens the form's page for this audit, returning to it (4Uc).
+        expect(document.getElementById('new-audit-evidence-request-btn')?.getAttribute('href')).toBe(
+            '/t/acme/audits/requests/new?audit=a-1&back=%2Ft%2Facme%2Faudits%3Fselected%3Da-1',
+        );
         expect(document.getElementById('copy-forward-evidence-requests-btn')).toBeNull();
         expect(document.getElementById('audit-evidence-request-link-c')?.getAttribute('href')).toBe('/t/acme/audits/requests/c');
     });
@@ -333,11 +298,11 @@ describe('the audit pane', () => {
     it('offers no Request off the fieldwork floor, or on a completed audit', () => {
         swr.mockReturnValue({ data: list, isLoading: false, mutate: jest.fn() });
         const { unmount } = render(
-            <AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork={false} checklistItems={[]} />,
+            <AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork={false} />,
         );
         expect(document.getElementById('new-audit-evidence-request-btn')).toBeNull();
         unmount();
-        render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly mayDoFieldwork checklistItems={[]} />);
+        render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly mayDoFieldwork />);
         expect(document.getElementById('new-audit-evidence-request-btn')).toBeNull();
     });
 });

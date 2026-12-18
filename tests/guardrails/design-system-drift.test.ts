@@ -313,6 +313,9 @@ const MIGRATED_PAGES = [
     'audits/requests/[requestId]/loading.tsx',
     'audits/requests/import/page.tsx',
     'audits/requests/import/ImportRequestsClient.tsx',
+    // Infleqt Audit 4Uc — the request form's page, for creating and editing.
+    'audits/requests/new/page.tsx',
+    'audits/requests/[requestId]/edit/page.tsx',
     'agents/review-quality/page.tsx',
     // Asset CSV import wizard; design-system-native from birth
     // (semantic tokens + Card/Button/DataTable/StatusBadge only).

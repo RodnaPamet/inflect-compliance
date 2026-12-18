@@ -16,6 +16,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
@@ -35,7 +36,7 @@ import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/fi
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { createColumns } from '@/components/ui/table';
-import { FileContent } from '@inflect/ui/components/ui/icons/glyphs';
+import { FileContent, Plus } from '@inflect/ui/components/ui/icons/glyphs';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -52,7 +53,7 @@ import {
     type EvidenceRequestRow,
 } from './_components/request-types';
 import { REQUEST_FILTER_KEYS, buildRequestFilters } from './filter-defs';
-import { NewRequestFromList } from './_components/NewRequestFromList';
+import { requestFormHref } from './_components/RequestFormPage';
 
 /** Finished requests: out of the list until "Show accepted and cancelled" is on. */
 const FINISHED_STATUSES = ['ACCEPTED', 'CANCELLED'] as const;
@@ -155,6 +156,10 @@ function RequestsInner({
     const me = useCurrentUserId();
     const { state, search } = useFilters();
     const { switches, setShowFinished, setShowDetails, viewHref } = useRequestListSwitches(defaultView);
+    const searchParams = useSearchParams();
+    // The form returns here, filters and switches included (4Uc).
+    const listQuery = searchParams?.toString() ?? '';
+    const listHref = `/t/${tenantSlug}/audits/requests` + (listQuery ? '?' + listQuery : '');
     const showDetails = switches.showDetails;
 
     const rows = useMemo(
@@ -259,8 +264,17 @@ function RequestsInner({
                     exportAudit || mayImport ? (
                         <div className="flex flex-wrap gap-tight">
                             {/* Somebody doing fieldwork asks for evidence from here
-                                too, choosing the audit first (3d). */}
-                            {mayImport && <NewRequestFromList tenantSlug={tenantSlug} onSaved={() => void query.mutate()} />}
+                                too, choosing the audit on the form's page (3d, 4Uc). */}
+                            {mayImport && (
+                                <Link
+                                    href={requestFormHref(tenantSlug, { back: listHref })}
+                                    className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-tight')}
+                                    id="evidence-requests-new"
+                                >
+                                    <Plus aria-hidden className="size-4" />
+                                    {t('evidenceRequests.panel.new')}
+                                </Link>
+                            )}
                             {mayImport && (
                                 <Link
                                     href={`/t/${tenantSlug}/audits/requests/import${exportAudit ? `?audit=${encodeURIComponent(exportAudit)}` : ''}`}
