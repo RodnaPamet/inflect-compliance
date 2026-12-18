@@ -336,6 +336,10 @@ export const SUBPAGES: readonly string[] = [
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.
     '/crm/finance/accounting',
+    // P09.1b: marketing opens from the CRM home, for marketers and sales
+    // managers; a list opens from marketing.
+    '/crm/marketing',
+    '/crm/marketing/lists/[listId]',
 
     // Incidents (NIS2 Article 23) — subpage of Internal Audit
     '/incidents',

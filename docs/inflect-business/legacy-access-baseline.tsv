@@ -129,6 +129,8 @@ page	crm/imports/[importId]	-	REFUSE	REFUSE	REFUSE
 page	crm/inbox	-	REFUSE	REFUSE	REFUSE
 page	crm/leads	-	REFUSE	REFUSE	REFUSE
 page	crm/leads/[leadId]	-	REFUSE	REFUSE	REFUSE
+page	crm/marketing	-	REFUSE	REFUSE	REFUSE
+page	crm/marketing/lists/[listId]	-	REFUSE	REFUSE	REFUSE
 page	crm/people/[personId]	-	REFUSE	REFUSE	REFUSE
 page	crm/quotes/[quoteId]	-	REFUSE	REFUSE	REFUSE
 page	crm/search	-	REFUSE	REFUSE	REFUSE
