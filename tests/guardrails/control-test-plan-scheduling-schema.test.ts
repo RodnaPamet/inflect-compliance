@@ -63,7 +63,8 @@ describe('Epic G-2 — ControlTestPlan scheduling schema', () => {
         const values = body
             .split('\n')
             .map((l) => l.trim())
-            .filter((l) => l && !l.startsWith('//'));
+            // A block attribute (`@@schema("public")`, owner decision 808) is not a value.
+            .filter((l) => l && !l.startsWith('//') && !l.startsWith('@@'));
         expect(values.sort()).toEqual(['INTEGRATION', 'MANUAL', 'SCRIPT']);
     });
 

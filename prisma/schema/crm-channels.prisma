@@ -75,17 +75,18 @@ model CrmChannelConnection {
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 
-  tenant          Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  mailThreads     CrmMailThread[]
-  fixtureMessages CrmChannelFixtureMessage[]
-  mailReplies     CrmMailReply[]
-  calendarEvents  CrmCalendarEvent[]
-  fixtureEvents   CrmChannelFixtureEvent[]
+  tenant           Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mailThreads      CrmMailThread[]
+  fixtureMessages  CrmChannelFixtureMessage[]
+  mailReplies      CrmMailReply[]
+  calendarEvents   CrmCalendarEvent[]
+  fixtureEvents    CrmChannelFixtureEvent[]
   bookingSchedules CrmBookingSchedule[]
 
   @@unique([tenantId, id])
   @@index([tenantId, kind, createdAt])
   @@index([tenantId, channelAddressHash])
+  @@schema("public")
 }
 
 /// A conversation read from a team mailbox (P08.2), one per provider thread
@@ -141,6 +142,7 @@ model CrmMailThread {
   @@index([tenantId, assigneeUserId])
   @@index([tenantId, accountId])
   @@index([tenantId, personId])
+  @@schema("public")
 }
 
 /// One message of a conversation (P08.2), written once per connection and
@@ -178,6 +180,7 @@ model CrmMailMessage {
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, providerMessageId])
   @@index([tenantId, threadId, sentAt])
+  @@schema("public")
 }
 
 /// A reply a member writes on an inbox conversation (P08.2), held in CRM's
@@ -247,6 +250,7 @@ model CrmMailReply {
   @@index([tenantId, connectionId, status])
   @@index([tenantId, inReplyToMessageId])
   @@index([tenantId, sentMessageId])
+  @@schema("public")
 }
 
 /// The SYNTHETIC provider's own mailbox (P08.2): the messages it answers a
@@ -276,6 +280,7 @@ model CrmChannelFixtureMessage {
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, seq])
+  @@schema("public")
 }
 
 /// One event of a team calendar as CRM keeps it (P08.3), once per connection
@@ -321,6 +326,7 @@ model CrmCalendarEvent {
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, providerEventId])
   @@index([tenantId, connectionId, startsAt])
+  @@schema("public")
 }
 
 /// The SYNTHETIC provider's own calendar (P08.3): the event changes it
@@ -355,6 +361,7 @@ model CrmChannelFixtureEvent {
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, seq])
+  @@schema("public")
 }
 
 /// When a host can be booked (P08.3b): a team calendar's host, the zone and
@@ -399,6 +406,7 @@ model CrmBookingSchedule {
   @@index([tenantId, status, createdAt])
   @@index([tenantId, connectionId])
   @@index([tenantId, hostUserId])
+  @@schema("public")
 }
 
 /// A time booked with a host for a CRM person (P08.3b). A seller HOLDS an
@@ -456,6 +464,7 @@ model CrmBooking {
   @@index([tenantId, hostUserId, startsAt])
   @@index([tenantId, personId])
   @@index([tenantId, status, startsAt])
+  @@schema("public")
 }
 
 /// A customer's link to one booking (P08.3b): CONFIRM a held time, or
@@ -489,4 +498,5 @@ model CrmBookingLink {
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@index([tenantId, bookingId, linkPurpose])
+  @@schema("public")
 }

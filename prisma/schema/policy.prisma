@@ -51,6 +51,12 @@ model Policy {
   versions             PolicyVersion[]      @relation("PolicyVersions")
 
   @@unique([id, tenantId])
+  /// #2356 batch 3b — the defining side of a ONE-TO-ONE must be unique
+  /// over exactly the fields the relation uses, and the relation now uses
+  /// [currentVersionId, tenantId].  Any single-column @unique above is KEPT: it is the
+  /// stronger claim (one per id GLOBALLY, not merely per tenant), so
+  /// dropping it would widen the model rather than narrow it.
+  @@unique([currentVersionId, tenantId])
   @@index([tenantId, slug])
   @@index([tenantId])
   @@index([tenantId, createdAt])
@@ -63,13 +69,7 @@ model Policy {
   /// SharePoint drive/item reverse lookup on webhook delta. Declared here so a
   /// fresh DB built from the migrations matches this schema.
   @@index([tenantId, spDriveId, spItemId])
-
-  /// #2356 batch 3b — the defining side of a ONE-TO-ONE must be unique
-  /// over exactly the fields the relation uses, and the relation now uses
-  /// [currentVersionId, tenantId].  Any single-column @unique above is KEPT: it is the
-  /// stronger claim (one per id GLOBALLY, not merely per tenant), so
-  /// dropping it would widen the model rather than narrow it.
-  @@unique([currentVersionId, tenantId])
+  @@schema("public")
 }
 
 model PolicyVersion {
@@ -92,14 +92,14 @@ model PolicyVersion {
   tenant           Tenant                            @relation(fields: [tenantId], references: [id])
 
   @@unique([policyId, versionNumber])
-  @@index([tenantId])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId])
+  @@schema("public")
 }
 
 model PolicyApproval {
@@ -125,6 +125,7 @@ model PolicyApproval {
   // composites. tenantId leads both, so no separate @@index([tenantId]).
   @@index([tenantId, policyId])
   @@index([tenantId, policyVersionId])
+  @@schema("public")
 }
 
 model PolicyAcknowledgement {
@@ -136,6 +137,7 @@ model PolicyAcknowledgement {
   user            User          @relation(fields: [userId], references: [id])
 
   @@unique([policyVersionId, userId])
+  @@schema("public")
 }
 
 /// A required-acknowledgement assignment (Prompt-1 campaign): binds a user to a
@@ -159,6 +161,7 @@ model PolicyAcknowledgementAssignment {
   // @@unique gives one requirement per (version,user) + a policyVersionId-leading
   // index for the roster query.
   @@unique([policyVersionId, userId])
+  @@schema("public")
 }
 
 model PolicyControlLink {
@@ -180,6 +183,7 @@ model PolicyControlLink {
   @@index([tenantId])
   @@index([tenantId, policyId])
   @@index([tenantId, controlId])
+  @@schema("public")
 }
 
 /// Evidence-to-Retain checklist for a policy. Items are parsed
@@ -204,6 +208,7 @@ model PolicyEvidenceItem {
   @@index([tenantId])
   @@index([tenantId, policyId])
   @@index([evidenceId])
+  @@schema("public")
 }
 
 model PolicyTemplate {
@@ -225,4 +230,6 @@ model PolicyTemplate {
   externalRef String?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
+
+  @@schema("public")
 }

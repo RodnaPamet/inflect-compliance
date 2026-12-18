@@ -97,6 +97,7 @@ model Vendor {
   @@index([tenantId, nextReviewAt])
   @@index([tenantId, contractRenewalAt])
   @@index([tenantId, deletedAt])
+  @@schema("public")
 }
 
 model VendorContact {
@@ -117,6 +118,7 @@ model VendorContact {
   vendor         Vendor   @relation(fields: [vendorId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
   @@index([tenantId, vendorId])
+  @@schema("public")
 }
 
 model VendorDocument {
@@ -145,17 +147,17 @@ model VendorDocument {
   extractions      VendorDocExtraction[]
   clientControls   VendorClientControl[]
 
-  @@index([tenantId, vendorId])
-  @@index([tenantId, vendorId, type])
-  @@index([tenantId, vendorId, folder])
-  @@index([tenantId, validTo])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId, vendorId])
+  @@index([tenantId, vendorId, type])
+  @@index([tenantId, vendorId, folder])
+  @@index([tenantId, validTo])
+  @@schema("public")
 }
 
 /// A control a vendor's service-organisation report says the CLIENT must operate
@@ -191,6 +193,7 @@ model VendorClientControl {
   @@index([tenantId, vendorId, createdAt])
   @@index([tenantId, controlId])
   @@index([tenantId, documentId])
+  @@schema("public")
 }
 
 model QuestionnaireTemplate {
@@ -204,26 +207,29 @@ model QuestionnaireTemplate {
   updatedAt   DateTime                @updatedAt
   questions   QuestionnaireQuestion[]
   assessments VendorAssessment[]
+
+  @@schema("public")
 }
 
 model QuestionnaireQuestion {
-  id             String                   @id @default(cuid())
+  id             String                @id @default(cuid())
   templateId     String
   section        String
   prompt         String
   answerType     AnswerType
   optionsJson    Json?
-  weight         Float                    @default(1)
+  weight         Float                 @default(1)
   riskPointsJson Json?
-  required       Boolean                  @default(true)
-  sortOrder      Int                      @default(0)
-  template       QuestionnaireTemplate    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  required       Boolean               @default(true)
+  sortOrder      Int                   @default(0)
+  template       QuestionnaireTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
   /// #5068 — this model is NO LONGER the target of
   /// `VendorAssessmentAnswer.questionId`, so it carries no answer back-relation.
   /// Nothing in src/, prisma/ or scripts/ has ever written a row of this table,
   /// so the FK it used to carry could not be satisfied by real data.
 
   @@index([templateId, section, sortOrder])
+  @@schema("public")
 }
 
 // ─── Epic G-3 — Vendor Risk Questionnaire Builder ────────────────
@@ -288,16 +294,16 @@ model VendorAssessmentTemplate {
   assessments       VendorAssessment[]                 @relation("AssessmentByTemplateVersion")
 
   @@unique([tenantId, key, version])
-  @@index([tenantId])
-  @@index([tenantId, isLatestVersion])
-  @@index([tenantId, isPublished])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId])
+  @@index([tenantId, isLatestVersion])
+  @@index([tenantId, isPublished])
+  @@schema("public")
 }
 
 model VendorAssessmentTemplateSection {
@@ -317,49 +323,46 @@ model VendorAssessmentTemplateSection {
   template    VendorAssessmentTemplate           @relation(fields: [templateId, tenantId], references: [id, tenantId], onDelete: Cascade)
   questions   VendorAssessmentTemplateQuestion[]
 
-  @@index([tenantId, templateId, sortOrder])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId, templateId, sortOrder])
+  @@schema("public")
 }
 
 model VendorAssessmentTemplateQuestion {
-  id              String                          @id @default(cuid())
-  tenantId        String
-  templateId      String
-  sectionId       String
+  id                        String                          @id @default(cuid())
+  tenantId                  String
+  templateId                String
+  sectionId                 String
   /// Ordering within the section; lower values render first.
-  sortOrder       Int                             @default(0)
-  prompt          String
-  answerType      AnswerType
-  required        Boolean                         @default(true)
-  weight          Float                           @default(1)
+  sortOrder                 Int                             @default(0)
+  prompt                    String
+  answerType                AnswerType
+  required                  Boolean                         @default(true)
+  weight                    Float                           @default(1)
   /// SINGLE_SELECT/MULTI_SELECT options + per-option point values.
   /// `[{ "label": "Yes", "value": "yes", "points": 1 }, ...]`
-  optionsJson     Json?
+  optionsJson               Json?
   /// SCALE configuration: `{ "min": 1, "max": 5,
   /// "labels": ["Strongly disagree", "Strongly agree"] }`.
-  scaleConfigJson Json?
+  scaleConfigJson           Json?
   /// Per-answer-token risk-points map for legacy compatibility
   /// with the existing scoring service (see vendor-scoring.ts).
-  riskPointsJson  Json?
-  createdAt       DateTime                        @default(now())
-  updatedAt       DateTime                        @updatedAt
-  tenant          Tenant                          @relation(fields: [tenantId], references: [id])
-  template        VendorAssessmentTemplate        @relation(fields: [templateId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  section         VendorAssessmentTemplateSection @relation(fields: [sectionId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  answers         VendorAssessmentAnswer[]        @relation("AnswerByTemplateQuestion")
+  riskPointsJson            Json?
+  createdAt                 DateTime                        @default(now())
+  updatedAt                 DateTime                        @updatedAt
+  tenant                    Tenant                          @relation(fields: [tenantId], references: [id])
+  template                  VendorAssessmentTemplate        @relation(fields: [templateId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  section                   VendorAssessmentTemplateSection @relation(fields: [sectionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  answers                   VendorAssessmentAnswer[]        @relation("AnswerByTemplateQuestion")
   /// #5068 — the other side of `VendorAssessmentAnswer.questionId`, which holds
   /// a template-question id and now says so. Separate from `answers` because
   /// that one is the composite-key `[templateQuestionId, tenantId]` relation.
-  answersByLegacyQuestionId VendorAssessmentAnswer[] @relation("AnswerQuestionIdLegacy")
-
-  @@index([tenantId, templateId, sortOrder])
-  @@index([tenantId, sectionId, sortOrder])
+  answersByLegacyQuestionId VendorAssessmentAnswer[]        @relation("AnswerQuestionIdLegacy")
 
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
@@ -367,6 +370,9 @@ model VendorAssessmentTemplateQuestion {
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId, templateId, sortOrder])
+  @@index([tenantId, sectionId, sortOrder])
+  @@schema("public")
 }
 
 model VendorAssessment {
@@ -442,6 +448,12 @@ model VendorAssessment {
   vendor                       Vendor                    @relation(fields: [vendorId, tenantId], references: [id, tenantId], onDelete: Cascade)
   answers                      VendorAssessmentAnswer[]
 
+  /// #2356 batch 3 — the composite an FK from a tenant-scoped child
+  /// references. `id` alone is already unique; this exists so Postgres
+  /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
+  /// makes a cross-tenant reference unrepresentable rather than merely
+  /// filtered.
+  @@unique([id, tenantId])
   @@index([tenantId, vendorId])
   @@index([tenantId, status])
   @@index([tenantId, riskRating])
@@ -451,13 +463,7 @@ model VendorAssessment {
   // Index the external token hash for O(log n) lookup when the
   // external respondent hits the answer URL.
   @@index([externalAccessTokenHash])
-
-  /// #2356 batch 3 — the composite an FK from a tenant-scoped child
-  /// references. `id` alone is already unique; this exists so Postgres
-  /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
-  /// makes a cross-tenant reference unrepresentable rather than merely
-  /// filtered.
-  @@unique([id, tenantId])
+  @@schema("public")
 }
 
 model VendorAssessmentAnswer {
@@ -509,6 +515,7 @@ model VendorAssessmentAnswer {
   @@unique([assessmentId, questionId])
   @@index([tenantId, assessmentId])
   @@index([tenantId, templateQuestionId])
+  @@schema("public")
 }
 
 /// AI-assisted vendor-document extraction (SOC 2 / ISO cert / pen-test).
@@ -549,16 +556,16 @@ model VendorDocExtraction {
   createdBy User                   @relation("VendorDocExtractionCreator", fields: [createdByUserId], references: [id])
   proposals VendorAnswerProposal[]
 
-  @@index([tenantId, vendorId])
-  @@index([tenantId, status])
-  @@index([tenantId, documentId])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId, vendorId])
+  @@index([tenantId, status])
+  @@index([tenantId, documentId])
+  @@schema("public")
 }
 
 /// A PROPOSED vendor-assessment answer derived from a document extraction.
@@ -591,6 +598,7 @@ model VendorAnswerProposal {
 
   @@index([tenantId, extractionId])
   @@index([tenantId, status])
+  @@schema("public")
 }
 
 /// Continuous-monitoring configuration + rolling posture state for a vendor.
@@ -643,6 +651,7 @@ model VendorMonitor {
   @@unique([tenantId, vendorId])
   @@index([tenantId, enabled])
   @@index([tenantId, lastRunAt])
+  @@schema("public")
 }
 
 /// Append-only posture timeline — the continuous-assurance record for a
@@ -680,6 +689,7 @@ model VendorPostureEvent {
   @@unique([tenantId, fingerprint])
   @@index([tenantId, vendorId, occurredAt])
   @@index([tenantId, eventType])
+  @@schema("public")
 }
 
 model VendorLink {
@@ -699,6 +709,7 @@ model VendorLink {
   // linked to it (listByEntity / LinkedVendorsPanel on risk/control/asset
   // detail pages).
   @@index([tenantId, entityType, entityId])
+  @@schema("public")
 }
 
 model VendorEvidenceBundle {
@@ -716,14 +727,14 @@ model VendorEvidenceBundle {
   vendor          Vendor                     @relation(fields: [vendorId, tenantId], references: [id, tenantId], onDelete: Cascade)
   items           VendorEvidenceBundleItem[]
 
-  @@index([tenantId, vendorId])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId, vendorId])
+  @@schema("public")
 }
 
 model VendorEvidenceBundleItem {
@@ -739,6 +750,7 @@ model VendorEvidenceBundleItem {
 
   @@unique([bundleId, entityType, entityId])
   @@index([tenantId, bundleId])
+  @@schema("public")
 }
 
 model VendorRelationship {
@@ -757,4 +769,5 @@ model VendorRelationship {
   @@unique([tenantId, primaryVendorId, subprocessorVendorId])
   @@index([tenantId, primaryVendorId])
   @@index([tenantId, subprocessorVendorId])
+  @@schema("public")
 }
