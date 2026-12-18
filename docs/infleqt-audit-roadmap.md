@@ -385,13 +385,18 @@ only the requests asked of their company and a dashboard of them.
 | 97 | (4U) Before the first release the request screens are redesigned so that a client user finds and answers a request quickly. They follow the interaction patterns of an established audit-exchange portal, drawn in Inflect's own design system; nothing of that portal's branding is copied. |
 | 98 | (4U) The screens that exist are redesigned first (list, request page, new-request form, My Day); the new features follow, one pull request each. |
 | 99 | (4U) Twelve features join the request: notes, template files, three firm-named fields, tags, a primary owner and a primary requestee, a release date, following, per-request restrictions, a description on each uploaded file, export with details, related requests, and find and replace. |
+| 100 | (4Ua) Both request lists group requests by audit, in folding sections that all start open. |
+| 101 | (4Ua) Accepted requests are hidden until "Show accepted" is on (on the auditor's list, cancelled ones too); a status filter that names them shows them. |
+| 102 | (4Ua) Each row reads "number - title" as one link with the request's description beneath it; "Show details" (on by default) hides the descriptions. |
+| 103 | (4Ua) "My requests" and "Team requests": for a client user, asked of me or the company's (a manager's choice, the company's by default); for an auditor, the requests I ask or am asked, or every one I may see. On a client's home the same switch moves the dashboard. |
+| 104 | (4Ua) The auditor's request list is one list for Inflect Compliance and Infleqt Audit: the 4Ua layout applies to both products. |
 
 ## Rules every step obeys
 
 
 1. One pull request per subphase, each with tests that fail when the behaviour regresses.
 2. Hidden means refused by the server: at the edge, in the page layout and in the API. Never only a missing menu item.
-3. Inflect Compliance behaves exactly as before for every organization and workspace without the audit edition, including a workspace with no organization. Every phase's hardening proves it.
+3. Inflect Compliance behaves exactly as before for every organization and workspace without the audit edition, including a workspace with no organization. Every phase's hardening proves it. The one exception is the evidence-request list, which both products share in its Phase 4U form (decision 104).
 4. A new role or enum value lands in two deploys: every reader first, the writer second.
 5. Client data is untrusted input: size-capped, validated, virus-scanned, rendered as text, never logged row by row.
 6. An import or analysis that is partial, truncated or empty is recorded as such with a named reason. It is never reported as complete, and zero rows is never a clean result.

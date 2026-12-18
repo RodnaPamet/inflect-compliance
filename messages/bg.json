@@ -5053,7 +5053,6 @@
       "resourcePlural": "искания за доказателства",
       "colRequest": "Искане",
       "colTitle": "Заглавие",
-      "colAudit": "Одит",
       "colStatus": "Статус",
       "colDue": "Срок",
       "colRequestees": "Поискано от",
@@ -5065,14 +5064,8 @@
       "filterAuditDesc": "Искания по тези одити",
       "filterStatus": "Статус",
       "filterStatusDesc": "Искания с тези статуси",
-      "filterMine": "Мои",
-      "filterMineDesc": "Искания, в които сте посочени",
       "filterOverdue": "Срок",
       "filterOverdueDesc": "Искания с изтекъл срок",
-      "mine": {
-        "REQUESTEE": "Поискани от мен",
-        "REQUESTER": "Заявени от мен"
-      },
       "overdueOption": "Просрочени",
       "status": {
         "DRAFT": "Чернова",
@@ -5272,7 +5265,8 @@
         "placeholder": "Изберете одит…",
         "none": "Няма отворен одит, към който да добавите искане.",
         "continue": "Продължи"
-      }
+      },
+      "showFinished": "Показване на приетите и отменените"
     },
     "auditorsMoved": {
       "title": "Списъкът с одитори е преместен",
@@ -22706,8 +22700,6 @@
     "emptyTitle": "Все още няма искания",
     "emptyDesc": "Вашите одитори все още не са поискали нищо. Когато го направят, исканията им ще се появят тук.",
     "colRequest": "Искане",
-    "colTitle": "Заглавие",
-    "colAudit": "Одит",
     "colStatus": "Статус",
     "colDue": "Срок",
     "colAskedOf": "Поискано от",
@@ -22719,9 +22711,6 @@
     "filterStatusDesc": "Показване на искания в тези състояния",
     "filterAudit": "Одит",
     "filterAuditDesc": "Показване на искания от тези одити",
-    "filterMine": "Поискани от мен",
-    "filterMineDesc": "Показване само на исканията към вас",
-    "mineOption": "Поискани от мен",
     "filterOverdue": "Просрочени",
     "filterOverdueDesc": "Показване само на просрочените искания",
     "overdueOption": "Просрочени",
@@ -22801,12 +22790,10 @@
       "json": "JSON",
       "zip": "ZIP",
       "image": "изображения"
-    }
+    },
+    "showAccepted": "Показване на приетите"
   },
   "clientDashboard": {
-    "viewAria": "Чии заявки",
-    "viewCompany": "Компанията",
-    "viewMine": "Отправени към мен",
     "figuresAria": "Заявки в отворени одити",
     "nothingCompany": "Все още нищо не е поискано от компанията ви в отворен одит.",
     "nothingMine": "Все още нищо не е поискано от вас в отворен одит.",
@@ -25096,5 +25083,12 @@
       "NO_AUDIT_VIEW": "Ролята ви тук не показва одити"
     },
     "findingsCell": "{critical} критични · {high} високи · {other} други"
+  },
+  "requestGroups": {
+    "viewAria": "Чии заявки",
+    "mine": "Моите заявки",
+    "team": "Заявките на екипа",
+    "showDetails": "Показване на подробности",
+    "count": "{count, plural, one {# заявка} other {# заявки}}"
   }
 }

@@ -1,18 +1,20 @@
 /**
- * Filters for the evidence-request list (#6039, Epic 53): audit, status,
- * "mine" and overdue, applied client-side to the rows the API returned.
+ * Filters for the evidence-request list (#6039, Epic 53): audit, status and
+ * overdue, applied client-side to the rows the API returned. Whose requests
+ * are shown is the list's "My requests" / "Team requests" switch, not a
+ * filter (Infleqt Audit 4Ua, decision 103).
  *
  * i18n: labels resolve at render through `buildRequestFilters(t, tGroup, audits)`
  * (`t = useTranslations('audits')`, `tGroup = useTranslations('common.filterGroups')`).
  * The audit options are the audits the rows belong to.
  */
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
-import { CalendarClock, ClipboardList, ListChecks, UserRound } from 'lucide-react';
+import { CalendarClock, ClipboardList, ListChecks } from 'lucide-react';
 
 type T = (key: string, values?: Record<string, unknown>) => string;
 type TGroup = (key: string) => string;
 
-export const REQUEST_FILTER_KEYS = ['audit', 'status', 'mine', 'overdue'] as const;
+export const REQUEST_FILTER_KEYS = ['audit', 'status', 'overdue'] as const;
 
 const STATUS_KEYS = ['DRAFT', 'OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPTED', 'CANCELLED'] as const;
 
@@ -34,18 +36,6 @@ export function buildRequestFilters(t: T, tGroup: TGroup, audits: ReadonlyArray<
             icon: ListChecks,
             options: optionsFromEnum(Object.fromEntries(STATUS_KEYS.map((s) => [s, t(`evidenceRequests.status.${s}`)]))),
             multiple: true,
-            resetBehavior: 'clearable',
-        },
-        mine: {
-            label: t('evidenceRequests.filterMine'),
-            description: t('evidenceRequests.filterMineDesc'),
-            group: tGroup('attributes'),
-            icon: UserRound,
-            options: optionsFromEnum({
-                REQUESTEE: t('evidenceRequests.mine.REQUESTEE'),
-                REQUESTER: t('evidenceRequests.mine.REQUESTER'),
-            }),
-            multiple: false,
             resetBehavior: 'clearable',
         },
         overdue: {

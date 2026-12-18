@@ -33,6 +33,7 @@ const MB = 1024 * 1024;
 function detail(): Detail {
     return {
         id: 'r-1',
+        number: 1,
         label: 'R-1',
         title: 'Leaver list',
         auditId: 'a-1',

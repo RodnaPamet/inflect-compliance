@@ -1,16 +1,22 @@
 'use client';
 
 /**
- * A CLIENT'S EVIDENCE REQUESTS (Infleqt Audit 3b, #6237; owner decision 65):
- * one table of every request the Client sees, soonest due first, filtered by
- * status, audit and "Asked of me". A row opens the request. The rows come from
- * `/api/t/:slug/client/requests`, which already holds the Client to its scope:
- * a manager sees every request out with the company, a contributor those asked
- * of it.
+ * A CLIENT'S EVIDENCE REQUESTS (Infleqt Audit 3b, #6237; 4Ua, #6444).
+ *
+ * Every request the Client sees, grouped by audit in folding sections, each
+ * row "number - title" with the description beneath it (owner decisions
+ * 100-102). Accepted requests are out of the way until "Show accepted" is on.
+ * A manager switches between the company's requests ("Team requests", the
+ * default) and those asked of them ("My requests"); the same switch moves the
+ * dashboard above the list, so there is one (decisions 90, 103). A contributor
+ * sees only what is asked of them, so has no switch.
+ *
+ * The rows come from `/api/t/:slug/client/requests`, which already holds the
+ * Client to its scope.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CalendarClock, ClipboardList, ListChecks, UserRound } from 'lucide-react';
+import { CalendarClock, ClipboardList, ListChecks } from 'lucide-react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { ClientEmailSettings } from './ClientEmailSettings';
@@ -24,6 +30,16 @@ import { createColumns } from '@/components/ui/table';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
+import {
+    RequestGroups,
+    RequestListSwitchControls,
+    RequestTitleCell,
+    RequestViewTabs,
+    groupRequestsByAudit,
+    useRequestListSwitches,
+    withoutFinished,
+    type RequestListView,
+} from '@/components/evidence-requests/RequestGroups';
 
 import {
     CLIENT_REQUEST_STATUSES,
@@ -32,24 +48,35 @@ import {
     type ClientRequestRow,
 } from './client-request-types';
 
-export const CLIENT_REQUEST_FILTER_KEYS = ['status', 'audit', 'mine', 'overdue'] as const;
+export const CLIENT_REQUEST_FILTER_KEYS = ['status', 'audit', 'overdue'] as const;
 type FilterState = Partial<Record<(typeof CLIENT_REQUEST_FILTER_KEYS)[number], string[]>>;
 
-/** Narrow rows by the filter state and the search text. Exported for tests. */
-export function filterClientRequests(rows: readonly ClientRequestRow[], state: FilterState, search: string): ClientRequestRow[] {
+/** What a Client counts as finished: out of the list until "Show accepted" is on. */
+const CLIENT_FINISHED_STATUSES = ['ACCEPTED'] as const;
+
+/**
+ * Narrow rows by the filter state, the search text, whose requests are shown
+ * and "Show accepted". Exported for tests.
+ */
+export function filterClientRequests(
+    rows: readonly ClientRequestRow[],
+    state: FilterState,
+    search: string,
+    options: { view: RequestListView; showFinished: boolean } = { view: 'TEAM', showFinished: true },
+): ClientRequestRow[] {
     const statuses = state.status ?? [];
     const audits = state.audit ?? [];
-    const mine = (state.mine ?? []).length > 0;
     const overdue = (state.overdue ?? []).length > 0;
     const needle = search.trim().toLowerCase();
-    return rows.filter(
+    const matched = rows.filter(
         (r) =>
             (statuses.length === 0 || statuses.includes(r.status)) &&
             (audits.length === 0 || audits.includes(r.auditId)) &&
-            (!mine || r.askedOfMe) &&
+            (options.view !== 'MINE' || r.askedOfMe) &&
             (!overdue || r.overdue) &&
-            (!needle || `${r.label} ${r.title} ${r.auditTitle}`.toLowerCase().includes(needle)),
+            (!needle || `${r.label} ${r.title} ${r.auditTitle} ${r.description ?? ''}`.toLowerCase().includes(needle)),
     );
+    return withoutFinished(matched, options.showFinished, CLIENT_FINISHED_STATUSES, statuses);
 }
 
 export function ClientRequestsClient({ tenantSlug, dashboard }: { tenantSlug: string; dashboard?: ClientDashboardData }) {
@@ -113,15 +140,6 @@ export function ClientRequestsClient({ tenantSlug, dashboard }: { tenantSlug: st
                     multiple: true,
                     resetBehavior: 'clearable',
                 },
-                mine: {
-                    label: t('filterMine'),
-                    description: t('filterMineDesc'),
-                    group: tGroup('attributes'),
-                    icon: UserRound,
-                    options: optionsFromEnum({ MINE: t('mineOption') }),
-                    multiple: false,
-                    resetBehavior: 'clearable',
-                },
                 overdue: {
                     label: t('filterOverdue'),
                     description: t('filterOverdueDesc'),
@@ -170,33 +188,43 @@ function ClientRequestsInner({
     const tList = useTranslations('clientRequests');
     const push = useGuardedPush();
     const { state, search } = useFilters();
-    const rows = useMemo(() => filterClientRequests(allRows, state as FilterState, search), [allRows, state, search]);
+    const { switches, setShowFinished, setShowDetails, viewHref } = useRequestListSwitches('TEAM');
+    // A contributor reads only what is asked of them; the switch is a manager's.
+    const canChooseView = dashboard?.canChooseView ?? false;
+    const view: RequestListView = canChooseView ? switches.view : 'TEAM';
+    const rows = useMemo(
+        () => filterClientRequests(allRows, state as FilterState, search, { view, showFinished: switches.showFinished }),
+        [allRows, state, search, view, switches.showFinished],
+    );
+    const groups = useMemo(() => groupRequestsByAudit(rows), [rows]);
+    const showDetails = switches.showDetails;
+    const rowHref = useCallback(
+        (r: ClientRequestRow) => `/t/${encodeURIComponent(tenantSlug)}/client/requests/${encodeURIComponent(r.id)}`,
+        [tenantSlug],
+    );
 
     const columns = useMemo(
         () =>
             createColumns<ClientRequestRow>([
                 {
-                    id: 'label',
+                    id: 'request',
                     header: tList('colRequest'),
-                    accessorFn: (r) => r.label,
+                    accessorFn: (r) => r.number,
                     cell: ({ row }) => (
-                        <span className="whitespace-nowrap font-medium text-content-default">{row.original.label}</span>
+                        <RequestTitleCell
+                            href={rowHref(row.original)}
+                            label={row.original.label}
+                            title={row.original.title}
+                            description={row.original.description}
+                            showDetails={showDetails}
+                        />
                     ),
                 },
                 {
-                    id: 'title',
-                    header: tList('colTitle'),
-                    accessorFn: (r) => r.title,
-                    cell: ({ row }) => <span className="text-content-default">{row.original.title}</span>,
-                },
-                {
-                    id: 'audit',
-                    header: tList('colAudit'),
-                    accessorFn: (r) => r.auditTitle,
-                    cell: ({ row }) => <span className="text-content-muted">{row.original.auditTitle}</span>,
-                },
-                {
                     id: 'status',
+                    // Fixed, so every audit's table lines up under the one before it.
+                    minSize: 140,
+                    maxSize: 140,
                     header: tList('colStatus'),
                     accessorFn: (r) => r.status,
                     cell: ({ row }) => (
@@ -207,6 +235,8 @@ function ClientRequestsInner({
                 },
                 {
                     id: 'due',
+                    minSize: 210,
+                    maxSize: 210,
                     header: tList('colDue'),
                     accessorFn: (r) => r.dueDate ?? '',
                     cell: ({ row }) =>
@@ -225,6 +255,8 @@ function ClientRequestsInner({
                 },
                 {
                     id: 'mine',
+                    minSize: 150,
+                    maxSize: 150,
                     header: tList('colAskedOf'),
                     accessorFn: (r) => (r.askedOfMe ? 1 : 0),
                     cell: ({ row }) => (
@@ -232,32 +264,51 @@ function ClientRequestsInner({
                     ),
                 },
             ]),
-        [tList],
+        [tList, rowHref, showDetails],
     );
 
     return (
         <EntityListPage<ClientRequestRow>
             header={{
                 title: tList('title'),
-                count: rows.length,
                 description: truncated ? tList('truncated') : tList('about'),
                 actions: <ClientEmailSettings tenantSlug={tenantSlug} />,
             }}
-            kpis={dashboard ? <ClientDashboard tenantSlug={tenantSlug} data={dashboard} /> : undefined}
-            filters={{ defs: filters, searchId: 'client-requests-search', searchPlaceholder: tList('searchPlaceholder') }}
-            table={{
-                data: rows,
-                columns,
-                loading: loading && allRows.length === 0,
-                error: error ?? undefined,
-                getRowId: (r) => r.id,
-                selectionEnabled: false,
-                onRowClick: (row) =>
-                    push(`/t/${encodeURIComponent(tenantSlug)}/client/requests/${encodeURIComponent(row.original.id)}`),
-                resourceName: (plural) => (plural ? tList('resourcePlural') : tList('resourceSingular')),
-                emptyState: <EmptyState title={tList('emptyTitle')} description={tList('emptyDesc')} />,
-                'data-testid': 'client-requests-table',
+            kpis={
+                canChooseView || dashboard ? (
+                    <div className="space-y-section">
+                        {canChooseView && <RequestViewTabs idPrefix="client-requests" view={view} viewHref={viewHref} />}
+                        {dashboard && <ClientDashboard tenantSlug={tenantSlug} data={dashboard} />}
+                    </div>
+                ) : undefined
+            }
+            filters={{
+                defs: filters,
+                searchId: 'client-requests-search',
+                searchPlaceholder: tList('searchPlaceholder'),
+                toolbarActions: (
+                    <RequestListSwitchControls
+                        idPrefix="client-requests"
+                        switches={switches}
+                        finishedLabel={tList('showAccepted')}
+                        onShowFinished={setShowFinished}
+                        onShowDetails={setShowDetails}
+                    />
+                ),
             }}
+            body={
+                <RequestGroups<ClientRequestRow>
+                    id="client-requests-table"
+                    groups={groups}
+                    columns={columns}
+                    rowHref={rowHref}
+                    onNavigate={push}
+                    loading={loading && allRows.length === 0}
+                    error={error ?? undefined}
+                    resourceName={(plural) => (plural ? tList('resourcePlural') : tList('resourceSingular'))}
+                    emptyState={<EmptyState title={tList('emptyTitle')} description={tList('emptyDesc')} />}
+                />
+            }
         />
     );
 }

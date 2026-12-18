@@ -5,7 +5,8 @@
  * summary above the request list on a person's home in the Client namespace.
  * The figures are `getClientDashboard`'s, read on the server for the page's
  * address: a manager switches between the company's requests and their own
- * (`?view=mine`); a contributor's are always their own.
+ * (`?view=mine`) with the request list's "My requests" / "Team requests",
+ * one switch for both (4Ua, decision 103); a contributor's are always their own.
  *
  * With nothing asked in an open audit it says so in words: a row of zeros
  * would read as "all done".
@@ -17,7 +18,6 @@ import { cardVariants } from '@/components/ui/card';
 import { KpiFilterCard } from '@/components/ui/kpi-filter-card';
 import { KpiStrip } from '@/components/ui/kpi-strip';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { ToggleGroup } from '@/components/ui/toggle-group';
 import { Heading } from '@/components/ui/typography';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { cn } from '@inflect/ui/lib/cn';
@@ -78,21 +78,10 @@ function RequestList({
 
 export function ClientDashboard({ tenantSlug, data }: { tenantSlug: string; data: ClientDashboardData }) {
     const t = useTranslations('clientDashboard');
-    const home = `/t/${encodeURIComponent(tenantSlug)}/client`;
     const f = data.figures;
 
     return (
         <div className="space-y-default" id="client-dashboard" data-view={data.view}>
-            {data.canChooseView && (
-                <ToggleGroup
-                    ariaLabel={t('viewAria')}
-                    options={[
-                        { value: 'COMPANY', label: t('viewCompany'), href: home, id: 'client-dashboard-view-company' },
-                        { value: 'MINE', label: t('viewMine'), href: `${home}?view=mine`, id: 'client-dashboard-view-mine' },
-                    ]}
-                    selected={data.view}
-                />
-            )}
             {f === null ? (
                 <p className="text-sm text-content-muted" id="client-dashboard-nothing">
                     {data.view === 'MINE' ? t('nothingMine') : t('nothingCompany')}

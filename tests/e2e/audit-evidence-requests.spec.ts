@@ -65,7 +65,8 @@ test.describe('Evidence requests', () => {
 
             await test.step('the client finds it under "Asked of me", uploads evidence and submits', async () => {
                 await clientPage.goto(`/t/${slug}/audits/requests`);
-                const row = clientPage.locator('#evidence-requests-table').getByText(title);
+                // A row reads "R-<n> - <title>" (Infleqt Audit 4Ua).
+                const row = clientPage.locator('#evidence-requests-table').getByText(title, { exact: false });
                 await expect(row).toBeVisible({ timeout: 30_000 });
                 await row.click();
                 await clientPage.waitForURL(`**${detailUrl}`);
