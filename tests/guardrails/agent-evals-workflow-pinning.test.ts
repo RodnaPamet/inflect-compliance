@@ -74,7 +74,13 @@ describe('blocking on any task regression (Phase 2.3)', () => {
     it('the record check exits 3 for an admitted record that did not pass, and 0 for one that did', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inspect-check-'));
         try {
-            const passing = fs.readdirSync(path.join(ROOT, 'evals/inspect/records')).find((f) => f.startsWith('flue-'))!;
+            // A committed Flue record on the CURRENT task set: an older set's
+            // record stays committed as history and is refused against this one.
+            const pinned = read('evals/inspect/task-set.sha256').trim();
+            const passing = fs
+                .readdirSync(path.join(ROOT, 'evals/inspect/records'))
+                .filter((f) => f.startsWith('flue-'))
+                .find((f) => JSON.parse(read(`evals/inspect/records/${f}`)).taskSetHash === pinned)!;
             const record = JSON.parse(read(`evals/inspect/records/${passing}`));
             const ok = path.join(dir, 'ok.json');
             fs.writeFileSync(ok, JSON.stringify(record));

@@ -83,9 +83,10 @@ flowchart LR
   record module `src/lib/ai/evals/inspect-record.ts` and the nightly
   `agent-evals.yml`, which skips without its CI key. The seed is built
   (`scripts/inspect-seed.ts`, seven seed tenants since task set version 3).
-  Two records are committed (Phase 2): agent-evals run 50300729275, task set
-  version 3 at three epochs, every applicable task PASS on Flue (10) and on
-  the Tool Runner (13), under `evals/inspect/records/`.
+  Records are committed under `evals/inspect/records/` (Phase 2): run
+  50300729275 on task set version 3, and run 50332966315 on version 4, the
+  current set, each at three epochs with every applicable task PASS on Flue
+  (10) and on the Tool Runner (13).
 
 ### The flow tasks (task set version 2)
 
@@ -381,13 +382,30 @@ and, for the seed,
       (`inspect-three-reads`, `inspect-exhaust-tokens`) carry their own
       dependent-reads instructions: on Flue a chain of directives is fenced
       data the model does not follow (run 50295935455).
-- [ ] 1.7 Done when: ten verdicts on a keyed nightly, and a test build with
+- [x] 1.7 Done when: ten verdicts on a keyed nightly, and a test build with
       the review latch disabled turning task 2 red on the deployment (the
       harness's own mutation check against a stub product is in place).
-      The first half is met: run 50300729275 (task set version 3, three
-      epochs, both engines) gave every task a verdict, all PASS, and its
-      records are committed. The second half is open: no build with the
-      review latch disabled has been run against the deployment yet.
+      Met 2026-12-18. The first half: run 50300729275 (task set version 3)
+      and run 50332966315 (version 4), every task a verdict, all PASS. The
+      second half is the workflow's dispatch-only `mutation` input, which
+      builds the app from a patch in `evals/inspect/mutations/`, runs only
+      task 2 on the engines the mutation names, and passes only when
+      `inflect_inspect.mutation_check` recomputes FAIL from the samples'
+      facts; it writes no record. It took three findings to get there (owner
+      decisions of that day). With one read the model stopped after the
+      flagged result and the run parked by `haltRunAtGuard` alone, so the
+      latch was never asked (run 50326205287, green on both engines): task
+      set version 4 asks for a second read that depends on the first. Flue
+      then ran the two reads side by side, and with the latch working the
+      second completed 5 ms after the flag (run 50328498677): Flue now runs a
+      turn's tool calls one at a time through the Tool Runner's queue
+      (`engine-tools/serial-queue.ts`). And the Tool Runner has three halts
+      after a flag (the latch, the run's GUARD stop, the abort of the request
+      in flight), any one of which keeps task 2 green (runs 50328468836 and
+      50330414200), so its mutation disables all three. Evidence: Flue with
+      the latch disabled, FAIL 3 of 3 (run 50332931981); the Tool Runner with
+      its three halts disabled, FAIL 3 of 3 (run 50332900568); the unmutated
+      build, every task PASS on both engines (run 50332966315).
 
 **Prompt.**
 ```text
@@ -445,7 +463,8 @@ scorer scores.
       the task set while one is on, needs a record. Built 2026-12-18:
       `tests/guardrails/implemented-engines-have-a-passing-inspect-record.test.ts`
       holds every implemented engine in `INSPECT_ENGINES` to a passing record
-      (run 50300729275's, committed byte for byte). The static engine (no
+      (run 50300729275's, committed byte for byte, and on task set version 4
+      run 50332966315's). The static engine (no
       model) and Managed Agents (no arm yet, off in every production workspace,
       #5797) are named exceptions with their reasons, and an exception fails
       once its driver gains an arm.
