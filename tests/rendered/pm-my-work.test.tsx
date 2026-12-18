@@ -1,0 +1,174 @@
+/**
+ * My Work, the PM module's home (Islestone module A3d), rendered.
+ *
+ *   1. Four sections, each reading the list with its own filter for the
+ *      signed-in person, closed categories left out unless chosen.
+ *   2. Each section shows its rows, its count and its own empty state.
+ *   3. "Due soon" names the server's window.
+ *   4. The create trigger comes from the server's affordances.
+ */
+import * as React from 'react';
+import { render, screen, within } from '@testing-library/react';
+import { SWRConfig } from 'swr';
+
+jest.mock('next-intl', () => {
+    const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
+    const resolve = (ns: string, key: string): unknown =>
+        `${ns}.${key}`.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), en);
+    const cache = new Map<string, (key: string, params?: Record<string, unknown>) => string>();
+    const make = (ns: string) => {
+        const hit = cache.get(ns);
+        if (hit) return hit;
+        const t = (key: string, params?: Record<string, unknown>) => {
+            let v = resolve(ns, key);
+            if (typeof v !== 'string') return key;
+            if (params) for (const [p, val] of Object.entries(params)) v = (v as string).replace(new RegExp('\\{' + p + '\\}', 'g'), String(val));
+            return v as string;
+        };
+        cache.set(ns, t);
+        return t;
+    };
+    return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
+});
+
+let mockSearch = '';
+jest.mock('next/navigation', () => ({
+    useParams: () => ({ tenantSlug: 'acme' }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    usePathname: () => '/t/acme/pm',
+    useSearchParams: () => new URLSearchParams(mockSearch),
+}));
+
+jest.mock('@/lib/tenant-context-provider', () => ({
+    ...jest.requireActual('@/lib/tenant-context-provider'),
+    useTenantContext: () => ({ tenantSlug: 'acme' }),
+    useTenantHref: () => (path: string) => `/t/acme${path}`,
+    useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
+}));
+
+jest.mock('@/lib/hooks/use-tenant-swr', () => ({
+    useTenantSWR: (path: string | null) => {
+        if (path === '/pm/members') return { data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }], error: undefined, isLoading: false, mutate: jest.fn() };
+        return { data: undefined, error: undefined, isLoading: false, mutate: jest.fn() };
+    },
+}));
+
+const mockApiGet = jest.fn();
+jest.mock('@/lib/api-client', () => ({
+    ...jest.requireActual('@/lib/api-client'),
+    apiGet: (...args: unknown[]) => mockApiGet(...args),
+}));
+
+jest.mock('@/components/ui/tooltip', () => ({
+    __esModule: true,
+    Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    TooltipProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    InfoTooltip: ({ content }: { content: string }) => <span>{content}</span>,
+    DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+import { MyWorkView } from '@/components/pm/work-items/MyWorkView';
+import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
+import type { WorkItemAffordances, WorkItemRow, WorkItemViewConfig } from '@/lib/pm/work-items/types';
+
+const CONFIG: WorkItemViewConfig = {
+    projects: [{ id: 'p-web', teamId: 't-core', name: 'Website', keyPrefix: 'WEB', archived: false }],
+    teams: [{ id: 't-core', name: 'Core' }],
+    states: [{ id: 's-todo', teamId: 't-core', name: 'Todo', category: 'UNSTARTED', isDefault: true }],
+    types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
+    labels: [],
+};
+const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true };
+const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+
+const MINE: WorkItemRow = {
+    id: 'w-1',
+    key: 'WEB-1',
+    number: 1,
+    title: 'Fix the footer',
+    projectId: 'p-web',
+    teamId: 't-core',
+    typeId: 'ty-task',
+    stateId: 's-todo',
+    stateCategory: 'UNSTARTED',
+    priority: 'HIGH',
+    assigneeId: 'u-ana',
+    createdByUserId: 'u-bo',
+    parentId: null,
+    sortKey: 'a0',
+    startDate: null,
+    dueDate: null,
+    version: 1,
+    labelIds: [],
+    createdAt: '2026-12-18T10:00:00.000Z',
+    updatedAt: '2026-12-18T10:00:00.000Z',
+};
+
+function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string } = {}) {
+    mockSearch = opts.search ?? '';
+    window.history.replaceState({}, '', `/t/acme/pm${mockSearch ? `?${mockSearch}` : ''}`);
+    return render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+            <WorkConfigProvider config={CONFIG} affordances={opts.affordances ?? ALL}>
+                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} />
+            </WorkConfigProvider>
+        </SWRConfig>,
+    );
+}
+
+beforeEach(() => {
+    mockApiGet.mockReset();
+    // Only the "Assigned to me" read finds the item.
+    mockApiGet.mockImplementation(async (url: string) => {
+        const q = new URL(url, 'http://x').searchParams;
+        const assigned = q.get('assigneeId') === 'u-ana' && !q.get('due');
+        return { items: assigned ? [MINE] : [], pageInfo: { hasNextPage: false } };
+    });
+});
+
+const OPEN = encodeURIComponent('BACKLOG,UNSTARTED,STARTED');
+
+describe('My Work', () => {
+    it('reads each section with its own filter for the person, closed categories left out', async () => {
+        renderMyWork();
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        const reads = mockApiGet.mock.calls.map((c) => c[0] as string);
+        expect(reads).toEqual(
+            expect.arrayContaining([
+                `/api/t/acme/pm/work-items?stateCategory=${OPEN}&assigneeId=u-ana&order=manual&limit=25`,
+                `/api/t/acme/pm/work-items?stateCategory=${OPEN}&createdById=u-ana&order=manual&limit=25`,
+                `/api/t/acme/pm/work-items?stateCategory=${OPEN}&watching=me&order=manual&limit=25`,
+                `/api/t/acme/pm/work-items?stateCategory=${OPEN}&assigneeId=u-ana&due=soon&order=manual&limit=25`,
+            ]),
+        );
+        expect(screen.getByText(/Done and cancelled items are hidden/)).toBeInTheDocument();
+    });
+
+    it("reads the category the address names instead of the open ones", async () => {
+        renderMyWork({ search: 'stateCategory=DONE' });
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        const reads = mockApiGet.mock.calls.map((c) => c[0] as string);
+        expect(reads).toContain('/api/t/acme/pm/work-items?stateCategory=DONE&assigneeId=u-ana&order=manual&limit=25');
+        expect(screen.queryByText(/Done and cancelled items are hidden/)).toBeNull();
+    });
+
+    it('shows each section with its rows, its count, or its own empty state, and names the due window', async () => {
+        renderMyWork();
+        const assigned = screen.getByTestId('pm-my-work-assigned');
+        await within(assigned).findByText('Fix the footer');
+        expect(within(assigned).getByRole('heading', { name: 'Assigned to me' })).toBeInTheDocument();
+        expect(within(assigned).getByText('1')).toBeInTheDocument();
+        expect(await within(screen.getByTestId('pm-my-work-watching')).findByText('Nothing you watch matches these filters.')).toBeInTheDocument();
+        expect(within(screen.getByTestId('pm-my-work-dueSoon')).getByText('Your open items that are overdue or due within 7 days.')).toBeInTheDocument();
+    });
+
+    it('offers the create trigger only from the server affordances', async () => {
+        const { unmount } = renderMyWork({ affordances: ALL });
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(document.getElementById('pm-new-work-item-btn')).not.toBeNull();
+        unmount();
+        renderMyWork({ affordances: READ });
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(document.getElementById('pm-new-work-item-btn')).toBeNull();
+    });
+});
