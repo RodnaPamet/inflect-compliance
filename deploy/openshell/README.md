@@ -875,6 +875,118 @@ because a version this product already knows is not an observation.
 design — the cap is a runtime budget — so the page will usually say "did not
 answer", and that is the honest reading rather than an alarm.
 
+## The harness scanner's client certificate — owner decision 2026-12-18
+
+The harness scanner (scanent, deployed by
+`deploy/docker-compose.harness-scanner.yml`) is getting an OpenShell source that
+reads this gateway: `ListSandboxes`, `GetSandbox` and `GetSandboxPolicyStatus`,
+declared in its request list and hashed into the manifest of every scan. It
+needs an identity the gateway accepts, and **the gateway has no read-only one to
+give**:
+
+- the OIDC path, where a token scoped to `sandbox:read` could bind, is not
+  configured — no identity-provider client exists (see "Inbound
+  authentication");
+- an mTLS identity is authorised by ROLE, with no scopes (`whoami` → `Roles:
+  openshell-user`, `Scopes:` empty — measured), and `openshell-user` can
+  create, execute in and delete sandboxes.
+
+The owner chose a client certificate for the scanner over standing up OIDC for
+the pilot. **That certificate can write.** What keeps the scanner to reads is
+its own declared request list and the manifest hash, not the gateway. The DPIA
+records the residual as R-OS2 (`docs/agentic-harness-scanner-dpia.md`).
+
+### What it is
+
+| | |
+|---|---|
+| Subject | `CN=inflect-harness-scanner/OU=openshell-user` |
+| Key | RSA 2048, created on the app VM and never leaves it |
+| Lifetime | 90 days |
+| Host directory | `/etc/inflect/harness-scanner/openshell/` — `ca.crt`, `tls.crt`, `tls.key` |
+| Mounted into | `harness-scanner` only, read-only |
+
+- **Its own certificate, not the worker's.** The worker's identity directory is
+  the worker's alone — `tests/guards/worker-deployment.test.ts` holds that no
+  other service mounts `/etc/inflect/openshell` — and a separate certificate can
+  expire without taking the collectors down with it.
+- **The CN is unmeasured until the first handshake.** `whoami` shows the role
+  comes from the OU, but `regenerate-pki.sh` says the gateway authorises on the
+  CN and OU together. If a CN other than `openshell-client` is refused, re-issue
+  with `CN=openshell-client` and the scanner's own key, and record here that the
+  gateway cannot tell the two callers apart by subject.
+- **90 days, because there is no revocation.** Retiring this certificate early
+  means regenerating the CA, which invalidates the worker's certificate too (see
+  "What regenerating costs"). Expiry is the only way to retire one certificate
+  alone, so its window is kept short. An expired certificate fails closed: the
+  source reads UNREACHABLE.
+- **A file, not an environment secret**, for the reason the worker's key is one
+  (owner decision 2026-10-30): an environment variable is process-wide and
+  visible to anything that dumps the environment or ships a crash report.
+
+### Issuing it
+
+**Not issued yet.** Issue it when the scanner release carrying the OpenShell
+source is pinned, together with the changes in the next subsection — a
+certificate with nothing to use it is a write-capable key sitting idle for its
+whole lifetime. The sequence is the worker's, with the scanner's paths:
+
+```
+# ── 1. APP VM ── the key is created here and stays here
+install -d -m 0755 /etc/inflect/harness-scanner/openshell
+openssl genrsa -out /etc/inflect/harness-scanner/openshell/tls.key 2048
+chmod 0400 /etc/inflect/harness-scanner/openshell/tls.key
+openssl req -new -key /etc/inflect/harness-scanner/openshell/tls.key -out /tmp/scanner.csr \
+    -subj "/CN=inflect-harness-scanner/OU=openshell-user"
+
+# ── 2. move ONLY /tmp/scanner.csr to the gateway VM ──
+
+# ── 3. GATEWAY VM ── sign with the CA that exists only there
+printf 'extendedKeyUsage=clientAuth\n' > /tmp/ext.cnf
+openssl x509 -req -in /tmp/scanner.csr \
+    -CA /etc/openshell/pki/ca.crt -CAkey /etc/openshell/pki/ca.key -CAcreateserial \
+    -out /tmp/scanner.crt -days 90 -extfile /tmp/ext.cnf
+
+# ── 4. move scanner.crt and the CA's ca.crt back to the app VM ──
+
+# ── 5. APP VM ── install, and remove the temporary copies on both machines
+install -o root -g root -m 0444 /tmp/scanner.crt /etc/inflect/harness-scanner/openshell/tls.crt
+install -o root -g root -m 0444 /tmp/ca.crt      /etc/inflect/harness-scanner/openshell/ca.crt
+
+# ── 6. APP VM ── hand the KEY to the scanner's group, and nobody else
+getent group 1000      # must name no login account — see below
+chgrp 1000 /etc/inflect/harness-scanner/openshell/tls.key
+chmod 0440 /etc/inflect/harness-scanner/openshell/tls.key
+```
+
+The scanner runs as `1000:1000`. On a GCE image the first account created from
+an SSH key can also hold gid 1000, and that person could then read the key. If
+`getent` names a login account, give the service a dedicated gid with
+`group_add` and use that gid in step 6 instead.
+
+Verify exactly as for the worker's certificate — the modulus pair, then
+`openssl verify` against `ca.crt` — and record the expiry date where the next
+person to issue one will see it.
+
+### What else has to change before the scanner uses it
+
+- **scanent's egress proxy tunnels to port 443 only**, and the gateway listens
+  on 17670. Admitting a declared port is a scanent release, and it changes what
+  the scanner's own `H3.egress_enforced` proof runs against.
+- **The overlay's `harness-egress`** needs the gateway on `EGRESS_ALLOW` and
+  `10.132.0.28/32` in `EGRESS_PRIVATE_CIDR_ALLOWLIST`; today it refuses every
+  private address. `remote.sh configure` refuses a configuration whose hosts
+  differ from `EGRESS_ALLOW`, so the two land in one change. The server
+  certificate names both `openshell-gateway` and `10.132.0.28`.
+- **The mount** —
+  `/etc/inflect/harness-scanner/openshell:/etc/inflect/harness-scanner/openshell:ro`
+  on `harness-scanner`, and not on `harness-egress`.
+- **When the scanner reads this gateway is a decision.** The VM is TERMINATED
+  most of the time and the scanner holds no cloud credential to start it. When
+  it is up and idle it has no sandboxes, because each collection deletes its own
+  (`sandboxed-collector-exec.ts`). So a scan sees UNREACHABLE or an empty list
+  unless it runs during a collection, and neither is a complete inventory.
+
 ## Provisioning a posture collector's credential provider — #5476
 
 Sandboxed cloud-posture collection runs powerpipe in a sandbox and reads its
@@ -1119,9 +1231,11 @@ So regenerating is a **two-host operation** once a client certificate has been
 distributed: re-issue and redeploy it in the same maintenance window, or the
 app's transport fails closed against a gateway that no longer knows it.
 
-**Today nothing holds a copy**, which is why the script could be tested by
-actually running it. That changes the first time a transport ships (#4561), and
-the cost of this decision rises at that moment.
+**When the script was proved, nothing held a copy**, which is why it could be
+tested by actually running it. Since 2026-12-09 the app VM holds the worker's
+(#4561), and the harness scanner's will be a second ("The harness scanner's
+client certificate" above). Regenerating now means re-issuing both in the same
+window.
 
 #### The script was proved by running it, not by review
 

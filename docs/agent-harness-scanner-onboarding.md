@@ -186,18 +186,37 @@ account in the projects with its user-managed keys, and not its own. Each
 account is keyed on its numeric id, so a principal's e-mail address never
 reaches Inflect; to recognise one on the matrix, look the id up in the project.
 
-**OpenShell.** Scope the credential to `sandbox:read` and nothing else. Every
-method the scanner calls requires exactly that scope, and every method it must
-never call — creating a sandbox, executing in one, deleting one, attaching a
-provider — requires `sandbox:write`. So a correctly scoped credential is refused
-by **your** gateway before the method runs, which is a guarantee you hold rather
-than one we assert. If you grant `sandbox:write`, you remove it.
+**OpenShell.** What a read-only credential looks like depends on how your
+gateway authenticates callers.
+
+- **With OIDC bearer tokens**, scope the token to `sandbox:read` and nothing
+  else. OpenShell's proto declares exactly that scope for every method the
+  scanner calls, and `sandbox:write` for every method it must never call —
+  creating a sandbox, executing in one, deleting one, attaching a provider. A
+  gateway that enforces those declarations refuses a correctly scoped token
+  before the method runs, which is a guarantee you hold rather than one we
+  assert. No gateway of ours has shown that refusal, because none of ours runs
+  OIDC; and if you grant `sandbox:write`, you remove it either way.
+- **With mutual-TLS client certificates**, there is no read-only identity to
+  issue. The gateway authorises a certificate by its role (the certificate's
+  OU), not by scope, and the user role can create, execute in and delete
+  sandboxes. A certificate you issue the scanner can therefore write, and the
+  only bound on it is the method list below. Inflect's own gateway is in this
+  position and we accepted it for our own estate; whether to accept it for
+  yours is your decision. If you do, give the scanner its own certificate with a
+  short lifetime: OpenShell has no certificate revocation, so expiry is how you
+  retire one.
 
 The scanner calls five methods on `openshell.v1.OpenShell` and no others:
 `ListSandboxes`, `GetSandbox`, `GetSandboxPolicyStatus`, and — only with the
 opt-in below — `ListSandboxProviders` and `GetProviderProfile`. That list is
 hashed into the scanner manifest reported with every scan, so it cannot widen
 without the hash you see changing.
+
+`ListSandboxes` and `GetSandbox` return more than the scanner reads, including
+each sandbox's environment variables, which OpenShell's proto does not mark
+secret. The scanner's decoder skips that member, so no value of it is parsed,
+logged or reported.
 
 **Reading attached providers is off by default, and turning it on is a
 decision.** With it off, the scanner reports each sandbox and its policy
