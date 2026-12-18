@@ -1,0 +1,313 @@
+/**
+ * The scale seed's work items (Islestone module A2b; Islestone's
+ * `scripts/seed-scale/`, its Hardening H2a, same licensor; the rows are this
+ * module's shape).
+ *
+ * The configuration goes through the usecases as the workspace's owner (two
+ * teams with their seeded workflows, five projects, five labels a team), so
+ * every rule a person's create meets holds for it. The items are written in
+ * bulk through the owning client, because 100,000 creates through the
+ * usecase would take hours: each row is what a create writes (the project's
+ * numbers and its sequence, a sort key in order, the team's state and its
+ * category, the stamps a state implies), and `verifyWork` reads them back.
+ *
+ * The items follow Islestone's seed (`scripts/seed-scale/plan.ts`, its
+ * `STATE_MIX` and `RATIOS`): states by its mix, eight in ten assigned with the
+ * assignee drawn by a Zipf rank over the writers (the owner, the heavy
+ * member, first), the creator drawn evenly from the writers, half with a due
+ * date within 180 days of today. Beside them what the plan checks name: a big
+ * project and smaller ones, sub-items two levels deep under every fiftieth
+ * item of the big project, and deleted items in groups of ten at the end of
+ * one project. Every draw comes from a named stream (`./random.ts`), so the
+ * same shape gives the same rows and the plans are the same every night.
+ */
+import { randomUUID } from 'node:crypto';
+
+import { resolveMemberContext } from '@/app-layer/context-system';
+import type { RequestContext } from '@/app-layer/types';
+import { createLabel } from '@/app-layer/usecases/pm/label';
+import { createProject } from '@/app-layer/usecases/pm/project';
+import { createTeam } from '@/app-layer/usecases/pm/team';
+import { keysBetween } from '@/app-layer/domain/pm/fractional-index';
+import { runWithAuditContext } from '@/lib/audit-context';
+import { prisma } from '@/lib/prisma';
+import { hashForLookup } from '@/lib/security/encryption';
+
+import { stream, zipf } from './random';
+import { memberEmail } from './shapes';
+
+const DAY = 86_400_000;
+const CHUNK = 2_000;
+
+/** The projects: key prefix, name and team (0 or 1). Project 0 is the big one. */
+const PROJECTS = [
+    { keyPrefix: 'PLT', name: 'Platform', team: 0 },
+    { keyPrefix: 'WEB', name: 'Website', team: 0 },
+    { keyPrefix: 'API', name: 'Public API', team: 0 },
+    { keyPrefix: 'OPS', name: 'Operations', team: 1 },
+    { keyPrefix: 'SUP', name: 'Support', team: 1 },
+] as const;
+const TEAMS = ['Core', 'Ops'] as const;
+const LABELS = ['urgent', 'customer', 'tech-debt', 'security', 'docs'] as const;
+/** Items of the project the deleted groups are cut from (its last 200). */
+const DELETED_IN = 2;
+const DELETED_PER_GROUP = 10;
+const DELETED_GROUPS = 20;
+
+/** Which project item `i` is in: half in the big one, an eighth in each other. */
+export function projectOf(i: number): number {
+    return i % 2 === 0 ? 0 : 1 + ((i >> 1) % 4);
+}
+
+/** How many items the seed deletes: the last 200 of project `DELETED_IN`, or all of it when smaller. */
+export function deletedCount(count: number): number {
+    let inProject = 0;
+    for (let i = 0; i < count; i++) if (projectOf(i) === DELETED_IN) inProject++;
+    return Math.min(inProject, DELETED_PER_GROUP * DELETED_GROUPS);
+}
+
+/** Islestone's state mix (`scripts/seed-scale/shapes.ts`, `STATE_MIX`), by the team's seeded workflow names. */
+const STATE_MIX = [
+    ['Done', 0.45],
+    ['Cancelled', 0.1],
+    ['Backlog', 0.25],
+    ['Todo', 0.12],
+    ['In progress', 0.06],
+    ['In review', 0.02],
+] as const;
+/** Islestone's `RATIOS.assigned`. */
+const ASSIGNED = 0.8;
+/** The three default types: about half, a third, a fifth (Islestone's plan). */
+const TYPE_MIX = [
+    [0, 0.5],
+    [1, 0.3],
+    [2, 0.2],
+] as const;
+
+interface World {
+    tenantId: string;
+    ctx: RequestContext;
+    /** The members who may write and be assigned, the owner (the heavy member) first. */
+    writerIds: string[];
+    teams: Array<{ id: string; states: Map<string, { id: string; category: string }>; labels: string[] }>;
+    projects: Array<{ id: string; teamIndex: number }>;
+    typeIds: string[];
+}
+
+async function ownerContext(tenantId: string, slug: string): Promise<{ ctx: RequestContext; writerIds: string[] }> {
+    const owner = await prisma.user.findUniqueOrThrow({ where: { emailHash: hashForLookup(memberEmail(slug, 0)) }, select: { id: true } });
+    const ctx = await resolveMemberContext({ tenantId, userId: owner.id, job: 'pm-seed-scale' });
+    if (!ctx) throw new Error(`pm-seed-scale: the owner of ${slug} does not resolve`);
+    if (!(ctx.heldModules ?? []).includes('PM')) throw new Error(`pm-seed-scale: ${slug} does not hold PM (MODULE_PREVIEW_PM_TENANTS must name it)`);
+    const members = await prisma.tenantMembership.findMany({
+        // Readers map to the module's VIEWER (decision 817), who neither writes nor is assigned.
+        where: { tenantId, status: 'ACTIVE', role: { not: 'READER' } },
+        select: { userId: true },
+        orderBy: { userId: 'asc' },
+        take: 1000,
+    });
+    // The owner first: rank 0 is the heavy member.
+    return { ctx, writerIds: [owner.id, ...members.map((m) => m.userId).filter((id) => id !== owner.id)] };
+}
+
+/** The configuration, through the usecases; what exists is read back. */
+async function ensureConfiguration(tenantId: string, slug: string, projects: number): Promise<World> {
+    const { ctx, writerIds } = await ownerContext(tenantId, slug);
+    const teams: World['teams'] = [];
+    for (const [t, name] of TEAMS.entries()) {
+        if (t > 0 && projects <= 3) break;
+        // guardrail-allow: n+1 — a seed reads or makes two teams, once.
+        let team = await prisma.team.findFirst({ where: { tenantId, name }, select: { id: true } });
+        if (!team) team = { id: (await createTeam(ctx, { name })).id };
+        // guardrail-allow: n+1 — as above.
+        const states = await prisma.workflowState.findMany({ where: { tenantId, teamId: team.id }, select: { id: true, name: true, category: true }, take: 50 });
+        const labels: string[] = [];
+        for (const label of LABELS) {
+            // guardrail-allow: n+1 — five labels a team, once.
+            const existing = await prisma.label.findFirst({ where: { tenantId, teamId: team.id, name: label }, select: { id: true } });
+            labels.push(existing?.id ?? (await createLabel(ctx, { name: label, teamId: team.id })).id);
+        }
+        teams.push({ id: team.id, states: new Map(states.map((s) => [s.name, { id: s.id, category: s.category }])), labels });
+    }
+    const out: World['projects'] = [];
+    for (const p of PROJECTS.slice(0, projects)) {
+        // guardrail-allow: n+1 — five projects, once.
+        const existing = await prisma.project.findFirst({ where: { tenantId, keyPrefix: p.keyPrefix }, select: { id: true } });
+        const id = existing?.id ?? (await createProject(ctx, { teamId: teams[p.team]!.id, name: p.name, keyPrefix: p.keyPrefix })).id;
+        out.push({ id, teamIndex: p.team });
+    }
+    const types = await prisma.workItemType.findMany({ where: { tenantId }, select: { id: true }, orderBy: { sortKey: 'asc' }, take: 10 });
+    return { tenantId, ctx, writerIds, teams, projects: out, typeIds: types.map((t) => t.id) };
+}
+
+interface Row {
+    id: string;
+    projectId: string;
+    teamId: string;
+    number: number;
+    typeId: string;
+    title: string;
+    stateId: string;
+    stateCategory: string;
+    priority: string;
+    assigneeId: string | null;
+    createdByUserId: string;
+    parentId: string | null;
+    sortKey: string;
+    dueDate: Date | null;
+    startedAt: Date | null;
+    completedAt: Date | null;
+    cancelledAt: Date | null;
+    createdAt: Date;
+    deletedAt: Date | null;
+    deletedByUserId: string | null;
+    deletionId: string | null;
+    labelId: string | null;
+}
+
+const PRIORITIES = ['NONE', 'LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+
+/** Every item's row, by its index, in each project's order. */
+function planRows(w: World, slug: string, count: number, now: Date): Row[] {
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const perProject = w.projects.map(() => [] as number[]);
+    for (let i = 0; i < count; i++) perProject[w.projects.length === 1 ? 0 : projectOf(i) % w.projects.length]!.push(i);
+    const rows: Row[] = [];
+    const owner = w.writerIds[0]!;
+    const assigneeRank = zipf(w.writerIds.length);
+    for (const [p, indices] of perProject.entries()) {
+        const project = w.projects[p]!;
+        const team = w.teams[project.teamIndex]!;
+        const keys = keysBetween(null, null, indices.length);
+        const ids = indices.map(() => randomUUID());
+        const deletedFrom = p === DELETED_IN ? Math.max(0, indices.length - DELETED_PER_GROUP * DELETED_GROUPS) : Number.POSITIVE_INFINITY;
+        const deletionIds = Array.from({ length: DELETED_GROUPS }, () => randomUUID());
+        const rng = stream(slug, `items:${p}`);
+        for (const [j, i] of indices.entries()) {
+            const state = team.states.get(rng.weighted(STATE_MIX))!;
+            const assigneeId = rng.chance(ASSIGNED) ? w.writerIds[assigneeRank(rng)]! : null;
+            const createdByUserId = rng.pick(w.writerIds);
+            const dueDate = rng.chance(0.5) ? new Date(today + rng.int(-180, 180) * DAY) : null;
+            const labelId = rng.chance(0.5) ? rng.pick(team.labels) : null;
+            const typeId = w.typeIds[rng.weighted(TYPE_MIX)]!;
+            const priority = rng.pick(PRIORITIES);
+            const createdAt = new Date(now.getTime() - ((count - i) % 365) * DAY - (i % 1440) * 60_000);
+            // Under every fiftieth item of the big project: four sub-items, the first with one of its own.
+            let parentId: string | null = null;
+            if (p === 0 && j % 50 >= 1 && j % 50 <= 4) parentId = ids[j - (j % 50)]!;
+            if (p === 0 && j % 50 === 5) parentId = ids[j - 4]!;
+            const deleted = j >= deletedFrom;
+            const group = deleted ? Math.floor((j - deletedFrom) / DELETED_PER_GROUP) : -1;
+            rows.push({
+                id: ids[j]!,
+                projectId: project.id,
+                teamId: team.id,
+                number: j + 1,
+                typeId,
+                title: `Item ${i} of the scale seed`,
+                stateId: state.id,
+                stateCategory: state.category,
+                priority,
+                assigneeId,
+                createdByUserId,
+                parentId,
+                sortKey: keys[j]!,
+                dueDate,
+                startedAt: state.category === 'STARTED' || state.category === 'DONE' ? createdAt : null,
+                completedAt: state.category === 'DONE' ? createdAt : null,
+                cancelledAt: state.category === 'CANCELLED' ? createdAt : null,
+                createdAt,
+                deletedAt: deleted ? new Date(now.getTime() - (group + 1) * DAY) : null,
+                deletedByUserId: deleted ? owner : null,
+                deletionId: deleted ? deletionIds[group]! : null,
+                labelId,
+            });
+        }
+    }
+    return rows;
+}
+
+async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void> {
+    const col = <K extends keyof Row>(k: K) => rows.map((r) => r[k]);
+    await prisma.$executeRaw`
+        INSERT INTO "pm"."WorkItem" ("id", "tenantId", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory",
+            "priority", "assigneeId", "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt",
+            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId")
+        SELECT t."id", ${tenantId}, t."projectId", t."teamId", t."number", t."typeId", t."title", t."stateId",
+               t."stateCategory"::"pm"."WorkflowStateCategory", t."priority"::"pm"."WorkItemPriority", t."assigneeId",
+               t."createdByUserId", t."parentId", t."sortKey", t."dueDate"::date, t."startedAt", t."completedAt", t."cancelledAt",
+               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId"
+          FROM unnest(${col('id')}::text[], ${col('projectId')}::text[], ${col('teamId')}::text[], ${col('number')}::int[],
+                      ${col('typeId')}::text[], ${col('title')}::text[], ${col('stateId')}::text[], ${col('stateCategory')}::text[],
+                      ${col('priority')}::text[], ${col('assigneeId')}::text[], ${col('createdByUserId')}::text[], ${col('parentId')}::text[],
+                      ${col('sortKey')}::text[], ${col('dueDate')}::timestamptz[], ${col('startedAt')}::timestamptz[],
+                      ${col('completedAt')}::timestamptz[], ${col('cancelledAt')}::timestamptz[], ${col('createdAt')}::timestamptz[],
+                      ${col('deletedAt')}::timestamptz[], ${col('deletedByUserId')}::text[], ${col('deletionId')}::text[])
+            AS t("id", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory", "priority", "assigneeId",
+                 "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt", "createdAt",
+                 "deletedAt", "deletedByUserId", "deletionId")`;
+    const labelled = rows.filter((r) => r.labelId);
+    if (labelled.length > 0) {
+        await prisma.$executeRaw`
+            INSERT INTO "pm"."WorkItemLabel" ("tenantId", "workItemId", "labelId")
+            SELECT ${tenantId}, t."w", t."l" FROM unnest(${labelled.map((r) => r.id)}::text[], ${labelled.map((r) => r.labelId)}::text[]) AS t("w", "l")`;
+    }
+}
+
+/**
+ * The work items of a workspace: written once, when it holds none. `count`
+ * items over `projects` projects (the sibling's one).
+ */
+export async function ensureWorkItems(tenantId: string, slug: string, count: number, projects: number): Promise<void> {
+    const w = await ensureConfiguration(tenantId, slug, projects);
+    const existing = await prisma.workItem.count({ where: { tenantId } });
+    if (existing > 0) return;
+    const rows = planRows(w, slug, count, new Date());
+    await runWithAuditContext({ tenantId, source: 'seed' }, async () => {
+        for (let at = 0; at < rows.length; at += CHUNK) {
+            // guardrail-allow: n+1 — a bulk insert in chunks, once.
+            await insertRows(tenantId, rows.slice(at, at + CHUNK));
+        }
+        for (const project of w.projects) {
+            const last = rows.filter((r) => r.projectId === project.id).length;
+            // guardrail-allow: n+1 — one sequence row a project, once.
+            await prisma.projectKeySequence.upsert({
+                where: { projectId: project.id },
+                create: { tenantId, projectId: project.id, lastValue: last },
+                update: { lastValue: last },
+            });
+        }
+    });
+    // VACUUM as well as ANALYZE: a table just written has no visibility map, so
+    // the first plans after a seed would fetch every heap page an index names
+    // (2,942 buffers for a list whose settled plan reads 1,369). The nightly
+    // checks plans straight after the seed.
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItem"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemLabel"');
+}
+
+/** What the work rows promise, as problems (none when they hold). */
+export async function verifyWork(tenantId: string, slug: string, count: number, projects: number): Promise<string[]> {
+    const problems: string[] = [];
+    const total = await prisma.workItem.count({ where: { tenantId } });
+    if (total !== count) problems.push(`${slug} has ${total} work items, the shape ${count}`);
+    const projectCount = await prisma.project.count({ where: { tenantId, deletedAt: null } });
+    if (projectCount !== projects) problems.push(`${slug} has ${projectCount} projects, the shape ${projects}`);
+    // Each project's sequence covers its numbers, so a create claims the next one.
+    const behind = await prisma.$queryRaw<Array<{ projectId: string }>>`
+        SELECT p."id" AS "projectId"
+          FROM "pm"."Project" p
+          LEFT JOIN "pm"."ProjectKeySequence" s ON s."projectId" = p."id"
+         WHERE p."tenantId" = ${tenantId}
+           AND COALESCE(s."lastValue", 0) < (SELECT COALESCE(MAX(w."number"), 0) FROM "pm"."WorkItem" w WHERE w."projectId" = p."id")`;
+    for (const b of behind) problems.push(`${slug}: the sequence of project ${b.projectId} is behind its items`);
+    if (projects > 1) {
+        const deleted = await prisma.workItem.count({ where: { tenantId, deletedAt: { not: null } } });
+        if (deleted !== deletedCount(count)) problems.push(`${slug} has ${deleted} deleted items, the seed ${deletedCount(count)}`);
+        const nested = await prisma.workItem.count({ where: { tenantId, parentId: { not: null } } });
+        if (nested === 0) problems.push(`${slug} has no sub-items`);
+    }
+    return problems;
+}
+
+export const SEEDED = { PROJECTS, TEAMS, LABELS, DELETED_IN } as const;

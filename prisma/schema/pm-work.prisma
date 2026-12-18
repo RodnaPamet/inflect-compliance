@@ -249,6 +249,9 @@ model WorkItem {
   @@index([tenantId, parentId, sortKey])
   @@index([tenantId, createdByUserId, createdAt])
   @@index([tenantId, projectId, updatedAt, id])
+  @@index([tenantId, sortKey, id])
+  @@index([tenantId, assigneeId, sortKey, id])
+  @@index([tenantId, dueDate, id])
   @@index([tenantId, typeId])
   /// Deleting or merging a state finds its items across projects.
   @@index([tenantId, stateId])

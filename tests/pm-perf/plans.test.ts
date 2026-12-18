@@ -14,8 +14,8 @@
  * that the capture sees a statement under row-level security, so a run that
  * measured nothing fails.
  *
- * The list is empty until A1 and A2; each feature area adds its queries and
- * their runners here.
+ * Each feature area adds its queries and their runners here (A2b the work
+ * items, with Islestone's runners of the same names).
  */
 import { capturePlans } from './plan-env';
 
@@ -30,14 +30,94 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 import { hashForLookup } from '@/lib/security/encryption';
 
 import { conditionMisses, judgePlans } from './plan-capture';
+import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { LIST_ORDERS, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { bufferBudgetAt, PM_PLAN_CHECKED_QUERIES } from './plan-checked-queries';
 
 jest.setTimeout(300_000);
 
 type Runner = (db: PrismaTx, ctx: RequestContext) => Promise<unknown>;
 
+/** The seeded rows a runner names (`scripts/pm-seed-scale/work.ts`), read once. */
+interface PerfWorld {
+    /** A project of an eighth of the items; `bigProjectId` holds half. */
+    projectId: string;
+    bigProjectId: string;
+    labelId: string;
+    /** The big project's team's Todo. */
+    stateId: string;
+    heavyUserId: string;
+    /** The big project's first item, a parent of four sub-items. */
+    itemId: string;
+    /** A sub-item of a sub-item of `itemId`. */
+    leafId: string;
+    deletionId: string;
+}
+
+const page = (order: keyof typeof LIST_ORDERS = 'manual') => ({ limit: 50, order: LIST_ORDERS[order], today: new Date() });
+const list = (filters: WorkItemFilters, order: keyof typeof LIST_ORDERS = 'manual'): Runner => async (db, c) =>
+    WorkItemRepository.list(db, c, await visibleProjects(c, db), filters, page(order));
+const open = 'BACKLOG,UNSTARTED,STARTED';
+
+let w: PerfWorld;
+
 /** One runner per listed query, by name. */
-const RUNNERS: Record<string, Runner> = {};
+const RUNNERS: Record<string, Runner> = {
+    'list: project, manual order': (db, c) => list({ projectId: w.projectId })(db, c),
+    'list: project, by updated': (db, c) => list({ projectId: w.projectId }, 'updated')(db, c),
+    'list: project, second page (keyset)': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const first = await WorkItemRepository.list(db, c, v, { projectId: w.projectId }, page());
+        const last = first[49]!;
+        return WorkItemRepository.list(db, c, v, { projectId: w.projectId }, { ...page(), cursor: { k: last.sortKey, id: last.id } });
+    },
+    'list: workspace, manual order': (db, c) => list({})(db, c),
+    'list: project, label filter': (db, c) => list({ projectId: w.projectId, labelId: w.labelId })(db, c),
+    'list: the Deleted view': async (db, c) => WorkItemRepository.listDeleted(db, c, await visibleProjects(c, db)),
+    'board: one column (by state)': (db, c) => list({ projectId: w.bigProjectId, stateId: w.stateId })(db, c),
+    'my work: assigned': (db, c) => list({ assigneeId: w.heavyUserId, stateCategory: open })(db, c),
+    'my work: created': (db, c) => list({ createdById: w.heavyUserId, stateCategory: open })(db, c),
+    'my work: due soon': (db, c) => list({ assigneeId: w.heavyUserId, due: 'soon' })(db, c),
+    'detail: the item': async (db, c) => WorkItemRepository.getById(db, c, await visibleProjects(c, db), w.itemId),
+    'detail: sub-items': async (db, c) => WorkItemRepository.listSubItems(db, c, await visibleProjects(c, db), w.itemId, { limit: 50 }),
+    'detail: the subtree and ancestors': async (db, c) => {
+        await WorkItemRepository.liveSubtree(db, c, [w.itemId]);
+        await WorkItemRepository.subtreeHeight(db, c, w.itemId);
+        return WorkItemRepository.ancestors(db, c, w.leafId);
+    },
+    'placement: sort keys around a position': async (db, c) => {
+        const last = await WorkItemRepository.lastSortKey(db, c, w.projectId);
+        const [row] = await WorkItemRepository.list(db, c, await visibleProjects(c, db), { projectId: w.projectId }, { ...page(), limit: 1 });
+        await WorkItemRepository.nextSortKeyAfter(db, c, w.projectId, { sortKey: row!.sortKey, id: row!.id });
+        // A restore's check for a key a live row holds (Islestone's issue #110).
+        await WorkItemRepository.liveSortKeysAmong(db, c, w.projectId, [row!.sortKey, last ?? row!.sortKey]);
+        return WorkItemRepository.prevSortKeyBefore(db, c, w.projectId, { sortKey: last ?? row!.sortKey, id: row!.id });
+    },
+    'deletion: a deletion group': (db, c) => WorkItemRepository.idsOfDeletion(db, c, w.deletionId),
+};
+
+/** The rows the runners name, read through the owning client from the seed's fixed names. */
+async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWorld> {
+    const prefix = (i: number) => SEEDED.PROJECTS[i]!.keyPrefix;
+    const project = (i: number) => prisma.project.findFirstOrThrow({ where: { tenantId, keyPrefix: prefix(i) }, select: { id: true, teamId: true } });
+    const small = await project(1);
+    const big = await project(0);
+    const item = (number: number) => prisma.workItem.findFirstOrThrow({ where: { tenantId, projectId: big.id, number }, select: { id: true } });
+    const label = await prisma.label.findFirstOrThrow({ where: { tenantId, teamId: small.teamId, name: SEEDED.LABELS[0] }, select: { id: true } });
+    const state = await prisma.workflowState.findFirstOrThrow({ where: { tenantId, teamId: big.teamId, name: 'Todo' }, select: { id: true } });
+    const deleted = await prisma.workItem.findFirstOrThrow({ where: { tenantId, deletionId: { not: null } }, select: { deletionId: true }, orderBy: { id: 'asc' } });
+    return {
+        projectId: small.id,
+        bigProjectId: big.id,
+        labelId: label.id,
+        stateId: state.id,
+        heavyUserId,
+        itemId: (await item(1)).id,
+        leafId: (await item(6)).id,
+        deletionId: deleted.deletionId!,
+    };
+}
 
 const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');
 let ctx: RequestContext;
@@ -50,6 +130,7 @@ beforeAll(async () => {
     const resolved = await resolveMemberContext({ tenantId: tenant.id, userId: owner.id, job: 'pm-perf' });
     if (!resolved) throw new Error(`pm-perf: the owner of ${shape.slug} does not resolve`);
     ctx = resolved;
+    w = await loadWorld(tenant.id, owner.id);
 });
 
 afterAll(async () => {

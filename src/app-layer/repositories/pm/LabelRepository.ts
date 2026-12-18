@@ -43,6 +43,11 @@ export class LabelRepository {
         return db.label.findFirst({ where: { id, tenantId: ctx.tenantId }, select: labelSelect });
     }
 
+    static async getMany(db: PrismaTx, ctx: RequestContext, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.label.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] } }, take: ids.length, select: labelSelect });
+    }
+
     static async nameTaken(db: PrismaTx, ctx: RequestContext, teamId: string | null, name: string, exceptId?: string) {
         const row = await db.label.findFirst({
             where: { tenantId: ctx.tenantId, teamId, name, ...(exceptId ? { id: { not: exceptId } } : {}) },
@@ -88,6 +93,43 @@ export class LabelRepository {
 
     static async detachFrom(db: PrismaTx, ctx: RequestContext, labelId: string, workItemIds: readonly string[]) {
         const result = await db.workItemLabel.deleteMany({ where: { tenantId: ctx.tenantId, labelId, workItemId: { in: [...workItemIds] } } });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('labels', workItemIds));
+        return result;
+    }
+
+    /** Attach labels to an item (a create's labels; A2b2 adds and removes them on an item). */
+    static async attach(db: PrismaTx, ctx: RequestContext, workItemId: string, labelIds: readonly string[]) {
+        if (labelIds.length === 0) return { count: 0 };
+        const result = await db.workItemLabel.createMany({
+            data: labelIds.map((labelId) => ({ tenantId: ctx.tenantId, workItemId, labelId })),
+            skipDuplicates: true,
+        });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('labels', [workItemId]));
+        return result;
+    }
+
+    /** An item's labels (at most a request's 50, so no page). */
+    static async listForItem(db: PrismaTx, ctx: RequestContext, workItemId: string) {
+        return db.workItemLabel.findMany({
+            where: { tenantId: ctx.tenantId, workItemId },
+            orderBy: { labelId: 'asc' },
+            take: 200,
+            select: { labelId: true, label: { select: { id: true, name: true, color: true, teamId: true } } },
+        });
+    }
+
+    static async detach(db: PrismaTx, ctx: RequestContext, workItemId: string, labelIds: readonly string[]) {
+        if (labelIds.length === 0) return { count: 0 };
+        const result = await db.workItemLabel.deleteMany({ where: { tenantId: ctx.tenantId, workItemId, labelId: { in: [...labelIds] } } });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('labels', [workItemId]));
+        return result;
+    }
+
+    /** Take another team's labels off moved items (a move across teams keeps workspace labels). */
+    static async detachTeamLabels(db: PrismaTx, ctx: RequestContext, workItemIds: readonly string[], teamId: string) {
+        const result = await db.workItemLabel.deleteMany({
+            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, label: { teamId } },
+        });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('labels', workItemIds));
         return result;
     }

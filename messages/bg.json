@@ -21175,7 +21175,19 @@
       "PROJECT_ARCHIVED": "Архивиран проект",
       "PROJECT_UNARCHIVED": "Проект, изваден от архива",
       "PROJECT_DELETED": "Изтрит проект",
-      "PROJECT_RESTORED": "Възстановен проект"
+      "PROJECT_RESTORED": "Възстановен проект",
+      "WORK_ITEM_CREATED": "Създаден работен елемент",
+      "WORK_ITEM_UPDATED": "Обновен работен елемент",
+      "WORK_ITEM_STATE_CHANGED": "Променено състояние на работен елемент",
+      "WORK_ITEM_ASSIGNED": "Възложен работен елемент",
+      "WORK_ITEM_DELETED": "Изтрит работен елемент",
+      "WORK_ITEM_RESTORED": "Възстановен работен елемент",
+      "WORK_ITEM_REORDERED": "Преподреден работен елемент",
+      "WORK_ITEM_REPARENTED": "Работен елемент преместен под друг",
+      "WORK_ITEM_MOVED": "Работен елемент преместен в друг проект",
+      "WORK_ITEM_RELATION_ADDED": "Добавена връзка на работен елемент",
+      "WORK_ITEM_RELATION_REMOVED": "Премахната връзка на работен елемент",
+      "WORK_ITEM_LABELS_CHANGED": "Променени етикети на работен елемент"
     },
     "entity": {
       "access_review": "Преглед на достъпа",

@@ -18,8 +18,9 @@
  * The app reads a seeded workspace only while `MODULE_PREVIEW_PM_TENANTS`
  * names it (U19); the perf run sets it.
  *
- * Each feature area adds its rows beside its tables (A1 the projects and work
- * items, A2 the activity, …) and extends `verify` with them.
+ * Each feature area adds its rows beside its tables (A2 the configuration and
+ * the work items, `./work.ts`; later areas the activity, …) and extends
+ * `verifyShape` with them.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -32,6 +33,10 @@ import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 
 import { memberEmail, moduleRoleOf, PM_PERF_ORG_SLUG, shapeOf, siblingSlug, type Shape } from './shapes';
+import { ensureWorkItems, SEEDED, verifyWork } from './work';
+
+/** The sibling holds a tenth of the items, in one project. */
+const siblingItems = (shape: Shape) => Math.floor(shape.workItems / 10);
 
 /** The inflect role whose default module role (decision 817) is `moduleRoleOf(i)`. */
 export function inflectRoleOf(i: number): Role {
@@ -102,6 +107,8 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
         if (!tenant.encryptedDek) problems.push(`${slug} has no data key`);
         const active = await prisma.tenantMembership.count({ where: { tenantId: tenant.id, status: 'ACTIVE' } });
         if (active !== members) problems.push(`${slug} has ${active} active members, the shape ${members}`);
+        const heavy = slug === shape.slug;
+        problems.push(...(await verifyWork(tenant.id, slug, heavy ? shape.workItems : siblingItems(shape), heavy ? SEEDED.PROJECTS.length : 1)));
     }
     return problems;
 }
@@ -112,8 +119,10 @@ async function main(): Promise<void> {
     const shape = shapeOf(at >= 0 ? (args[at + 1] ?? '') : 'mini');
     if (!args.includes('--verify-only')) {
         const organizationId = await ensureOrganization();
-        await ensureWorkspace(shape.slug, shape.members, organizationId);
-        await ensureWorkspace(siblingSlug(shape), shape.siblingMembers, organizationId);
+        const heavy = await ensureWorkspace(shape.slug, shape.members, organizationId);
+        const sibling = await ensureWorkspace(siblingSlug(shape), shape.siblingMembers, organizationId);
+        await ensureWorkItems(heavy, shape.slug, shape.workItems, SEEDED.PROJECTS.length);
+        await ensureWorkItems(sibling, siblingSlug(shape), siblingItems(shape), 1);
     }
     const problems = await verifyShape(shape);
     if (problems.length > 0) {
