@@ -666,8 +666,8 @@ As built (P8):
 As built (P9, decisions 812 and 842):
 - **The module's types, readers-first.** 21 `NotificationType` values and 13
   `EmailNotificationType` values, each prefixed `PM_` (decision 842), each enum
-  in its own migration (`20261218150000_notification_type_pm`,
-  `20261218150100_email_notification_type_pm`), declared after `GENERAL` and
+  in its own migration (`20261218200000_notification_type_pm`,
+  `20261218200100_email_notification_type_pm`), declared after `GENERAL` and
   after `CLIENT_REQUEST_DIGEST`. Nothing writes them yet: A12 does, and
   `tests/guards/pm-notification-types-not-written.test.ts` refuses any file
   outside the module's own directories that names one. The admin settings page
@@ -676,7 +676,7 @@ As built (P9, decisions 812 and 842):
   `tests/guardrails/enum-member-order-matches-migrations.test.ts` grow by the
   appended values; no existing member moved.
 - **Read and done.** `Notification.readAt` and `archivedAt`
-  (`20261218150200_notification_read_archived`). The trigger
+  (`20261218200200_notification_read_archived`). The trigger
   `notification_read_at_follows_read` sets `readAt` when a row becomes read and
   clears it when it becomes unread, for every writer, so a container on the
   previous release that writes only `read` keeps the pair true; the CHECK
