@@ -196,6 +196,12 @@ function detail(over: Partial<OrderDetailWire> = {}, orderOver: Partial<OrderWir
         ],
         orderPolicy: 'DIRECT',
         intent: null,
+        fulfilment: {
+            lines: [{ position: 1, unitLabel: 'pcs', ordered: '10', delivered: '0', returned: '0', net: '0' }],
+            totals: [{ unitLabel: 'pcs', ordered: '10', delivered: '0', returned: '0', net: '0' }],
+            movements: [],
+            truncated: false,
+        },
         can: { confirm: false, cancel: false, offer: false },
         ...over,
     };
