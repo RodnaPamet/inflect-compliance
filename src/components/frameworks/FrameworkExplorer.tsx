@@ -36,7 +36,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronLeft, FileText } from 'lucide-react';
+import { ChevronLeft, FileText, GitBranch } from 'lucide-react';
 import { TreeView } from '@/components/ui/TreeView';
 import { TreeViewItem } from '@/components/ui/TreeViewItem';
 import { TreeExpandCollapseToggle } from '@/components/ui/TreeExpandCollapseToggle';
@@ -53,6 +53,7 @@ import type {
     FrameworkTreePayload,
 } from '@/lib/framework-tree/types';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { Button } from '@/components/ui/button';
 import { Heading } from '@/components/ui/typography';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
@@ -82,6 +83,12 @@ export interface FrameworkExplorerProps {
      * to react (e.g. URL sync). Selecting a section node is a no-op.
      */
     onRequirementSelected?: (node: FrameworkTreeNode) => void;
+    /**
+     * Opens a requirement's traceability (where its mappings lead in other
+     * frameworks). Given, the requirement detail offers a "Traceability"
+     * button; absent, it offers nothing.
+     */
+    onTraceRequirement?: (node: FrameworkTreeNode) => void;
 }
 
 // ─── Component ─────────────────────────────────────────────────────────
@@ -90,6 +97,7 @@ export function FrameworkExplorer({
     tree,
     coverage,
     onRequirementSelected,
+    onTraceRequirement,
 }: FrameworkExplorerProps) {
     const t = useTranslations('panels.framework');
     const tc = useContentText();
@@ -420,6 +428,7 @@ export function FrameworkExplorer({
                     <RequirementDetail
                         node={selectedNode}
                         controls={controlsByCode.get(selectedNode.code ?? '') ?? []}
+                        onTrace={onTraceRequirement}
                     />
                 )}
             </div>
@@ -592,9 +601,11 @@ function SectionDetail({ node }: { node: FrameworkTreeNode }) {
 function RequirementDetail({
     node,
     controls,
+    onTrace,
 }: {
     node: FrameworkTreeNode;
     controls: ControlMapping[];
+    onTrace?: (node: FrameworkTreeNode) => void;
 }) {
     const t = useTranslations('panels.framework');
     const tr = useTranslations();
@@ -629,6 +640,18 @@ function RequirementDetail({
 
             {node.outOfScope && (
                 <p className="text-sm text-content-muted">{t('outOfScopeDetail')}</p>
+            )}
+
+            {onTrace && node.code && (
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<GitBranch />}
+                    id="framework-explorer-trace-requirement"
+                    onClick={() => onTrace(node)}
+                >
+                    {t('traceability')}
+                </Button>
             )}
 
             {node.description && (

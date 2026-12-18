@@ -349,9 +349,10 @@ shipped, and the symmetry check above holds them to their forward files.
 - ✅ Product-facing gap-analysis usecase layer (fully operational)
 - ✅ Lifecycle wiring into library-sync (fully operational)
 
-The three remaining surfaces (admin browsing UI, readiness-PDF
-wiring, HTTP gap-analysis routes) are not built — see **Future
-work** at the bottom of this document.
+The two remaining surfaces (admin browsing UI, readiness-PDF
+wiring) are not built — see **Future work** at the bottom of this
+document. The traceability and gap-analysis reports are reachable
+over HTTP and on the framework page (below).
 
 ## Product-Facing Gap Analysis Usecase
 
@@ -375,8 +376,10 @@ Gap analysis output is structured for direct UI/report consumption:
 - **Auditable**: Traceability findings include full edge chains with rationale
 - **Summarized**: Coverage percentages, strength distributions, actionable counts
 
-These usecases compare two framework CATALOGUES and take no tenant. No route
-calls them; what a tenant sees comes from the two readers below.
+These usecases compare two framework CATALOGUES and take no tenant. Two of
+them reach a page through `usecases/framework/mapping-reports.ts`, which runs
+the walk in the global context and then reads the tenant's own controls on what
+it returned in the tenant's context (see the table below).
 
 ## Where Tenants See the Mappings
 
@@ -389,8 +392,17 @@ controls reach a requirement:
 |---------|---------|---------------------|
 | A framework's Coverage tab, "Coverage from your other frameworks" (`?action=inherited-coverage` on the framework route) | `usecases/framework/inherited-coverage.ts` | Which of this framework's requirements do my controls on other frameworks reach, and through which mapping? |
 | A registered agent's Coverage tab | `usecases/agent-coverage.ts` | Which OWASP agentic risks do this agent's tenant controls reach, directly or by mapping? |
+| A requirement's Traceability sheet on the framework page (`?action=traceability&requirement=<code>`) | `usecases/framework/mapping-reports.ts` → `getRequirementTraceability` | Where does this requirement lead in every OTHER framework, and which of my controls sit there? |
+| "Compare with another framework" on a framework's Coverage tab (`?action=gap-analysis&against=<key>`) | `usecases/framework/mapping-reports.ts` → `performGapAnalysis` | Which of that framework's requirements do this framework's mappings reach, and what does it add? |
 
-Both resolve the source and target as framework FAMILIES (both representations,
+The last two are the only surfaces of the walk's depth marker: each says so
+when the walk stopped at `MAPPING_WALK_MAX_DEPTH` (3) hops with a reportable
+mapping one hop further (`depthLimited`). Their traceability walks from both
+representations of the requirement; their gap analysis walks from the
+framework's own rows only (a mapping authored against its other representation
+is not followed from it), as `performGapAnalysis` always has.
+
+The first two resolve the source and target as framework FAMILIES (both representations,
 both code spellings), count only routes the tenant holds a control on, and cap
 inherited status at `PARTIALLY_COVERED`: a curated mapping is never coverage,
 and nothing inherited is added to a framework's own coverage percentage.
@@ -480,13 +492,12 @@ When creating mapping YAML files, use these guidelines for strength values:
 ## Future work
 
 The domain model, ingestion pipeline, resolution engine, and the
-product-facing `gap-analysis.ts` usecase are all operational, but
-the gap-analysis usecase is not yet consumed outside the app layer.
-Three surfaces remain unbuilt:
+product-facing `gap-analysis.ts` usecase are all operational, and the
+traceability and gap-analysis reports are reachable from the framework page.
+Two surfaces remain unbuilt:
 
 - Admin UI for mapping browsing (not yet implemented).
 - Wiring into the readiness report PDF generator (not yet implemented).
-- HTTP API routes for the gap-analysis endpoints (not yet exposed).
 
 Two further mapping sets remain planned (low priority — reverse
 directions of the shipped primary mappings): SOC 2 → ISO 27001:2022

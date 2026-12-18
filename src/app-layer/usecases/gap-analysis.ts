@@ -39,6 +39,7 @@ import {
     strengthToConfidence,
     isActionableCoverage,
     frameworkFamilyKeys,
+    frameworkKeysOutsideFamily,
     type FrameworkIdentityRegistry,
     type TraceabilityReport,
     type GapAnalysisResult,
@@ -224,8 +225,12 @@ export async function listAvailableMappingSets(
 export interface RequirementTraceabilityInput {
     /** Source requirement ID (FrameworkRequirement.id) */
     readonly sourceRequirementId: string;
-    /** Target framework key to analyze against */
-    readonly targetFrameworkKey: string;
+    /**
+     * Target framework key to analyze against. Omitted: every framework
+     * outside the source requirement's own family (both representations of
+     * it), which is what a per-requirement "where does this lead" view asks.
+     */
+    readonly targetFrameworkKey?: string;
     /** Maximum traversal depth (default 3, max 10) */
     readonly maxDepth?: number;
 }
@@ -251,21 +256,44 @@ export async function getRequirementTraceability(
     const run = async (dbCtx: PrismaTx) => {
         const loader = createDbEdgeLoader(dbCtx);
         const frameworks = await loadFrameworkIdentityRegistry(dbCtx);
+        const targetFrameworkKey = input.targetFrameworkKey ?? null;
 
-        // Use the resolution engine + traceability service
-        const trace = await resolveMapping(
-            {
-                sourceRequirementId: input.sourceRequirementId,
-                // Every key in the target's family: the BFS filters candidate
-                // paths by framework key, so asking for one representation
-                // discards the paths that land on the other.
-                targetFrameworkKeys: frameworkFamilyKeys(input.targetFrameworkKey, frameworks),
-                maxDepth: input.maxDepth,
-            },
-            loader,
-        );
+        // Every key in the target's family: the BFS filters candidate paths by
+        // framework key, so asking for one representation discards the paths
+        // that land on the other. With no target, every key OUTSIDE the
+        // source's family — the same filter, so the walk's depth probe reports
+        // a cut only for a path the report would have shown.
+        let targetFrameworkKeys: string[];
+        if (targetFrameworkKey !== null) {
+            targetFrameworkKeys = frameworkFamilyKeys(targetFrameworkKey, frameworks);
+        } else {
+            const sourceRow = await dbCtx.frameworkRequirement.findUnique({
+                where: { id: input.sourceRequirementId },
+                select: { framework: { select: { key: true } } },
+            });
+            targetFrameworkKeys = sourceRow
+                ? frameworkKeysOutsideFamily(sourceRow.framework.key, frameworks)
+                : [];
+        }
 
-        const report = buildTraceabilityReport(trace, input.targetFrameworkKey, frameworks);
+        // `resolveMapping` reads an EMPTY filter as no filter, so "no other
+        // framework exists" must not reach it: it would report the source's
+        // own family as somewhere else.
+        const trace = targetFrameworkKeys.length > 0
+            ? await resolveMapping(
+                {
+                    sourceRequirementId: input.sourceRequirementId,
+                    targetFrameworkKeys,
+                    maxDepth: input.maxDepth,
+                },
+                loader,
+            )
+            : await resolveMapping(
+                { sourceRequirementId: input.sourceRequirementId, maxDepth: input.maxDepth },
+                async () => [],
+            );
+
+        const report = buildTraceabilityReport(trace, targetFrameworkKey, frameworks);
 
         logger.info('Requirement traceability resolved', {
             component,
