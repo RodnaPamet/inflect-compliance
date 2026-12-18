@@ -952,7 +952,7 @@ P9 and P10 are needed only by A12 and Phase 6 respectively, and may land later.
 | PR | Scope | Size | Depends on |
 |---|---|---|---|
 | F1 (built) | Skeleton: `src/lib/modules/pm/` (manifest with sections, `agent-tools.ts` empty, `jobs.ts` empty), the home page and access probe, the rail, the schema file convention, the module copy namespace | S | P3, P6 |
-| F2 (parts a and b built) | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
+| F2 (parts a to c built) | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
 | F3 | The module's perf project: the scale seed's skeleton and the plan-check harness for `pm` tables (decision 830) | M | F2 |
 
 As built (F1):
@@ -1030,6 +1030,34 @@ As built (F2b):
   `MAX_MENTIONS_PER_TEXT`); A12 brings the rest of Islestone's mention
   grammar beside it. `src/lib/pm/link-uri.ts` and `src/lib/pm/ref-id.ts` are
   the link and id rules both sides read.
+
+As built (F2c):
+- **The notice.** `src/lib/pm/live/notice-schema.ts` (Islestone's strict
+  schema, every kind, client-safe), `src/lib/pm/live/notice-rate.ts` (100 a
+  second per workspace, bursts of 300, the excess one `resync` a project,
+  `access` always admitted).
+- **The channel and the one publisher.** `src/lib/pm/live/publish.ts`:
+  `pm:notices:<tenantId>` (`pmNoticeChannel`), Redis pub/sub at most once;
+  `publishChangeNotices` checks every notice against the schema and never
+  throws.
+- **The collector.** `src/lib/pm/live/collector.ts`: `recordNotice` into the
+  transaction's collector, `rowNotices` for a write that knows its rows but not
+  what they come to (each repository supplies its resolver, so the collector
+  knows no table and ships before any), `deferAfterCommit`, coalescing (more
+  than 50 item notices for a project become one `resync`), the rate, then the
+  one publish. A rolled-back transaction publishes nothing.
+- **The module's transaction door.** `src/lib/pm/db-context.ts`:
+  `runInPmContext` and `runInPmReadContext` wrap Platform's
+  `runInTenantContext` and `runInTenantReadContext` unchanged and bind the
+  collector (a read context refuses a record). Platform's transaction path is
+  unchanged for every other subsystem.
+- **The guard.** `tests/guards/pm-change-notice-seams.test.ts`: only the
+  collector publishes, and in the module's code only `db-context.ts` calls
+  Platform's wrappers. A2 adds the rule that every writer of a noticed table
+  records.
+- **The metric.** `pm.live.notices` by kind and outcome.
+- Tests: `tests/unit/pm/live/collector.test.ts`,
+  `tests/unit/pm/db-context.test.ts`.
 
 **Feature areas, in Islestone's build order.** Each row names the Islestone
 sub-phases it brings and its rough size.
