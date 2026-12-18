@@ -126,6 +126,7 @@ const reads = {
         version: 1,
         updatedAt: new Date('2026-12-01T00:00:00Z'),
     })),
+    getCrmOrderSettings: jest.fn(async () => ({ orderPolicy: 'DIRECT', version: 1, updatedAt: new Date('2026-12-01T00:00:00Z'), openOrders: 2 })),
     listCrmAccountingConnections: jest.fn(async (_ctx: unknown, _opts?: { includeDisabled?: boolean }) => ({ connections: [] })),
     listCrmChannelConnections: jest.fn(async (_ctx: unknown, _opts?: { includeRevoked?: boolean }) => ({ connections: [], truncated: false })),
     listCrmBookingSchedules: jest.fn(async (_ctx: unknown, _opts?: { includeInactive?: boolean }) => ({ items: [] })),
@@ -182,6 +183,11 @@ jest.mock('@/app-layer/usecases/crm/booking-schedules', () => ({
 jest.mock('@/app-layer/usecases/crm/quote-settings', () => ({
     __esModule: true,
     getCrmQuoteSettings: () => reads.getCrmQuoteSettings(),
+}));
+// The order policy (P10.1b).
+jest.mock('@/app-layer/usecases/crm/orders', () => ({
+    __esModule: true,
+    getCrmOrderSettings: () => reads.getCrmOrderSettings(),
 }));
 jest.mock('@/app-layer/usecases/privacy-posture', () => ({
     __esModule: true,
@@ -267,9 +273,17 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/QuoteSettingsClie
         return null;
     },
 }));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/OrderSettingsClient', () => ({
+    __esModule: true,
+    OrderSettingsClient: function OrderSettingsClient() {
+        return null;
+    },
+}));
 import CrmPipelineSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/page';
 import CrmProductSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/products/page';
 import CrmQuoteSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/page';
+import CrmOrderSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/page';
+import { OrderSettingsClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/OrderSettingsClient';
 import CrmAccountingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/accounting/page';
 import CrmChannelSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/channels/page';
 import CrmBookingScheduleSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/page';
@@ -311,6 +325,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm': CrmPipelineSettingsPage,
     '/admin/crm/products': CrmProductSettingsPage,
     '/admin/crm/quote-settings': CrmQuoteSettingsPage,
+    '/admin/crm/order-settings': CrmOrderSettingsPage,
     '/admin/crm/accounting': CrmAccountingSettingsPage,
     '/admin/crm/channels': CrmChannelSettingsPage,
     '/admin/crm/booking-schedules': CrmBookingScheduleSettingsPage,
@@ -565,7 +580,7 @@ describe('CRM pipeline stages — the sales manager key (P04.2c)', () => {
 });
 
 describe('CRM products and quote settings — the sales manager key (P06.3d)', () => {
-    const CRM_SETTINGS_PAGES = ['/admin/crm/products', '/admin/crm/quote-settings'] as const;
+    const CRM_SETTINGS_PAGES = ['/admin/crm/products', '/admin/crm/quote-settings', '/admin/crm/order-settings'] as const;
 
     test.each(CRM_SETTINGS_PAGES.flatMap((route) => ['EDITOR', 'AUDITOR', 'AI_ADMIN'].map((role) => [route, role])))(
         '%s: a %s gets the forbidden page and nothing is read',
@@ -588,6 +603,15 @@ describe('CRM products and quote settings — the sales manager key (P06.3d)', (
         const el = await render('/admin/crm/quote-settings', role);
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.getCrmQuoteSettings).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the order policy once and gets the page with its open orders', async (role) => {
+        const el = await render('/admin/crm/order-settings', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.getCrmOrderSettings).toHaveBeenCalledTimes(1);
+        const client = find(el, OrderSettingsClient);
+        expect(client?.props.initial).toEqual({ orderPolicy: 'DIRECT', version: 1, updatedAt: '2026-12-01T00:00:00.000Z', openOrders: 2 });
+        expect(client?.props.ordersHref).toBe('/t/acme/crm/orders');
     });
 });
 

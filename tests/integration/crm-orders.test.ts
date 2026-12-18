@@ -485,6 +485,10 @@ describe('the two finance paths', () => {
         const seller = await ctxOf(T1, user.seller);
 
         const q = await acceptedQuote(seller);
+        // The quote page offers opening an order as the usecase decides it:
+        // the deal's worker may, a reader and a second seller may not.
+        expect((await getCrmQuote(seller, q.quoteId)).finance.orderOpen).toEqual({ allowed: true, refusal: null });
+        expect((await getCrmQuote(await ctxOf(T1, user.seller2), q.quoteId)).finance.orderOpen).toEqual({ allowed: false, refusal: 'NOT_YOURS' });
         const order = await opened(seller, q.revisionId, { customerReference: 'PO-ORDER-PATH' });
         const held = await offerCrmInvoiceIntents(seller, { revisionIds: [q.revisionId], orderIds: [order.order.id] });
         expect(held.rows.map((r) => [r.outcome, r.exclusion?.code ?? null, r.orderId])).toEqual([
@@ -496,6 +500,7 @@ describe('the two finance paths', () => {
         // The quote page says why it is held back.
         const quote = await getCrmQuote(seller, q.quoteId);
         expect(quote.finance.order).toMatchObject({ id: order.order.id, status: 'DRAFT' });
+        expect(quote.finance.orderOpen).toEqual({ allowed: false, refusal: 'ORDER_EXISTS' });
 
         await confirm(seller, order);
         const through = await offerCrmInvoiceIntents(seller, { orderIds: [order.order.id] });
@@ -506,6 +511,7 @@ describe('the two finance paths', () => {
         const stopped = await acceptedQuote(seller);
         const cancelled = await opened(seller, stopped.revisionId);
         await cancelCrmSalesOrder(seller, cancelled.order.id, { reasonCode: 'NOT_CONFIRMED', expectedVersion: 1, commandId: randomUUID() });
+        expect((await getCrmQuote(seller, stopped.quoteId)).finance).toMatchObject({ order: null, orderOpen: { allowed: true, refusal: null } });
         const refused = await offerCrmInvoiceIntents(seller, { revisionIds: [stopped.revisionId], orderIds: [cancelled.order.id] });
         expect(refused.rows.map((r) => [r.outcome, r.exclusion?.code ?? null])).toEqual([
             ['EXCLUDED', 'ORDER_CANCELLED'],

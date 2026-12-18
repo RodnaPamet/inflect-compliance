@@ -40,6 +40,7 @@ import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { useCrmHref, useCrmT } from '../_shared/use-crm-ui';
+import { orderPagePath } from '../orders/order-ui';
 import { QuoteLinesTable } from '../quotes/QuoteLinesTable';
 import { formatQuoteMinor, formatQuoteMoney } from '../quotes/quote-ui';
 import { BOOK_CONNECTIONS_PATH } from './accounting/accounting-links-ui';
@@ -200,6 +201,28 @@ export function IntentSheet({
                                         </span>
                                     )}
                                 </dd>
+                                {data.order && (
+                                    <>
+                                        <dt className="text-content-muted">{t('crm.finance.field.salesOrder')}</dt>
+                                        <dd id="crm-finance-sheet-order">
+                                            {data.can.openQuote ? (
+                                                <Link href={href(orderPagePath(data.order.id))} className="text-content-emphasis hover:underline">
+                                                    {data.order.orderReference}
+                                                </Link>
+                                            ) : (
+                                                data.order.orderReference
+                                            )}
+                                            <span className="block text-content-muted">
+                                                {data.order.confirmedAt
+                                                    ? t('crm.finance.sheet.orderConfirmed', {
+                                                          status: t(`crm.orders.status.${data.order.status}`),
+                                                          when: formatDateTime(data.order.confirmedAt),
+                                                      })
+                                                    : t(`crm.orders.status.${data.order.status}`)}
+                                            </span>
+                                        </dd>
+                                    </>
+                                )}
                             </dl>
 
                             <section aria-labelledby="crm-finance-invoice-title" className="space-y-default" id="crm-finance-invoice">

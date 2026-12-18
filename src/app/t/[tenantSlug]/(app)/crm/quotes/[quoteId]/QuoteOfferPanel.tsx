@@ -11,7 +11,7 @@
  */
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
-import { Send } from 'lucide-react';
+import { ClipboardList, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -20,17 +20,21 @@ import { Heading } from '@/components/ui/typography';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useCrmHref, useCrmT } from '../../_shared/use-crm-ui';
 import { QuoteLinesTable } from '../QuoteLinesTable';
+import { ORDER_STATUS_VARIANT, orderPagePath, type OrderStatusValue } from '../../orders/order-ui';
 import { formatQuoteMinor, formatQuoteMoney, type QuoteDetailWire } from '../quote-ui';
 
 export function QuoteOfferPanel({
     detail,
     offering,
     onOffer,
+    onOpenOrder,
 }: {
     detail: QuoteDetailWire;
     /** An offer to finance is on its way. */
     offering: boolean;
     onOffer: () => void;
+    /** P10.1b: open a sales order for the current revision. */
+    onOpenOrder: () => void;
 }) {
     const t = useCrmT();
     const href = useCrmHref();
@@ -143,6 +147,30 @@ export function QuoteOfferPanel({
                             </p>
                         )
                     )}
+                    <div className="space-y-compact border-t border-border-subtle pt-compact" id="crm-quote-order">
+                        <p className="text-sm text-content-muted">{t(`crm.quotes.order.policy.${finance.orderPolicy}`)}</p>
+                        {finance.order ? (
+                            <div className="flex flex-wrap items-center gap-compact text-sm">
+                                <StatusBadge variant={ORDER_STATUS_VARIANT[finance.order.status as OrderStatusValue] ?? 'neutral'} size="sm">
+                                    {t(`crm.orders.status.${finance.order.status}`)}
+                                </StatusBadge>
+                                <Link href={href(orderPagePath(finance.order.id))} className="text-content-emphasis hover:underline" id="crm-quote-order-link">
+                                    {t('crm.quotes.order.view', { reference: finance.order.orderReference })}
+                                </Link>
+                            </div>
+                        ) : finance.orderOpen.allowed ? (
+                            <Button variant="secondary" size="sm" icon={<ClipboardList />} onClick={onOpenOrder} id="crm-quote-open-order">
+                                {t('crm.quotes.order.open')}
+                            </Button>
+                        ) : (
+                            finance.orderOpen.refusal &&
+                            finance.orderOpen.refusal !== 'NOT_ACCEPTED' && (
+                                <p className="text-sm text-content-muted" id="crm-quote-order-refusal">
+                                    {t(`crm.quotes.order.refusal.${finance.orderOpen.refusal}`)}
+                                </p>
+                            )
+                        )}
+                    </div>
                     <p className="text-xs text-content-muted">{t('crm.quotes.finance.invoiceNote')}</p>
                 </Card>
             )}

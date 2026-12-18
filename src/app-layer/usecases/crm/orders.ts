@@ -94,6 +94,9 @@ export interface CrmSalesOrderView {
     revisionId: string;
     dealId: string;
     accountId: string;
+    /** The deal's title and its account's name now (P10.1b, for lists; read through the order's visibility, which is its deal's). */
+    dealTitle: string;
+    accountName: string;
     /** `Q-0001`. */
     quoteReference: string;
     quoteNumber: number;
@@ -261,6 +264,7 @@ export const salesOrderSelect = {
     createdByUserId: true,
     createdAt: true,
     updatedAt: true,
+    revision: { select: { quote: { select: { deal: { select: { title: true, account: { select: { name: true } } } } } } } },
 } as const;
 
 export type SalesOrderRow = Prisma.CrmSalesOrderGetPayload<{ select: typeof salesOrderSelect }>;
@@ -314,6 +318,8 @@ export function toOrderView(row: SalesOrderRow): CrmSalesOrderView {
         revisionId: row.revisionId,
         dealId: row.dealId,
         accountId: row.accountId,
+        dealTitle: row.revision.quote.deal.title,
+        accountName: row.revision.quote.deal.account.name,
         quoteReference: quoteReference(row.quoteNumber),
         quoteNumber: row.quoteNumber,
         revisionNumber: row.revisionNumber,
