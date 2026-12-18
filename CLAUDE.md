@@ -3870,7 +3870,9 @@ decisions 2026-12-13). Four rules there are easy to undo:
   a plain key: it would run without the person's words.
   The message is the definition's one `longTextInput`, so it may run to
   4,000 characters (`MAX_LONG_TEXT_INPUT_CHARS`, owner decision 2026-12-13)
-  where every other declared input stays at 512; a longer message is refused
+  where every other declared input stays at 512 (the ad-hoc question's
+  `question` is the one other long text, owner decision 2026-12-18, under its
+  own 2,000-character admission cap); a longer message is refused
   `REFUSED_TOO_LONG`, never cut, and it is cleaned, neutralised and fenced as
   every input is.
 - **One delivery, one decision.** The usecase claims the activity (`RECEIVED`,
