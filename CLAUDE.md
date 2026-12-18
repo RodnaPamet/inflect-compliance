@@ -5713,7 +5713,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   three batched reads. The commit takes the workspace's handoff advisory lock,
   replays a command id for the same person and ids (409
   `CRM_INVOICE_HANDOFF_COMMAND_REUSED` otherwise), locks the named intents
-  `FOR UPDATE` in id order, plans again, refuses an empty plan (409
+  `FOR UPDATE` in id order, plans again, refuses a plan whose `contentHash`
+  is not the preview's the commit names (`expectedContentHash`, required; 409
+  `CRM_INVOICE_HANDOFF_PREVIEW_CHANGED` carrying the plan as a `preview`, and
+  nothing written), refuses an empty plan (409
   `CRM_INVOICE_HANDOFF_EMPTY`), and writes the batch, its rows, every
   included intent's QUEUED to HANDED_OFF move and one `HANDED_OFF` event each.
   The move fixes the intent's `issuer` to `MANUAL` FOR GOOD (CHECK: an issuer
@@ -5748,10 +5751,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   listing up to 100 queued entries, all chosen by default; every change of
   selection asks the preview route for the chosen ids in queue order (an
   answer for an older selection is dropped), so the exclusions and the
-  totals per currency are what the commit would write now. Its command id
-  follows the ordered selection (`handoffSelectionKey`): the same selection
-  sent again after a lost answer replays the batch, a changed one is a new
-  command; the done step offers the batch's file. "Handoffs" opens a sheet
+  totals per currency are what the commit would write now. The queued list
+  is read once per opening (no re-read on focus or reconnect), and the commit
+  names the preview shown; a `PREVIEW_CHANGED` refusal shows the preview it
+  carries with a notice and waits for another click. Its command id follows
+  the ordered selection (`handoffSelectionKey`): when no answer arrives (a
+  dropped connection, a 5xx) the dialog offers "Send again", which sends the
+  same body and replays the batch if one was made, never a re-read and a new
+  command; a changed selection is a new command; the done step offers the
+  batch's file. "Handoffs" opens a sheet
   of the batches, each with its file and its entries. The entry's sheet
   shows its issuer, the handoff that took it, the order reference and the
   invoice numbers with their states; Attach and Decide are offered by

@@ -8,10 +8,19 @@
  *
  * The preview is the server's: every change of selection asks the preview
  * route, so the totals and the exclusions are what the commit would write
- * now. The command id follows the selection (`handoffSelectionKey`): sending
- * the same selection again, after a lost answer, replays the first batch; a
- * different selection is a new command. Nothing is invoiced or sent from
- * here: finance enters each instruction in its own system.
+ * now. The commit names that preview (`expectedContentHash`), and the server
+ * refuses it when the queue changed since (an entry held, released or handed
+ * off meanwhile): the dialog then shows the preview the refusal carries, says
+ * the queue changed, and asks for another click. The list of entries is read
+ * once per opening and never re-read under the person, so what they ticked is
+ * what they confirm.
+ *
+ * The command id follows the selection (`handoffSelectionKey`). When no
+ * answer arrives (a dropped connection, a server error) the handoff may have
+ * been made, so the dialog offers "Send again", which sends the SAME body and
+ * replays the first batch if there was one; a different selection is a new
+ * command. Nothing is invoiced or sent from here: finance enters each
+ * instruction in its own system.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale } from 'next-intl';
@@ -29,11 +38,14 @@ import type { CrmPage } from '../_shared/crm-ui';
 import { useCrmT } from '../_shared/use-crm-ui';
 import { formatQuoteMinor, newQuoteCommandId } from '../quotes/quote-ui';
 import {
+    changedHandoffPreviewOf,
     handoffBody,
     handoffDownloadPath,
     handoffSelectionKey,
     HANDOFF_MAX,
+    HANDOFF_PREVIEW_CHANGED,
     queuedForHandoffPath,
+    type HandoffBody,
     type HandoffCommitWire,
     type HandoffPreviewWire,
     type IntentWire,
@@ -52,7 +64,12 @@ export function HandoffModal({
     const t = useCrmT();
     const locale = useLocale();
     const apiUrl = useTenantApiUrl();
-    const queued = useTenantSWR<CrmPage<IntentWire>>(open ? queuedForHandoffPath() : null);
+    // Read once per opening: a re-read on focus would tick an entry that
+    // arrived after the person looked, and the commit would hand it off.
+    const queued = useTenantSWR<CrmPage<IntentWire>>(open ? queuedForHandoffPath() : null, {
+        revalidateOnFocus: false,
+        revalidateOnReconnect: false,
+    });
     const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
     const [preview, setPreview] = useState<{ key: string; body: HandoffPreviewWire } | null>(null);
     const [previewFailed, setPreviewFailed] = useState(false);
@@ -60,6 +77,10 @@ export function HandoffModal({
     const [made, setMade] = useState<HandoffCommitWire | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    /** The selection whose preview a refusal replaced because the queue changed. */
+    const [changedKey, setChangedKey] = useState<string | null>(null);
+    /** A handoff sent with no answer back: it may have been made, so only the same body is sent again. */
+    const [unanswered, setUnanswered] = useState<{ key: string; body: HandoffBody } | null>(null);
     const [wasOpen, setWasOpen] = useState(false);
     const previewSeq = useRef(0);
 
@@ -71,6 +92,8 @@ export function HandoffModal({
         setCommand(null);
         setMade(null);
         setError(null);
+        setChangedKey(null);
+        setUnanswered(null);
     }
     if (!open && wasOpen) setWasOpen(false);
 
@@ -78,6 +101,7 @@ export function HandoffModal({
     const chosen = useMemo(() => rows.filter((r) => !unchecked.has(r.id)).map((r) => r.id), [rows, unchecked]);
     const key = handoffSelectionKey(chosen);
     const current = preview?.key === key ? preview.body : null;
+    const resend = unanswered?.key === key ? unanswered.body : null;
 
     // Ask the server what this selection would hand off; an answer for an
     // older selection is dropped.
@@ -100,6 +124,7 @@ export function HandoffModal({
     const outcomeOf = useMemo(() => new Map((current?.rows ?? []).map((r) => [r.requestedId, r])), [current]);
 
     function toggle(id: string, checked: boolean) {
+        setChangedKey(null);
         setUnchecked((prev) => {
             const next = new Set(prev);
             if (checked) next.delete(id);
@@ -109,22 +134,44 @@ export function HandoffModal({
     }
 
     async function submit() {
-        if (!current || current.instructionCount === 0) return;
-        const commandId = command?.key === key ? command.id : newQuoteCommandId('crm-handoff');
-        setCommand({ key, id: commandId });
+        let body: HandoffBody;
+        if (resend) {
+            body = resend;
+        } else {
+            if (!current || current.instructionCount === 0) return;
+            const commandId = command?.key === key ? command.id : newQuoteCommandId('crm-handoff');
+            setCommand({ key, id: commandId });
+            body = handoffBody(chosen, commandId, current.contentHash);
+        }
+        // The selection cannot change while this is out (the boxes are
+        // disabled), so `key` is still the selection when it answers.
         setSaving(true);
         setError(null);
-        const result = await crmSend<HandoffCommitWire>(apiUrl('/crm/finance/handoffs'), 'POST', handoffBody(chosen, commandId), t('crm.finance.handoff.failed'));
+        const result = await crmSend<HandoffCommitWire>(apiUrl('/crm/finance/handoffs'), 'POST', body, t('crm.finance.handoff.failed'));
         setSaving(false);
-        if (!result.ok) {
-            setError(result.message);
-            // The queue moved under the selection (an entry held or handed
-            // off meanwhile): read it again so the preview shows why.
-            void queued.mutate();
+        if (result.ok) {
+            setUnanswered(null);
+            setMade(result.body);
+            onDone();
             return;
         }
-        setMade(result.body);
-        onDone();
+        const changed = result.reason === HANDOFF_PREVIEW_CHANGED ? changedHandoffPreviewOf(result.details) : null;
+        if (changed) {
+            // Nothing was written: show what the same selection would hand off
+            // now, and let the person confirm that instead.
+            previewSeq.current++;
+            setPreview({ key, body: changed });
+            setPreviewFailed(false);
+            setChangedKey(key);
+            setUnanswered(null);
+            return;
+        }
+        if (result.status === 0 || result.status >= 500) {
+            setUnanswered({ key, body });
+            return;
+        }
+        setUnanswered(null);
+        setError(result.message);
     }
 
     const allChecked = rows.length > 0 && unchecked.size === 0;
@@ -190,7 +237,11 @@ export function HandoffModal({
                                         id="crm-finance-handoff-all"
                                         size="sm"
                                         checked={allChecked ? true : unchecked.size === rows.length ? false : 'indeterminate'}
-                                        onCheckedChange={(v) => setUnchecked(v === true ? new Set() : new Set(rows.map((r) => r.id)))}
+                                        disabled={saving}
+                                        onCheckedChange={(v) => {
+                                            setChangedKey(null);
+                                            setUnchecked(v === true ? new Set() : new Set(rows.map((r) => r.id)));
+                                        }}
                                     />
                                     {t('crm.finance.handoff.selectAll', { count: rows.length })}
                                 </label>
@@ -210,6 +261,7 @@ export function HandoffModal({
                                                         id={`crm-finance-handoff-row-${r.id}`}
                                                         size="sm"
                                                         checked={checked}
+                                                        disabled={saving}
                                                         onCheckedChange={(v) => toggle(r.id, v === true)}
                                                     />
                                                     <span className="min-w-0">
@@ -244,6 +296,11 @@ export function HandoffModal({
                                             {t('crm.finance.handoff.previewFailed')}
                                         </p>
                                     )}
+                                    {current && changedKey === key && (
+                                        <InlineNotice variant="warning" id="crm-finance-handoff-changed">
+                                            {t('crm.finance.handoff.changed')}
+                                        </InlineNotice>
+                                    )}
                                     {current && current.instructionCount === 0 && (
                                         <InlineNotice variant="warning" id="crm-finance-handoff-nothing">
                                             {t('crm.finance.handoff.nothingIncluded')}
@@ -264,6 +321,11 @@ export function HandoffModal({
                                 </section>
                             </>
                         )}
+                        {resend && (
+                            <p className="text-sm text-content-muted" id="crm-finance-handoff-unanswered">
+                                {t('crm.finance.handoff.unanswered')}
+                            </p>
+                        )}
                         {error && (
                             <p className="text-sm text-content-error" role="alert" id="crm-finance-handoff-error">
                                 {error}
@@ -283,11 +345,11 @@ export function HandoffModal({
                     <Button
                         variant="primary"
                         onClick={made ? onClose : () => void submit()}
-                        disabled={saving || (!made && (!current || current.instructionCount === 0))}
+                        disabled={saving || (!made && !resend && (!current || current.instructionCount === 0))}
                         loading={saving}
                         id="crm-finance-handoff-confirm"
                     >
-                        {made ? t('crm.finance.handoff.done') : t('crm.finance.handoff.confirm')}
+                        {made ? t('crm.finance.handoff.done') : resend ? t('crm.finance.handoff.sendAgain') : t('crm.finance.handoff.confirm')}
                     </Button>
                 </Modal.Actions>
             </Modal.Footer>

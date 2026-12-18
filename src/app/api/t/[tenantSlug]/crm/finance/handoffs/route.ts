@@ -16,9 +16,12 @@ export const GET = withApiErrorHandling(
 
 /**
  * Hand 1 to 100 queued entries off to the manual route as one numbered batch,
- * one instruction per accepted revision. 201 with the batch and every row;
- * 200 for the same command again; 409 `CRM_INVOICE_HANDOFF_EMPTY` when the
- * selection includes nothing. Nothing is invoiced or sent.
+ * one instruction per accepted revision, exactly as the preview named by
+ * `expectedContentHash` showed it. 201 with the batch and every row; 200 for
+ * the same command again; 409 `CRM_INVOICE_HANDOFF_PREVIEW_CHANGED`, with the
+ * handoff as it would be now, when the queue moved since that preview; 409
+ * `CRM_INVOICE_HANDOFF_EMPTY` when the selection includes nothing. Nothing is
+ * invoiced or sent.
  */
 export const POST = withApiErrorHandling(
     requirePermission<{ tenantSlug: string }>('crm.finance_review', async (req: NextRequest, _routeArgs, ctx) => {
@@ -29,7 +32,7 @@ export const POST = withApiErrorHandling(
                 reason: 'CRM_COMMAND_ID_REQUIRED',
             });
         }
-        const result = await commitCrmInvoiceHandoff(ctx, { intentIds: body.intentIds, commandId });
+        const result = await commitCrmInvoiceHandoff(ctx, { intentIds: body.intentIds, commandId, expectedContentHash: body.expectedContentHash });
         return jsonResponse(result, { status: result.replayed ? 200 : 201 });
     }),
 );
