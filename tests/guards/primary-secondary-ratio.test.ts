@@ -657,7 +657,16 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // triggers, the members' "Take off", the segments' "Edit" and the list's
 // "Edit" / "Archive" only open a dialog or a confirmation and are secondary or
 // ghost; every archive uses the shared confirm dialog.
-const MAX_PRIMARY_COUNT = 215;
+// 2026-12-18 — Inflect Business P09.2b CRM campaign page: 215 -> 219. The
+// campaign sheet's "Save changes" is gone with the sheet (-1), and five
+// primaries are earned (+5): the campaign header's ONE next step (Approve,
+// Submit, Freeze audience, Start sending or Resume sending, whichever the
+// server offers first; every other step is secondary), "Save message" in the
+// message editor, "Save changes" in the rename dialog, the step dialog's
+// confirmation (a cancellation renders it destructive, so it counts once
+// here), and "Release hold". Edit, Archive, the test sends, the language
+// switch and "Load more" are secondary or ghost.
+const MAX_PRIMARY_COUNT = 219;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

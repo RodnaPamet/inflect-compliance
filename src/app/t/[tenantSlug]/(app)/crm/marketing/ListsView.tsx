@@ -26,10 +26,13 @@ export function ListsView({
     scope,
     initial,
     switches,
+    hold,
 }: {
     scope: MarketingScope;
     initial: { path: string; page: CrmPage<MarketingListWire> };
     switches: ReactNode;
+    /** The workspace's campaign hold, when there is one. */
+    hold: ReactNode;
 }) {
     const t = useCrmT();
     const href = useCrmHref();
@@ -101,11 +104,14 @@ export function ListsView({
             }}
             kpis={switches}
             banner={
-                list.failed ? (
-                    <InlineNotice variant="error" id="crm-marketing-lists-error">
-                        {t('crm.common.loadFailed')}
-                    </InlineNotice>
-                ) : undefined
+                <>
+                    {hold}
+                    {list.failed && (
+                        <InlineNotice variant="error" id="crm-marketing-lists-error">
+                            {t('crm.common.loadFailed')}
+                        </InlineNotice>
+                    )}
+                </>
             }
             table={{
                 data: list.rows,

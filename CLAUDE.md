@@ -259,7 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written by nothing until P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -1238,6 +1238,24 @@ new tenant-membership creation path).
   `validatePermissionsJson` refuses one true, `parsePermissionsJson` never reads
   one, and the grid offers none. An API key holds none until the module's API
   (A37). A job's system context holds the layer's `systemRole` (PM's ADMIN).
+  The row has ONE writer, `setMembershipModuleRole` (`usecases/module-roles.ts`,
+  PUT `admin/members/:membershipId/module-roles`, a literal
+  `requirePermission('admin.members')`, decision 818): a person; a workspace
+  that holds the module; a role in the layer's `assignableRoles` (no GUEST until
+  8.4); never the workspace's OWNER, a confined or an inactive membership; the
+  module's owner role made or changed only with `admin.owner_management`;
+  conditional on the row's version (409 `MODULE_ROLE_CHANGED_MEANWHILE`);
+  audited `MEMBER_MODULE_ROLE_CHANGED` by id
+  (`tests/guards/module-role-single-writer.test.ts`). The Members page shows an
+  inline picker per held layered module.
+  A layered module's admin section (`admin/pm…`) is its own Admins': the edge's
+  `checkAdminAccess` and the admin layout leave it to the handler's and page's
+  module key for any product role, never a confined one, the module gate still
+  first (decision 822, `layeredModuleAdminSectionOf`).
+  `removeTenantMember` runs each granted module's member-removal hook in its
+  transaction, around the membership's `FOR UPDATE` lock and before the delete
+  (`MEMBER_REMOVAL_HOOKS`, exhaustive over the gate's modules, P8); a module
+  table that names a member registers one there.
   The context carries `moduleRoles` (each held layered module's role, read fresh);
   module code asks keys, and reads a role only through `moduleRoleOf`. The layer
   is registered once in `src/lib/modules/role-layers.ts`, and the module's
@@ -1521,7 +1539,8 @@ confidentiality). Today only **Evidence** has an end-to-end retention flow
 `SOFT_DELETE_MODELS` (`src/lib/soft-delete.ts`) are purged after 90 days by the `data-lifecycle` job;
 `AuditLog`/`OrgAuditLog` are immutable + hash-chained and never deleted by default.
 The tenant purge (`usecases/tenant-purge.ts`, the last step of `data-lifecycle`, 90
-days after a tenant's soft-delete) deletes every tenant-scoped table except
+days after a tenant's soft-delete; it walks `public` and the Islestone module's `pm`
+schema, `TENANT_PURGE_SCHEMAS`, a module table keyed `pm.<Table>`) deletes every tenant-scoped table except
 `TENANT_PURGE_RETAINED`: each tenant-scoped Regulatory artefact plus the `Tenant`
 tombstone. **Skipping a table does not keep a row that `ON DELETE CASCADE`s from a
 purged parent** — Postgres deletes it with the parent. So a model is either
@@ -6174,8 +6193,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   reader of the suppression list (`isCrmSuppressionReader`: a marketer or a
   `crm.team_manage` holder, in person). `crm/marketing` is one hub whose view
   (lists, campaigns, suppressions), scope (in use or archived; for stops, in
-  force or every fact) and open campaign live in the URL; a sales manager who
-  is not a marketer sees the suppression view alone, and Lift is offered only
+  force or every fact) live in the URL; a reader sees the views the server
+  lets them read (`MarketingAccess`: a sales manager who is neither a
+  marketer nor an approver sees the suppression view alone), and Lift is offered only
   to a `crm.team_manage` person (`mayLiftCrmSuppression`) and only on a stop
   that decides now. `crm/marketing/lists/[listId]` is a marketer's: the
   audience (counts by reason, eligible people a page at a time, masked
@@ -6256,6 +6276,29 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `CRM_CAMPAIGN_DISPATCH_ACTIVE` is the brake (START and RESUME 409
   `CRM_CAMPAIGN_DISPATCH_STOPPED`, a sending campaign pauses
   `DISPATCH_STOPPED`). Only the simulated sink receives anything (U06).
+  The screens (P09.2b): a campaign is its own page,
+  `crm/marketing/campaigns/[campaignId]`, for a campaign reader (a marketer
+  or an approver, in person); the hub's campaign list opens it, and an
+  approver who is not a marketer sees the campaigns alone. The header offers
+  each step as the read's `can` says, the first of approve, submit, freeze,
+  start and resume as the ONE primary (`headerStepsOf` in `marketing-ui.ts`),
+  return, withdraw, pause and cancel beside it; freeze, start, return and
+  cancel ask first (freezing says how many can be reached now, starting how
+  many will be written to, a return or cancellation takes a code from the
+  closed list). Every step names the version on screen and a command id; a
+  stale refusal reads the campaign again and asks the person to act again.
+  The tabs are the message (the server's preview in either language, its
+  links and test sends; the editor writes both languages, a published form
+  and its page, a review page, checks them as the server does and shows the
+  server's problems by part, keeping one command id while the message is
+  the same), the audience (live before the freeze, for a marketer only;
+  then the frozen counts by reason and the recipients a page at a time, a
+  person since made private unnamed), sending (the frozen eligible count
+  against what the sink took, refused or skipped, never a negative
+  remainder, and why a paused campaign paused) and every decision and
+  revision. The workspace's hold is shown above every marketing view and
+  page, its release offered only where the read's `canRelease` says.
+  Nothing on the pages sends a message to anybody.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
