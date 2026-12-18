@@ -2671,6 +2671,9 @@ enum ProductEdition {
 enum GrantedModule {
   CRM
   ERP
+  /// Islestone, the project-management module (owner decision 798). Readers
+  /// first: no grant or opt-out takes it until deploy 2 (pull request P3).
+  PM
 }
 
 /// An organization's module policy mode (Inflect Business P02.1b, decision D2

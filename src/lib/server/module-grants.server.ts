@@ -45,6 +45,7 @@ import { notFound } from '@/lib/errors/types';
 import {
     GRANTED_MODULES,
     MODULE_NOT_GRANTED,
+    heldModuleFlagsOf,
     classifyModulePath,
     type GrantedModuleId,
     MODULE_POLICY_REVISION,
@@ -215,7 +216,7 @@ export async function readModuleJobAdmission(owner: GrantedModuleId, payload: un
 /** The same answer, in the shape the tenant context carries. */
 export async function readHeldModuleFlags(tenant: ModuleGrantTenant): Promise<HeldModuleFlags> {
     const held = await readHeldModules(tenant);
-    return { crm: held.includes('CRM'), erp: held.includes('ERP') };
+    return heldModuleFlagsOf(held);
 }
 
 /** Whether the workspace holds `module`. The flag is asked before any read. */

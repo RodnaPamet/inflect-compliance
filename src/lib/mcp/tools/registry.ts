@@ -59,6 +59,7 @@ import { readToolMounted } from '../mount-gated-tools';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';
 import { ERP_AGENT_TOOLS } from '@/lib/modules/erp/agent-tools';
+import { PM_AGENT_TOOLS } from '@/lib/modules/pm/agent-tools';
 
 /**
  * The registered read tools — the full tenant-inspection suite. Each is a thin
@@ -178,6 +179,7 @@ function allReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool<unknown>> {
 export const MODULE_READ_TOOLS: Readonly<Record<GrantedModuleId, ReadonlyArray<McpReadTool<unknown>>>> = {
     CRM: CRM_AGENT_TOOLS,
     ERP: ERP_AGENT_TOOLS,
+    PM: PM_AGENT_TOOLS,
 };
 
 /**

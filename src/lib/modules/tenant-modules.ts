@@ -7,7 +7,8 @@
  * A workspace holds CRM or ERP only when BOTH halves say so:
  *
  *   1. The RELEASE FLAG, read here: the operator names the workspace's slug in
- *      `MODULE_PREVIEW_CRM_TENANTS` / `MODULE_PREVIEW_ERP_TENANTS` (U19,
+ *      `MODULE_PREVIEW_CRM_TENANTS` / `MODULE_PREVIEW_ERP_TENANTS` /
+ *      `MODULE_PREVIEW_PM_TENANTS` (U19,
  *      decided: pre-release work runs behind flags in production, on internal
  *      workspaces only). Unset names nobody. The edge middleware and the
  *      `(app)` layout read it with no database, so a workspace the flag does
@@ -30,6 +31,8 @@ function allowlistOf(module: GrantedModuleId): string | undefined {
             return env.MODULE_PREVIEW_CRM_TENANTS;
         case 'ERP':
             return env.MODULE_PREVIEW_ERP_TENANTS;
+        case 'PM':
+            return env.MODULE_PREVIEW_PM_TENANTS;
     }
 }
 

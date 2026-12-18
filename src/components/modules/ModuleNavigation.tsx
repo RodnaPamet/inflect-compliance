@@ -37,6 +37,7 @@ import {
     OfficeBuilding,
     Receipt2,
     ShieldCheck,
+    SquareCheck,
     SquareLayoutGrid5,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { useTenantContext } from '@/lib/tenant-context-provider';
@@ -57,6 +58,7 @@ const MODULE_GLYPH: Record<ModuleId, NavGlyph> = {
     AUDIT: BadgeCheck,
     CRM: CircleUser,
     ERP: InvoiceDollar,
+    PM: SquareCheck,
 };
 
 /** Rail glyphs by page path; a page with none gets the grid. */

@@ -84,20 +84,21 @@ and telemetry beacons.
 
 What decides how a module joins, as it stands:
 
-- **The module set is closed and written out by hand.** `GRANTED_MODULE_ROOTS
-  = { crm: 'CRM', erp: 'ERP' }` (`src/lib/modules/gate.ts`), the
-  `GrantedModule` enum (`CRM ERP`, `prisma/schema/enums.prisma`), one release
-  flag per module (`MODULE_PREVIEW_CRM_TENANTS`, `MODULE_PREVIEW_ERP_TENANTS`
-  in `src/env.ts`, read only by `src/lib/modules/tenant-modules.ts`),
-  `PATH_MODULES = ['CRM', 'ERP']` in `eslint-rules/module-boundaries.js` and
-  its types in `tests/helpers/module-boundaries.ts`, the two grant routes'
-  `MODULE_VALUES` (`src/app/api/admin/organizations/[slug]/modules/route.ts`,
-  `src/app/api/org/[orgSlug]/modules/route.ts`), `HeldModuleFlags`
-  (`gate.ts`), the `crm?`/`erp?` flags in `src/lib/tenant-context-provider.tsx`
-  and `src/lib/server/module-grants.server.ts`, `MODULE_TASK_READ_KEY`,
+- **The module set is closed, and since pull request P2 it holds PM.**
+  `GRANTED_MODULE_ROOTS = { crm: 'CRM', erp: 'ERP', pm: 'PM' }`
+  (`src/lib/modules/gate.ts`) and the `GrantedModule` enum (`CRM ERP PM`,
+  `prisma/schema/enums.prisma`) are the list; one release flag per module
+  (`MODULE_PREVIEW_CRM_TENANTS`, `_ERP_`, `_PM_` in `src/env.ts`, read only by
+  `src/lib/modules/tenant-modules.ts`); `PATH_MODULES` in
+  `eslint-rules/module-boundaries.js`; `MODULE_TASK_READ_KEY`,
   `GRANTED_MODULE_MANIFESTS` and `MODULE_ORDER`
-  (`src/lib/modules/registry.ts`), and `modules` / `reservedRoots` in
-  [ownership-map.json](ownership-map.json).
+  (`src/lib/modules/registry.ts`); and `modules` / `reservedRoots` in
+  [ownership-map.json](ownership-map.json). The helper types in
+  `tests/helpers/module-boundaries.ts`, the two grant routes' `MODULE_VALUES`
+  and the held-module flags (`HeldModuleFlags`, `heldModuleFlagsOf`) derive
+  from the gate's list. PM is known to every reader and taken by no writer:
+  the grant and the workspace opt-out refuse it (`MODULES_NOT_OFFERED_YET`,
+  409 `MODULE_NOT_OFFERED_YET`) until P3.
 - **D11 holds today.** `tests/guardrails/module-task-engine.test.ts` refuses
   any model outside `tasks.prisma` whose name says task or work item, or that
   has both a due date and an assignee, and any enum outside the engine whose
@@ -360,7 +361,7 @@ client meeting a `GrantedModule` value it was not generated with fails the
 whole read, so the value ships with readers first and writers in the next
 deploy (D11's own rule, which outlives D11).
 
-**Deploy 1 (pull request P2): the value and every reader.**
+**Deploy 1 (pull request P2, built): the value and every reader.**
 
 1. `prisma/schema/enums.prisma`: `GrantedModule` gains `PM`, in a migration
    of its own (`ALTER TYPE … ADD VALUE`), declared last.
@@ -382,13 +383,21 @@ deploy (D11's own rule, which outlives D11).
 8. [ownership-map.json](ownership-map.json): `modules` gains `PM`,
    `reservedRoots` gains `pm`; the legacy access baseline proves every legacy
    profile is refused every method under `pm`.
-9. `messages/en.json` and `bg.json`: `modules.pm`.
+9. `messages/en.json` and `bg.json`: `modules.names.PM` ("Islestone"; the
+   module's own namespace `modules.pm` arrives with its first page, F1).
 10. `Task.sourceModule` and `TaskReminder.sourceModule`: a CHECK
     `"sourceModule" IS DISTINCT FROM 'PM'` on each (799: the module never
     writes a task or a task reminder).
 
 After deploy 1 the next module is one edit in `gate.ts`, one enum value and
 one flag: the literals in steps 4 to 6 are gone.
+
+As built, beside those steps: an empty `PM_MANIFEST` and `PM_AGENT_TOOLS`
+(`src/lib/modules/pm/`), whose tests hold a module with no page to no
+organization page either; the switchers' PM glyph; the legacy access
+baseline's four `pm` probe rows and a "PM only" explicit profile, the probes'
+owner read from `reservedRoots` while nothing lives under the root; and no
+`page:pm` or `api:pm` route entry in the map until F1 puts something there.
 
 **Deploy 2 (pull request P3): writers.** The grant command and the
 workspace opt-out accept `PM` for a Compliance organization (an audit-edition

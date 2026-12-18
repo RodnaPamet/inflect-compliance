@@ -62,7 +62,7 @@ import { repoRelativeFiles } from '../helpers/repo-files';
 const mockGetToken = getToken as jest.Mock;
 const ROOT = path.resolve(__dirname, '../..');
 
-const ENV_KEYS = ['MODULE_PREVIEW_CRM_TENANTS', 'MODULE_PREVIEW_ERP_TENANTS'] as const;
+const ENV_KEYS = ['MODULE_PREVIEW_CRM_TENANTS', 'MODULE_PREVIEW_ERP_TENANTS', 'MODULE_PREVIEW_PM_TENANTS'] as const;
 function setAllowlists(crm: string | undefined, erp: string | undefined) {
     if (crm === undefined) delete process.env.MODULE_PREVIEW_CRM_TENANTS;
     else process.env.MODULE_PREVIEW_CRM_TENANTS = crm;
@@ -78,6 +78,11 @@ describe('1. which paths need a grant', () => {
         ['/t/acme/erp/accounting', 'ERP', false],
         ['/api/t/acme/crm/accounts', 'CRM', true],
         ['/api/t/acme/erp/accounting/journals', 'ERP', true],
+        // Islestone's root (owner decision 798): its paths need the PM grant.
+        ['/t/acme/pm', 'PM', false],
+        ['/t/acme/pm/work-items', 'PM', false],
+        ['/api/t/acme/pm/work-items', 'PM', true],
+        ['/t/acme/PM/projects', 'PM', false],
         // Case and encoding never hide a root.
         ['/t/acme/CRM/accounts', 'CRM', false],
         ['/t/acme/%63rm/accounts', 'CRM', false],
@@ -94,6 +99,8 @@ describe('1. which paths need a grant', () => {
         ['/t/acme/admin/crm-pipelines', 'CRM', false],
         ['/api/t/acme/admin/crm/pipelines', 'CRM', true],
         ['/api/t/acme/admin/erp/periods', 'ERP', true],
+        ['/t/acme/admin/pm', 'PM', false],
+        ['/api/t/acme/admin/pm-teams', 'PM', true],
         // Case and encoding never hide a section either.
         ['/t/acme/ADMIN/Crm', 'CRM', false],
         ['/api/t/acme/admin/%63rm/stages/s1', 'CRM', true],
@@ -104,7 +111,7 @@ describe('1. which paths need a grant', () => {
         expect(moduleGateRefusal(p, (m, slug) => m === module && slug === 'acme')).toBeNull();
     });
 
-    it.each(['/t/acme/admin', '/t/acme/admin/members', '/t/acme/admin/crmish', '/api/t/acme/admin/modules', '/t/acme/settings/crm'])(
+    it.each(['/t/acme/admin', '/t/acme/admin/members', '/t/acme/admin/crmish', '/t/acme/admin/pmish', '/api/t/acme/admin/modules', '/t/acme/settings/crm'])(
         '%s is not a module section: the console and its Platform settings need no grant',
         (p) => {
             expect(classifyModulePath(p)).toEqual({ kind: 'outside' });
@@ -187,8 +194,8 @@ describe('1. which paths need a grant', () => {
         expect(asked).toEqual(['ERP@acme']);
     });
 
-    it('registers exactly CRM and ERP as granted modules', () => {
-        expect([...GRANTED_MODULES].sort()).toEqual(['CRM', 'ERP']);
+    it('registers exactly CRM, ERP and PM as granted modules', () => {
+        expect([...GRANTED_MODULES].sort()).toEqual(['CRM', 'ERP', 'PM']);
     });
 });
 

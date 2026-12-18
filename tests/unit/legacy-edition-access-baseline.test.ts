@@ -216,8 +216,12 @@ describe('the new workspace profiles (P02.1b, explicit module policy)', () => {
     const map = readOwnershipMap();
     const population = [...routePopulation(), ...reservedProbesOffDisk(reserved)];
     const rows = population.flatMap((r) => r.methods.map((method) => ({ route: r, method })));
+    // A reserved root's probe with nothing on disk under the root (PM until F1)
+    // has no map entry; its root's reservation names its owner.
     const ownerOf = (r: RouteOnDisk): Module | undefined =>
-        map.routeOverrides[routeTemplateId(r)]?.owner ?? map.routes[routeId(r)]?.owner;
+        map.routeOverrides[routeTemplateId(r)]?.owner ??
+        map.routes[routeId(r)]?.owner ??
+        (r.rel.startsWith('(probe)') ? (map.reservedRoots as Record<string, Module>)[r.template.split('/')[0]] : undefined);
     const idOf = (r: RouteOnDisk, method: string) => baselineRowId(r.surface, r.template, method);
 
     function decide(held: readonly GrantedModuleId[]) {
@@ -264,7 +268,7 @@ describe('the new workspace profiles (P02.1b, explicit module policy)', () => {
 
     it('the population it judges holds every owner', () => {
         const owners = new Set(rows.map(({ route }) => ownerOf(route)));
-        for (const owner of ['PLATFORM', 'GRC', 'AUDIT', 'CRM', 'ERP'] as const) expect(owners.has(owner)).toBe(true);
+        for (const owner of ['PLATFORM', 'GRC', 'AUDIT', 'CRM', 'ERP', 'PM'] as const) expect(owners.has(owner)).toBe(true);
         expect(owners.has(undefined)).toBe(false);
     });
 
@@ -299,5 +303,9 @@ describe('the new workspace profiles (P02.1b, explicit module policy)', () => {
 
     it('Business bundle: reaches CRM, ERP and Platform, refuses every GRC and Audit route', () => {
         expectProfile(['CRM', 'ERP']);
+    });
+
+    it('PM only: reaches PM and Platform, refuses every GRC, Audit, CRM and ERP route (owner decision 798)', () => {
+        expectProfile(['PM']);
     });
 });

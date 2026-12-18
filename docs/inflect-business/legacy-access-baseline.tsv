@@ -156,6 +156,8 @@ page	issues/dashboard	-	ADMIT	ADMIT	REFUSE
 page	issues/new	-	ADMIT	ADMIT	REFUSE
 page	notifications	-	ADMIT	ADMIT	ADMIT
 page	onboarding	-	ADMIT	ADMIT	REFUSE
+page	pm	-	REFUSE	REFUSE	REFUSE
+page	pm/[probe]	-	REFUSE	REFUSE	REFUSE
 page	policies	-	ADMIT	ADMIT	REFUSE
 page	policies/[policyId]	-	ADMIT	ADMIT	REFUSE
 page	policies/new	-	ADMIT	ADMIT	REFUSE
@@ -994,6 +996,8 @@ api	onboarding/step	POST	ADMIT	ADMIT	REFUSE
 api	personnel	GET	ADMIT	ADMIT	REFUSE
 api	personnel	POST	ADMIT	ADMIT	REFUSE
 api	personnel/[employeeId]/manager	PUT	ADMIT	ADMIT	REFUSE
+api	pm/[probe]	GET	REFUSE	REFUSE	REFUSE
+api	pm/[probe]	POST	REFUSE	REFUSE	REFUSE
 api	policies	GET	ADMIT	ADMIT	REFUSE
 api	policies	POST	ADMIT	ADMIT	REFUSE
 api	policies/[id]	GET	ADMIT	ADMIT	REFUSE

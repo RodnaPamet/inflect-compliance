@@ -89,7 +89,7 @@ import { codeOf, declarationOf, functionBodyOf } from './source-blocks';
 
 // ─── The map ────────────────────────────────────────────────────────
 
-export const MODULES = ['PLATFORM', 'GRC', 'AUDIT', 'CRM', 'ERP'] as const;
+export const MODULES = ['PLATFORM', 'GRC', 'AUDIT', 'CRM', 'ERP', 'PM'] as const;
 export type Module = (typeof MODULES)[number];
 
 export const OWNERSHIP_MAP_PATH = 'docs/inflect-business/ownership-map.json';

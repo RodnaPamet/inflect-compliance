@@ -62,7 +62,7 @@ describe('the three terms', () => {
         setAllowlists('acme', 'acme');
         grants(['CRM']);
         expect(await readHeldModules(ACME)).toEqual(['CRM']);
-        expect(await readHeldModuleFlags(ACME)).toEqual({ crm: true, erp: false });
+        expect(await readHeldModuleFlags(ACME)).toEqual({ crm: true, erp: false, pm: false });
         expect(mockPrisma.organizationModuleGrant.findMany.mock.calls[0][0]).toMatchObject({
             where: { organizationId: 'org-1', revokedAt: null },
         });
