@@ -527,7 +527,9 @@ Condition 15 is on the `code` source that `inflect-agent-harness/2` added
 #3936 adds the OpenShell source, also as the `runtime` kind, under the owner's
 decisions of 2026-10-24 on that issue. It reads the client's own OpenShell
 gateway — a host the client runs and names in its configuration — over the
-gateway's gRPC control API, with a bearer credential scoped to `sandbox:read`.
+gateway's gRPC control API, with a bearer credential scoped to `sandbox:read`
+where the estate runs OIDC, or with a client certificate where it runs mutual
+TLS — which carries no scope at all (R-OS2, under Gaps).
 
 Conditions 2 and 4 hold for it, and the way they hold is worth stating because
 it is stronger here than for the HTTP sources. Condition 2 is normally tested by
@@ -540,14 +542,16 @@ for every one of them while requiring `sandbox:write` for every mutation** —
 `ExecSandbox`, `DeleteSandbox`, `AttachSandboxProvider` and the rest — so a
 correctly scoped credential is refused by the client's own gateway before the
 method runs, independently of anything in this product. That third mechanism is
-the one that holds if the first two are wrong.
+the one that holds if the first two are wrong. **It exists only on the bearer
+path.** On mutual TLS the gateway authorises by role, its user role can write,
+and the first two mechanisms are the whole guarantee (R-OS2).
 
 | | From the OpenShell gateway |
 |---|---|
 | **Read** | The sandboxes (`ListSandboxes`), each one's id. For each: its configuration (`GetSandbox`), from which only the policy's digest, each network endpoint's enforcement mode, the Landlock compatibility mode, whether every endpoint names a host, and whether a middleware stage is selected and fails closed; and the loaded policy revision (`GetSandboxPolicyStatus`), to establish whether the declared policy is the one in force. Only for an estate that opts in (`readProviders`, off by default): the providers attached to each sandbox (`ListSandboxProviders`), each one's name and profile id, and that profile's declared endpoints (`GetProviderProfile`). |
 | **Reported** | One agent per sandbox (`openshell:sandbox:<id>`). No owner: the gateway records no accountable owner for a sandbox, and a label an estate administrator could write is not read for ownership. No tools, no models, no register link. Per-criterion verdicts with the policy digest as the evidence pointer. For an estate that opts in, each attached provider as a credential **reference** (`openshell://sandbox/<id>/provider/<name>`), with age, expiry and grant kind reported as unknown rather than guessed, because the attachment listing establishes none of them. |
 | **Never read** | Credential values. `ProviderClient`, which retrieves them over mTLS with an `OU=operator` certificate, is never called and is not on the declared surface. Nor is any sandbox log, exec stream, SSH session or service endpoint. Policy **content** is read and reduced, never forwarded: no host, port, protocol, L7 rule, access preset, binary path, filesystem path, process identity or middleware configuration reaches an observation, a report or a log line. |
-| **Received and not kept** | `GetSandbox` returns the whole policy, and the source reads only the members in the first row. More importantly, the `Provider` message returned by `ListSandboxProviders` carries `map<string, string> credentials` annotated `[(openshell.options.v1.secret) = true]` in the gateway's own proto — so that listing is **secret-bearing in shape**. The source never reads that member, and the listing is requested only for an estate that opts in, so by default none of it reaches the scanner at all. A test holds marker strings in every discarded member, and in a credential value, out of the whole report. |
+| **Received and not kept** | `GetSandbox` returns the whole policy, and the source reads only the members in the first row. More importantly, the `Provider` message returned by `ListSandboxProviders` carries `map<string, string> credentials` annotated `[(openshell.options.v1.secret) = true]` in the gateway's own proto — so that listing is **secret-bearing in shape**. The source never reads that member, and the listing is requested only for an estate that opts in, so by default none of it reaches the scanner at all. **And `ListSandboxes` and `GetSandbox` return each sandbox's `environment` map** (`SandboxSpec`, field 5), which the proto does **not** annotate secret and which is where a sandbox's tokens commonly go. The source decodes with a message that omits that field, so its bytes are skipped as unknown and no value becomes a string. A test holds marker strings in every discarded member, in `environment`, and in a credential value, out of the whole report. |
 
 **The provider listing is opt-in and off by default**, for the same reason
 LangSmith's deployments listing is: the listing carries secrets. The difference
@@ -736,6 +740,32 @@ in much stronger terms than it currently appears.
 Measuring it is cheap once a gateway is authenticated. Until then, an estate
 asking what opting in costs should be told that the lower bound is credential
 names and the upper bound has not been established.
+
+**R-OS2 — no read-only identity on mutual TLS: ACCEPTED for Inflect's own
+gateway, owner decision 2026-12-18.** The measurement under R-OS1 showed that
+an mTLS identity is authorised by role, with no scopes. The only client role
+Inflect's gateway issues, `openshell-user`, can create, execute in and delete
+sandboxes, and the OIDC path on which `sandbox:read` could bind is not
+configured, because no identity-provider client exists. So on Inflect's own
+estate the OpenShell source's credential is a client certificate that can
+write, bounded by the declared surface and the manifest hash and by nothing in
+the gateway.
+
+The owner chose that over standing up OIDC for the pilot. The certificate is the
+scanner's own, not the worker's. It is issued from a signing request, with the
+key created on the app VM, and lives 90 days, because OpenShell has no
+revocation: retiring one certificate early means regenerating the CA and
+re-issuing the worker's as well. The procedure and its reasons are in
+`deploy/openshell/README.md` ("The harness scanner's client certificate").
+
+Residual: a leaked scanner key can create, execute in and delete sandboxes on
+Inflect's gateway until it expires or the CA is regenerated. The gateway admits
+connections from the app VM only, so the key is useful only to something
+already running there. A client estate on mutual TLS is in the same position,
+and accepting it there is the client's decision; the onboarding guide says so.
+Closing R-OS2 means configuring OIDC and measuring that a `sandbox:read` token
+is refused a mutation — the proto declares that refusal, and nobody has yet
+observed it.
 
 
 What this assessment relies on that has no source on `main` today, and who
