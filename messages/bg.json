@@ -21142,7 +21142,14 @@
       "CRM_SALES_ORDER_CREATED": "Отворена поръчка за продажба",
       "CRM_SALES_ORDER_CONFIRMED": "Поръчката за продажба е потвърдена от клиента",
       "CRM_SALES_ORDER_CANCELLED": "Поръчката за продажба е отменена",
-      "CRM_ORDER_POLICY_CHANGED": "Променен е редът за поръчки"
+      "CRM_ORDER_POLICY_CHANGED": "Променен е редът за поръчки",
+      "CRM_STOCK_CONNECTION_CREATED": "Добавена е връзка със склад",
+      "CRM_STOCK_CONNECTION_UPDATED": "Променена е връзка със склад",
+      "CRM_STOCK_LINK_SET": "Продукт е свързан със складов артикул",
+      "CRM_STOCK_LINK_REMOVED": "Продукт е отделен от складовия си артикул",
+      "CRM_STOCK_MOVEMENT_APPLIED": "Доставка или връщане е отчетено по поръчка",
+      "CRM_STOCK_MOVEMENT_REJECTED": "Доставка или връщане е отказано",
+      "CRM_STOCK_MOVEMENT_SOURCE_CHANGED": "Складово движение е изпратено отново с друго съдържание"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21555,7 +21562,13 @@
       "crm_order_settings": "Ред за поръчки",
       "crm_sales_order": "Поръчка за продажба",
       "crm_sales_order_line": "Ред от поръчка за продажба",
-      "crm_sales_order_event": "Стъпка от поръчка за продажба"
+      "crm_sales_order_event": "Стъпка от поръчка за продажба",
+      "crm_stock_connection": "Връзка със склад",
+      "crm_stock_item_link": "Връзка към складов артикул",
+      "crm_stock_movement": "Складово движение",
+      "crm_stock_movement_line": "Ред от складово движение",
+      "crm_stock_fixture_balance": "Пробна складова наличност",
+      "crm_stock_fixture_movement": "Пробно складово движение"
     }
   },
   "workspaceText": {
@@ -23569,7 +23582,9 @@
           "TASK_RESCHEDULED": "Променен срок на задача",
           "ORDER_CREATED": "Отворена поръчка",
           "ORDER_CONFIRMED": "Потвърдена поръчка",
-          "ORDER_CANCELLED": "Отменена поръчка"
+          "ORDER_CANCELLED": "Отменена поръчка",
+          "ORDER_DELIVERED": "Доставка по поръчка",
+          "ORDER_RETURNED": "Връщане по поръчка"
         }
       },
       "search": {
@@ -26729,7 +26744,8 @@
           "kind": {
             "CREATED": "Отворена",
             "CONFIRMED": "Потвърдена от клиента",
-            "CANCELLED": "Отменена"
+            "CANCELLED": "Отменена",
+            "FULFILMENT": "Състоянието на доставката е променено от склада"
           }
         },
         "confirm": {
