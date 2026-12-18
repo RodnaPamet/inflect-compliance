@@ -37,6 +37,11 @@ const mockGetEvalNightlySwitches = jest.fn(async () => ({ nightlies: {}, canSwit
 jest.mock('@/app-layer/usecases/eval-nightly-switches', () => ({
     getEvalNightlySwitches: () => mockGetEvalNightlySwitches(),
 }));
+// The firm's request fields (Infleqt Audit 4Ug): read only for an
+// audit-edition organization, which this test's context is not.
+jest.mock('@/app-layer/usecases/firm-request-fields', () => ({
+    getFirmRequestFields: jest.fn(async () => null),
+}));
 jest.mock('next-intl/server', () => ({
     getTranslations: async () => (key: string) => key,
     getLocale: async () => 'en',
