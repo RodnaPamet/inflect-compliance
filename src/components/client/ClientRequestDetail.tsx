@@ -35,6 +35,7 @@ import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { apiErrorMessage } from '@/lib/api-error';
 import { RequestItemList, type RequestItem } from '@/components/evidence-requests/RequestItemList';
+import { RequestTemplateList } from '@/components/evidence-requests/RequestTemplateList';
 import { RequestHistoryList, RequestPageBody } from '@/components/evidence-requests/RequestPageBody';
 
 import { CLIENT_STATUS_VARIANT, clientApi, type ClientRequestDetail as Detail } from './client-request-types';
@@ -55,6 +56,7 @@ import { AddColleagues } from './AddColleagues';
 export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: string; requestId: string }) {
     const t = useTranslations('clientRequests');
     const tp = useTranslations('requestPage');
+    const tTemplates = useTranslations('requestTemplates');
     const toast = useToast();
     const triggerUndoToast = useToastWithUndo();
     const base = clientApi(tenantSlug, `/${encodeURIComponent(requestId)}`);
@@ -237,9 +239,22 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                             {
                                 key: 'documents',
                                 label: tp('tabs.documents'),
-                                count: items.length,
+                                count: items.length + (r.templates?.length ?? 0),
                                 content: (
                                     <div className="space-y-section">
+                                        {(r.templates?.length ?? 0) > 0 && (
+                                            <section className="space-y-default" aria-labelledby="client-request-templates-heading">
+                                                <Heading level={3} as="h2" id="client-request-templates-heading">
+                                                    {tTemplates('heading')}
+                                                </Heading>
+                                                <p className="text-sm text-content-muted">{tTemplates('clientHint')}</p>
+                                                <RequestTemplateList
+                                                    idPrefix="client-request-templates"
+                                                    templates={r.templates ?? []}
+                                                    downloadHref={(x) => `${base}/templates/${encodeURIComponent(x.id)}/download`}
+                                                />
+                                            </section>
+                                        )}
                                         <section className="space-y-default" aria-labelledby="client-request-items-heading">
                                             <Heading level={3} as="h2" id="client-request-items-heading">
                                                 {t('sectionProvided')}

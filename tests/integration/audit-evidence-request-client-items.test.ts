@@ -52,6 +52,7 @@ const EMAIL = '@client-items-it.test';
 const SECRET_MARKER = 'leavers-q4-a7f3c9';
 const SECRET_URL = `https://share.example.com/s/${SECRET_MARKER}?token=abc123`;
 
+const PEOPLE = ['auditor', 'auditor2', 'contributor', 'colleague', 'bystander', 'manager', 'outsider'];
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
 let auditId = '';
@@ -73,7 +74,8 @@ async function clear() {
     }
     await deleteAuditRowsForTenants(prisma, [A, B]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
+    // The address is encrypted at rest, so a suffix match finds nothing: delete by the lookup hash.
+    await prisma.user.deleteMany({ where: { emailHash: { in: PEOPLE.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
 async function member(key: string, tenantId: string, role: Role, clientLevel?: ClientLevel) {

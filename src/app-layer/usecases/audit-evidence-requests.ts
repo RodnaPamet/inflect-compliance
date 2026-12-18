@@ -71,6 +71,13 @@ import {
 } from '../notifications/evidence-request';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
+import {
+    copyTemplatesInTx,
+    REQUEST_TEMPLATE_CAP,
+    TEMPLATE_SELECT,
+    templateViewOf,
+    type RequestTemplateView,
+} from './evidence-request-templates';
 import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { countRequestNotes } from './evidence-request-notes';
@@ -127,6 +134,11 @@ const requestSelect = {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: CLIENT_ITEM_CAP,
     },
+    templates: {
+        select: TEMPLATE_SELECT,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: REQUEST_TEMPLATE_CAP,
+    },
 } satisfies Prisma.AuditEvidenceRequestSelect;
 
 type RequestRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof requestSelect }>;
@@ -165,6 +177,11 @@ export interface EvidenceRequestView {
         createdAt: string;
         promotedEvidenceId: string | null;
     }>;
+    /**
+     * Files the firm attached for the client to download (Infleqt Audit 4Uf).
+     * Changed by whoever may edit the request (`actions.edit`).
+     */
+    templates: RequestTemplateView[];
     createdByUserId: string;
     createdAt: string;
     openedAt: string | null;
@@ -214,6 +231,7 @@ async function namesFor(db: PrismaTx, rows: readonly RequestRow[]): Promise<Name
             rows.flatMap((r) => [
                 ...[...r.requesters, ...r.requestees].map((p) => p.userId),
                 ...r.clientItems.map((i) => i.addedByUserId),
+                ...r.templates.map((t) => t.addedByUserId),
             ]),
         ),
     ];
@@ -254,6 +272,7 @@ function toView(ctx: RequestContext, row: RequestRow, names: NameMap, now = new 
             createdAt: i.createdAt.toISOString(),
             promotedEvidenceId: i.promotedEvidenceId,
         })),
+        templates: row.templates.map((t) => templateViewOf(t, names)),
         createdByUserId: row.createdByUserId,
         createdAt: row.createdAt.toISOString(),
         openedAt: iso(row.openedAt),
@@ -1490,6 +1509,8 @@ export interface EvidenceRequestCopyResult {
         peopleDropped: Array<{ id: string; name: string | null }>;
         controlDropped: boolean;
     }>;
+    /** Template files the copies took from the requests they were copied from (4Uf). */
+    templatesCopied: number;
 }
 
 /**
@@ -1500,14 +1521,15 @@ export interface EvidenceRequestCopyResult {
  * side: the copier is always a requester, the prior requesters follow up to
  * five, and the prior requestees who can still upload evidence. Nothing of the
  * prior year's answer is copied — no due date, evidence, response, decision or
- * checklist item (a checklist item belongs to its own audit). A title already
+ * checklist item (a checklist item belongs to its own audit). The template
+ * files come along unless `copyTemplates` is false (4Uf, decision 122). A title already
  * in the audit is skipped, so copying twice is harmless. Only in the audit
  * edition: Inflect Compliance behaves as before (roadmap rule 3). A draft
  * tells nobody, so this sends no email and rings no bell.
  */
 export async function copyEvidenceRequestsForward(
     ctx: RequestContext,
-    input: { fromAuditId: string; toAuditId: string; requestIds: string[] },
+    input: { fromAuditId: string; toAuditId: string; requestIds: string[]; copyTemplates?: boolean },
 ): Promise<EvidenceRequestCopyResult> {
     await assertCanCreateEvidenceRequest(ctx, input.toAuditId);
     if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
@@ -1564,7 +1586,8 @@ export async function copyEvidenceRequestsForward(
         const people = rows.flatMap((r) => [...r.requesters, ...r.requestees].map((p) => p.userId));
         const eligibility = await readEligibility(db, ctx, [ctx.userId, ...people]);
 
-        const out: EvidenceRequestCopyResult = { created: 0, createdIds: [], skipped: [], adjusted: [] };
+        const out: EvidenceRequestCopyResult = { created: 0, createdIds: [], skipped: [], adjusted: [], templatesCopied: 0 };
+        const copiedPairs: Array<{ fromRequestId: string; toRequestId: string }> = [];
         const dropsByRow: Array<{ label: string; title: string; dropped: string[]; controlDropped: boolean }> = [];
         for (const row of rows) {
             const label = evidenceRequestLabel(row.number);
@@ -1601,9 +1624,12 @@ export async function copyEvidenceRequestsForward(
                 copiedFrom: { auditId: input.fromAuditId, requestId: row.id },
             });
             out.createdIds.push(id);
+            copiedPairs.push({ fromRequestId: row.id, toRequestId: id });
             if (dropped.length > 0 || controlDropped) dropsByRow.push({ label, title: row.title, dropped, controlDropped });
         }
         out.created = out.createdIds.length;
+        // On unless the copier turned it off (decision 122).
+        if (input.copyTemplates !== false) out.templatesCopied = await copyTemplatesInTx(db, ctx, copiedPairs);
 
         const droppedIds = [...new Set(dropsByRow.flatMap((d) => d.dropped))];
         const users = droppedIds.length
@@ -1630,6 +1656,7 @@ export async function copyEvidenceRequestsForward(
                 created: out.created,
                 skipped: out.skipped.length,
                 adjusted: out.adjusted.length,
+                templatesCopied: out.templatesCopied,
             },
         });
         return out;

@@ -7,6 +7,7 @@
  * may do on this request, so a page offers exactly those and computes none.
  */
 import type { FileSafetyState } from '@/components/evidence-requests/RequestItemList';
+import type { RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
 import { useTranslations } from 'next-intl';
 import { useCallback } from 'react';
 
@@ -58,6 +59,8 @@ export interface EvidenceRequestRow {
         createdAt: string;
         promotedEvidenceId: string | null;
     }>;
+    /** Files the firm attached for the client to download (Infleqt Audit 4Uf). */
+    templates?: RequestTemplate[];
     createdByUserId: string;
     createdAt: string;
     openedAt: string | null;

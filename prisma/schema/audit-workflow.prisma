@@ -902,6 +902,7 @@ model AuditEvidenceRequest {
   evidenceLinks      AuditEvidenceRequestEvidence[]
   clientItems        AuditEvidenceRequestClientItem[]
   notes              AuditEvidenceRequestNote[]
+  templates          AuditEvidenceRequestTemplate[]
   comments           Comment[]
 
   @@unique([id, tenantId])
@@ -936,6 +937,29 @@ model AuditEvidenceRequestNote {
   request AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
   @@index([tenantId, requestId, createdAt])
+  @@schema("public")
+}
+
+/// A file the firm attaches to a request for the client to download: a blank
+/// workbook, a form to fill (Infleqt Audit 4Uf; owner decisions 120-123). Added
+/// and removed by anybody who may edit the request, while it is Draft, Open or
+/// Returned. Its `FileRecord` is shared only with the templates a copy-forward
+/// made from it, so removing the last holder deletes the bytes. A row never
+/// changes (trigger `audit_evidence_request_template_frozen`).
+model AuditEvidenceRequestTemplate {
+  id            String   @id @default(cuid())
+  tenantId      String
+  requestId     String
+  fileRecordId  String
+  addedByUserId String
+  createdAt     DateTime @default(now())
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id])
+  request    AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  fileRecord FileRecord           @relation(fields: [fileRecordId, tenantId], references: [id, tenantId])
+
+  @@index([tenantId, requestId, createdAt])
+  @@index([tenantId, fileRecordId])
   @@schema("public")
 }
 

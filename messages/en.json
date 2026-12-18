@@ -20900,7 +20900,9 @@
       "CRM_MARKETING_DISPATCH_HELD": "Campaign sending held: the mail sink holds more than the restored records",
       "CRM_MARKETING_SINK_RECONCILED": "The mail sink was read back",
       "CRM_MARKETING_DISPATCH_RELEASED": "Campaign sending hold released",
-      "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
+      "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed",
+      "EVIDENCE_REQUEST_TEMPLATE_ADDED": "Template file attached to an evidence request",
+      "EVIDENCE_REQUEST_TEMPLATE_REMOVED": "Template file removed from an evidence request"
     },
     "entity": {
       "access_review": "Access review",
@@ -21302,7 +21304,8 @@
       "crm_marketing_sink_account": "Simulated marketing sink account",
       "crm_campaign_delivery": "CRM campaign delivery",
       "crm_marketing_dispatch_state": "CRM campaign dispatch state",
-      "task_reminder": "Task reminder"
+      "task_reminder": "Task reminder",
+      "audit_evidence_request_template": "Evidence request template file"
     }
   },
   "workspaceText": {
@@ -22939,6 +22942,37 @@
     "waitingForCheck": "Waiting for its safety check",
     "waitingForCheckHint": "It can be opened once the virus check has cleared it.",
     "flagged": "Flagged as unsafe"
+  },
+  "requestTemplates": {
+    "heading": "Templates",
+    "firmHint": "Files for the client to download and fill in.",
+    "clientHint": "Your auditors attached these for you to download and fill in. Upload your filled copy below.",
+    "empty": "No templates.",
+    "addedBy": "Attached by {name} · {at}",
+    "remove": "Remove",
+    "keep": "Keep",
+    "undo": "Undo",
+    "removed": "{name} removed",
+    "removeFailed": "The template could not be removed.",
+    "fileLabel": "Template file",
+    "choose": "Choose a file",
+    "attach": "Attach",
+    "attachFailed": "The template could not be attached.",
+    "full": "A request holds at most {max} templates.",
+    "refused": {
+      "TOO_LARGE": "This file is larger than an upload may be.",
+      "WRONG_TYPE": "This kind of file cannot be attached.",
+      "INFECTED": "The virus check flagged this file as unsafe, so it was not kept."
+    },
+    "formSection": "Templates for the client",
+    "formHint": "Files the client downloads and fills in, such as a blank workbook. They are attached when you save.",
+    "willAttach": "Attached when you save",
+    "willRemove": "Removed when you save",
+    "formFailed": "The request was saved, but these files were not attached: {names}. Add them again on this page.",
+    "openFailed": "{label} was saved as a draft with its files, but could not be sent. Send it from this page.",
+    "copyLabel": "Copy template files",
+    "copyHint": "Each copy keeps the template files of the request it comes from.",
+    "copied": "{count, plural, one {# template file copied.} other {# template files copied.}}"
   },
   "modules": {
     "switcherTitle": "Modules",
