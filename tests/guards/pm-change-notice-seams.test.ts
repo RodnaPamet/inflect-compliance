@@ -79,7 +79,11 @@ const SQL_WRITE = new RegExp(`\\b(UPDATE|INSERT\\s+INTO|DELETE\\s+FROM)\\s+"?pm"
 /** `file#function` → why it writes a noticed table without a notice. */
 const EXEMPT: Record<string, string> = {
     'src/app-layer/repositories/pm/WorkItemRepository.ts#rewriteSortKey':
-        "a restore's new place for a row whose kept place a live row took: the restore's own `restoreDeletion` records an upsert notice for every row of the group in the same transaction",
+        "a restore's new place for a row whose kept place a live row took (the restore's own `restoreDeletion` records an upsert notice for every row of the group in the same transaction), and the nightly rebalance's rewrite, which keeps every row's order, so no view shows anything different",
+    'src/app-layer/repositories/pm/WorkItemRepository.ts#hardDelete':
+        'the nightly purge of items deleted more than 30 days ago: no live view shows them, and the Deleted view reads its list again on its next notice or focus',
+    'src/app-layer/repositories/pm/WorkItemRepository.ts#hardDeleteProject':
+        'the nightly purge of a project deleted more than 30 days ago, after its items: no live view shows it',
     'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#unassignAll':
         "a member's removal, in Platform's transaction, which binds no PM collector; the removal's `access` notice ends the person's streams and every other view reads the items again on its next notice or focus",
 };

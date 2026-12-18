@@ -1881,6 +1881,7 @@
   "externalUrl is required for EXTERNAL_LINK content type": "externalUrl е задължително за съдържание от тип EXTERNAL_LINK",
   "fileId is required": "fileId е задължително",
   "from required": "from е задължително",
+  "hardDelete: the batch is not locked": "hardDelete: партидата не е заключена",
   "horizonDays must be an integer from 1 to {0}": "horizonDays трябва да е цяло число от 1 до {0}",
   "identity_reconciliation.confirm is required": "Необходимо е правото identity_reconciliation.confirm",
   "identity_reconciliation.view is required": "Необходимо е правото identity_reconciliation.view",

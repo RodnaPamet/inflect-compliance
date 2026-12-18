@@ -1,7 +1,25 @@
 /**
- * The PM module's background jobs, as the executor registry runs them (module
- * map, F1). Empty until the module's first job (A2's purge and rebalance).
- * Every job added here is named `pm-…`, so the registry asks whether the
- * workspace still holds PM before it runs one, as it does for CRM's.
+ * The Islestone module's background jobs, as the executor registry runs them
+ * (Islestone module A2d). The registry imports this file (a seam in
+ * `eslint-rules/module-boundaries.js`) and wraps each entry in its own result
+ * shape. Every job here is named `pm-…`, so the registry asks whether the
+ * workspace still holds PM before it runs one; each runs as the workspace's
+ * system user, which holds the module's system role.
  */
-export {};
+import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
+
+/** Purge one workspace's items and projects deleted past the window (`pm-work-item-purge`). */
+export async function runPmWorkItemPurge(payload: { tenantId: string }): Promise<PurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceWorkItems } = await import('@/app-layer/usecases/pm/work-item-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-work-item-purge' });
+    return purgeWorkspaceWorkItems(ctx);
+}
+
+/** Rewrite one workspace's long sort keys, keeping their order (`pm-work-item-sortkey-rebalance`). */
+export async function runPmSortKeyRebalance(payload: { tenantId: string }): Promise<RebalanceOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { rebalanceWorkspaceSortKeys } = await import('@/app-layer/usecases/pm/work-item-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-work-item-sortkey-rebalance' });
+    return rebalanceWorkspaceSortKeys(ctx);
+}

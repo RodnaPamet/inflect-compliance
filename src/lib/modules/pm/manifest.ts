@@ -72,7 +72,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: [],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance'],
     search: [],
     taskPage: null,
 };

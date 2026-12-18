@@ -178,9 +178,14 @@ describe('an executor that computes a refusal must report one', () => {
             // `module-automation-sweep-dispatch` (P11.3a), which refuse
             // nothing: a rule whose author no longer stands is recorded as
             // its run's outcome, and a fan-out failure is counted.
-            callSites: 74,
+            // 77 since `module-maintenance-dispatch`, `pm-work-item-purge` and
+            // `pm-work-item-sortkey-rebalance` (Islestone module A2d), which
+            // refuse nothing: a workspace that no longer holds the module is
+            // refused by the registry's admission before the job runs, and a
+            // failure throws.
+            callSites: 77,
             carryingASignal: 15,
-            withoutASignal: 59,
+            withoutASignal: 62,
         });
     });
 

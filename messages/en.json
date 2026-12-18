@@ -21209,7 +21209,8 @@
       "WORK_ITEM_WATCHER_ADDED": "Work item watcher added",
       "WORK_ITEM_WATCHER_REMOVED": "Work item watcher removed",
       "WORK_ITEM_LINKED": "Link added to a work item",
-      "WORK_ITEM_UNLINKED": "Link removed from a work item"
+      "WORK_ITEM_UNLINKED": "Link removed from a work item",
+      "WORK_ITEM_PURGED": "Deleted work items purged"
     },
     "entity": {
       "access_review": "Access review",
