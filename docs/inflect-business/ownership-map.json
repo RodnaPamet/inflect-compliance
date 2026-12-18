@@ -409,6 +409,7 @@
     "controls.prisma": "GRC",
     "crm.prisma": "CRM",
     "crm-channels.prisma": "CRM",
+    "crm-marketing.prisma": "CRM",
     "enums.prisma": "PLATFORM",
     "evals.prisma": "PLATFORM",
     "evidence.prisma": "GRC",
@@ -434,6 +435,9 @@
     "AccessReviewConnectedDecision": {"owner": "GRC"},
     "AccessReviewDecision": {"owner": "GRC"},
     "AgentActionReceipt": {"owner": "GRC"},
+    "AgentProposal": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
+    "AgentProposalApproval": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
+    "AgentProposalSampleAudit": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
     "AiDecisionLog": {"owner": "GRC"},
     "AuditEvidenceRequest": {"owner": "GRC", "shared": ["AUDIT"], "note": "Evidence requests run in both editions."},
     "AuditEvidenceRequestClientItem": {"owner": "AUDIT", "note": "What a Client adds to a request; the Client exists only in the audit edition."},
@@ -448,12 +452,18 @@
     "ExternalAuditorGrantTemplate": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
     "FileRecord": {"owner": "PLATFORM", "note": "Stored file; the record pointing at it belongs to its module."},
     "IdentityDepartmentGroupRule": {"owner": "GRC"},
+    "KnowledgeChunk": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
+    "KnowledgeChunkEmbedding": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
     "OrgDashboardWidget": {"owner": "GRC"},
     "OrgInitiativeLink": {"owner": "GRC"},
     "OrgMaturityRating": {"owner": "GRC"},
     "OrgSecurityInitiative": {"owner": "GRC"},
     "OrgThreatLevel": {"owner": "GRC"},
     "TenantOnboarding": {"owner": "GRC"},
-    "Vendor": {"owner": "GRC", "note": "Dual-use: the plan maps ERP suppliers onto this record (P15 bills); until that contract exists ERP reads it, never writes its GRC fields."}
+    "Vendor": {"owner": "GRC", "note": "Dual-use: the plan maps ERP suppliers onto this record (P15 bills); until that contract exists ERP reads it, never writes its GRC fields."},
+    "WorkflowRun": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
+    "WorkflowRunCheckpoint": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
+    "WorkflowRunDeferral": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
+    "WorkflowStep": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."}
   }
 }
