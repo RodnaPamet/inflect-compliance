@@ -38,6 +38,7 @@ import {
 } from '@/lib/audit-evidence-requests/rules';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { clientRefusal, isClientVisibleStatus } from '@/lib/client/scope-rules';
+import { restrictionsOf } from '@/lib/audit-evidence-requests/restrictions';
 import { assertClientMay, clientEvidenceRequestWhere, clientViewerOf } from '../policies/client-scope';
 import {
     COMMENT_MAX_LENGTH,
@@ -364,6 +365,9 @@ async function loadClientRequestTarget(db: PrismaTx, ctx: RequestContext, reques
             status: true,
             auditId: true,
             audit: { select: { status: true } },
+            restrictClientVisibility: true,
+            restrictClientDownloads: true,
+            restrictClientColleagues: true,
             requesters: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
             requestees: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
         },
@@ -373,6 +377,7 @@ async function loadClientRequestTarget(db: PrismaTx, ctx: RequestContext, reques
         status: r.status as EvidenceRequestStatus,
         requesteeIds: r.requestees.map((p) => p.userId),
         auditReadOnly: isAuditReadOnly(r.audit.status),
+        restrictions: restrictionsOf(r),
     };
     const loaded: LoadedTarget = {
         label: evidenceRequestLabel(r.number),

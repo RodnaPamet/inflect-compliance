@@ -21,6 +21,7 @@
  */
 import { mayDoAuditFieldwork, type FieldworkPermissionInput } from '@/lib/audit-fieldwork';
 import type { PermissionSet } from '@/lib/permissions';
+import { RESTRICTION_STATUSES } from './restrictions';
 
 export const EVIDENCE_REQUEST_STATUSES = ['DRAFT', 'OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPTED', 'CANCELLED'] as const;
 export type EvidenceRequestStatus = (typeof EVIDENCE_REQUEST_STATUSES)[number];
@@ -112,6 +113,18 @@ export function transitionRefusal(
 export function editRefusal(viewer: EvidenceRequestViewer, r: EvidenceRequestFacts): EvidenceRequestRefusal | null {
     if (r.auditReadOnly) return 'AUDIT_READ_ONLY';
     if (!EDITABLE_STATUSES.includes(r.status)) return 'WRONG_STATUS';
+    if (!isRequester(viewer, r)) return 'NOT_A_REQUESTER';
+    return null;
+}
+
+/**
+ * Why `viewer` may not change a request's restrictions on the client
+ * (Infleqt Audit 4Ul, decision 151): the edit rule's person (a requester doing
+ * fieldwork, the audit live), at any status before acceptance.
+ */
+export function restrictionRefusal(viewer: EvidenceRequestViewer, r: EvidenceRequestFacts): EvidenceRequestRefusal | null {
+    if (r.auditReadOnly) return 'AUDIT_READ_ONLY';
+    if (!(RESTRICTION_STATUSES as readonly string[]).includes(r.status)) return 'WRONG_STATUS';
     if (!isRequester(viewer, r)) return 'NOT_A_REQUESTER';
     return null;
 }

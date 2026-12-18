@@ -3009,6 +3009,21 @@
               "notifyByEmail"
             ],
             "additionalProperties": false
+          },
+          "restrictions": {
+            "type": "object",
+            "properties": {
+              "visibility": {
+                "type": "boolean"
+              },
+              "downloads": {
+                "type": "boolean"
+              },
+              "colleagues": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -3016,7 +3031,7 @@
           "title"
         ],
         "additionalProperties": false,
-        "description": "Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent. A draft may carry `release`, the day (tomorrow or later) it opens by itself as the caller, with or without the opening email."
+        "description": "Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent. A draft may carry `release`, the day (tomorrow or later) it opens by itself as the caller, with or without the opening email. In an audit firm's client workspace, `restrictions` restricts it on the client: `visibility` (only the client users asked see it), `downloads` (a client user downloads only the files they uploaded), `colleagues` (no client user adds colleagues)."
       },
       "EvidenceRequestImportRequest": {
         "type": "object",
@@ -3196,6 +3211,22 @@
         "additionalProperties": false,
         "description": "Give drafts of one audit a release date, all or none: each opens by itself from 08:00 on that day, as the caller, with or without the opening email. The caller must be able to open each draft now. `release: null` takes the dates off."
       },
+      "EvidenceRequestRestrictionsRequest": {
+        "type": "object",
+        "properties": {
+          "visibility": {
+            "type": "boolean"
+          },
+          "downloads": {
+            "type": "boolean"
+          },
+          "colleagues": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Audit firm client workspaces only. Whoever may edit the request sets its restrictions on the client, at any status before it is accepted: `visibility` (only the client users it is asked of see it), `downloads` (a client user downloads only the files they uploaded, and the firm's template files), `colleagues` (no client user adds colleagues; only the firm changes who it is asked of). A switch left out keeps its value."
+      },
       "EvidenceRequestTagRequest": {
         "type": "object",
         "properties": {
@@ -3361,10 +3392,25 @@
               "notifyByEmail"
             ],
             "additionalProperties": false
+          },
+          "restrictions": {
+            "type": "object",
+            "properties": {
+              "visibility": {
+                "type": "boolean"
+              },
+              "downloads": {
+                "type": "boolean"
+              },
+              "colleagues": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false,
-        "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side's primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm's request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off)."
+        "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side's primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm's request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm's client workspace, `restrictions` sets the switches it names on the client and keeps the others."
       },
       "EvidenceReview": {
         "type": "object",
@@ -28215,6 +28261,49 @@
             },
             "required": true,
             "name": "noteId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful response. The success schema is not yet published in the contract."
+          },
+          "default": {
+            "description": "Error — see the ErrorResponse envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/t/{tenantSlug}/audits/evidence-requests/{requestId}/restrictions": {
+      "put": {
+        "summary": "PUT /api/t/{tenantSlug}/audits/evidence-requests/{requestId}/restrictions",
+        "description": "Stub entry — this route exists but its request/response schema is not yet published in the machine-readable contract. The path, method, and required path parameters are accurate; the body and success shape are not yet formally documented. See `docs/api-consumer-guide.md`. (The critical-endpoint set carries full request/response/permission/rate-limit entries.)",
+        "tags": [
+          "audits"
+        ],
+        "x-stub": true,
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "tenantSlug",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "requestId",
             "in": "path"
           }
         ],

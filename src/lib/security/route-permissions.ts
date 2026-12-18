@@ -2355,6 +2355,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'audits.view',
         note: "The caller's own bell for an evidence request: on, off, or the usual rules.",
     },
+    // Infleqt Audit 4Ul (#6455) — a request's restrictions on the client: set
+    // by whoever may edit the request, before it is accepted; the usecase asks
+    // the request's own rule and refuses outside the audit edition.
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+\\/restrictions$`),
+        methods: ['PUT'],
+        permission: 'audits.fieldwork',
+        note: "Restrict an evidence request on the client: who sees it, who downloads its files, whether a client adds colleagues.",
+    },
     // Step 4d (#3681) — the agent-audit reliance pack. Assembling it freezes
     // it, so the key is the freeze population's, as for the auditor routes.
     {

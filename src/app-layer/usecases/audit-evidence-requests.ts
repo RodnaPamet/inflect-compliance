@@ -25,6 +25,11 @@
  *     for both, never the actor. A failed bell never undoes the step.
  *   • Linking evidence never writes the evidence row.
  *   • A completed or cancelled audit's requests are read-only.
+ *   • In an audit firm's client workspace the firm restricts one request on
+ *     the client (Infleqt Audit 4Ul): who sees it, who downloads its files,
+ *     whether a client adds colleagues. Set on create, on edit and on the
+ *     request page by whoever may edit it, before it is accepted; copied
+ *     forward; every change audited (`EVIDENCE_REQUEST_RESTRICTIONS_CHANGED`).
  */
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
@@ -51,6 +56,7 @@ import {
     TRANSITION_RULES,
     offeredActions,
     peopleRefusal,
+    restrictionRefusal,
     type EvidenceRequestFacts,
     type EvidenceRequestStatus,
     type EvidenceRequestTransition,
@@ -61,6 +67,7 @@ import {
     assertCanEditEvidenceRequest,
     assertCanLinkEvidence,
     assertCanReadEvidenceRequests,
+    assertCanSetEvidenceRequestRestrictions,
     assertCanTagEvidenceRequests,
     assertCanTransitionEvidenceRequest,
 } from '../policies/audit-evidence-request.policies';
@@ -101,6 +108,16 @@ import {
     type ReleaseFailure,
 } from '@/lib/audit-evidence-requests/release';
 import { env } from '@/env';
+import {
+    anyRestriction,
+    changedRestrictions,
+    NO_RESTRICTIONS,
+    restrictionColumns,
+    restrictionsOf,
+    withRestrictions,
+    type RequestRestriction,
+    type RequestRestrictions,
+} from '@/lib/audit-evidence-requests/restrictions';
 
 /** At most this many requests are read in one list; one more says it was cut. */
 export const EVIDENCE_REQUEST_READ_CAP = 500;
@@ -139,6 +156,9 @@ const requestSelect = {
     releaseScheduledAt: true,
     releaseFailedOn: true,
     releaseFailure: true,
+    restrictClientVisibility: true,
+    restrictClientDownloads: true,
+    restrictClientColleagues: true,
     audit: { select: { title: true, status: true } },
     control: { select: { id: true, code: true, name: true } },
     auditChecklistItem: { select: { id: true, prompt: true } },
@@ -257,6 +277,13 @@ export interface EvidenceRequestView {
     release: { on: string; notifyByEmail: boolean; scheduledBy: { id: string; name: string | null }; scheduledAt: string } | null;
     /** The last release that could not be done: its day and why (4Uj). Null when none. */
     releaseFailure: { on: string; reason: ReleaseFailure } | null;
+    /**
+     * The firm's restrictions on the client (Infleqt Audit 4Ul) and whether
+     * the caller may change them. On a single read in an audit firm's client
+     * workspace; absent on a list and outside the audit edition, where a
+     * request has no client to restrict.
+     */
+    clientRestrictions?: { set: RequestRestrictions; editable: boolean };
 }
 
 function factsOf(row: RequestRow): EvidenceRequestFacts {
@@ -391,7 +418,12 @@ function cleanTitle(title: string): string {
 }
 
 async function viewOf(db: PrismaTx, ctx: RequestContext, row: RequestRow): Promise<EvidenceRequestView> {
-    return toView(ctx, row, await namesFor(db, [row]), new Date(), await readFirmRequestFields(ctx.tenantId));
+    const view = toView(ctx, row, await namesFor(db, [row]), new Date(), await readFirmRequestFields(ctx.tenantId));
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') return view;
+    return {
+        ...view,
+        clientRestrictions: { set: restrictionsOf(row), editable: restrictionRefusal(viewer(ctx), factsOf(row)) === null },
+    };
 }
 
 async function loadRequest(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestRow> {
@@ -693,6 +725,8 @@ export interface CreateEvidenceRequestInput {
     tags?: string[];
     /** A draft's release date (4Uj); refused with `open`. */
     release?: ReleaseInput | null;
+    /** The firm's restrictions on the client (4Ul); off unless named. Audit edition only. */
+    restrictions?: Partial<Record<RequestRestriction, boolean>>;
 }
 
 async function assertAuditWritable(db: PrismaTx, ctx: RequestContext, auditId: string) {
@@ -759,6 +793,7 @@ export async function createEvidenceRequestInTx(
         update: { lastValue: { increment: 1 } },
     });
     const now = new Date();
+    const restrictions = withRestrictions(NO_RESTRICTIONS, input.restrictions);
     const row = await db.auditEvidenceRequest.create({
         data: {
             tenantId: ctx.tenantId,
@@ -773,6 +808,7 @@ export async function createEvidenceRequestInTx(
             createdByUserId: ctx.userId,
             ...(status === 'OPEN' ? { openedAt: now, openedByUserId: ctx.userId } : {}),
             ...(input.firmValues ?? {}),
+            ...restrictionColumns(restrictions),
         },
         select: { id: true, number: true },
     });
@@ -791,6 +827,8 @@ export async function createEvidenceRequestInTx(
             status,
             requesterCount: requesterIds.length,
             requesteeCount: requesteeIds.length,
+            // The restrictions a request starts with are recorded with it (4Ul).
+            ...(anyRestriction(restrictions) ? { restrictions: { ...restrictions } } : {}),
             ...(input.copiedFrom
                 ? { copiedFromAuditId: input.copiedFrom.auditId, copiedFromRequestId: input.copiedFrom.requestId }
                 : {}),
@@ -813,6 +851,7 @@ export async function createEvidenceRequest(
     if (input.open && input.release) {
         throw badRequest('A request opened now cannot also have a release date.', { reason: 'RELEASE_WITH_OPEN' });
     }
+    if (anyRestriction(withRestrictions(NO_RESTRICTIONS, input.restrictions))) await assertRestrictionsOffered(ctx);
     const view = await runInTenantContext(ctx, async (db) => {
         await assertAuditWritable(db, ctx, input.auditId);
         const id = await createEvidenceRequestInTx(db, ctx, { ...input, firmValues });
@@ -851,6 +890,8 @@ export interface UpdateEvidenceRequestInput {
     firmFields?: FirmFieldInput;
     /** A draft's release date (4Uj): a day to schedule it, null to clear it, absent to keep. */
     release?: ReleaseInput | null;
+    /** The firm's restrictions on the client (4Ul): each switch named is set, the rest kept. */
+    restrictions?: Partial<Record<RequestRestriction, boolean>>;
 }
 
 /**
@@ -898,6 +939,7 @@ export async function updateEvidenceRequest(
     input: UpdateEvidenceRequestInput,
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
+    if (input.restrictions) await assertRestrictionsOffered(ctx);
     const editedAt = new Date();
     const { view, added } = await runInTenantContext(ctx, async (db) => {
         const row = await loadRequest(db, ctx, requestId);
@@ -944,6 +986,8 @@ export async function updateEvidenceRequest(
         // The release date last, so it is judged against the people just saved.
         if (input.release) await scheduleReleaseInTx(db, ctx, [await loadRequest(db, ctx, requestId)], input.release, editedAt);
         if (input.release === null) await clearReleaseInTx(db, ctx, [row]);
+        // Restrictions are their own audited change (4Ul); the edit rule above already admitted the caller.
+        if (input.restrictions) await applyRestrictionsInTx(db, ctx, row, input.restrictions);
 
         await logEvent(db, ctx, {
             action: 'EVIDENCE_REQUEST_UPDATED',
@@ -978,6 +1022,80 @@ export async function updateEvidenceRequest(
 function throwChanged(): never {
     throw new ConflictError('This evidence request changed while you were working on it. Reload it and try again.', {
         reason: 'EVIDENCE_REQUEST_CHANGED',
+    });
+}
+
+// ─── Restrictions on the client (Infleqt Audit 4Ul) ─────────────────
+
+/**
+ * A request restricts a client only in an audit firm's client workspace:
+ * anywhere else it has no client, and Inflect Compliance behaves as before
+ * (roadmap rule 3).
+ */
+async function assertRestrictionsOffered(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
+
+/**
+ * Inside a transaction: set the switches `input` names on a request the caller
+ * was admitted to, if any changes, and record the change with what it was
+ * before and after. A compare-and-set on the status and the switches read, so
+ * two people changing them at once cannot both win.
+ */
+async function applyRestrictionsInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    row: RequestRow,
+    input: Partial<Record<RequestRestriction, boolean>>,
+): Promise<boolean> {
+    const before = restrictionsOf(row);
+    const after = withRestrictions(before, input);
+    const changed = changedRestrictions(before, after);
+    if (changed.length === 0) return false;
+    const written = await db.auditEvidenceRequest.updateMany({
+        where: { id: row.id, tenantId: ctx.tenantId, status: row.status, ...restrictionColumns(before) },
+        data: restrictionColumns(after),
+    });
+    if (written.count !== 1) throwChanged();
+    await logEvent(db, ctx, {
+        action: 'EVIDENCE_REQUEST_RESTRICTIONS_CHANGED',
+        entityType: 'AuditEvidenceRequest',
+        entityId: row.id,
+        details: `Evidence request ${evidenceRequestLabel(row.number)}: restrictions on the client changed`,
+        detailsJson: {
+            category: 'access',
+            event: 'evidence_request_restrictions_changed',
+            auditId: row.auditId,
+            number: row.number,
+            changed,
+            before: { ...before },
+            after: { ...after },
+        },
+    });
+    return true;
+}
+
+/**
+ * Set a request's restrictions on the client (Infleqt Audit 4Ul; decisions
+ * 148-151) from its page: whoever may edit it, at any status before it is
+ * accepted, audit edition only. A switch left out keeps its value; nothing
+ * changed writes nothing. Nobody is told: a restriction takes away from the
+ * client, and the page they open shows it.
+ */
+export async function setEvidenceRequestRestrictions(
+    ctx: RequestContext,
+    requestId: string,
+    input: Partial<Record<RequestRestriction, boolean>>,
+): Promise<EvidenceRequestView> {
+    assertCanReadEvidenceRequests(ctx);
+    await assertRestrictionsOffered(ctx);
+    return runInTenantContext(ctx, async (db) => {
+        const row = await loadRequest(db, ctx, requestId);
+        await assertCanSetEvidenceRequestRestrictions(ctx, requestId, factsOf(row));
+        await applyRestrictionsInTx(db, ctx, row, input);
+        return viewOf(db, ctx, await loadRequest(db, ctx, requestId));
     });
 }
 
@@ -2094,6 +2212,9 @@ export async function copyEvidenceRequestsForward(
                 firmFieldValue1Id: true,
                 firmFieldValue2Id: true,
                 firmFieldValue3Id: true,
+                restrictClientVisibility: true,
+                restrictClientDownloads: true,
+                restrictClientColleagues: true,
                 requesters: { select: { userId: true, isPrimary: true }, orderBy: { createdAt: 'asc' } },
                 requestees: { select: { userId: true, isPrimary: true }, orderBy: { createdAt: 'asc' } },
             },
@@ -2161,6 +2282,8 @@ export async function copyEvidenceRequestsForward(
                 open: false,
                 copiedFrom: { auditId: input.fromAuditId, requestId: row.id },
                 firmValues: liveFirmValues(firmDefs, row),
+                // The firm's restrictions on the client come along (4Ul, decision 151).
+                restrictions: restrictionsOf(row),
             });
             out.createdIds.push(id);
             copiedPairs.push({ fromRequestId: row.id, toRequestId: id });

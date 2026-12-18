@@ -666,7 +666,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // confirmation (a cancellation renders it destructive, so it counts once
 // here), and "Release hold". Edit, Archive, the test sends, the language
 // switch and "Load more" are secondary or ghost.
-const MAX_PRIMARY_COUNT = 219;
+// 2026-12-18 — Infleqt Audit 4Ul request restrictions: 219 -> 220. One
+// primary is earned: "Save" in the restrictions dialog on the firm's request
+// page, its one commit. "Change", which only opens it, and "Cancel" are ghost.
+const MAX_PRIMARY_COUNT = 220;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

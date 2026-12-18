@@ -39,6 +39,7 @@ import { RequestTemplatesSection } from '../_components/RequestTemplatesSection'
 import { RequestTagsField } from '../_components/RequestTagsField';
 import { RequestActions } from '../_components/RequestActions';
 import { RequestBell } from '../_components/RequestBell';
+import { RequestRestrictionsField } from '../_components/RequestRestrictions';
 import { requestFormHref } from '../_components/RequestFormPage';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import {
@@ -212,6 +213,16 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                 label: f.name,
                                 value: f.value?.label ?? tp('noValue'),
                             })),
+                            // The firm's restrictions on the client (4Ul): in an audit firm's client workspace only.
+                            ...(r.clientRestrictions
+                                ? [
+                                      {
+                                          key: 'restrictions',
+                                          label: t('evidenceRequests.restrictions.fact'),
+                                          value: <RequestRestrictionsField request={r} onChanged={onChanged} />,
+                                      },
+                                  ]
+                                : []),
                             // The firm's tags (4Uh): firm only, so on this page and never the client's.
                             {
                                 key: 'tags',

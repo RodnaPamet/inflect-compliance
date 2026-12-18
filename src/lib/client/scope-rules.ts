@@ -26,6 +26,12 @@
  *   • An item a Client added (an upload or a web link) is removed only by the
  *     person who added it, while the request is OPEN or RETURNED, and never
  *     once an acceptance put it into the register (owner decision 64).
+ *   • The firm narrows one request with its restrictions (4Ul, decisions
+ *     148-151; `src/lib/audit-evidence-requests/restrictions.ts`): with
+ *     `visibility` a manager not asked does not see it; with `colleagues`
+ *     nobody adds colleagues to it; with `downloads` a Client downloads only
+ *     the files it uploaded itself (the firm's templates stay open). A
+ *     restriction only takes away; none of them widens anything.
  *
  * Pure and client-safe: the policy throws on these answers, a where-builder
  * reads the same visibility rule into a query, and a page offers exactly
@@ -37,6 +43,7 @@ import {
     TRANSITION_RULES,
     type EvidenceRequestStatus,
 } from '@/lib/audit-evidence-requests/rules';
+import type { RequestRestrictions } from '@/lib/audit-evidence-requests/restrictions';
 
 export const CLIENT_LEVELS = ['MANAGER', 'CONTRIBUTOR'] as const;
 export type ClientLevel = (typeof CLIENT_LEVELS)[number];
@@ -67,14 +74,17 @@ export interface ClientRequestFacts {
     requesteeIds: readonly string[];
     /** The audit is COMPLETED or CANCELLED: its requests are read-only. */
     auditReadOnly: boolean;
+    /** The firm's restrictions on this request (4Ul). */
+    restrictions: RequestRestrictions;
 }
 
 export const CLIENT_ACTIONS = ['READ', 'LINK', 'SUBMIT', 'COMMENT', 'REASSIGN', 'RECALL'] as const;
 export type ClientAction = (typeof CLIENT_ACTIONS)[number];
 
 /**
- * Why a Client may not do something. The first three are about WHO; the last
- * two are about WHEN, and lift when the request or the audit moves.
+ * Why a Client may not do something. The first four are about WHO (the
+ * fourth is the firm's own choice on the request, 4Ul); the last two are
+ * about WHEN, and lift when the request or the audit moves.
  */
 export const CLIENT_REFUSAL = {
     /** Not out with the company, or (a contributor) not asked of them. Reads as missing. */
@@ -83,6 +93,8 @@ export const CLIENT_REFUSAL = {
     NOT_ASKED: 'CLIENT_REQUEST_NOT_ASKED_OF_YOU',
     /** Only a Client manager adds colleagues. */
     NOT_A_MANAGER: 'CLIENT_NOT_A_MANAGER',
+    /** The firm set this request so that only the firm changes who it is asked of (4Ul). */
+    COLLEAGUES_LOCKED: 'CLIENT_REQUEST_COLLEAGUES_LOCKED',
     WRONG_STATUS: 'CLIENT_REQUEST_WRONG_STATUS',
     AUDIT_READ_ONLY: 'CLIENT_AUDIT_READ_ONLY',
 } as const;
@@ -93,6 +105,7 @@ export const CLIENT_WHO_REFUSALS: readonly ClientRefusal[] = [
     CLIENT_REFUSAL.NOT_VISIBLE,
     CLIENT_REFUSAL.NOT_ASKED,
     CLIENT_REFUSAL.NOT_A_MANAGER,
+    CLIENT_REFUSAL.COLLEAGUES_LOCKED,
 ];
 
 export function isClientVisibleStatus(status: EvidenceRequestStatus): boolean {
@@ -103,11 +116,15 @@ export function isAskedOf(viewer: Pick<ClientViewer, 'userId'>, r: Pick<ClientRe
     return r.requesteeIds.includes(viewer.userId);
 }
 
-/** Whether this Client reads this request at all. */
+/**
+ * Whether this Client reads this request at all: asked of them, or a manager
+ * while the firm has not kept the request to the people asked (4Ul).
+ */
 export function clientMayRead(viewer: ClientViewer, r: ClientRequestFacts): boolean {
     if (!isClientLevel(viewer.level)) return false;
     if (!isClientVisibleStatus(r.status)) return false;
-    return viewer.level === 'MANAGER' || isAskedOf(viewer, r);
+    if (isAskedOf(viewer, r)) return true;
+    return viewer.level === 'MANAGER' && r.restrictions.visibility === false;
 }
 
 /** Why `viewer` may not take `action` on `r`, or null when they may. */
@@ -118,6 +135,7 @@ export function clientRefusal(viewer: ClientViewer, r: ClientRequestFacts, actio
             return null;
         case 'REASSIGN':
             if (viewer.level !== 'MANAGER') return CLIENT_REFUSAL.NOT_A_MANAGER;
+            if (r.restrictions.colleagues !== false) return CLIENT_REFUSAL.COLLEAGUES_LOCKED;
             if (r.auditReadOnly) return CLIENT_REFUSAL.AUDIT_READ_ONLY;
             if (!(CLIENT_REASSIGN_STATUSES as readonly string[]).includes(r.status)) return CLIENT_REFUSAL.WRONG_STATUS;
             return null;
@@ -159,6 +177,8 @@ export const CLIENT_ITEM_REFUSAL = {
     NOT_YOURS: 'CLIENT_ITEM_NOT_YOURS',
     /** An acceptance put the item into the register; it stays. */
     PROMOTED: 'CLIENT_ITEM_PROMOTED',
+    /** The firm kept this request's files to their uploaders (4Ul); this one is a colleague's. */
+    DOWNLOAD_RESTRICTED: 'CLIENT_ITEM_DOWNLOAD_RESTRICTED',
 } as const;
 export type ClientItemRefusal = (typeof CLIENT_ITEM_REFUSAL)[keyof typeof CLIENT_ITEM_REFUSAL];
 
@@ -181,6 +201,23 @@ export function clientItemRemovalRefusal(
     if (onRequest) return onRequest;
     if (item.addedByUserId !== viewer.userId) return CLIENT_ITEM_REFUSAL.NOT_YOURS;
     if (item.promoted) return CLIENT_ITEM_REFUSAL.PROMOTED;
+    return null;
+}
+
+/**
+ * Why `viewer` may not download the file of `item` on `r`, or null when they
+ * may (4Ul, decision 149): whoever reads the request, unless the firm kept its
+ * files to their uploaders and this one is somebody else's. A template file is
+ * never an item, so this never stops one.
+ */
+export function clientItemDownloadRefusal(
+    viewer: ClientViewer,
+    r: ClientRequestFacts,
+    item: Pick<ClientItemFacts, 'addedByUserId'>,
+): ClientRefusal | ClientItemRefusal | null {
+    const onRequest = clientRefusal(viewer, r, 'READ');
+    if (onRequest) return onRequest;
+    if (r.restrictions.downloads !== false && item.addedByUserId !== viewer.userId) return CLIENT_ITEM_REFUSAL.DOWNLOAD_RESTRICTED;
     return null;
 }
 

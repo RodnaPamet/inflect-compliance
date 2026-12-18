@@ -53,6 +53,7 @@ import {
 const KNOWN_KINDS: ReadonlySet<string> = new Set<FileKind>(['pdf', 'word', 'excel', 'csv', 'text', 'json', 'zip', 'image']);
 import { ClientCommentThread } from './ClientCommentThread';
 import { AddColleagues } from './AddColleagues';
+import { REQUEST_RESTRICTIONS } from '@/lib/audit-evidence-requests/restrictions';
 
 export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: string; requestId: string }) {
     const t = useTranslations('clientRequests');
@@ -149,6 +150,7 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
         { label: r ? r.label : t('titleFallback') },
     ];
     const items = r ? r.items.filter((i) => !hidden.has(i.id)) : [];
+    const restrictionsApplying = r?.restrictions ? REQUEST_RESTRICTIONS.filter((k) => r.restrictions?.[k] === true) : [];
 
     return (
         <EntityDetailLayout
@@ -225,6 +227,24 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                                 label: f.name,
                                 value: f.value?.label ?? tp('noValue'),
                             })),
+                            // The firm's restrictions on this request (4Ul): shown while one applies, never changed here.
+                            ...(restrictionsApplying.length > 0
+                                ? [
+                                      {
+                                          key: 'restrictions',
+                                          label: t('restrictions.fact'),
+                                          value: (
+                                              <ul className="space-y-tight" id="client-request-restrictions">
+                                                  {restrictionsApplying.map((k) => (
+                                                      <li key={k} id={`client-request-restriction-${k}`}>
+                                                          {t(`restrictions.${k}`)}
+                                                      </li>
+                                                  ))}
+                                              </ul>
+                                          ),
+                                      },
+                                  ]
+                                : []),
                         ]}
                         factsFooter={
                             r.actions.REASSIGN ? (

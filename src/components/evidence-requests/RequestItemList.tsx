@@ -13,7 +13,9 @@
  *
  * A file the virus check has not cleared (Infleqt Audit 3H, decision 79) is
  * named, not linked, with a label saying why: in strict mode it cannot be
- * opened yet, and a link to a refusal tells nobody anything.
+ * opened yet, and a link to a refusal tells nobody anything. So is a
+ * colleague's upload the firm kept to its uploader (Infleqt Audit 4Ul,
+ * decision 149): `canDownload` is the server's answer.
  */
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Paperclip } from 'lucide-react';
@@ -40,6 +42,8 @@ export interface RequestItem {
     accepted: boolean;
     /** The server's own answer: the viewer may remove it now. */
     canRemove?: boolean;
+    /** FILE only, the server's own answer: false names the file without a link (4Ul). Absent reads as true. */
+    canDownload?: boolean;
 }
 
 /** An http(s) address, or null: the server validates a link, and a page links nothing else. */
@@ -101,6 +105,10 @@ export function RequestItemList({
                                 <span className="font-medium text-content-default wrap-anywhere" data-testid="request-item-unopenable">
                                     {item.title}
                                 </span>
+                            ) : item.kind === 'FILE' && item.canDownload === false ? (
+                                <span className="font-medium text-content-default wrap-anywhere" data-testid="request-item-name-only">
+                                    {item.title}
+                                </span>
                             ) : item.kind === 'FILE' ? (
                                 <a
                                     href={downloadHref(item)}
@@ -130,6 +138,11 @@ export function RequestItemList({
                             {item.kind === 'FILE' && item.safety === 'WAITING_FOR_CHECK' && (
                                 <StatusBadge variant="warning" size="sm" data-testid="request-item-waiting-check">
                                     {t('waitingForCheck')}
+                                </StatusBadge>
+                            )}
+                            {item.kind === 'FILE' && item.canDownload === false && (
+                                <StatusBadge variant="neutral" size="sm" data-testid="request-item-download-restricted">
+                                    {t('downloadRestricted')}
                                 </StatusBadge>
                             )}
                             {item.kind === 'FILE' && item.safety === 'FLAGGED' && (
