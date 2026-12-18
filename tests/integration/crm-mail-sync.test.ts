@@ -33,7 +33,8 @@ import {
     revokeCrmChannelConnection,
     updateCrmChannelConnection,
 } from '@/app-layer/usecases/crm/channel-connections';
-import { requestCrmMailboxSync, syncCrmMailbox } from '@/app-layer/usecases/crm/mail-sync';
+import { syncCrmMailbox } from '@/app-layer/usecases/crm/mail-sync';
+import { requestCrmChannelSync } from '@/app-layer/usecases/crm/channel-sync';
 import {
     assignCrmMailThread,
     closeCrmMailThread,
@@ -326,7 +327,7 @@ describe('reading a mailbox', () => {
         const row = await prisma.crmChannelConnection.findUniqueOrThrow({ where: { id: box.id }, select: { version: true } });
         await updateCrmChannelConnection(manager, box.id, { expectedVersion: row.version, syncPaused: true });
         expect(await sync(box)).toMatchObject({ outcome: 'PAUSED', pages: 0 });
-        await expect(requestCrmMailboxSync(manager, box.id)).rejects.toMatchObject({ status: 409 });
+        await expect(requestCrmChannelSync(manager, box.id)).rejects.toMatchObject({ status: 409 });
         expect(await prisma.crmMailThread.count({ where: { tenantId: T1, connectionId: box.id } })).toBe(0);
     });
 
@@ -568,12 +569,12 @@ describe("CRM's outbox: a requested read is applied once", () => {
         const manager = await ctxOf(T1, user.manager);
         const box = await connectMailbox();
         await deliver(box, [{ id: 'job-1', thread: 'job' }]);
-        const first = await requestCrmMailboxSync(manager, box.id);
-        const second = await requestCrmMailboxSync(manager, box.id);
+        const first = await requestCrmChannelSync(manager, box.id);
+        const second = await requestCrmChannelSync(manager, box.id);
         expect(first.requested).toBe(true);
         expect(second.requested).toBe(false);
         expect(await prisma.moduleOutboxEvent.count({ where: { tenantId: T1, entityId: box.id, jobName: 'crm-channel-sync' } })).toBe(1);
-        await expect(requestCrmMailboxSync(await ctxOf(T1, user.seller), box.id)).rejects.toMatchObject({ status: 403 });
+        await expect(requestCrmChannelSync(await ctxOf(T1, user.seller), box.id)).rejects.toMatchObject({ status: 403 });
 
         const queued: Array<{ jobName: string; payload: ModuleEventJobPayload }> = [];
         const deps = {
@@ -649,7 +650,7 @@ describe('another workspace, and one without CRM', () => {
         expect((await listCrmMailThreads(owner3, { view: 'all' })).items).toEqual([]);
         await expect(getCrmMailThread(owner3, thread.id)).rejects.toMatchObject({ status: 404 });
         await expect(closeCrmMailThread(owner3, thread.id, { expectedVersion: thread.version })).rejects.toMatchObject({ status: 404 });
-        await expect(requestCrmMailboxSync(owner3, box.id)).rejects.toMatchObject({ status: 404 });
+        await expect(requestCrmChannelSync(owner3, box.id)).rejects.toMatchObject({ status: 404 });
         // A synchronisation run in another workspace's context reads nothing of A's.
         expect(await syncCrmMailbox(owner3, box.id)).toMatchObject({ outcome: 'NOT_FOUND' });
 

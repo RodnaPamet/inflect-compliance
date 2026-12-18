@@ -20793,6 +20793,8 @@
       "CRM_CHANNEL_GRANT_RELEASE_FAILED": "CRM mailbox or calendar grant not released by the provider",
       "CRM_MAILBOX_SYNC_REQUESTED": "CRM mailbox synchronisation requested",
       "CRM_MAILBOX_SYNCED": "CRM mailbox synchronised",
+      "CRM_CALENDAR_SYNC_REQUESTED": "CRM calendar synchronisation requested",
+      "CRM_CALENDAR_SYNCED": "CRM calendar busy times synchronised",
       "CRM_MAIL_THREAD_ASSIGNED": "CRM mail conversation assigned",
       "CRM_MAIL_THREAD_LINKED": "CRM mail conversation linked to a record",
       "CRM_MAIL_THREAD_UNLINKED": "CRM mail conversation unlinked from its record",
@@ -21185,6 +21187,8 @@
       "crm_mail_message": "CRM mail message",
       "crm_channel_fixture_message": "CRM test mailbox message",
       "crm_mail_reply": "CRM inbox reply",
+      "crm_calendar_event": "CRM calendar busy time",
+      "crm_channel_fixture_event": "CRM test calendar change",
       "task_reminder": "Task reminder"
     }
   },

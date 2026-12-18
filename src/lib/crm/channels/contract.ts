@@ -53,8 +53,8 @@ export const CHANNEL_FAILURES = [
     'UNEXPECTED_SHAPE',
     /**
      * The provider can no longer resume from the cursor CRM held (it kept
-     * fewer changes than CRM missed): CRM reads the mailbox again from the
-     * start, which writes nothing twice.
+     * fewer changes than CRM missed): CRM reads the mailbox or calendar again
+     * from the start, which writes nothing twice.
      */
     'CURSOR_EXPIRED',
 ] as const;
@@ -137,6 +137,39 @@ export const CHANNEL_DELIVERY_ASK_MAX = 100;
  */
 export const SEND_FAILURES_NOT_SENT: readonly ChannelFailure[] = ['REFUSED', 'GRANT_REVOKED', 'UNAVAILABLE'];
 
+/**
+ * One calendar event as a free and busy reader sees it (P08.3): its times,
+ * whether it takes them, and how it repeats. A provider never gives such a
+ * reader a title, a description or the people, and CRM keeps none.
+ */
+export interface ChannelCalendarEvent {
+    providerEventId: string;
+    /** The provider's revision of the event: a higher one replaces a lower, never the reverse. */
+    providerVersion: number;
+    /** BUSY takes its time; FREE is shown as available; CANCELLED no longer happens. */
+    status: 'BUSY' | 'FREE' | 'CANCELLED';
+    startsAt: Date;
+    endsAt: Date;
+    /** For the first event of a series: how it repeats, and the IANA zone it repeats in. */
+    recurrence: { frequency: 'DAILY' | 'WEEKLY'; interval: number; count: number | null; until: Date | null } | null;
+    timeZone: string | null;
+    /** For one occurrence of a series changed on its own: the series and the start it replaces. */
+    seriesEventId: string | null;
+    originalStartsAt: Date | null;
+}
+
+/** One page of a calendar's changes read from a cursor (null: everything, from the start). */
+export interface ChannelCalendarPage {
+    events: ChannelCalendarEvent[];
+    /** Where the next read resumes. */
+    nextCursor: string;
+    /** Whether more changes wait after this page. */
+    more: boolean;
+}
+
+/** The most events one page may ask for. */
+export const CHANNEL_CALENDAR_PAGE_MAX = 200;
+
 export interface ChannelAdapter {
     /** Ask the provider for a grant on one address, naming every scope wanted. */
     authorize(input: { kind: CrmChannelKindName; address: string; scopes: readonly CrmChannelScope[] }): Promise<ChannelResult<ChannelGrant>>;
@@ -161,6 +194,13 @@ export interface ChannelAdapter {
      * `CHANNEL_DELIVERY_ASK_MAX`). A message it does not report is still pending.
      */
     mailDelivery(token: string, providerMessageIds: readonly string[]): Promise<ChannelResult<ChannelMailDelivery[]>>;
+    /**
+     * Read a calendar's changed events after `cursor`, oldest change first, at
+     * most `limit` (P08.3); needs `CALENDAR_FREEBUSY`. A read from no cursor
+     * returns every event the calendar holds. An event may come again, at the
+     * same revision or a later one; CRM keeps its latest.
+     */
+    listEvents(token: string, request: { cursor: string | null; limit: number }): Promise<ChannelResult<ChannelCalendarPage>>;
 }
 
 /** The scopes a connection holds, from its opt-ins. */

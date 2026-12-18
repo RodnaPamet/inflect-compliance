@@ -2962,6 +2962,21 @@ enum CrmMailDeliveryState {
   FAILED
 }
 
+/// Whether a calendar event read into CRM takes its time (P08.3): BUSY does,
+/// FREE is shown as available, CANCELLED no longer happens.
+enum CrmCalendarEventStatus {
+  BUSY
+  FREE
+  CANCELLED
+}
+
+/// How a repeating calendar event repeats (P08.3): every N days or weeks, at
+/// the same wall time in its zone.
+enum CrmCalendarRecurrenceFrequency {
+  DAILY
+  WEEKLY
+}
+
 /// A customer or item link's standing (P07.2): one EFFECTIVE link per CRM
 /// record and per external id on a connection; a replaced or removed link is
 /// RETIRED, never deleted.

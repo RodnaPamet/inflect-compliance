@@ -643,8 +643,9 @@ export interface CrmChannelConnectionRevocation {
 
 /**
  * A manager revokes a connection. It is revoked here FIRST (the token cleared
- * in the same write), so nothing reads through it from that moment, then the
- * grant is released at the provider. A provider that cannot be reached is
+ * in the same write, the mail bodies and calendar busy times CRM kept removed
+ * in the same transaction), so nothing reads through it from that moment, then
+ * the grant is released at the provider. A provider that cannot be reached is
  * reported and recorded. Revoking a revoked connection answers it as it is.
  */
 export async function revokeCrmChannelConnection(
@@ -674,8 +675,10 @@ export async function revokeCrmChannelConnection(
             throw staleVersion('CrmChannelConnection', latest.version);
         }
         // The bodies CRM kept go with the grant; the conversations, their
-        // metadata and their links to CRM records stay.
+        // metadata and their links to CRM records stay. A calendar's busy
+        // times go whole: nothing else in CRM points at them (P08.3).
         const bodiesRemoved = await removeMailBodiesInTx(db, ctx, connectionId, at);
+        const eventsRemoved = (await db.crmCalendarEvent.deleteMany({ where: { tenantId: ctx.tenantId, connectionId } })).count;
         const after = await readChannelConnection(db, ctx, connectionId);
         await logEvent(db, ctx, {
             action: 'CRM_CHANNEL_CONNECTION_REVOKED',
@@ -688,6 +691,7 @@ export async function revokeCrmChannelConnection(
                 kind: after.kind,
                 provider: after.provider,
                 bodiesRemoved,
+                eventsRemoved,
             },
         });
         return { row: after, token: before.grantToken, provider: before.provider };

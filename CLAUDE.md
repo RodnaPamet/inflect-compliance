@@ -5933,10 +5933,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
 - **CRM's inbox** (P08.2a, `CrmMailThread` / `CrmMailMessage` /
   `CrmChannelFixtureMessage`, `usecases/crm/{mail-sync,mail-threads}.ts`,
   routes `crm/inbox/threads…` and `admin/crm/channels/[connectionId]/sync`).
-  A manager asks for a mailbox to be read (`requestCrmMailboxSync`): ONE
-  `crm-channel-sync` outbox event per connection at a time (a request while
-  one waits joins it), and the job (`applyCrmChannelSync`) runs
-  `syncCrmMailbox` as the workspace's system principal, the workspace taken
+  A manager asks for a mailbox to be read (`requestCrmChannelSync`,
+  `channel-sync.ts`): ONE `crm-channel-sync` outbox event per connection at
+  a time (a request while one waits joins it), and the job
+  (`applyCrmChannelSync`, `channel-sync-job.ts`, which dispatches by the
+  connection's kind) runs `syncCrmMailbox` as the workspace's system principal, the workspace taken
   from the outbox row. The read is page by page from the cursor OUTSIDE any
   transaction (at most 10 pages of 100 a run, `MORE_TO_READ` beyond); each
   page is written in its own transaction that locks the connection and asks
@@ -6012,6 +6013,30 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   reply's row says what the outbox did, and an UNKNOWN one offers "Record
   what happened" (sent or not sent, as the mailbox shows) to its author or a sales
   manager, never a resend. Unlinking keeps the mail and only drops CRM's link.
+- **CRM's calendar busy times** (P08.3a, `CrmCalendarEvent` /
+  `CrmChannelFixtureEvent`, `usecases/crm/calendar-sync.ts`, pure expansion
+  in `src/lib/crm/calendar-busy.ts`). A calendar connection is read with
+  free/busy access only: times, status and recurrence, never a title, a
+  description or the people. It is synchronised exactly as a mailbox is
+  (the same request, outbox event, job and per-page locked re-check), and
+  an event is kept once per connection and provider id with the provider's
+  revision: a change applies only when its revision is HIGHER (the trigger
+  `crm_calendar_event_guard` refuses a lower one), so copies collapse and a
+  delayed older revision never brings a cancelled time back. A cancelled
+  event is kept as a tombstone; cancelling one occurrence is an exception row
+  naming its series, so the series stays. A read from no cursor (the first,
+  or after an expired cursor) is a full read: once every page is read, an
+  event it did not see is marked removed (`syncFullReadSince`). Busy times
+  are read only through `readCalendarBusyInTx`, over at most 92 days, and
+  are offered only while FRESH (last sync succeeded, every page read, no
+  full read pending, younger than `CRM_CALENDAR_FRESH_MS`); a stale calendar
+  offers NO time, never the cached ones, and reading it asks for one
+  coalesced sync until `CRM_CHANNEL_SYNC_RETRY_LIMIT` failures in a row
+  (UNAVAILABLE, a manager's request still asks). Revoking deletes the
+  connection's events in the revocation's transaction; the delete trigger
+  refuses it for a live connection. Series repeat at the same wall time in
+  their zone: a time in the spring gap moves an hour later, an ambiguous
+  autumn time takes the first. Bookings (P08.3b) read these.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

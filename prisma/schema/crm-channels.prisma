@@ -55,6 +55,9 @@ model CrmChannelConnection {
   lastSyncCode           String?
   syncFailureCount       Int                @default(0)
   syncCursor             String?
+  /// A calendar's full read under way (P08.3): when it started, from no
+  /// cursor. When it has read every page, an event it did not see has gone.
+  syncFullReadSince      DateTime?
   /// The last access check a manager ran (what the grant still allows):
   /// when, by whom, its outcome (`OK`, `FAILED`, `REVOKED`) and code.
   lastCheckedAt          DateTime?
@@ -76,6 +79,8 @@ model CrmChannelConnection {
   mailThreads     CrmMailThread[]
   fixtureMessages CrmChannelFixtureMessage[]
   mailReplies     CrmMailReply[]
+  calendarEvents  CrmCalendarEvent[]
+  fixtureEvents   CrmChannelFixtureEvent[]
 
   @@unique([tenantId, id])
   @@index([tenantId, kind, createdAt])
@@ -264,6 +269,85 @@ model CrmChannelFixtureMessage {
   fixtureBody       String?
   fixtureSentAt     DateTime
   createdAt         DateTime         @default(now())
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, seq])
+}
+
+/// One event of a team calendar as CRM keeps it (P08.3), once per connection
+/// and provider event id. A calendar is read with free and busy access only,
+/// so an event has its times, whether it takes them and how it repeats, and
+/// no title, description or people. A change applies only at a HIGHER
+/// provider revision (trigger), so a replayed or delayed older copy never
+/// brings back what a later one took away. An event a finished full read no
+/// longer finds is CANCELLED and stamped `removedAt`. A series (`recurrence*`
+/// and its zone) repeats at the same wall time in its zone; an exception
+/// (`seriesEventId` and the `originalStartsAt` it replaces) moves or cancels
+/// one occurrence and leaves the series. Deleted when its connection is
+/// revoked, as cached content of a grant that is gone.
+model CrmCalendarEvent {
+  id                  String                          @id @default(cuid())
+  tenantId            String
+  connectionId        String
+  /// The provider's id for the event, unique per connection.
+  providerEventId     String
+  /// The provider's revision of the event; only a higher one replaces it.
+  providerVersion     Int
+  status              CrmCalendarEventStatus
+  startsAt            DateTime
+  endsAt              DateTime
+  /// A series: the IANA zone it repeats in, and how it repeats.
+  timeZone            String?
+  recurrenceFrequency CrmCalendarRecurrenceFrequency?
+  recurrenceInterval  Int?
+  recurrenceCount     Int?
+  recurrenceUntil     DateTime?
+  /// An exception: the series' provider id and the occurrence start it replaces.
+  seriesEventId       String?
+  originalStartsAt    DateTime?
+  /// When a synchronisation last saw it, and when a finished full read found it gone.
+  lastSeenAt          DateTime
+  removedAt           DateTime?
+  createdAt           DateTime                        @default(now())
+  updatedAt           DateTime                        @updatedAt
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, providerEventId])
+  @@index([tenantId, connectionId, startsAt])
+}
+
+/// The SYNTHETIC provider's own calendar (P08.3): the event changes it
+/// answers a calendar connection with, in the order it made them (`seq`),
+/// each an event's whole state at a revision, so a calendar sync can be
+/// rehearsed with no provider. Changes removed from the front of the list
+/// expire a cursor that pointed before them, and an event none of whose
+/// changes is left has gone from the calendar. Synthetic test data only;
+/// written once, never by a person.
+model CrmChannelFixtureEvent {
+  id                  String                          @id @default(cuid())
+  tenantId            String
+  connectionId        String
+  /// Its place in the calendar's changes, 1, 2, 3… per connection.
+  seq                 Int
+  providerEventId     String
+  providerVersion     Int
+  status              CrmCalendarEventStatus
+  startsAt            DateTime
+  endsAt              DateTime
+  timeZone            String?
+  recurrenceFrequency CrmCalendarRecurrenceFrequency?
+  recurrenceInterval  Int?
+  recurrenceCount     Int?
+  recurrenceUntil     DateTime?
+  seriesEventId       String?
+  originalStartsAt    DateTime?
+  createdAt           DateTime                        @default(now())
 
   tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   connection CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
