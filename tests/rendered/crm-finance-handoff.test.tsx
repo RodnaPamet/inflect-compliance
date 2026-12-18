@@ -5,15 +5,19 @@
  *   1. The hand-off dialog asks the server's preview for the selection in
  *      queue order, shows why the server leaves an entry out, and asks again
  *      when the selection changes.
- *   2. Creating the handoff sends one command id per selection: a lost answer
- *      is sent again under the SAME id (the server replays the first batch),
- *      a changed selection under a new one. The done step offers the batch's
+ *   2. Creating the handoff names the preview it confirms and sends one
+ *      command id per selection. A refusal because the queue changed shows
+ *      the queue as it is now, says so, and waits for another click; the list
+ *      is never re-read under the person. A lost answer offers "Send again",
+ *      which sends the SAME body (the server replays the first batch); a
+ *      changed selection is a new command. The done step offers the batch's
  *      file and tells the queue to read again.
  *   3. The entry's invoice section shows the handoff that took it and its
  *      file, attaches an invoice number with the version read, and, with a
  *      number in review, offers the decision and the other entry.
  */
 import * as React from 'react';
+import { createHash } from 'crypto';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 jest.mock('next-intl', () => {
@@ -56,14 +60,16 @@ jest.mock('@/lib/tenant-context-provider', () => {
     };
 });
 
-/** What a read of a path returns, and every path read again. */
+/** What a read of a path returns, every path read again, and the options each read was asked with. */
 const mockSwrStore = new Map<string, unknown>();
 const mockRereads: string[] = [];
+const mockSwrOptions = new Map<string, unknown>();
 jest.mock('@/lib/hooks/use-tenant-swr', () => {
     const { useReducer } = jest.requireActual('react') as typeof import('react');
     return {
-        useTenantSWR: (path: string | null) => {
+        useTenantSWR: (path: string | null, options?: unknown) => {
             const [, reread] = useReducer((n: number) => n + 1, 0);
+            if (path) mockSwrOptions.set(path, options);
             return {
                 data: path && mockSwrStore.has(path) ? mockSwrStore.get(path) : undefined,
                 error: undefined,
@@ -166,7 +172,7 @@ function intent(id: string, n: number, grossMinor: number, over: Partial<IntentW
 }
 
 const QUEUE = [intent('i1', 1, 790_000), intent('i2', 2, 1_260_000), intent('i3', 3, 300_000)];
-/** Held after the queue was listed: the preview leaves it out. */
+/** Held after the queue was listed: the preview leaves it out. A test holds another one to move the queue. */
 const HELD_MEANWHILE = new Set(['i3']);
 
 function previewOf(ids: string[]): HandoffPreviewWire {
@@ -191,7 +197,10 @@ function previewOf(ids: string[]): HandoffPreviewWire {
         totals: included.length
             ? [{ currency: 'EUR', count: included.length, netMinor: sum('netMinor'), taxMinor: sum('taxMinor'), grossMinor: sum('grossMinor') }]
             : [],
-        contentHash: 'b'.repeat(64),
+        // Like the server's: the rows the commit would write, so it moves when the queue does.
+        contentHash: createHash('sha256')
+            .update(JSON.stringify(rows.map((r) => [r.requestedId, r.outcome, r.exclusion?.code ?? null])))
+            .digest('hex'),
     };
 }
 
@@ -243,6 +252,9 @@ beforeEach(() => {
     global.fetch = fetchMock as unknown as typeof fetch;
     mockSwrStore.clear();
     mockRereads.length = 0;
+    mockSwrOptions.clear();
+    HELD_MEANWHILE.clear();
+    HELD_MEANWHILE.add('i3');
 });
 afterAll(() => {
     global.fetch = originalFetch;
@@ -263,6 +275,22 @@ async function renderHandoff(onDone = jest.fn()) {
 }
 
 const eur = (minor: number) => formatQuoteMinor(minor, 'EUR', 'en');
+const confirmButton = () => document.getElementById('crm-finance-handoff-confirm') as HTMLButtonElement;
+async function confirm() {
+    await act(async () => {
+        fireEvent.click(confirmButton());
+    });
+    await settle();
+}
+/** The 409 the commit route answers when the queue changed after the preview. */
+const previewChanged = (ids: string[]) =>
+    jsonResponse(409, {
+        error: {
+            code: 'CONFLICT',
+            message: 'The queue changed after this handoff was previewed. Check it again before handing it off.',
+            details: { reason: 'CRM_INVOICE_HANDOFF_PREVIEW_CHANGED', preview: previewOf(ids) },
+        },
+    });
 
 describe('the hand-off dialog', () => {
     it("asks the server's preview in queue order and shows what it leaves out", async () => {
@@ -289,39 +317,133 @@ describe('the hand-off dialog', () => {
         expect(document.getElementById('crm-finance-handoff-summary')!.textContent).toContain(eur(790_000));
     });
 
-    it('sends a lost answer again under the same command id, and a new selection under a new one', async () => {
+    it('reads the queue once per opening, never again on focus or reconnect', async () => {
+        await renderHandoff();
+        expect(mockSwrOptions.get(queuedForHandoffPath())).toEqual({ revalidateOnFocus: false, revalidateOnReconnect: false });
+    });
+
+    it('names the preview it confirms', async () => {
+        await renderHandoff();
+        commitAnswers.push(async () => jsonResponse(201, madeOf(['i1', 'i2', 'i3'], false)));
+        await confirm();
+        const [sent] = callsTo(COMMIT_URL);
+        expect(sent).toEqual({ intentIds: ['i1', 'i2', 'i3'], commandId: expect.any(String), expectedContentHash: previewOf(['i1', 'i2', 'i3']).contentHash });
+    });
+
+    it('shows the queue as it is now when it changed after the preview, and hands that off only on another click', async () => {
         const onDone = await renderHandoff();
-        commitAnswers.push(() => Promise.reject(new TypeError('network down')));
-        await act(async () => {
-            fireEvent.click(document.getElementById('crm-finance-handoff-confirm')!);
-        });
-        await settle();
-        expect(document.getElementById('crm-finance-handoff-error')).toBeInTheDocument();
+        const seen = previewOf(['i1', 'i2', 'i3']);
+        expect(document.getElementById('crm-finance-handoff-summary')!.textContent).toContain(eur(2_050_000));
+
+        // The €12,600 entry is held before finance confirms.
+        HELD_MEANWHILE.add('i2');
+        commitAnswers.push(async () => previewChanged(['i1', 'i2', 'i3']));
+        await confirm();
         expect(onDone).not.toHaveBeenCalled();
+        expect(document.getElementById('crm-finance-handoff-made')).toBeNull();
+        expect(document.getElementById('crm-finance-handoff-changed')!.textContent).toBe(
+            'The queue changed after this selection was checked. Below is what it would hand off now: check it and confirm again.',
+        );
+        const summary = document.getElementById('crm-finance-handoff-summary')!;
+        expect(summary.textContent).toContain(eur(790_000));
+        expect(summary.textContent).not.toContain(eur(2_050_000));
+        const rows = screen.getAllByRole('listitem').filter((li) => li.closest('#crm-finance-handoff-rows'));
+        expect(within(rows[1]).getByText('Held for review: release it first')).toBeInTheDocument();
+        // The list is not read again: what the person ticked stays what they confirm.
+        expect(mockRereads).toEqual([]);
+        expect(document.getElementById('crm-finance-handoff-error')).toBeNull();
+        expect(confirmButton().textContent).toBe('Create handoff');
+        expect(confirmButton().disabled).toBe(false);
 
-        commitAnswers.push(() => Promise.reject(new TypeError('network down')));
-        await act(async () => {
-            fireEvent.click(document.getElementById('crm-finance-handoff-confirm')!);
-        });
-        await settle();
+        commitAnswers.push(async () => jsonResponse(201, madeOf(['i1', 'i2', 'i3'], false)));
+        await confirm();
         const [first, second] = callsTo(COMMIT_URL);
-        expect(first.intentIds).toEqual(['i1', 'i2', 'i3']);
-        expect(second).toEqual(first);
-        expect(typeof first.commandId).toBe('string');
+        expect(first.expectedContentHash).toBe(seen.contentHash);
+        // The same selection and command, now naming the preview shown.
+        expect(second).toEqual({ ...first, expectedContentHash: previewOf(['i1', 'i2', 'i3']).contentHash });
+        expect(second.expectedContentHash).not.toBe(seen.contentHash);
+        expect(document.getElementById('crm-finance-handoff-made-notice')).toBeInTheDocument();
+        expect(onDone).toHaveBeenCalledTimes(1);
+    });
 
-        // Leave one out: a new command.
+    it('a changed selection drops the notice that the queue changed', async () => {
+        await renderHandoff();
+        HELD_MEANWHILE.add('i2');
+        commitAnswers.push(async () => previewChanged(['i1', 'i2', 'i3']));
+        await confirm();
+        expect(document.getElementById('crm-finance-handoff-changed')).toBeInTheDocument();
         await act(async () => {
             fireEvent.click(document.getElementById('crm-finance-handoff-row-i3')!);
         });
         await settle();
-        commitAnswers.push(async () => jsonResponse(201, madeOf(['i1', 'i2'], false)));
+        expect(document.getElementById('crm-finance-handoff-changed')).toBeNull();
+        expect(callsTo(PREVIEW_URL).at(-1)).toEqual({ intentIds: ['i1', 'i2'] });
+    });
+
+    it('shows any other refusal in the server’s words and reads nothing again', async () => {
+        await renderHandoff();
+        commitAnswers.push(async () =>
+            jsonResponse(409, {
+                error: { code: 'CONFLICT', message: 'That command id was already used for another handoff.', details: { reason: 'CRM_INVOICE_HANDOFF_COMMAND_REUSED' } },
+            }),
+        );
+        await confirm();
+        expect(document.getElementById('crm-finance-handoff-error')!.textContent).toBe('That command id was already used for another handoff.');
+        expect(document.getElementById('crm-finance-handoff-unanswered')).toBeNull();
+        expect(confirmButton().textContent).toBe('Create handoff');
+        expect(mockRereads).toEqual([]);
+    });
+
+    it('holds the selection still while a handoff is out', async () => {
+        await renderHandoff();
+        let answer!: (r: Response) => void;
+        commitAnswers.push(() => new Promise<Response>((resolve) => (answer = resolve)));
+        await confirm();
+        expect((document.getElementById('crm-finance-handoff-row-i1') as HTMLButtonElement).disabled).toBe(true);
+        expect((document.getElementById('crm-finance-handoff-all') as HTMLButtonElement).disabled).toBe(true);
         await act(async () => {
-            fireEvent.click(document.getElementById('crm-finance-handoff-confirm')!);
+            answer(jsonResponse(201, madeOf(['i1', 'i2', 'i3'], false)));
         });
         await settle();
+        expect(document.getElementById('crm-finance-handoff-made-notice')).toBeInTheDocument();
+    });
+
+    it('offers to send a lost answer again, sends the same body, and a new selection is a new command', async () => {
+        const onDone = await renderHandoff();
+        commitAnswers.push(() => Promise.reject(new TypeError('network down')));
+        await confirm();
+        // No answer is not a refusal: the handoff may have been made.
+        expect(document.getElementById('crm-finance-handoff-error')).toBeNull();
+        expect(document.getElementById('crm-finance-handoff-unanswered')!.textContent).toBe(
+            'No answer reached this page, and the handoff may have been made. Send again to read the result: the same handoff is replayed, never made twice.',
+        );
+        expect(confirmButton().textContent).toBe('Send again');
+        expect(onDone).not.toHaveBeenCalled();
+        expect(mockRereads).toEqual([]);
+
+        // A server error is no answer either.
+        commitAnswers.push(async () => jsonResponse(502, { error: { code: 'INTERNAL', message: 'Bad gateway' } }));
+        await confirm();
+        expect(confirmButton().textContent).toBe('Send again');
+        const [first, second] = callsTo(COMMIT_URL);
+        expect(first.intentIds).toEqual(['i1', 'i2', 'i3']);
+        expect(first.expectedContentHash).toBe(previewOf(['i1', 'i2', 'i3']).contentHash);
+        expect(second).toEqual(first);
+        expect(typeof first.commandId).toBe('string');
+
+        // Leave one out: a new command, and the ordinary confirmation.
+        await act(async () => {
+            fireEvent.click(document.getElementById('crm-finance-handoff-row-i3')!);
+        });
+        await settle();
+        expect(document.getElementById('crm-finance-handoff-unanswered')).toBeNull();
+        expect(confirmButton().textContent).toBe('Create handoff');
+        commitAnswers.push(async () => jsonResponse(201, madeOf(['i1', 'i2'], false)));
+        await confirm();
         const third = callsTo(COMMIT_URL)[2];
         expect(third.intentIds).toEqual(['i1', 'i2']);
         expect(third.commandId).not.toBe(first.commandId);
+        expect(third.expectedContentHash).toBe(previewOf(['i1', 'i2']).contentHash);
 
         // The done step: the batch's file, and the queue reads again.
         expect(document.getElementById('crm-finance-handoff-made-notice')!.textContent).toBe('Handoff H-0001 is ready.');

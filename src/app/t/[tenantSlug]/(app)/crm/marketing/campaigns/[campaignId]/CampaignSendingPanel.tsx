@@ -13,15 +13,7 @@ import { Heading } from '@/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useCrmT } from '../../../_shared/use-crm-ui';
 import { campaignPauseCodeOf, deliveryProgress, type CampaignDetailWire } from '../../marketing-ui';
-
-function Figure({ id, label, value }: { id: string; label: string; value: number }) {
-    return (
-        <div className="rounded-lg border border-border-subtle px-3 py-2" id={id}>
-            <p className="text-xs text-content-muted">{label}</p>
-            <p className="text-lg font-semibold tabular-nums text-content-default">{value}</p>
-        </div>
-    );
-}
+import { CampaignFigure } from './CampaignFigure';
 
 export function CampaignSendingPanel({ detail }: { detail: CampaignDetailWire }) {
     const t = useCrmT();
@@ -73,12 +65,12 @@ function SendingFigures({
     return (
         <>
             <div className="grid grid-cols-2 gap-compact sm:grid-cols-3">
-                <Figure id="crm-marketing-campaign-sending-eligible" label={t('crm.marketing.campaign.sending.eligible')} value={eligibleCount} />
-                <Figure id="crm-marketing-campaign-sending-accepted" label={t('crm.marketing.campaign.sending.accepted')} value={deliveries.accepted} />
-                <Figure id="crm-marketing-campaign-sending-refused" label={t('crm.marketing.campaign.sending.refused')} value={deliveries.refused} />
-                <Figure id="crm-marketing-campaign-sending-skipped" label={t('crm.marketing.campaign.sending.skipped')} value={deliveries.skipped} />
-                <Figure id="crm-marketing-campaign-sending-submitting" label={t('crm.marketing.campaign.sending.submitting')} value={deliveries.submitting} />
-                <Figure id="crm-marketing-campaign-sending-remaining" label={t('crm.marketing.campaign.sending.remaining')} value={progress.remaining} />
+                <CampaignFigure id="crm-marketing-campaign-sending-eligible" label={t('crm.marketing.campaign.sending.eligible')} value={eligibleCount} />
+                <CampaignFigure id="crm-marketing-campaign-sending-accepted" label={t('crm.marketing.campaign.sending.accepted')} value={deliveries.accepted} />
+                <CampaignFigure id="crm-marketing-campaign-sending-refused" label={t('crm.marketing.campaign.sending.refused')} value={deliveries.refused} />
+                <CampaignFigure id="crm-marketing-campaign-sending-skipped" label={t('crm.marketing.campaign.sending.skipped')} value={deliveries.skipped} />
+                <CampaignFigure id="crm-marketing-campaign-sending-submitting" label={t('crm.marketing.campaign.sending.submitting')} value={deliveries.submitting} />
+                <CampaignFigure id="crm-marketing-campaign-sending-remaining" label={t('crm.marketing.campaign.sending.remaining')} value={progress.remaining} />
             </div>
             {progress.overCounted && (
                 <InlineNotice variant="warning" id="crm-marketing-campaign-sending-overcounted">

@@ -31,17 +31,9 @@ import {
     type CampaignRecipientWire,
 } from '../../marketing-ui';
 import { serverSentenceOf } from '../../use-marketing';
+import { CampaignFigure } from './CampaignFigure';
 
 type RecipientsPage = { rows: CampaignRecipientWire[]; nextCursor: string | null };
-
-function Figure({ id, label, value }: { id: string; label: string; value: number }) {
-    return (
-        <div className="rounded-lg border border-border-subtle px-3 py-2" id={id}>
-            <p className="text-xs text-content-muted">{label}</p>
-            <p className="text-lg font-semibold tabular-nums text-content-default">{value}</p>
-        </div>
-    );
-}
 
 /** The live audience a draft would reach now: a marketer's read. */
 function LiveAudience({ campaignId }: { campaignId: string }) {
@@ -176,10 +168,10 @@ export function CampaignAudiencePanel({ detail, marketer }: { detail: CampaignDe
                     {t('crm.marketing.campaign.audience.frozenTitle')}
                 </Heading>
                 <div className="grid grid-cols-2 gap-compact sm:grid-cols-4">
-                    <Figure id="crm-marketing-campaign-frozen-outside" label={t('crm.marketing.audience.outsideSegment')} value={audience.outsideSegmentCount} />
-                    <Figure id="crm-marketing-campaign-frozen-candidates" label={t('crm.marketing.campaign.audience.candidates')} value={audience.recipientCount} />
-                    <Figure id="crm-marketing-campaign-frozen-excluded" label={t('crm.marketing.audience.excluded')} value={excluded} />
-                    <Figure id="crm-marketing-campaign-frozen-eligible" label={t('crm.marketing.audience.eligible')} value={audience.eligibleCount} />
+                    <CampaignFigure id="crm-marketing-campaign-frozen-outside" label={t('crm.marketing.audience.outsideSegment')} value={audience.outsideSegmentCount} />
+                    <CampaignFigure id="crm-marketing-campaign-frozen-candidates" label={t('crm.marketing.campaign.audience.candidates')} value={audience.recipientCount} />
+                    <CampaignFigure id="crm-marketing-campaign-frozen-excluded" label={t('crm.marketing.audience.excluded')} value={excluded} />
+                    <CampaignFigure id="crm-marketing-campaign-frozen-eligible" label={t('crm.marketing.audience.eligible')} value={audience.eligibleCount} />
                 </div>
                 <p className="text-xs text-content-muted" id="crm-marketing-campaign-frozen-by">
                     {t('crm.marketing.campaign.audience.frozenBy', {

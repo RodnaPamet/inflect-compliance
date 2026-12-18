@@ -18,13 +18,21 @@
  * cases below are for. A test that only checked the rung equal to the ceiling
  * and the rung above it would pass against an `===` implementation.
  */
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
 import { AgentDataAccessScope } from '@prisma/client';
+
+import { ENGINE_CAPS } from '@/lib/agentic/workflow-types';
 
 import {
     ACTION_CAP_LADDER,
     APPROVAL_LADDER,
     DATA_SCOPE_LADDER,
     POLICY_CARD_RULES,
+    TOKEN_CAP_LADDER,
+    TOKEN_CAP_TOP,
+    isTokenCap,
     autonomyWithinCard,
     checkLadderStep,
     comparePolicyCards,
@@ -40,6 +48,7 @@ const BASE: AgentPolicyCardValue = {
     maxAutonomyLevel: 3,
     maxActionsPerRun: 25,
     maxActionsPerDay: 250,
+    maxTokensPerRun: 200_000,
     escalationTriggers: [...POLICY_CARD_RULES],
     approvalRung: 'SINGLE_APPROVER',
 };
@@ -197,6 +206,7 @@ describe('narrowing is free — any dimension, any distance, all at once', () =>
             maxAutonomyLevel: 0,
             maxActionsPerRun: 0,
             maxActionsPerDay: 0,
+            maxTokensPerRun: 10_000,
             approvalRung: 'SECOND_APPROVER',
         });
         expect(checkLadderStep(BASE, floor)).toBeNull();
@@ -272,5 +282,39 @@ describe('the ladders themselves', () => {
                 card({ approvalRung: 'AUTO_APPROVAL' }),
             )?.reason,
         ).toBe('MULTI_RUNG_WIDEN');
+    });
+});
+
+describe('the per-run token ceiling (owner decision 2026-12-18)', () => {
+    it('is strictly ordered, and its top rung is the engine cap and the default', () => {
+        expect([...TOKEN_CAP_LADDER]).toEqual([...TOKEN_CAP_LADDER].sort((a, b) => a - b));
+        expect(new Set(TOKEN_CAP_LADDER).size).toBe(TOKEN_CAP_LADDER.length);
+        expect(TOKEN_CAP_TOP).toBe(ENGINE_CAPS.MAX_TOKENS);
+        expect(isTokenCap(20_000)).toBe(true);
+        expect(isTokenCap(30_000)).toBe(false);
+    });
+
+    it('lowering it is free, raising it is one rung at a time', () => {
+        const top = card({ maxTokensPerRun: TOKEN_CAP_TOP });
+        expect(checkLadderStep(top, card({ maxTokensPerRun: 10_000 }))).toBeNull();
+        const low = card({ maxTokensPerRun: 20_000 });
+        expect(checkLadderStep(low, card({ maxTokensPerRun: 50_000 }))).toBeNull();
+        expect(checkLadderStep(low, card({ maxTokensPerRun: 100_000 }))?.reason).toBe('MULTI_RUNG_WIDEN');
+        expect(checkLadderStep(low, card({ maxTokensPerRun: 50_000, maxActionsPerRun: 50 }))?.reason).toBe(
+            'MULTI_DIMENSION_WIDEN',
+        );
+    });
+
+    it('the database CHECK admits exactly the ladder', () => {
+        const sql = fs.readFileSync(
+            path.join(process.cwd(), 'prisma/migrations/20261218190000_policy_card_max_tokens_per_run/migration.sql'),
+            'utf-8',
+        );
+        const m = /CHECK \("maxTokensPerRun" IN \(([^)]*)\)\)/.exec(sql);
+        expect(m).not.toBeNull();
+        expect(m![1].split(',').map((v) => Number(v.trim()))).toEqual([...TOKEN_CAP_LADDER]);
+        const fallback = /ADD COLUMN "maxTokensPerRun" INTEGER NOT NULL DEFAULT (\d+);/.exec(sql);
+        expect(fallback).not.toBeNull();
+        expect(Number(fallback![1])).toBe(TOKEN_CAP_TOP);
     });
 });

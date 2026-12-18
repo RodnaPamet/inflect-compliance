@@ -46,13 +46,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { TruncationBanner } from '@/components/ui/TruncationBanner';
 import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
 import { INHERITED_REACH_CUT_CAP, type InheritedReachCut } from '@/lib/inherited-reach-bounds';
-
-/** The sentence after each bound's "first N" line (#6464). */
-const INHERITED_CUT_HINT: Readonly<Record<InheritedReachCut, string>> = {
-    MAPPING_EDGES: 'list.inheritedTruncatedBy.MAPPING_EDGES',
-    REQUIREMENTS: 'list.inheritedTruncatedBy.REQUIREMENTS',
-    CANDIDATE_FRAMEWORKS: 'list.inheritedTruncatedBy.CANDIDATE_FRAMEWORKS',
-};
+import { INHERITED_LIST_CUT_HINT } from '@/lib/inherited-reach-cut-hints';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
 import { CACHE_KEYS } from '@/lib/swr-keys';
@@ -394,7 +388,7 @@ export function FrameworksClient({
                           <TruncationBanner
                               truncated
                               cap={INHERITED_REACH_CUT_CAP[cut]}
-                              hint={t(INHERITED_CUT_HINT[cut])}
+                              hint={t(INHERITED_LIST_CUT_HINT[cut])}
                           />
                       </div>
                   ))

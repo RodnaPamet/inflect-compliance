@@ -137,6 +137,7 @@ const CARD: PolicyCardInForce = (() => {
         maxAutonomyLevel: 6,
         maxActionsPerRun: 1000,
         maxActionsPerDay: 1000,
+        maxTokensPerRun: 200_000,
         escalationTriggers: [],
         approvalRung: 'SINGLE_APPROVER',
     };

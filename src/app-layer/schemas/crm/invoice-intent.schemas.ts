@@ -73,6 +73,8 @@ export const CrmInvoiceHandoffCommitBody = z
         intentIds: z.array(id).min(1).max(100),
         /** Or the `Idempotency-Key` header. */
         commandId: commandKey.optional(),
+        /** The `contentHash` of the preview being confirmed: a plan that differs is refused. */
+        expectedContentHash: z.string().regex(/^[0-9a-f]{64}$/),
     })
     .strict();
 

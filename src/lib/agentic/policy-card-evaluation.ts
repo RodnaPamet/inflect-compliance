@@ -49,6 +49,7 @@ import {
     POLICY_CARD_RULES,
     autonomyWithinCard,
     dataScopeWithinCard,
+    TOKEN_CAP_TOP,
     type AgentPolicyCardValue,
     type ApprovalRung,
     type PolicyCardRule,
@@ -438,6 +439,9 @@ export function seedPolicyCardValue(seed: PolicyCardSeed): SeededPolicyCard {
             ...ceilings,
             maxActionsPerRun: defaults.maxActionsPerRun,
             maxActionsPerDay: defaults.maxActionsPerDay,
+            // The engine's own ceiling: a new card changes no run's token cap.
+            // Lowering it is the operator's narrowing to make.
+            maxTokensPerRun: TOKEN_CAP_TOP,
             // A new card escalates on EVERY rule. Quieting one is a widening,
             // and goes up the ladder like every other widening — so the noisy
             // default is the one an operator has to deliberately turn down,

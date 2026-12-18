@@ -41,11 +41,18 @@ model Notification {
   // legacy product writes. The bell list shows a module's bells only
   // while the workspace holds the module, as the task itself is shown.
   sourceModule GrantedModule?
+  // When the person read the row (owner decision 812, P9). Follows `read` by
+  // trigger for every writer; a CHECK holds the two together.
+  readAt       DateTime?
+  // When the person marked it done (Islestone's Inbox "Done"); the bell lists
+  // only rows that are not.
+  archivedAt   DateTime?
   createdAt    DateTime         @default(now())
   tenant       Tenant           @relation(fields: [tenantId], references: [id])
   user         User             @relation(fields: [userId], references: [id])
 
   @@index([tenantId, userId])
+  @@index([tenantId, userId, archivedAt])
   @@schema("public")
 }
 

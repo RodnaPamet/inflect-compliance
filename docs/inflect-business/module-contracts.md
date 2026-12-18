@@ -682,7 +682,11 @@ was queued.
     already holds its delivery key, hold the effect once, and the event is
     stamped in the run's last transaction. Its opt-out push
     (`crm-marketing-optout-push`) writes to the sink's own record, which
-    keeps each fact once by its id, then stamps the event.
+    keeps each fact once by its id, then stamps the event. Its sink-event
+    reader (`crm-marketing-sink-events`, P09.3a) records each event the sink
+    reported in a transaction of its own, once by the sink's event id under
+    a lock per event, and consumes its request after the run, asking for
+    another in the same transaction when events are left.
   - *Policy revision.* Every event records `MODULE_POLICY_REVISION`, the
     revision of the module access rules its writer enforced, and so does every
     worker decision the registry logs. A dispatcher or worker running older
