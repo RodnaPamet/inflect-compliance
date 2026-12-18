@@ -259,7 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, known to every reader and refused by every writer until P3), switched off per workspace (Inflect Business P02.1); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, known to every reader and refused by every writer until P3), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written by nothing until P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -1217,6 +1217,27 @@ new tenant-membership creation path).
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
+- **A role-layered module's keys come from the person's role WITHIN the module**
+  (owner decision 802; the Islestone module map, section 5; today only PM). The
+  module's domains (`pm`, `pm_…`, from `src/lib/modules/pm/contract/roles.ts`)
+  are in `PermissionSet` and `PERMISSION_SCHEMA`, all false in every inflect
+  role's set; `withModuleRoles` lays them from the member's `TenantModuleRole`
+  row, else the default from the inflect role (decision 817: OWNER → OWNER,
+  ADMIN → ADMIN, EDITOR → MEMBER, READER and AUDITOR → VIEWER, AI_ADMIN and the
+  confined roles none). inflect's OWNER is always the module's OWNER, a confined
+  membership holds none (two triggers refuse its row), and a workspace that does
+  not hold the module holds none of its keys. There is ONE path from a
+  membership to its keys, `permissionsForMembership`, which every resolver calls
+  (`resolveTenantContext`, the job and initiator contexts, the automation actor);
+  a caller that does not pass the rows (`moduleRoles`) gets no module key, never
+  the default. A custom role never carries a module key (decision 819):
+  `validatePermissionsJson` refuses one true, `parsePermissionsJson` never reads
+  one, and the grid offers none. An API key holds none until the module's API
+  (A37). A job's system context holds the layer's `systemRole` (PM's ADMIN).
+  The context carries `moduleRoles` (each held layered module's role, read fresh);
+  module code asks keys, and reads a role only through `moduleRoleOf`. The layer
+  is registered once in `src/lib/modules/role-layers.ts`, and the module's
+  manifest names the same object (`roleLayer`).
 - **Payroll, bank and treasury keys are held by a person, never by a role**
   (Inflect Business P02.1c; U20, owner decision 2026-12-13). `erp.payroll_view`,
   `erp.bank_view` and `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in

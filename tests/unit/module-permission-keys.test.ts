@@ -52,8 +52,17 @@ describe('every key a module declares is in a domain named for the module', () =
         expect(moduleOfPermissionDomain('erpx')).toBeNull();
         expect(moduleOfPermissionDomain('crmish')).toBeNull();
         expect(moduleOfPermissionDomain('risks')).toBeNull();
-        // No legacy domain is mistaken for a module's.
-        const legacy = Object.keys(PERMISSION_SCHEMA).filter((d) => !Object.keys(GRANTED_MODULE_ROOTS).includes(d));
+        expect(moduleOfPermissionDomain('pm_projects')).toBe('PM');
+        expect(moduleOfPermissionDomain('pmish')).toBeNull();
+        // No legacy domain is mistaken for a module's: a domain no manifest
+        // declares a key in is legacy, and belongs to no module.
+        const declaredDomains = new Set(
+            GRANTED_MODULES.flatMap((id) => GRANTED_MODULE_MANIFESTS[id].permissions.map(domainOf)),
+        );
+        const legacy = Object.keys(PERMISSION_SCHEMA).filter(
+            (d) => !Object.keys(GRANTED_MODULE_ROOTS).includes(d) && !declaredDomains.has(d),
+        );
+        expect(legacy.length).toBeGreaterThan(0);
         expect(legacy.filter((d) => moduleOfPermissionDomain(d) !== null)).toEqual([]);
     });
 });

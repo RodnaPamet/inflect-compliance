@@ -21150,6 +21150,7 @@
       "agent_entra_identity": "Идентичност на агент в Entra",
       "organization_module_grant": "Модул, предоставен на организация",
       "tenant_module_opt_out": "Модул, изключен за работно пространство",
+      "tenant_module_role": "Роля на член в модул",
       "crm_account": "Клиент",
       "crm_person": "Контакт",
       "crm_account_person": "Контакт на клиент",

@@ -671,6 +671,33 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
   of GRC in a Compliance workspace. 8.4 decides a confined inflect role for
   module guests (decision 820).
 
+### As built (P4)
+
+- The module's domains and role sets are PM's contract,
+  `src/lib/modules/pm/contract/roles.ts`, which `src/lib/permissions.ts` imports
+  through the one door Platform code has into a module. The layer is registered
+  in `src/lib/modules/role-layers.ts`, and `PM_MANIFEST.roleLayer` names the
+  same object.
+- `pm_admin` holds `view`, `manage` and `allow_files`.
+- `withModuleRoles` takes the resolved roles (`resolveModuleRoles`) rather than
+  the rows. `systemModuleRoles` gives a job's system context the layer's
+  `systemRole` (PM's ADMIN) where the module is held.
+- A caller of `permissionsForMembership` that does not pass the rows gets no
+  module key, rather than the default. Callers that read only inflect's keys
+  therefore pay no query, and a forgotten read fails closed.
+- `resolveTenantContext` reads the rows with the membership, in one statement.
+  So do the member, initiator and automation contexts. The automation actor
+  moved onto the one path without the restricted keys, which it never carried.
+- An API key holds no module key until A37 decides the module's scopes.
+- The "CHECK" on confined memberships is two triggers, because a CHECK cannot
+  read the membership:
+  - one refuses the row;
+  - the other refuses moving a membership that has one into a confined role.
+- AI_ADMIN's "none" is its default only: a row may give it a module role.
+- `ctx.moduleRoles` is optional on `RequestContext`; absence is no role.
+- The helper is the generic `moduleRoleOf(ctx, 'PM')`. `pmRoleOf` arrives with
+  the module's own code.
+
 ### Writers
 
 One usecase, `setMembershipModuleRole` (new: `src/app-layer/usecases/module-roles.ts`),
@@ -776,7 +803,7 @@ and its behaviour tests ported from Islestone.
 | P1 | D11 reversed: module-contracts D11, `module-task-engine` (`SEPARATE_WORK_ENGINES`), `module-boundaries` task entries `exceptFor`, `task-repository-seam` scope, CLAUDE.md | S | I0, decision 809 | Fixtures: a `pm-…` schema may hold `WorkItem`; a `crm` one may not; PM code touching a task table or importing the task usecases fails |
 | P2 | The module set, deploy 1: `PM` in `GrantedModule`, every reader, data-driven lists, ownership map, `Task.sourceModule` refuses `PM` | M | P1, decision 807 | module-gate rows for `pm`; legacy baseline refuses every profile under `pm`; registry equals disk |
 | P3 | The module set, deploy 2: grant and opt-out accept `PM` | S | P2 deployed | Grant round trip; audit-edition refusal |
-| P4 | Role layer, deploy 1: `TenantModuleRole`, `withModuleRoles` in every resolver, the module domains in `PermissionSet`, custom roles refuse them, `moduleRoles` on the context | M–L | P2, decisions 817 to 819 | Resolution property tests; one resolver path; custom-role refusal; confined-role CHECK |
+| P4 (built) | Role layer, deploy 1: `TenantModuleRole`, `withModuleRoles` in every resolver, the module domains in `PermissionSet`, custom roles refuse them, `moduleRoles` on the context | M–L | P2, decisions 817 to 819 | Resolution property tests; one resolver path; custom-role refusal; confined-role CHECK |
 | P5 | Role layer, deploy 2: the writer, the members page column, the census | M | P4 deployed, decision 818 | Writer census; audit row by id; version conflict |
 | P6 | The `pm` Postgres schema: `schemas`, `@@schema` on every declaration, the twelve files that assume `public` widened | L (mechanical), SIGNIFICANT | P2, decision 808 | RLS coverage and drift over both schemas; a guard that module raw SQL qualifies `pm` |
 | P7 | Postgres image: the dictionary, `btree_gin`, `btree_gist`; the search configuration in `pm`; the conditional startup and readiness checks | M, SIGNIFICANT | P6, decision 813 | Dictionary pin guard; image pin; configuration fixtures |
