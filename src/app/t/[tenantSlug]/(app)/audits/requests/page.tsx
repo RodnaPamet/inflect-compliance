@@ -1,8 +1,10 @@
 import { getTranslations } from 'next-intl/server';
 
 import { getTenantCtx } from '@/app-layer/context';
+import { getMyDay } from '@/app-layer/usecases/evidence-request-my-day';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
+import { toPlainJson } from '@/lib/server/to-plain-json';
 import { RequestsClient } from './RequestsClient';
 import { REQUEST_FILTER_KEYS } from './filter-defs';
 
@@ -36,5 +38,15 @@ export default async function EvidenceRequestsPage({
 
     const namesAFilter = REQUEST_FILTER_KEYS.some((k) => sp[k] !== undefined);
     const fieldwork = mayDoAuditFieldwork(ctx);
-    return <RequestsClient tenantSlug={tenantSlug} startOnMine={!fieldwork && !namesAFilter} mayImport={fieldwork} />;
+    // My Day (4Ud): the viewer's own requests that are late or due within a
+    // week, in their own day. Read here so the panel needs no route of its own.
+    const myDay = toPlainJson(await getMyDay(ctx));
+    return (
+        <RequestsClient
+            tenantSlug={tenantSlug}
+            startOnMine={!fieldwork && !namesAFilter}
+            mayImport={fieldwork}
+            myDay={myDay}
+        />
+    );
 }

@@ -22,6 +22,8 @@ import { EntityListPage } from '@/components/layout/EntityListPage';
 import { ClientEmailSettings } from './ClientEmailSettings';
 import { ClientDashboard } from './ClientDashboard';
 import type { ClientDashboard as ClientDashboardData } from '@/app-layer/usecases/client-dashboard';
+import type { MyDay } from '@/app-layer/usecases/evidence-request-my-day';
+import { MyDayRail, MyDaySummary } from '@/components/evidence-requests/MyDayPanel';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
@@ -79,7 +81,16 @@ export function filterClientRequests(
     return withoutFinished(matched, options.showFinished, CLIENT_FINISHED_STATUSES, statuses);
 }
 
-export function ClientRequestsClient({ tenantSlug, dashboard }: { tenantSlug: string; dashboard?: ClientDashboardData }) {
+export function ClientRequestsClient({
+    tenantSlug,
+    dashboard,
+    myDay,
+}: {
+    tenantSlug: string;
+    dashboard?: ClientDashboardData;
+    /** The Client's My Day (4Ud), read on the server. */
+    myDay?: MyDay;
+}) {
     const t = useTranslations('clientRequests');
     const tGroup = useTranslations('common.filterGroups');
     const [rows, setRows] = useState<ClientRequestRow[]>([]);
@@ -158,6 +169,7 @@ export function ClientRequestsClient({ tenantSlug, dashboard }: { tenantSlug: st
             <ClientRequestsInner
                 tenantSlug={tenantSlug}
                 dashboard={dashboard}
+                myDay={myDay}
                 rows={rows}
                 truncated={truncated}
                 loading={loading}
@@ -171,6 +183,7 @@ export function ClientRequestsClient({ tenantSlug, dashboard }: { tenantSlug: st
 function ClientRequestsInner({
     tenantSlug,
     dashboard,
+    myDay,
     rows: allRows,
     truncated,
     loading,
@@ -179,6 +192,7 @@ function ClientRequestsInner({
 }: {
     tenantSlug: string;
     dashboard?: ClientDashboardData;
+    myDay?: MyDay;
     rows: ClientRequestRow[];
     truncated: boolean;
     loading: boolean;
@@ -200,6 +214,10 @@ function ClientRequestsInner({
     const showDetails = switches.showDetails;
     const rowHref = useCallback(
         (r: ClientRequestRow) => `/t/${encodeURIComponent(tenantSlug)}/client/requests/${encodeURIComponent(r.id)}`,
+        [tenantSlug],
+    );
+    const myDayHref = useCallback(
+        (id: string) => `/t/${encodeURIComponent(tenantSlug)}/client/requests/${encodeURIComponent(id)}`,
         [tenantSlug],
     );
 
@@ -275,13 +293,16 @@ function ClientRequestsInner({
                 actions: <ClientEmailSettings tenantSlug={tenantSlug} />,
             }}
             kpis={
-                canChooseView || dashboard ? (
+                canChooseView || dashboard || myDay ? (
                     <div className="space-y-section">
                         {canChooseView && <RequestViewTabs idPrefix="client-requests" view={view} viewHref={viewHref} />}
+                        {/* Below xl, what is due first: My Day's line before the dashboard. */}
+                        {myDay && <MyDaySummary idPrefix="client-requests" myDay={myDay} hrefOf={myDayHref} />}
                         {dashboard && <ClientDashboard tenantSlug={tenantSlug} data={dashboard} />}
                     </div>
                 ) : undefined
             }
+            aside={myDay ? <MyDayRail idPrefix="client-requests" myDay={myDay} hrefOf={myDayHref} /> : undefined}
             filters={{
                 defs: filters,
                 searchId: 'client-requests-search',

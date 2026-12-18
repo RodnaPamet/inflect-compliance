@@ -54,6 +54,8 @@ import {
 } from './_components/request-types';
 import { REQUEST_FILTER_KEYS, buildRequestFilters } from './filter-defs';
 import { requestFormHref } from './_components/RequestFormPage';
+import type { MyDay } from '@/app-layer/usecases/evidence-request-my-day';
+import { MyDayRail, MyDaySummary } from '@/components/evidence-requests/MyDayPanel';
 
 /** Finished requests: out of the list until "Show accepted and cancelled" is on. */
 const FINISHED_STATUSES = ['ACCEPTED', 'CANCELLED'] as const;
@@ -91,8 +93,11 @@ export function RequestsClient({
     tenantSlug,
     startOnMine,
     mayImport = false,
+    myDay,
 }: {
     tenantSlug: string;
+    /** The viewer's My Day (4Ud), read on the server; absent in tests that leave it out. */
+    myDay?: MyDay;
     /** Open on "My requests": the viewer does no fieldwork and named no filter. */
     startOnMine: boolean;
     /** The viewer does audit fieldwork, so may import requests from a CSV. */
@@ -129,6 +134,7 @@ export function RequestsClient({
                 filters={filters}
                 mayImport={mayImport}
                 defaultView={defaultView}
+                myDay={myDay}
             />
         </FilterProvider>
     );
@@ -141,10 +147,12 @@ function RequestsInner({
     filters,
     mayImport,
     defaultView,
+    myDay,
 }: {
     tenantSlug: string;
     mayImport: boolean;
     defaultView: RequestListView;
+    myDay?: MyDay;
     query: ReturnType<typeof useTenantSWR<EvidenceRequestListPayload>>;
     rows: EvidenceRequestRow[];
     filters: ReturnType<typeof buildRequestFilters>;
@@ -169,6 +177,10 @@ function RequestsInner({
     const groups = useMemo(() => groupRequestsByAudit(rows), [rows]);
     const rowHref = useCallback(
         (r: EvidenceRequestRow) => `/t/${tenantSlug}/audits/requests/${encodeURIComponent(r.id)}`,
+        [tenantSlug],
+    );
+    const myDayHref = useCallback(
+        (id: string) => `/t/${tenantSlug}/audits/requests/${encodeURIComponent(id)}`,
         [tenantSlug],
     );
     const exportAudit = state.audit?.length === 1 ? state.audit[0] : null;
@@ -297,7 +309,13 @@ function RequestsInner({
                         </div>
                     ) : undefined,
             }}
-            kpis={<RequestViewTabs idPrefix="evidence-requests" view={switches.view} viewHref={viewHref} />}
+            kpis={
+                <div className="space-y-default">
+                    <RequestViewTabs idPrefix="evidence-requests" view={switches.view} viewHref={viewHref} />
+                    {myDay && <MyDaySummary idPrefix="evidence-requests" myDay={myDay} hrefOf={myDayHref} />}
+                </div>
+            }
+            aside={myDay ? <MyDayRail idPrefix="evidence-requests" myDay={myDay} hrefOf={myDayHref} /> : undefined}
             filters={{
                 defs: filters,
                 searchId: 'evidence-requests-search',

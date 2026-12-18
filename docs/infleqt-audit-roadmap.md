@@ -397,6 +397,10 @@ only the requests asked of their company and a dashboard of them.
 | 109 | (4Uc) A new request is written on a page of its own, in sections (the request, its people; files and the firm's fields join it later); the audit is chosen at the top, or fixed when the person started from an audit. |
 | 110 | (4Uc) Saving returns to where the person started, unless "Add another after saving" is ticked: then the audit and the people stay and the rest is cleared. |
 | 111 | (4Uc) Editing a request uses the same page, filled in, at an address of its own. |
+| 112 | (4Ud) My Day is a column beside the request list, for the auditor and the client, that folds away and is remembered folded; on a narrower screen it is a line of counts above the list that opens it in full. |
+| 113 | (4Ud) An auditor's My Day is the requests they ask or are asked that are with the client, plus a group of their own: the submitted requests they ask, waiting for their decision. A client user's is the requests asked of them, whatever the company view. |
+| 114 | (4Ud) Working days are Monday to Friday less the Bulgarian public holidays (Orthodox Easter computed each year, a holiday on a weekend carried to the next working day), from a table in the code with no setting. |
+| 115 | (4Ud) "Today" is the person's own day, in the time zone they keep on the notifications page (Europe/Sofia until they choose another). |
 
 ## Rules every step obeys
 

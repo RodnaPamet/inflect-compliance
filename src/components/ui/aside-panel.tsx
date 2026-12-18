@@ -123,6 +123,14 @@ export interface AsidePanelProps {
      * collapses to a spine rather than closing).
      */
     onClose?: () => void;
+    /**
+     * What stands for the panel below `xl`. `'sheet'` (the default) is the
+     * compact trigger and the `<Sheet>` it opens, in the aside's place, which
+     * stacks UNDER the main content. `'none'` renders nothing below `xl`, for
+     * a page that puts its own way in above the content (the request lists'
+     * My Day summary, Infleqt Audit 4Ud).
+     */
+    belowXlFallback?: 'sheet' | 'none';
 }
 
 const ICON_BUTTON_CLASS =
@@ -138,6 +146,7 @@ export function AsidePanel({
     headerActions,
     openOnMount = false,
     onClose,
+    belowXlFallback = 'sheet',
 }: AsidePanelProps) {
     const t = useTranslations('common.ui');
     const [collapsed, setCollapsed] = useLocalStorage<boolean>(
@@ -324,33 +333,37 @@ export function AsidePanel({
                 </div>
             )}
 
-            {/* ── < xl — Sheet fallback ──────────────────────────── */}
-            <button
-                type="button"
-                onClick={() => setSheetOpen(true)}
-                className="xl:hidden inline-flex items-center gap-tight rounded-full border border-border-subtle bg-bg-default px-3 py-1.5 text-xs font-medium text-content-muted transition-colors hover:bg-bg-muted hover:text-content-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                data-testid="aside-panel-sheet-trigger"
-            >
-                {icon && <span aria-hidden="true">{icon}</span>}
-                {title}
-            </button>
-            <Sheet
-                open={sheetOpen}
-                onOpenChange={(next) => {
-                    setSheetOpen(next);
-                    if (!next) onClose?.();
-                }}
-                title={title}
-                // The aside panel is a co-resident context surface, not a modal
-                // — keep the page (the table) visible behind it: no dim, no blur.
-                overlayClassName="fixed inset-0 z-40"
-            >
-                <Sheet.Header>
-                    <Sheet.Title>{title}</Sheet.Title>
-                    {headerActions}
-                </Sheet.Header>
-                <Sheet.Body>{children}</Sheet.Body>
-            </Sheet>
+            {belowXlFallback === 'sheet' && (
+                <>
+                    {/* ── < xl — Sheet fallback ──────────────────────────── */}
+                    <button
+                        type="button"
+                        onClick={() => setSheetOpen(true)}
+                        className="xl:hidden inline-flex items-center gap-tight rounded-full border border-border-subtle bg-bg-default px-3 py-1.5 text-xs font-medium text-content-muted transition-colors hover:bg-bg-muted hover:text-content-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                        data-testid="aside-panel-sheet-trigger"
+                    >
+                        {icon && <span aria-hidden="true">{icon}</span>}
+                        {title}
+                    </button>
+                    <Sheet
+                        open={sheetOpen}
+                        onOpenChange={(next) => {
+                            setSheetOpen(next);
+                            if (!next) onClose?.();
+                        }}
+                        title={title}
+                        // The aside panel is a co-resident context surface, not a modal
+                        // — keep the page (the table) visible behind it: no dim, no blur.
+                        overlayClassName="fixed inset-0 z-40"
+                    >
+                        <Sheet.Header>
+                            <Sheet.Title>{title}</Sheet.Title>
+                            {headerActions}
+                        </Sheet.Header>
+                        <Sheet.Body>{children}</Sheet.Body>
+                    </Sheet>
+                </>
+            )}
         </>
     );
 }

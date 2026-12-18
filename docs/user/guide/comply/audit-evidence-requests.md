@@ -28,7 +28,7 @@ Requests are grouped by audit, each audit a section you can fold away, with its 
 
 Two views share the page: **{{ui:requestGroups.mine}}**, the requests you ask or are asked, and **{{ui:requestGroups.team}}**, every request you can see. When you do no audit fieldwork, the page opens on **{{ui:requestGroups.mine}}**.
 
-Each row shows:
+The requests are grouped by audit, each audit a section you can fold away. Each row shows:
 
 - **{{ui:audits.evidenceRequests.colRequest}}**: the request's number in its audit and what is asked, as one link. While **{{ui:requestGroups.showDetails}}** is on, which it is at first, the request's description is shown beneath it.
 - **{{ui:audits.evidenceRequests.colStatus}}**: **{{ui:audits.evidenceRequests.status.DRAFT}}**, **{{ui:audits.evidenceRequests.status.OPEN}}**, **{{ui:audits.evidenceRequests.status.SUBMITTED}}**, **{{ui:audits.evidenceRequests.status.RETURNED}}**, **{{ui:audits.evidenceRequests.status.ACCEPTED}}** or **{{ui:audits.evidenceRequests.status.CANCELLED}}**.
@@ -40,6 +40,10 @@ Accepted and cancelled requests are out of the way at first: switch on **{{ui:au
 
 Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**. The search box finds a request by its number, title, audit or description.
 
+### {{ui:myDay.title}}
+
+Beside the list is **{{ui:myDay.title}}**: your requests that are **{{ui:myDay.group.overdue}}**, due today, or due in the next seven days, each with how many working days are left, or how many it is late. Working days are Monday to Friday, less Bulgarian public holidays, and "today" is your own day, in the time zone you keep on the notifications page. Requests you asked that the company has submitted are listed apart, as **{{ui:myDay.group.toDecide}}**. Fold the column away with its arrow; it stays folded. On a narrower screen it is a line of counts above the list: tap it to open it.
+
 A draft is seen only by people doing audit fieldwork. Nobody is asked anything until it is sent.
 
 ## What you can do
@@ -50,13 +54,14 @@ Click its number and title. See [An evidence request](audit-evidence-request.md)
 
 ### Ask for evidence
 
-On the [{{ui:nav.audits}}](audits.md) page, click the audit's row to open it beside the list, and click **{{ui:audits.evidenceRequests.panel.new}}** under **{{ui:audits.hub.evidenceRequests}}**.
+Click **{{ui:audits.evidenceRequests.panel.new}}** above the list and choose the audit, or, on the [{{ui:nav.audits}}](audits.md) page, click the audit's row to open it beside the list and click **{{ui:audits.evidenceRequests.panel.new}}** under **{{ui:audits.hub.evidenceRequests}}**. Either way the request is written on a page of its own.
 
 1. Say what you need, and add details and a due date if you want to.
 2. Under **{{ui:audits.evidenceRequests.form.labelRequesters}}**, add up to four more people doing audit fieldwork. You are always a requester.
 3. Under **{{ui:audits.evidenceRequests.form.labelRequestees}}**, choose one to five people who can upload evidence. Nobody can be on both sides.
 4. Click **{{ui:audits.evidenceRequests.form.saveDraft}}** to keep it to yourselves for now, or **{{ui:audits.evidenceRequests.form.request}}** to send it.
-5. When you send it, you are asked whether to email the people asked. **{{ui:audits.evidenceRequests.email.send}}** emails them; **{{ui:audits.evidenceRequests.email.skip}}** does not. Either way they see the request in Inflect. **{{ui:audits.evidenceRequests.email.back}}** sends nothing.
+5. Tick **{{ui:audits.evidenceRequests.form.addAnother}}** to stay on the page for the next request, keeping the audit and the people; otherwise you go back to where you started.
+6. When you send it, you are asked whether to email the people asked. **{{ui:audits.evidenceRequests.email.send}}** emails them; **{{ui:audits.evidenceRequests.email.skip}}** does not. Either way they see the request in Inflect. **{{ui:audits.evidenceRequests.email.back}}** sends nothing.
 
 ### Import requests from a spreadsheet
 
