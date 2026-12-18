@@ -190,7 +190,7 @@ function makeFakeDb(
             calls.push(`$raw:$queryRawUnsafe:${JSON.stringify([sql, ...values])}`);
             if (sql.includes('current_user')) return [{ role: 'postgres', tenant: null }];
             if (sql.includes('FROM "User" WHERE')) return [{ n: subjectVisible ? 1 : 0 }];
-            if (sql.includes('pg_constraint')) return fks.map(({ rows: _rows, ...fk }) => fk);
+            if (sql.includes('pg_constraint')) return fks.map(({ rows: _rows, ...fk }) => ({ table_schema: 'public', ...fk }));
             // The workspace read (#5802): the subject's own rows, grouped the
             // way the reader groups them, and any membership records.
             if (sql.includes(`"entity" = 'TenantMembership'`) && sql.includes('FROM "AuditLog"')) {

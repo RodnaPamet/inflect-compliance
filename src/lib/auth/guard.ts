@@ -6,6 +6,7 @@
 import { NextResponse } from 'next/server';
 
 import { EDGE_ADMIN_ROLES } from './edge-admin-roles';
+import { layeredModuleAdminSectionOf } from '@/lib/modules/layered-admin-section';
 import { sanitizeRedirectPath } from './redirect-path';
 import { shouldBlockAdminRequest } from '@/lib/security/admin-session-guard';
 
@@ -1071,8 +1072,19 @@ export function checkAdminAccess(
     // #6033 — AUDITOR (the one DSAR view-key holder below the admin roles) in
     // THIS tenant, reading the DSAR register only.
     if (DSAR_VIEW_EDGE_ROLES.has(here.role) && isDsarViewReadPath(pathname, method)) return 'allow';
+    // Decision 822 — a role-layered module's admin section (`admin/pm…`) is
+    // its own Admins', who may be any product role here: the handler's
+    // `requirePermission('pm_admin.…')` decides, and the module gate (step
+    // 5a-module) still refuses a workspace that does not hold the module.
+    // Never a confined role, which reaches only its own namespace.
+    if (!LAYERED_ADMIN_SECTION_REFUSED_ROLES.has(here.role) && layeredModuleAdminSectionOf(pathname) !== null) {
+        return 'allow';
+    }
     return 'deny';
 }
+
+/** The roles the layered-module admin deferral never admits: the two confined roles. */
+const LAYERED_ADMIN_SECTION_REFUSED_ROLES: ReadonlySet<string> = new Set(['EXTERNAL_AUDITOR', 'CLIENT']);
 
 // ── Org-route gate (mirror of the tenant gate) ───────────────────────
 

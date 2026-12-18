@@ -17,6 +17,7 @@
 import type { Role } from '@prisma/client';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import {
+    PM_ASSIGNABLE_MODULE_ROLES,
     PM_MODULE_ROLES,
     PM_PERMISSION_SCHEMA,
     PM_SYSTEM_MODULE_ROLE,
@@ -27,8 +28,14 @@ import {
 
 export interface ModuleRoleLayer {
     readonly module: GrantedModuleId;
-    /** The module's roles, most senior first. */
+    /** The module's roles, most senior first; the first is the module's owner. */
     readonly roles: readonly string[];
+    /**
+     * The roles a person may be given (`setMembershipModuleRole`). A role the
+     * layer knows but no writer accepts yet (PM's GUEST until 8.4, decision
+     * 820) is left out.
+     */
+    readonly assignableRoles: readonly string[];
     /** The permission domains the layer decides, with their actions. */
     readonly schema: Readonly<Record<string, readonly string[]>>;
     /** The layer's domains as a role holds them; `null` is no module role (every key false). */
@@ -42,6 +49,7 @@ export interface ModuleRoleLayer {
 export const PM_ROLE_LAYER: ModuleRoleLayer = {
     module: 'PM',
     roles: PM_MODULE_ROLES,
+    assignableRoles: PM_ASSIGNABLE_MODULE_ROLES,
     schema: PM_PERMISSION_SCHEMA,
     permissionsForRole: (role) =>
         pmPermissionsForRole(role === null || !(PM_MODULE_ROLES as readonly string[]).includes(role) ? null : (role as PmModuleRole)) as unknown as Record<string, Record<string, boolean>>,

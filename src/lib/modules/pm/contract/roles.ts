@@ -63,6 +63,9 @@ export const PM_MODULE_ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'] a
 
 export type PmModuleRole = (typeof PM_MODULE_ROLES)[number];
 
+/** The roles a person may be given: every role but GUEST, which waits for 8.4 (decision 820). */
+export const PM_ASSIGNABLE_MODULE_ROLES: readonly PmModuleRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
+
 /** Whether `value` is one of the module's roles. */
 export function isPmModuleRole(value: unknown): value is PmModuleRole {
     return typeof value === 'string' && (PM_MODULE_ROLES as readonly string[]).includes(value);

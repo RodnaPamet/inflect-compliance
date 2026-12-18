@@ -6387,6 +6387,20 @@
         "description": "No role carries these, owners and admins included. Each change is recorded in the audit log.",
         "failed": "Could not change payroll and bank access.",
         "updated": "Payroll and bank access changed for {email}."
+      },
+      "moduleRole": {
+        "column": "{module} role",
+        "default": "Default: {role}",
+        "none": "None",
+        "roles": {
+          "OWNER": "Owner",
+          "ADMIN": "Admin",
+          "MEMBER": "Member",
+          "VIEWER": "Viewer",
+          "GUEST": "Guest"
+        },
+        "updated": "{module} role changed for {email}.",
+        "failed": "Could not change the {module} role."
       }
     },
     "security": {
@@ -20809,6 +20823,7 @@
       "AGENT365_WORK_IQ_TOOLS_READ_FAILED": "Reading Work IQ tools with a Microsoft sign-in failed",
       "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Approving a Work IQ write with a Microsoft sign-in failed",
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
+      "MEMBER_MODULE_ROLE_CHANGED": "Member module role changed",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",
       "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
@@ -25705,8 +25720,8 @@
       },
       "marketing": {
         "title": "Marketing",
-        "description": "Lists of people kept for one purpose, the segments that narrow them and draft campaigns. Nothing here sends anything.",
-        "forbidden": "Only marketers and sales managers can open marketing.",
+        "description": "Lists of people kept for one purpose, the segments that narrow them, and campaigns: written in two languages, frozen to an audience, approved by another person and sent only to the simulated mail sink inside Inflect.",
+        "forbidden": "Only marketers, the people who approve campaigns and sales managers can open marketing.",
         "loadingAria": "Loading the list",
         "common": {
           "stale": "Somebody changed this first. It has been read again; make the change again if it is still needed."
@@ -25974,7 +25989,7 @@
           "resourceSingular": "campaign",
           "wholeList": "The whole list",
           "emptyTitle": "Draft the first campaign",
-          "emptyDesc": "A campaign names a list and, if you like, a segment of it. Templates and sending come next.",
+          "emptyDesc": "A campaign names a list and, if you like, a segment of it. Write its message, freeze its audience and submit it for approval.",
           "emptyPastTitle": "Nothing archived",
           "emptyPastDesc": "Archived campaigns appear here.",
           "archiveTitle": "Archive this campaign?",
@@ -25992,18 +26007,7 @@
             "failed": "The campaign could not be made.",
             "create": "Create campaign"
           },
-          "sheet": {
-            "loading": "Reading the campaign…",
-            "readFailed": "The campaign could not be read.",
-            "forList": "List: {list}",
-            "purpose": "Purpose",
-            "segment": "Segment: {segment}",
-            "archive": "Archive",
-            "save": "Save changes",
-            "saved": "The campaign was saved.",
-            "archived": "The campaign was archived.",
-            "failed": "The campaign could not be saved."
-          }
+          "emptyApproverDesc": "Campaigns submitted for your approval appear here."
         },
         "suppressions": {
           "description": "Addresses that must not be written to. The latest record for an address decides, over any list or import.",
@@ -26041,6 +26045,243 @@
             "failed": "The stop could not be lifted.",
             "stale": "A newer record decides this address now. The list was read again.",
             "confirm": "Lift stop"
+          }
+        },
+        "campaign": {
+          "forbidden": "Only marketers and the people who approve campaigns can open a campaign.",
+          "loadingAria": "Reading the campaign",
+          "someone": "A former member",
+          "metaStatus": "Status",
+          "metaList": "List",
+          "metaSegment": "Segment",
+          "metaPurpose": "Purpose",
+          "metaChanged": "Changed",
+          "tabMessage": "Message",
+          "tabAudience": "Audience",
+          "tabSending": "Sending",
+          "tabHistory": "History",
+          "archivedNotice": "This campaign is archived. It is kept as it is and can no longer be changed.",
+          "decisionFailed": "The step could not be taken.",
+          "archiveFailed": "The campaign could not be archived.",
+          "saveFailed": "The campaign could not be saved.",
+          "saved": "The campaign was saved.",
+          "testSendFailed": "The test message could not be sent.",
+          "testSent": "A test message in {language} reached the mail sink.",
+          "messageSaved": "The message was saved as a new revision.",
+          "messageUnchanged": "The message is the same as the current revision, so nothing was written.",
+          "sinkOnly": "Messages go only to the simulated mail sink inside Inflect. Nothing reaches a mailbox.",
+          "edit": "Edit",
+          "archive": "Archive",
+          "step": {
+            "APPROVE": "Approve",
+            "SUBMIT": "Submit for approval",
+            "FREEZE": "Freeze audience",
+            "START": "Start sending",
+            "RESUME": "Resume sending",
+            "RETURN": "Return",
+            "WITHDRAW": "Withdraw",
+            "PAUSE": "Pause sending",
+            "CANCEL": "Cancel campaign"
+          },
+          "done": {
+            "SUBMIT": "The campaign was submitted for approval.",
+            "WITHDRAW": "The submission was withdrawn. The campaign is ready again.",
+            "APPROVE": "The campaign was approved.",
+            "PAUSE": "Sending was paused.",
+            "RESUME": "Sending resumed.",
+            "FREEZE": "The audience was frozen.",
+            "START": "Sending started.",
+            "RETURN": "The campaign was returned to its marketer.",
+            "CANCEL": "The campaign was cancelled.",
+            "ARCHIVE": "The campaign was archived."
+          },
+          "ask": {
+            "reason": "Reason",
+            "FREEZE": {
+              "title": "Freeze the audience?",
+              "description": "Everyone the list and segment hold now is written down with the decision about them. Nobody added later is reached, and the segment no longer changes.",
+              "now": "Right now {eligible} of {candidates} can be reached.",
+              "confirm": "Freeze audience"
+            },
+            "START": {
+              "title": "Start sending?",
+              "description": "{count, plural, one {# person} other {# people}} in the frozen audience will be written to: Bulgarian {bg}, English {en}. Consent and the stop list are checked again for each person.",
+              "confirm": "Start sending"
+            },
+            "RETURN": {
+              "title": "Return the campaign?",
+              "description": "The campaign goes back to its marketer, who can change it and submit it again.",
+              "confirm": "Return campaign"
+            },
+            "CANCEL": {
+              "title": "Cancel the campaign?",
+              "description": "Nothing more is sent. What was already handed to the mail sink stays recorded. A cancelled campaign cannot be started again.",
+              "confirm": "Cancel campaign",
+              "keep": "Keep campaign"
+            }
+          },
+          "code": {
+            "RETURN": {
+              "CONTENT_CHANGES": "The message needs changes",
+              "TEST_SEND_PROBLEM": "The test message showed a problem",
+              "OTHER": "Another reason"
+            },
+            "CANCEL": {
+              "NO_LONGER_NEEDED": "No longer needed",
+              "CONTENT_ERROR": "The message is wrong",
+              "AUDIENCE_ERROR": "The audience is wrong",
+              "OTHER": "Another reason"
+            }
+          },
+          "pauseCode": {
+            "BY_PERSON": "Paused by a person.",
+            "DISPATCH_STOPPED": "Paused because sending was switched off for the workspace.",
+            "PROVIDER_UNAVAILABLE": "Paused because the mail sink did not answer.",
+            "WORKSPACE_HELD": "Paused because the workspace’s campaigns are held until the stop list is read back.",
+            "FORM_NOT_PUBLISHED": "Paused because the linked form is no longer published."
+          },
+          "decisionKind": {
+            "FREEZE": "Audience frozen",
+            "REVISE": "Message changed",
+            "SUBMIT": "Submitted",
+            "WITHDRAW": "Withdrawn",
+            "APPROVE": "Approved",
+            "RETURN": "Returned",
+            "START": "Sending started",
+            "PAUSE": "Paused",
+            "RESUME": "Resumed",
+            "CANCEL": "Cancelled",
+            "COMPLETE": "Sending finished",
+            "ARCHIVE": "Archived"
+          },
+          "blocker": {
+            "NOT_READY": "Freeze the audience before submitting.",
+            "NO_MESSAGE": "Write the message before submitting.",
+            "AUDIENCE_EMPTY": "Nobody in the frozen audience can be reached, so the campaign cannot be submitted.",
+            "TEST_SEND_REQUIRED": "Send a test message of this revision in both languages before submitting."
+          },
+          "editForm": {
+            "title": "Edit campaign",
+            "description": "Rename the campaign or change its segment. The segment changes only until the audience is frozen.",
+            "frozenDescription": "Rename the campaign. Its audience is frozen, so the segment no longer changes.",
+            "save": "Save changes"
+          },
+          "message": {
+            "title": "Message",
+            "none": "No message has been written yet.",
+            "noneHint": "Write a subject and a body in Bulgarian and in English. Every message carries an unsubscribe link.",
+            "write": "Write message",
+            "edit": "Edit message",
+            "language": "Language",
+            "revision": "Revision {number} by {who}, {when} · {hash}",
+            "subject": "Subject",
+            "previewFailed": "The preview could not be read.",
+            "previewReading": "Reading the preview…",
+            "sampleNote": "Shown for an example person. Each recipient gets their own name and their own unsubscribe link.",
+            "formLinked": "Form: {form}, on {page}",
+            "formUnnamed": "A form",
+            "formNone": "No form is linked.",
+            "reviewLinked": "Review page: {page}",
+            "reviewNone": "No review page is linked."
+          },
+          "messageForm": {
+            "title": "Write the message",
+            "editTitle": "Edit the message",
+            "description": "Saving makes a new revision. A test message of it is needed in both languages before it is submitted.",
+            "fieldsHint": "Merge fields: {person} (a fallback for an empty value is written like {example}), and in a body {links}. Every body needs the unsubscribe link.",
+            "subject": "Subject",
+            "body": "Body",
+            "pages": "Linked pages",
+            "form": "Form",
+            "formHint": "Optional. A published intake form, linked in the body with the form link field.",
+            "noForm": "No form",
+            "formsUnread": "The published forms could not be read. The form already linked is kept.",
+            "formPage": "Address of the form’s page",
+            "formPageHint": "The https address where the form is published.",
+            "reviewPage": "Review page",
+            "reviewPageHint": "Optional. An https address where a customer leaves a review, linked in the body with the review link field.",
+            "pagePlaceholder": "https://…",
+            "pageInvalid": "Give a full https address of at most 500 characters.",
+            "resubmit": "Saving a new revision sends the campaign back to Ready: it needs new test messages and a new submission.",
+            "problems": "The message has problems to fix. Each field says what is wrong.",
+            "failed": "The message could not be saved.",
+            "save": "Save message"
+          },
+          "problem": {
+            "EMPTY": "Required.",
+            "TOO_LONG": "Too long.",
+            "SUBJECT_LINE_BREAK": "A subject is one line.",
+            "UNBALANCED_BRACES": "A merge field is not closed.",
+            "MERGE_FIELD_UNKNOWN": "{field} is not a merge field.",
+            "LINK_IN_SUBJECT": "Links belong in the body, not the subject.",
+            "LINK_FALLBACK": "A link field has no fallback.",
+            "UNSUBSCRIBE_REQUIRED": "The body needs the unsubscribe link.",
+            "FORM_LINK_WITHOUT_FORM": "The form link needs a form chosen below.",
+            "REVIEW_LINK_WITHOUT_PAGE": "The review link needs a review page below.",
+            "FORM_NOT_LINKED": "The chosen form is not linked in this body.",
+            "REVIEW_NOT_LINKED": "The review page is not linked in this body."
+          },
+          "tests": {
+            "title": "Test messages",
+            "note": "A test message of the current revision goes to the mail sink, addressed to you, for an example person.",
+            "none": "No test message of this revision yet.",
+            "sentBy": "Sent by {who}, {when}",
+            "send": "Send test in {language}"
+          },
+          "audience": {
+            "liveTitle": "Audience",
+            "unfrozen": "The audience is decided again on every read until it is frozen. Freezing writes down everyone the list and segment hold, with the decision about each.",
+            "liveMarketerOnly": "Only a marketer reads the audience before it is frozen.",
+            "frozenTitle": "Frozen audience",
+            "candidates": "In the segment",
+            "frozenBy": "Frozen by {who}, {when} · {hash}.",
+            "stillChecked": "Consent and the stop list are checked again for each person when their message is sent: anybody who withdrew or was stopped since is left out.",
+            "privatePerson": "A person since made private",
+            "recipientsFailed": "The recipients could not be read."
+          },
+          "sending": {
+            "title": "Sending",
+            "stopped": "Sending is switched off for the workspace. Nothing is sent until it is switched on.",
+            "pausedUnknown": "Sending is paused.",
+            "completed": "Sending finished {when}.",
+            "notStarted": "Sending has not started.",
+            "eligible": "In the frozen audience",
+            "accepted": "Taken by the mail sink",
+            "refused": "Refused by the mail sink",
+            "skipped": "Left out at sending",
+            "submitting": "Being handed over",
+            "remaining": "Not reached yet",
+            "overCounted": "More messages were recorded than people in the frozen audience. Pause the campaign and report it.",
+            "skippedNote": "A person is left out at sending when their consent was withdrawn or they were put on the stop list after the freeze."
+          },
+          "history": {
+            "decisionsTitle": "Decisions",
+            "noDecisions": "No decisions yet",
+            "revisionsTitle": "Message revisions",
+            "noRevisions": "No revisions yet",
+            "step": "{from} → {to}",
+            "by": "By {who}, {when}",
+            "bySystem": "By Inflect, {when}",
+            "revision": "Revision {number}",
+            "current": "current",
+            "contentHash": "message {hash}",
+            "audienceHash": "audience {hash}"
+          }
+        },
+        "hold": {
+          "title": "Campaign sending is held",
+          "body": "Since {when}, nothing is sent: the mail sink’s record of stopped addresses is being read back, because the stop list may have been restored from an older copy.",
+          "readBack": "Read back {read} of {head} entries.",
+          "release": "Release hold",
+          "whoReleases": "A sales manager releases the hold once the record is read back.",
+          "released": "The hold was released. Campaigns can send again.",
+          "releaseForm": {
+            "title": "Release the hold?",
+            "description": "Campaigns send again only to people whose consent stands and who are not on the stop list, which now includes every stop the mail sink recorded.",
+            "nothingSent": "Releasing sends nothing by itself: a paused campaign still waits for a person to resume it.",
+            "unreconciled": "The mail sink’s record is not read back yet, so the hold stays. Try again shortly.",
+            "failed": "The hold could not be released.",
+            "confirm": "Release hold"
           }
         }
       }

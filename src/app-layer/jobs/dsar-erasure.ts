@@ -906,27 +906,40 @@ export async function planErasure(userId: string, options: { db: ErasurePlanDb }
         );
     }
 
-    // Every FK whose target is `User`, with its delete action, straight from
-    // the catalog. `unnest(conkey) WITH ORDINALITY` expands composite keys
-    // rather than silently reading only the first column.
-    const fks = await db.$queryRawUnsafe<Array<{ table_name: string; column_name: string; confdeltype: string }>>(
-        `SELECT src.relname AS table_name,
+    // Every FK whose target is `public."User"`, with its delete action,
+    // straight from the catalog, from any schema: a module's tables (the
+    // Islestone module's `pm`, owner decision 808) name a user as Platform's
+    // do. `unnest(conkey) WITH ORDINALITY` expands composite keys rather than
+    // silently reading only the first column. A module table is reported as
+    // `<schema>.<table>`, a `public` one bare, as before.
+    const fks = await db.$queryRawUnsafe<
+        Array<{ table_schema: string; table_name: string; column_name: string; confdeltype: string }>
+    >(
+        `SELECT srcns.nspname AS table_schema,
+                src.relname AS table_name,
                 att.attname AS column_name,
                 c.confdeltype::text AS confdeltype
            FROM pg_constraint c
            JOIN pg_class src ON src.oid = c.conrelid
+           JOIN pg_namespace srcns ON srcns.oid = src.relnamespace
            JOIN pg_class tgt ON tgt.oid = c.confrelid
+           JOIN pg_namespace tgtns ON tgtns.oid = tgt.relnamespace
            JOIN unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord) ON TRUE
            JOIN pg_attribute att ON att.attrelid = c.conrelid AND att.attnum = k.attnum
-          WHERE c.contype = 'f' AND tgt.relname = 'User'
-          ORDER BY src.relname, att.attname`,
+          WHERE c.contype = 'f' AND tgt.relname = 'User' AND tgtns.nspname = 'public'
+          ORDER BY srcns.nspname <> 'public', srcns.nspname, src.relname, att.attname`,
     );
 
     const references: ErasureReference[] = [];
     for (const fk of fks) {
         const onDelete = DELETE_ACTION[fk.confdeltype] ?? 'NO ACTION';
+        const tableRef =
+            fk.table_schema === 'public'
+                ? safeIdent(fk.table_name)
+                : `${safeIdent(fk.table_schema)}.${safeIdent(fk.table_name)}`;
+        const table = fk.table_schema === 'public' ? fk.table_name : `${fk.table_schema}.${fk.table_name}`;
         const counted = await db.$queryRawUnsafe<Array<{ n: bigint | number }>>(
-            `SELECT count(*)::bigint AS n FROM ${safeIdent(fk.table_name)} WHERE ${safeIdent(fk.column_name)} = $1`,
+            `SELECT count(*)::bigint AS n FROM ${tableRef} WHERE ${safeIdent(fk.column_name)} = $1`,
             userId,
         );
         const rows = Number(counted[0]?.n ?? 0);
@@ -934,7 +947,7 @@ export async function planErasure(userId: string, options: { db: ErasurePlanDb }
         // immutable or stamped record refuses the delete whatever the
         // catalog's action says — as RESTRICT it refuses up front, as a
         // leftover SET NULL it fails on the trigger or the CHECK part-way.
-        const immutable = IMMUTABLE_USER_REFERENCES[`${fk.table_name}.${fk.column_name}`];
+        const immutable = IMMUTABLE_USER_REFERENCES[`${table}.${fk.column_name}`];
         const effect: ReferenceEffect =
             rows === 0
                 ? 'NO_ROWS'
@@ -947,7 +960,7 @@ export async function planErasure(userId: string, options: { db: ErasurePlanDb }
                       : 'BLOCKS_DELETE';
         const reason: ErasureBlockReason | null =
             effect === 'BLOCKS_DELETE' ? (immutable ?? 'RESTRICT_REFERENCE') : null;
-        references.push({ table: fk.table_name, column: fk.column_name, onDelete, rows, effect, reason });
+        references.push({ table, column: fk.column_name, onDelete, rows, effect, reason });
     }
 
     const audit = references.find((r) => r.table === 'AuditLog');
