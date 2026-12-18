@@ -205,7 +205,10 @@ gateway authenticates callers.
   position and we accepted it for our own estate; whether to accept it for
   yours is your decision. If you do, give the scanner its own certificate with a
   short lifetime: OpenShell has no certificate revocation, so expiry is how you
-  retire one.
+  retire one. Make the key on the machine the scanner runs on, and make the key
+  file readable by the scanner's user alone (mode `0400` or `0600`): the scanner
+  refuses a key file its group or others can read, or one that is a symbolic
+  link.
 
 The scanner calls five methods on `openshell.v1.OpenShell` and no others:
 `ListSandboxes`, `GetSandbox`, `GetSandboxPolicyStatus`, and — only with the

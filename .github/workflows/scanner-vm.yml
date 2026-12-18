@@ -24,6 +24,12 @@
 # time. `configure` keeps the signing key it generated before, so it can be
 # re-run to rotate a credential without re-registering the key.
 #
+# The OpenShell gateway (owner decision 2026-12-18) is read by
+# `openshell-dry-run` only, never by the schedule: it runs one scan of
+# config.openshell.json (the schedule's sources plus the gateway), posts
+# nothing, and needs the gateway VM started and the scanner's client
+# certificate installed (deploy/openshell/README.md). Stop the gateway after.
+#
 # The key's ML-DSA-65 half (#6089), once: add-ml-dsa → register the printed
 # half on the scanner's key in Inflect (Agents → Reports → Harness → Scanner
 # keys) → start, which recreates the scanner so its reports carry both
@@ -45,6 +51,7 @@ on:
                     - public-key
                     - add-ml-dsa
                     - dry-run
+                    - openshell-dry-run
                     - start
                     - status
                     - stop
@@ -96,6 +103,7 @@ jobs:
             - name: Run on the VM
               env:
                   CONFIG_FILE: ${{ runner.temp }}/harness-scanner/config.json
+                  CONFIG_OPENSHELL_FILE: ${{ runner.temp }}/harness-scanner/config.openshell.json
                   ENV_PARTIAL: ${{ runner.temp }}/harness-scanner/env.partial
               run: deploy/harness-scanner/vm.sh "${{ inputs.action }}"
 

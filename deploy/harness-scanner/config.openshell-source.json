@@ -1,0 +1,12 @@
+{
+  "kind": "runtime",
+  "product": "openshell",
+  "endpoint": "https://openshell-gateway.europe-west1-b.c.hazel-design-419410.internal:17670",
+  "egressPrivateCidrAllowlist": [
+    "10.132.0.28/32"
+  ],
+  "servername": "openshell-gateway",
+  "caFile": "/etc/inflect/harness-scanner/openshell/ca.crt",
+  "certFile": "/etc/inflect/harness-scanner/openshell/tls.crt",
+  "keyFile": "/etc/inflect/harness-scanner/openshell/tls.key"
+}

@@ -4,7 +4,14 @@
 # runner, for `vm.sh configure` (#3665). Run by the `Scanner VM` workflow, with
 # every value in the environment from a `production` environment secret.
 #
-#   stage-config.sh <out-dir>    writes <out-dir>/config.json and <out-dir>/env.partial
+#   stage-config.sh <out-dir>    writes <out-dir>/config.json, <out-dir>/config.openshell.json
+#                                and <out-dir>/env.partial
+#
+# config.openshell.json is config.json with one more source, the OpenShell
+# gateway (config.openshell-source.json). Only the `openshell-dry-run` action
+# reads it; the schedule reads config.json (owner decision 2026-12-18: the
+# gateway is read in test runs only, because it is stopped most of the time
+# and an unreachable source marks a whole scan incomplete).
 #
 # Prints nothing but which files it wrote. Refuses a missing value, and a value
 # carrying a quote or a newline, which the single-quoted dotenv line could not
@@ -38,6 +45,11 @@ jq --arg slug "$SCANNER_TENANT_SLUG" \
      | .sources |= map(if .kind == "entra-sp" or .kind == "entra-integrations" then .directoryId = $dir | .clientId = $client else . end)' \
     "$TEMPLATE" >"$OUT/config.json"
 
+# The same configuration with the gateway source appended. The source names
+# files, not a variable, so env.partial below is the same for both.
+jq --slurpfile openshell "$HERE/config.openshell-source.json" '.sources += $openshell' \
+    "$OUT/config.json" >"$OUT/config.openshell.json"
+
 # The GCP key on one line: the JSON escapes inside `private_key` stay as JSON
 # wrote them, which is what single quotes preserve.
 gcp_key="$(jq -c . <<<"$GCP_SCANNER_KEY")" || { echo "GCP_SCANNER_KEY is not JSON" >&2; exit 1; }
@@ -60,4 +72,4 @@ line() {
 } >"$OUT/env.partial"
 unset gcp_key
 
-echo "staged: config.json, env.partial"
+echo "staged: config.json, config.openshell.json, env.partial"
