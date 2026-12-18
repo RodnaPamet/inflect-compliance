@@ -284,7 +284,11 @@ describeFn('framework coverage inherited from other frameworks', () => {
 
     it('offers no hint for a framework the tenant reaches nothing of, or holds nothing that maps into', async () => {
         // C holds no control at all: no source family, so no candidate is read.
-        expect(await summariseInheritedReach(ctxFor(TC), await listCoverages(TC))).toEqual({ reach: {}, truncated: false });
+        expect(await summariseInheritedReach(ctxFor(TC), await listCoverages(TC))).toEqual({
+            reach: {},
+            truncated: false,
+            truncatedBy: [],
+        });
         // D holds only ISO 27001: AIUC-1 is reached, ISO 42001 is not a target of
         // any family D holds a control in.
         const d = await summariseInheritedReach(ctxFor(TD), await listCoverages(TD));

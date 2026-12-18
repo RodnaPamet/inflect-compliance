@@ -10,9 +10,11 @@
  * IT IS NOT COVERAGE. Requirement coverage in this product is link existence
  * (`usecases/framework/inherited-coverage.ts`, `usecases/framework/coverage.ts`)
  * and has no evidence term. Nothing here feeds a coverage status, a
- * percentage, a readiness score or any other surface; there is no route and no
- * UI. "Evidence gap" is a candidate advisory policy that needs an owner
- * decision before anything shows it (roadmap, "Parked behind owner decisions").
+ * percentage, a readiness score or any other coverage surface. Its one reader
+ * is the F2 evidence-gap panel (`usecases/framework/evidence-gaps.ts`): the
+ * owner stated "evidence gap" as an advisory policy beside coverage on
+ * 2026-12-18, shown to admins only, behind a per-tenant switch that is off by
+ * default.
  *
  * WHY FORWARD ONLY. A past state cannot be reconstructed: evidence↔control
  * links are hard-deleted and mapping strength is overwritten in place. Only

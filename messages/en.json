@@ -6468,6 +6468,13 @@
         "saveFailed": "Could not save the authority.",
         "unavailable": "The authority could not be loaded. Changing it requires security settings access."
       },
+      "evidenceGapPanel": {
+        "title": "Evidence-gap panel",
+        "description": "Show admins, on each framework's Coverage tab, the controls that hold current, approved evidence today and none in 30 days, once evidence past its retention date has been archived. It is advisory: it changes no coverage figure. Off by default.",
+        "label": "Show the evidence-gap panel to admins",
+        "unavailable": "This setting could not be loaded.",
+        "saveFailed": "The setting could not be saved. Try again."
+      },
       "agentTurnCaps": {
         "title": "Agent per-turn limits",
         "description": "The most one agent turn may start in this workspace. Your organization sets the limit; this workspace can only lower it.",
@@ -11368,7 +11375,12 @@
       "coverageBelowOnePercent": "<1%",
       "coverageAria": "{name} coverage",
       "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks",
-      "inheritedTruncated": "The “partly covered from your other frameworks” counts were worked out from part of the mappings between frameworks, so they may be lower than the truth."
+      "inheritedTruncated": "The “partly covered from your other frameworks” counts were worked out from part of the mappings between frameworks, so they may be lower than the truth.",
+      "inheritedTruncatedBy": {
+        "MAPPING_EDGES": "The mappings between frameworks were read up to this many for a framework, so its “partly covered from your other frameworks” count may be lower than the truth.",
+        "REQUIREMENTS": "A framework's requirements were read up to this many, so its “partly covered from your other frameworks” count may be lower than the truth.",
+        "CANDIDATE_FRAMEWORKS": "The “partly covered from your other frameworks” counts were worked out for this many frameworks; another framework your controls reach may show no count."
+      }
     },
     "kinds": {
       "isoStandard": "ISO standard",
@@ -11435,6 +11447,35 @@
         "errorTitle": "Couldn't load inherited coverage",
         "errorLoad": "Try again in a moment.",
         "retry": "Retry"
+      },
+      "evidenceGap": {
+        "heading": "Evidence gaps in the next {days} days",
+        "description": "Controls that hold current, approved evidence today and none on {date}, once evidence past its retention date has been archived, and the requirements of this framework they reach. This is an evidence gap, not coverage: no coverage figure on this page counts it.",
+        "truncated": "A read behind this projection stopped at its limit, so no evidence gap is claimed for this framework.",
+        "notAssessedTitle": "Not assessed",
+        "notAssessedNoEvidence": "This workspace holds no current, approved evidence, so there is nothing whose loss could be projected.",
+        "notAssessedNoEvidenceOnFramework": "No control linked to this framework holds current, approved evidence, so there is nothing whose loss could be projected here.",
+        "noneTitle": "No evidence gap in the next {days} days",
+        "noneDescription": "Every control on this framework that holds current evidence today still holds some on {date}.",
+        "countControls": "Controls losing their last current evidence",
+        "countRequirements": "Requirements they reach",
+        "requirementsHeading": "Requirements reached",
+        "controlsHeading": "Controls and the evidence that lapses",
+        "viaDirect": "Linked directly",
+        "viaMapping": "Through a mapping ({strength})",
+        "mappedFrom": "Reached from {framework} {code}",
+        "causeRetention": "archived after its retention date, {date}",
+        "causeExpiry": "expires on {date}",
+        "errorTitle": "Evidence gaps could not be loaded",
+        "errorLoad": "The evidence-gap projection did not load. The coverage figures above are unaffected.",
+        "retry": "Retry",
+        "strength": {
+          "equal": "equal",
+          "superset": "superset",
+          "subset": "subset",
+          "intersect": "intersect",
+          "related": "related"
+        }
       },
       "treeLoadFailed": "The requirements could not load.",
       "packsLoadFailed": "The packs could not load.",
@@ -20321,6 +20362,7 @@
       "EVIDENCE_EXPIRY_RECONCILED": "Evidence expiry reconciled",
       "EVIDENCE_FILE_REPLACED": "Evidence file replaced",
       "EVIDENCE_FILE_UPLOADED": "Evidence file uploaded",
+      "EVIDENCE_GAP_PANEL_SWITCH_CHANGED": "Evidence-gap panel switched on or off",
       "EVIDENCE_PREVIEWED": "Evidence previewed",
       "EVIDENCE_RETENTION_UPDATED": "Evidence retention updated",
       "EVIDENCE_UNARCHIVED": "Evidence unarchived",
