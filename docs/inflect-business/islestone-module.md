@@ -1420,6 +1420,18 @@ pragmatic-drag-and-drop):
 - **Copy** is `modules.pm.workItems.board.*`, `.layout.*` and `.lanes.*`,
   English and Bulgarian.
 
+As built (A3d, My Work and the home):
+- **The home is My Work** for a reader of work items (`pm_work_items.view`);
+  anyone else who reaches the module sees its name, as F1 left it. The page
+  asks the module's own key first, as the access route does.
+- **Four sections**: assigned to me, created by me, watching and due soon
+  (open, overdue or due within `DUE_SOON_DAYS`), each its own read of the
+  shared list query under one filter toolbar, with its count, its own empty
+  state and an explicit "Load more". Closed categories are hidden unless the
+  category filter names some. "To review" and "Waiting on me" arrive with
+  reviews and waiting on.
+- **Copy** is `modules.pm.workItems.myWork.*`, English and Bulgarian.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

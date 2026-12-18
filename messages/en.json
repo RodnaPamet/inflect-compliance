@@ -27930,6 +27930,33 @@
           "type": "By type",
           "label": "By label",
           "project": "By project"
+        },
+        "myWork": {
+          "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
+          "count": "{count}",
+          "countMore": "{count}+",
+          "countHint": "Items loaded",
+          "loadMoreIn": "Load more in {section}",
+          "closedHidden": "Done and cancelled items are hidden; choose a category in the filters to show them.",
+          "sections": {
+            "assigned": {
+              "title": "Assigned to me",
+              "empty": "Nothing assigned to you matches these filters."
+            },
+            "created": {
+              "title": "Created by me",
+              "empty": "Nothing you created matches these filters."
+            },
+            "watching": {
+              "title": "Watching",
+              "empty": "Nothing you watch matches these filters."
+            },
+            "dueSoon": {
+              "title": "Due soon",
+              "description": "Your open items that are overdue or due within {days} days.",
+              "empty": "Nothing of yours is overdue or due within {days} days."
+            }
+          }
         }
       }
     }
