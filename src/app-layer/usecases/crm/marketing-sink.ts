@@ -10,6 +10,12 @@
  * key again answers the first acceptance and keeps nothing new, which is
  * what makes a retried or restored dispatch (P09.2a2) unable to send twice.
  *
+ * The sink reports what happened to a message it accepted (P09.3a,
+ * `CrmMarketingSinkEvent`), as a provider does by webhook: delivered,
+ * delayed, bounced for good, a complaint, an unsubscribe, possibly late and
+ * out of order. CRM reads the reports it has not recorded
+ * (`campaign-outcomes.ts`). Nothing about an open or a click is kept.
+ *
  * The sink also keeps its own record of opt-outs (P09.2a2,
  * `CrmMarketingSinkEntry`), as a provider does: CRM tells it of every e-mail
  * suppression, lift, consent withdrawal and grant, and it refuses a campaign
@@ -18,7 +24,7 @@
  * why CRM reads them back before it sends (`reconcileMarketingSink`).
  */
 import { createHash } from 'node:crypto';
-import type { CrmMarketingSinkEntryKind } from '@prisma/client';
+import type { CrmMarketingEventKind, CrmMarketingSinkEntryKind } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { internal } from '@/lib/errors/types';
 import { canonicalJson } from '@/lib/canonical-json';
@@ -306,4 +312,97 @@ export async function readUnmatchedSinkMessagesInTx(db: PrismaTx, tenantId: stri
         tenantId,
         take,
     );
+}
+
+// ─── The sink's reports about what happened to a message (P09.3a) ───────
+
+/** An event the sink reports about a message it accepted. */
+export interface CrmSinkEventInput {
+    sinkMessageId: string;
+    kind: CrmMarketingEventKind;
+    /** When it happened, as the provider says: possibly before an event reported earlier. */
+    occurredAt: Date;
+}
+
+/**
+ * The sink reports events about messages it accepted, in the caller's
+ * transaction (the provider's own): its log keeps each once, stamped with
+ * the sink's clock as reported, and answers their ids. Refused for a message
+ * the sink never accepted.
+ */
+export async function emitMarketingSinkEventsInTx(db: PrismaTx, tenantId: string, events: readonly CrmSinkEventInput[]): Promise<string[]> {
+    if (events.length === 0) return [];
+    const messageIds = [...new Set(events.map((e) => e.sinkMessageId))];
+    const known = await db.crmMarketingSinkMessage.findMany({
+        where: { tenantId, id: { in: messageIds } },
+        take: messageIds.length,
+        select: { id: true },
+    });
+    if (known.length !== messageIds.length) throw internal('The sink reports only about messages it accepted.');
+    const ids: string[] = [];
+    // One insert per event, in the order given: the sink stamps each with its clock as it goes.
+    for (const event of events) {
+        const row = await db.crmMarketingSinkEvent.create({
+            data: { tenantId, sinkMessageId: event.sinkMessageId, kind: event.kind, occurredAt: event.occurredAt },
+            select: { id: true },
+        });
+        ids.push(row.id);
+    }
+    return ids;
+}
+
+/** A sink event, with the message it is about, as CRM reads it. */
+export interface CrmSinkEventRow {
+    id: string;
+    sinkMessageId: string;
+    kind: CrmMarketingEventKind;
+    occurredAt: Date;
+    emittedAt: Date;
+    campaignId: string;
+    purposeKey: string;
+    contactHash: string | null;
+    testUserId: string | null;
+}
+
+/**
+ * The sink's events CRM has not recorded, in the order the sink reported
+ * them, at most `take`. Read against CRM's own record, so after a restore
+ * every event CRM forgot is read again.
+ */
+export async function readUnrecordedSinkEventsInTx(db: PrismaTx, tenantId: string, take: number): Promise<CrmSinkEventRow[]> {
+    return db.$queryRawUnsafe<CrmSinkEventRow[]>(
+        `SELECT e."id", e."sinkMessageId", e."kind"::text AS "kind", e."occurredAt", e."emittedAt",
+                m."campaignId", m."purposeKey", m."contactHash", m."testUserId"
+           FROM "CrmMarketingSinkEvent" e
+           JOIN "CrmMarketingSinkMessage" m ON m."tenantId" = e."tenantId" AND m."id" = e."sinkMessageId"
+          WHERE e."tenantId" = $1
+            AND NOT EXISTS (
+                SELECT 1 FROM "CrmCampaignDeliveryEvent" r
+                 WHERE r."tenantId" = e."tenantId" AND r."providerEventId" = e."id"
+            )
+          ORDER BY e."emittedAt", e."id"
+          LIMIT $2`,
+        tenantId,
+        take,
+    );
+}
+
+/** How many of a campaign's sink events CRM has not recorded, counting at most `cap`. */
+export async function countUnrecordedSinkEventsInTx(db: PrismaTx, tenantId: string, campaignId: string, cap: number): Promise<number> {
+    const rows = await db.$queryRawUnsafe<Array<{ n: number }>>(
+        `SELECT count(*)::int AS "n" FROM (
+            SELECT 1 FROM "CrmMarketingSinkEvent" e
+              JOIN "CrmMarketingSinkMessage" m ON m."tenantId" = e."tenantId" AND m."id" = e."sinkMessageId"
+             WHERE e."tenantId" = $1 AND m."campaignId" = $2
+               AND NOT EXISTS (
+                   SELECT 1 FROM "CrmCampaignDeliveryEvent" r
+                    WHERE r."tenantId" = e."tenantId" AND r."providerEventId" = e."id"
+               )
+             LIMIT $3
+         ) pending`,
+        tenantId,
+        campaignId,
+        cap,
+    );
+    return rows[0]?.n ?? 0;
 }

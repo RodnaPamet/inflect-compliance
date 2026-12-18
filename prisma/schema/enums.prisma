@@ -3071,6 +3071,9 @@ enum CrmRecordSource {
   /// A consent withdrawal recorded again from the mail sink's record after
   /// CRM lost it (a restore, P09.2a2). Never a grant (CHECK).
   PROVIDER_RECORD
+  /// A consent withdrawal the mail sink reported (an unsubscribe, P09.3a).
+  /// Never a grant, never a person's (CHECK).
+  DELIVERY_EVENT
 
   @@schema("public")
 }
@@ -3724,6 +3727,20 @@ enum CrmMarketingSinkEntryKind {
   UNSUPPRESSED
   WITHDRAWN
   GRANTED
+
+  @@schema("public")
+}
+
+/// What the mail sink reported about a message it accepted (P09.3a): it
+/// reached the mailbox, it is delayed, it can never be delivered, the
+/// recipient complained, or the recipient unsubscribed. Never an open or a
+/// click: individual tracking is off.
+enum CrmMarketingEventKind {
+  DELIVERED
+  SOFT_BOUNCE
+  HARD_BOUNCE
+  COMPLAINT
+  UNSUBSCRIBED
 
   @@schema("public")
 }

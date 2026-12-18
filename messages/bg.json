@@ -21343,6 +21343,8 @@
       "crm_marketing_sink_account": "Сметка в симулирания маркетингов приемник",
       "crm_campaign_delivery": "Доставка на кампания",
       "crm_marketing_dispatch_state": "Състояние на изпращането на кампании",
+      "crm_marketing_sink_event": "Събитие в симулирания маркетингов приемник",
+      "crm_campaign_delivery_event": "Събитие по доставка на кампания",
       "task_reminder": "Напомняне за задача",
       "audit_evidence_request_template": "Файл шаблон към искане за доказателства",
       "audit_firm_request_field": "Поле на исканията на фирмата",

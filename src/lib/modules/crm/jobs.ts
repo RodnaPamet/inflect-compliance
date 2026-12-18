@@ -12,6 +12,7 @@ import type { CrmChannelSyncJobOutcome } from '@/app-layer/usecases/crm/channel-
 import type { CrmMailReplySendOutcome } from '@/app-layer/usecases/crm/mail-replies';
 import type { CrmCampaignDispatchRun } from '@/app-layer/usecases/crm/campaign-dispatch';
 import type { CrmOptOutPushOutcome } from '@/app-layer/usecases/crm/marketing-optout-push';
+import type { CrmSinkEventsRun } from '@/app-layer/usecases/crm/campaign-outcomes';
 
 /** Apply one published deal-stage event (`crm-deal-stage-changed`). */
 export async function runCrmDealStageChanged(payload: ModuleEventJobPayload): Promise<CrmDealStageChangedOutcome> {
@@ -44,4 +45,10 @@ export async function runCrmCampaignDispatch(payload: ModuleEventJobPayload): Pr
 export async function runCrmMarketingOptOutPush(payload: ModuleEventJobPayload): Promise<{ outcome: CrmOptOutPushOutcome; pushed: number }> {
     const { applyCrmMarketingOptOutPush } = await import('@/app-layer/usecases/crm/marketing-optout-push');
     return applyCrmMarketingOptOutPush(payload);
+}
+
+/** Record what the marketing sink reported about the messages it accepted (`crm-marketing-sink-events`, P09.3a). */
+export async function runCrmMarketingSinkEvents(payload: ModuleEventJobPayload): Promise<CrmSinkEventsRun> {
+    const { applyCrmMarketingSinkEvents } = await import('@/app-layer/usecases/crm/campaign-outcomes');
+    return applyCrmMarketingSinkEvents(payload);
 }
