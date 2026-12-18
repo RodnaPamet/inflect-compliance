@@ -25,6 +25,7 @@ import type {
     CrmInvoiceStatusView,
 } from '@/app-layer/usecases/crm/invoice-status-view';
 import type { CrmInvoiceAttemptView } from '@/app-layer/usecases/crm/invoice-intents';
+import type { CrmEvidenceChainView } from '@/app-layer/usecases/crm/invoice-evidence-chain';
 import { parseYMD } from '@/components/ui/date-picker/date-utils';
 import {
     CRM_INVOICE_FACT_CODES,
@@ -142,6 +143,10 @@ export function queuedForHandoffPath(): string {
 export const HANDOFF_PAGE_SIZE = 20;
 
 /** The API path of one page of the handoff list. */
+/** The evidence chain (roadmap F5): read-only, finance reviewers only. Dates arrive as ISO strings already. */
+export const EVIDENCE_CHAIN_PATH = '/crm/finance/evidence-chain';
+export type EvidenceChainWire = CrmEvidenceChainView;
+
 export function handoffListPath(cursor?: string | null): string {
     const params = new URLSearchParams({ limit: String(HANDOFF_PAGE_SIZE) });
     if (cursor) params.set('cursor', cursor);

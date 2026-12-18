@@ -25045,6 +25045,50 @@
           "unknownEntry": "An entry that was not found",
           "openEntry": "Open"
         },
+        "evidenceChain": {
+          "action": "Evidence chain",
+          "title": "Evidence chain",
+          "description": "Entries finance has taken whose record has a gap: no invoice attached after a handoff, an issue attempt nobody has resolved, a reference waiting in review, or an attached invoice with nothing recorded about it. Read-only: nothing here changes an entry.",
+          "loading": "Reading the entries…",
+          "loadFailed": "The evidence chain could not be read. Close this and try again.",
+          "notAssessedTitle": "Nothing to assess yet",
+          "notAssessedDesc": "No entry has been handed off or issued yet, so there is no record to check. This is not a finding that the record is complete.",
+          "incompleteTitle": "Too many records to read in full",
+          "incompleteDesc": "These reads stopped at their limit. A record past the limit could close a gap, so no entry is listed rather than a partial list:",
+          "cutRead": "{read}: more than {cap}",
+          "read": {
+            "intents": "Entries handed off, being issued, with an invoice or in review",
+            "events": "Handoff steps",
+            "links": "Invoice references",
+            "attempts": "Open issue attempts",
+            "observations": "Balance readings",
+            "facts": "Delivery, void and dispute facts"
+          },
+          "assessed": "{count, plural, one {# entry checked} other {# entries checked}}",
+          "gapCount": "{count, plural, one {# gap} other {# gaps}}",
+          "noGapsTitle": "No gaps in the record",
+          "thresholds": "A handed-off entry is a gap after {handoffDays} days without an invoice; an attached invoice after {linkDays} days with no balance reading and no recorded fact.",
+          "age": "{days, plural, one {# day} other {# days}} · since {since}",
+          "openEntry": "Open",
+          "code": {
+            "ATTEMPT_UNRESOLVED": {
+              "title": "Issue attempt not resolved",
+              "desc": "Nobody knows yet whether the book created an invoice. Reconcile the attempt in the entry."
+            },
+            "IN_REVIEW_OPEN": {
+              "title": "Invoice reference in review",
+              "desc": "A recorded invoice number waits for a decision."
+            },
+            "HANDED_OFF_NO_LINK": {
+              "title": "Handed off, no invoice attached",
+              "desc": "The entry went to your invoicing system and no invoice number has been attached since."
+            },
+            "LINKED_NO_RECORD": {
+              "title": "Invoice attached, nothing recorded since",
+              "desc": "No balance reading and no delivery, void or dispute fact has been recorded for the invoice."
+            }
+          }
+        },
         "invoice": {
           "title": "Invoice",
           "issuer": {

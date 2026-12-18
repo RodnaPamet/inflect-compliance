@@ -5957,6 +5957,16 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `liveObservations`). A stale refusal reloads the sheet and asks the person
   to act again. Nothing on the page sends a message, issues a fiscal receipt
   or files a return.
+  The evidence chain (roadmap F5, `src/lib/crm/invoice-evidence-chain.ts`,
+  `usecases/crm/invoice-evidence-chain.ts`, `crm/finance/evidence-chain`,
+  `crm.finance_review`, no switch) is a read-only sheet on that page over the
+  entries HANDED_OFF, ISSUING, LINKED or IN_REVIEW: `HANDED_OFF_NO_LINK` (14
+  days from the HANDED_OFF event), `LINKED_NO_RECORD` (7 days from the
+  effective reference's `recordedAt`, no live observation or fact),
+  `ATTEMPT_UNRESOLVED` (at once) and `IN_REVIEW_OPEN`; an empty population is
+  NOT_ASSESSED, a read past its cap INCOMPLETE listing nobody, six reads
+  whatever the population, nothing written. Revision reconciliation stays on
+  each entry's sheet.
 - **CRM's mailbox and calendar connections** (P08.1a, `crm-channels.prisma`
   `CrmChannelConnection`, `src/lib/crm/channels/`,
   `usecases/crm/channel-connections.ts`, routes `admin/crm/channels…`). A
