@@ -38,8 +38,7 @@ const TEST_DIRS = [
 
 /**
  * Files we deliberately allow without an importing test today. Each
- * entry has a written reason. Roadmap (`docs/test-coverage-roadmap.md`)
- * tracks the planned Q1/Q2/Q3 work to close the list.
+ * entry has a written reason.
  *
  * The list can only SHRINK — the count assertion below catches any
  * growth. To add a test for one of these files, remove the entry in

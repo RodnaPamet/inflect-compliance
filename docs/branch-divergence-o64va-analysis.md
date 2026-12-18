@@ -4,6 +4,11 @@
 > recurrence-prevention controls it motivated (branch-freshness CI guardrail +
 > Prisma major pin) are authoritative and live — see
 > [docs/prisma-upgrade-path.md](prisma-upgrade-path.md).
+>
+> **Decided 2026-12-18:** the owner retired the branch. Its one unique commit,
+> `19df30f4` (the coverage roadmap and `scripts/coverage-by-domain.py`), is
+> neither brought to `main` nor kept: `docs/coverage-policy.md` and
+> `scripts/check-merged-coverage.ts` cover the same ground today.
 
 # Branch divergence — `claude/implement-login-O64VA` vs `main`
 

@@ -6,7 +6,6 @@
 /**
  * Unit tests for `src/app-layer/usecases/evidence.ts`.
  *
- * Targeted by `docs/test-coverage-roadmap.md` Q1 — Evidence + files.
  * Mocks the repository seam (`EvidenceRepository`), the cache layer
  * (`cachedListRead` / `bumpEntityCacheVersion`), the audit emitter
  * (`logEvent`), the tenant-context wrapper (`runInTenantContext`),
