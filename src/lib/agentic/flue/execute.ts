@@ -495,8 +495,6 @@ export async function executeFlueRun(
         // tools made none is otherwise unreadable (the reply's text is never
         // logged). Inspect's Flue samples are read from this line (#3667, 2.2).
         // Block TYPES only ('thinking', 'text', 'toolCall'), never a block.
-        const replyBlockKinds: string[] = [];
-        for (const block of event.response.output?.content ?? []) replyBlockKinds.push(block.type);
         logger.info('flue-driver: model call settled', {
             component: 'agentic',
             runId,
@@ -506,7 +504,6 @@ export async function executeFlueRun(
             finishReason: event.response.finishReason ?? null,
             isError: event.isError,
             toolCalls: callIds.length,
-            replyBlockKinds,
             requestedModel: event.request?.requestedModel ?? null,
         });
         const usage = event.response.usage;

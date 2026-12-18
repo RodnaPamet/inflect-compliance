@@ -313,6 +313,8 @@ describe('the per-run token ceiling (owner decision 2026-12-18)', () => {
         const m = /CHECK \("maxTokensPerRun" IN \(([^)]*)\)\)/.exec(sql);
         expect(m).not.toBeNull();
         expect(m![1].split(',').map((v) => Number(v.trim()))).toEqual([...TOKEN_CAP_LADDER]);
-        expect(sql).toContain(`DEFAULT ${TOKEN_CAP_TOP}`);
+        const fallback = /ADD COLUMN "maxTokensPerRun" INTEGER NOT NULL DEFAULT (\d+);/.exec(sql);
+        expect(fallback).not.toBeNull();
+        expect(Number(fallback![1])).toBe(TOKEN_CAP_TOP);
     });
 });

@@ -376,7 +376,7 @@ jobs:
         if: always() && steps.key.outputs.present == 'true'
         run: |
           grep -E '"msg":"flue-driver: (dispatching|model call settled)"|flue-driver: (dispatching|model call settled)' -h /tmp/worker.log /tmp/app.log \
-            | node -e 'const rl=require("readline").createInterface({input:process.stdin});const keep=["msg","runId","workflow","toolsOffered","toolsOmitted","offeredNames","omitted","call","purpose","role","finishReason","isError","toolCalls","replyBlockKinds","requestedModel"];rl.on("line",(l)=>{let o;try{o=JSON.parse(l)}catch{return}const out={};for(const k of keep)if(k in o)out[k]=o[k];console.log(JSON.stringify(out).slice(0,600))})' \
+            | node -e 'const rl=require("readline").createInterface({input:process.stdin});const keep=["msg","runId","workflow","toolsOffered","toolsOmitted","offeredNames","omitted","call","purpose","role","finishReason","isError","toolCalls","requestedModel"];rl.on("line",(l)=>{let o;try{o=JSON.parse(l)}catch{return}const out={};for(const k of keep)if(k in o)out[k]=o[k];console.log(JSON.stringify(out).slice(0,600))})' \
             | tail -n 200 || true
 
       - name: Upload records + Inspect logs
