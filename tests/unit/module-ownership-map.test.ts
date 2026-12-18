@@ -196,9 +196,11 @@ describe('owners', () => {
         // door belongs to a module yet. P04.2b gives CRM its section of the
         // one admin console (U24), behind the module gate like its root, and
         // P04.2c the page of that section. P08.2 adds the mailbox read and
-        // the reply sender. PM (Islestone, P2) reserves its root and owns
-        // nothing yet; F1 adds its first page and API route. A later phase
-        // that adds one widens this list in the same diff.
+        // the reply sender, and P08.3d the page a customer's booking link
+        // opens at, beside the link's public route. PM (Islestone, P2)
+        // reserves its root and owns nothing yet; F1 adds its first page and
+        // API route. A later phase that adds one widens this list in the same
+        // diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-channel-sync',
             'jobs.crm-deal-stage-changed',
@@ -214,6 +216,7 @@ describe('owners', () => {
             'routes.page:admin/crm',
             'routes.page:crm',
             'routes.page:erp',
+            'routes.public:crm-booking',
             'schemaFiles.crm-channels.prisma',
             'schemaFiles.crm.prisma',
         ]);

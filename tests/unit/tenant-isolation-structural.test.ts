@@ -117,6 +117,13 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // database row and name no tenant. Exact paths in PUBLIC_PATH_EXACT.
             'about',
             'privacy',
+            // Inflect Business P08.3d — a customer's CRM booking link
+            // (/crm-booking/<token>). The customer has no session and no
+            // membership; the page reads only the link's workspace language by
+            // the token's hash, and the booking comes from
+            // /api/crm-booking/<token>, which works inside the link's
+            // workspace as its system principal. Mirrors audit/shared.
+            'crm-booking',
         ]);
 
         // Get immediate children of app/ that are page directories

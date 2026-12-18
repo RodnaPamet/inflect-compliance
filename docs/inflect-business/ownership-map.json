@@ -261,6 +261,7 @@
     "public:account": {"owner": "PLATFORM"},
     "public:audit": {"owner": "GRC", "shared": ["AUDIT"], "note": "Shared audit pack link (token), read by the pack's recipient."},
     "public:bots": {"owner": "GRC", "note": "Bot directory pages for the agent register."},
+    "public:crm-booking": {"owner": "CRM", "note": "P08.3d: a customer's booking link page (token). It reads only the link's workspace language; the booking comes from flat:crm-booking, which refuses a workspace that does not hold CRM."},
     "public:dashboard": {"owner": "PLATFORM", "note": "Redirects a signed-in person to a workspace."},
     "public:forgot-password": {"owner": "PLATFORM"},
     "public:invite": {"owner": "PLATFORM"},

@@ -48,7 +48,7 @@ import {
     listCrmBookings,
     recordCrmBookingOutcome,
 } from '@/app-layer/usecases/crm/bookings';
-import { actOnCrmBookingLink, readCrmBookingLink } from '@/app-layer/usecases/crm/booking-public';
+import { actOnCrmBookingLink, readCrmBookingLink, readCrmBookingLinkPage } from '@/app-layer/usecases/crm/booking-public';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
@@ -387,6 +387,37 @@ describe('the customer’s link', () => {
         expect(again).toMatchObject({ replayed: true, links: [], view: { booking: { status: 'CONFIRMED' } } });
         expect(await reasonOf(actOnCrmBookingLink(token, { startsAt: on(4, 12).toISOString() }))).toEqual({ status: 400, reason: 'CRM_BOOKING_START_NOT_TAKEN' });
         expect(await reasonOf(readCrmBookingLink(`cbk_${'x'.repeat(43)}`))).toEqual({ status: 404, reason: 'CRM_BOOKING_LINK_NOT_FOUND' });
+    });
+
+    it('opens its page as the API opens the link, in the workspace’s language', async () => {
+        const s = await setup();
+        const ana = await person();
+        const held = await hold(s, ana.id, on(4, 10));
+        const token = held.confirmLink!.token;
+
+        expect(await readCrmBookingLinkPage(token)).toEqual({ opens: true, locale: 'en' });
+        await prisma.tenant.update({ where: { id: T1 }, data: { defaultLocale: 'bg' } });
+        try {
+            expect(await readCrmBookingLinkPage(token)).toEqual({ opens: true, locale: 'bg' });
+            expect(await readCrmBookingLinkPage(`cbk_${'x'.repeat(43)}`)).toEqual({ opens: false, locale: 'en' });
+            expect(await readCrmBookingLinkPage('not-a-token')).toEqual({ opens: false, locale: 'en' });
+
+            // A workspace that switches CRM off opens nothing, and says nothing of its language.
+            await prisma.tenantModuleOptOut.create({ data: { tenantId: T1, module: 'CRM' } });
+            try {
+                expect(await readCrmBookingLinkPage(token)).toEqual({ opens: false, locale: 'en' });
+            } finally {
+                await prisma.tenantModuleOptOut.deleteMany({ where: { tenantId: T1, module: 'CRM' } });
+            }
+            expect(await readCrmBookingLinkPage(token)).toEqual({ opens: true, locale: 'bg' });
+
+            // A cancelled hold revokes its link.
+            const seller = await ctxOf(T1, user.seller);
+            await cancelCrmBooking(seller, held.booking.id, { expectedVersion: held.booking.version });
+            expect(await readCrmBookingLinkPage(token)).toEqual({ opens: false, locale: 'en' });
+        } finally {
+            await prisma.tenant.update({ where: { id: T1 }, data: { defaultLocale: 'en' } });
+        }
     });
 
     it('moves a confirmed booking only to a time on offer, keeps it when the move is refused, and frees the old time', async () => {

@@ -10,7 +10,6 @@ import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { CrmBookingScheduleView, CrmBookingSlotJson } from '@/app-layer/usecases/crm/booking-schedules';
 import type { CrmBookingView } from '@/app-layer/usecases/crm/bookings';
 import type { Wire } from '@/lib/crm/accounting/screens';
-import { wallClockOf } from '@/lib/crm/booking-slots';
 
 export type BookingWire = Wire<CrmBookingView>;
 export type BookingScheduleWire = Wire<CrmBookingScheduleView>;
@@ -94,30 +93,7 @@ export function bookingSlotsPath(scheduleId: string, fromDate: string, days: num
     return `${BOOKING_SCHEDULES_PATH}/${encodeURIComponent(scheduleId)}/slots?fromDate=${encodeURIComponent(fromDate)}&days=${days}`;
 }
 
-/** A booking's start and end on its host's wall clock: the day, and `HH:MM–HH:MM`. */
-export function bookingWhen(booking: Pick<BookingWire, 'startsAt' | 'endsAt' | 'timeZone'>): { localDate: string; times: string } {
-    const start = wallClockOf(new Date(booking.startsAt), booking.timeZone);
-    const end = wallClockOf(new Date(booking.endsAt), booking.timeZone);
-    return { localDate: start.localDate, times: `${start.localTime}–${end.localTime}` };
-}
-
-/** The slots of a listing by their local day, in order. */
-export function slotsByDay(slots: readonly BookingSlotWire[]): Array<{ localDate: string; slots: BookingSlotWire[] }> {
-    const out: Array<{ localDate: string; slots: BookingSlotWire[] }> = [];
-    for (const slot of slots) {
-        const last = out[out.length - 1];
-        if (last && last.localDate === slot.localDate) last.slots.push(slot);
-        else out.push({ localDate: slot.localDate, slots: [slot] });
-    }
-    return out;
-}
-
-/** A local day `YYYY-MM-DD` moved by whole days (calendar arithmetic, no zone). */
-export function shiftLocalDate(localDate: string, days: number): string {
-    const [y, m, d] = localDate.split('-').map(Number);
-    const moved = new Date(Date.UTC(y, m - 1, d) + days * DAY_MS);
-    return moved.toISOString().slice(0, 10);
-}
+export { bookingWhen, customerLinkUrl, shiftLocalDate, slotsByDay } from '@/lib/crm/booking-display';
 
 /** The days one listing of slots covers in the book dialog. */
 export const SLOT_LISTING_DAYS = 7;
@@ -129,9 +105,4 @@ export function newBookingCommandId(): string {
     const bytes = new Uint8Array(16);
     c.getRandomValues(bytes);
     return `bk-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
-}
-
-/** The address a customer opens a link at. */
-export function customerLinkUrl(origin: string, token: string): string {
-    return `${origin}/crm-booking/${token}`;
 }

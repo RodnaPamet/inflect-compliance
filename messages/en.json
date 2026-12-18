@@ -25420,6 +25420,90 @@
           "linksBodyConfirmed": "New links to move and to cancel the meeting are made, and any earlier unused ones stop working.",
           "linksConfirm": "Make links"
         }
+      },
+      "bookingLink": {
+        "pageTitle": "Your meeting",
+        "heading": {
+          "CONFIRM": "Confirm your meeting",
+          "RESCHEDULE": "Move your meeting",
+          "CANCEL": "Cancel your meeting"
+        },
+        "notFoundTitle": "This link opens nothing",
+        "notFoundHint": "It may have been used, replaced or expired. Ask the person who sent it for a new link.",
+        "failed": "The meeting could not be read. Try again.",
+        "tryAgain": "Try again",
+        "when": "{day}, {times}",
+        "zone": "Times are shown in {zone}.",
+        "yourZone": "In your time zone ({zone}): {day}, {times}",
+        "duration": "Length: {minutes, plural, one {# minute} other {# minutes}}",
+        "status": {
+          "HELD": "Held for you",
+          "CONFIRMED": "Confirmed",
+          "EXPIRED": "Hold lapsed",
+          "CANCELLED": "Cancelled",
+          "RESCHEDULED": "Moved",
+          "ATTENDED": "Took place",
+          "NO_SHOW": "Missed"
+        },
+        "holdUntil": "This time is held for you until {day}, {time} ({zone}). Confirm it before then.",
+        "confirm": "Confirm meeting",
+        "confirmed": "Your meeting is confirmed.",
+        "cancelPrompt": "If you can no longer come, cancel the meeting here. The time is then free for others.",
+        "cancel": "Cancel meeting",
+        "cancelled": "Your meeting is cancelled.",
+        "slotsHeading": "Open times ({zone})",
+        "earlier": "Earlier week",
+        "later": "Later week",
+        "reload": "Read the times again",
+        "slotsLoading": "Reading the times…",
+        "noSlots": "No open times this week",
+        "noSlotsHint": "Try a later week.",
+        "slotState": {
+          "OPEN": "Times are open.",
+          "SCHEDULE_PAUSED": "No new times are offered right now.",
+          "SCHEDULE_RETIRED": "No new times are offered any more.",
+          "HOST_UNAVAILABLE": "No new times can be offered right now.",
+          "CALENDAR_NOT_FRESH": "The open times could not be checked just now. Try again in a minute.",
+          "TOO_MANY_BOOKINGS": "No new times can be offered for this week."
+        },
+        "chooseSlot": "Choose a new time.",
+        "move": "Move meeting",
+        "moved": "Your meeting is moved to {day}, {times} ({zone}).",
+        "closed": {
+          "HELD": "This link can no longer confirm the meeting.",
+          "CONFIRMED": "This meeting is confirmed. This link can no longer change it.",
+          "EXPIRED": "The hold on this time lapsed before it was confirmed. Ask the person who sent the link for a new time.",
+          "CANCELLED": "This meeting is cancelled.",
+          "RESCHEDULED": "This meeting was moved.",
+          "ATTENDED": "This meeting has taken place.",
+          "NO_SHOW": "This meeting has passed."
+        },
+        "movedTo": "It now takes place on {day}, {times} ({zone}).",
+        "replayed": "This link was already used. The meeting is shown as it is now. Ask the person who sent it if you need new links.",
+        "links": {
+          "title": "Links to change the meeting",
+          "shownOnce": "Keep these links. They are shown only now, and each works once.",
+          "purpose": {
+            "CONFIRM": "Confirm the meeting",
+            "RESCHEDULE": "Move the meeting",
+            "CANCEL": "Cancel the meeting"
+          },
+          "until": "Works until {day}, {time} ({zone})",
+          "copy": "Copy link"
+        },
+        "refusal": {
+          "CRM_BOOKING_HOLD_EXPIRED": "The hold on this time lapsed. Ask the person who sent the link for a new time.",
+          "CRM_BOOKING_LINK_CLOSED": "This meeting can no longer be changed with this link.",
+          "CRM_BOOKING_SLOT_TAKEN": "That time was just taken. Choose another.",
+          "CRM_BOOKING_SLOT_NOT_OFFERED": "That time is no longer offered. Choose another.",
+          "CRM_BOOKING_CALENDAR_NOT_FRESH": "The open times could not be checked just now. Try again in a minute.",
+          "CRM_BOOKING_CALENDAR_CONFLICT": "That time is no longer free, so it was released. Ask the person who sent the link for another time.",
+          "CRM_BOOKING_START_INVALID": "That time cannot be chosen. Choose another.",
+          "CRM_BOOKING_START_NOT_TAKEN": "That time cannot be chosen. Choose another.",
+          "CRM_BOOKING_LINK_NOT_FOUND": "This link opens nothing any more. Ask the person who sent it for a new link.",
+          "tooMany": "Too many tries. Wait a minute and try again.",
+          "other": "That did not work. Try again."
+        }
       }
     },
     "erp": {

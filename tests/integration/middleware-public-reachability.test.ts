@@ -56,4 +56,23 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         expect(keys.some((k: string) => k.startsWith('apitrust:'))).toBe(true);
         expect(keys.some((k: string) => k.startsWith('devreport:'))).toBe(true);
     });
+
+    // P08.3d: a customer's booking link page has no session, is limited by
+    // address before it renders, and the limiter never keeps the token.
+    it('a CRM booking link page reaches its page with no session, limited by address alone', async () => {
+        const token = 'cbk_' + 'A'.repeat(43);
+        const res = await middleware(req('GET', `/crm-booking/${token}`), {} as any);
+        expect(res.status).not.toBe(401);
+        expect(res.headers.get('location')).toBeNull();
+        const keys = (checkApiReadRateLimit as jest.Mock).mock.calls.map((c) => c[2] as string);
+        expect(keys).toEqual(['crmbookingpage']);
+        expect(keys.some((k) => k.includes(token))).toBe(false);
+    });
+
+    it('a CRM booking link page over its limit is refused before it renders', async () => {
+        const limited = new Response(null, { status: 429 });
+        (checkApiReadRateLimit as jest.Mock).mockResolvedValueOnce({ ok: false, response: limited });
+        const res = await middleware(req('GET', `/crm-booking/cbk_${'B'.repeat(43)}`), {} as any);
+        expect(res.status).toBe(429);
+    });
 });

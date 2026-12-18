@@ -100,14 +100,16 @@ owner of its schema file unless `modelOverrides` names it.
    GRC with `shared: ["AUDIT"]`.
 5. **CRM and ERP own only their reserved roots.** `crm` and `erp` are
    reserved for their modules: since P01 each holds the module's pages and API
-   routes, behind the module gate. P03.1a gave CRM its schema file. Three
+   routes, behind the module gate. P03.1a gave CRM its schema file. Four
    CRM routes sit outside its root: the public intake endpoint
    (`flat:crm-intake`, P03.1b), the customer's quote document link
-   (`flat:crm-quote-document`, P06.3a) and the customer's booking link
-   (`flat:crm-booking`, P08.3b). Each is reached with no session and no
-   workspace in the address, and its usecase asks the module gate of the
-   workspace the form or the link names. No job, role or side door belongs
-   to either module yet.
+   (`flat:crm-quote-document`, P06.3a), the customer's booking link
+   (`flat:crm-booking`, P08.3b) and the page that link opens at
+   (`public:crm-booking`, P08.3d). Each is reached with no session and no
+   workspace in the address. Each route's usecase asks the module gate of
+   the workspace the form or the link names; the page reads only the link's
+   workspace language and shows what the booking link route answers. No
+   role or side door belongs to either module yet.
 
 The test enforces rules 3 to 5 against the code. A root the audit edition
 admits must be owned by Audit or Platform, or shared with Audit; a root owned

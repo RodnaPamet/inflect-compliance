@@ -55,6 +55,7 @@ import {
 // `tests/unit/shared-audit-pack-language.test.ts` already fails on a namespace
 // the page reads and this list omits.
 import { SHARED_PACK_MESSAGE_PATHS } from '@/app/audit/shared/[token]/shared-pack-messages';
+import { BOOKING_LINK_MESSAGE_PATHS } from '@/app/crm-booking/[token]/booking-link-messages';
 import { countsOf, measurePage, settlePage, type RawMeasurement } from './measure';
 import { compareReports, renderComparison, renderSummary, type AuditReport, type CapturedPage, type UncapturedPage } from './report';
 import {
@@ -375,6 +376,14 @@ async function main(): Promise<void> {
                 mergeWorkspaceText(
                     workspace,
                     await loadRouteCatalogueMatcher(REPO_ROOT, workspaceOwnLocale, SHARED_PACK_MESSAGE_PATHS),
+                ),
+            ],
+            // A customer's booking link is served the same way (P08.3d).
+            [
+                '/crm-booking/[token]',
+                mergeWorkspaceText(
+                    workspace,
+                    await loadRouteCatalogueMatcher(REPO_ROOT, workspaceOwnLocale, BOOKING_LINK_MESSAGE_PATHS),
                 ),
             ],
         ]);
