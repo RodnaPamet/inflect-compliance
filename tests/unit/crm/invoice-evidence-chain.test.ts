@@ -1,12 +1,14 @@
 /**
- * The invoice evidence chain's rules (roadmap F5, first gate), on plain rows:
- * every gap code, both thresholds just below and at, the empty population,
- * each read cut at its cap plus one, and a deterministic order.
+ * The invoice evidence chain's rules (roadmap F5, first and second gates), on
+ * plain rows: every gap code, both thresholds just below and at, the empty
+ * population, each read cut at its cap plus one, the reconciliation of
+ * in-flight entries only, and a deterministic order.
  */
 import {
     CRM_EVIDENCE_CHAIN_READ_CAPS,
     CRM_EVIDENCE_HANDOFF_LINK_DAYS,
     CRM_EVIDENCE_LINK_RECORD_DAYS,
+    EVIDENCE_RECONCILE_MAX,
     evidenceChainVerdict,
     recordLinkCutoff,
     type CrmEvidenceChainReadName,
@@ -16,6 +18,7 @@ import {
     type EvidenceChainInput,
     type EvidenceChainIntentRow,
     type EvidenceChainLinkRow,
+    type EvidenceChainReconcileRow,
 } from '@/lib/crm/invoice-evidence-chain';
 import type { InvoiceBalanceObservationFacts, InvoiceStatusFactFacts } from '@/lib/crm/invoice-status';
 
@@ -80,6 +83,8 @@ function input(over: {
     attempts?: EvidenceChainAttemptRow[];
     observations?: InvoiceBalanceObservationFacts[];
     facts?: InvoiceStatusFactFacts[];
+    reconcile?: EvidenceChainReconcileRow[];
+    reconcileCut?: boolean;
 } = {}): EvidenceChainInput {
     const intents = over.intents ?? [];
     const counts: Partial<Record<CrmEvidenceChainStatus, number>> = {};
@@ -97,6 +102,7 @@ function input(over: {
         recordLinks: read(links.filter((l) => l.state !== 'IN_REVIEW')),
         observations: read(over.observations ?? []),
         facts: read(over.facts ?? []),
+        reconcile: read(over.reconcile ?? [], over.reconcileCut ?? false),
         intents,
     };
 }
@@ -244,6 +250,56 @@ describe('IN_REVIEW_OPEN', () => {
     });
 });
 
+describe('REVISION_NOT_RECONCILED', () => {
+    const reconciled = (i: EvidenceChainIntentRow, state: EvidenceChainReconcileRow['state']): EvidenceChainReconcileRow => ({ intent: i, state });
+
+    it.each(['HANDED_OFF', 'ISSUING', 'IN_REVIEW'])('is a gap for a %s entry whose reconciliation reads NEEDS_REVIEW, read now', (status) => {
+        const i = intent('r', status, { issuerLockedAt: ago(DAY) });
+        const v = evidenceChainVerdict(input({ intents: [i], events: [handed('r', ago(DAY))], reconcile: [reconciled(i, 'NEEDS_REVIEW')] }));
+        expect(codes(v)).toEqual(['r:REVISION_NOT_RECONCILED']);
+        expect(v.status === 'COMPLETE' && v.gaps[0]).toMatchObject({ since: NOW.toISOString(), ageDays: 0, status });
+    });
+
+    it('is not a gap for an entry that reconciles', () => {
+        const i = intent('r', 'HANDED_OFF');
+        expect(codes(evidenceChainVerdict(input({ intents: [i], events: [handed('r', ago(DAY))], reconcile: [reconciled(i, 'RECONCILED')] })))).toEqual([]);
+    });
+
+    it('never judges a LINKED entry, nor one outside the chain, even when it does not reconcile', () => {
+        const linked = intent('l', 'LINKED');
+        const queued = intent('q', 'QUEUED');
+        const v = evidenceChainVerdict(input({
+            intents: [linked, queued],
+            links: [link('ll', 'l', 'EFFECTIVE', ago(DAY))],
+            reconcile: [reconciled(linked, 'NEEDS_REVIEW'), reconciled(queued, 'NEEDS_REVIEW')],
+        }));
+        expect(codes(v)).toEqual([]);
+    });
+
+    it('raises one gap per entry, beside its other gaps', () => {
+        const i = intent('r', 'IN_REVIEW');
+        const v = evidenceChainVerdict(input({
+            intents: [i],
+            links: [link('lr', 'r', 'IN_REVIEW', ago(DAY))],
+            reconcile: [reconciled(i, 'NEEDS_REVIEW'), reconciled(i, 'NEEDS_REVIEW')],
+        }));
+        expect(codes(v)).toEqual(['r:IN_REVIEW_OPEN', 'r:REVISION_NOT_RECONCILED']);
+    });
+
+    it('at its cap plus one is INCOMPLETE, naming the read, and lists no entry', () => {
+        expect(CRM_EVIDENCE_CHAIN_READ_CAPS.reconcile).toBe(EVIDENCE_RECONCILE_MAX);
+        expect(EVIDENCE_RECONCILE_MAX).toBe(200);
+        const rows = Array.from({ length: EVIDENCE_RECONCILE_MAX + 1 }, (_, n) => intent(`h${n}`, 'HANDED_OFF'));
+        const v = evidenceChainVerdict(input({
+            intents: rows,
+            events: rows.map((r) => handed(r.id, ago(30 * DAY))),
+            reconcile: rows.slice(0, EVIDENCE_RECONCILE_MAX).map((r) => reconciled(r, 'NEEDS_REVIEW')),
+            reconcileCut: true,
+        }));
+        expect(v).toMatchObject({ status: 'INCOMPLETE', cutReads: ['reconcile'], gaps: [] });
+    });
+});
+
 describe('completeness', () => {
     const names = Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[];
 
@@ -289,7 +345,7 @@ describe('order', () => {
         expect(codes(forward)).toEqual(['w:ATTEMPT_UNRESOLVED', 'v:IN_REVIEW_OPEN', 'y:HANDED_OFF_NO_LINK', 'z:HANDED_OFF_NO_LINK', 'x:LINKED_NO_RECORD']);
         expect(codes(backward)).toEqual(codes(forward));
         expect(forward.status === 'COMPLETE' && forward.counts).toEqual({
-            ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 1, HANDED_OFF_NO_LINK: 2, LINKED_NO_RECORD: 1,
+            ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 1, HANDED_OFF_NO_LINK: 2, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0,
         });
     });
 });

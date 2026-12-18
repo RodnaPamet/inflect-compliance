@@ -1,5 +1,5 @@
 /**
- * CRM's invoice evidence chain (roadmap F5, first gate): a read-only look at
+ * CRM's invoice evidence chain (roadmap F5, first and second gates): a read-only look at
  * every finance entry whose invoice is under way or issued, and the places
  * where the record of what happened to it has a gap. Pure and client-safe:
  * the usecase reads the rows, this module decides, and the finance page's
@@ -27,6 +27,14 @@
  *    disputed.
  *  - IN_REVIEW_OPEN: a reference waiting in review; its age is shown, and it
  *    is a gap however young.
+ *  - REVISION_NOT_RECONCILED (second gate): an entry still in flight
+ *    (HANDED_OFF, ISSUING or IN_REVIEW) whose intent, accepted revision and
+ *    stored PDFs no longer agree, read now by the finance queue's own
+ *    `reconcileWith` (NEEDS_REVIEW). It is a reading of the present, not a
+ *    clock: nobody knows when the record stopped agreeing, so its `since` is
+ *    the instant of the read and its age is never shown. A LINKED entry is
+ *    never judged: its invoice is issued and settled against the revision
+ *    as it was, so re-pricing it would only re-read history.
  *
  * WHAT IS READ: THE OUTSTANDING WORK, NEVER THE HISTORY. Every read is bounded
  * by what could still be a gap, so the reads do not grow with a workspace's
@@ -47,6 +55,12 @@
  *    `liveFacts`.
  *  - `intents`: the entries the attempts, review links and record links name,
  *    for display (number, revision, status).
+ *  - `reconcile`: the in-flight entries (HANDED_OFF, ISSUING, IN_REVIEW),
+ *    capped at `EVIDENCE_RECONCILE_MAX`, each with the state `reconcileWith`
+ *    gave it over its revision (lines included) and stored documents, which
+ *    the usecase reads in a fixed number of batched statements, as a handoff's
+ *    planning does. In-flight entries are the work outstanding: an entry
+ *    leaves the set when it is linked.
  *
  * WHY LEAVING OUT A REFERENCE WITH RECORDS AND NO CORRECTION IS EXACT. An
  * observation is dead only when another observation corrects it, or when it
@@ -64,11 +78,11 @@
  * LINKED, the reference EFFECTIVE and old enough, nothing live), so the
  * database filter only narrows what is read and never decides a gap.
  *
- * WHAT IS NOT HERE. Whether the accepted revision and its stored PDFs still
- * reconcile is not a gap of this gate: checking it re-prices every revision
- * (up to 100 lines each, decrypted) of every entry in the chain, a read that
- * grows with history. Handoff and issuing both refuse an entry that does not
- * reconcile, and the entry's own sheet shows the reconciliation read now.
+ * WHAT IS NOT HERE. A LINKED entry's reconciliation: re-pricing every issued
+ * invoice's revision (up to 100 lines each, decrypted) is a read that grows
+ * with history, which this module refuses. Its reconciliation is checked for
+ * in-flight entries only, at most `EVIDENCE_RECONCILE_MAX` of them (past it,
+ * INCOMPLETE), and the entry's own sheet still shows it for any entry.
  *
  * COMPLETENESS. Each capped read takes one row past its cap; when any read was
  * cut, the verdict is INCOMPLETE, names the cut reads and lists NO entry,
@@ -95,8 +109,25 @@ export const CRM_EVIDENCE_LINK_RECORD_DAYS = 7;
 export const CRM_EVIDENCE_CHAIN_STATUSES = ['HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW'] as const;
 export type CrmEvidenceChainStatus = (typeof CRM_EVIDENCE_CHAIN_STATUSES)[number];
 
+/** The in-flight statuses whose reconciliation is a gap when it fails; LINKED entries are settled and never re-priced. */
+export const CRM_EVIDENCE_RECONCILE_STATUSES = ['HANDED_OFF', 'ISSUING', 'IN_REVIEW'] as const;
+export type CrmEvidenceReconcileStatus = (typeof CRM_EVIDENCE_RECONCILE_STATUSES)[number];
+
+/**
+ * How many in-flight entries are re-priced and checked against their stored
+ * PDFs in one read. Each carries up to 100 decrypted lines, so this cap is
+ * lower than the others; past it the verdict is INCOMPLETE.
+ */
+export const EVIDENCE_RECONCILE_MAX = 200;
+
 /** The gaps, in the order the sheet groups them. */
-export const CRM_EVIDENCE_GAP_CODES = ['ATTEMPT_UNRESOLVED', 'IN_REVIEW_OPEN', 'HANDED_OFF_NO_LINK', 'LINKED_NO_RECORD'] as const;
+export const CRM_EVIDENCE_GAP_CODES = [
+    'ATTEMPT_UNRESOLVED',
+    'IN_REVIEW_OPEN',
+    'HANDED_OFF_NO_LINK',
+    'LINKED_NO_RECORD',
+    'REVISION_NOT_RECONCILED',
+] as const;
 export type CrmEvidenceGapCode = (typeof CRM_EVIDENCE_GAP_CODES)[number];
 
 /**
@@ -111,6 +142,7 @@ export const CRM_EVIDENCE_CHAIN_READ_CAPS = {
     recordLinks: 2000,
     observations: 20_000,
     facts: 20_000,
+    reconcile: EVIDENCE_RECONCILE_MAX,
 } as const;
 export type CrmEvidenceChainReadName = keyof typeof CRM_EVIDENCE_CHAIN_READ_CAPS;
 export type CrmEvidenceChainCaps = Record<CrmEvidenceChainReadName, number>;
@@ -149,6 +181,12 @@ export interface EvidenceChainAttemptRow {
     dispatchedAt: Date;
 }
 
+/** An in-flight entry and the state the finance queue's reconciliation gave it now. */
+export interface EvidenceChainReconcileRow {
+    intent: EvidenceChainIntentRow;
+    state: 'RECONCILED' | 'NEEDS_REVIEW';
+}
+
 /** One read's rows and whether it was cut (it returned more than its cap). */
 export interface EvidenceChainRead<T> {
     rows: readonly T[];
@@ -172,6 +210,8 @@ export interface EvidenceChainInput {
     recordLinks: EvidenceChainRead<EvidenceChainLinkRow>;
     observations: EvidenceChainRead<InvoiceBalanceObservationFacts>;
     facts: EvidenceChainRead<InvoiceStatusFactFacts>;
+    /** The in-flight entries (HANDED_OFF, ISSUING, IN_REVIEW) and their reconciliation, read now. */
+    reconcile: EvidenceChainRead<EvidenceChainReconcileRow>;
     /** The entries the attempts, review links and record links name (read by id, so never cut). */
     intents: readonly EvidenceChainIntentRow[];
     /** Grace for an attempt still being sent; the issue policy's by default. */
@@ -184,7 +224,10 @@ export interface CrmEvidenceGap {
     revisionNumber: number;
     status: string;
     code: CrmEvidenceGapCode;
-    /** When the clock started: the handoff, the attempt, the reference recorded or put to review. */
+    /**
+     * When the clock started: the handoff, the attempt, the reference recorded
+     * or put to review. For REVISION_NOT_RECONCILED, the instant of the read.
+     */
     since: string;
     /** Whole days from `since` to `now`. */
     ageDays: number;
@@ -236,6 +279,7 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
         recordLinks: input.recordLinks,
         observations: input.observations,
         facts: input.facts,
+        reconcile: input.reconcile,
     };
     const cutReads = (Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[]).filter((r) => reads[r].cut);
     if (cutReads.length > 0) return { status: 'INCOMPLETE', now: nowIso, cutReads, caps: input.caps, gaps: [] };
@@ -306,6 +350,15 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
             gap(intent, 'LINKED_NO_RECORD', link.recordedAt);
             recorded.add(intent.id);
         }
+    }
+
+    // REVISION_NOT_RECONCILED: an in-flight entry whose reconciliation reads NEEDS_REVIEW now.
+    const reconcileStatuses = new Set<string>(CRM_EVIDENCE_RECONCILE_STATUSES);
+    const reconciledSeen = new Set<string>();
+    for (const row of input.reconcile.rows) {
+        if (row.state !== 'NEEDS_REVIEW' || !reconcileStatuses.has(row.intent.status) || reconciledSeen.has(row.intent.id)) continue;
+        reconciledSeen.add(row.intent.id);
+        gap(row.intent, 'REVISION_NOT_RECONCILED', now);
     }
 
     const order = new Map(CRM_EVIDENCE_GAP_CODES.map((c, i) => [c, i]));

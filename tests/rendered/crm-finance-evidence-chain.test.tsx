@@ -1,5 +1,5 @@
 /**
- * The finance page's evidence chain sheet (roadmap F5, first gate), rendered
+ * The finance page's evidence chain sheet (roadmap F5, first and second gates), rendered
  * over each answer the server gives: nothing to assess, a cut read, no gaps,
  * gaps, and a failed read. Each is worded as itself: an empty population is
  * never "no gaps", and a cut read lists no entry. A gap opens its entry.
@@ -71,7 +71,7 @@ const COMPLETE: EvidenceChainWire = {
     now: NOW,
     assessed: 6,
     thresholds: { handoffLinkDays: 14, linkRecordDays: 7 },
-    counts: { ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 2, LINKED_NO_RECORD: 1 },
+    counts: { ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 2, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0 },
     gaps: [
         { intentId: 'i-att', quoteNumber: 4, quoteReference: 'Q-0004', revisionNumber: 1, status: 'ISSUING', code: 'ATTEMPT_UNRESOLVED', since: '2027-02-28T12:00:00.000Z', ageDays: 1 },
         { intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-01T12:00:00.000Z', ageDays: 28 },
@@ -118,7 +118,7 @@ describe('the evidence chain sheet', () => {
     });
 
     it('says there are no gaps only for a complete read with none, with how many entries it checked', async () => {
-        show({ ...COMPLETE, assessed: 3, gaps: [], counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 0, LINKED_NO_RECORD: 0 } });
+        show({ ...COMPLETE, assessed: 3, gaps: [], counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 0 } });
         expect(within(sheet()).getByText('No gaps in the record')).toBeInTheDocument();
         expect(within(sheet()).getByText('3 entries checked')).toBeInTheDocument();
         expect(await axe(document.body)).toHaveNoViolations();
@@ -142,6 +142,38 @@ describe('the evidence chain sheet', () => {
         const attempt = screen.getByRole('region', { name: 'Issue attempt not resolved (1)' });
         expect(within(attempt).getByText(/^1 day · since/)).toBeInTheDocument();
         expect(await axe(document.body)).toHaveNoViolations();
+    });
+
+    it('shows an entry under way that no longer matches its quote as read now, never with an age, and opens it', async () => {
+        const { onOpenIntent } = show({
+            ...COMPLETE,
+            assessed: 4,
+            counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 1, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 2 },
+            gaps: [
+                { intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-01T12:00:00.000Z', ageDays: 28 },
+                { intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'REVISION_NOT_RECONCILED', since: NOW, ageDays: 0 },
+                { intentId: 'i-r', quoteNumber: 5, quoteReference: 'Q-0005', revisionNumber: 1, status: 'IN_REVIEW', code: 'REVISION_NOT_RECONCILED', since: NOW, ageDays: 0 },
+            ],
+        });
+        const headings = within(sheet()).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+        expect(headings).toEqual(['Handed off, no invoice attached (1)', 'No longer matches the accepted quote (2)']);
+        const group = screen.getByRole('region', { name: 'No longer matches the accepted quote (2)' });
+        expect(within(group).getByText(/its accepted quote and its stored PDFs no longer agree/)).toBeInTheDocument();
+        const rows = within(group).getAllByRole('listitem');
+        expect(rows.map((r) => within(r).getByText(/^Q-/).textContent)).toEqual(['Q-0001 · revision 2', 'Q-0005 · revision 1']);
+        for (const row of rows) {
+            expect(within(row).getByText('Read now')).toBeInTheDocument();
+            expect(within(row).queryByText(/days? · since/)).toBeNull();
+        }
+        fireEvent.click(within(rows[1]).getByRole('button', { name: 'Open' }));
+        expect(onOpenIntent).toHaveBeenCalledWith('i-r');
+        expect(await axe(document.body)).toHaveNoViolations();
+    });
+
+    it('names the cut reconciliation read with its limit', () => {
+        show({ status: 'INCOMPLETE', now: NOW, cutReads: ['reconcile'], caps: { ...CRM_EVIDENCE_CHAIN_READ_CAPS }, gaps: [] });
+        expect(within(sheet()).getByText('Entries under way to check against their accepted quote: more than 200')).toBeInTheDocument();
+        expect(within(sheet()).queryByRole('button', { name: 'Open' })).toBeNull();
     });
 
     it('says the read failed rather than showing an empty chain', () => {

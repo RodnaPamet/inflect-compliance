@@ -64,10 +64,13 @@ usecases/crm/invoice-evidence-chain.ts  ── a count + eight reads ──▶  
 
 ## Decisions
 
-- **Revision reconciliation is not a gap here.** `reconcileWith` needs every revision re-priced from
-  its lines (up to 100 each, decrypted) and every stored PDF, for every entry in the chain: a read that
-  grows with history, which is what this gate refuses to do. Handoff and issuing already refuse an
-  entry that does not reconcile, and each entry's sheet shows the reconciliation read now.
+- **Revision reconciliation is reconciled for in-flight entries only** (revised by the second gate,
+  `2026-12-18-crm-evidence-reconcile.md`). This first build left it out: `reconcileWith` re-prices a
+  revision from its lines (up to 100 each, decrypted) and checks every stored PDF, and doing that for
+  every entry in the chain is a read that grows with history. The second gate does it for the entries
+  still in flight (HANDED_OFF, ISSUING, IN_REVIEW), at most 200, as `REVISION_NOT_RECONCILED`. LINKED
+  entries are not re-priced: their invoice is issued, and re-pricing every issued invoice is exactly the
+  history read this gate refuses. Each entry's sheet still shows the reconciliation read now.
 - **The first build read history and was revised.** It read every LINKED entry (cap 2,000) and every
   observation of their references (cap 20,000), so a workspace invoicing a few dozen times a week
   would have read INCOMPLETE for good within about a year. The database now filters each read to the

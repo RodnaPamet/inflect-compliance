@@ -1,10 +1,12 @@
 'use client';
 
 /**
- * The evidence chain of the finance entries (roadmap F5, first gate): which
- * handed-off, issuing, linked or in-review entries have a gap in their
- * record, grouped by the gap, each with its age and a way to open the entry
- * beside the list. Read-only: the sheet changes nothing, and the server
+ * The evidence chain of the finance entries (roadmap F5, first and second
+ * gates): which handed-off, issuing, linked or in-review entries have a gap
+ * in their record, grouped by the gap, each with its age (or, for an entry
+ * that no longer reconciles with its accepted quote, "read now": that is a
+ * reading of the present, not a clock) and a way to open the entry beside the
+ * list, whose sheet shows the reconciliation in detail. Read-only: the sheet changes nothing, and the server
  * decides every gap (`src/lib/crm/invoice-evidence-chain.ts`).
  *
  * Four answers, each worded as itself: nothing to assess (no entry has been
@@ -136,7 +138,9 @@ function GapGroup({ code, gaps, onOpenIntent }: { code: CrmEvidenceGapCode; gaps
                             {t(`crm.finance.status.${gap.status}`)}
                         </StatusBadge>
                         <span className="text-content-muted">
-                            {t('crm.finance.evidenceChain.age', { days: gap.ageDays, since: formatDate(gap.since) })}
+                            {gap.code === 'REVISION_NOT_RECONCILED'
+                                ? t('crm.finance.evidenceChain.readNow')
+                                : t('crm.finance.evidenceChain.age', { days: gap.ageDays, since: formatDate(gap.since) })}
                         </span>
                         <Button
                             variant="ghost"
