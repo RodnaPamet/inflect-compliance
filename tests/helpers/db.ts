@@ -1170,6 +1170,18 @@ export async function resolveResetTables(
     prisma: PrismaClient,
     tables: readonly string[] = RESET_TABLES,
 ): Promise<string[]> {
+    return (await resolveResetTargets(prisma, tables)).map((t) => t.name);
+}
+
+/**
+ * The listed tables that exist, each with the schema it was found in, from
+ * ONE catalogue read: the reset is one query and one statement whatever the
+ * list's length (`tests/integration/reset-database-truncates-what-it-names.test.ts`).
+ */
+async function resolveResetTargets(
+    prisma: PrismaClient,
+    tables: readonly string[],
+): Promise<{ name: string; schema: string }[]> {
     const present = await presentTables(prisma);
     const missing = tables.filter((t) => !present.has(t));
     if (missing.length > 0) {
@@ -1185,7 +1197,7 @@ export async function resolveResetTables(
     // Returned in the caller's order, so concurrent resets request the
     // same locks in the same sequence and cannot deadlock against
     // each other.
-    return tables.filter((t) => present.has(t));
+    return tables.filter((t) => present.has(t)).map((name) => ({ name, schema: present.get(name) as string }));
 }
 
 /**
@@ -1222,13 +1234,12 @@ export async function resolveResetTables(
  * and nothing asserts them.
  */
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
-    const tables = await resolveResetTables(prisma);
-    if (tables.length === 0) return;
+    const targets = await resolveResetTargets(prisma, RESET_TABLES);
+    if (targets.length === 0) return;
     // Safe to interpolate: every name survived the information_schema
     // check above, so each is a real identifier in this database, and each
     // is qualified by the schema it was found in (`public` or `pm`).
-    const schemaOf = await presentTables(prisma);
-    const list = tables.map((t) => `"${schemaOf.get(t) ?? 'public'}"."${t}"`).join(', ');
+    const list = targets.map((t) => `"${t.schema}"."${t.name}"`).join(', ');
     await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} CASCADE`);
 }
 
