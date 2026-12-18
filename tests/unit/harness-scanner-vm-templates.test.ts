@@ -24,7 +24,9 @@
  * Either failure is otherwise found at the first scan on the VM, which is the
  * slowest place to find it.
  */
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 import * as yaml from 'js-yaml';
@@ -41,6 +43,30 @@ type PilotConfig = {
 };
 const raw = (): unknown => JSON.parse(fs.readFileSync(path.join(DIR, 'config.pilot.example.json'), 'utf8'));
 const config = (): PilotConfig => raw() as PilotConfig;
+
+/**
+ * The OpenShell gateway source, which stage-config.sh appends to the pilot
+ * configuration to make config.openshell.json, read by `openshell-dry-run`
+ * only (owner decision 2026-12-18).
+ */
+type OpenShellSource = {
+    kind: string;
+    product: string;
+    endpoint: string;
+    egressPrivateCidrAllowlist: string[];
+    servername?: string;
+    caFile: string;
+    certFile: string;
+    keyFile: string;
+    readProviders?: boolean;
+} & Record<string, unknown>;
+const openshellRaw = (): unknown => JSON.parse(fs.readFileSync(path.join(DIR, 'config.openshell-source.json'), 'utf8'));
+const openshell = (): OpenShellSource => openshellRaw() as OpenShellSource;
+/** The source's endpoint as scanent's `hosts --format egress-allow` prints it: `host:port`, or the bare host for 443. */
+const openshellAllowEntry = (): string => {
+    const u = new URL(openshell().endpoint);
+    return u.port === '' || u.port === '443' ? u.hostname : `${u.hostname}:${u.port}`;
+};
 
 /**
  * The hosts scanent fixes for each source kind the pilot reads, as its
@@ -154,14 +180,20 @@ describe('the egress the overlay confines the pilot to (#5004 part C)', () => {
             .map((h) => h.trim())
             .filter((h) => h !== '');
 
-    it('admits exactly the hosts the pilot\'s sources and the ingest reach', () => {
+    it('admits exactly the hosts the pilot\'s sources, the ingest and the OpenShell test configuration reach', () => {
         const c = config();
         const unknown = c.sources.map((s) => s.kind).filter((k) => !(k in SCANENT_FIXED_HOSTS));
         expect(unknown).toEqual([]);
-        const needed = new Set([...c.sources.flatMap((s) => SCANENT_FIXED_HOSTS[s.kind]), new URL(c.inflect.baseUrl).hostname]);
+        const needed = new Set([
+            ...c.sources.flatMap((s) => SCANENT_FIXED_HOSTS[s.kind]),
+            new URL(c.inflect.baseUrl).hostname,
+            // config.openshell.json's one extra host, on its own port.
+            openshellAllowEntry(),
+        ]);
         expect(new Set(allowlist())).toEqual(needed);
-        // Exact hostnames, each once: no wildcard, no duplicate.
-        expect(allowlist().filter((h) => !/^[a-z0-9.-]+$/.test(h))).toEqual([]);
+        // Exact hostnames, each once: no wildcard, no duplicate. A port only
+        // beside a host, never on its own.
+        expect(allowlist().filter((h) => !/^[a-z0-9.-]+(:[1-9][0-9]{0,4})?$/.test(h))).toEqual([]);
         expect(new Set(allowlist()).size).toBe(allowlist().length);
     });
 
@@ -188,6 +220,14 @@ describe('the egress the overlay confines the pilot to (#5004 part C)', () => {
     });
 });
 
+/** The overlay's EGRESS_ALLOW, as a list. */
+function allowlistOf(o: { services: Record<string, { environment?: Record<string, string> }> }): string[] {
+    return String(o.services['harness-egress'].environment?.EGRESS_ALLOW ?? '')
+        .split(',')
+        .map((h) => h.trim())
+        .filter((h) => h !== '');
+}
+
 describe('the environment file template', () => {
     it('names exactly the variables the configuration names', () => {
         const named = new Set(envNamesIn(raw()));
@@ -196,5 +236,142 @@ describe('the environment file template', () => {
 
     it('holds no value', () => {
         expect(envAssignments('scanner.env.example').filter(([, v]) => v !== '')).toEqual([]);
+    });
+});
+
+describe('the OpenShell test configuration (owner decision 2026-12-18)', () => {
+    const overlay = () =>
+        yaml.load(fs.readFileSync(path.resolve(DIR, '../docker-compose.harness-scanner.yml'), 'utf8')) as {
+            services: Record<string, { volumes?: string[]; environment?: Record<string, string> }>;
+        };
+
+    it('is read in test runs only: the schedule\'s configuration names no runtime source', () => {
+        // The gateway is stopped most of the time, and an unreachable source
+        // marks the whole scan incomplete, which would hold the month's
+        // harness evidence at Needs review.
+        expect(config().sources.filter((s) => s.kind === 'runtime')).toEqual([]);
+        expect(openshell().kind).toBe('runtime');
+        expect(openshell().product).toBe('openshell');
+    });
+
+    it('holds no credential: its identity is three files, named by path', () => {
+        expect(stringsIn(openshellRaw()).filter((s) => looksLikeSecret(s))).toEqual([]);
+        expect(envNamesIn(openshellRaw())).toEqual([]);
+    });
+
+    it('reaches the gateway by name, on its gRPC port, which the proxy admits for that host only', () => {
+        const u = new URL(openshell().endpoint);
+        expect(u.protocol).toBe('https:');
+        expect(u.port).toBe('17670');
+        // The proxy refuses an IP literal.
+        expect(u.hostname).not.toMatch(/^[0-9.]+$/);
+        expect(allowlistOf(overlay())).toContain(`${u.hostname}:17670`);
+    });
+
+    it('names the one private address the proxy may dial, and the proxy names the same', () => {
+        expect(openshell().egressPrivateCidrAllowlist).toEqual(['10.132.0.28/32']);
+        expect(overlay().services['harness-egress'].environment?.EGRESS_PRIVATE_CIDR_ALLOWLIST).toBe(
+            openshell().egressPrivateCidrAllowlist.join(','),
+        );
+    });
+
+    it('checks the gateway\'s certificate against a name the certificate carries', () => {
+        // regenerate-pki.sh writes the server certificate's names; the
+        // endpoint's internal DNS name is not one of them.
+        const pki = fs.readFileSync(path.resolve(DIR, '../openshell/regenerate-pki.sh'), 'utf8');
+        expect(openshell().servername).toBe('openshell-gateway');
+        expect(pki).toContain('subjectAltName = DNS:openshell-gateway,');
+    });
+
+    it('reads its identity from the directory the overlay mounts read-only into the scanner, and only there', () => {
+        const mount = '/etc/inflect/harness-scanner/openshell';
+        const o = overlay();
+        expect(o.services['harness-scanner'].volumes).toContain(`${mount}:${mount}:ro`);
+        expect(o.services['harness-egress'].volumes).toBeUndefined();
+        const s = openshell();
+        expect([s.caFile, s.certFile, s.keyFile].map((f) => path.posix.dirname(f))).toEqual([mount, mount, mount]);
+    });
+
+    it('does not read the sandboxes\' providers, whose listing carries a field marked secret', () => {
+        expect(openshell().readProviders ?? false).toBe(false);
+    });
+});
+
+/**
+ * remote.sh's `openshell_identity`, RUN over identities made here. It is what
+ * `openshell-dry-run` asks before the scan, and its output is a public log:
+ * it may describe the files and never print them.
+ */
+describe('the OpenShell identity check on the VM', () => {
+    const remote = fs.readFileSync(path.join(DIR, 'remote.sh'), 'utf8');
+    const fn = /^openshell_identity\(\) \{\n[\s\S]*?\n\}$/m.exec(remote)?.[0];
+    const sh = (dir: string, cmd: string) => {
+        const r = spawnSync('sh', ['-c', cmd], { cwd: dir, encoding: 'utf8' });
+        if (r.status !== 0) throw new Error(`${cmd}: ${r.stderr}`);
+    };
+    let dir: string;
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openshell-identity-'));
+        sh(dir, 'openssl ecparam -name prime256v1 -genkey -noout -out ca.key');
+        sh(dir, 'openssl req -x509 -new -key ca.key -sha256 -days 30 -out ca.crt -subj "/CN=openshell-ca/O=openshell"');
+        sh(dir, 'openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout tls.key -out c.csr -subj "/CN=inflect-harness-scanner/OU=openshell-user"');
+        sh(dir, "printf 'extendedKeyUsage=clientAuth\\n' > ext.cnf");
+        sh(dir, 'openssl x509 -req -in c.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out tls.crt -days 90 -extfile ext.cnf');
+        fs.chmodSync(path.join(dir, 'tls.key'), 0o400);
+    });
+    afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    const check = (uid: number) => {
+        if (fn === undefined) throw new Error('remote.sh defines no openshell_identity');
+        const r = spawnSync('bash', ['-c', `${fn}\nOPENSHELL_DIR="$1"; SCANNER_UID="$2"; openshell_identity`, 'check', dir, String(uid)], {
+            encoding: 'utf8',
+        });
+        return { status: r.status, out: r.stdout + r.stderr };
+    };
+    const me = () => fs.statSync(dir).uid;
+
+    it('accepts a key its uid owns alone, with the certificate the CA signed for it, and prints neither', () => {
+        const r = check(me());
+        expect(r.status).toBe(0);
+        expect(r.out).toContain('CN = inflect-harness-scanner, OU = openshell-user');
+        expect(r.out).not.toContain('BEGIN');
+        expect(r.out).not.toContain(fs.readFileSync(path.join(dir, 'tls.key'), 'utf8').split('\n')[1]);
+    });
+
+    it('refuses a key another uid owns, which the scanner could not open', () => {
+        const r = check(me() + 1);
+        expect(r.status).toBe(1);
+        expect(r.out).toContain(`tls.key is not owned by uid ${me() + 1}`);
+    });
+
+    it('refuses a key its group can read, which the scanner refuses', () => {
+        fs.chmodSync(path.join(dir, 'tls.key'), 0o440);
+        const r = check(me());
+        expect(r.status).toBe(1);
+        expect(r.out).toContain('tls.key is readable by others than its owner');
+    });
+
+    it('refuses a certificate and a key that are not a pair', () => {
+        sh(dir, 'openssl ecparam -name prime256v1 -genkey -noout -out other.key && chmod 0600 tls.key && cp other.key tls.key && chmod 0400 tls.key');
+        const r = check(me());
+        expect(r.status).toBe(1);
+        expect(r.out).toContain('the certificate and the key are not a pair');
+    });
+
+    it('refuses a certificate another CA signed', () => {
+        sh(dir, 'openssl ecparam -name prime256v1 -genkey -noout -out ca2.key && openssl req -x509 -new -key ca2.key -days 30 -out ca.crt -subj "/CN=another-ca"');
+        const r = check(me());
+        expect(r.status).toBe(1);
+        expect(r.out).toContain('ca.crt did not sign the certificate');
+    });
+
+    it('refuses a missing file, and a link where the key should be', () => {
+        fs.renameSync(path.join(dir, 'tls.key'), path.join(dir, 'real.key'));
+        fs.symlinkSync(path.join(dir, 'real.key'), path.join(dir, 'tls.key'));
+        fs.rmSync(path.join(dir, 'ca.crt'));
+        const r = check(me());
+        expect(r.status).toBe(1);
+        expect(r.out).toContain('ca.crt absent');
+        expect(r.out).toContain('tls.key is a symbolic link');
     });
 });

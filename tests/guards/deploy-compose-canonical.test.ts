@@ -414,7 +414,7 @@ describe('deploy compose — the harness scanner stays in its own overlay, pinne
         expect(proxy.entrypoint).toEqual(['node', '/app/packages/scanner/dist/egress-proxy.js']);
         expect(proxy.command).toEqual([]);
         expect(proxy.read_only).toBe(true);
-        expect(proxy.user).toBe('1000:1000');
+        expect(proxy.user).toBe(svc.user);
         expect(proxy.cap_drop).toEqual(['ALL']);
         expect(proxy.security_opt).toEqual(['no-new-privileges:true']);
         expect(proxy.env_file).toBeUndefined();
@@ -422,12 +422,21 @@ describe('deploy compose — the harness scanner stays in its own overlay, pinne
         expect(proxy.ports).toBeUndefined();
         expect(proxy.expose).toBeUndefined();
         expect(proxy.labels).toBeUndefined();
-        expect(Object.keys(proxy.environment as Record<string, string>)).toEqual(['EGRESS_ALLOW']);
+        expect(Object.keys(proxy.environment as Record<string, string>)).toEqual(['EGRESS_ALLOW', 'EGRESS_PRIVATE_CIDR_ALLOWLIST']);
     });
 
-    it('runs read-only, unprivileged, as uid 1000, with every capability dropped', () => {
+    it('lets the proxy dial one private address, the OpenShell gateway\'s, and no range', () => {
+        // Owner decision 2026-12-18. Every other private address stays refused.
+        expect((proxy.environment as Record<string, string>).EGRESS_PRIVATE_CIDR_ALLOWLIST).toBe('10.132.0.28/32');
+    });
+
+    it('runs read-only, unprivileged, as uid 65532, with every capability dropped', () => {
+        // Not the image's 1000 (owner decision 2026-12-18): the OpenShell key
+        // belongs to the scanner's uid, and on the VM 1000 is a login account's
+        // kind of number. remote.sh refuses to configure when the VM holds it.
         expect(svc.read_only).toBe(true);
-        expect(svc.user).toBe('1000:1000');
+        expect(svc.user).toBe('65532:65532');
+        expect(read('deploy/harness-scanner/remote.sh')).toMatch(/^SCANNER_UID=65532$/m);
         expect(svc.cap_drop).toEqual(['ALL']);
         expect(svc.security_opt).toEqual(['no-new-privileges:true']);
     });
@@ -437,9 +446,14 @@ describe('deploy compose — the harness scanner stays in its own overlay, pinne
         expect(proxy.pids_limit).toBe(256);
     });
 
-    it('mounts only its configuration directory, read-only', () => {
+    it('mounts only its configuration directory and its OpenShell identity, read-only', () => {
         // No writable mount: with the `inflect` output alone the scanner writes nothing.
-        expect(svc.volumes).toEqual(['./harness-scanner:/etc/scanent:ro']);
+        // The identity is its own directory, never the worker's
+        // /etc/inflect/openshell, at the same path inside as outside.
+        expect(svc.volumes).toEqual([
+            './harness-scanner:/etc/scanent:ro',
+            '/etc/inflect/harness-scanner/openshell:/etc/inflect/harness-scanner/openshell:ro',
+        ]);
     });
 
     it('serves nothing and is never auto-updated', () => {
@@ -1139,6 +1153,22 @@ describe('the scripts it runs print no credential', () => {
         expect(firstInstall).toBeGreaterThan(compare);
         // The configuration check runs with no network.
         expect(lines.slice(hosts - 2, hosts + 1).join('\n')).toContain('--network none');
+        // And so does the OpenShell configuration's, before the same comparison.
+        const openshell = lines.findIndex((l) => l.includes('hosts --config /etc/scanent/config.openshell.json --format egress-allow'));
+        expect(openshell).toBeGreaterThan(-1);
+        expect(compare).toBeGreaterThan(openshell);
+        expect(lines.slice(openshell - 2, openshell + 1).join('\n')).toContain('--network none');
+    });
+
+    it('configure refuses a VM where an account or a group holds the scanner\'s uid, before installing anything', () => {
+        const lines = code('deploy/harness-scanner/remote.sh');
+        const configure = lines.findIndex((l) => l.trim() === 'configure)');
+        const held = lines.findIndex((l, i) => i > configure && l.includes('if uid_held; then'));
+        const firstInstall = lines.findIndex((l) => l.includes('install -m 0644 -o root -g root'));
+        expect(configure).toBeGreaterThan(-1);
+        expect(held).toBeGreaterThan(configure);
+        expect(firstInstall).toBeGreaterThan(held);
+        expect(lines[held + 2].trim()).toBe('exit 1');
     });
 
     it('the dry run sends the report to the summariser, never to the log', () => {
