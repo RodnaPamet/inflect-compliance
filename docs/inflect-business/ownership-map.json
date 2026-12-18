@@ -218,6 +218,7 @@
     "page:admin/modules": {"owner": "PLATFORM", "note": "Precedent for module switches (process canvas); module grants (P02) are a different mechanism."},
     "page:admin/notifications": {"owner": "PLATFORM"},
     "page:admin/personnel": {"owner": "GRC"},
+    "page:admin/pm": {"owner": "PM", "note": "The PM module's section of the one admin console (Islestone module A4a, decision 822): teams and workflows, work item types, labels. Behind the module gate like the PM root; each page asks pm_admin.view, which the person's role in the module decides."},
     "page:admin/privacy": {"owner": "PLATFORM"},
     "page:admin/rbac": {"owner": "PLATFORM"},
     "page:admin/risk-appetite": {"owner": "GRC", "shared": ["AUDIT"]},

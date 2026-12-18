@@ -31,7 +31,13 @@ export default async function PmHomePage({
     const t = await getTranslations('modules.pm');
     return (
         <WorkConfigProvider config={config} affordances={workItemAffordances(ctx)}>
-            <MyWorkView userId={ctx.userId} title={t('home.title')} description={t('workItems.myWork.description')} serverFilters={serverFiltersOf(await searchParams)} />
+            <MyWorkView
+                userId={ctx.userId}
+                title={t('home.title')}
+                description={t('workItems.myWork.description')}
+                serverFilters={serverFiltersOf(await searchParams)}
+                settingsHref={holdsPmKey(ctx, 'pm_admin', 'view') ? `/t/${tenantSlug}/admin/pm` : undefined}
+            />
         </WorkConfigProvider>
     );
 }

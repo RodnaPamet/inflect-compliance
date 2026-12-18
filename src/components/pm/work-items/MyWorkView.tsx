@@ -20,7 +20,8 @@
  * load-on-scroll. Closed categories are hidden unless the category filter
  * names some. Sections are lists only; the board is the work-item pages'.
  */
-import { Plus } from 'lucide-react';
+import { Plus, Settings } from 'lucide-react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 
@@ -30,6 +31,7 @@ import { DUE_SOON_DAYS } from '@/app-layer/domain/pm/work-item-due';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { FilterToolbar } from '@/components/filters/FilterToolbar';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { FilterProvider } from '@/components/ui/filter';
 import { DataTable } from '@/components/ui/table';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
@@ -69,6 +71,12 @@ export interface MyWorkViewProps {
     description: string;
     /** The filters the server page read from the address. */
     serverFilters?: Record<string, string>;
+    /**
+     * The module's settings, for a holder of `pm_admin.view` (asked on the
+     * server): a module Admin may hold an inflect role the console landing
+     * refuses, so the module's home links its section (decision 822).
+     */
+    settingsHref?: string;
 }
 
 export function MyWorkView(props: MyWorkViewProps) {
@@ -80,7 +88,7 @@ export function MyWorkView(props: MyWorkViewProps) {
     );
 }
 
-function MyWorkBody({ userId, title, description, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
+function MyWorkBody({ userId, title, description, settingsHref, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
     const tMyWork = useTranslations('modules.pm.workItems');
     const can = useWorkConfig().affordances;
     const [sheetId, setSheetId] = useState<string | null>(null);
@@ -105,9 +113,20 @@ function MyWorkBody({ userId, title, description, filterDefs }: MyWorkViewProps 
             header={{
                 title,
                 description,
-                actions: can.create ? (
-                    <Button id="pm-new-work-item-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={tMyWork('list.create')} onClick={() => setCreating(true)} />
-                ) : undefined,
+                actions:
+                    can.create || settingsHref ? (
+                        <div className="flex flex-wrap items-center gap-tight">
+                            {settingsHref && (
+                                <Link id="pm-settings-link" href={settingsHref} className={buttonVariants({ variant: 'secondary' })}>
+                                    <Settings className="size-4" aria-hidden />
+                                    {tMyWork('myWork.settings')}
+                                </Link>
+                            )}
+                            {can.create && (
+                                <Button id="pm-new-work-item-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={tMyWork('list.create')} onClick={() => setCreating(true)} />
+                            )}
+                        </div>
+                    ) : undefined,
             }}
             data-testid="pm-my-work"
         >

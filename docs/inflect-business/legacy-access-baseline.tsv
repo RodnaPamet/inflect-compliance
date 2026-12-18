@@ -50,6 +50,11 @@ page	admin/members	-	ADMIT	ADMIT	ADMIT
 page	admin/modules	-	ADMIT	ADMIT	REFUSE
 page	admin/notifications	-	ADMIT	ADMIT	ADMIT
 page	admin/personnel	-	ADMIT	ADMIT	REFUSE
+page	admin/pm	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/labels	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/teams	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/teams/[teamId]	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/work-item-types	-	REFUSE	REFUSE	REFUSE
 page	admin/privacy	-	ADMIT	ADMIT	ADMIT
 page	admin/rbac	-	ADMIT	ADMIT	ADMIT
 page	admin/risk-appetite	-	ADMIT	ADMIT	ADMIT

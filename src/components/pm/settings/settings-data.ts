@@ -1,0 +1,106 @@
+'use client';
+
+/**
+ * The PM settings pages' reads and writes (Islestone module A4; Islestone's
+ * `settings-data.ts`, same licensor, cut to A2's configuration). Reads go
+ * through the tenant SWR cache at the module's routes' own paths, so a write
+ * revalidates exactly the lists that show it; writes go through `pmSend`.
+ * Nothing here decides who may write: the pages receive the affordances,
+ * asked on the server.
+ */
+import { useCallback } from 'react';
+import { useSWRConfig } from 'swr';
+
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import type { WorkflowStateCategory } from '@/lib/pm/work-items/types';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+
+export interface SettingsTeam {
+    id: string;
+    name: string;
+}
+
+export interface SettingsState {
+    id: string;
+    teamId: string;
+    name: string;
+    category: WorkflowStateCategory;
+    sortKey: string;
+    isDefault: boolean;
+    archivedAt: string | null;
+}
+
+export interface SettingsTeamDetail extends SettingsTeam {
+    workflowStates: SettingsState[];
+}
+
+export interface SettingsType {
+    id: string;
+    name: string;
+    archivedAt: string | null;
+}
+
+export interface SettingsLabel {
+    id: string;
+    teamId: string | null;
+    name: string;
+}
+
+/** What the settings pages offer, asked on the server (`workConfigAffordances`). */
+export interface PmSettingsAffordances {
+    manageWorkConfig: boolean;
+    createProject: boolean;
+    editProject: boolean;
+    archiveProject: boolean;
+}
+
+/** The tenant-relative paths each list is read from (and revalidated by). */
+export const SETTINGS_PATHS = {
+    teams: '/pm/teams',
+    team: (teamId: string) => `/pm/teams/${encodeURIComponent(teamId)}`,
+    types: '/pm/work-item-types?includeArchived=true',
+    labels: '/pm/labels',
+    label: (labelId: string) => `/pm/labels/${encodeURIComponent(labelId)}`,
+    type: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}`,
+    state: (teamId: string, stateId: string) => `/pm/teams/${encodeURIComponent(teamId)}/workflow-states/${encodeURIComponent(stateId)}`,
+} as const;
+
+/** The settings pages, under the admin console's PM section (decision 822). */
+export const PM_SETTINGS_PAGES = {
+    home: '/admin/pm',
+    teams: '/admin/pm/teams',
+    team: (teamId: string) => `/admin/pm/teams/${encodeURIComponent(teamId)}`,
+    types: '/admin/pm/work-item-types',
+    labels: '/admin/pm/labels',
+} as const;
+
+export const useTeams = () => useTenantSWR<SettingsTeam[]>(SETTINGS_PATHS.teams);
+export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(SETTINGS_PATHS.team(teamId));
+export const useWorkItemTypes = () => useTenantSWR<SettingsType[]>(SETTINGS_PATHS.types);
+export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labels);
+
+/** The refusal a person reads: the server's sentence (`reason`), or `fallback`. */
+export function refusalText(err: unknown, fallback: string): string {
+    return err instanceof ApiClientError && err.reason ? err.reason : fallback;
+}
+
+/**
+ * `send(method, path, body)` against the tenant's API, and `revalidate(...paths)`
+ * for the lists a write changed. A refusal throws `ApiClientError`.
+ */
+export function useSettingsApi() {
+    const apiUrl = useTenantApiUrl();
+    const { mutate } = useSWRConfig();
+    const send = useCallback(
+        <T = unknown>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) => pmSend<T>(method, apiUrl(path), body),
+        [apiUrl],
+    );
+    const revalidate = useCallback((...paths: string[]) => Promise.all(paths.map((p) => mutate(apiUrl(p)))), [apiUrl, mutate]);
+    /** Rewrite a cache entry without a request (an optimistic step). */
+    const setPath = useCallback(
+        <T,>(path: string, update: (current: T | undefined) => T | undefined) => mutate<T>(apiUrl(path), (current) => update(current), { revalidate: false }),
+        [apiUrl, mutate],
+    );
+    return { send, revalidate, setPath };
+}
