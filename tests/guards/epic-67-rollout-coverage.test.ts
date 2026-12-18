@@ -59,6 +59,13 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
         handlers: ['deleteNote'],
     },
     {
+        // Infleqt Audit 4Uh (#6451) — taking a tag off a request. The DELETE
+        // is sent when the window closes; Undo puts the tag back.
+        file: 'src/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestTagsField.tsx',
+        name: 'evidence request: remove a tag',
+        handlers: ['removeTag'],
+    },
+    {
         // AGENTIC UI 3/4 (#2453). `AgentToolGrant` has NO soft-delete rail: a
         // revoke deletes the row, and re-granting is a new grant by a new actor
         // at a new time. The undo window is the only thing that preserves the

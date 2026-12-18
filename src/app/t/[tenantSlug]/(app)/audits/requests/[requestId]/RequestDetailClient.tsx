@@ -33,6 +33,7 @@ import { RequestHistoryList, RequestPageBody } from '@/components/evidence-reque
 import { EvidenceLinker } from '../_components/EvidenceLinker';
 import { RequestNotesPanel } from '../_components/RequestNotesPanel';
 import { RequestTemplatesSection } from '../_components/RequestTemplatesSection';
+import { RequestTagsField } from '../_components/RequestTagsField';
 import { RequestActions } from '../_components/RequestActions';
 import { requestFormHref } from '../_components/RequestFormPage';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
@@ -137,6 +138,19 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                 label: f.name,
                                 value: f.value?.label ?? tp('noValue'),
                             })),
+                            // The firm's tags (4Uh): firm only, so on this page and never the client's.
+                            {
+                                key: 'tags',
+                                label: tp('fact.tags'),
+                                value: (
+                                    <RequestTagsField
+                                        requestId={r.id}
+                                        tags={r.tags ?? []}
+                                        editable={r.tagsEditable === true}
+                                        onReload={() => mutate()}
+                                    />
+                                ),
+                            },
                         ]}
                         notice={
                             r.status === 'RETURNED' && r.returnReason ? (

@@ -64,6 +64,7 @@ import {
     firmFieldsBody,
     type FirmFieldPicks,
 } from './RequestFormFirmFields';
+import { RequestFormTags } from './RequestTagsField';
 import type { FirmFieldDefinition } from '@/lib/audit-evidence-requests/firm-fields-shape';
 import {
     NO_TEMPLATE_CHANGES,
@@ -128,6 +129,8 @@ interface FormState {
     auditChecklistItemId: string;
     /** The audit firm's request fields (4Ug): a value id per slot, '' for none. */
     firmValues: FirmFieldPicks;
+    /** Tags typed or picked for a new request (4Uh); an edit changes them on the request page. */
+    tags: string[];
 }
 
 const EMPTY: FormState = {
@@ -138,6 +141,7 @@ const EMPTY: FormState = {
     requesteeIds: [],
     auditChecklistItemId: '',
     firmValues: NO_FIRM_FIELD_PICKS,
+    tags: [],
 };
 
 /** A request's field values as the form holds them. */
@@ -214,6 +218,7 @@ export function RequestFormPage({
             requesteeIds: existing.requestees.map((p) => p.id),
             auditChecklistItemId: existing.checklistItem?.id ?? '',
             firmValues: picksOf(existing),
+            tags: [],
         });
     }, [existing]);
 
@@ -248,6 +253,7 @@ export function RequestFormPage({
             requesteeIds: form.requesteeIds,
             requesterIds: editing ? form.requesterIds : requesterPicks,
             firmFields: firmFieldsBody(firmFields, form.firmValues, editing && existing ? picksOf(existing) : null),
+            ...(!editing && form.tags.length > 0 ? { tags: form.tags } : {}),
             ...extra,
         };
     }
@@ -435,6 +441,12 @@ export function RequestFormPage({
                             picks={form.firmValues}
                             onChange={(next) => update('firmValues', next)}
                         />
+
+                        {!editing && (
+                            <FormSection eyebrow={t('evidenceRequests.tags.formSection')} data-testid="evidence-request-form-tags">
+                                <RequestFormTags labels={form.tags} onChange={(next) => update('tags', next)} />
+                            </FormSection>
+                        )}
 
                         <FormSection eyebrow={t('evidenceRequests.form.sectionPeople')} data-testid="evidence-request-form-people">
                             <FormField label={t('evidenceRequests.form.labelRequesters')} hint={t('evidenceRequests.form.requestersHint')}>

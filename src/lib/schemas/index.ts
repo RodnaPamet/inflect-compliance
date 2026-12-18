@@ -911,6 +911,7 @@ export const EvidenceRequestListQuerySchema = z
         firmField1: z.string().min(1).max(64).optional(),
         firmField2: z.string().min(1).max(64).optional(),
         firmField3: z.string().min(1).max(64).optional(),
+        tag: z.string().min(1).max(80).optional(),
     })
     .strict();
 
@@ -927,6 +928,7 @@ export const CreateEvidenceRequestSchema = z
         open: z.boolean().optional(),
         notifyByEmail: z.boolean().optional(),
         firmFields: EvidenceRequestFirmFieldsSchema.optional(),
+        tags: z.array(z.string().min(1).max(80)).max(10).optional(),
     })
     .strict()
     .openapi('EvidenceRequestCreateRequest', {
@@ -1029,6 +1031,12 @@ export const EvidenceRequestNoteSchema = z
     .object({ text: z.string().min(1).max(8000) })
     .strict()
     .openapi('EvidenceRequestNoteRequest', { description: 'A note the firm keeps on an evidence request; never shown to the client.' });
+
+/** Infleqt Audit 4Uh — a tag typed on a request; the usecase trims, bounds and folds it. */
+export const EvidenceRequestTagSchema = z
+    .object({ label: z.string().min(1).max(80) })
+    .strict()
+    .openapi('EvidenceRequestTagRequest', { description: 'A tag the firm puts on an evidence request to sort its work; never shown to the client.' });
 
 // ─── Task Bulk Actions ───
 

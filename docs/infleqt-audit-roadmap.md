@@ -413,6 +413,10 @@ only the requests asked of their company and a dashboard of them.
 | 125 | (4Ug) Only the firm's owners and admins (partners and managers) name the fields and keep their lists; auditors pick values on requests. |
 | 126 | (4Ug) A field holds one value from its list, or none. A value is retired, never deleted: requests that have it keep it, and it is no longer offered. |
 | 127 | (4Ug) Client users see the values on their list and request page, read only; only the firm sets them. |
+| 128 | (4Uh) Tags belong to each client workspace: typed on a request, and offered again from the tags that workspace's requests already carry, never another client's. |
+| 129 | (4Uh) Tags are the firm's own working labels: client users never see them, on any page. |
+| 130 | (4Uh) Anybody on the firm side doing audit fieldwork puts tags on a request or takes them off, at any status of the request, Accepted and Cancelled included. |
+| 131 | (4Uh) Copying requests forward always brings their tags, with no switch in the dialog. |
 
 ## Rules every step obeys
 

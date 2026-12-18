@@ -129,6 +129,7 @@ describe('the rules', () => {
                 requesteeIds: ['b'],
                 auditChecklistItemId: 'c',
                 firmValues: { '1': 'v-1', '2': '', '3': '' },
+                tags: ['Stock'],
             }),
         ).toEqual({
             title: '',
@@ -139,6 +140,8 @@ describe('the rules', () => {
             auditChecklistItemId: '',
             // The firm's field values are about the request, so they clear too (4Ug).
             firmValues: { '1': '', '2': '', '3': '' },
+            // So are its tags (4Uh).
+            tags: [],
         });
     });
 });
