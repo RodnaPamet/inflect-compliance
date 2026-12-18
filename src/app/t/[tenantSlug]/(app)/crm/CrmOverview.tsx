@@ -5,7 +5,8 @@
  * the caller's own scope, so it never counts a record the caller could not
  * open; the review queue (open leads with no owner) is shown only to a sales
  * manager, never as a zero to anybody else. A finance reviewer is offered the
- * finance queue (P06.3d); nobody else is shown it.
+ * finance queue (P06.3d); nobody else is shown it. Fulfilment is offered its
+ * orders (P10.3b).
  */
 import Link from 'next/link';
 import { Building2, Inbox, MailQuestion, UserCheck, Handshake, Sparkles } from 'lucide-react';
@@ -22,6 +23,7 @@ export function CrmOverview({
     managesTeam,
     reviewsFinance,
     readsMarketing,
+    fulfils,
 }: {
     overview: CrmOverviewData;
     managesTeam: boolean;
@@ -29,6 +31,8 @@ export function CrmOverview({
     reviewsFinance: boolean;
     /** A marketer, or a sales manager who reads the stop list (P09.1b). */
     readsMarketing: boolean;
+    /** Holds `crm.fulfilment` as a person: the home links to fulfilment's orders. */
+    fulfils: boolean;
 }) {
     const t = useCrmT();
     const href = useCrmHref();
@@ -49,6 +53,11 @@ export function CrmOverview({
                         {reviewsFinance && (
                             <Link href={href('crm/finance')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-finance">
                                 {t('crm.overview.openFinance')}
+                            </Link>
+                        )}
+                        {fulfils && (
+                            <Link href={href('crm/fulfilment')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-fulfilment">
+                                {t('crm.overview.openFulfilment')}
                             </Link>
                         )}
                         {readsMarketing && (

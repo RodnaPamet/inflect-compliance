@@ -238,6 +238,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/order-settings',
     // P10.2b: its stock system.
     '/admin/crm/stock',
+    // P10.3b: its delivery-note templates.
+    '/admin/crm/delivery-notes',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',
@@ -345,6 +347,9 @@ export const SUBPAGES: readonly string[] = [
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.
     '/crm/finance/accounting',
+    // P10.3b: fulfilment opens from the CRM home, for fulfilment operators
+    // and sales managers.
+    '/crm/fulfilment',
     // P09.1b: marketing opens from the CRM home, for marketers and sales
     // managers; a list opens from marketing.
     '/crm/marketing',

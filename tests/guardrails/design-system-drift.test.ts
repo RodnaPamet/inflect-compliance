@@ -127,6 +127,13 @@ const MIGRATED_PAGES = [
     'admin/crm/stock/LinkProductModal.tsx',
     'admin/crm/stock/UnlinkProductDialog.tsx',
     'admin/crm/stock/stock-settings-ui.ts',
+    // P10.3b — the delivery-note templates, their sheet and dialogs.
+    'admin/crm/delivery-notes/page.tsx',
+    'admin/crm/delivery-notes/DeliveryNoteTemplatesClient.tsx',
+    'admin/crm/delivery-notes/DeliveryNoteTemplateSheet.tsx',
+    'admin/crm/delivery-notes/TemplateDefinitionModal.tsx',
+    'admin/crm/delivery-notes/TemplateFieldsEditor.tsx',
+    'admin/crm/delivery-notes/ArchiveTemplateDialog.tsx',
     'crm/imports/import-ui.ts',
     'crm/imports/page.tsx',
     'crm/imports/ImportsClient.tsx',
@@ -210,6 +217,13 @@ const MIGRATED_PAGES = [
     'crm/orders/order-ui.ts',
     'crm/orders/filter-defs.ts',
     'crm/orders/FulfilmentPanel.tsx',
+    'crm/orders/DeliveryNotesList.tsx',
+    // P10.3b — fulfilment, its order sheet and the delivery-note dialog.
+    'crm/fulfilment/page.tsx',
+    'crm/fulfilment/FulfilmentClient.tsx',
+    'crm/fulfilment/FulfilmentOrderSheet.tsx',
+    'crm/fulfilment/IssueDeliveryNoteModal.tsx',
+    'crm/fulfilment/filter-defs.ts',
     // P08.2b — CRM's inbox, its conversation sheet, the reply box and its dialogs.
     'crm/inbox/page.tsx',
     'crm/inbox/InboxClient.tsx',

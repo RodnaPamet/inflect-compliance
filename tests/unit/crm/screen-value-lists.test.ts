@@ -132,6 +132,10 @@ import {
     CRM_INVOICE_REVIEW_REASONS,
 } from '@/app-layer/usecases/crm/invoice-links';
 
+import { DELIVERY_TEMPLATE_LABEL_MAX, FULFILMENT_STATUS_VALUES } from '@/lib/crm/delivery-note/screens';
+import { CRM_CONFIRMED_ORDER_STATUSES } from '@/app-layer/usecases/crm/order-policy';
+import { CRM_DELIVERY_TEMPLATE_LABEL_MAX } from '@/app-layer/usecases/crm/delivery-note-templates';
+
 describe("the CRM screens' value lists are the server's", () => {
     it('account statuses', () => {
         expect([...CRM_ACCOUNT_STATUSES]).toEqual(Object.values(CrmAccountStatus));
@@ -262,6 +266,16 @@ describe("the CRM screens' value lists are the server's", () => {
             expect(Object.keys(refusals).sort()).toEqual([...CRM_STOCK_REFUSAL_REASONS].sort());
             const outcomes = catalogue.modules.crm.orders.fulfilment.refresh.outcome as Record<string, string>;
             expect(Object.keys(outcomes).sort()).toEqual([...STOCK_REFRESH_OUTCOME_VALUES].sort());
+        }
+    });
+
+    it('the fulfilment statuses and the template name limit (P10.3b)', () => {
+        expect([...FULFILMENT_STATUS_VALUES]).toEqual([...CRM_CONFIRMED_ORDER_STATUSES]);
+        expect(DELIVERY_TEMPLATE_LABEL_MAX).toBe(CRM_DELIVERY_TEMPLATE_LABEL_MAX);
+        // Every status the filter offers is worded, in both languages.
+        for (const catalogue of [enMessages, bgMessages]) {
+            const statuses = catalogue.modules.crm.orders.status as Record<string, string>;
+            for (const status of FULFILMENT_STATUS_VALUES) expect(typeof statuses[status]).toBe('string');
         }
     });
 });

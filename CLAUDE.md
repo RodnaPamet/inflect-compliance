@@ -6588,6 +6588,27 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   Nothing here writes to a stock system, sends anything or posts stock.
   Notes purge with the workspace: U21's statutory period after a tenant's
   deletion is not held yet.
+  The screens (P10.3b) are two pages. `crm/fulfilment` is fulfilment's
+  list of confirmed orders (its one status filter in the URL,
+  `order=<id>` beside it), linked from the CRM home for a fulfilment
+  worker, and the home sends a person who holds `crm.fulfilment` and not
+  `crm.view` straight there, because its counts are over records they may
+  not open. Its order sheet reads the priceless order: the deliveries
+  panel (no stock reads offered: its `can` says no to both), the notes
+  issued, and "Issue delivery note" only for a delivery the read lists in
+  `issuableMovementIds`. The issue dialog checks the template's fields
+  with the server's own `parseFieldValues` before sending, previews the
+  note as a DRAFT PDF from the same body, and keeps one command id per
+  opening, so an answer that never arrived is sent again only by the
+  person under that id; a template that changed meanwhile reads the order
+  again and never prints what was not seen. The seller's order sheet
+  lists the notes with their checksum and stored PDF. CRM's admin section
+  gains `admin/crm/delivery-notes` (`admin.view` and `crm.team_manage`):
+  every template, archived included, one dialog that adds a template or
+  a version (field keys made from the English label, refused in place by
+  the server's own `parseTemplateDefinition`), samples of every version
+  in each language, rename, and archive (asks first, final), each naming
+  the template version on screen; a stale refusal reads it again.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

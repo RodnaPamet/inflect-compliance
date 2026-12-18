@@ -41,7 +41,19 @@ type AvailabilityWire = Wire<CrmOrderAvailability>;
 type RefreshWire = Wire<CrmStockRefreshResult>;
 type Notice = { variant: 'success' | 'warning' | 'error'; text: string };
 
-export function FulfilmentPanel({ detail, onRead }: { detail: OrderDetailWire; onRead: () => void }) {
+/**
+ * What the panel reads of an order: the seller's read (P10.2b) and
+ * fulfilment's priceless read (P10.3b) both carry it. Fulfilment is offered
+ * neither read, so its `can` says no to both.
+ */
+export interface FulfilmentPanelOrder {
+    order: Pick<OrderDetailWire['order'], 'id'>;
+    lines: ReadonlyArray<{ position: number; lineLabel: string }>;
+    fulfilment: OrderDetailWire['fulfilment'];
+    can: Pick<OrderDetailWire['can'], 'checkStock' | 'refreshStock'>;
+}
+
+export function FulfilmentPanel({ detail, onRead }: { detail: FulfilmentPanelOrder; onRead: () => void }) {
     const t = useCrmT();
     const apiUrl = useTenantApiUrl();
     const orderId = detail.order.id;

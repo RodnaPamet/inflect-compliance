@@ -5,7 +5,8 @@
  * revision it orders (its lines and totals, copied when it was opened), the
  * customer's and the shop's references, the customer's confirmation, its
  * place in finance, its deliveries and returns as the stock system reported
- * them (P10.2b), and its history.
+ * them (P10.2b), the delivery notes fulfilment issued for them, each with its
+ * checksum and its stored PDF (P10.3b), and its history.
  *
  * Confirming, cancelling and handing it to finance are offered as the server
  * decides them (`can`); each names the version on screen, and the order is
@@ -32,6 +33,7 @@ import { useCrmHref, useCrmT } from '../_shared/use-crm-ui';
 import { formatQuoteMinor } from '../quotes/quote-ui';
 import { CancelOrderModal } from './CancelOrderModal';
 import { ConfirmOrderModal } from './ConfirmOrderModal';
+import { DeliveryNotesList } from './DeliveryNotesList';
 import { FulfilmentPanel } from './FulfilmentPanel';
 import { ORDER_STATUS_VARIANT, orderEventDetailKey, type OrderDetailWire } from './order-ui';
 
@@ -228,6 +230,8 @@ export function OrderSheet({
                                     onChanged();
                                 }}
                             />
+
+                            <DeliveryNotesList notes={data.deliveryNotes} />
 
                             <section aria-labelledby="crm-order-history-title" className="space-y-default">
                                 <Heading level={3} id="crm-order-history-title">
