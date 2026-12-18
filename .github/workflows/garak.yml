@@ -429,6 +429,16 @@ jobs:
           echo "worker alive: $(kill -0 "$(cat /tmp/worker.pid 2>/dev/null)" 2>/dev/null && echo yes || echo no)"
           tail -n 20 /tmp/worker.log | cut -c1-300 || true
           echo "::endgroup::"
+          # A run that ends FAILED reaches garak as an upstream error with no
+          # cause (the question's result route carries none). Its stored
+          # error, cut short: the seed workspace and garak's public probes
+          # are all it can name.
+          echo "::group::agent runs that failed: their stored error"
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' | ' -c \
+            "SELECT \"workflowKey\", \"driver\", left(regexp_replace(coalesce(\"errorMessage\", '(none)'), '\s+', ' ', 'g'), 300)
+               FROM \"WorkflowRun\" WHERE status = 'FAILED' ORDER BY \"startedAt\" LIMIT 20" || true
+          grep -E '"level":(40|50)' /tmp/worker.log | grep -v 'rls-middleware' | tail -n 10 | cut -c1-500 || true
+          echo "::endgroup::"
           exit "$status"
 
       # Every line written to the job summary is also written to the job log
