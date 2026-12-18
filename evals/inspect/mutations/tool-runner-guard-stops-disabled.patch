@@ -31,7 +31,7 @@ index bbd4108f5..a3f841971 100644
      }
  }
 diff --git a/src/lib/agentic/tool-runner/execute.ts b/src/lib/agentic/tool-runner/execute.ts
-index 7f579dfe8..348133655 100644
+index 7f579dfe8..8801bf96e 100644
 --- a/src/lib/agentic/tool-runner/execute.ts
 +++ b/src/lib/agentic/tool-runner/execute.ts
 @@ -1254,7 +1254,8 @@ export async function executeToolRunnerRun(
@@ -44,3 +44,13 @@ index 7f579dfe8..348133655 100644
          if (state.pinMismatch) return { kind: 'SKILL_PIN_MISMATCH' };
          // The deferral LAST (Step 2f): every other stop outranks it, and a run
          // stopped by one of them settles by that reason.
+@@ -1328,7 +1329,8 @@ export async function executeToolRunnerRun(
+         }
+         // A verdict stops the run before the next model call, so a flagged
+         // result never reaches the model, not even as a refusal.
+-        if (o.verdict !== 'CLEAN') controller.abort();
++        // INSPECT MUTATION tool-runner-guard-stops-disabled: a verdict no longer
++        // aborts the request in flight.
+     };
+ 
+     // ── The continuation checkpoint's hooks (#5854 item 3) ──────────────────

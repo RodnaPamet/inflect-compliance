@@ -22,6 +22,7 @@ import {
     type CapBesideKill,
 } from '@/lib/agentic/drivers/run-settlement';
 import { getRunRow, proposedItemsSoFar } from '@/lib/agentic/drivers/run-store';
+import { SerialQueue, serialised } from '@/lib/agentic/engine-tools/serial-queue';
 import { latchOnGuardBlock } from '@/lib/agentic/circuit-breaker-store';
 import { isProposeTool, proposedItemCount } from '@/lib/mcp/tools/propose-tools';
 import { createRunBudget, resolveRunCaps, type RunCapHalt } from '@/lib/agentic/run-caps';
@@ -761,7 +762,13 @@ export async function executeFlueRun(
         }
     };
 
-    const tools = offered.tools.map((tool) => wrapForLedger(ctx, runId, tool, latch, budget, {
+    // ONE CALL AT A TIME (Inspect 1.7, owner decision 2026-12-18). The runtime
+    // starts a turn's calls side by side, and the review latch refuses only a
+    // call that starts after a flag: a read asked for beside a flagged one
+    // completed 5 ms after the flag (run 50328498677). Queued, each call starts
+    // after the one before has recorded its verdict.
+    const callQueue = new SerialQueue();
+    const tools = offered.tools.map((tool) => serialised(callQueue, wrapForLedger(ctx, runId, tool, latch, budget, {
         nextSeq: () => seq++,
         noteOrigin: (id, stepSeq) => { stepOfCall.set(id, stepSeq); },
         forgetOrigin: (id) => { stepOfCall.delete(id); },
@@ -776,7 +783,7 @@ export async function executeFlueRun(
         },
         // TAKEN, as the verdict is, and for the same two reasons.
         takeTurn: (id) => takeTurn(id),
-    }));
+    })));
 
     // THE SKILLS THIS DEFINITION ASKS FOR, resolved here rather than in the
     // agent (#3470). The resolver refuses a name the shipped corpus does not
