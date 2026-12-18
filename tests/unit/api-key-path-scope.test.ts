@@ -149,6 +149,10 @@ describe('every tenant API segment is classified', () => {
         // yet, so only a `*` key in a granted workspace reaches their preview
         // reads. Their own resources arrive with their first records.
         'crm', 'erp',
+        // The PM module (the Islestone module map, F1): an API key holds no
+        // module key until the module's API (A37), so even a `*` key is refused
+        // by every PM usecase.
+        'pm',
         // A member's Microsoft sign-in for Work IQ (Agent 365 Step 5a): a
         // person's act; `agent-365-work-iq.ts` refuses every API key.
         'agent-365',

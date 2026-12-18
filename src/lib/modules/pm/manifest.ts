@@ -4,9 +4,9 @@
  * grant (`src/lib/modules/gate.ts`); see `manifest-types.ts` for what each list
  * holds and the test that keeps it equal to disk.
  *
- * Empty in deploy 1 (pull request P2): the root is known to the gate and to
- * every reader, and nothing lives under it yet. The module runs its own work
- * engine (owner decision 799), so it never has a task page here.
+ * Since F1 it holds its home and its access route; each later pull request of
+ * the map adds its pages and routes here. The module runs its own work engine
+ * (owner decision 799), so it never has a task page here.
  */
 import type { GrantedModuleManifest } from '../manifest-types';
 import { PM_ROLE_LAYER } from '../role-layers';
@@ -17,13 +17,15 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: [],
-    apis: [],
+    pages: ['pm'],
+    apis: ['pm/access'],
     adminPages: [],
     adminApis: [],
     adminNavigation: [],
-    orgPages: [],
-    navigation: [],
+    orgPages: ['pm'],
+    // Islestone's sidebar has groups (D4): an entry names its group's heading
+    // (`sectionKey`) and the key that shows it (`permission`).
+    navigation: [{ href: 'pm', labelKey: 'pm.nav.home', permission: 'pm.view' }],
     // Every key of the module's domains (P4): they come from a person's role
     // in the module (`roleLayer`), never from an inflect role.
     permissions: Object.entries(PM_PERMISSION_SCHEMA).flatMap(([domain, actions]) =>

@@ -11,17 +11,16 @@
  */
 import { useEffect } from 'react';
 import { useTenantContext } from '@/lib/tenant-context-provider';
-import { heldGrantedModules } from '@/lib/modules/gate';
+import { heldGrantedModulesOfKey, heldModulesKey } from '@/lib/modules/gate';
 import { setPaletteScope, getPaletteScope } from '@/lib/palette/palette-scope';
 import { legacyRecentsStorageKey } from '@/lib/palette/recents';
 
 export function PaletteScopeBridge() {
     const { tenantSlug, userId, modules } = useTenantContext();
-    const crm = modules.crm === true;
-    const erp = modules.erp === true;
+    const held = heldModulesKey(modules);
 
     useEffect(() => {
-        const scope = { tenantSlug, userId, heldModules: heldGrantedModules({ crm, erp }) };
+        const scope = { tenantSlug, userId, heldModules: heldGrantedModulesOfKey(held) };
         setPaletteScope(scope);
         try {
             window.localStorage.removeItem(legacyRecentsStorageKey(tenantSlug));
@@ -32,7 +31,7 @@ export function PaletteScopeBridge() {
             const now = getPaletteScope();
             if (now && now.tenantSlug === tenantSlug && now.userId === userId) setPaletteScope(null);
         };
-    }, [tenantSlug, userId, crm, erp]);
+    }, [tenantSlug, userId, held]);
 
     return null;
 }

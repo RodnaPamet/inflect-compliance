@@ -26416,6 +26416,16 @@
         "emptyTitle": "No workspace you can open uses {module}",
         "emptyDescription": "An organization admin sees every workspace that uses it."
       }
+    },
+    "pm": {
+      "nav": {
+        "home": "Home"
+      },
+      "home": {
+        "title": "Islestone",
+        "description": "Projects, work items and the work around them.",
+        "empty": "Your work, your projects and your team's board will appear here as Islestone is set up."
+      }
     }
   },
   "agent365Reply": {

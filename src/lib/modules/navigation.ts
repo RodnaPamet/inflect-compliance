@@ -58,6 +58,37 @@ export function moduleRail(module: GrantedModuleId): readonly ModuleNavItem[] {
     return GRANTED_MODULE_MANIFESTS[module].navigation;
 }
 
+/** One group of a rail: its heading key (`null`: under the module's name) and its entries. */
+export interface ModuleRailGroup {
+    readonly sectionKey: string | null;
+    readonly items: readonly ModuleNavItem[];
+}
+
+/**
+ * A rail as the person sees it: the entries whose `permission` they hold (an
+ * entry with none is everyone's), grouped by `sectionKey` in the order each
+ * group's first entry appears, empty groups left out.
+ */
+export function railGroups(items: readonly ModuleNavItem[], holds: (permission: string) => boolean): ModuleRailGroup[] {
+    const groups = new Map<string | null, ModuleNavItem[]>();
+    for (const item of items) {
+        if (item.permission !== undefined && !holds(item.permission)) continue;
+        const key = item.sectionKey ?? null;
+        const group = groups.get(key);
+        if (group) group.push(item);
+        else groups.set(key, [item]);
+    }
+    return [...groups].map(([sectionKey, entries]) => ({ sectionKey, items: entries }));
+}
+
+/** Whether a permission set holds `domain.action` (a dotted key from a manifest). */
+export function holdsDottedKey(permissions: unknown, key: string): boolean {
+    const [domain, action, ...rest] = key.split('.');
+    if (!domain || !action || rest.length > 0) return false;
+    const set = (permissions as Record<string, Record<string, unknown> | undefined> | null | undefined)?.[domain];
+    return set?.[action] === true;
+}
+
 // ─── Remembered location, per workspace, person and module ───
 
 /** Prefix of every remembered-location key. */

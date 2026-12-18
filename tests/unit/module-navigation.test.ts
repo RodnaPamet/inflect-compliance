@@ -9,12 +9,14 @@
  */
 import {
     MODULE_LOCATION_PREFIX,
+    holdsDottedKey,
     moduleLocationKey,
     moduleRail,
+    railGroups,
     rememberedHref,
     switcherEntries,
 } from '@/lib/modules/navigation';
-import { heldGrantedModules, moduleOfPathname, moduleOwningPathname } from '@/lib/modules/gate';
+import { heldGrantedModules, heldGrantedModulesOfKey, heldModulesKey, moduleOfPathname, moduleOwningPathname } from '@/lib/modules/gate';
 import { CRM_MANIFEST } from '@/lib/modules/crm/manifest';
 import { ERP_MANIFEST } from '@/lib/modules/erp/manifest';
 
@@ -30,6 +32,68 @@ describe('heldGrantedModules', () => {
         expect(heldGrantedModules(null)).toEqual([]);
         expect(heldGrantedModules({})).toEqual([]);
         expect(heldGrantedModules({ crm: 'true' as unknown as boolean, erp: 1 as unknown as boolean })).toEqual([]);
+    });
+});
+
+describe('heldModulesKey', () => {
+    it('names every root of the registry that is held, PM included, and round-trips', () => {
+        expect(heldModulesKey({ crm: true, erp: true, pm: true })).toBe('crm,erp,pm');
+        expect(heldGrantedModulesOfKey(heldModulesKey({ pm: true }))).toEqual(['PM']);
+        expect(heldGrantedModulesOfKey(heldModulesKey({ crm: true, pm: true }))).toEqual(['CRM', 'PM']);
+    });
+
+    it('reads anything but an explicit true as not held', () => {
+        expect(heldModulesKey(undefined)).toBe('');
+        expect(heldModulesKey({ pm: 'true' as unknown as boolean })).toBe('');
+        expect(heldGrantedModulesOfKey('')).toEqual([]);
+        expect(heldGrantedModulesOfKey('pm,nonsense')).toEqual(['PM']);
+    });
+});
+
+describe('railGroups', () => {
+    const items = [
+        { href: 'pm', labelKey: 'pm.nav.home' },
+        { href: 'pm/work', labelKey: 'pm.nav.work', sectionKey: 'pm.nav.sections.work', permission: 'pm_work_items.view' },
+        { href: 'pm/time', labelKey: 'pm.nav.time', sectionKey: 'pm.nav.sections.time', permission: 'pm_time.view' },
+        { href: 'pm/board', labelKey: 'pm.nav.board', sectionKey: 'pm.nav.sections.work' },
+    ];
+
+    it('groups entries by heading in the order each group first appears', () => {
+        const groups = railGroups(items, () => true);
+        expect(groups.map((g) => [g.sectionKey, g.items.map((i) => i.href)])).toEqual([
+            [null, ['pm']],
+            ['pm.nav.sections.work', ['pm/work', 'pm/board']],
+            ['pm.nav.sections.time', ['pm/time']],
+        ]);
+    });
+
+    it('leaves out an entry whose key the person does not hold, and a group left empty', () => {
+        const groups = railGroups(items, (key) => key === 'pm_work_items.view');
+        expect(groups.map((g) => [g.sectionKey, g.items.map((i) => i.href)])).toEqual([
+            [null, ['pm']],
+            ['pm.nav.sections.work', ['pm/work', 'pm/board']],
+        ]);
+    });
+
+    it('keeps CRM and ERP rails, which name no headings or keys, as one group', () => {
+        expect(railGroups(CRM_MANIFEST.navigation, () => false)).toEqual([{ sectionKey: null, items: CRM_MANIFEST.navigation }]);
+    });
+});
+
+describe('holdsDottedKey', () => {
+    it('reads one action of one domain as an explicit true', () => {
+        const set = { pm: { view: true, export: false } };
+        expect(holdsDottedKey(set, 'pm.view')).toBe(true);
+        expect(holdsDottedKey(set, 'pm.export')).toBe(false);
+        expect(holdsDottedKey(set, 'pm_time.view')).toBe(false);
+    });
+
+    it('refuses a malformed key or a missing set', () => {
+        const set = { pm: { view: true } };
+        expect(holdsDottedKey(set, 'pm')).toBe(false);
+        expect(holdsDottedKey(set, 'pm.view.extra')).toBe(false);
+        expect(holdsDottedKey(undefined, 'pm.view')).toBe(false);
+        expect(holdsDottedKey({ pm: { view: 'true' } }, 'pm.view')).toBe(false);
     });
 });
 

@@ -28,6 +28,10 @@ const MIGRATED_PAGES = [
     // the two assertions below actually RUN against it, rather than counted
     // as debt it never incurred.
     'admin/modules/page.tsx',
+    // The PM module's home (Islestone; module map, F1). Token-clean from the
+    // start: DashboardLayout and the semantic content tokens only. Promoted on
+    // landing rather than parked in the unmigrated tally.
+    'pm/page.tsx',
     // #3870 — the asking surface, design-system-native from birth: semantic
     // content/spacing tokens only, Heading / Button / Textarea / StatusBadge /
     // EmptyState primitives, no raw palette greys. Listed so the two

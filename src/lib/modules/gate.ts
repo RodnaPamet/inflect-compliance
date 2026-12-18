@@ -326,3 +326,21 @@ export function heldGrantedModules(flags: HeldModuleFlags | null | undefined): G
         .filter((root) => flags[root] === true)
         .map((root) => GRANTED_MODULE_ROOTS[root]);
 }
+
+/**
+ * The held modules as one stable string (their roots, comma-joined, in registry
+ * order): what a client hook memoises on, so a hook never names the roots and
+ * a module added to the registry is read without touching it.
+ */
+export function heldModulesKey(flags: HeldModuleFlags | null | undefined): string {
+    if (!flags) return '';
+    return (Object.keys(GRANTED_MODULE_ROOTS) as GrantedModuleRoot[]).filter((root) => flags[root] === true).join(',');
+}
+
+/** The modules a `heldModulesKey` names, in registry order. */
+export function heldGrantedModulesOfKey(key: string): GrantedModuleId[] {
+    const roots = new Set(key.split(','));
+    return (Object.keys(GRANTED_MODULE_ROOTS) as GrantedModuleRoot[])
+        .filter((root) => roots.has(root))
+        .map((root) => GRANTED_MODULE_ROOTS[root]);
+}

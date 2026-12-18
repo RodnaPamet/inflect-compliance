@@ -1,0 +1,64 @@
+/**
+ * The PM module's gate and keys (Islestone; module map, F1).
+ *
+ * Every PM usecase calls `pmGate` first: the caller can read, and the
+ * workspace holds PM now (404 otherwise, the same answer as an unknown route).
+ * Then one key of the module's domains (`pm`, `pm_…`), which come from the
+ * person's role WITHIN the module (owner decision 802: `withModuleRoles`), and
+ * are all false where the workspace does not hold PM. A refusal about WHO acts
+ * writes a hash-chained `AUTHZ_DENIED` row before it throws.
+ *
+ * Never read a role here: module code asks keys, and reads a role only
+ * through `moduleRoleOf` (the module map, section 5).
+ */
+import type { RequestContext } from '@/app-layer/types';
+import { assertCanRead } from '@/app-layer/policies/common';
+import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
+import { appendAuditEntry } from '@/lib/audit';
+import { forbidden } from '@/lib/errors/types';
+import type { PmPermissionDomain, PmPermissionSet } from '@/lib/modules/pm/contract/roles';
+
+/** A key of the module: one of its domains and one of that domain's actions. */
+export type PmKey = { [D in PmPermissionDomain]: [D, keyof PmPermissionSet[D] & string] }[PmPermissionDomain];
+
+/** The caller can read and the workspace holds PM. */
+export async function pmGate(ctx: RequestContext): Promise<void> {
+    assertCanRead(ctx);
+    await assertTenantHoldsModule(ctx, 'PM');
+}
+
+/** Whether the context holds the module key `domain.action`. */
+export function holdsPmKey(ctx: RequestContext, ...[domain, action]: PmKey): boolean {
+    const set = ctx.appPermissions?.[domain] as Record<string, boolean> | undefined;
+    return set?.[action] === true;
+}
+
+/** The refusal reason of a key, e.g. `PM_WORK_ITEMS_EDIT_REQUIRED`. */
+export function pmKeyReason(...[domain, action]: PmKey): string {
+    return `${domain}_${action}_REQUIRED`.toUpperCase();
+}
+
+/** The workspace holds PM and the context holds `domain.action`. */
+export async function assertPm(
+    ctx: RequestContext,
+    key: PmKey,
+    entity = 'PmRecord',
+    entityId = '-',
+): Promise<void> {
+    await pmGate(ctx);
+    if (!holdsPmKey(ctx, ...key)) {
+        const reason = pmKeyReason(...key);
+        await appendAuditEntry({
+            tenantId: ctx.tenantId,
+            userId: ctx.userId,
+            actorType: ctx.actorType ?? 'USER',
+            entity,
+            entityId,
+            action: 'AUTHZ_DENIED',
+            requestId: ctx.requestId,
+            detailsJson: { category: 'access', event: 'authz_denied', reason },
+            metadataJson: { role: ctx.role, reason },
+        }).catch(() => undefined);
+        throw forbidden('You do not have permission to do this in Islestone.', { reason });
+    }
+}

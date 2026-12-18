@@ -5265,6 +5265,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `NotificationType` and `EmailNotificationType`, added readers-first: nothing
   writes them until A12, and `tests/guards/pm-notification-types-not-written.test.ts`
   refuses a writer outside the module. A new module's types take its own prefix.
+- **The Islestone module's gate** (PM; module map, F1). Every PM usecase calls
+  `pmGate` or `assertPm(ctx, [domain, action])` first
+  (`src/app-layer/usecases/pm/policy.ts`): the workspace holds PM (404
+  otherwise), then one key of the module's domains, which come from the role
+  in the module, never an inflect role; a refusal writes `AUTHZ_DENIED`
+  (`PM_<DOMAIN>_<ACTION>_REQUIRED`). A rail entry may name a heading
+  (`sectionKey`) and a key (`permission`); the rail hides what the person
+  cannot open, and the gate still decides. Client code reads the held modules
+  through `heldModulesKey`, never by naming roots.
 - **CRM's records** (P03.1a, `prisma/schema/crm.prisma`,
   `src/app-layer/usecases/crm/`). Every usecase asks `crmGate` /
   `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
