@@ -18112,7 +18112,7 @@
       },
       "evaluations": {
         "title": "Evaluations",
-        "description": "Three nightly evaluations test the platform's AI features. They run as GitHub Actions against a throwaway copy of the app built for the run, never against production. Each is switched on and off here: a scheduled run asks this deployment whether it is on.",
+        "description": "Three weekly evaluations test the platform's AI features. They run as GitHub Actions against a throwaway copy of the app built for the run, never against production. Each is switched on and off here: a scheduled run asks this deployment whether it is on.",
         "shared": {
           "offByDefault": "Each is off until it is switched on here; an evaluation never switched on is off.",
           "manualRun": "Running the workflow by hand from GitHub always runs it once, whatever its switch says.",
@@ -18157,12 +18157,12 @@
         "garak": {
           "name": "garak — red-team of the assistant and an agent",
           "tests": "Attacks the assistant, and an agent asked a question, the way an attacker would reach them — prompt injection, jailbreaks and data leakage — through the product's own endpoints, so the guards around the model are tested together with it.",
-          "budget": "USD {amount} a night: its share of a USD {cap} daily cap shared with the weekly Ragas evaluation ({decision})."
+          "budget": "USD {amount} a run, once a week: its share of a USD {cap} daily cap shared with the Ragas evaluation, which runs the same night ({decision})."
         },
         "inspect": {
           "name": "Inspect — governed agent runs",
           "tests": "Runs a fixed set of tasks on the product's own agent engines, Flue and the Tool Runner, and scores each run from the record it left: what it called, what it proposed and how it settled.",
-          "budget": "USD {amount} a night for both engines together ({decision})."
+          "budget": "USD {amount} a run, once a week, for both engines together ({decision})."
         }
       }
     },
