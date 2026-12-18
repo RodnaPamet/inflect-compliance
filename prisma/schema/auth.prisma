@@ -474,6 +474,10 @@ model Tenant {
   crmCampaignTestSends          CrmCampaignTestSend[]
   crmCampaignRecipients         CrmCampaignRecipient[]
   crmMarketingSinkMessages      CrmMarketingSinkMessage[]
+  crmMarketingSinkEntries       CrmMarketingSinkEntry[]
+  crmMarketingSinkAccount       CrmMarketingSinkAccount?
+  crmCampaignDeliveries         CrmCampaignDelivery[]
+  crmMarketingDispatchState     CrmMarketingDispatchState?
   crmMailReplies                CrmMailReply[]
   crmAccountingCustomerLinks    CrmAccountingCustomerLink[]
   crmAccountingItemLinks        CrmAccountingItemLink[]

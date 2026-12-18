@@ -7,8 +7,11 @@
  * may only approve can act. Every write takes one command id, from the body
  * or the `Idempotency-Key` header, and answers 201 for a new one and 200 for a
  * replay. Every body is strict, so it cannot name a status, an author, a
- * workspace or an audience. The usecases themselves are proved against the
- * database in `tests/integration/crm-campaign-preparation.test.ts`.
+ * workspace or an audience. The workspace's campaign hold (P09.2a2) is read
+ * under `crm.view` and released only under `crm.team_manage`, naming the
+ * version read. The usecases themselves are proved against the database in
+ * `tests/integration/crm-campaign-preparation.test.ts` and
+ * `tests/integration/crm-campaign-dispatch.test.ts`.
  */
 import { strictMock } from '../../helpers/strict-mock';
 
@@ -50,6 +53,11 @@ jest.mock('@/app-layer/usecases/crm/campaign-decisions', () => ({
     getCrmCampaignDetail: record('detail', () => ({ campaign: { id: 'cmp-1' } })),
     listCrmCampaignRecipients: record('recipients', () => ({ rows: [], nextCursor: null })),
 }));
+jest.mock('@/app-layer/usecases/crm/campaign-dispatch', () => ({
+    ...jest.requireActual('@/app-layer/usecases/crm/campaign-dispatch'),
+    readCrmMarketingDispatchState: record('holdRead', () => ({ held: false })),
+    releaseCrmMarketingDispatchHold: record('holdRelease', () => ({ held: false })),
+}));
 
 import { NextRequest } from 'next/server';
 import { CrmCampaignDecisionKind } from '@prisma/client';
@@ -65,6 +73,8 @@ import * as testSends from '@/app/api/t/[tenantSlug]/crm/marketing/campaigns/[ca
 import * as freeze from '@/app/api/t/[tenantSlug]/crm/marketing/campaigns/[campaignId]/freeze/route';
 import * as decisions from '@/app/api/t/[tenantSlug]/crm/marketing/campaigns/[campaignId]/decisions/route';
 import * as recipients from '@/app/api/t/[tenantSlug]/crm/marketing/campaigns/[campaignId]/recipients/route';
+import * as hold from '@/app/api/t/[tenantSlug]/crm/marketing/dispatch-hold/route';
+import * as holdRelease from '@/app/api/t/[tenantSlug]/crm/marketing/dispatch-hold/release/route';
 
 function ctx(crm: Record<string, boolean> = {}) {
     const base = getPermissionsForRole('ADMIN');
@@ -102,7 +112,7 @@ describe('the request values', () => {
     it('name every step a person decides, and only those', () => {
         expect([...CRM_CAMPAIGN_PERSON_DECISION_VALUES].sort()).toEqual([...CRM_CAMPAIGN_PERSON_DECISIONS].sort());
         for (const kind of CRM_CAMPAIGN_PERSON_DECISIONS) expect(Object.values(CrmCampaignDecisionKind)).toContain(kind);
-        for (const kind of ['FREEZE', 'REVISE', 'START', 'PAUSE', 'RESUME', 'COMPLETE']) {
+        for (const kind of ['FREEZE', 'REVISE', 'COMPLETE']) {
             expect(CRM_CAMPAIGN_PERSON_DECISION_VALUES as readonly string[]).not.toContain(kind);
         }
     });
@@ -202,7 +212,7 @@ describe('the writes', () => {
         ]) {
             expect((await freeze.POST(json(`${base}/cmp-1/freeze`, 'POST', body), cmp)).status).toBe(400);
         }
-        for (const kind of ['FREEZE', 'REVISE', 'START', 'PAUSE', 'RESUME', 'COMPLETE']) {
+        for (const kind of ['FREEZE', 'REVISE', 'COMPLETE']) {
             expect((await decisions.POST(json(`${base}/cmp-1/decisions`, 'POST', { kind, expectedVersion: 1, commandId: 'cmd-00001' }), cmp)).status).toBe(400);
         }
         expect(
@@ -224,5 +234,29 @@ describe('the reads', () => {
         expect((await campaigns.GET(json(`${base}?status=PENDING_APPROVAL`, 'GET'), slug)).status).toBe(200);
         expect(calls[2]).toMatchObject({ fn: 'campaigns', args: [expect.anything(), { status: 'PENDING_APPROVAL' }] });
         expect(calls).toHaveLength(3);
+    });
+});
+
+describe('the campaign hold', () => {
+    const holdUrl = '/api/t/acme/crm/marketing/dispatch-hold';
+
+    it('is read by every CRM reader and released only by a sales manager', async () => {
+        getTenantCtxMock.mockResolvedValue(ctx({ campaigns_manage: false, team_manage: false }));
+        expect((await hold.GET(json(holdUrl, 'GET'), slug)).status).toBe(200);
+        expect((await holdRelease.POST(json(`${holdUrl}/release`, 'POST', { expectedVersion: 2 }), slug)).status).toBe(403);
+        expect(calls.map((c) => c.fn)).toEqual(['holdRead']);
+
+        getTenantCtxMock.mockResolvedValue(ctx({ view: false }));
+        expect((await hold.GET(json(holdUrl, 'GET'), slug)).status).toBe(403);
+        expect(calls).toHaveLength(1);
+    });
+
+    it('takes the version read and nothing else', async () => {
+        expect((await holdRelease.POST(json(`${holdUrl}/release`, 'POST', { expectedVersion: 2 }), slug)).status).toBe(200);
+        expect(calls[0]).toMatchObject({ fn: 'holdRelease', args: [expect.anything(), { expectedVersion: 2 }] });
+        for (const body of [{}, { expectedVersion: 2, holdCode: null }, { expectedVersion: 2, tenantId: 'tenant-B' }, { expectedVersion: 2, feedCursor: 9 }]) {
+            expect((await holdRelease.POST(json(`${holdUrl}/release`, 'POST', body), slug)).status).toBe(400);
+        }
+        expect(calls).toHaveLength(1);
     });
 });

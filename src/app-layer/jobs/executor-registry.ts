@@ -1110,6 +1110,58 @@ executorRegistry.register('crm-mail-reply-send', async (payload) => {
     );
 });
 
+// ── crm-campaign-dispatch ────────────────────────────────────────────
+//
+// Inflect Business P09.2a2. Sends one batch of a sending campaign to the
+// simulated marketing sink, as one published event from the CRM outbox asks,
+// through the seam into `src/lib/modules/crm/jobs`. The admission check above
+// runs first. A recipient skipped or refused, and a campaign that paused
+// itself (the brake, a hold after a restore, its form unpublished), are the
+// dispatcher working, reported as its `outcome`.
+
+executorRegistry.register('crm-campaign-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, outboxEventId } = payload;
+    const { runCrmCampaignDispatch } = await import('@/lib/modules/crm/jobs');
+    const run = await runCrmCampaignDispatch(payload);
+    const settled = run.accepted + run.refused + run.skipped;
+    return makeResult(
+        'crm-campaign-dispatch',
+        startedAt,
+        startMs,
+        settled,
+        run.accepted,
+        run.refused + run.skipped,
+        { outcome: run.outcome, pauseCode: run.pauseCode, more: run.more, tenantId, outboxEventId },
+        { status: 'PASSED' },
+    );
+});
+
+// ── crm-marketing-optout-push ────────────────────────────────────────
+//
+// Inflect Business P09.2a2. Tells the marketing sink about one e-mail
+// suppression, lift, consent withdrawal or grant, as one published event from
+// the CRM outbox asks. The sink keeps each fact once, by its id.
+
+executorRegistry.register('crm-marketing-optout-push', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, outboxEventId } = payload;
+    const { runCrmMarketingOptOutPush } = await import('@/lib/modules/crm/jobs');
+    const { outcome, pushed } = await runCrmMarketingOptOutPush(payload);
+    return makeResult(
+        'crm-marketing-optout-push',
+        startedAt,
+        startMs,
+        1,
+        pushed,
+        pushed > 0 ? 0 : 1,
+        { outcome, pushed, tenantId, outboxEventId },
+        { status: 'PASSED' },
+    );
+});
+
 // ── notification-dispatch ────────────────────────────────────────────
 
 executorRegistry.register('notification-dispatch', async (payload) => {

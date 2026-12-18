@@ -1028,6 +1028,10 @@ export interface JobPayloadMap {
     'crm-channel-sync': ModuleEventJobPayload;
     /** Inflect Business P08.2: CRM sends one queued inbox reply. */
     'crm-mail-reply-send': ModuleEventJobPayload;
+    /** Inflect Business P09.2a2: CRM sends one batch of a campaign to the marketing sink. */
+    'crm-campaign-dispatch': ModuleEventJobPayload;
+    /** Inflect Business P09.2a2: CRM tells the marketing sink about one opt-out. */
+    'crm-marketing-optout-push': ModuleEventJobPayload;
     'sync-pull': SyncPullPayload;
     'compliance-snapshot': ComplianceSnapshotPayload;
     'sla-monitor': SlaMonitorPayload;
@@ -2165,6 +2169,23 @@ export const JOB_DEFAULTS: Record<JobName, {
         // claimed by a run that then failed reads UNKNOWN for a person.
         attempts: 3,
         backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'crm-campaign-dispatch': {
+        // Retried, and still never sent twice: each recipient is claimed
+        // once, and a claimed delivery is settled in one transaction that
+        // first asks whether the sink already holds its key.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'crm-marketing-optout-push': {
+        // Retried: the sink keeps a fact once, by its id, so a retry tells it
+        // nothing twice.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },

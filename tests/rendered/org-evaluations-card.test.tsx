@@ -134,7 +134,7 @@ describe('OrgEvaluationsCard — who switches', () => {
         expect(screen.getByTestId('org-evals-garak-toggle')).toHaveAttribute('aria-checked', 'true');
         expect(screen.getByTestId('org-evals-ragas-toggle')).toHaveAttribute('aria-checked', 'false');
         expect(screen.getByTestId('org-evals-ragas-switch')).toHaveTextContent('While on, it may spend: USD 10 a run, once a week');
-        expect(screen.getByTestId('org-evals-garak-switch')).toHaveTextContent('USD 5 a night');
+        expect(screen.getByTestId('org-evals-garak-switch')).toHaveTextContent('USD 5 a run, once a week');
     });
 
     it('turning a nightly on PUTs that one nightly, shows the saved state, and refreshes', async () => {
@@ -228,14 +228,14 @@ describe('OrgEvaluationsCard — facts and links', () => {
         expect(ragas).toHaveTextContent('D-EV-11');
         expect(ragas).toHaveTextContent('RAGAS_ANTHROPIC_API_KEY');
         const garak = screen.getByTestId('org-evals-garak');
-        expect(garak).toHaveTextContent('Every night at 01:15 UTC');
-        expect(garak).toHaveTextContent('USD 5 a night');
-        expect(garak).toHaveTextContent('USD 15 daily cap shared with the weekly Ragas evaluation');
+        expect(garak).toHaveTextContent('Every Sunday at 01:15 UTC');
+        expect(garak).toHaveTextContent('USD 5 a run, once a week');
+        expect(garak).toHaveTextContent('USD 15 daily cap shared with the Ragas evaluation, which runs the same night');
         expect(garak).toHaveTextContent('D-EV-11');
         expect(garak).toHaveTextContent('GARAK_CI_ANTHROPIC_KEY');
         const inspect = screen.getByTestId('org-evals-inspect');
-        expect(inspect).toHaveTextContent('02:20 UTC');
-        expect(inspect).toHaveTextContent('USD 10 a night');
+        expect(inspect).toHaveTextContent('Every Sunday at 02:20 UTC');
+        expect(inspect).toHaveTextContent('USD 10 a run, once a week');
         expect(inspect).toHaveTextContent('D-EV-6');
         expect(inspect).toHaveTextContent('INSPECT_CI_ANTHROPIC_KEY');
         expect(screen.getByTestId('org-evaluations')).toHaveTextContent('ANTHROPIC_API_KEY');

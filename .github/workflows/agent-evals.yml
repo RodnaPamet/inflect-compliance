@@ -60,9 +60,10 @@ name: Agent evals (Inspect, nightly)
 on:
   workflow_dispatch:
   schedule:
-    # 02:20 UTC daily: after garak (01:15), clear of the 03:00 identity sync,
-    # the 03:30 load test and the 04:00 DAST baseline.
-    - cron: '20 2 * * *'
+    # 02:20 UTC every SUNDAY (owner decision 2026-12-18: weekly, as Ragas and
+    # garak): after garak (01:15), clear of the 03:00 identity sync, the 03:30
+    # load test and the 04:00 DAST baseline.
+    - cron: '20 2 * * 0'
 
 permissions:
   contents: read

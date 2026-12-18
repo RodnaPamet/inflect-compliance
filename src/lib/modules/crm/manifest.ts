@@ -114,6 +114,8 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/marketing/campaigns/[campaignId]/recipients',
         'crm/marketing/campaigns/[campaignId]/revisions',
         'crm/marketing/campaigns/[campaignId]/test-sends',
+        'crm/marketing/dispatch-hold',
+        'crm/marketing/dispatch-hold/release',
         'crm/marketing/lists',
         'crm/marketing/lists/[listId]',
         'crm/marketing/lists/[listId]/audience',
@@ -196,7 +198,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'crm/search', labelKey: 'crm.nav.search' },
     ],
     permissions: ['crm.view', 'crm.leads_manage', 'crm.accounts_manage', 'crm.team_manage', 'crm.import', 'crm.forms_manage', 'crm.deals_manage', 'crm.quotes_approve', 'crm.finance_review', 'crm.mail_review', 'crm.campaigns_manage', 'crm.campaigns_approve'],
-    jobs: ['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send'],
+    jobs: ['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send', 'crm-campaign-dispatch', 'crm-marketing-optout-push'],
     search: [],
     taskPage: 'crm/tasks',
 };

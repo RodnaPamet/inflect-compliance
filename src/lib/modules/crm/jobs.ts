@@ -10,6 +10,8 @@ import type { ModuleEventJobPayload } from '@/app-layer/automation/module-outbox
 import type { CrmDealStageChangedOutcome } from '@/app-layer/usecases/crm/deal-outcomes';
 import type { CrmChannelSyncJobOutcome } from '@/app-layer/usecases/crm/channel-sync-job';
 import type { CrmMailReplySendOutcome } from '@/app-layer/usecases/crm/mail-replies';
+import type { CrmCampaignDispatchRun } from '@/app-layer/usecases/crm/campaign-dispatch';
+import type { CrmOptOutPushOutcome } from '@/app-layer/usecases/crm/marketing-optout-push';
 
 /** Apply one published deal-stage event (`crm-deal-stage-changed`). */
 export async function runCrmDealStageChanged(payload: ModuleEventJobPayload): Promise<CrmDealStageChangedOutcome> {
@@ -30,4 +32,16 @@ export async function runCrmChannelSync(payload: ModuleEventJobPayload): Promise
 export async function runCrmMailReplySend(payload: ModuleEventJobPayload): Promise<CrmMailReplySendOutcome> {
     const { applyCrmMailReplySend } = await import('@/app-layer/usecases/crm/mail-replies');
     return applyCrmMailReplySend(payload);
+}
+
+/** Send one batch of a sending campaign to the marketing sink (`crm-campaign-dispatch`, P09.2a2). */
+export async function runCrmCampaignDispatch(payload: ModuleEventJobPayload): Promise<CrmCampaignDispatchRun> {
+    const { applyCrmCampaignDispatch } = await import('@/app-layer/usecases/crm/campaign-dispatch');
+    return applyCrmCampaignDispatch(payload);
+}
+
+/** Tell the marketing sink about one opt-out, lift or grant (`crm-marketing-optout-push`, P09.2a2). */
+export async function runCrmMarketingOptOutPush(payload: ModuleEventJobPayload): Promise<{ outcome: CrmOptOutPushOutcome; pushed: number }> {
+    const { applyCrmMarketingOptOutPush } = await import('@/app-layer/usecases/crm/marketing-optout-push');
+    return applyCrmMarketingOptOutPush(payload);
 }

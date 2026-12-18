@@ -24,7 +24,8 @@ import {
     type CrmConsentWithdrawalCode,
 } from '@/lib/crm/consent';
 import { assertCrm } from './policy';
-import { crmEmailHash, crmPhoneHash } from './records';
+import { crmEmailHash, crmPhoneHash, lockCrmContactPointInTx } from './records';
+import { appendOptOutPushInTx } from './marketing-optout-push';
 
 export interface CrmContactPoint {
     channel: CrmContactChannel;
@@ -94,6 +95,8 @@ export async function recordCrmConsentWithdrawal(
     const purposeKey = purposeOf(input.purposeKey, true);
     const contactHash = contactHashOf(input);
     return runInTenantContext(ctx, async (db) => {
+        // Never beside a campaign send to the same address: one waits for the other.
+        await lockCrmContactPointInTx(db, ctx.tenantId, input.channel, contactHash);
         const row = await db.crmConsentEvent.create({
             data: {
                 tenantId: ctx.tenantId,
@@ -120,6 +123,7 @@ export async function recordCrmConsentWithdrawal(
                 code: input.code,
             },
         });
+        await appendOptOutPushInTx(db, ctx, { entityType: 'CrmConsentEvent', entityId: row.id, channel: input.channel });
         return row;
     });
 }

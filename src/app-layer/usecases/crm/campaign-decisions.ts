@@ -17,6 +17,12 @@
  * code; a cancellation carries one too. The database holds every step and
  * the approval rule (trigger `crm_campaign_decision_guard`); this module is
  * the refusal that names why.
+ *
+ * Starting and resuming an approved campaign (P09.2a2) first read the sink
+ * back (`reconcileMarketingSink`), and are refused while the workspace's
+ * campaigns are held or sending is switched off; a start, a resume and a
+ * cancellation of a campaign that was sending ask dispatch for its next
+ * batch in the decision's own transaction (`appendCampaignDispatchInTx`).
  */
 import type { CrmCampaignAudienceDecision, CrmCampaignDecisionKind, CrmCampaignStatus } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
@@ -31,6 +37,7 @@ import {
     CRM_CAMPAIGN_CANCEL_CODES,
     CRM_CAMPAIGN_PERSON_DECISIONS,
     CRM_CAMPAIGN_RETURN_CODES,
+    isCampaignPreSend,
     isOwnCampaignWork,
     type CrmCampaignAction,
     type CrmCampaignPersonDecision,
@@ -69,6 +76,14 @@ import {
     type CrmCampaignTestSendView,
 } from './campaign-revisions';
 import { campaignHashOf } from './marketing-sink';
+import { CRM_CAMPAIGN_DISPATCH_ACTIVE } from '@/lib/crm/campaign-brake';
+import {
+    appendCampaignDispatchInTx,
+    deliveryCountsInTx,
+    isMarketingDispatchHeldInTx,
+    reconcileMarketingSink,
+    type CrmCampaignDeliveryCounts,
+} from './campaign-dispatch';
 
 export const CRM_CAMPAIGN_AUDIENCE_HASH_VERSION = 'crm-campaign-audience/1';
 const RECIPIENT_WRITE_CHUNK = 1000;
@@ -295,6 +310,8 @@ export async function freezeCrmCampaignAudience(
 
 const MARKETER_DECISIONS = new Set<CrmCampaignPersonDecision>(['SUBMIT', 'WITHDRAW', 'ARCHIVE']);
 const APPROVER_DECISIONS = new Set<CrmCampaignPersonDecision>(['APPROVE', 'RETURN']);
+/** The decisions that let dispatch send. */
+const DISPATCH_DECISIONS = new Set<CrmCampaignPersonDecision>(['START', 'RESUME']);
 
 export interface DecideCrmCampaignInput {
     kind: string;
@@ -312,7 +329,8 @@ function parseDecision(input: DecideCrmCampaignInput): { kind: CrmCampaignPerson
     const allowed: readonly string[] | null = kind === 'RETURN' ? CRM_CAMPAIGN_RETURN_CODES : kind === 'CANCEL' ? CRM_CAMPAIGN_CANCEL_CODES : null;
     if (allowed === null) {
         if (code !== null) throw badRequest('This decision carries no code.', { reason: 'CRM_CAMPAIGN_CODE', field: 'code' });
-        return { kind, code: null };
+        // A person's pause is always theirs; dispatch's own pauses carry their reason.
+        return { kind, code: kind === 'PAUSE' ? 'BY_PERSON' : null };
     }
     if (code === null || !allowed.includes(code)) {
         throw badRequest('Choose why.', { reason: 'CRM_CAMPAIGN_CODE', field: 'code' });
@@ -352,10 +370,21 @@ const SUBMIT_REFUSALS = {
     },
 } as const;
 
+function dispatchStoppedRefusal(): ConflictError {
+    return new ConflictError('Campaign sending is switched off. Nothing can start or resume now.', { reason: 'CRM_CAMPAIGN_DISPATCH_STOPPED' });
+}
+
+function dispatchHeldRefusal(): ConflictError {
+    return new ConflictError(
+        'Campaigns are held: CRM found the mail sink ahead of it, as after a restore. A sales manager releases them once CRM has read the sink back.',
+        { reason: 'CRM_MARKETING_DISPATCH_HELD' },
+    );
+}
+
 /**
  * A person decides one step of a campaign: a marketer submits, withdraws or
- * archives it; an approver approves or returns it; either cancels it. The
- * body names the version read and one command id.
+ * archives it; an approver approves or returns it; either starts, pauses,
+ * resumes or cancels it. The body names the version read and one command id.
  */
 export async function decideCrmCampaign(
     ctx: RequestContext,
@@ -375,6 +404,9 @@ export async function decideCrmCampaign(
     }
     const commandId = campaignCommandIdOf(input.commandId);
     const fingerprint = campaignHashOf({ scope: 'crm-campaign-decision/1', campaignId, userId: ctx.userId, kind, code });
+    // Before anything may send, CRM reads the sink back: a stop CRM lost to a
+    // restore is written back, and a restore found holds every campaign.
+    if (DISPATCH_DECISIONS.has(kind) && CRM_CAMPAIGN_DISPATCH_ACTIVE) await reconcileMarketingSink(ctx);
     return runInTenantContext(ctx, async (db) => {
         const before = await lockCampaignInTx(db, ctx, campaignId);
         const recorded = await findCampaignCommandInTx(db, ctx, commandId);
@@ -386,6 +418,10 @@ export async function decideCrmCampaign(
         const to = campaignStepTo(kind, before.status);
         if (to === null) throw campaignStepRefused(before.status);
         if (before.version !== input.expectedVersion) throw staleVersion('CrmCampaign', before.version);
+        if (DISPATCH_DECISIONS.has(kind)) {
+            if (!CRM_CAMPAIGN_DISPATCH_ACTIVE) throw dispatchStoppedRefusal();
+            if (await isMarketingDispatchHeldInTx(db, ctx.tenantId)) throw dispatchHeldRefusal();
+        }
 
         const revision = before.currentRevisionId ? await readRevisionInTx(db, ctx, before.currentRevisionId) : null;
         if (APPROVER_DECISIONS.has(kind)) {
@@ -409,7 +445,7 @@ export async function decideCrmCampaign(
                 throw new ConflictError(refusal.message, { reason: refusal.reason });
             }
         }
-        if ((kind === 'SUBMIT' || kind === 'APPROVE') && revision?.formId) {
+        if ((kind === 'SUBMIT' || kind === 'APPROVE' || DISPATCH_DECISIONS.has(kind)) && revision?.formId) {
             const form = await db.crmIntakeForm.findFirst({ where: { tenantId: ctx.tenantId, id: revision.formId }, select: { status: true } });
             if (form?.status !== 'PUBLISHED') {
                 throw new ConflictError('The form the message links is no longer published.', { reason: 'CRM_CAMPAIGN_FORM_NOT_PUBLISHED' });
@@ -442,6 +478,10 @@ export async function decideCrmCampaign(
             },
         });
         if (moved.count !== 1) throw staleVersion('CrmCampaign', before.version);
+        // Dispatch sends from a start or a resume, and settles what a cancelled send left claimed.
+        if (DISPATCH_DECISIONS.has(kind) || (kind === 'CANCEL' && (before.status === 'SENDING' || before.status === 'PAUSED'))) {
+            await appendCampaignDispatchInTx(db, ctx, before.id);
+        }
         const after = (await readCampaignInTx(db, ctx, before.id))!;
         await logEvent(db, ctx, {
             action: 'CRM_CAMPAIGN_DECIDED',
@@ -498,6 +538,10 @@ export interface CrmCampaignDetail {
     submitBlocker: ReturnType<typeof campaignSubmitBlocker>;
     /** Who wrote the message, froze the audience and last submitted it. */
     parties: { authorUserId: string | null; frozenByUserId: string | null; submittedByUserId: string | null };
+    /** How the campaign's deliveries stand, once sending has started; null before. */
+    deliveries: CrmCampaignDeliveryCounts | null;
+    /** Whether the workspace's campaigns are held, and whether sending is switched off. */
+    dispatch: { held: boolean; stopped: boolean };
     can: Record<CrmCampaignAction, boolean>;
 }
 
@@ -552,6 +596,8 @@ export async function getCrmCampaignDetail(ctx: RequestContext, campaignId: stri
         }
         const submittedByUserId = decisions.find((d) => d.kind === 'SUBMIT')?.decidedByUserId ?? null;
         const testSentLanguages = [...new Set(testSends.map((t) => t.language))].sort();
+        const dispatch = { held: await isMarketingDispatchHeldInTx(db, ctx.tenantId), stopped: !CRM_CAMPAIGN_DISPATCH_ACTIVE };
+        const deliveries = isCampaignPreSend(campaign.status) ? null : await deliveryCountsInTx(db, ctx.tenantId, campaign.id);
         const state: CrmCampaignState = {
             status: campaign.status,
             frozen: campaign.audienceFrozenAt !== null,
@@ -561,6 +607,8 @@ export async function getCrmCampaignDetail(ctx: RequestContext, campaignId: stri
             authorUserId: revision?.authorUserId ?? null,
             frozenByUserId: campaign.frozenByUserId,
             submittedByUserId,
+            dispatchHeld: dispatch.held,
+            dispatchStopped: dispatch.stopped,
         };
         return {
             campaign: campaignViewOf(campaign),
@@ -571,6 +619,8 @@ export async function getCrmCampaignDetail(ctx: RequestContext, campaignId: stri
             audience,
             submitBlocker: campaign.status === 'READY' ? campaignSubmitBlocker(state) : null,
             parties: { authorUserId: state.authorUserId, frozenByUserId: state.frozenByUserId, submittedByUserId },
+            deliveries,
+            dispatch,
             can: campaignActions(state, {
                 userId: ctx.userId ?? null,
                 isMarketer: isCrmMarketer(ctx),
