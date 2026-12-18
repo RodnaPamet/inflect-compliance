@@ -925,6 +925,8 @@ export const CreateEvidenceRequestSchema = z
         dueDate: EvidenceRequestDueSchema,
         requesterIds: EvidenceRequestPeopleSchema.optional(),
         requesteeIds: EvidenceRequestPeopleSchema.optional(),
+        primaryRequesterId: z.string().min(1).max(64).nullish(),
+        primaryRequesteeId: z.string().min(1).max(64).nullish(),
         open: z.boolean().optional(),
         notifyByEmail: z.boolean().optional(),
         firmFields: EvidenceRequestFirmFieldsSchema.optional(),
@@ -933,7 +935,7 @@ export const CreateEvidenceRequestSchema = z
     .strict()
     .openapi('EvidenceRequestCreateRequest', {
         description:
-            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees.',
+            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent.',
     });
 
 export const UpdateEvidenceRequestSchema = z
@@ -945,12 +947,14 @@ export const UpdateEvidenceRequestSchema = z
         dueDate: EvidenceRequestDueSchema,
         requesterIds: EvidenceRequestPeopleSchema.min(1).optional(),
         requesteeIds: EvidenceRequestPeopleSchema.optional(),
+        primaryRequesterId: z.string().min(1).max(64).optional(),
+        primaryRequesteeId: z.string().min(1).max(64).optional(),
         firmFields: EvidenceRequestFirmFieldsSchema.optional(),
     })
     .strict()
     .openapi('EvidenceRequestUpdateRequest', {
         description:
-            'A requester changes a draft, open or returned request. Lists of people replace the stored ones. `firmFields` sets the audit firm\'s request fields, a live value of each named field.',
+            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field.',
     });
 
 export const OpenEvidenceRequestsSchema = z

@@ -5120,6 +5120,9 @@
         "labelRequesters": "Заявители",
         "requestersHint": "Вие винаги сте заявител. Добавете до още четирима души, които извършват одитна работа.",
         "labelRequestees": "Поискай от",
+        "labelPrimaryRequester": "Основен отговорник",
+        "labelPrimaryRequestee": "Основен получател",
+        "primaryHint": "Този, който отговаря за искането; първият човек, освен ако изберете друг.",
         "requesteesHint": "Един до петима души, които могат да качват доказателства. Никой не може да е от двете страни.",
         "labelChecklistItem": "Точка от одитния списък",
         "none": "Няма",
@@ -5286,6 +5289,13 @@
         "column": "Етикети",
         "none": "—",
         "formSection": "Етикети"
+      },
+      "primary": {
+        "ownerFilter": "Основен отговорник",
+        "ownerFilterDesc": "Искания, чийто основен отговорник е един от тези хора.",
+        "requesteeFilter": "Основен получател",
+        "requesteeFilterDesc": "Искания, чийто основен получател е един от тези хора.",
+        "ownerColumn": "Основен отговорник"
       }
     },
     "auditorsMoved": {
@@ -26198,7 +26208,8 @@
       "RETURNED": "Върната от {name}",
       "CANCELLED": "Отменена от {name}"
     },
-    "noValue": "—"
+    "noValue": "—",
+    "primaryFailed": "Основният не можа да бъде сменен."
   },
   "myDay": {
     "title": "Моят ден",
@@ -26224,5 +26235,11 @@
     "left": "{count, plural, one {Остава # работен ден} other {Остават # работни дни}}",
     "noneLeft": "Няма оставащ работен ден",
     "more": "и още {count}"
+  },
+  "requestPeople": {
+    "primary": "Основен",
+    "makePrimary": "Направи основен: {name}",
+    "nobody": "Никой",
+    "someone": "Някой"
   }
 }

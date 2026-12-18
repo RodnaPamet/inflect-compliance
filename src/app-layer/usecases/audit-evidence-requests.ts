@@ -128,8 +128,9 @@ const requestSelect = {
     audit: { select: { title: true, status: true } },
     control: { select: { id: true, code: true, name: true } },
     auditChecklistItem: { select: { id: true, prompt: true } },
-    requesters: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
-    requestees: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
+    // The primary first (4Ui), then in the order added.
+    requesters: { select: { userId: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
+    requestees: { select: { userId: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
     evidenceLinks: {
         select: { evidenceId: true, evidence: { select: { title: true } } },
         orderBy: { createdAt: 'asc' },
@@ -176,8 +177,10 @@ export interface EvidenceRequestView {
     dueDate: string | null;
     overdue: boolean;
     status: EvidenceRequestStatus;
-    requesters: Array<{ id: string; name: string | null }>;
-    requestees: Array<{ id: string; name: string | null }>;
+    /** The primary owner first, marked `primary` (4Ui); then in the order added. */
+    requesters: Array<{ id: string; name: string | null; primary: boolean }>;
+    /** The primary requestee first, marked `primary` (4Ui); then in the order added. */
+    requestees: Array<{ id: string; name: string | null; primary: boolean }>;
     evidence: Array<{ id: string; title: string }>;
     /**
      * What the company provided through the Client namespace (Infleqt Audit
@@ -296,8 +299,8 @@ function toView(
         dueDate: iso(row.dueDate),
         overdue: isOverdue(row, now),
         status: row.status as EvidenceRequestStatus,
-        requesters: row.requesters.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null })),
-        requestees: row.requestees.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null })),
+        requesters: row.requesters.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null, primary: p.isPrimary })),
+        requestees: row.requestees.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null, primary: p.isPrimary })),
         evidence: row.evidenceLinks.map((l) => ({ id: l.evidenceId, title: l.evidence.title })),
         clientItems: row.clientItems.map((i) => ({
             id: i.id,
@@ -536,16 +539,70 @@ async function replacePeople(
     await db.auditEvidenceRequestRequestee.deleteMany({
         where: { tenantId: ctx.tenantId, requestId, userId: { notIn: [...requesteeIds] } },
     });
+    // A millisecond apart in the order given, so "the order added" is an order
+    // (4Ui: the next person in it becomes primary when the primary leaves).
+    const at = Date.now();
     if (requesterIds.length > 0) {
         await db.auditEvidenceRequestRequester.createMany({
-            data: requesterIds.map((userId) => ({ tenantId: ctx.tenantId, requestId, userId })),
+            data: requesterIds.map((userId, i) => ({ tenantId: ctx.tenantId, requestId, userId, createdAt: new Date(at + i) })),
             skipDuplicates: true,
         });
     }
     if (requesteeIds.length > 0) {
         await db.auditEvidenceRequestRequestee.createMany({
-            data: requesteeIds.map((userId) => ({ tenantId: ctx.tenantId, requestId, userId })),
+            data: requesteeIds.map((userId, i) => ({ tenantId: ctx.tenantId, requestId, userId, createdAt: new Date(at + i) })),
             skipDuplicates: true,
+        });
+    }
+}
+
+/**
+ * Move a side's primary to the person chosen (4Ui). The database keeps one
+ * primary on every side with people (first added by default, the next in
+ * order when the primary leaves), so a writer only ever moves it: unset the
+ * current one, then set the chosen one; the deferred check holds the pair.
+ */
+async function movePrimaries(
+    db: PrismaTx,
+    ctx: RequestContext,
+    requestId: string,
+    chosen: { requester?: string | null; requestee?: string | null },
+): Promise<void> {
+    const where = { tenantId: ctx.tenantId, requestId };
+    if (chosen.requester) {
+        await db.auditEvidenceRequestRequester.updateMany({
+            where: { ...where, isPrimary: true, userId: { not: chosen.requester } },
+            data: { isPrimary: false },
+        });
+        await db.auditEvidenceRequestRequester.updateMany({
+            where: { ...where, userId: chosen.requester, isPrimary: false },
+            data: { isPrimary: true },
+        });
+    }
+    if (chosen.requestee) {
+        await db.auditEvidenceRequestRequestee.updateMany({
+            where: { ...where, isPrimary: true, userId: { not: chosen.requestee } },
+            data: { isPrimary: false },
+        });
+        await db.auditEvidenceRequestRequestee.updateMany({
+            where: { ...where, userId: chosen.requestee, isPrimary: false },
+            data: { isPrimary: true },
+        });
+    }
+}
+
+/** A chosen primary must be one of that side's people (4Ui). */
+function assertPrimariesOnRequest(
+    chosen: { requester?: string | null; requestee?: string | null },
+    requesterIds: readonly string[],
+    requesteeIds: readonly string[],
+): void {
+    if (
+        (chosen.requester && !requesterIds.includes(chosen.requester)) ||
+        (chosen.requestee && !requesteeIds.includes(chosen.requestee))
+    ) {
+        throw badRequest('The primary person must be one of the people on that side of the request.', {
+            reason: 'PRIMARY_NOT_ON_REQUEST',
         });
     }
 }
@@ -562,6 +619,9 @@ export interface CreateEvidenceRequestInput {
     /** The creator is always a requester; these are the others. */
     requesterIds?: string[];
     requesteeIds?: string[];
+    /** The primary owner and primary requestee (4Ui); the first of each side when absent. */
+    primaryRequesterId?: string | null;
+    primaryRequesteeId?: string | null;
     /** Open it now rather than keep it as a draft. */
     open?: boolean;
     /** When opening: email the people it is sent to. */
@@ -630,6 +690,8 @@ export async function createEvidenceRequestInTx(
     const requesterIds = [...new Set([ctx.userId, ...(input.requesterIds ?? [])])];
     const requesteeIds = [...new Set(input.requesteeIds ?? [])];
     await assertPeople(db, ctx, requesterIds, requesteeIds, status);
+    const primaries = { requester: input.primaryRequesterId, requestee: input.primaryRequesteeId };
+    assertPrimariesOnRequest(primaries, requesterIds, requesteeIds);
     await assertPointers(db, ctx, input.auditId, input.controlId, input.auditChecklistItemId);
 
     const seq = await db.auditEvidenceRequestSequence.upsert({
@@ -656,6 +718,7 @@ export async function createEvidenceRequestInTx(
         select: { id: true, number: true },
     });
     await replacePeople(db, ctx, row.id, requesterIds, requesteeIds);
+    await movePrimaries(db, ctx, row.id, primaries);
     await logEvent(db, ctx, {
         action: 'EVIDENCE_REQUEST_CREATED',
         entityType: 'AuditEvidenceRequest',
@@ -718,6 +781,9 @@ export interface UpdateEvidenceRequestInput {
     dueDate?: string | null;
     requesterIds?: string[];
     requesteeIds?: string[];
+    /** Move a side's primary (4Ui) to one of its people; absent keeps it. */
+    primaryRequesterId?: string;
+    primaryRequesteeId?: string;
     /** The firm's request fields (4Ug): a value id per slot, null to clear, absent to keep. */
     firmFields?: FirmFieldInput;
 }
@@ -741,6 +807,12 @@ async function firmValuesFor(
         });
     }
     return out.data;
+}
+
+/** The prior request's primary on a side, when the copy keeps that person (4Ui). */
+function keptPrimary(prior: ReadonlyArray<{ userId: string; isPrimary: boolean }>, kept: readonly string[]): string | null {
+    const primary = prior.find((p) => p.isPrimary)?.userId;
+    return primary && kept.includes(primary) ? primary : null;
 }
 
 /** A copied request's values that are still live values of a named field of the firm. */
@@ -768,6 +840,7 @@ export async function updateEvidenceRequest(
         await assertPointers(db, ctx, row.auditId, input.controlId, input.auditChecklistItemId);
 
         const peopleChanged = input.requesterIds !== undefined || input.requesteeIds !== undefined;
+        const primaries = { requester: input.primaryRequesterId, requestee: input.primaryRequesteeId };
         const requesterIds = input.requesterIds !== undefined
             ? [...new Set(input.requesterIds)]
             : row.requesters.map((p) => p.userId);
@@ -780,6 +853,10 @@ export async function updateEvidenceRequest(
             }
             await assertPeople(db, ctx, requesterIds, requesteeIds, row.status as EvidenceRequestStatus);
         }
+        assertPrimariesOnRequest(primaries, requesterIds, requesteeIds);
+        const primaryChanged =
+            (!!primaries.requester && row.requesters.find((p) => p.isPrimary)?.userId !== primaries.requester) ||
+            (!!primaries.requestee && row.requestees.find((p) => p.isPrimary)?.userId !== primaries.requestee);
 
         const data: Prisma.AuditEvidenceRequestUpdateManyMutationInput & {
             controlId?: string | null;
@@ -798,6 +875,7 @@ export async function updateEvidenceRequest(
         });
         if (changed.count !== 1) throwChanged();
         if (peopleChanged) await replacePeople(db, ctx, requestId, requesterIds, requesteeIds);
+        if (primaryChanged || peopleChanged) await movePrimaries(db, ctx, requestId, primaries);
 
         await logEvent(db, ctx, {
             action: 'EVIDENCE_REQUEST_UPDATED',
@@ -808,7 +886,11 @@ export async function updateEvidenceRequest(
                 category: 'custom',
                 event: 'evidence_request_updated',
                 auditId: row.auditId,
-                changedFields: [...Object.keys(data), ...(peopleChanged ? ['people'] : [])].sort(),
+                changedFields: [
+                    ...Object.keys(data),
+                    ...(peopleChanged ? ['people'] : []),
+                    ...(primaryChanged ? ['primary'] : []),
+                ].sort(),
             },
         });
         // People newly asked on a request that is out with the client hear of it
@@ -1690,8 +1772,8 @@ export async function copyEvidenceRequestsForward(
                 firmFieldValue1Id: true,
                 firmFieldValue2Id: true,
                 firmFieldValue3Id: true,
-                requesters: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
-                requestees: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
+                requesters: { select: { userId: true, isPrimary: true }, orderBy: { createdAt: 'asc' } },
+                requestees: { select: { userId: true, isPrimary: true }, orderBy: { createdAt: 'asc' } },
             },
             orderBy: { number: 'asc' },
             take: ids.length,
@@ -1751,6 +1833,9 @@ export async function copyEvidenceRequestsForward(
                 controlId: controlDropped ? null : row.controlId,
                 requesterIds: requesterIds.filter((u) => u !== ctx.userId),
                 requesteeIds,
+                // The prior primaries come along while they are still on the copy (4Ui).
+                primaryRequesterId: keptPrimary(row.requesters, requesterIds),
+                primaryRequesteeId: keptPrimary(row.requestees, requesteeIds),
                 open: false,
                 copiedFrom: { auditId: input.fromAuditId, requestId: row.id },
                 firmValues: liveFirmValues(firmDefs, row),

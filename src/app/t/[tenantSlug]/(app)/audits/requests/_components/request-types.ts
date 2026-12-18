@@ -29,6 +29,8 @@ export const MAX_PEOPLE_PER_SIDE = 5;
 export interface PersonRef {
     id: string;
     name: string | null;
+    /** On a request's requesters or requestees: the side's primary (Infleqt Audit 4Ui). */
+    primary?: boolean;
 }
 
 export interface EvidenceRequestRow {

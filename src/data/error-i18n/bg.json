@@ -1217,6 +1217,7 @@
   "The person who prepared a finding cannot review it.": "Човекът, подготвил констатацията, не може да я преглежда.",
   "The pin changed while this approval was in progress. Read the card again": "Закачването се промени, докато това одобрение беше в ход. Прочетете картата отново",
   "The previous published version no longer exists.": "Предишната публикувана версия вече не съществува.",
+  "The primary person must be one of the people on that side of the request.": "Основният човек трябва да е един от хората от тази страна на искането.",
   "The prior-state read for this Work IQ write was removed after it was proposed, so it was not sent. Nothing was approved or sent.": "Четенето на предишното състояние за този запис в Work IQ беше премахнато след предлагането му, затова той не е изпратен. Нищо не е одобрено или изпратено.",
   "The prior-state read must be on the same connection as the write it precedes": "Четенето на предишното състояние трябва да е през същата връзка като записа, който предшества",
   "The proposed parameters changed since they were reviewed. Re-read the pending change and approve that hash.": "Предложените параметри са се променили след прегледа. Прочетете отново чакащата промяна и одобрете този хеш.",

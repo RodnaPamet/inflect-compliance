@@ -1055,6 +1055,11 @@ model AuditEvidenceRequestRequester {
   tenantId  String
   requestId String
   userId    String
+  /// The primary person of this side (Infleqt Audit 4Ui): exactly one while
+  /// the side has anybody, the first added unless chosen. Held by the
+  /// database (partial unique index, insert default, promotion on delete,
+  /// deferred check); a writer only ever moves it.
+  isPrimary Boolean  @default(false)
   createdAt DateTime @default(now())
 
   tenant  Tenant               @relation(fields: [tenantId], references: [id])
@@ -1072,6 +1077,11 @@ model AuditEvidenceRequestRequestee {
   tenantId  String
   requestId String
   userId    String
+  /// The primary person of this side (Infleqt Audit 4Ui): exactly one while
+  /// the side has anybody, the first added unless chosen. Held by the
+  /// database (partial unique index, insert default, promotion on delete,
+  /// deferred check); a writer only ever moves it.
+  isPrimary Boolean  @default(false)
   createdAt DateTime @default(now())
 
   tenant  Tenant               @relation(fields: [tenantId], references: [id])

@@ -5120,6 +5120,9 @@
         "labelRequesters": "Requesters",
         "requestersHint": "You are always a requester. Add up to four more people doing audit fieldwork.",
         "labelRequestees": "Ask",
+        "labelPrimaryRequester": "Primary owner",
+        "labelPrimaryRequestee": "Primary requestee",
+        "primaryHint": "The one who answers for it; the first person unless you choose another.",
         "requesteesHint": "One to five people who can upload evidence. Nobody can be on both sides.",
         "labelChecklistItem": "Checklist item",
         "none": "None",
@@ -5286,6 +5289,13 @@
         "column": "Tags",
         "none": "—",
         "formSection": "Tags"
+      },
+      "primary": {
+        "ownerFilter": "Primary owner",
+        "ownerFilterDesc": "Requests whose primary owner is one of these people.",
+        "requesteeFilter": "Primary requestee",
+        "requesteeFilterDesc": "Requests whose primary requestee is one of these people.",
+        "ownerColumn": "Primary owner"
       }
     },
     "auditorsMoved": {
@@ -26198,7 +26208,8 @@
       "RETURNED": "Returned by {name}",
       "CANCELLED": "Cancelled by {name}"
     },
-    "noValue": "—"
+    "noValue": "—",
+    "primaryFailed": "The primary could not be changed."
   },
   "myDay": {
     "title": "My day",
@@ -26224,5 +26235,11 @@
     "left": "{count, plural, one {# working day left} other {# working days left}}",
     "noneLeft": "No working day left",
     "more": "and {count} more"
+  },
+  "requestPeople": {
+    "primary": "Primary",
+    "makePrimary": "Make {name} primary",
+    "nobody": "Nobody",
+    "someone": "Someone"
   }
 }
