@@ -134,7 +134,8 @@ describe('a firm member doing fieldwork', () => {
 
     it('keeps the text encrypted at rest and sanitised', async () => {
         const note = await addRequestNote(ctx.lead, requestId, '<b>Bold</b> <script>alert(1)</script>claim');
-        expect(note.text).not.toMatch(/<script|<b>/);
+        // No markup of any kind survives: not a tag, not an opening bracket.
+        expect(note.text).not.toContain('<');
         const raw = await prisma.$queryRaw<Array<{ noteText: string }>>`
             SELECT "noteText" FROM "AuditEvidenceRequestNote" WHERE id = ${note.id}`;
         expect(raw[0].noteText).toMatch(/^v[12]:/);
