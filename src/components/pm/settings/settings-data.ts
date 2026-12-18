@@ -47,6 +47,15 @@ export interface SettingsLabel {
     name: string;
 }
 
+export interface SettingsProject {
+    id: string;
+    teamId: string;
+    name: string;
+    keyPrefix: string;
+    version: number;
+    archivedAt: string | null;
+}
+
 /** What the settings pages offer, asked on the server (`workConfigAffordances`). */
 export interface PmSettingsAffordances {
     manageWorkConfig: boolean;
@@ -63,6 +72,8 @@ export const SETTINGS_PATHS = {
     labels: '/pm/labels',
     label: (labelId: string) => `/pm/labels/${encodeURIComponent(labelId)}`,
     type: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}`,
+    projects: '/pm/projects?includeArchived=true',
+    project: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}`,
     state: (teamId: string, stateId: string) => `/pm/teams/${encodeURIComponent(teamId)}/workflow-states/${encodeURIComponent(stateId)}`,
 } as const;
 
@@ -73,11 +84,13 @@ export const PM_SETTINGS_PAGES = {
     team: (teamId: string) => `/admin/pm/teams/${encodeURIComponent(teamId)}`,
     types: '/admin/pm/work-item-types',
     labels: '/admin/pm/labels',
+    projects: '/admin/pm/projects',
 } as const;
 
 export const useTeams = () => useTenantSWR<SettingsTeam[]>(SETTINGS_PATHS.teams);
 export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(SETTINGS_PATHS.team(teamId));
 export const useWorkItemTypes = () => useTenantSWR<SettingsType[]>(SETTINGS_PATHS.types);
+export const useProjects = () => useTenantSWR<SettingsProject[]>(SETTINGS_PATHS.projects);
 export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labels);
 
 /** The refusal a person reads: the server's sentence (`reason`), or `fallback`. */

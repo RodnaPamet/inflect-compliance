@@ -27984,6 +27984,11 @@
             "title": "Labels",
             "body": "Labels for the whole workspace or for one team.",
             "open": "Manage labels"
+          },
+          "projects": {
+            "title": "Projects",
+            "body": "Each project belongs to a team and gives its work items their keys.",
+            "open": "Manage projects"
           }
         },
         "common": {
@@ -28096,7 +28101,38 @@
           "overview": "Settings overview",
           "teams": "Teams and workflows",
           "workItemTypes": "Work item types",
-          "labels": "Labels"
+          "labels": "Labels",
+          "projects": "Projects"
+        },
+        "projects": {
+          "title": "Projects",
+          "description": "A project's key prefix numbers its work items (ENG-1, ENG-2). A prefix is never reused.",
+          "create": "Project",
+          "createTitle": "New project",
+          "createSubmit": "Create project",
+          "renameTitle": "Rename project",
+          "team": "Team",
+          "keyPrefix": "Key prefix",
+          "keyPrefixHint": "2 to 10 letters or digits, starting with a letter.",
+          "teamNeeded": "A project belongs to a team, and this workspace has none yet.",
+          "goTeams": "Create a team first",
+          "askAdminForTeam": "Ask an Islestone admin to create one.",
+          "empty": "No projects yet",
+          "col": {
+            "name": "Name",
+            "key": "Key",
+            "team": "Team",
+            "status": "Status"
+          },
+          "created": "Project {name} created",
+          "archiveTitle": "Archive {name}?",
+          "archiveBody": "Its work items stay readable but leave the default lists and the board, and nobody can change them until the project is unarchived.",
+          "archiveTypeToConfirm": "Type {prefix} to confirm",
+          "archiveConfirm": "Archive project",
+          "archivedToast": "Project {name} archived",
+          "unarchivedToast": "Project {name} unarchived",
+          "resource": "project",
+          "resourcePlural": "projects"
         }
       }
     }

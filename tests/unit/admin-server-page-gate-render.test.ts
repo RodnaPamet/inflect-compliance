@@ -346,6 +346,7 @@ import PmTeamsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/teams/page'
 import PmTeamWorkflowSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/teams/[teamId]/page';
 import PmTypesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/page';
 import PmLabelsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/labels/page';
+import PmProjectsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/projects/page';
 import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
@@ -404,6 +405,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/teams/[teamId]': PmTeamWorkflowSettingsPage,
     '/admin/pm/work-item-types': PmTypesSettingsPage,
     '/admin/pm/labels': PmLabelsSettingsPage,
+    '/admin/pm/projects': PmProjectsSettingsPage,
     '/admin/privacy': PrivacyPage,
     '/admin/rbac': RbacPage,
     '/admin/risk-matrix': RiskMatrixPage,
@@ -621,7 +623,7 @@ describe('audit log — paged, so an entry older than one page can be reached', 
 });
 
 describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
-    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/labels'] as const;
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/labels', '/admin/pm/projects'] as const;
     /** A built-in membership holding `moduleRole` in the PM module. */
     const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
         makeRequestContext(role, {

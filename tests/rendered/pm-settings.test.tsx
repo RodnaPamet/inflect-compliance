@@ -32,9 +32,10 @@ jest.mock('next-intl', () => {
     return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
 });
 
+const mockRefresh = jest.fn();
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
-    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: mockRefresh, back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
     usePathname: () => '/t/acme/admin/pm/teams',
     useSearchParams: () => new URLSearchParams(),
 }));
@@ -104,6 +105,8 @@ jest.mock('@/lib/pm/data/api-client', () => ({
 import { ApiClientError } from '@/lib/api-client';
 import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { LabelsSettings } from '@/components/pm/settings/LabelsSettings';
+import { ProjectsSettings } from '@/components/pm/settings/ProjectsSettings';
+import { ProjectsList } from '@/components/pm/work-items/ProjectsList';
 import { SettingsOverview } from '@/components/pm/settings/SettingsOverview';
 import type { PmSettingsAffordances } from '@/components/pm/settings/settings-data';
 import { TeamsSettings } from '@/components/pm/settings/TeamsSettings';
@@ -132,6 +135,11 @@ const TYPES = [
 const LABELS = [
     { id: 'lb-ui', teamId: null, name: 'UI' },
     { id: 'lb-api', teamId: 'team-1', name: 'API' },
+];
+
+const PROJECTS = [
+    { id: 'p-1', teamId: 'team-1', name: 'Islands', keyPrefix: 'ISL', version: 1, archivedAt: null },
+    { id: 'p-2', teamId: 'team-2', name: 'Old', keyPrefix: 'OLD', version: 3, archivedAt: '2026-11-01T00:00:00.000Z' },
 ];
 
 /** The mirrored DataTable's empty action header cell is upstream's. */
@@ -167,6 +175,7 @@ function clickUndo() {
 beforeEach(() => {
     for (const k of Object.keys(mockReads)) delete mockReads[k];
     mockSend.mockReset();
+    mockRefresh.mockReset();
     mockCustomCalls.length = 0;
     mockToasts.length = 0;
     __resetPendingUndoToastsForTest();
@@ -177,26 +186,28 @@ afterEach(() => {
 });
 
 describe('the landing page', () => {
-    it('lists the three sections with counts and links into the admin section, and no axe violations', async () => {
-        Object.assign(mockReads, { '/pm/teams': TEAMS, '/pm/work-item-types?includeArchived=true': TYPES, '/pm/labels': LABELS });
+    it('lists the four sections with counts and links into the admin section, and no axe violations', async () => {
+        Object.assign(mockReads, { '/pm/teams': TEAMS, '/pm/work-item-types?includeArchived=true': TYPES, '/pm/labels': LABELS, '/pm/projects?includeArchived=true': PROJECTS });
         const { container } = renderPage(<SettingsOverview affordances={ALL} />);
         expect(screen.getByRole('heading', { level: 1, name: 'Islestone settings' })).toBeInTheDocument();
         const nav = screen.getByRole('navigation', { name: 'Settings sections' });
-        for (const name of ['Teams', 'Work item types', 'Labels']) {
+        for (const name of ['Teams', 'Work item types', 'Labels', 'Projects']) {
             expect(within(nav).getByRole('heading', { level: 2, name })).toBeInTheDocument();
         }
         expect(within(nav).getByRole('link', { name: 'Manage teams' })).toHaveAttribute('href', '/t/acme/admin/pm/teams');
         expect(within(nav).getByRole('link', { name: 'Manage work item types' })).toHaveAttribute('href', '/t/acme/admin/pm/work-item-types');
         expect(within(nav).getByRole('link', { name: 'Manage labels' })).toHaveAttribute('href', '/t/acme/admin/pm/labels');
+        expect(within(nav).getByRole('link', { name: 'Manage projects' })).toHaveAttribute('href', '/t/acme/admin/pm/projects');
         expect(await screen.findByTestId('pm-settings-count-teams')).toHaveTextContent('2 in this workspace');
-        // An archived type is not counted.
+        // An archived type or project is not counted.
         expect(screen.getByTestId('pm-settings-count-workItemTypes')).toHaveTextContent('1 in this workspace');
+        expect(screen.getByTestId('pm-settings-count-projects')).toHaveTextContent('1 in this workspace');
         expect(screen.queryByText(/You can read these settings/)).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
     });
 
     it('tells a reader who may change nothing so', async () => {
-        Object.assign(mockReads, { '/pm/teams': [], '/pm/work-item-types?includeArchived=true': [], '/pm/labels': [] });
+        Object.assign(mockReads, { '/pm/teams': [], '/pm/work-item-types?includeArchived=true': [], '/pm/labels': [], '/pm/projects?includeArchived=true': [] });
         renderPage(<SettingsOverview affordances={NONE} />);
         expect(screen.getByText(/You can read these settings/)).toBeInTheDocument();
         expect(await screen.findByTestId('pm-settings-count-teams')).toHaveTextContent('None yet');
@@ -434,5 +445,112 @@ describe('Labels', () => {
         await waitFor(() => expect(screen.queryByText('UI')).toBeNull());
         await closeUndoWindow();
         expect(mockSend).toHaveBeenCalledWith('DELETE', '/api/t/acme/pm/labels/lb-ui', undefined);
+    });
+});
+
+describe('Projects', () => {
+    beforeEach(() => {
+        Object.assign(mockReads, { '/pm/projects?includeArchived=true': PROJECTS, '/pm/teams': TEAMS });
+    });
+
+    it('lists every project, archived ones marked, each opening its work items, with no axe violations', async () => {
+        const { container } = renderPage(<ProjectsSettings affordances={ALL} />);
+        expect(await screen.findByRole('link', { name: 'Islands' })).toHaveAttribute('href', '/t/acme/pm/projects/ISL');
+        const old = screen.getByRole('link', { name: 'Old' }).closest('tr')!;
+        expect(within(old).getByText('Archived')).toBeInTheDocument();
+        await waitFor(() => expect(within(old).getByText('Growth')).toBeInTheDocument());
+        expect(within(old).getByRole('button', { name: 'Unarchive Old' })).toBeInTheDocument();
+        expect(await axeTable(container)).toHaveNoViolations();
+    });
+
+    it('creates a project with its team and an upper-case key prefix', async () => {
+        mockSend.mockResolvedValue({ id: 'p-3', teamId: 'team-2', name: 'Growth app', keyPrefix: 'GRO', version: 1, archivedAt: null });
+        renderPage(<ProjectsSettings affordances={ALL} />);
+        await screen.findByRole('link', { name: 'Islands' });
+        fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+        const dialog = screen.getByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Growth app' } });
+        fireEvent.change(within(dialog).getByLabelText(/Key prefix/), { target: { value: 'gro' } });
+        expect(within(dialog).getByLabelText(/Key prefix/)).toHaveValue('GRO');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create project' }));
+        // The first team until the person picks one.
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects', { teamId: 'team-1', name: 'Growth app', keyPrefix: 'GRO' }));
+        expect(mockToasts).toContainEqual({ kind: 'success', message: 'Project Growth app created' });
+    });
+
+    it('shows a refused prefix in the dialog', async () => {
+        mockSend.mockRejectedValue(refusal('The key prefix ISL was used before and is never reused.'));
+        renderPage(<ProjectsSettings affordances={ALL} />);
+        await screen.findByRole('link', { name: 'Islands' });
+        fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+        const dialog = screen.getByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Again' } });
+        fireEvent.change(within(dialog).getByLabelText(/Key prefix/), { target: { value: 'ISL' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create project' }));
+        expect(await within(dialog).findByText('The key prefix ISL was used before and is never reused.')).toBeInTheDocument();
+    });
+
+    it('with no team, sends the admin to Teams and refuses to submit', async () => {
+        mockReads['/pm/teams'] = [];
+        renderPage(<ProjectsSettings affordances={ALL} />);
+        await screen.findByRole('link', { name: 'Islands' });
+        fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+        const dialog = screen.getByRole('dialog');
+        expect(await within(dialog).findByRole('link', { name: 'Create a team first' })).toHaveAttribute('href', '/t/acme/admin/pm/teams');
+        expect(within(dialog).getByRole('button', { name: 'Create project' })).toBeDisabled();
+    });
+
+    it('archives only after the key prefix is typed, and unarchives at once', async () => {
+        mockSend.mockResolvedValue({});
+        renderPage(<ProjectsSettings affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Archive Islands' }));
+        const dialog = screen.getByRole('dialog');
+        const confirm = within(dialog).getByRole('button', { name: 'Archive project' });
+        expect(confirm).toBeDisabled();
+        fireEvent.change(within(dialog).getByLabelText(/Type ISL to confirm/), { target: { value: 'isl' } });
+        expect(confirm).toBeDisabled();
+        fireEvent.change(within(dialog).getByLabelText(/Type ISL to confirm/), { target: { value: 'ISL' } });
+        fireEvent.click(confirm);
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects/p-1/archive', { archived: true }));
+
+        fireEvent.click(screen.getByRole('button', { name: 'Unarchive Old' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects/p-2/archive', { archived: false }));
+    });
+
+    it('offers each project write only where the server does', async () => {
+        renderPage(<ProjectsSettings affordances={{ ...NONE, editProject: true }} />);
+        await screen.findByRole('link', { name: 'Islands' });
+        expect(screen.getByRole('button', { name: 'Rename Islands' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Project' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Archive|^Unarchive/ })).toBeNull();
+    });
+});
+
+describe('the Projects page (pm_projects.create)', () => {
+    const VIEW_PROJECTS = [{ id: 'p-1', teamId: 'team-1', name: 'Islands', keyPrefix: 'ISL', archived: false }];
+
+    it('offers the create only when the server says so, and reads the page again after one', async () => {
+        mockReads['/pm/teams'] = TEAMS;
+        mockSend.mockResolvedValue({ id: 'p-3', teamId: 'team-1', name: 'Docs', keyPrefix: 'DOC', version: 1, archivedAt: null });
+        const { unmount } = renderPage(<ProjectsList title="Projects" projects={VIEW_PROJECTS} teams={TEAMS} />);
+        expect(screen.queryByRole('button', { name: 'Project' })).toBeNull();
+        unmount();
+
+        renderPage(<ProjectsList title="Projects" projects={VIEW_PROJECTS} teams={TEAMS} createProject />);
+        fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+        const dialog = screen.getByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Docs' } });
+        fireEvent.change(within(dialog).getByLabelText(/Key prefix/), { target: { value: 'DOC' } });
+        await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Create project' })).toBeEnabled());
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create project' }));
+        await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+    });
+
+    it('asks a creator who may not open settings to ask an admin for a team', async () => {
+        mockReads['/pm/teams'] = [];
+        renderPage(<ProjectsList title="Projects" projects={[]} teams={[]} createProject />);
+        fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+        expect(await within(screen.getByRole('dialog')).findByText(/Ask an Islestone admin to create one/)).toBeInTheDocument();
+        expect(within(screen.getByRole('dialog')).queryByRole('link', { name: 'Create a team first' })).toBeNull();
     });
 });

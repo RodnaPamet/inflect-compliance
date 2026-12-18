@@ -1,4 +1,4 @@
-# 2026-12-18 — The PM module's settings (Islestone module A4a)
+# 2026-12-18 — The PM module's settings (Islestone module A4a and A4b)
 
 ## Design
 
@@ -40,3 +40,8 @@ writes) and the undo toast for deletes.
   port first read the machine code in `details.reason`.
 - **Rendered tests render inside `<main>`**, as the shell does; outside it the
   list page's headers read as nested banners to axe.
+- **One project create dialog (A4b).** The settings page and the Projects
+  page open the same `ProjectCreateDialog`, as Islestone's decision 57 had
+  them; the Projects page asks `mayCreateProject` on the server, and the
+  dialog's link to the Teams settings is a prop the server sets only for a
+  holder of `pm_admin.view`, never a client-side role check.

@@ -1456,6 +1456,21 @@ As built (A4a, settings: teams, workflows, types and labels):
 - **Copy** is `modules.pm.settings.*` and two back labels
   (`common.parentLabels.pmSettings`, `pmTeams`), English and Bulgarian.
 
+As built (A4b, projects):
+- **`admin/pm/projects`**: every project, archived ones included, with its
+  key prefix and team; create, rename, archive behind a typed confirmation
+  (the key prefix, `TypedConfirmModal`) and unarchive, on A2's routes and
+  their keys (`pm_projects.create`, `.edit`, `.archive`). Delete, restore and
+  a key-prefix change stay the API's. The landing page counts live projects.
+- **One create dialog** (`ProjectCreateDialog`): a team, a name and an
+  upper-case key prefix; with no team it refuses to submit and links the
+  module's Teams settings only when the server handed the link
+  (`pm_admin.view`). The Projects page offers the same dialog to a holder of
+  `pm_projects.create` (`mayCreateProject`, asked on the server) and reads the
+  page again after a create.
+- **Cut to A2**: no due date, initiative, custom fields, rates or templates;
+  each arrives with its part.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
