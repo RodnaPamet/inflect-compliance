@@ -1,7 +1,7 @@
 # Dependencies
 node_modules/
 
-# Python — `scripts/coverage-by-domain.py` runs from repo root.
+# Python bytecode (the Inspect evals under evals/inspect/).
 __pycache__/
 *.pyc
 
