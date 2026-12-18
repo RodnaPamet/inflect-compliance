@@ -64,6 +64,8 @@ const MIGRATED_PAGES = [
     'pm/projects/page.tsx',
     'pm/projects/[projectKey]/page.tsx',
     'pm/projects/[projectKey]/loading.tsx',
+    'pm/work-items/[workItemKey]/page.tsx',
+    'pm/work-items/[workItemKey]/loading.tsx',
     'crm/accounts/page.tsx',
     'crm/accounts/AccountsClient.tsx',
     // P03.2b — CRM's real screens: the lead inbox and lead page, the account

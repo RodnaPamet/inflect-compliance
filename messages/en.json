@@ -340,6 +340,7 @@
       "crmFinance": "Finance queue",
       "crmMarketing": "Marketing",
       "pmProjects": "Projects",
+      "pmWorkItems": "Work items",
       "aiFeatures": "AI features"
     },
     "sections": {
@@ -28099,13 +28100,75 @@
           "undo": "Undo",
           "restored": "{key} restored",
           "bulkDeleted": "{count, plural, one {# work item deleted} other {# work items deleted}}",
-          "bulkPartial": "{done} of {total} work items changed; the rest could not be."
+          "bulkPartial": "{done} of {total} work items changed; the rest could not be.",
+          "commentDeleted": "Comment deleted",
+          "watcherRemoved": "Watcher removed",
+          "labelRemoved": "Label removed",
+          "relationRemoved": "Relation removed",
+          "linkRemoved": "Link removed"
         },
         "detail": {
           "unassigned": "Unassigned",
           "unknownMember": "Unknown member",
           "searchMembers": "Search members…",
-          "noLabels": "No labels"
+          "noLabels": "No labels",
+          "formerMember": "A former member",
+          "system": "Islestone",
+          "comments": "Comments",
+          "commentPlaceholder": "Write a comment",
+          "postComment": "Comment",
+          "loadFailed": "This could not be loaded. Try again.",
+          "noComments": "No comments yet",
+          "edited": "edited",
+          "editComment": "Edit comment",
+          "save": "Save",
+          "cancel": "Cancel",
+          "edit": "Edit",
+          "delete": "Delete",
+          "activity": "Activity",
+          "relations": "Relations",
+          "hiddenItem": "A work item you cannot see",
+          "remove": "Remove",
+          "removeRelation": "Remove the relation to {key}",
+          "noRelations": "No relations yet",
+          "relationType": "Relation",
+          "relatedItem": "Related work item",
+          "addRelation": "Add relation",
+          "links": "Links",
+          "removeLink": "Remove the link {title}",
+          "noLinks": "No links yet",
+          "linkUrl": "Link address",
+          "linkTitle": "Link title",
+          "addLink": "Add link",
+          "watchers": "Watchers",
+          "unwatch": "Stop watching",
+          "watch": "Watch",
+          "removeWatcher": "Remove {name} from the watchers",
+          "noWatchers": "No watchers yet",
+          "addWatcher": "Add a watcher",
+          "pickWorkItem": "Pick a work item",
+          "searchWorkItems": "Search by key or title…",
+          "notFound": "This work item does not exist, or you cannot see it.",
+          "loading": "Loading the work item…",
+          "properties": "Properties",
+          "saveDescription": "Save description",
+          "noDescription": "No description yet",
+          "editDescription": "Edit description",
+          "tabs": {
+            "overview": "Overview",
+            "sub-items": "Sub-items",
+            "links": "Links",
+            "comments": "Comments",
+            "activity": "Activity"
+          },
+          "archivedProject": "Archived project: read-only",
+          "subItemOf": "Sub-item of",
+          "deleteItem": "Delete work item",
+          "sheetTitle": "Work item",
+          "openFullPage": "Open full page",
+          "sections": "Sections",
+          "loadingAria": "Loading the work item",
+          "linkUrlPlaceholder": "https://"
         },
         "filters": {
           "category": "Category",
@@ -28156,7 +28219,8 @@
           "noMatches": "No work items match these filters",
           "resource": "work item",
           "resourcePlural": "work items",
-          "loadingAria": "Loading work items"
+          "loadingAria": "Loading work items",
+          "loadMore": "Load more"
         },
         "new": {
           "title": "New work item",
@@ -28179,7 +28243,8 @@
           "priority": "Priority",
           "assignee": "Assignee",
           "labels": "Labels",
-          "dueDate": "Due date"
+          "dueDate": "Due date",
+          "startDate": "Start date"
         },
         "projects": {
           "title": "Projects",
@@ -28192,6 +28257,31 @@
           "archived": "Archived",
           "active": "Active",
           "empty": "No projects yet."
+        },
+        "activity": {
+          "commented": "commented",
+          "stateChangedFromTo": "moved this from {from} to {to}"
+        },
+        "relation": {
+          "blocks": "Blocks",
+          "blockedBy": "Blocked by",
+          "relatesTo": "Relates to",
+          "duplicates": "Duplicates",
+          "duplicatedBy": "Duplicated by",
+          "choice": {
+            "BLOCKS": "Blocks",
+            "BLOCKED_BY": "Blocked by",
+            "RELATES": "Relates to",
+            "DUPLICATES": "Duplicates"
+          }
+        },
+        "subItems": {
+          "title": "Sub-items",
+          "add": "Sub-item",
+          "progress": "{done} of {total} done",
+          "progressLabel": "Sub-items done",
+          "markDone": "Mark {key} done",
+          "empty": "No sub-items yet"
         }
       }
     }

@@ -23,7 +23,7 @@
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
-import { commentDeleteBasis, mayEditComment } from '@/app-layer/policies/pm/comment';
+import { commentAffordances, commentDeleteBasis, mayEditComment } from '@/app-layer/policies/pm/comment';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
@@ -59,7 +59,9 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const rows = await CommentRepository.list(db, ctx, workItemId, { limit, cursor });
         const page = computeKeysetPage(rows, limit, COMMENT_ORDER);
-        return { ...page, items: page.items.map(({ bodyJson, ...c }) => ({ ...c, body: itemTextFromStored(c.body, bodyJson) })) };
+        // Each comment carries what the reader may do with it (A3b), asked here
+        // so the panel never restates the rule.
+        return { ...page, items: page.items.map(({ bodyJson, ...c }) => ({ ...c, body: itemTextFromStored(c.body, bodyJson), affordances: commentAffordances(ctx, c) })) };
     });
 }
 

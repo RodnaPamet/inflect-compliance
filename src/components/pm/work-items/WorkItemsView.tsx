@@ -2,10 +2,11 @@
 
 /**
  * The PM work-item view (Islestone module A3; Islestone's `WorkItemsView.tsx`,
- * same licensor, cut to A2's surface: the board, the detail sheet and saved
- * views arrive in later parts of A3 and their areas): the list on
- * `EntityListPage` over ONE set of filters synced to the URL, the create
- * dialog, the bulk actions and the Deleted view with restore. Used by the
+ * same licensor, cut to A2's surface: the board and saved views arrive with
+ * a later part of A3 and their area): the list on `EntityListPage` over ONE
+ * set of filters synced to the URL, a row opening the item's detail in a
+ * sheet, the create dialog, the bulk actions and the Deleted view with
+ * restore. Used by the
  * workspace's list (`/pm/work-items`) and a project's (`/pm/projects/<key>`).
  *
  * Every row comes from the server's cursor pages through `useWorkItemList`,
@@ -30,6 +31,7 @@ import { useWorkItemList } from './data/use-work-item-list';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
 import type { buildWorkItemFilterDefs } from './filter-defs';
 import { NewWorkItemModal } from './NewWorkItemModal';
+import { WorkItemSheet } from './WorkItemSheet';
 import { AssigneePicker } from './pickers';
 import { useWorkItemColumnChoices, useWorkItemColumns } from './use-work-item-columns';
 import { useListFiltersFromContext, useWorkItemFilterContext } from './use-work-item-filter-context';
@@ -166,6 +168,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const config = useWorkConfig();
     const can = config.affordances;
     const [creating, setCreating] = useState(false);
+    const [sheetId, setSheetId] = useState<string | null>(null);
     const [showDeleted, setShowDeleted] = useState(false);
     const columnChoices = useWorkItemColumnChoices();
     const columnsGear = useColumnsDropdown({ storageKey: `inflect:pm:col-vis:work-items:${viewKey}`, columns: columnChoices });
@@ -196,6 +199,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 loading: list.isLoading,
                 error: list.error ? tBody('list.loadFailed') : undefined,
                 getRowId: (r) => r.id,
+                onRowClick: (row) => setSheetId(row.original.id),
                 onReachEnd: list.hasMore ? list.loadMore : undefined,
                 selectionEnabled: can.edit || can.assign || can.delete,
                 selectionControls: (table) => <BulkBar table={table} teamId={scope.teamId} />,
@@ -204,7 +208,8 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 'data-testid': 'pm-work-items-table',
             }}
         >
-            <NewWorkItemModal open={creating} onOpenChange={setCreating} initial={{ projectId: scope.projectId }} />
+            <NewWorkItemModal open={creating} onOpenChange={setCreating} initial={{ projectId: scope.projectId }} onCreated={(item) => setSheetId(item.id)} />
+            <WorkItemSheet workItemId={sheetId} onClose={() => setSheetId(null)} onOpenItem={(r) => setSheetId(r.id)} />
         </EntityListPage>
     );
 }
