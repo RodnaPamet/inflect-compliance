@@ -162,12 +162,25 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   `src/app-layer/usecases/crm/invoice-*.ts`.
 - **Missing.** P13 (the CRM-only release on external books) and the ERP side of the status message, which D8
   describes in prose only.
-- **First gate (not built; only on the owner's go-ahead).** Per invoice intent, the evidence chain *accepted revision
-  → intent → handoff row or issuing attempt → effective invoice link → status facts or balance observation*, with
-  each gap named: for example an intent HANDED_OFF with no link after N days, or LINKED with no status observation.
-  Counts and ids only, in a read-only view; it writes nothing and changes no intent. Measured like F1′: an oracle
-  over fixtures, zero mismatches, an empty population refused rather than reported clean, and a truncated read never
-  yielding "no gap".
+- **First gate (built 18 December 2026, owner's go-ahead the same day).** A read-only "Evidence chain" sheet on the
+  CRM finance page, for finance reviewers only (`crm.finance_review`, a person), with no switch. The rules are
+  `src/lib/crm/invoice-evidence-chain.ts`; the reads `src/app-layer/usecases/crm/invoice-evidence-chain.ts`
+  (`GET …/crm/finance/evidence-chain`). The population is every intent HANDED_OFF, ISSUING, LINKED or IN_REVIEW
+  (QUEUED and HELD are outside: the chain starts when finance takes an entry). The gaps, with the owner's thresholds:
+  `HANDED_OFF_NO_LINK` (14 days from the HANDED_OFF event with no effective link), `LINKED_NO_RECORD` (7 days from the
+  effective link's `recordedAt` with no live balance observation and no live status fact), `ATTEMPT_UNRESOLVED` (an
+  attempt whose effective state is UNKNOWN, at once) and `IN_REVIEW_OPEN` (a link in review, its age shown). An empty
+  population (counted by the database) is NOT_ASSESSED; any read past its cap makes the verdict INCOMPLETE, naming
+  the read and listing no entry. Each read is bounded by the work outstanding, never by history: handed-off entries
+  with no link, open attempts and references in review workspace-wide, and only those linked references that carry
+  no record or carry a correction or retraction (exact, because the shape CHECKs make every other record live).
+  Nine reads whatever the population. It writes nothing and changes no intent. Measured like F1′: an oracle
+  worked out from each entry's own detail, zero mismatches (`tests/integration/crm-invoice-evidence-chain.test.ts`).
+  Whether the accepted revision and its PDFs still reconcile is NOT one of its gaps: that check re-prices every
+  revision (up to 100 lines each) of every entry, a read that grows with history; handoff and issuing both refuse an
+  entry that does not reconcile, and each entry's sheet shows it.
+- **Next.** P13 (the CRM-only release on external books), and the ERP side of the status message once ERP has a
+  ledger.
 
 #### F6 · Per-module release — partly unblocked
 
@@ -176,4 +189,4 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   `MODULE_POLICY_REVISION` constant, and F2's own switch (`TenantSecuritySettings.evidenceGapPanelEnabled`).
 - **Missing.** A release for anything but the GRC / F2 slice: that slice is the only one with everything it reads.
   F3 and F4 have nothing to release, F5 waits on P13, and there is no generic feature-flag table.
-- **Re-plan trigger.** F5's first gate is approved, or P13 lands.
+- **Re-plan trigger.** P13 lands (F5's first gate is built).
