@@ -18166,7 +18166,7 @@
       },
       "evaluations": {
         "title": "Evaluations",
-        "description": "Three nightly evaluations test the platform's AI features. They run as GitHub Actions against a throwaway copy of the app built for the run, never against production. Each is switched on and off here: a scheduled run asks this deployment whether it is on.",
+        "description": "Three weekly evaluations test the platform's AI features. They run as GitHub Actions against a throwaway copy of the app built for the run, never against production. Each is switched on and off here: a scheduled run asks this deployment whether it is on.",
         "shared": {
           "offByDefault": "Each is off until it is switched on here; an evaluation never switched on is off.",
           "manualRun": "Running the workflow by hand from GitHub always runs it once, whatever its switch says.",
@@ -18211,12 +18211,12 @@
         "garak": {
           "name": "garak — red-team of the assistant and an agent",
           "tests": "Attacks the assistant, and an agent asked a question, the way an attacker would reach them — prompt injection, jailbreaks and data leakage — through the product's own endpoints, so the guards around the model are tested together with it.",
-          "budget": "USD {amount} a night: its share of a USD {cap} daily cap shared with the weekly Ragas evaluation ({decision})."
+          "budget": "USD {amount} a run, once a week: its share of a USD {cap} daily cap shared with the Ragas evaluation, which runs the same night ({decision})."
         },
         "inspect": {
           "name": "Inspect — governed agent runs",
           "tests": "Runs a fixed set of tasks on the product's own agent engines, Flue and the Tool Runner, and scores each run from the record it left: what it called, what it proposed and how it settled.",
-          "budget": "USD {amount} a night for both engines together ({decision})."
+          "budget": "USD {amount} a run, once a week, for both engines together ({decision})."
         }
       },
       "requestFields": {
@@ -20937,6 +20937,9 @@
       "CRM_CAMPAIGN_TEST_SENT": "CRM campaign test sent to the simulated sink",
       "CRM_CAMPAIGN_AUDIENCE_FROZEN": "CRM campaign audience frozen",
       "CRM_CAMPAIGN_DECIDED": "CRM campaign step decided",
+      "CRM_MARKETING_DISPATCH_HELD": "Campaign sending held: the mail sink holds more than the restored records",
+      "CRM_MARKETING_SINK_RECONCILED": "The mail sink was read back",
+      "CRM_MARKETING_DISPATCH_RELEASED": "Campaign sending hold released",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed",
       "EVIDENCE_REQUEST_TEMPLATE_ADDED": "Template file attached to an evidence request",
       "EVIDENCE_REQUEST_TEMPLATE_REMOVED": "Template file removed from an evidence request",
@@ -21339,6 +21342,10 @@
       "crm_campaign_test_send": "CRM campaign test send",
       "crm_campaign_recipient": "CRM campaign recipient",
       "crm_marketing_sink_message": "Simulated marketing sink message",
+      "crm_marketing_sink_entry": "Simulated marketing sink opt-out record",
+      "crm_marketing_sink_account": "Simulated marketing sink account",
+      "crm_campaign_delivery": "CRM campaign delivery",
+      "crm_marketing_dispatch_state": "CRM campaign dispatch state",
       "task_reminder": "Task reminder",
       "audit_evidence_request_template": "Evidence request template file",
       "audit_evidence_request_tag": "Evidence request tag",
@@ -23080,7 +23087,8 @@
         "source": {
           "MANUAL": "Entered by hand",
           "FORM": "Intake form",
-          "IMPORT": "Import"
+          "IMPORT": "Import",
+          "PROVIDER_RECORD": "Mail provider's record"
         }
       },
       "overview": {
@@ -25765,7 +25773,8 @@
         },
         "suppressionSource": {
           "MANUAL": "Recorded by a person",
-          "DELIVERY_EVENT": "Delivery event"
+          "DELIVERY_EVENT": "Delivery event",
+          "PROVIDER_RECORD": "Mail provider's record"
         },
         "lists": {
           "colLabel": "List",

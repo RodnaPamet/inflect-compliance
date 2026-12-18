@@ -86,7 +86,8 @@ export const EVAL_NIGHTLIES: readonly EvalNightly[] = [
         workflowFile: 'garak.yml',
         roadmapDoc: 'docs/ai-architecture/garak.md',
         scheduleUtc: '01:15',
-        scheduleWeekday: null,
+        // Weekly, Sunday, after Ragas (owner decision 2026-12-18).
+        scheduleWeekday: 0,
         // Assistant and agent (garak 1.1b), USD 5 (owner decision 2026-12-10).
         budgetUsd: 5,
         sharedCapUsd: 15,
@@ -98,7 +99,8 @@ export const EVAL_NIGHTLIES: readonly EvalNightly[] = [
         workflowFile: 'agent-evals.yml',
         roadmapDoc: 'docs/ai-architecture/inspect.md',
         scheduleUtc: '02:20',
-        scheduleWeekday: null,
+        // Weekly, Sunday, after garak (owner decision 2026-12-18).
+        scheduleWeekday: 0,
         budgetUsd: 10,
         sharedCapUsd: null,
         budgetDecision: 'D-EV-6',

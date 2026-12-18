@@ -27,7 +27,8 @@ import { assertActiveMember } from './records';
 
 export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review' | 'campaigns_manage' | 'campaigns_approve';
 
-async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
+/** Record a refusal of a CRM act as an `AUTHZ_DENIED` row; never fails the caller. */
+export async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
     await appendAuditEntry({
         tenantId: ctx.tenantId,
         userId: ctx.userId,

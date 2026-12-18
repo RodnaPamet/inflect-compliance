@@ -56,7 +56,7 @@ export const CAMPAIGN_STATUS_VALUES = [
     'ARCHIVED',
 ] as const;
 export const SUPPRESSION_KIND_VALUES = ['SUPPRESSED', 'LIFTED'] as const;
-export const SUPPRESSION_SOURCE_VALUES = ['MANUAL', 'DELIVERY_EVENT'] as const;
+export const SUPPRESSION_SOURCE_VALUES = ['MANUAL', 'DELIVERY_EVENT', 'PROVIDER_RECORD'] as const;
 /** The codes a person records a stop with, and lifts one with; a unit test holds them to the server's. */
 export const SUPPRESSION_MANUAL_CODES = ['REQUESTED', 'INVALID_ADDRESS', 'COMPLAINT', 'OTHER'] as const;
 export type SuppressionManualCode = (typeof SUPPRESSION_MANUAL_CODES)[number];

@@ -60,6 +60,7 @@ import {
 import { appendTimeline, crmEmailHash, crmName, crmPhoneHash, crmText } from './records';
 import { CRM_OPEN_LEAD_STATUSES, insertCrmLead } from './leads';
 import { membersWhoWorkLeads } from './intake-forms';
+import { appendOptOutPushInTx } from './marketing-optout-push';
 
 /** The principal every intake write is recorded under. */
 export const CRM_INTAKE_PRINCIPAL = 'system:crm-intake';
@@ -341,6 +342,9 @@ export async function submitCrmIntake(publicId: string, body: unknown): Promise<
             });
         }
         if (grants.length > 0) await db.crmConsentEvent.createMany({ data: grants });
+        if (grants.some((g) => g.channel === 'EMAIL')) {
+            await appendOptOutPushInTx(db, ctx, { entityType: 'CrmIntakeSubmission', entityId: row.id, channel: 'EMAIL' });
+        }
 
         await logEvent(db, ctx, {
             action: 'CRM_INTAKE_RECEIVED',

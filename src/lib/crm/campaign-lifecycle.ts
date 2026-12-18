@@ -83,8 +83,22 @@ export function isCampaignPreSend(status: CrmCampaignStatusValue): boolean {
     return (CRM_CAMPAIGN_PRE_SEND_STATUSES as readonly string[]).includes(status);
 }
 
-/** The decisions a person takes through the decisions route in P09.2a. */
-export const CRM_CAMPAIGN_PERSON_DECISIONS = ['SUBMIT', 'WITHDRAW', 'APPROVE', 'RETURN', 'CANCEL', 'ARCHIVE'] as const satisfies readonly CrmCampaignDecisionKindValue[];
+/**
+ * The decisions a person takes through the decisions route. FREEZE and
+ * REVISE have routes of their own; COMPLETE, and a pause with a code other
+ * than `BY_PERSON`, are dispatch's alone.
+ */
+export const CRM_CAMPAIGN_PERSON_DECISIONS = [
+    'SUBMIT',
+    'WITHDRAW',
+    'APPROVE',
+    'RETURN',
+    'START',
+    'PAUSE',
+    'RESUME',
+    'CANCEL',
+    'ARCHIVE',
+] as const satisfies readonly CrmCampaignDecisionKindValue[];
 export type CrmCampaignPersonDecision = (typeof CRM_CAMPAIGN_PERSON_DECISIONS)[number];
 
 /** What a person is, for a campaign: a marketer, an approver, and who they are. */
@@ -106,6 +120,10 @@ export interface CrmCampaignState {
     authorUserId: string | null;
     frozenByUserId: string | null;
     submittedByUserId: string | null;
+    /** Whether the workspace's campaigns are held after a restore (P09.2a2). */
+    dispatchHeld?: boolean;
+    /** Whether campaign sending is switched off for the deployment (the brake). */
+    dispatchStopped?: boolean;
 }
 
 export type CrmCampaignAction =
@@ -117,6 +135,9 @@ export type CrmCampaignAction =
     | 'withdraw'
     | 'approve'
     | 'return'
+    | 'start'
+    | 'pause'
+    | 'resume'
     | 'cancel'
     | 'archive';
 
@@ -150,6 +171,7 @@ export function campaignActions(state: CrmCampaignState, actor: CrmCampaignActor
     const marketer = actor.isMarketer && !!actor.userId;
     const approver = actor.isApprover && !!actor.userId;
     const step = (kind: CrmCampaignDecisionKindValue) => campaignStepTo(kind, state.status) !== null;
+    const mayDispatch = (marketer || approver) && !state.dispatchHeld && !state.dispatchStopped;
     return {
         revise: marketer && isCampaignPreSend(state.status),
         testSend: marketer && isCampaignPreSend(state.status) && state.hasRevision,
@@ -159,6 +181,9 @@ export function campaignActions(state: CrmCampaignState, actor: CrmCampaignActor
         withdraw: marketer && step('WITHDRAW'),
         approve: approver && step('APPROVE') && !isOwnCampaignWork(state, actor.userId),
         return: approver && step('RETURN') && !isOwnCampaignWork(state, actor.userId),
+        start: mayDispatch && step('START'),
+        pause: (marketer || approver) && step('PAUSE'),
+        resume: mayDispatch && step('RESUME'),
         cancel: (marketer || approver) && step('CANCEL'),
         archive: marketer && step('ARCHIVE'),
     };
