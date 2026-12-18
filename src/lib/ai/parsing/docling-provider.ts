@@ -69,6 +69,25 @@ export const DOCLING_CONVERT_PATH = '/v1/convert/source';
 export const DOCLING_SERVE_VERSION = '1.38.2';
 
 /**
+ * How long one Docling request may take (2026-12-18). The seam's default,
+ * 120 s, is a text parser's: on the production parser (one CPU) a 482 KB PDF
+ * ran past it on all three attempts of its night, and nothing indexed it.
+ * Ten minutes fits three attempts and their backoff inside the parser's
+ * window. A slow document holds the one-at-a-time gate that long, so the
+ * queue wait (`DOCLING_QUEUE_WAIT_MS`) must stay longer than it.
+ */
+export const DOCLING_REQUEST_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * The parser's own ceiling on one document, in seconds, sent as
+ * `document_timeout` and held by the service as
+ * `DOCLING_SERVE_MAX_DOCUMENT_TIMEOUT` (deploy/docker-compose.prod.yml). Under
+ * the request deadline, so the parser stops a document before the client
+ * gives up on it.
+ */
+export const DOCLING_DOCUMENT_TIMEOUT_S = 570;
+
+/**
  * Media type → the extension Docling detects the format from. A type not here
  * is `UNSUPPORTED_MEDIA` before anything is sent. `text/plain` is absent on
  * purpose: Docling has no plain-text reader, and the stub reads it.
@@ -97,6 +116,11 @@ export const DOCLING_MIME_EXTENSIONS: Readonly<Record<string, string>> = {
  * (2026-11-27). `target: { kind: 'inbody' }` is stated rather than left to the
  * service: an omitted target resolves to a presigned URL wherever the
  * deployment has artifact storage, and this client reads only an in-body answer.
+ *
+ * `document_timeout` is the parser's own ceiling on one document, a little
+ * under the request deadline: a document too slow to convert ends INSIDE the
+ * parser (a `partial_success`, refused as `PARTIAL_PARSE`) rather than
+ * running on after this client has given up, which docling-serve cannot stop.
  */
 export function buildConvertRequest(bytes: Uint8Array, ext: string): string {
     return JSON.stringify({
@@ -104,6 +128,7 @@ export function buildConvertRequest(bytes: Uint8Array, ext: string): string {
             to_formats: ['json'],
             do_ocr: true,
             image_export_mode: 'placeholder',
+            document_timeout: DOCLING_DOCUMENT_TIMEOUT_S,
         },
         sources: [
             { kind: 'file', base64_string: Buffer.from(bytes).toString('base64'), filename: `document.${ext}` },
@@ -323,7 +348,7 @@ async function inTurn<T>(maxWaitMs: number, work: () => Promise<T>): Promise<{ r
 }
 
 export function createDoclingParser(config: DoclingParserConfig): DocumentParser {
-    const limits: ParserLimits = { ...DEFAULT_PARSER_LIMITS, ...config.limits };
+    const limits: ParserLimits = { ...DEFAULT_PARSER_LIMITS, timeoutMs: DOCLING_REQUEST_TIMEOUT_MS, ...config.limits };
     const url = config.baseUrl.replace(/\/+$/, '') + DOCLING_CONVERT_PATH;
 
     const record = (reason: ParseRefusalReason, fields: Record<string, unknown> = {}): ParseResult => {
