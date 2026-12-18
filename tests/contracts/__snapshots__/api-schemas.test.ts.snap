@@ -2907,6 +2907,27 @@ exports[`API contract — per-schema snapshots schema: EvidenceListItem 1`] = `
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: EvidenceRequestBellRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "state": {
+      "type": "string",
+      "enum": [
+        "DEFAULT",
+        "ON",
+        "OFF"
+      ]
+    }
+  },
+  "required": [
+    "state"
+  ],
+  "additionalProperties": false,
+  "description": "The caller's own bell for an evidence request. ON: every step and comment; OFF: nothing from it; DEFAULT: the usual rules."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: EvidenceRequestCopyForwardRequest 1`] = `
 "{
   "type": "object",

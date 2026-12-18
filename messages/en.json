@@ -5333,6 +5333,32 @@
           "PEOPLE_NOT_ELIGIBLE": "Somebody on it could no longer take part. Check the people, then schedule it again or send it.",
           "AUDIT_READ_ONLY": "Its audit was completed or cancelled."
         }
+      },
+      "bell": {
+        "menuLabel": "Notifications for this request",
+        "buttonLabel": "Notifications for this request: {state}",
+        "state": {
+          "DEFAULT": "Default",
+          "ON": "Bell on",
+          "OFF": "Bell off"
+        },
+        "option": {
+          "DEFAULT": "Default",
+          "ON": "Everything",
+          "OFF": "Nothing"
+        },
+        "hint": {
+          "ON": "Every step and every comment of this request.",
+          "OFF": "No notification about this request.",
+          "DEFAULT_ON_REQUEST": "As your notification settings say, since you are on this request.",
+          "DEFAULT_OFF_REQUEST": "Nothing, since you are not on this request."
+        },
+        "saved": {
+          "DEFAULT": "Back to your usual notifications for this request",
+          "ON": "You will be told of every step and comment",
+          "OFF": "No more notifications about this request"
+        },
+        "failed": "The bell could not be changed. Try again."
       }
     },
     "auditorsMoved": {
@@ -21000,7 +21026,8 @@
       "EVIDENCE_REQUEST_TAG_REMOVED": "Tag taken off an evidence request",
       "EVIDENCE_REQUEST_RELEASE_SCHEDULED": "Release date set on an evidence request",
       "EVIDENCE_REQUEST_RELEASE_CLEARED": "Release date taken off an evidence request",
-      "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released on its date"
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released on its date",
+      "EVIDENCE_REQUEST_BELL_CHANGED": "Evidence request bell changed"
     },
     "entity": {
       "access_review": "Access review",
@@ -21406,7 +21433,8 @@
       "audit_evidence_request_template": "Evidence request template file",
       "audit_evidence_request_tag": "Evidence request tag",
       "audit_firm_request_field": "Firm request field",
-      "audit_firm_request_field_value": "Firm request field value"
+      "audit_firm_request_field_value": "Firm request field value",
+      "audit_evidence_request_bell": "Evidence request bell"
     }
   },
   "workspaceText": {

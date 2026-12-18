@@ -886,6 +886,7 @@
   "Only the assigned reviewer (or a tenant admin) may revoke decisions for this campaign.": "Само назначеният проверяващ (или администратор на работното пространство) може да отменя решения в тази кампания.",
   "Only the assigned reviewer (or a tenant admin) may submit connected-app decisions.": "Само назначеният проверяващ (или администратор на работното пространство) може да подава решения за свързани приложения.",
   "Only the assigned reviewer (or a tenant admin) may submit decisions for this campaign.": "Само назначеният проверяващ (или администратор на работното пространство) може да подава решения в тази кампания.",
+  "Only the audit firm’s people switch a request’s bell.": "Само хората на одиторската фирма превключват звънчето на искане.",
   "Only the author of a reply, or a sales manager, can change it.": "Само авторът на отговора или мениджър продажби може да го промени.",
   "Only the deal’s latest move can be corrected.": "Може да се коригира само последното преместване на сделката.",
   "Only the deal’s owner or a sales manager can change this deal.": "Само собственикът на сделката или мениджър продажби може да я променя.",

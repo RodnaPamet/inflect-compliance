@@ -1057,6 +1057,15 @@ export const EvidenceRequestNoteSchema = z
     .strict()
     .openapi('EvidenceRequestNoteRequest', { description: 'A note the firm keeps on an evidence request; never shown to the client.' });
 
+/** Infleqt Audit 4Uk — the caller's own bell for a request: ON, OFF or back to DEFAULT. */
+export const EvidenceRequestBellSchema = z
+    .object({ state: z.enum(['DEFAULT', 'ON', 'OFF']) })
+    .strict()
+    .openapi('EvidenceRequestBellRequest', {
+        description:
+            "The caller's own bell for an evidence request. ON: every step and comment; OFF: nothing from it; DEFAULT: the usual rules.",
+    });
+
 /** Infleqt Audit 4Uh — a tag typed on a request; the usecase trims, bounds and folds it. */
 export const EvidenceRequestTagSchema = z
     .object({ label: z.string().min(1).max(80) })

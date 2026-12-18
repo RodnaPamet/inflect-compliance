@@ -27,6 +27,12 @@ import { logger } from '@/lib/observability/logger';
 import { MS_PER_DAY, classifyDueWindow, dayKeyInTz, startOfUtcDay, type TaskDueWindow } from '../notifications/task-due';
 import { enqueueEmail } from '../notifications/enqueue';
 import {
+    applyRequestBells,
+    choicesOf,
+    readRequestBellChoices,
+    type RequestBellChoices,
+} from '../notifications/evidence-request-bells';
+import {
     EVIDENCE_REQUEST_DUE_KIND,
     buildEvidenceRequestDueDedupeKey,
     createEvidenceRequestNotifications,
@@ -136,6 +142,14 @@ export async function processEvidenceRequestDueNotifications(
             .map((m) => [`${m.tenantId}:${m.userId}`, { email: m.user.email as string, name: m.user.name }]),
     );
     const runDay = dayKeyInTz(now, tz);
+    // Infleqt Audit 4Uk: somebody who switched a request's bell off hears no
+    // reminder of it; a reminder is not a step, so an ON adds nobody.
+    const bells = new Map<string, RequestBellChoices>();
+    for (const tenantId of tenants) {
+        const ids = due.filter(({ r }) => r.tenantId === tenantId).map(({ r }) => r.id);
+        // guardrail-allow: n+1 — one read per tenant the reminders touch; the scan is capped
+        for (const [requestId, choices] of await readRequestBellChoices(db, tenantId, ids)) bells.set(requestId, choices);
+    }
 
     const byWindow: Record<TaskDueWindow, number> = { week: 0, day: 0, today: 0 };
     let created = 0;
@@ -150,13 +164,14 @@ export async function processEvidenceRequestDueNotifications(
             r.requestees.map((p) => p.userId),
             null,
         ).filter((userId) => active.has(`${r.tenantId}:${userId}`));
-        if (recipients.length === 0) continue;
+        const heard = applyRequestBells(recipients, choicesOf(bells, r.id), { subscribersHear: false, actorUserId: null });
+        if (heard.length === 0) continue;
         // guardrail-allow: n+1 — one insert per request due on a window; the scan is capped
         const { created: n } = await createEvidenceRequestNotifications(
             db,
             kind,
             { tenantId: r.tenantId, tenantSlug: r.tenant.slug, requestId: r.id, number: r.number, title: r.title },
-            recipients,
+            heard,
             (userId) => buildEvidenceRequestDueDedupeKey(r.tenantId, window, r.id, userId, now, tz),
         );
         if (n > 0) {

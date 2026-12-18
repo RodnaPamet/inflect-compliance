@@ -604,6 +604,8 @@ api	audits/evidence-requests	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]	PATCH	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/[requestId]/bell	GET	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/[requestId]/bell	PUT	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/client-items/[itemId]/download	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/evidence	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/evidence/[evidenceId]	DELETE	ADMIT	ADMIT	ADMIT

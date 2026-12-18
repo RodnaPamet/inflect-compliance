@@ -64,13 +64,23 @@ To send it later by itself, choose **{{ui:audits.evidenceRequests.release.schedu
 
 While the request is a draft, open or returned, a requester can attach up to ten files for the company to download and fill in, such as a blank workbook. On the **{{ui:requestPage.tabs.documents}}** tab, under **{{ui:requestTemplates.heading}}**, choose a file and click **{{ui:requestTemplates.attach}}**; click **{{ui:requestTemplates.remove}}** to take one away, and you have a few seconds to click **{{ui:requestTemplates.undo}}**. The company's users see the templates on their own page of the request. A file still waiting for its virus check is named but cannot be opened yet. Once the request is submitted or accepted its templates no longer change. When requests are copied to next year's audit, **{{ui:requestTemplates.copyLabel}}** brings their templates along.
 
+### Choose what this request tells you
+
+The bell button in the page's header says what this request's notifications do for you. Click it and choose:
+
+- **{{ui:audits.evidenceRequests.bell.option.ON}}**: you are told of every step and every comment of this request, even if you neither ask nor are asked it, and whatever your general setting for status changes says.
+- **{{ui:audits.evidenceRequests.bell.option.DEFAULT}}**: the usual rules. If you are on the request, your notification settings decide; if you are not, you are told nothing.
+- **{{ui:audits.evidenceRequests.bell.option.OFF}}**: you are told nothing about this request, not even its due-date reminders.
+
+The choice is yours alone and only for this request; it is not copied when requests are copied to next year's audit. Company users have no bell: somebody asked to answer a request is always told.
+
 ### Change or cancel it
 
 Under **{{ui:common.ui.moreActions}}**, **{{ui:audits.evidenceRequests.detail.edit}}** changes what is asked, the due date and the people, while the request is a draft, open or returned. **{{ui:audits.evidenceRequests.transition.CANCEL}}** closes it for good; it keeps its history.
 
 ## What happens next
 
-Each step rings the bell for the people it concerns, never for the person who took it: the people asked when the request is sent, returned or reopened; the requesters when an answer is submitted; both sides when it is accepted or cancelled. While the request is open or returned, both sides are reminded a week before the due date, the day before and on the day. See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md#staying-informed).
+Each step rings the bell for the people it concerns, never for the person who took it: the people asked when the request is sent, returned or reopened; the requesters when an answer is submitted; both sides when it is accepted or cancelled. While the request is open or returned, both sides are reminded a week before the due date, the day before and on the day. A request's bell changes this for you alone (see [Choose what this request tells you](#choose-what-this-request-tells-you)). See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md#staying-informed).
 
 ## Empty and error states
 
