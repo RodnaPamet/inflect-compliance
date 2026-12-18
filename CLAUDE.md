@@ -6072,6 +6072,23 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   later takes is only flagged (`calendarConflict`), never moved by CRM.
   The link's column is `linkPurpose`: `purpose` is an encrypted manifest
   field name.
+  The screens (P08.3c) are two pages. `admin/crm/booking-schedules` is a
+  page of CRM's admin section (`admin.view` and `crm.team_manage`): one
+  list of every schedule, archived included, and one form that adds and
+  edits a schedule (calendar and host only when adding; weekly hours as
+  local times in the schedule's zone, `24:00` allowed as an end; closed
+  dates; the numbers the server bounds). It sends only what changed and the
+  version on screen; pausing and resuming are a status change, archiving
+  asks first and is final. `crm/bookings` is one list of the bookings the
+  reader sees (upcoming, calendar clashes, the last 30 days), each time on
+  its HOST's clock with the zone named, and a sheet per booking
+  (`booking=<id>`). Holding a time picks a schedule, a person and one of
+  the server's offered starts, a week at a time, under one command id per
+  opening, so a retry replays; a slot taken meanwhile is cleared and the
+  slots read again. Cancel, outcome and new customer links are offered by
+  the read's `can`, each naming the version on screen. A customer link's
+  address (`/crm-booking/<token>`) is shown once, when it is made; the
+  customer's page is P08.3d. Nothing on either page sends a message.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

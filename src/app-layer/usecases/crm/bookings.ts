@@ -90,6 +90,7 @@ export const bookingSelect = {
     createdByUserId: true,
     createdAt: true,
     schedule: { select: { scheduleLabel: true, connectionId: true } },
+    person: { select: { fullName: true } },
     rescheduledTo: { select: { id: true } },
 } satisfies Prisma.CrmBookingSelect;
 
@@ -106,6 +107,8 @@ export interface CrmBookingView {
     scheduleLabel: string;
     hostUserId: string;
     personId: string;
+    /** The person's name: a booking is seen only where its person is. */
+    personName: string;
     startsAt: string;
     endsAt: string;
     timeZone: string;
@@ -148,6 +151,7 @@ function viewOf(ctx: RequestContext, row: CrmBookingRow, now: Date, calendarConf
         scheduleLabel: row.schedule.scheduleLabel,
         hostUserId: row.hostUserId,
         personId: row.personId,
+        personName: row.person.fullName,
         startsAt: row.startsAt.toISOString(),
         endsAt: row.endsAt.toISOString(),
         timeZone: row.timeZone,
