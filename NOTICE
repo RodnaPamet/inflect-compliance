@@ -86,3 +86,21 @@ Noto Sans family (https://github.com/notofonts/latin-greek-cyrillic),
 Copyright 2022 The Noto Project Authors. They are embedded, subset, into the
 PDF reports the product generates. The licence is beside them in
 `src/data/fonts/OFL.txt`.
+
+------------------------------------------------------------------------
+Bulgarian spelling dictionary — bgOffice OOo-spell-bg 4.3 (MPL-2.0)
+------------------------------------------------------------------------
+The postgres-pgvector image (deploy/postgres/) carries bulgarian.dict and
+bulgarian.affix, the bgOffice Bulgarian spelling dictionary, for the PM
+module's text search.
+
+Copyright (C) 2001-2010 Radostin Radnev <radnev@gmail.com>
+
+Offered under the GNU General Public License 2.0 or later, the GNU Lesser
+General Public License 2.1 or later, or the Mozilla Public License 1.1; used
+here under the Mozilla Public License, v. 2.0, through MPL-1.1 section 6.2.
+The files were re-encoded to UTF-8 and renamed, and nothing else changed
+(deploy/postgres/tsearch_data/README.md). The licence text is
+deploy/postgres/tsearch_data/LICENSE-MPL-2.0.txt, and the image carries it
+under /usr/share/doc/postgres-pgvector/bgoffice-bulgarian/. You can obtain a
+copy of the licence at https://mozilla.org/MPL/2.0/.
