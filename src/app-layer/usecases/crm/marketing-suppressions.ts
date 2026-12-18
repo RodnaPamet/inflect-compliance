@@ -28,8 +28,9 @@ import {
     type CrmSuppressionManualCode,
 } from '@/lib/crm/marketing-audience';
 import { assertCrm, assertCrmSuppressionReader, assertMayLiftSuppression, isRecordId } from './policy';
-import { crmEmailHash } from './records';
+import { crmEmailHash, lockCrmContactPointInTx } from './records';
 import { readLatestSuppressionByHash, type CrmLatestSuppression } from './marketing-audience';
+import { appendOptOutPushInTx } from './marketing-optout-push';
 
 export const CRM_SUPPRESSION_PAGE_MAX = 100;
 
@@ -87,9 +88,9 @@ function addressOf(channel: unknown, address: unknown): { channel: CrmContactCha
     return { channel: 'EMAIL', hash, hint };
 }
 
-/** Serialise every fact for one address in this workspace. */
-async function lockAddress(db: PrismaTx, tenantId: string, channel: CrmContactChannel, hash: string): Promise<void> {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `crm-suppression:${tenantId}:${channel}:${hash}`);
+/** Serialise every fact for one address in this workspace (`lockCrmContactPointInTx`). */
+export async function lockSuppressionAddressInTx(db: PrismaTx, tenantId: string, channel: CrmContactChannel, hash: string): Promise<void> {
+    await lockCrmContactPointInTx(db, tenantId, channel, hash);
 }
 
 async function latestOf(db: PrismaTx, tenantId: string, channel: CrmContactChannel, hash: string): Promise<CrmLatestSuppression | null> {
@@ -110,7 +111,7 @@ export async function recordCrmSuppression(
     }
     const { channel, hash, hint } = addressOf(input.channel, input.address);
     return runInTenantContext(ctx, async (db) => {
-        await lockAddress(db, ctx.tenantId, channel, hash);
+        await lockSuppressionAddressInTx(db, ctx.tenantId, channel, hash);
         const latest = await latestOf(db, ctx.tenantId, channel, hash);
         if (latest && latest.kind === 'SUPPRESSED') {
             const row = (await db.crmSuppression.findFirst({ where: { tenantId: ctx.tenantId, id: latest.id }, select: suppressionSelect }))!;
@@ -136,6 +137,7 @@ export async function recordCrmSuppression(
             details: 'Address suppressed',
             detailsJson: { category: 'custom', event: 'crm_suppression_recorded', channel, code: input.code, source: 'MANUAL' },
         });
+        await appendOptOutPushInTx(db, ctx, { entityType: 'CrmSuppression', entityId: row.id, channel });
         return { suppression: viewOf(row, true), replayed: false };
     });
 }
@@ -161,7 +163,7 @@ export async function liftCrmSuppression(
         if (stop.kind !== 'SUPPRESSED') {
             throw badRequest('Only a suppression can be lifted.', { reason: 'CRM_SUPPRESSION_NOT_A_STOP' });
         }
-        await lockAddress(db, ctx.tenantId, stop.channel, stop.contactHash);
+        await lockSuppressionAddressInTx(db, ctx.tenantId, stop.channel, stop.contactHash);
         const latest = await latestOf(db, ctx.tenantId, stop.channel, stop.contactHash);
         if (!latest || latest.id !== stop.id) {
             throw new ConflictError('This address’s suppressions changed meanwhile. Reload them.', { reason: 'CRM_SUPPRESSION_LIFT_STALE' });
@@ -194,6 +196,7 @@ export async function liftCrmSuppression(
                 code: input.code,
             },
         });
+        await appendOptOutPushInTx(db, ctx, { entityType: 'CrmSuppression', entityId: row.id, channel: stop.channel });
         return viewOf(row, true);
     });
 }

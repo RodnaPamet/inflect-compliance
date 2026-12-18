@@ -25,7 +25,7 @@ export const CRM_CAMPAIGN_STATUS_VALUES = [
     'CANCELLED',
     'ARCHIVED',
 ] as const;
-export const CRM_CAMPAIGN_PERSON_DECISION_VALUES = ['SUBMIT', 'WITHDRAW', 'APPROVE', 'RETURN', 'CANCEL', 'ARCHIVE'] as const;
+export const CRM_CAMPAIGN_PERSON_DECISION_VALUES = ['SUBMIT', 'WITHDRAW', 'APPROVE', 'RETURN', 'START', 'PAUSE', 'RESUME', 'CANCEL', 'ARCHIVE'] as const;
 export const CRM_CAMPAIGN_LANGUAGE_VALUES = ['bg', 'en'] as const;
 
 const listQuery = {
@@ -167,5 +167,8 @@ export const CrmCampaignDecisionBody = z
         code: z.string().max(40).nullable().optional(),
     })
     .strict();
+
+/** A sales manager releases the workspace's campaign hold, naming the version read. */
+export const CrmMarketingHoldReleaseBody = z.object({ expectedVersion: version }).strict();
 
 export const CrmCampaignRecipientsQuery = z.object({ cursor: z.string().max(8).optional() }).strip();

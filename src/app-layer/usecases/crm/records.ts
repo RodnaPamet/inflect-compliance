@@ -3,7 +3,7 @@
  * the member check, the optimistic-version refusal, and how a
  * name, an address or a phone number is stored.
  */
-import type { Prisma, CrmTimelineKind } from '@prisma/client';
+import type { Prisma, CrmContactChannel, CrmTimelineKind } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { badRequest, ConflictError } from '@/lib/errors/types';
@@ -95,6 +95,17 @@ export function crmEmailHash(value: string | null | undefined): string | null {
 export function crmPhoneHash(value: string | null | undefined): string | null {
     const v = phoneForLookup(value);
     return v ? hashForLookup(`crm:phone:${v}`) : null;
+}
+
+/**
+ * Serialise every fact about one contact point in this workspace, for the
+ * rest of the transaction: a suppression, a lift, a consent withdrawal, a
+ * stop given back from the sink's record, and campaign dispatch checking the
+ * address again before it sends (P09.2a2). So a stop and a send to the same
+ * address never overlap: whichever commits first, the other sees it.
+ */
+export async function lockCrmContactPointInTx(db: PrismaTx, tenantId: string, channel: CrmContactChannel, hash: string): Promise<void> {
+    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `crm-suppression:${tenantId}:${channel}:${hash}`);
 }
 
 /**
