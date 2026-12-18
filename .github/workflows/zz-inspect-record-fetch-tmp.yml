@@ -1,4 +1,4 @@
-# TEMPORARY, never merged: copies the Inspect run 50300729275's artifact (both
+# TEMPORARY, never merged: copies the Inspect run 50332966315's artifact (both
 # engines' records) onto this orphan branch, byte for byte, so the records can
 # be committed by a reviewed pull request. Runs only on a push to this branch.
 name: zz inspect record fetch (temporary)
@@ -18,17 +18,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: agent-evals-nightly
-          run-id: 50300729275
+          run-id: 50332966315
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: art
       - name: Commit the artifact
         run: |
           set -euo pipefail
           mkdir -p out
+          rm -rf out; mkdir -p out
           cp -r art/. out/
           find out -type f | sort | xargs sha256sum | tee out/SHA256SUMS
           git config user.name "inspect-record-fetch"
           git config user.email "noreply@github.com"
           git add out
-          git commit -m "temporary: the artifact of run 50300729275"
+          git commit -m "temporary: the artifact of run 50332966315"
           git push origin HEAD:claude/inspect-record-fetch-tmp
