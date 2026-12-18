@@ -66,6 +66,16 @@ const MIGRATED_PAGES = [
     'pm/projects/[projectKey]/loading.tsx',
     'pm/work-items/[workItemKey]/page.tsx',
     'pm/work-items/[workItemKey]/loading.tsx',
+    // Islestone module A4a — the PM module's settings section, on
+    // EntityListPage and PageHeader from birth (components in
+    // src/components/pm/settings/).
+    'admin/pm/layout.tsx',
+    'admin/pm/page.tsx',
+    'admin/pm/teams/page.tsx',
+    'admin/pm/teams/[teamId]/page.tsx',
+    'admin/pm/teams/[teamId]/loading.tsx',
+    'admin/pm/work-item-types/page.tsx',
+    'admin/pm/labels/page.tsx',
     'crm/accounts/page.tsx',
     'crm/accounts/AccountsClient.tsx',
     // P03.2b — CRM's real screens: the lead inbox and lead page, the account

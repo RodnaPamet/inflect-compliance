@@ -254,6 +254,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // EntityDetailLayout and is listed as adopted above; the route file
       // only resolves the key.
       "src/app/t/[tenantSlug]/(app)/pm/work-items/[workItemKey]/page.tsx",
+      // Islestone module A4a: a PM team's workflow, the LIST of its states on
+      // EntityListPage, under [teamId] only because the team is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/teams/[teamId]/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {

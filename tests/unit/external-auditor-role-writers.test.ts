@@ -77,6 +77,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/evidence-request-bells.ts': 'refuses an External auditor a request bell (4Uk); reads only',
     'src/lib/roles.ts': 'TENANT_ROLES (readers), BUILT_IN_SCOPE_ROLES, and its unassignable wording',
     'src/lib/permissions.ts': 'getPermissionsForRole: noPermissions()',
+    'src/lib/modules/layered-admin-section.ts': 'LAYERED_ADMIN_SECTION_REFUSED_ROLES: an External auditor is refused a layered module\'s admin section (decision 822); writes no membership',
     'src/lib/modules/pm/contract/roles.ts': 'defaultPmRole and resolvePmRole: an External auditor holds no PM module role (owner decision 802); writes no membership',
     'src/lib/tenant-context.ts': 'ROLE_ORDER: rung 0',
     'src/lib/auth.ts': 'ROLE_HIERARCHY: rung 0',

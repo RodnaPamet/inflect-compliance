@@ -246,6 +246,12 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/stock',
     // P10.3b: its delivery-note templates.
     '/admin/crm/delivery-notes',
+    // Islestone module A4a: the PM module's section (decision 822).
+    '/admin/pm',
+    '/admin/pm/teams',
+    '/admin/pm/teams/[teamId]',
+    '/admin/pm/work-item-types',
+    '/admin/pm/labels',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',

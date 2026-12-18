@@ -203,8 +203,9 @@ describe('owners', () => {
         // idle-deal sweep; P11.3b the organization's rule-template API. PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route, A1 its first schema file (the work core), A2d its first
-        // jobs (the purge and the sort-key rebalance). A later phase that
-        // adds one widens this list in the same diff.
+        // jobs (the purge and the sort-key rebalance), A4a its section of the
+        // admin console (decision 822). A later phase that adds one widens
+        // this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-automation-sweep',
             'jobs.crm-campaign-dispatch',
@@ -227,6 +228,7 @@ describe('owners', () => {
             'routes.org-page:erp',
             'routes.org-page:pm',
             'routes.page:admin/crm',
+            'routes.page:admin/pm',
             'routes.page:crm',
             'routes.page:erp',
             'routes.page:pm',

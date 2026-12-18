@@ -104,13 +104,13 @@ const MINE: WorkItemRow = {
     updatedAt: '2026-12-18T10:00:00.000Z',
 };
 
-function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string } = {}) {
+function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm${mockSearch ? `?${mockSearch}` : ''}`);
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
             <WorkConfigProvider config={CONFIG} affordances={opts.affordances ?? ALL}>
-                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} />
+                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -170,5 +170,15 @@ describe('My Work', () => {
         renderMyWork({ affordances: READ });
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
         expect(document.getElementById('pm-new-work-item-btn')).toBeNull();
+    });
+
+    it("links the module's settings only when the server hands the link (pm_admin.view)", async () => {
+        const { unmount } = renderMyWork({ settingsHref: '/t/acme/admin/pm' });
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/t/acme/admin/pm');
+        unmount();
+        renderMyWork({ affordances: READ });
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
     });
 });

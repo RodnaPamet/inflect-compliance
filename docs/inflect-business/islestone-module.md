@@ -1432,6 +1432,30 @@ As built (A3d, My Work and the home):
   reviews and waiting on.
 - **Copy** is `modules.pm.workItems.myWork.*`, English and Bulgarian.
 
+As built (A4a, settings: teams, workflows, types and labels):
+- **The module's section of the admin console** (decision 822): the pages
+  `admin/pm` (sections and counts), `admin/pm/teams`, `admin/pm/teams/[teamId]`
+  (the team's workflow), `admin/pm/work-item-types` and `admin/pm/labels`,
+  behind the module gate in the section's layout. Each page asks the module's
+  `pm_admin.view` through `ADMIN_PAGE_REQUIREMENTS`, whose PM rows admit
+  every product membership role (`LAYERED_ADMIN_SECTION_ROLES`, beside the
+  edge's refused confined roles in `layered-admin-section.ts`), so the
+  person's role in the module decides, never their inflect role.
+- **Writes are A2's routes** (`pm_admin.manage`). Each page hands its
+  component `workConfigAffordances`, asked on the server, and the component
+  offers a write only where it is true. Deletes (a team, a state with the
+  state its items move to, a label) go through the undo toast; a refusal is
+  shown as the server words it (`reason`).
+- **Cut to A2**: names only (icon, colour and order stay the API's); no
+  estimate unit, field sets, review steps or Question preset, which arrive
+  with their parts.
+- **Reaching it**: the admin landing lists the section through the
+  manifest's `adminNavigation` for a holder of `pm_admin.view`; a module
+  Admin whose inflect role the console landing refuses reaches it from the
+  module's home, which links it for the same key.
+- **Copy** is `modules.pm.settings.*` and two back labels
+  (`common.parentLabels.pmSettings`, `pmTeams`), English and Bulgarian.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

@@ -1,0 +1,438 @@
+/**
+ * The PM module's settings pages (Islestone module A4a; decision 822),
+ * rendered: the landing page's sections and counts; teams, a team's
+ * workflow, work item types and labels, each offering exactly the writes the
+ * server's `workConfigAffordances` hands it; refusals shown as the server
+ * words them; deletes through the undo toast. Queries by role and label;
+ * jest-axe on each page. The server pages' gate is held by
+ * `tests/unit/admin-server-page-gate-render.test.ts`.
+ */
+import * as React from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { axe } from 'jest-axe';
+import { SWRConfig } from 'swr';
+
+jest.mock('next-intl', () => {
+    const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
+    const resolve = (ns: string, key: string): unknown =>
+        `${ns}.${key}`.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), en);
+    const cache = new Map<string, (key: string, params?: Record<string, unknown>) => string>();
+    const make = (ns: string) => {
+        const hit = cache.get(ns);
+        if (hit) return hit;
+        const t = (key: string, params?: Record<string, unknown>) => {
+            let v = resolve(ns, key);
+            if (typeof v !== 'string') return key;
+            if (params) for (const [p, val] of Object.entries(params)) v = (v as string).replace(new RegExp('\\{' + p + '\\}', 'g'), String(val));
+            return v as string;
+        };
+        cache.set(ns, t);
+        return t;
+    };
+    return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
+});
+
+jest.mock('next/navigation', () => ({
+    useParams: () => ({ tenantSlug: 'acme' }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    usePathname: () => '/t/acme/admin/pm/teams',
+    useSearchParams: () => new URLSearchParams(),
+}));
+
+jest.mock('@/lib/tenant-context-provider', () => ({
+    ...jest.requireActual('@/lib/tenant-context-provider'),
+    useTenantContext: () => ({ tenantSlug: 'acme' }),
+    useTenantHref: () => (path: string) => `/t/acme${path}`,
+    useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
+}));
+
+jest.mock('@/components/ui/tooltip', () => ({
+    __esModule: true,
+    Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    TooltipProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    InfoTooltip: ({ content }: { content: string }) => <span>{content}</span>,
+    DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+// ─── sonner: the undo toast's factory captured, the plain toasts recorded ───
+interface CustomCall {
+    id: number;
+    factory: (id: number) => React.ReactElement;
+}
+const mockCustomCalls: CustomCall[] = [];
+const mockToasts: Array<{ kind: string; message: string }> = [];
+jest.mock('sonner', () => {
+    let next = 1;
+    const record = (kind: string) => (message: string) => {
+        mockToasts.push({ kind, message: String(message) });
+        return next++;
+    };
+    const toast = Object.assign(record('message'), {
+        success: record('success'),
+        error: record('error'),
+        info: record('info'),
+        warning: record('warning'),
+        custom: (factory: (id: number) => React.ReactElement) => {
+            const id = next++;
+            mockCustomCalls.push({ id, factory });
+            return id;
+        },
+        dismiss: (id: string | number) => id,
+    });
+    return { toast, Toaster: () => null };
+});
+
+/** The reads: tenant-relative path → body (a function answers per call). */
+const mockReads: Record<string, unknown> = {};
+jest.mock('@/lib/api-client', () => ({
+    ...jest.requireActual('@/lib/api-client'),
+    apiGet: async (url: string) => {
+        const path = url.replace(/^\/api\/t\/acme/, '');
+        if (!(path in mockReads)) throw new Error(`unexpected read ${path}`);
+        const body = mockReads[path];
+        if (body instanceof Error) throw body;
+        return typeof body === 'function' ? (body as () => unknown)() : body;
+    },
+}));
+
+const mockSend = jest.fn();
+jest.mock('@/lib/pm/data/api-client', () => ({
+    ...jest.requireActual('@/lib/pm/data/api-client'),
+    pmSend: (...args: unknown[]) => mockSend(...args),
+}));
+
+import { ApiClientError } from '@/lib/api-client';
+import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
+import { LabelsSettings } from '@/components/pm/settings/LabelsSettings';
+import { SettingsOverview } from '@/components/pm/settings/SettingsOverview';
+import type { PmSettingsAffordances } from '@/components/pm/settings/settings-data';
+import { TeamsSettings } from '@/components/pm/settings/TeamsSettings';
+import { WorkflowStatesSettings } from '@/components/pm/settings/WorkflowStatesSettings';
+import { WorkItemTypesSettings } from '@/components/pm/settings/WorkItemTypesSettings';
+
+const ALL: PmSettingsAffordances = { manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true };
+const NONE: PmSettingsAffordances = { manageWorkConfig: false, createProject: false, editProject: false, archiveProject: false };
+
+const TEAMS = [
+    { id: 'team-1', name: 'Core' },
+    { id: 'team-2', name: 'Growth' },
+];
+const STATES = [
+    { id: 'st-backlog', teamId: 'team-1', name: 'Backlog', category: 'BACKLOG', sortKey: 'a0', isDefault: false, archivedAt: null },
+    { id: 'st-todo', teamId: 'team-1', name: 'Todo', category: 'UNSTARTED', sortKey: 'a1', isDefault: true, archivedAt: null },
+    { id: 'st-progress', teamId: 'team-1', name: 'In progress', category: 'STARTED', sortKey: 'a2', isDefault: false, archivedAt: null },
+    { id: 'st-review', teamId: 'team-1', name: 'In review', category: 'STARTED', sortKey: 'a3', isDefault: false, archivedAt: null },
+    { id: 'st-done', teamId: 'team-1', name: 'Done', category: 'DONE', sortKey: 'a4', isDefault: false, archivedAt: null },
+    { id: 'st-cancelled', teamId: 'team-1', name: 'Cancelled', category: 'CANCELLED', sortKey: 'a5', isDefault: false, archivedAt: null },
+];
+const TYPES = [
+    { id: 'ty-feature', name: 'Feature', archivedAt: null },
+    { id: 'ty-old', name: 'Epic', archivedAt: '2026-11-01T00:00:00.000Z' },
+];
+const LABELS = [
+    { id: 'lb-ui', teamId: null, name: 'UI' },
+    { id: 'lb-api', teamId: 'team-1', name: 'API' },
+];
+
+/** The mirrored DataTable's empty action header cell is upstream's. */
+const axeTable = (container: Element) => axe(container, { rules: { 'empty-table-header': { enabled: false } } });
+
+/** Inside the shell's `<main>`, as the page renders (its headers are no banners there). */
+function renderPage(ui: React.ReactElement) {
+    return render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+            <main>{ui}</main>
+        </SWRConfig>,
+    );
+}
+
+function refusal(message: string, status = 409): ApiClientError {
+    return new ApiClientError(`Request failed with status ${status}`, 'CONFLICT', status, undefined, undefined, message);
+}
+
+/** Close the undo toast's window: the DELETE is sent from inside it. */
+async function closeUndoWindow() {
+    await act(async () => {
+        await jest.advanceTimersByTimeAsync(6000);
+    });
+}
+
+function clickUndo() {
+    const last = mockCustomCalls[mockCustomCalls.length - 1];
+    if (!last) throw new Error('no undo toast');
+    const { onUndo, pendingId } = (last.factory(last.id) as unknown as { props: { onUndo: (id: string) => void; pendingId: string } }).props;
+    act(() => onUndo(pendingId));
+}
+
+beforeEach(() => {
+    for (const k of Object.keys(mockReads)) delete mockReads[k];
+    mockSend.mockReset();
+    mockCustomCalls.length = 0;
+    mockToasts.length = 0;
+    __resetPendingUndoToastsForTest();
+});
+afterEach(() => {
+    __resetPendingUndoToastsForTest();
+    jest.useRealTimers();
+});
+
+describe('the landing page', () => {
+    it('lists the three sections with counts and links into the admin section, and no axe violations', async () => {
+        Object.assign(mockReads, { '/pm/teams': TEAMS, '/pm/work-item-types?includeArchived=true': TYPES, '/pm/labels': LABELS });
+        const { container } = renderPage(<SettingsOverview affordances={ALL} />);
+        expect(screen.getByRole('heading', { level: 1, name: 'Islestone settings' })).toBeInTheDocument();
+        const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+        for (const name of ['Teams', 'Work item types', 'Labels']) {
+            expect(within(nav).getByRole('heading', { level: 2, name })).toBeInTheDocument();
+        }
+        expect(within(nav).getByRole('link', { name: 'Manage teams' })).toHaveAttribute('href', '/t/acme/admin/pm/teams');
+        expect(within(nav).getByRole('link', { name: 'Manage work item types' })).toHaveAttribute('href', '/t/acme/admin/pm/work-item-types');
+        expect(within(nav).getByRole('link', { name: 'Manage labels' })).toHaveAttribute('href', '/t/acme/admin/pm/labels');
+        expect(await screen.findByTestId('pm-settings-count-teams')).toHaveTextContent('2 in this workspace');
+        // An archived type is not counted.
+        expect(screen.getByTestId('pm-settings-count-workItemTypes')).toHaveTextContent('1 in this workspace');
+        expect(screen.queryByText(/You can read these settings/)).toBeNull();
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('tells a reader who may change nothing so', async () => {
+        Object.assign(mockReads, { '/pm/teams': [], '/pm/work-item-types?includeArchived=true': [], '/pm/labels': [] });
+        renderPage(<SettingsOverview affordances={NONE} />);
+        expect(screen.getByText(/You can read these settings/)).toBeInTheDocument();
+        expect(await screen.findByTestId('pm-settings-count-teams')).toHaveTextContent('None yet');
+    });
+});
+
+describe('Teams', () => {
+    it("lists the teams, each linking to its workflow, with no axe violations", async () => {
+        mockReads['/pm/teams'] = TEAMS;
+        const { container } = renderPage(<TeamsSettings affordances={ALL} />);
+        expect(await screen.findByRole('link', { name: 'Core' })).toHaveAttribute('href', '/t/acme/admin/pm/teams/team-1');
+        expect(screen.getByRole('link', { name: 'Edit the workflow of Growth' })).toHaveAttribute('href', '/t/acme/admin/pm/teams/team-2');
+        expect(await axeTable(container)).toHaveNoViolations();
+    });
+
+    it('creates a team and reads the list again', async () => {
+        let teams = TEAMS;
+        mockReads['/pm/teams'] = () => teams;
+        mockReads['/pm/work-item-types?includeArchived=true'] = [];
+        mockSend.mockImplementation(async () => {
+            teams = [...TEAMS, { id: 'team-3', name: 'Platform' }];
+            return { id: 'team-3', name: 'Platform' };
+        });
+        renderPage(<TeamsSettings affordances={ALL} />);
+        await screen.findByRole('link', { name: 'Core' });
+        fireEvent.click(screen.getByRole('button', { name: 'Team' }));
+        fireEvent.change(screen.getByLabelText(/Name/), { target: { value: '  Platform ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create team' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/teams', { name: 'Platform' }));
+        expect(await screen.findByRole('link', { name: 'Platform' })).toBeInTheDocument();
+        expect(mockToasts).toContainEqual({ kind: 'success', message: 'Team Platform created' });
+    });
+
+    it('shows a refused create in the dialog and keeps the name', async () => {
+        mockReads['/pm/teams'] = TEAMS;
+        mockSend.mockRejectedValue(refusal('A team named Core already exists.'));
+        renderPage(<TeamsSettings affordances={ALL} />);
+        await screen.findByRole('link', { name: 'Core' });
+        fireEvent.click(screen.getByRole('button', { name: 'Team' }));
+        fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Core' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create team' }));
+        expect(await screen.findByText('A team named Core already exists.')).toBeInTheDocument();
+        expect(screen.getByLabelText(/Name/)).toHaveValue('Core');
+    });
+
+    it('renames a team', async () => {
+        mockReads['/pm/teams'] = TEAMS;
+        mockReads['/pm/work-item-types?includeArchived=true'] = [];
+        mockSend.mockResolvedValue({});
+        renderPage(<TeamsSettings affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Rename Core' }));
+        fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Core platform' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/teams/team-1', { name: 'Core platform' }));
+    });
+
+    it('hides a deleted team at once; Undo brings it back and nothing is sent', async () => {
+        jest.useFakeTimers();
+        mockReads['/pm/teams'] = TEAMS;
+        renderPage(<TeamsSettings affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Delete Growth' }));
+        await waitFor(() => expect(screen.queryByRole('link', { name: 'Growth' })).toBeNull());
+        clickUndo();
+        expect(await screen.findByRole('link', { name: 'Growth' })).toBeInTheDocument();
+        await closeUndoWindow();
+        expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it('sends the delete when the window closes; a refusal brings the team back with the reason', async () => {
+        jest.useFakeTimers();
+        mockReads['/pm/teams'] = TEAMS;
+        mockSend.mockRejectedValue(refusal('The team still has projects.'));
+        renderPage(<TeamsSettings affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Delete Growth' }));
+        await waitFor(() => expect(screen.queryByRole('link', { name: 'Growth' })).toBeNull());
+        await closeUndoWindow();
+        expect(mockSend).toHaveBeenCalledWith('DELETE', '/api/t/acme/pm/teams/team-2', undefined);
+        expect(await screen.findByRole('link', { name: 'Growth' })).toBeInTheDocument();
+        expect(mockToasts).toContainEqual({ kind: 'error', message: 'The team still has projects.' });
+    });
+
+    it('offers no write to a reader the server says may not manage', async () => {
+        mockReads['/pm/teams'] = TEAMS;
+        renderPage(<TeamsSettings affordances={NONE} />);
+        await screen.findByRole('link', { name: 'Core' });
+        expect(screen.queryByRole('button', { name: 'Team' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Rename|^Delete/ })).toBeNull();
+    });
+});
+
+describe("a team's workflow", () => {
+    beforeEach(() => {
+        mockReads['/pm/teams/team-1'] = { id: 'team-1', name: 'Core', workflowStates: STATES };
+    });
+
+    it('lists the states by category, the default marked, with no axe violations', async () => {
+        const { container } = renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);
+        expect(await screen.findByRole('heading', { level: 1, name: 'Core: workflow' })).toBeInTheDocument();
+        const table = screen.getByTestId('pm-settings-states-table');
+        const names = within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]!.textContent);
+        expect(names).toEqual(['Backlog', 'Todo(Default)', 'In progress', 'In review', 'Done', 'Cancelled']);
+        // The default state is never archived or deleted.
+        expect(screen.queryByRole('button', { name: 'Delete Todo' })).toBeNull();
+        expect(await axeTable(container)).toHaveNoViolations();
+    });
+
+    it('creates a state with the category chosen once', async () => {
+        mockSend.mockResolvedValue({});
+        renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'State' }));
+        expect(screen.getByText('The category cannot be changed later.')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Blocked' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create state' }));
+        await waitFor(() =>
+            expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/teams/team-1/workflow-states', { name: 'Blocked', category: 'UNSTARTED' }),
+        );
+    });
+
+    it('renames a state without offering its category', async () => {
+        mockSend.mockResolvedValue({});
+        renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Rename In review' }));
+        expect(screen.getByText('Category: Started. It cannot be changed.')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Reviewing' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() =>
+            expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/teams/team-1/workflow-states/st-review', { name: 'Reviewing' }),
+        );
+    });
+
+    it('moves a state within its category only', async () => {
+        mockSend.mockResolvedValue({});
+        renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);
+        // Alone in its category: nowhere to move.
+        expect(await screen.findByRole('button', { name: 'Move Backlog up' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Move Backlog down' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Move In progress up' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Move In review up' }));
+        await waitFor(() =>
+            expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/teams/team-1/workflow-states/st-review', { position: { beforeId: 'st-progress' } }),
+        );
+    });
+
+    it("makes a state the default, and shows the server's refusal of an archive", async () => {
+        mockSend.mockResolvedValueOnce({}).mockRejectedValueOnce(refusal('A team keeps one live Done state.'));
+        renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Make Backlog the default state' }));
+        await waitFor(() =>
+            expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/teams/team-1/workflow-states/st-backlog', { isDefault: true }),
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Archive Done' }));
+        await waitFor(() => expect(mockToasts).toContainEqual({ kind: 'error', message: 'A team keeps one live Done state.' }));
+    });
+
+    it('deletes a state through the undo toast, moving its items to the state chosen', async () => {
+        jest.useFakeTimers();
+        mockSend.mockResolvedValue({});
+        renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Delete In review' }));
+        const dialog = screen.getByRole('dialog');
+        expect(within(dialog).getByText('Any work items in In review move to the state you choose.')).toBeInTheDocument();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Delete state' }));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Rename In review' })).toBeNull());
+        expect(mockSend).not.toHaveBeenCalled();
+        await closeUndoWindow();
+        // The default target is another live state of the same category.
+        expect(mockSend).toHaveBeenCalledWith('DELETE', '/api/t/acme/pm/teams/team-1/workflow-states/st-review?moveToStateId=st-progress', undefined);
+    });
+
+    it('lists the workflow read-only for a reader the server says may not manage', async () => {
+        renderPage(<WorkflowStatesSettings teamId="team-1" affordances={NONE} />);
+        await screen.findByRole('heading', { level: 1, name: 'Core: workflow' });
+        expect(screen.queryByRole('button', { name: 'State' })).toBeNull();
+        expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
+    });
+
+    it('says when the team does not exist', async () => {
+        mockReads['/pm/teams/team-9'] = new ApiClientError('Not found', 'NOT_FOUND', 404);
+        renderPage(<WorkflowStatesSettings teamId="team-9" affordances={ALL} />);
+        expect((await screen.findAllByText('This team does not exist.')).length).toBeGreaterThan(0);
+        expect(screen.queryByRole('button', { name: 'State' })).toBeNull();
+    });
+});
+
+describe('Work item types', () => {
+    it('lists the types with their status, creates and archives, with no axe violations', async () => {
+        mockReads['/pm/work-item-types?includeArchived=true'] = TYPES;
+        mockSend.mockResolvedValue({});
+        const { container } = renderPage(<WorkItemTypesSettings affordances={ALL} />);
+        const row = (await screen.findByText('Epic')).closest('tr')!;
+        expect(within(row).getByText('Archived')).toBeInTheDocument();
+        expect(within(row).getByRole('button', { name: 'Unarchive Epic' })).toBeInTheDocument();
+        expect(await axeTable(container)).toHaveNoViolations();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Archive Feature' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/work-item-types/ty-feature', { archived: true }));
+
+        fireEvent.click(screen.getByRole('button', { name: 'Type' }));
+        fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Spike' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create type' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/work-item-types', { name: 'Spike' }));
+    });
+
+    it('offers no write to a reader the server says may not manage', async () => {
+        mockReads['/pm/work-item-types?includeArchived=true'] = TYPES;
+        renderPage(<WorkItemTypesSettings affordances={NONE} />);
+        await screen.findByText('Feature');
+        expect(screen.queryByRole('button', { name: 'Type' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Rename|^Archive/ })).toBeNull();
+    });
+});
+
+describe('Labels', () => {
+    it('lists each label with its scope, creates a team label, with no axe violations', async () => {
+        Object.assign(mockReads, { '/pm/labels': LABELS, '/pm/teams': TEAMS });
+        mockSend.mockResolvedValue({});
+        const { container } = renderPage(<LabelsSettings affordances={ALL} />);
+        const api = (await screen.findByText('API')).closest('tr')!;
+        await waitFor(() => expect(within(api).getByText('Core')).toBeInTheDocument());
+        expect(within(screen.getByText('UI').closest('tr')!).getByText('The whole workspace')).toBeInTheDocument();
+        expect(await axeTable(container)).toHaveNoViolations();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Label' }));
+        fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Infra' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create label' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/labels', { name: 'Infra' }));
+    });
+
+    it('deletes a label through the undo toast', async () => {
+        jest.useFakeTimers();
+        Object.assign(mockReads, { '/pm/labels': LABELS, '/pm/teams': TEAMS });
+        mockSend.mockResolvedValue({});
+        renderPage(<LabelsSettings affordances={ALL} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Delete UI' }));
+        await waitFor(() => expect(screen.queryByText('UI')).toBeNull());
+        await closeUndoWindow();
+        expect(mockSend).toHaveBeenCalledWith('DELETE', '/api/t/acme/pm/labels/lb-ui', undefined);
+    });
+});

@@ -1,0 +1,25 @@
+import type { ReactNode } from 'react';
+import { redirect } from 'next/navigation';
+import { modulePageRefusalTarget } from '@/lib/modules/module-page';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * The PM module's section of the admin console (Islestone module A4a; decision
+ * 822). Asks the module gate on every server render, so a workspace that
+ * does not hold PM never reaches its settings. Each page then asks the
+ * module's own `pm_admin.view` (`ADMIN_PAGE_REQUIREMENTS`), which the
+ * person's role in the module decides, never an inflect role.
+ */
+export default async function PmAdminSectionLayout({
+    children,
+    params,
+}: {
+    children: ReactNode;
+    params: Promise<{ tenantSlug: string }>;
+}) {
+    const { tenantSlug } = await params;
+    const refusal = await modulePageRefusalTarget('PM', tenantSlug);
+    if (refusal) redirect(refusal);
+    return <>{children}</>;
+}
