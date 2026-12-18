@@ -34,8 +34,10 @@ export interface ClientRequestRow {
 }
 
 export interface ClientRequestDetail extends ClientRequestRow {
-    requesters: Array<{ id: string; name: string | null }>;
-    requestees: Array<{ id: string; name: string | null }>;
+    /** The primary owner first and marked (Infleqt Audit 4Ui). */
+    requesters: Array<{ id: string; name: string | null; primary: boolean }>;
+    /** The primary requestee first and marked (4Ui). */
+    requestees: Array<{ id: string; name: string | null; primary: boolean }>;
     history: Array<RequestHistoryEntry & { byName: string | null }>;
     submittedAt: string | null;
     responseNote: string | null;

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Inflect Compliance API",
-    "version": "3.568.0",
+    "version": "3.571.0",
     "description": "Multi-tenant compliance-management API. The schema layer in `src/lib/schemas/index.ts` (request bodies) and `src/lib/dto/*.dto.ts` (response shapes) is the single source of truth — this document is generated from those Zod schemas via `npm run openapi:generate`.\n\n**Authenticating.** To try an endpoint, click **Authorize**:\n- *BearerAuth* (recommended for integrations) — paste a tenant **API key** (`iflk_…`), minted under Admin → API Keys. Sent as `Authorization: Bearer iflk_…`.\n- *SessionCookie* — for the dev/staging \"Try it out\" flow, sign in first; the browser sends the NextAuth session cookie automatically (same-origin only). Its name is `__Secure-next-auth.session-token` over https and `next-auth.session-token` over http.\n\n**Coverage.** Operations marked `x-stub: true` exist and are callable, but their request/response bodies are not yet published in this contract — only the critical-endpoint set carries full schemas. See `docs/api-consumer-guide.md` for the auth, rate-limit, versioning, and error-contract details.",
     "license": {
       "name": "Proprietary"
@@ -2911,6 +2911,22 @@
             },
             "maxItems": 5
           },
+          "primaryRequesterId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "primaryRequesteeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 64
+          },
           "open": {
             "type": "boolean"
           },
@@ -2962,7 +2978,7 @@
           "title"
         ],
         "additionalProperties": false,
-        "description": "Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees."
+        "description": "Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent."
       },
       "EvidenceRequestImportRequest": {
         "type": "object",
@@ -3207,6 +3223,16 @@
             },
             "maxItems": 5
           },
+          "primaryRequesterId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "primaryRequesteeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
           "firmFields": {
             "type": "object",
             "properties": {
@@ -3239,7 +3265,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones. `firmFields` sets the audit firm's request fields, a live value of each named field."
+        "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side's primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm's request fields, a live value of each named field."
       },
       "EvidenceReview": {
         "type": "object",

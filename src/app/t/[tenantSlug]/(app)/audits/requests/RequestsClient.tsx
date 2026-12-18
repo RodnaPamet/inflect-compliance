@@ -51,8 +51,9 @@ import {
     useRequestStatusLabel,
     type EvidenceRequestListPayload,
     type EvidenceRequestRow,
+    type PersonRef,
 } from './_components/request-types';
-import { REQUEST_FILTER_KEYS, buildRequestFilters, type FirmFieldFilter } from './filter-defs';
+import { REQUEST_FILTER_KEYS, buildRequestFilters, type FirmFieldFilter, type PrimaryPeopleFilter } from './filter-defs';
 import { requestFormHref } from './_components/RequestFormPage';
 import type { MyDay } from '@/app-layer/usecases/evidence-request-my-day';
 import { MyDayRail, MyDaySummary } from '@/components/evidence-requests/MyDayPanel';
@@ -77,6 +78,8 @@ export function filterRequests(
     const overdue = (state.overdue ?? []).length > 0;
     const fieldPicks = ([1, 2, 3] as const).map((slot) => ({ slot, ids: state[`field${slot}`] ?? [] }));
     const tagPicks = state.tag ?? [];
+    const ownerPicks = state.owner ?? [];
+    const requesteePicks = state.requestee ?? [];
     const needle = search.trim().toLowerCase();
     const matched = rows.filter(
         (r) =>
@@ -90,6 +93,8 @@ export function filterRequests(
                 (f) => f.ids.length === 0 || f.ids.includes(r.firmFields?.find((x) => x.slot === f.slot)?.value?.id ?? ''),
             ) &&
             (tagPicks.length === 0 || (r.tags ?? []).some((x) => tagPicks.includes(x.key))) &&
+            (ownerPicks.length === 0 || ownerPicks.includes(primaryOf(r.requesters)?.id ?? '')) &&
+            (requesteePicks.length === 0 || requesteePicks.includes(primaryOf(r.requestees)?.id ?? '')) &&
             (!needle || `${r.label} ${r.title} ${r.auditTitle} ${r.description ?? ''}`.toLowerCase().includes(needle)),
     );
     return withoutFinished(matched, options.showFinished, FINISHED_STATUSES, statuses);
@@ -116,6 +121,24 @@ export function firmFieldFilters(rows: readonly EvidenceRequestRow[]): FirmField
             name,
             values: [...seen].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
         }));
+}
+
+/** A side's primary (4Ui): the one marked, else the first. */
+export function primaryOf(people: readonly PersonRef[]): PersonRef | undefined {
+    return people.find((p) => p.primary) ?? people[0];
+}
+
+/** The primary owners and primary requestees the rows carry (4Ui), each once, by name. Exported for tests. */
+export function rowPrimaries(rows: readonly EvidenceRequestRow[], fallback: string): PrimaryPeopleFilter {
+    const collect = (side: 'requesters' | 'requestees') => {
+        const seen = new Map<string, string>();
+        for (const r of rows) {
+            const p = primaryOf(r[side]);
+            if (p && !seen.has(p.id)) seen.set(p.id, personName(p, fallback));
+        }
+        return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+    };
+    return { owners: collect('requesters'), requestees: collect('requestees') };
 }
 
 /** The tags the rows carry (4Uh), each once by key, sorted by label. Exported for tests. */
@@ -150,6 +173,7 @@ export function RequestsClient({
     }, [rows]);
     const firmFields = useMemo(() => firmFieldFilters(rows), [rows]);
     const tags = useMemo(() => rowTags(rows), [rows]);
+    const primaries = useMemo(() => rowPrimaries(rows, tAudits('evidenceRequests.detail.someone')), [rows, tAudits]);
     const filters = useMemo(
         () =>
             buildRequestFilters(
@@ -158,8 +182,9 @@ export function RequestsClient({
                 audits,
                 firmFields,
                 tags,
+                primaries,
             ),
-        [tAudits, tGroup, audits, firmFields, tags],
+        [tAudits, tGroup, audits, firmFields, tags, primaries],
     );
     const filterCtx = useFilterContext(filters, [...REQUEST_FILTER_KEYS]);
     // Read once: a filter moved later re-renders the server page, and the
@@ -324,12 +349,29 @@ function RequestsInner({
                             <span className="text-content-subtle">{t('evidenceRequests.noDue')}</span>
                         ),
                 },
+                // The primary owner (4Ui): sorts and filters with the list.
+                {
+                    id: 'owner',
+                    minSize: 180,
+                    maxSize: 180,
+                    header: t('evidenceRequests.primary.ownerColumn'),
+                    accessorFn: (r) => primaryOf(r.requesters)?.name ?? '',
+                    cell: ({ row }) => {
+                        const owner = primaryOf(row.original.requesters);
+                        return (
+                            <span className="text-content-muted">
+                                {owner ? personName(owner, t('evidenceRequests.detail.someone')) : t('evidenceRequests.nobody')}
+                            </span>
+                        );
+                    },
+                },
                 {
                     id: 'requestees',
                     minSize: 220,
                     maxSize: 220,
                     header: t('evidenceRequests.colRequestees'),
-                    accessorFn: (r) => r.requestees.map((p) => p.name ?? '').join(', '),
+                    // Sorted by the primary requestee (4Ui), who is listed first.
+                    accessorFn: (r) => primaryOf(r.requestees)?.name ?? '',
                     cell: ({ row }) => (
                         <span className="text-content-muted">
                             {row.original.requestees.length > 0

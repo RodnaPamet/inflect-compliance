@@ -42,7 +42,9 @@ In an audit firm, each request field the firm has named (on its settings page) h
 
 When any request carries a tag, a **{{ui:audits.evidenceRequests.tags.column}}** column shows them, and the **{{ui:audits.evidenceRequests.tags.filter}}** filter shows the requests carrying any of the tags you pick. Tags are your firm's own labels: the company's users never see them. Copying requests to a new audit brings their tags with them.
 
-Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**. The search box finds a request by its number, title, audit or description.
+The **{{ui:audits.evidenceRequests.primary.ownerColumn}}** column names each request's primary owner, and the people asked are listed with the primary requestee first; both columns sort by the primary. Being primary changes nothing else: every requester and everyone asked still hears of the request and finds it under their own requests.
+
+Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**, and by **{{ui:audits.evidenceRequests.primary.ownerFilter}}** or **{{ui:audits.evidenceRequests.primary.requesteeFilter}}**. The search box finds a request by its number, title, audit or description.
 
 ### {{ui:myDay.title}}
 
@@ -62,7 +64,7 @@ Click **{{ui:audits.evidenceRequests.panel.new}}** above the list and choose the
 
 1. Say what you need, and add details and a due date if you want to.
 2. Under **{{ui:audits.evidenceRequests.form.labelRequesters}}**, add up to four more people doing audit fieldwork. You are always a requester.
-3. Under **{{ui:audits.evidenceRequests.form.labelRequestees}}**, choose one to five people who can upload evidence. Nobody can be on both sides.
+3. Under **{{ui:audits.evidenceRequests.form.labelRequestees}}**, choose one to five people who can upload evidence. Nobody can be on both sides. Once a side has more than one person, choose its **{{ui:audits.evidenceRequests.form.labelPrimaryRequester}}** or **{{ui:audits.evidenceRequests.form.labelPrimaryRequestee}}**: the one who answers for the request. Otherwise it is the first person on that side, and on a new request you are the primary owner.
 4. Under **{{ui:requestTemplates.formSection}}**, choose any files the company should download and fill in, such as a blank workbook, up to ten. They are attached when you save; when you send the request, they are attached first, so the people asked never see it without them. A file that does not go through is named, and you are taken to the request's page to add it again.
 5. In an audit firm, under **{{ui:audits.evidenceRequests.firmFields.formSection}}**, choose a value for each of the firm's request fields, or leave it empty. Only the values the firm offers are listed. Under **{{ui:audits.evidenceRequests.tags.formSection}}**, pick tags your workspace already uses or type new ones, up to ten. A request's tags are changed afterwards on its page.
 6. Click **{{ui:audits.evidenceRequests.form.saveDraft}}** to keep it to yourselves for now, or **{{ui:audits.evidenceRequests.form.request}}** to send it.
