@@ -121,6 +121,7 @@ const narrowingEdit = (expectedVersion: number) => ({
         maxAutonomyLevel: 0,
         maxActionsPerRun: 0,
         maxActionsPerDay: 0,
+        maxTokensPerRun: 200_000,
         escalationTriggers: [...ALL_TRIGGERS],
         approvalRung: 'SECOND_APPROVER' as const,
     },

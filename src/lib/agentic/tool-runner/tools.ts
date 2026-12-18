@@ -38,6 +38,7 @@ import type { BetaRunnableTool, BetaToolRunContext } from '@anthropic-ai/sdk/lib
 import type { BetaToolUnion } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 
 import type { RequestContext } from '@/app-layer/types';
+import { SerialQueue, type CallCheckpointHooks } from '@/lib/agentic/engine-tools/serial-queue';
 import { recordStep } from '@/lib/agentic/drivers/step-recorder';
 import {
     asToolArgs,
@@ -493,57 +494,8 @@ export function resumedToolsFor(
     });
 }
 
-/**
- * What a queue tells the run's checkpoint about each call it runs (#5854 item
- * 3), keyed by the model's `tool_use` id. Only the parent's queue of a run
- * executed under a lease carries them; a sub-agent's queue and every other
- * engine's carry none.
- */
-export interface CallCheckpointHooks {
-    /**
-     * Name the call in flight BEFORE it starts. A call whose start could not be
-     * recorded is not made: the hook throws, and the model reads the refusal.
-     */
-    start(toolUseId: string): Promise<void>;
-    /** Keep the call's result once it settled. Never throws. */
-    settle(toolUseId: string, outcome: { readonly returned: unknown } | { readonly threw: unknown }): Promise<void>;
-}
-
-/** Runs one task at a time, in the order they were queued. */
-export class SerialQueue {
-    private tail: Promise<unknown> = Promise.resolve();
-
-    constructor(private readonly hooks?: CallCheckpointHooks) {}
-
-    /**
-     * Queue one task. A task that is a model's tool call names its `tool_use`
-     * id, so a queue that keeps a checkpoint records the call in flight before
-     * it starts and its result once it settled, inside the queue: one call at a
-     * time, in the order the calls were made.
-     */
-    run<T>(task: () => Promise<T>, toolUseId?: string): Promise<T> {
-        const hooks = this.hooks;
-        const work =
-            hooks && toolUseId !== undefined
-                ? async (): Promise<T> => {
-                      await hooks.start(toolUseId);
-                      let result: T;
-                      try {
-                          result = await task();
-                      } catch (err) {
-                          await hooks.settle(toolUseId, { threw: err });
-                          throw err;
-                      }
-                      await hooks.settle(toolUseId, { returned: result });
-                      return result;
-                  }
-                : task;
-        const next = this.tail.then(work, work);
-        // The queue continues past a failed task; the failure goes to its caller.
-        this.tail = next.catch(() => undefined);
-        return next;
-    }
-}
+// The per-run queue lives in `engine-tools/serial-queue.ts`, shared with Flue.
+export { SerialQueue, type CallCheckpointHooks };
 
 /**
  * The run's tools: the read surface and, unless the definition is read-only,

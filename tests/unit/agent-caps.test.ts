@@ -80,7 +80,7 @@ import {
     type EffectiveRunCaps,
     type RunCapKind,
 } from '@/lib/agentic/run-caps';
-import { ACTION_CAP_LADDER } from '@/lib/agentic/policy-card';
+import { ACTION_CAP_LADDER, TOKEN_CAP_LADDER, TOKEN_CAP_TOP } from '@/lib/agentic/policy-card';
 import {
     computeContextLink,
     CONTEXT_ENVELOPE_VERSION,
@@ -167,6 +167,26 @@ describe('composing the engine ceiling with the agent policy card', () => {
         for (const kind of RUN_CAP_KINDS) {
             expect(uncarded[kind].limit).toBeLessThanOrEqual(mostPermissiveCard[kind].limit);
         }
+    });
+
+    it('a card narrows the TOKENS axis from its token ceiling, and its top rung is the engine', () => {
+        // Owner decision 2026-12-18 (Inspect Phase 2): a card may hold an agent's
+        // runs below the engine's token cap, never above it.
+        const narrowed = resolveRunCaps({ maxActionsPerRun: 25, maxTokensPerRun: 20_000 });
+        expect(narrowed.TOKENS).toStrictEqual({ limit: 20_000, source: 'POLICY_CARD' });
+        expect(TOKEN_CAP_TOP).toBe(ENGINE_RUN_CAPS.TOKENS);
+        const top = resolveRunCaps({ maxActionsPerRun: 25, maxTokensPerRun: TOKEN_CAP_TOP });
+        expect(top.TOKENS).toStrictEqual({ limit: ENGINE_RUN_CAPS.TOKENS, source: 'ENGINE' });
+        for (const rung of TOKEN_CAP_LADDER) {
+            expect(resolveRunCaps({ maxActionsPerRun: 25, maxTokensPerRun: rung }).TOKENS.limit).toBeLessThanOrEqual(
+                ENGINE_RUN_CAPS.TOKENS,
+            );
+        }
+        // A card value without the term (a structural caller) contributes none.
+        expect(resolveRunCaps({ maxActionsPerRun: 25 }).TOKENS).toStrictEqual({
+            limit: ENGINE_RUN_CAPS.TOKENS,
+            source: 'ENGINE',
+        });
     });
 
     it('the proposal axis is bounded independently of the tool-call axis', () => {

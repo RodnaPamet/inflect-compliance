@@ -12,7 +12,9 @@
  *   • every route asks `crm.finance_review` before the usecase, takes the
  *     command id from the body or the header, answers 201 or 200 for a replay
  *     or an unchanged reference, and refuses a body naming an amount, a
- *     status, an issuer route or a workspace.
+ *     status, an issuer route or a workspace;
+ *   • a commit names the preview it confirms (`expectedContentHash`, a
+ *     SHA-256 in lowercase hex) and is refused without one.
  */
 import { readFileSync } from 'fs';
 import path from 'path';
@@ -222,7 +224,7 @@ describe('the handoff routes', () => {
         getTenantCtxMock.mockResolvedValue(ctx());
         const refused = [
             await handoffs.GET(json('/api/t/acme/crm/finance/handoffs', 'GET'), slug),
-            await handoffs.POST(json('/api/t/acme/crm/finance/handoffs', 'POST', { intentIds: ['i-1'], commandId: 'command-1' }), slug),
+            await handoffs.POST(json('/api/t/acme/crm/finance/handoffs', 'POST', { intentIds: ['i-1'], commandId: 'command-1', expectedContentHash: 'a'.repeat(64) }), slug),
             await preview.POST(json('/api/t/acme/crm/finance/handoffs/preview', 'POST', { intentIds: ['i-1'] }), slug),
             await handoff.GET(json('/api/t/acme/crm/finance/handoffs/batch-1', 'GET'), batch),
             await download.GET(json('/api/t/acme/crm/finance/handoffs/batch-1/download', 'GET'), batch),
@@ -247,21 +249,27 @@ describe('the handoff routes', () => {
         expect(calls[2]).toMatchObject({ fn: 'get', args: [expect.anything(), 'batch-1'] });
     });
 
-    it('commits with the command from the body or the header, 201 then 200 for a replay, and names intents only', async () => {
+    it('commits with the command from the body or the header and the preview it confirms, 201 then 200 for a replay, and names intents only', async () => {
         const url = '/api/t/acme/crm/finance/handoffs';
-        const first = await handoffs.POST(json(url, 'POST', { intentIds: ['i-1'], commandId: 'command-1' }), slug);
+        const expectedContentHash = 'a'.repeat(64);
+        const first = await handoffs.POST(json(url, 'POST', { intentIds: ['i-1'], commandId: 'command-1', expectedContentHash }), slug);
         expect(first.status).toBe(201);
-        expect(calls[0]).toMatchObject({ fn: 'commit', args: [expect.anything(), { intentIds: ['i-1'], commandId: 'command-1' }] });
-        const replay = await handoffs.POST(json(url, 'POST', { intentIds: ['i-1'] }, { 'idempotency-key': 'seen-before-1' }), slug);
+        expect(calls[0]).toEqual({ fn: 'commit', args: [expect.anything(), { intentIds: ['i-1'], commandId: 'command-1', expectedContentHash }] });
+        const replay = await handoffs.POST(json(url, 'POST', { intentIds: ['i-1'], expectedContentHash }, { 'idempotency-key': 'seen-before-1' }), slug);
         expect(replay.status).toBe(200);
-        expect((await handoffs.POST(json(url, 'POST', { intentIds: ['i-1'] }), slug)).status).toBe(400);
+        expect((await handoffs.POST(json(url, 'POST', { intentIds: ['i-1'], expectedContentHash }), slug)).status).toBe(400);
         for (const body of [
-            { intentIds: [], commandId: 'command-2' },
-            { intentIds: Array.from({ length: 101 }, (_, i) => `i-${i}`), commandId: 'command-2' },
-            { intentIds: ['i-1'], commandId: 'command-2', issuer: 'NATIVE' },
-            { intentIds: ['i-1'], commandId: 'command-2', grossMinor: 1 },
-            { intentIds: ['i-1'], commandId: 'command-2', tenantId: 'tenant-B' },
-            { revisionIds: ['rev-1'], commandId: 'command-2' },
+            { intentIds: [], commandId: 'command-2', expectedContentHash },
+            { intentIds: Array.from({ length: 101 }, (_, i) => `i-${i}`), commandId: 'command-2', expectedContentHash },
+            { intentIds: ['i-1'], commandId: 'command-2', expectedContentHash, issuer: 'NATIVE' },
+            { intentIds: ['i-1'], commandId: 'command-2', expectedContentHash, grossMinor: 1 },
+            { intentIds: ['i-1'], commandId: 'command-2', expectedContentHash, tenantId: 'tenant-B' },
+            { revisionIds: ['rev-1'], commandId: 'command-2', expectedContentHash },
+            // No preview named, or not a SHA-256 in lowercase hex.
+            { intentIds: ['i-1'], commandId: 'command-2' },
+            { intentIds: ['i-1'], commandId: 'command-2', expectedContentHash: 'A'.repeat(64) },
+            { intentIds: ['i-1'], commandId: 'command-2', expectedContentHash: 'a'.repeat(63) },
+            { intentIds: ['i-1'], commandId: 'command-2', expectedContentHash: null },
         ]) {
             expect((await handoffs.POST(json(url, 'POST', body), slug)).status).toBe(400);
         }

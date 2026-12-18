@@ -25,6 +25,7 @@ import {
     monthlyBudgetRefusalMessage,
 } from '@/lib/agentic/monthly-budget';
 import { ENGINE_RUN_CAPS, resolveRunCaps } from '@/lib/agentic/run-caps';
+import { TOKEN_CAP_LADDER, TOKEN_CAP_TOP } from '@/lib/agentic/policy-card';
 
 describe('an absent budget is unlimited, not zero', () => {
     it.each([null, undefined])('admits any run when the budget is %p', (budgetTokens) => {
@@ -171,22 +172,23 @@ describe('the month boundary is UTC and inclusive of its first instant', () => {
 });
 
 describe('the run bound the policy reads is the right one', () => {
-    it('the TOKENS axis is the engine ceiling whatever the policy card says', () => {
+    it('no policy card can raise the TOKENS axis above the engine ceiling the policy reserves', () => {
         // THE ASSERTION THAT MAKES THE OMISSION SAFE. `monthly-budget-policy.ts`
-        // uses ENGINE_RUN_CAPS.TOKENS directly and never loads the policy card,
-        // on the grounds that the card cannot narrow this axis. That is true
-        // today — `resolveRunCaps` returns engineCap('TOKENS') unconditionally
-        // and narrows only TOOL_CALLS — and it is exactly the kind of fact that
-        // stops being true without anybody noticing.
-        //
-        // A card at the tightest action limit expressible must still leave the
-        // token ceiling alone. When that changes, this fails, and the policy
-        // has to start reading the card.
-        for (const maxActionsPerRun of [1, 5, 1000]) {
-            expect(resolveRunCaps({ maxActionsPerRun }).TOKENS.limit).toBe(
-                ENGINE_RUN_CAPS.TOKENS,
-            );
+        // reserves ENGINE_RUN_CAPS.TOKENS and never loads the policy card. A
+        // card can narrow the axis (`maxTokensPerRun`, 2026-12-18) but never
+        // raise it, so the reserved worst case is never understated. When a
+        // card can exceed the engine, this fails, and the policy has to start
+        // reading the card.
+        for (const maxTokensPerRun of TOKEN_CAP_LADDER) {
+            for (const maxActionsPerRun of [1, 5, 1000]) {
+                expect(resolveRunCaps({ maxActionsPerRun, maxTokensPerRun }).TOKENS.limit).toBeLessThanOrEqual(
+                    ENGINE_RUN_CAPS.TOKENS,
+                );
+            }
         }
+        expect(resolveRunCaps({ maxActionsPerRun: 5, maxTokensPerRun: TOKEN_CAP_TOP }).TOKENS.limit).toBe(
+            ENGINE_RUN_CAPS.TOKENS,
+        );
         expect(resolveRunCaps(null).TOKENS.limit).toBe(ENGINE_RUN_CAPS.TOKENS);
     });
 

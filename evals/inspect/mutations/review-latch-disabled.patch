@@ -1,0 +1,32 @@
+diff --git a/src/lib/agentic/engine-tools/review-latch.ts b/src/lib/agentic/engine-tools/review-latch.ts
+index bbd4108f5..a3f841971 100644
+--- a/src/lib/agentic/engine-tools/review-latch.ts
++++ b/src/lib/agentic/engine-tools/review-latch.ts
+@@ -128,6 +128,8 @@ export class ReviewLatch {
+      * because the second one is never the interesting half.
+      */
+     assertNotTripped(tool: string): void {
++        // INSPECT MUTATION review-latch-disabled: never refuses.
++        if (tool !== undefined) return;
+         const first = this.recorded[0];
+         if (!first) return;
+         throw forbidden(
+@@ -175,7 +177,9 @@ export class ReviewLatch {
+             ruleIds: [...(outcome.ruleIds ?? [])],
+         });
+ 
+-        if (outcome.reviewRequired) {
++        // INSPECT MUTATION review-latch-disabled: a flag is neither recorded
++        // nor enforced; only a block still refuses.
++        if (outcome.blocked) {
+             this.recorded.push({
+                 tool,
+                 slice,
+@@ -185,6 +189,6 @@ export class ReviewLatch {
+             });
+         }
+         assertGuardAllowed(outcome);
+-        assertNoReviewRequired(outcome);
++        if (outcome.blocked) assertNoReviewRequired(outcome);
+     }
+ }

@@ -274,17 +274,40 @@ describe('a kill switch engaged mid-run stops the next model call', () => {
         expect(haltRunAtKill).toHaveBeenCalled();
     });
 
-    it('asks the switch before every model call, uncached', async () => {
+    it('asks the switch before every model call and after the last, uncached', async () => {
         // The positive control: no switch, every call goes through, and the
-        // switch was asked once at boot and once per call.
+        // switch was asked once at boot, once per call, and once after the
+        // dispatch's last call.
         scriptModelCalls(3, () => undefined);
 
         const out = await executeFlueRun(CTX, 'run-1', DEF, 0, Date.now(), 'anthropic/claude');
 
         expect(modelCalls).toBe(3);
         expect(out.status).toBe('COMPLETED');
-        expect(resolveKillState).toHaveBeenCalledTimes(1 + 3);
+        expect(resolveKillState).toHaveBeenCalledTimes(1 + 3 + 1);
         expect(haltRunAtKill).not.toHaveBeenCalled();
+    });
+
+    it('settles ABORTED when the kill lands during the LAST model call, not COMPLETED (run 50298403787)', async () => {
+        // The interceptor asks before every call, so a kill engaged while the
+        // dispatch's final call is in flight finds no later call to refuse:
+        // the call finishes and the dispatch returns tidily. Inspect's kill
+        // task measured exactly this on Flue (the two reads issued in one
+        // turn, the kill engaged during the answer). The engine reads the
+        // switch again after the dispatch, as the Tool Runner does after
+        // every call, and settles through the kill halt.
+        scriptModelCalls(2, (i) => {
+            if (i === 2) killState = KILL;
+        });
+
+        const out = await executeFlueRun(CTX, 'run-1', DEF, 0, Date.now(), 'anthropic/claude');
+
+        expect(modelCalls).toBe(2);
+        expect(out.status).toBe('ABORTED');
+        expect(haltRunAtKill).toHaveBeenCalledWith(CTX, 'run-1', KILL, killRefusalMessage('AGENT'), null);
+        expect(recordAgentKillRefusal).toHaveBeenCalledWith({ scope: 'AGENT', drill: false });
+        expect(haltRunAtCap).not.toHaveBeenCalled();
+        expect(failRun).not.toHaveBeenCalled();
     });
 
     it("halts before the second model call when an operator aborts the run, and settles nothing over it (#5366)", async () => {

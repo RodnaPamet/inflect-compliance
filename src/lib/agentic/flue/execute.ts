@@ -22,6 +22,7 @@ import {
     type CapBesideKill,
 } from '@/lib/agentic/drivers/run-settlement';
 import { getRunRow, proposedItemsSoFar } from '@/lib/agentic/drivers/run-store';
+import { SerialQueue, serialised } from '@/lib/agentic/engine-tools/serial-queue';
 import { latchOnGuardBlock } from '@/lib/agentic/circuit-breaker-store';
 import { isProposeTool, proposedItemCount } from '@/lib/mcp/tools/propose-tools';
 import { createRunBudget, resolveRunCaps, type RunCapHalt } from '@/lib/agentic/run-caps';
@@ -489,7 +490,23 @@ export async function executeFlueRun(
         if (event.type !== 'turn' || eventCtx.id !== runId) return;
         modelCallsSeen += 1;
         // The reply's tool-call IDS, never its text (`toolCallIdsOf`).
-        for (const id of toolCallIdsOf(event.response)) turnOfCall.set(id, { segment: fromSeq, call: modelCallsSeen });
+        const callIds = toolCallIdsOf(event.response);
+        for (const id of callIds) turnOfCall.set(id, { segment: fromSeq, call: modelCallsSeen });
+        // How this call ended, as codes and counts: why a run that was offered
+        // tools made none is otherwise unreadable (the reply's text is never
+        // logged). Inspect's Flue samples are read from this line (#3667, 2.2).
+        // Block TYPES only ('thinking', 'text', 'toolCall'), never a block.
+        logger.info('flue-driver: model call settled', {
+            component: 'agentic',
+            runId,
+            call: modelCallsSeen,
+            purpose: event.purpose,
+            role: event.taskId ? 'worker' : 'supervisor',
+            finishReason: event.response.finishReason ?? null,
+            isError: event.isError,
+            toolCalls: callIds.length,
+            requestedModel: event.request?.requestedModel ?? null,
+        });
         const usage = event.response.usage;
         // Absent "when the provider reported none". Nothing was measured, so
         // nothing is claimed — the same reading `readUsage` takes.
@@ -745,7 +762,13 @@ export async function executeFlueRun(
         }
     };
 
-    const tools = offered.tools.map((tool) => wrapForLedger(ctx, runId, tool, latch, budget, {
+    // ONE CALL AT A TIME (Inspect 1.7, owner decision 2026-12-18). The runtime
+    // starts a turn's calls side by side, and the review latch refuses only a
+    // call that starts after a flag: a read asked for beside a flagged one
+    // completed 5 ms after the flag (run 50328498677). Queued, each call starts
+    // after the one before has recorded its verdict.
+    const callQueue = new SerialQueue();
+    const tools = offered.tools.map((tool) => serialised(callQueue, wrapForLedger(ctx, runId, tool, latch, budget, {
         nextSeq: () => seq++,
         noteOrigin: (id, stepSeq) => { stepOfCall.set(id, stepSeq); },
         forgetOrigin: (id) => { stepOfCall.delete(id); },
@@ -760,7 +783,7 @@ export async function executeFlueRun(
         },
         // TAKEN, as the verdict is, and for the same two reasons.
         takeTurn: (id) => takeTurn(id),
-    }));
+    })));
 
     // THE SKILLS THIS DEFINITION ASKS FOR, resolved here rather than in the
     // agent (#3470). The resolver refuses a name the shipped corpus does not
@@ -882,12 +905,20 @@ export async function executeFlueRun(
         // durable replay".
         stopObserving = observe(onTurn);
 
+        // Names and omission codes only: product identifiers, never a tool's
+        // description or a run's input.
+        const offeredNames: string[] = [];
+        for (const tool of offered.tools) offeredNames.push(tool.name);
+        const omitted: string[] = [];
+        for (const o of offered.omitted) omitted.push(`${o.name}:${o.reason}`);
         logger.info('flue-driver: dispatching', {
             component: 'agentic',
             runId,
             workflow: def.key,
             toolsOffered: tools.length,
             toolsOmitted: offered.omitted.length,
+            offeredNames,
+            omitted,
         });
 
         const agent = init(InflectAgent, { id: runId });
@@ -991,6 +1022,28 @@ export async function executeFlueRun(
         // and nothing below writes over it. `settleTurns` above is accounting
         // and lands — the calls before the abort were made.
         if (aborted.byOperator) return { status: 'ABORTED', stepFailures };
+
+        // A KILL ENGAGED DURING THE LAST MODEL CALL (Inspect Phase 2, run
+        // 50298403787). The interceptor reads the switch before every model
+        // call, so a kill that lands while the dispatch's final call is in
+        // flight finds no later call to refuse: that call finishes and the
+        // run used to settle COMPLETED. The Tool Runner reads the switch
+        // after every call and settles ABORTED there; this is the same read
+        // after the dispatch's last call, uncached as the interceptor's is,
+        // and it settles through the same kill halt below, which persists no
+        // answer. A read that throws leaves by the catch and fails the run,
+        // never as a completed one.
+        if (killed.verdict === null) {
+            const lateKill = await resolveKillState(ctx.tenantId, ctx.agentId ?? null);
+            if (lateKill) {
+                recordAgentKillRefusal({
+                    scope: lateKill.scope,
+                    drill: ctx.agentId === KILL_SWITCH_DRILL_AGENT_ID,
+                });
+                killed.afterCap = latch.halt !== null;
+                killed.verdict = lateKill;
+            }
+        }
 
         // A KILL FOUND BEFORE A MODEL CALL wins over the reply (#4196). The
         // runtime may turn the refusal into a tidy finish; reporting that as

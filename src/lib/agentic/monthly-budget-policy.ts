@@ -8,16 +8,16 @@
  *
  * ## Why the run's bound is the ENGINE ceiling and not a card-narrowed one
  *
- * Checked rather than assumed. `resolveRunCaps` narrows exactly one axis by the
- * policy card — `TOOL_CALLS`, from `maxActionsPerRun` — and returns
- * `engineCap('TOKENS')` unconditionally. So a run's token ceiling is
- * `ENGINE_RUN_CAPS.TOKENS` whatever card is in force, and reading the card here
- * would be a database round trip that cannot change the answer.
- *
- * If a future card ever gains a token term, this is the line that has to move,
- * and `tests/unit/agent-monthly-budget.test.ts` asserts the equality that makes
- * the omission safe today — so it fails here rather than silently over-charging
- * a narrowed run.
+ * Checked rather than assumed. Since 2026-12-18 a card CAN narrow `TOKENS`
+ * (`maxTokensPerRun`), but only downward: its top rung is the engine's own
+ * cap, so `resolveRunCaps(card).TOKENS.limit <= ENGINE_RUN_CAPS.TOKENS` for
+ * every card. Reserving the engine ceiling therefore never UNDERSTATES a run's
+ * worst case. It can overstate it for a narrowed agent, which refuses a run a
+ * little earlier than the budget strictly requires: the safe direction, and
+ * not worth a card read on the hot path of every run start.
+ * `tests/unit/agent-monthly-budget.test.ts` asserts the inequality, so a card
+ * that could ever RAISE the ceiling fails there rather than letting a run spend
+ * past the budget this check reserved.
  */
 import prisma from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';

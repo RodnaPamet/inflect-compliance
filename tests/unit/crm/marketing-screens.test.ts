@@ -3,8 +3,13 @@
  * a list's page and the segment form decide with. The hub reads the same API
  * path on the server and in the browser; the segment form checks rules as the
  * server does, so the page never sends rules the routes refuse; an audience's
- * counts are shown only when they add up.
+ * counts are shown only when they add up. A campaign's results (P09.3b) list
+ * why messages were not sent in the order dispatch asks, say how many sink
+ * reports wait, and have a label in both languages for every code the report
+ * can carry.
  */
+import * as fs from 'fs';
+import * as path from 'path';
 import { CRM_PURPOSE_KEY } from '@/lib/crm/intake-definition';
 import { parseSegmentRules } from '@/lib/crm/marketing-audience';
 import {
@@ -17,6 +22,11 @@ import {
     campaignPauseCodeOf,
     campaignPreviewPath,
     campaignRecipientsPath,
+    campaignReportPath,
+    CRM_CAMPAIGN_DELIVERY_REFUSAL_CODES,
+    CRM_CAMPAIGN_DELIVERY_SKIP_CODES,
+    CRM_CAMPAIGN_OUTCOME_BUCKETS,
+    CRM_MARKETING_EVENT_KINDS,
     deliveryProgress,
     frozenAudienceReconciles,
     frozenExclusions,
@@ -26,6 +36,8 @@ import {
     marketingViewOf,
     marketingViewsFor,
     newCampaignCommandId,
+    pendingEventsOf,
+    reportNotSentReasons,
     shortHash,
     sameSegmentRules,
     segmentDraftOf,
@@ -36,6 +48,7 @@ import {
     subscriptionsPath,
     type AudienceWire,
     type CampaignDetailWire,
+    type CampaignReportWire,
 } from '@/app/t/[tenantSlug]/(app)/crm/marketing/marketing-ui';
 
 const t = (key: string, values?: Record<string, unknown>) => (values ? `${key}${JSON.stringify(values)}` : key);
@@ -289,5 +302,52 @@ describe('a campaign (P09.2b)', () => {
         expect(shortHash('0123456789abcdef')).toBe('0123456789ab');
         expect(shortHash(null)).toBe('');
         expect(shortHash(undefined)).toBe('');
+    });
+});
+
+describe('a campaign’s results (P09.3b)', () => {
+    const notSentBy = (counts: Partial<Record<CampaignReportWire['notSentBy'][number]['code'], number>>): CampaignReportWire['notSentBy'] =>
+        [...CRM_CAMPAIGN_DELIVERY_SKIP_CODES, ...CRM_CAMPAIGN_DELIVERY_REFUSAL_CODES].map((code) => ({ code, count: counts[code] ?? 0 }));
+
+    it('reads the report from its own path', () => {
+        expect(campaignReportPath('k-1')).toBe('/crm/marketing/campaigns/k-1/report');
+    });
+
+    it('lists why messages were not sent with anybody in them, the sink’s refusals first, then in the order dispatch asks', () => {
+        const reasons = reportNotSentReasons({
+            notSentBy: notSentBy({ CAMPAIGN_CANCELLED: 2, SUPPRESSED: 1, SUPPRESSED_AT_PROVIDER: 1, RESTRICTED: 3 }),
+        });
+        expect(reasons).toEqual([
+            { code: 'SUPPRESSED_AT_PROVIDER', count: 1 },
+            { code: 'RESTRICTED', count: 3 },
+            { code: 'SUPPRESSED', count: 1 },
+            { code: 'CAMPAIGN_CANCELLED', count: 2 },
+        ]);
+        expect(reportNotSentReasons({ notSentBy: notSentBy({}) })).toEqual([]);
+    });
+
+    it('says how many sink reports wait: none, exactly, or at least the cap', () => {
+        const events = (pending: number) => ({ events: { byKind: [], stopped: 0, withdrawn: 0, pending, pendingCap: 1000 } });
+        expect(pendingEventsOf(events(0))).toBeNull();
+        expect(pendingEventsOf(events(3))).toEqual({ count: 3, atLeast: false });
+        expect(pendingEventsOf(events(1000))).toEqual({ count: 1000, atLeast: true });
+    });
+
+    it('has a label in English and Bulgarian for every bucket, not-sent code and kind of report', () => {
+        const results = (file: string) => {
+            const messages = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../messages', file), 'utf-8'));
+            return messages.modules.crm.marketing.campaign.results as Record<string, Record<string, unknown>>;
+        };
+        for (const file of ['en.json', 'bg.json']) {
+            const r = results(file);
+            const missing = [
+                ...CRM_CAMPAIGN_OUTCOME_BUCKETS.filter((b) => typeof r.bucket[b] !== 'string').map((b) => `bucket.${b}`),
+                ...[...CRM_CAMPAIGN_DELIVERY_REFUSAL_CODES, ...CRM_CAMPAIGN_DELIVERY_SKIP_CODES]
+                    .filter((c) => typeof r.notSentCode[c] !== 'string')
+                    .map((c) => `notSentCode.${c}`),
+                ...CRM_MARKETING_EVENT_KINDS.filter((k) => typeof r.eventKind[k] !== 'string').map((k) => `eventKind.${k}`),
+            ];
+            expect({ file, missing }).toEqual({ file, missing: [] });
+        }
     });
 });

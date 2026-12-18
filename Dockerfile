@@ -280,6 +280,16 @@ COPY --chown=nextjs:nodejs --from=builder /app/tests/fixtures/pii ./tests/fixtur
 COPY --chown=nextjs:nodejs --from=builder /app/evals/rag/records ./evals/rag/records
 COPY --chown=nextjs:nodejs --from=builder /app/evals/rag/sets ./evals/rag/sets
 COPY --chown=nextjs:nodejs --from=builder /app/evals/cost-meter ./evals/cost-meter
+# The committed Inspect records and the task set they answer, read from disk by
+# `readCommittedInspectEvidence` in src/app-layer/services/inspect-evidence.ts
+# at `process.cwd()` when an agent's Coverage tab cites its engine's record
+# (Inspect Phase 2.1). Without them the tab says no record covers the engine,
+# which fails closed and so would read as an unevaluated engine rather than a
+# missing file. Data only: no Python and no harness code is copied.
+# tests/guardrails/catalogue-reaches-production.test.ts derives each path from
+# that read and fails until its line exists.
+COPY --chown=nextjs:nodejs --from=builder /app/evals/inspect/records ./evals/inspect/records
+COPY --chown=nextjs:nodejs --from=builder /app/evals/inspect/task-set.json ./evals/inspect/task-set.json
 # Prisma 7 — connection URL config moved out of `datasource db {}`
 # in `prisma/schema/base.prisma` into `prisma.config.ts`. The CLI
 # (`prisma migrate deploy` from the entrypoint) reads URLs from

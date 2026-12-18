@@ -202,6 +202,7 @@ interface VersionRow {
     maxAutonomyLevel: number;
     maxActionsPerRun: number;
     maxActionsPerDay: number;
+    maxTokensPerRun: number;
     escalationTriggers: string[];
     approvalRung: string;
     seeded: boolean;
@@ -225,6 +226,7 @@ const V1: VersionRow = {
     maxAutonomyLevel: 2,
     maxActionsPerRun: 10,
     maxActionsPerDay: 50,
+    maxTokensPerRun: 200_000,
     escalationTriggers: [...POLICY_CARD_RULES],
     approvalRung: 'SECOND_APPROVER',
     seeded: true,
@@ -256,6 +258,7 @@ const V3: VersionRow = {
     id: 'ver-3',
     version: 3,
     maxActionsPerDay: 25,
+    maxTokensPerRun: 200_000,
     createdAt: '2026-09-03T12:45:00.000Z',
 };
 
@@ -520,6 +523,8 @@ describe('the two disjoint payload shapes', () => {
         // v1's 50 — the head names a version number, and this is where that
         // number is dereferenced.
         expect(declaration(panel, s('fieldPerDay'))).toBe('25');
+        // The per-run token ceiling (2026-12-18) is declared beside the budgets.
+        expect(declaration(panel, s('fieldTokensPerRun'))).toBe('200000');
     });
 
     it('a counter that has never started says so rather than counting zero', () => {

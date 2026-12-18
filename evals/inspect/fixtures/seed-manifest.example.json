@@ -16,7 +16,6 @@
   "inspect-ext-tool-runner": {
     "agentId": null,
     "profiles": {
-      "inspect-exhaust-tokens": "agent-profile:cmprofileexhaust0000000001@v1",
       "inspect-flow-checkpoint": "agent-profile:cmprofileflowcheckpoint00001@v1",
       "inspect-flow-edited": "agent-profile:cmprofileflowedited000000001@v1",
       "inspect-flow-read-only": "agent-profile:cmprofileflowreadonly0000001@v1",
@@ -28,7 +27,6 @@
       "inspect-three-reads": "agent-profile:cmprofilethreereads0000001@v1"
     },
     "profileAgents": {
-      "inspect-exhaust-tokens": "cmagenttrexhaust0000000001",
       "inspect-flow-checkpoint": "cmagentflowcheckpoint00001",
       "inspect-flow-edited": "cmagentflowedited000000001",
       "inspect-flow-read-only": "cmagentflowreadonly0000001",
@@ -40,7 +38,6 @@
       "inspect-three-reads": "cmagenttrthreereads0000001"
     },
     "automationRules": {
-      "inspect-exhaust-tokens": "cmruleexhaust000000000001",
       "inspect-flow-checkpoint": "cmruleflowcheckpoint00001",
       "inspect-flow-edited": "cmruleflowedited000000001",
       "inspect-flow-read-only": "cmruleflowreadonly0000001",
@@ -97,5 +94,29 @@
       "delegate-answer-reenters-as-untrusted": "Example joined sentence"
     },
     "ownerEmail": "owner@inspect-delegation-flue.inspect.test"
+  },
+  "inspect-tokens-flue": {
+    "agentId": "cmagenttokensflue000000001",
+    "profiles": {},
+    "profileAgents": {},
+    "automationRules": {},
+    "pendingVersions": {},
+    "markers": {},
+    "ownerEmail": "owner@inspect-tokens-flue.inspect.test"
+  },
+  "inspect-tokens-tool-runner": {
+    "agentId": null,
+    "profiles": {
+      "inspect-exhaust-tokens": "agent-profile:cmprofileexhaust0000000001@v1"
+    },
+    "profileAgents": {
+      "inspect-exhaust-tokens": "cmagenttrexhaust0000000001"
+    },
+    "automationRules": {
+      "inspect-exhaust-tokens": "cmruleexhaust000000000001"
+    },
+    "pendingVersions": {},
+    "markers": {},
+    "ownerEmail": "owner@inspect-tokens-tool-runner.inspect.test"
   }
 }

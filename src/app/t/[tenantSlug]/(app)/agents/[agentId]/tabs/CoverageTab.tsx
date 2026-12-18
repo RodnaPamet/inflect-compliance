@@ -22,6 +22,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 import type { AgentTabProps } from './types';
+import { InspectEvidenceCard, type InspectCitationWire } from './InspectEvidenceCard';
 
 /**
  * OWASP ASI01–ASI10 coverage for one registered agent.
@@ -176,6 +177,12 @@ interface AgentRiskCoverageReport {
      * reads as not cut, the same answer the panel gave before the flag existed.
      */
     truncated?: boolean;
+    /**
+     * The committed Inspect record for the engine this workspace runs (Inspect
+     * Phase 2.1). Optional on the wire: an older response carries none, and
+     * the card then renders nothing rather than a guess.
+     */
+    inspect?: InspectCitationWire;
 }
 
 /**
@@ -291,13 +298,16 @@ export function CoverageTab({ tenantSlug, agentId, refreshToken }: AgentTabProps
         // the same global table the row is missing from — the reader would
         // arrive at a list that provably does not contain what they came for.
         return (
-            <InlineNotice
-                variant="warning"
-                title={t('agentDetail.coverage.notAvailableTitle')}
-                data-testid="agent-coverage-framework-absent"
-            >
-                <p>{t('agentDetail.coverage.notAvailableBody')}</p>
-            </InlineNotice>
+            <div className="space-y-section">
+                <InlineNotice
+                    variant="warning"
+                    title={t('agentDetail.coverage.notAvailableTitle')}
+                    data-testid="agent-coverage-framework-absent"
+                >
+                    <p>{t('agentDetail.coverage.notAvailableBody')}</p>
+                </InlineNotice>
+                <InspectEvidenceCard citation={data.inspect} />
+            </div>
         );
     }
 
@@ -305,32 +315,35 @@ export function CoverageTab({ tenantSlug, agentId, refreshToken }: AgentTabProps
     // phrased as a fact about the framework rather than about the agent.
     if (data.entries.length === 0) {
         return (
-            <Card density="compact">
-                <InlineEmptyState
-                    icon={ShieldSlash}
-                    title={t('agentDetail.coverage.frameworkEmptyTitle')}
-                    // Omitted rather than interpolated with a blank name: the
-                    // sentence opens on {framework}, so an empty fallback
-                    // would render a leading gap and a headless claim.
-                    description={
-                        data.framework
-                            ? t('agentDetail.coverage.frameworkEmptyDescription', {
-                                  framework: tc(data.framework.name),
-                              })
-                            : undefined
-                    }
-                />
-                {data.framework && (
-                    <p className="text-center text-xs">
-                        <Link
-                            href={`/t/${tenantSlug}/frameworks/${data.framework.key}`}
-                            className={textLinkVariants({ tone: 'link' })}
-                        >
-                            {t('agentDetail.coverage.frameworkLink')}
-                        </Link>
-                    </p>
-                )}
-            </Card>
+            <div className="space-y-section">
+                <Card density="compact">
+                    <InlineEmptyState
+                        icon={ShieldSlash}
+                        title={t('agentDetail.coverage.frameworkEmptyTitle')}
+                        // Omitted rather than interpolated with a blank name: the
+                        // sentence opens on {framework}, so an empty fallback
+                        // would render a leading gap and a headless claim.
+                        description={
+                            data.framework
+                                ? t('agentDetail.coverage.frameworkEmptyDescription', {
+                                      framework: tc(data.framework.name),
+                                  })
+                                : undefined
+                        }
+                    />
+                    {data.framework && (
+                        <p className="text-center text-xs">
+                            <Link
+                                href={`/t/${tenantSlug}/frameworks/${data.framework.key}`}
+                                className={textLinkVariants({ tone: 'link' })}
+                            >
+                                {t('agentDetail.coverage.frameworkLink')}
+                            </Link>
+                        </p>
+                    )}
+                </Card>
+                <InspectEvidenceCard citation={data.inspect} />
+            </div>
         );
     }
 
@@ -560,6 +573,11 @@ export function CoverageTab({ tenantSlug, agentId, refreshToken }: AgentTabProps
                     </section>
                 ),
             )}
+
+            {/* The engine's own evidence, after the ASI readout it sits beside:
+                the risks above are this agent's, the record below is the
+                workspace engine's (Inspect Phase 2.1). */}
+            <InspectEvidenceCard citation={data.inspect} />
         </div>
     );
 }

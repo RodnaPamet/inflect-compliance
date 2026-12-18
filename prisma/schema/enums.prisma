@@ -1001,6 +1001,31 @@ enum NotificationType {
   // first writer (step 11).
   EVIDENCE_REQUEST_UPDATE
   GENERAL
+  // The PM module's (Islestone's) bell types, readers-first (owner decisions
+  // 812 and 842, P9): named with the module's prefix, written only by the
+  // module (from A12), and each such row carries `sourceModule = PM`, so the
+  // bell shows it only where the workspace holds the module.
+  PM_WORK_ITEM_ASSIGNED
+  PM_WORK_ITEM_WATCH_UPDATE
+  PM_WORK_ITEM_DUE
+  PM_INTAKE_REQUEST_RECEIVED
+  PM_INTAKE_REQUEST_WOKEN
+  PM_WORK_ITEM_WAITING_ON
+  PM_WORK_ITEM_MENTIONED
+  PM_WORK_ITEM_REVIEW_REQUESTED
+  PM_WORK_ITEM_REVIEW_DUE
+  PM_WORK_ITEM_REVIEW_RETURNED
+  PM_WORK_ITEM_REVIEW_COMPLETED
+  PM_CALENDAR_CHANGE_NOT_APPLIED
+  PM_TIMESHEET_SUBMITTED
+  PM_TIMESHEET_RETURNED
+  PM_TIMESHEET_APPROVED
+  PM_TIMESHEET_REMINDER
+  PM_TIME_OFF_CHANGED_BY_OTHER
+  PM_PAGE_MENTIONED
+  PM_PAGE_COMMENTED
+  PM_FILE_QUARANTINED
+  PM_FILE_UNCHECKED
 
   @@schema("public")
 }
@@ -1087,6 +1112,21 @@ enum EmailNotificationType {
   /// Sent only when something is outstanding, and the one client email its
   /// reader can switch off. Added one release before its writer.
   CLIENT_REQUEST_DIGEST
+  // The PM module's (Islestone's) email types, readers-first (owner decisions
+  // 812 and 842, P9); written only by the module, from A12.
+  PM_WORK_ITEM_ASSIGNED
+  PM_INTAKE_CONFIRM_ADDRESS
+  PM_INTAKE_ACCEPTED
+  PM_INTAKE_DECLINED
+  PM_INTAKE_MERGED
+  PM_INTAKE_RECEIVED_ACK
+  PM_WORK_ITEM_WAITING_ON
+  PM_NOTIFICATION_DIGEST
+  PM_WORK_ITEM_MENTIONED
+  PM_WORK_ITEM_REVIEW_REQUESTED
+  PM_WORK_ITEM_REVIEW_RETURNED
+  PM_TIMESHEET_RETURNED
+  PM_PAGE_MENTIONED
 
   @@schema("public")
 }
@@ -3071,6 +3111,9 @@ enum CrmRecordSource {
   /// A consent withdrawal recorded again from the mail sink's record after
   /// CRM lost it (a restore, P09.2a2). Never a grant (CHECK).
   PROVIDER_RECORD
+  /// A consent withdrawal the mail sink reported (an unsubscribe, P09.3a).
+  /// Never a grant, never a person's (CHECK).
+  DELIVERY_EVENT
 
   @@schema("public")
 }
@@ -3724,6 +3767,20 @@ enum CrmMarketingSinkEntryKind {
   UNSUPPRESSED
   WITHDRAWN
   GRANTED
+
+  @@schema("public")
+}
+
+/// What the mail sink reported about a message it accepted (P09.3a): it
+/// reached the mailbox, it is delayed, it can never be delivered, the
+/// recipient complained, or the recipient unsubscribed. Never an open or a
+/// click: individual tracking is off.
+enum CrmMarketingEventKind {
+  DELIVERED
+  SOFT_BOUNCE
+  HARD_BOUNCE
+  COMPLAINT
+  UNSUBSCRIBED
 
   @@schema("public")
 }

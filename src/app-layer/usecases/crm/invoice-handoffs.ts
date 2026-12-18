@@ -26,6 +26,15 @@
  * one instruction per accepted revision; a selection that includes nothing
  * is 409 `CRM_INVOICE_HANDOFF_EMPTY`.
  *
+ * A commit names the preview it confirms (`expectedContentHash`, the
+ * preview's `contentHash`), and writes only a plan with that hash: an entry
+ * held, released, handed off or issued between the preview and the commit
+ * makes it 409 `CRM_INVOICE_HANDOFF_PREVIEW_CHANGED`, carrying the plan as a
+ * preview, and nothing is written, so a batch never holds what the person
+ * did not see. The replay is answered before the hash is compared, and the
+ * hash is not part of the command's fingerprint: a retry after a lost answer
+ * gets the first batch back whatever the queue holds now.
+ *
  * The DOWNLOAD re-reads each included revision and refuses (409
  * `CRM_INVOICE_HANDOFF_ALTERED`) one whose stored content no longer checks
  * out or is not the one handed off, so the file always carries what the
@@ -158,6 +167,8 @@ export interface PreviewCrmInvoiceHandoffInput {
 export interface CommitCrmInvoiceHandoffInput {
     intentIds: string[];
     commandId: string;
+    /** The `contentHash` of the preview the person confirmed. */
+    expectedContentHash: string;
 }
 
 export interface CrmInvoiceHandoffListInput {
@@ -286,6 +297,18 @@ function parseCommandId(commandId: unknown): string {
         throw badRequest('A command key is 8 to 200 letters, digits or . _ : -', { reason: 'CRM_COMMAND_ID_INVALID', field: 'commandId' });
     }
     return commandId;
+}
+
+const CONTENT_HASH = /^[0-9a-f]{64}$/;
+
+function parseExpectedContentHash(value: unknown): string {
+    if (typeof value !== 'string' || !CONTENT_HASH.test(value)) {
+        throw badRequest('Name the preview this handoff confirms.', {
+            reason: 'CRM_INVOICE_HANDOFF_PREVIEW_REQUIRED',
+            field: 'expectedContentHash',
+        });
+    }
+    return value;
 }
 
 interface Planned {
@@ -451,6 +474,10 @@ export async function commitCrmInvoiceHandoff(ctx: RequestContext, input: Commit
     await assertCrmFinanceReviewer(ctx, 'CrmInvoiceHandoffBatch');
     const ids = parseIntentIds(input.intentIds);
     const commandId = parseCommandId(input.commandId);
+    const expectedContentHash = parseExpectedContentHash(input.expectedContentHash);
+    // The preview's hash stays out of the fingerprint: the same command is
+    // the same intention, so a retry answers its batch even when the person's
+    // screen has since read the queue again.
     const fingerprint = sha256Of({ scope: 'handoff', userId: ctx.userId ?? null, intentIds: ids });
 
     return runInTenantContext(ctx, async (db): Promise<CrmInvoiceHandoffCommitResult> => {
@@ -480,6 +507,15 @@ export async function commitCrmInvoiceHandoff(ctx: RequestContext, input: Commit
             );
         }
         const plan = await planIn(db, ctx, ids);
+        if (plan.contentHash !== expectedContentHash) {
+            // Something moved since the person looked: an entry held,
+            // released, handed off or issued meanwhile. Nothing is written;
+            // they see what the handoff would hold now and confirm that.
+            throw new ConflictError('The queue changed after this handoff was previewed. Check it again before handing it off.', {
+                reason: 'CRM_INVOICE_HANDOFF_PREVIEW_CHANGED',
+                preview: previewOf(plan),
+            });
+        }
         if (plan.included.length === 0) {
             throw new ConflictError('Nothing in the selection can be handed off.', {
                 reason: 'CRM_INVOICE_HANDOFF_EMPTY',

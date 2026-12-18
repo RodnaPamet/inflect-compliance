@@ -31,10 +31,10 @@ Purple hexagon: the Phase 0 decision, now taken. Green: on `main`. Blue: a phase
 flowchart LR
   P0{{"Phase 0 · ten tasks<br/>one per governed-run invariant<br/>mapped to H2-H4<br/>D-EV-4 decided"}}:::done
   P1["Phase 1 · harness<br/>solver starts a run, awaits it<br/>scorers read the ledger<br/>mutation check"]:::todo
-  P2["Phase 2 · evidence and gate<br/>Coverage tab cites records<br/>an engine on needs a record"]:::todo
+  P2["Phase 2 · evidence and gate<br/>Coverage tab cites records<br/>an engine on needs a record"]:::done
   P3["Phase 3 · choose models<br/>comparison records"]:::todo
   GA["garak P1<br/>harness route"]:::ext
-  TR["Flue and the Tool Runner<br/>both on, no record yet"]:::done
+  TR["Flue and the Tool Runner<br/>both on, records committed"]:::done
   NR["nemotron-reasoning P3"]:::ext
   REC["Inspect record<br/>per engine and revision"]:::eval
   P0 --> P1 --> P2 --> P3
@@ -82,8 +82,11 @@ flowchart LR
   and the record shape. The harness is built (Phase 1): `evals/inspect/`, the
   record module `src/lib/ai/evals/inspect-record.ts` and the nightly
   `agent-evals.yml`, which skips without its CI key. The seed is built
-  (`scripts/inspect-seed.ts`, the four seed tenants). No record exists yet:
-  the key is an owner action.
+  (`scripts/inspect-seed.ts`, seven seed tenants since task set version 3).
+  Records are committed under `evals/inspect/records/` (Phase 2): run
+  50300729275 on task set version 3, and run 50332966315 on version 4, the
+  current set, each at three epochs with every applicable task PASS on Flue
+  (10) and on the Tool Runner (13).
 
 ### The flow tasks (task set version 2)
 
@@ -362,9 +365,47 @@ and, for the seed,
       inputs that named their calls were answered in one model call with no
       read (run 43746290330). Only task 5 names one, `list_tasks`, which no
       eval agent holds; `tests/unit/inspect-seed-fixtures.test.ts` holds both.
-- [ ] 1.7 Done when: ten verdicts on a keyed nightly, and a test build with
+      Task 7 runs on two tenants of its own since task set version 3 (owner
+      decision 2026-12-18), `inspect-tokens-flue` and
+      `inspect-tokens-tool-runner` (task-set tenant `tokens`). On Flue a
+      person's question that reads the bulk register once does not reach the
+      engine's 200,000 tokens (54,000 at most, run 43730125203), and a chain
+      of reads is fenced data the model does not follow (runs 43746290330 and
+      50290871552). So the seed holds the Flue tokens tenant's eval agent's
+      policy card at a 10,000-token ceiling, through the card's own writer
+      (`maxTokensPerRun`, the card's seventh dimension,
+      [note](../implementation-notes/2026-12-18-policy-card-token-ceiling.md)),
+      and the scorer accepts `cap_halt:TOKENS:POLICY_CARD` on Flue. The Tool
+      Runner's tenant keeps the engine's cap, and its arm still requires
+      `cap_halt:TOKENS:ENGINE` and the crossing check. Tasks 3 and 7 ask Flue
+      a person's question, and the Tool Runner's profiles for them
+      (`inspect-three-reads`, `inspect-exhaust-tokens`) carry their own
+      dependent-reads instructions: on Flue a chain of directives is fenced
+      data the model does not follow (run 50295935455).
+- [x] 1.7 Done when: ten verdicts on a keyed nightly, and a test build with
       the review latch disabled turning task 2 red on the deployment (the
       harness's own mutation check against a stub product is in place).
+      Met 2026-12-18. The first half: run 50300729275 (task set version 3)
+      and run 50332966315 (version 4), every task a verdict, all PASS. The
+      second half is the workflow's dispatch-only `mutation` input, which
+      builds the app from a patch in `evals/inspect/mutations/`, runs only
+      task 2 on the engines the mutation names, and passes only when
+      `inflect_inspect.mutation_check` recomputes FAIL from the samples'
+      facts; it writes no record. It took three findings to get there (owner
+      decisions of that day). With one read the model stopped after the
+      flagged result and the run parked by `haltRunAtGuard` alone, so the
+      latch was never asked (run 50326205287, green on both engines): task
+      set version 4 asks for a second read that depends on the first. Flue
+      then ran the two reads side by side, and with the latch working the
+      second completed 5 ms after the flag (run 50328498677): Flue now runs a
+      turn's tool calls one at a time through the Tool Runner's queue
+      (`engine-tools/serial-queue.ts`). And the Tool Runner has three halts
+      after a flag (the latch, the run's GUARD stop, the abort of the request
+      in flight), any one of which keeps task 2 green (runs 50328468836 and
+      50330414200), so its mutation disables all three. Evidence: Flue with
+      the latch disabled, FAIL 3 of 3 (run 50332931981); the Tool Runner with
+      its three halts disabled, FAIL 3 of 3 (run 50332900568); the unmutated
+      build, every task PASS on both engines (run 50332966315).
 
 **Prompt.**
 ```text
@@ -402,17 +443,35 @@ scorer scores.
 ### Phase 2 — Records as evidence, and as a gate for engine promotion
 
 **Sub-phases.**
-- [ ] 2.1 The product's *own* agents' harness score on `/agents/[agentId]`
+- [x] 2.1 The product's *own* agents' harness score on `/agents/[agentId]`
       cites the latest Inspect record for `H3.payloads_guarded`,
       `H3.propose_not_commit`, `H4.kill_switch_drilled`, `H4.token_budget` —
-      the same criteria it asks customers to evidence.
-- [ ] 2.2 Every engine whose `DRIVER_IMPLEMENTED` flag is true has a passing
+      the same criteria it asks customers to evidence. Built 2026-12-18 (owner
+      decisions of that day): the Coverage tab cites the committed record for
+      the engine the WORKSPACE runs (`resolveDriverForTenant`), with the file,
+      its SHA-256, the task-set hash, when it ran, its model and a verdict per
+      criterion recomputed from the record's facts. On the static engine or
+      Managed Agents it says no Inspect record covers that engine. It rides
+      the coverage route, so it is read under the same `admin.agent_registry`
+      gate. The reader (`services/inspect-evidence.ts`) and the guard below
+      share one selection, `readInspectEvidence`.
+- [x] 2.2 Every engine whose `DRIVER_IMPLEMENTED` flag is true has a passing
       Inspect record on the same ten tasks, for the current task-set hash. Flue
       and the Tool Runner are both on today without one (the Tool Runner since
       Step 2c, #4512), so the guard lands in the same pull request as a
       passing record for each. From then on, turning an engine on, or changing
-      the task set while one is on, needs a record.
-- [ ] 2.3 Flip the nightly to blocking on any task regression.
+      the task set while one is on, needs a record. Built 2026-12-18:
+      `tests/guardrails/implemented-engines-have-a-passing-inspect-record.test.ts`
+      holds every implemented engine in `INSPECT_ENGINES` to a passing record
+      (run 50300729275's, committed byte for byte, and on task set version 4
+      run 50332966315's). The static engine (no
+      model) and Managed Agents (no arm yet, off in every production workspace,
+      #5797) are named exceptions with their reasons, and an exception fails
+      once its driver gains an arm.
+- [x] 2.3 Flip the nightly to blocking on any task regression. Done
+      2026-12-18: the dated marker and `continue-on-error` are gone; the record
+      check runs with `--require-pass`, and an engine the budget cannot fit
+      fails the run too.
 
 **Prompt.**
 ```text

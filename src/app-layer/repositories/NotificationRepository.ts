@@ -10,6 +10,8 @@ export class NotificationRepository {
             where: {
                 tenantId: ctx.tenantId,
                 userId: ctx.userId,
+                // A row the person marked done is off the bell (P9).
+                archivedAt: null,
                 OR: [{ sourceModule: null }, { sourceModule: { in: [...(ctx.heldModules ?? [])] } }],
             },
             orderBy: { createdAt: 'desc' },
@@ -20,7 +22,9 @@ export class NotificationRepository {
     static async markAsRead(db: PrismaTx, ctx: RequestContext, id: string) {
         return db.notification.updateMany({
             where: { id, tenantId: ctx.tenantId, userId: ctx.userId },
-            data: { read: true },
+            // `readAt` is set with it, by trigger for every writer (P9); named
+            // here too so the row says when.
+            data: { read: true, readAt: new Date() },
         });
     }
 }

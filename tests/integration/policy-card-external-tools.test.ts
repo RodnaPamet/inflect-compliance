@@ -49,6 +49,7 @@ type CardValue = {
     maxAutonomyLevel: number;
     maxActionsPerRun: number;
     maxActionsPerDay: number;
+    maxTokensPerRun: number;
     escalationTriggers: string[];
     approvalRung: string;
 };
@@ -131,6 +132,7 @@ describeFn("a policy card can permit the agent's granted external tools (real DB
                 maxAutonomyLevel: v.maxAutonomyLevel,
                 maxActionsPerRun: v.maxActionsPerRun,
                 maxActionsPerDay: v.maxActionsPerDay,
+                maxTokensPerRun: 200_000,
                 escalationTriggers: v.escalationTriggers,
                 approvalRung: v.approvalRung,
             },

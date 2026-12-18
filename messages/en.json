@@ -6980,6 +6980,7 @@
         "fieldAutonomy": "Max autonomy",
         "fieldPerRun": "Actions per run",
         "fieldPerDay": "Actions per day",
+        "fieldTokensPerRun": "Tokens per run",
         "fieldTriggers": "Escalation triggers",
         "fieldApproval": "Approval rung",
         "fieldUsage": "Actions in the current window",
@@ -7246,7 +7247,32 @@
           "suggestOnly": "This agent is registered at autonomy 0 — it suggests only and takes no action of its own."
         },
         "applicableSplitNone": "Every risk in the framework applies to this agent",
-        "inheritedTruncated": "Inherited coverage was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered."
+        "inheritedTruncated": "Inherited coverage was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered.",
+        "inspect": {
+          "title": "Evaluated engine",
+          "description": "This workspace runs the {engine} engine. The product's own agent engines are evaluated by Inspect: fixed tasks run against a test deployment, scored from the record each run leaves. The record below is the one committed to the repository, not a live run.",
+          "record": "Record",
+          "sha256": "SHA-256",
+          "taskSet": "Task set",
+          "ranAt": "Ran at",
+          "model": "Model",
+          "committedNote": "The verdicts are recomputed from the record's raw facts, never read from a stored result.",
+          "engineNotEvaluated": "This workspace runs the {engine} engine. No Inspect record covers it: Inspect evaluates the Flue and Tool Runner engines only.",
+          "passingRecordMissing": "No committed Inspect record passes for the {engine} engine on the current task set.",
+          "unreadable": "The committed Inspect records could not be read, so no record is cited.",
+          "engine": {
+            "static": "built-in",
+            "flue": "Flue",
+            "tool-runner": "Tool Runner",
+            "managed-agents": "Managed Agents"
+          },
+          "verdict": {
+            "PASS": "Pass",
+            "FAIL": "Fail",
+            "NOT_EVIDENCED": "Not evidenced",
+            "NOT_MAPPED": "Not measured"
+          }
+        }
       },
       "breaker": {
         "handClosed": "This breaker was closed by hand on {at} as {reason}. The verdict below is the one that tripped it: it predates the close and is not a judgement that the behaviour resolved.",
@@ -11568,6 +11594,10 @@
         "emptyDescription": "When you hold controls on a framework that is mapped to this one, the requirements they bear on appear here.",
         "allDirect": "Every requirement your other frameworks reach already has a control of its own.",
         "truncated": "Built from part of the mapping data, so these counts are lower bounds.",
+        "truncatedBy": {
+          "MAPPING_EDGES": "The mappings between frameworks were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds.",
+          "REQUIREMENTS": "This framework's requirements were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds."
+        },
         "errorTitle": "Couldn't load inherited coverage",
         "errorLoad": "Try again in a moment.",
         "retry": "Retry"
@@ -21429,6 +21459,8 @@
       "crm_marketing_sink_account": "Simulated marketing sink account",
       "crm_campaign_delivery": "CRM campaign delivery",
       "crm_marketing_dispatch_state": "CRM campaign dispatch state",
+      "crm_marketing_sink_event": "Simulated marketing sink event",
+      "crm_campaign_delivery_event": "CRM campaign delivery event",
       "task_reminder": "Task reminder",
       "audit_evidence_request_template": "Evidence request template file",
       "audit_evidence_request_tag": "Evidence request tag",
@@ -25057,8 +25089,11 @@
           "previewing": "Checking the selection…",
           "previewFailed": "The selection could not be checked. Try again.",
           "nothingIncluded": "Nothing in the selection can be handed off.",
+          "changed": "The queue changed after this selection was checked. Below is what it would hand off now: check it and confirm again.",
           "total": "{count, plural, one {# instruction} other {# instructions}} · {gross}",
           "confirm": "Create handoff",
+          "sendAgain": "Send again",
+          "unanswered": "No answer reached this page, and the handoff may have been made. Send again to read the result: the same handoff is replayed, never made twice.",
           "failed": "The handoff could not be made. Try again.",
           "done": "Done",
           "made": "Handoff {reference} is ready.",
@@ -26323,6 +26358,55 @@
             "remaining": "Not reached yet",
             "overCounted": "More messages were recorded than people in the frozen audience. Pause the campaign and report it.",
             "skippedNote": "A person is left out at sending when their consent was withdrawn or they were put on the stop list after the freeze."
+          },
+          "results": {
+            "title": "Results",
+            "intro": "What the simulated mail sink reported about the campaign’s messages, as counts. Nothing is kept about one person, and no open or click is recorded.",
+            "readAgain": "Read again",
+            "failed": "The results could not be read.",
+            "bucket": {
+              "excluded": "Left out at the freeze",
+              "queued": "Waiting to be sent",
+              "sending": "Being handed over",
+              "awaitingResult": "Taken, no result yet",
+              "delivered": "Delivered",
+              "failed": "Bounced",
+              "notSent": "Not sent"
+            },
+            "reconciles": "Each person in the frozen audience is counted once above ({frozen} in all).",
+            "unreconciled": "These counts do not add up to the frozen audience ({frozen} in all). Pause the campaign and report it.",
+            "emptyAudience": "Nobody is in the frozen audience, so there is nothing to count.",
+            "delayed": "Delayed, no result since",
+            "complaints": "Marked as unwanted",
+            "unsubscribes": "Unsubscribed",
+            "notSentTitle": "Why messages were not sent",
+            "notSentEmpty": "Every message was handed to the mail sink or is still to be sent.",
+            "notSentCode": {
+              "SUPPRESSED_AT_PROVIDER": "Refused: on the mail sink’s own stop list",
+              "WITHDRAWN_AT_PROVIDER": "Refused: withdrawn on the mail sink’s record",
+              "RESTRICTED": "Made private after the freeze",
+              "ADDRESS_CHANGED": "Address changed after the freeze",
+              "UNSUBSCRIBED_FROM_LIST": "Taken off the list after the freeze",
+              "SUPPRESSED": "Put on the stop list after the freeze",
+              "NO_CONSENT_RECORDED": "No consent on record for this purpose",
+              "WITHDRAWN_FOR_PURPOSE": "Withdrew consent for this purpose",
+              "WITHDRAWN_FROM_EVERY_PURPOSE": "Withdrew consent for everything",
+              "CAMPAIGN_CANCELLED": "The campaign was cancelled first"
+            },
+            "eventsTitle": "What the mail sink reported",
+            "eventsEmpty": "The mail sink has reported nothing about these messages.",
+            "eventKind": {
+              "DELIVERED": "Delivered",
+              "SOFT_BOUNCE": "Delayed (soft bounce)",
+              "HARD_BOUNCE": "Bounced (hard bounce)",
+              "COMPLAINT": "Marked as unwanted",
+              "UNSUBSCRIBED": "Unsubscribed"
+            },
+            "eventsNote": "A report sent twice is counted once.",
+            "stopped": "Addresses put on the stop list because of these reports: {count}",
+            "withdrawn": "Consents withdrawn because of these reports: {count}",
+            "pending": "The mail sink reported {count} more events that are not recorded yet. They are recorded before the next messages are sent.",
+            "pendingAtLeast": "The mail sink reported at least {count} more events that are not recorded yet. They are recorded before the next messages are sent."
           },
           "history": {
             "decisionsTitle": "Decisions",

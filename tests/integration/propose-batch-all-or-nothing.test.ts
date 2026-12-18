@@ -152,6 +152,7 @@ describeFn('a propose batch is all or nothing, and charged only when it succeeds
                 maxAutonomyLevel: 4,
                 maxActionsPerRun: 25,
                 maxActionsPerDay: 100,
+                maxTokensPerRun: 200_000,
                 escalationTriggers: [],
                 approvalRung: 'SINGLE_APPROVER',
                 createdByUserId: ownerId,

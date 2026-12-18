@@ -818,6 +818,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/marketing-sink.ts reads the sink\'s entries after a sequence number in order (equality on ' +
         'tenantId, sequence after the cursor, ORDER BY sequence, take one page), served by the unique ' +
         '[tenantId, sequence]; the facts it already holds by the unique [tenantId, originKind, originFactId].',
+    CrmMarketingSinkMessage:
+        'usecases/crm/marketing-sink.ts checks that the messages an event report names exist (equality on tenantId, ' +
+        'id IN the named ids, take that many), served by the primary key; one delivery\'s message by the unique ' +
+        '[tenantId, deliveryKey].',
     CrmChannelFixtureEvent:
         'usecases/crm/calendar-sync.ts reads the synthetic calendar of one connection (equality on tenantId and ' +
         'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +
