@@ -296,8 +296,9 @@ function ClientRequestsInner({
                 canChooseView || dashboard || myDay ? (
                     <div className="space-y-section">
                         {canChooseView && <RequestViewTabs idPrefix="client-requests" view={view} viewHref={viewHref} />}
-                        {dashboard && <ClientDashboard tenantSlug={tenantSlug} data={dashboard} />}
+                        {/* Below xl, what is due first: My Day's line before the dashboard. */}
                         {myDay && <MyDaySummary idPrefix="client-requests" myDay={myDay} hrefOf={myDayHref} />}
+                        {dashboard && <ClientDashboard tenantSlug={tenantSlug} data={dashboard} />}
                     </div>
                 ) : undefined
             }
