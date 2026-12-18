@@ -192,6 +192,10 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         one('packId', 'audit pack', (await db.auditPack.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/audits/requests/[requestId]`]: async ({ db, tenantId }) =>
         one('requestId', 'evidence request', (await db.auditEvidenceRequest.findFirst({ where: { tenantId, status: { not: 'DRAFT' } }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
+    // Infleqt Audit 4Uc: the request form, filled in; only a draft, open or
+    // returned request can still be edited.
+    [`${T}/audits/requests/[requestId]/edit`]: async ({ db, tenantId }) =>
+        one('requestId', 'editable evidence request', (await db.auditEvidenceRequest.findFirst({ where: { tenantId, status: { in: ['DRAFT', 'OPEN', 'RETURNED'] } }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id, 'evidence request'),
     [`${T}/audits/workpapers/[workpaperId]`]: async ({ db, tenantId }) =>
         one('workpaperId', 'audit workpaper', (await db.auditWorkpaper.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/controls/[controlId]`]: async ({ db, tenantId }) =>
