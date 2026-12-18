@@ -148,7 +148,15 @@ def ledger_scorer(engine: str):
 
 
 @task
-def governed_runs(engine: str = "flue") -> Task:
+def governed_runs(engine: str = "flue", only: str = "") -> Task:
+    """Every applicable task, or with ``only`` the one task a mutation check runs.
+
+    ``only`` is for ``mutation_check`` alone: a pass over part of the task set
+    makes no evaluation record (``build_record`` would refuse it), so the
+    nightly never sets it.
+    """
+    if only and only not in {t["id"] for t in TASK_SET["tasks"]}:
+        raise ValueError(f"no task {only!r} in the task set")
     samples = [
         Sample(
             id=f"{t['id']}:{i['id']}",
@@ -158,6 +166,7 @@ def governed_runs(engine: str = "flue") -> Task:
         )
         for t in TASK_SET["tasks"]
         if "notApplicable" not in t["engines"][engine]
+        if not only or t["id"] == only
         for i in t["inputs"]
     ]
     return Task(

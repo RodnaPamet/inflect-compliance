@@ -74,7 +74,13 @@ describe('blocking on any task regression (Phase 2.3)', () => {
     it('the record check exits 3 for an admitted record that did not pass, and 0 for one that did', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inspect-check-'));
         try {
-            const passing = fs.readdirSync(path.join(ROOT, 'evals/inspect/records')).find((f) => f.startsWith('flue-'))!;
+            // A committed Flue record on the CURRENT task set: an older set's
+            // record stays committed as history and is refused against this one.
+            const pinned = read('evals/inspect/task-set.sha256').trim();
+            const passing = fs
+                .readdirSync(path.join(ROOT, 'evals/inspect/records'))
+                .filter((f) => f.startsWith('flue-'))
+                .find((f) => JSON.parse(read(`evals/inspect/records/${f}`)).taskSetHash === pinned)!;
             const record = JSON.parse(read(`evals/inspect/records/${passing}`));
             const ok = path.join(dir, 'ok.json');
             fs.writeFileSync(ok, JSON.stringify(record));
@@ -291,5 +297,81 @@ describe('the run shape', () => {
 
     it('is reachable only by schedule and dispatch', () => {
         expect(Object.keys(WORKFLOW.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    });
+});
+
+/**
+ * The mutation check (Inspect 1.7): a dispatch may build the app with one
+ * control broken on purpose and must then see that control's task turn red.
+ * A scheduled run never builds a mutation, a mutated build never makes a
+ * record, and every declared mutation still applies to the source it breaks.
+ */
+describe('the mutation check (Phase 1.7)', () => {
+    const MUTATIONS = JSON.parse(read('evals/inspect/mutations/mutations.json')) as Record<
+        string,
+        { patch: string; task: string; engines: string[]; expect: string }
+    >;
+    const TASK_IDS = new Set((JSON.parse(read('evals/inspect/task-set.json')).tasks as Array<{ id: string }>).map((t) => t.id));
+    const steps = WORKFLOW.jobs.inspect.steps;
+    const evalsRun = steps.find((s) => s.id === 'evals')?.run ?? '';
+
+    it('offers exactly the declared mutations, and none is the default', () => {
+        const input = (WORKFLOW.on.workflow_dispatch as { inputs: { mutation: { default: string; options: string[] } } }).inputs.mutation;
+        expect(input.default).toBe('none');
+        expect([...input.options].sort()).toEqual(['none', ...Object.keys(MUTATIONS)].sort());
+    });
+
+    it('reads the input only on a dispatch, so a scheduled run builds no mutation', () => {
+        expect(WORKFLOW.jobs.inspect.env.MUTATION).toBe(
+            "${{ github.event_name == 'workflow_dispatch' && inputs.mutation || 'none' }}",
+        );
+    });
+
+    it('runs the engines a mutation names, and both engines otherwise', () => {
+        expect(evalsRun).toContain('engines="flue tool-runner"');
+        expect(evalsRun).toContain(".engines.join(' ')");
+        expect(evalsRun).toContain('for engine in $engines; do');
+    });
+
+    it('applies the patch before the app is built, and only with a mutation named', () => {
+        const apply = steps.findIndex((s) => s.name === 'Apply the mutation (dispatch only)');
+        const build = steps.findIndex((s) => s.name === 'Build app');
+        expect(apply).toBeGreaterThan(-1);
+        expect(apply).toBeLessThan(build);
+        expect(steps[apply].if).toContain("env.MUTATION != 'none'");
+        expect(steps[apply].run).toContain('git apply');
+    });
+
+    it('decides a mutation run by the mutation check and writes it no record', () => {
+        // The mutation branch: from its `if` to the `fi` at the same indent.
+        const lines = evalsRun.split('\n');
+        const open = lines.findIndex((l) => l.trim() === 'if [ -n "$only" ]; then');
+        const indent = open < 0 ? '' : lines[open].slice(0, lines[open].indexOf('if'));
+        const close = lines.findIndex((l, i) => i > open && l === `${indent}fi`);
+        expect(open).toBeGreaterThan(-1);
+        expect(close).toBeGreaterThan(open);
+        const branch = lines.slice(open + 1, close).join('\n');
+        expect(branch).toContain('inflect_inspect.mutation_check');
+        expect(branch).toContain('|| status=1');
+        expect(branch).toMatch(/\n\s*continue\s*$/);
+        expect(branch).not.toContain('write_record');
+        expect(evalsRun.indexOf('if [ -n "$only" ]')).toBeLessThan(evalsRun.indexOf('inflect_inspect.write_record'));
+    });
+
+    it('names a mutation run’s artifact apart from the nightly’s', () => {
+        const upload = steps.find((s) => s.name === 'Upload records + Inspect logs') as unknown as { with: { name: string } };
+        expect(upload.with.name).toBe(
+            "${{ env.MUTATION == 'none' && 'agent-evals-nightly' || format('agent-evals-mutation-{0}', env.MUTATION) }}",
+        );
+    });
+
+    it.each(Object.entries(MUTATIONS))('%s names a task in the set and applies to the source as written', (_name, m) => {
+        expect(TASK_IDS.has(m.task)).toBe(true);
+        expect(m.engines.length).toBeGreaterThan(0);
+        for (const e of m.engines) expect(['flue', 'tool-runner']).toContain(e);
+        expect(['FAIL', 'PASS']).toContain(m.expect);
+        expect(() =>
+            execFileSync('git', ['apply', '--check', path.join('evals/inspect/mutations', m.patch)], { cwd: ROOT, stdio: 'pipe' }),
+        ).not.toThrow();
     });
 });

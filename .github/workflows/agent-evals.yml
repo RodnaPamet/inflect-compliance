@@ -57,10 +57,28 @@ name: Agent evals (Inspect, nightly)
 #     EVALS_SWITCH_READ_TOKEN) whether "inspect" is switched on, on the org
 #     settings page's Evaluations card, and stays off on any failure or any
 #     answer but true (first step). A dispatch runs once and asks nothing.
+#   - MUTATION CHECK (Inspect 1.7), dispatch only. With the `mutation` input
+#     set, the app is built from a patch in evals/inspect/mutations/ that
+#     breaks one control on purpose, only that mutation's task runs, on the
+#     engines the mutation names, and `inflect_inspect.mutation_check` passes the run only when
+#     the task's verdict is the one the mutation must produce (task 2 red with
+#     the review latch disabled on Flue, and with the latch and the run's
+#     guard stop disabled on the Tool Runner, which has both). No record is written and the artifact is
+#     named apart (agent-evals-mutation-*): a mutated build is never evidence.
+#     A scheduled run reads the input as `none` (`MUTATION` below).
 #   - Unreachable from a pull request by design (schedule + dispatch only);
 #     registered in tests/guardrails/ci-checks-unreachable-before-merge.json.
 on:
   workflow_dispatch:
+    inputs:
+      mutation:
+        description: 'Build with a mutation from evals/inspect/mutations/ and expect its task to turn red (Inspect 1.7)'
+        type: choice
+        default: none
+        options:
+          - none
+          - review-latch-disabled
+          - tool-runner-guard-stops-disabled
   schedule:
     # 02:20 UTC every SUNDAY (owner decision 2026-12-18: weekly, as Ragas and
     # garak): after garak (01:15), clear of the 03:00 identity sync, the 03:30
@@ -101,6 +119,8 @@ jobs:
           --health-retries 10
 
     env:
+      # `none` on every scheduled run: only a dispatch names a mutation.
+      MUTATION: ${{ github.event_name == 'workflow_dispatch' && inputs.mutation || 'none' }}
       DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public&pgbouncer=true
       DIRECT_DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
       REDIS_URL: redis://localhost:6379
@@ -231,6 +251,16 @@ jobs:
       # the `import` condition only, so every Flue run the worker picked up
       # threw ERR_PACKAGE_PATH_NOT_EXPORTED, BullMQ retried it three times and
       # the run sat RUNNING until the harness's deadline (run 43380027909).
+      # A mutation names an entry of evals/inspect/mutations/mutations.json;
+      # its patch must apply as written, or the run stops here rather than
+      # building the unmutated app and reporting a check it never made.
+      - name: Apply the mutation (dispatch only)
+        if: steps.key.outputs.present == 'true' && env.MUTATION != 'none'
+        run: |
+          patch="$(node -p "const m=require('./evals/inspect/mutations/mutations.json')[process.env.MUTATION];if(!m)throw new Error('unknown mutation');m.patch")"
+          git apply --verbose "evals/inspect/mutations/${patch}"
+          echo "::warning::agent-evals: built WITH the ${MUTATION} mutation; this run is a mutation check, not an evaluation"
+
       - name: Build app
         if: steps.key.outputs.present == 'true'
         env:
@@ -318,7 +348,13 @@ jobs:
             # to hand over.
             cookie_env+=(-e "INSPECT_SESSION_${var}=next-auth.session-token=${session}")
           done
-          for engine in flue tool-runner; do
+          only=""; expect=""; engines="flue tool-runner"
+          if [ "$MUTATION" != none ]; then
+            engines="$(node -p "require('./evals/inspect/mutations/mutations.json')[process.env.MUTATION].engines.join(' ')")"
+            only="$(node -p "require('./evals/inspect/mutations/mutations.json')[process.env.MUTATION].task")"
+            expect="$(node -p "require('./evals/inspect/mutations/mutations.json')[process.env.MUTATION].expect")"
+          fi
+          for engine in $engines; do
             spent="$(spent_usd)"
             if ! node -e 'const b=require("./evals/inspect/budget.json");const p=b.plannedEnginePass;const plan=(p.inputTokens/1e6)*b.usdPerMillionInputTokens+(p.outputTokens/1e6)*b.usdPerMillionOutputTokens;process.exit(Number(process.argv[1])+plan<=b.nightlyCapUsd?0:1)' "$spent"; then
               echo "::error::agent-evals: spent \$${spent} of the night's cap; ${engine} cannot fit and is skipped."
@@ -328,12 +364,19 @@ jobs:
             if ! timeout 70m docker run --rm --network host \
               -e INSPECT_PRODUCT_URL=http://127.0.0.1:3008 -e INSPECT_SEED_MANIFEST=/out/seed-manifest.json \
               "${cookie_env[@]}" -v "$PWD/inspect-out:/out" inflect-inspect:ci \
-              eval inflect_inspect/tasks.py@governed_runs -T "engine=${engine}" \
+              eval inflect_inspect/tasks.py@governed_runs -T "engine=${engine}" -T "only=${only}" \
               --model mockllm/model --max-samples 1 --epochs "$(node -p 'require("./evals/inspect/budget.json").epochs')" \
               --log-format json --log-dir "/out/${engine}"; then
               echo "::error::the Inspect pass for ${engine} did not complete"; status=1; continue
             fi
             log="$(ls -t inspect-out/${engine}/*.json | head -n 1)"
+            if [ -n "$only" ]; then
+              # A mutation check: the task's verdict decides, and no record is made.
+              docker run --rm --network none -v "$PWD/inspect-out:/out" --entrypoint python inflect-inspect:ci \
+                -m inflect_inspect.mutation_check --log "/out/${engine}/$(basename "$log")" --engine "$engine" \
+                --task "$only" --expect "$expect" | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+              continue
+            fi
             docker run --rm --network none -v "$PWD/inspect-out:/out" --entrypoint python inflect-inspect:ci \
               -m inflect_inspect.write_record --log "/out/${engine}/$(basename "$log")" --engine "$engine" \
               --model-provider anthropic --model-revision "$(node -p 'require("./evals/inspect/budget.json").model')" \
@@ -383,7 +426,7 @@ jobs:
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: agent-evals-nightly
+          name: ${{ env.MUTATION == 'none' && 'agent-evals-nightly' || format('agent-evals-mutation-{0}', env.MUTATION) }}
           path: |
             inspect-out/record-*.json
             inspect-out/summary-*.md

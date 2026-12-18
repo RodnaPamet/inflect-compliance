@@ -4300,9 +4300,13 @@ one careless edit from being undone:
     `execute.ts` starts a runner (`tests/unit/agentic/tool-runner-locked-params.test.ts`
     pins the values and the key set). `thread: false` is also enforced by the
     client, which refuses any request carrying a thread.
-  - **Tool calls run one at a time** through a per-run queue in `tools.ts`. The
-    runner starts a turn's calls together, and `disable_parallel_tool_use` is a
-    request to the model, not a guarantee.
+  - **Tool calls run one at a time** through a per-run queue
+    (`engine-tools/serial-queue.ts`, re-exported by `tools.ts`). The runner
+    starts a turn's calls together, and `disable_parallel_tool_use` is a
+    request to the model, not a guarantee. Flue's calls go through the same
+    queue since Inspect 1.7: the review latch refuses only a call that STARTS
+    after a flag, and two calls started together let the second through (a
+    read completed 5 ms after a flagged one, run 50328498677).
   - **A stop between calls aborts the next request.** A cap, a guard verdict or
     a kill read when a tool call ends aborts the run's signal; the loop body
     also reads the kill switch after every message, before that turn's tools.
