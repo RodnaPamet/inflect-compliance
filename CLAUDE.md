@@ -6087,7 +6087,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   link shows the time, zone, schedule label and state only, and is
   single-use: using it is a conditional update the trigger
   `crm_booking_link_guard` refuses on a used, revoked or expired link, in
-  the act's transaction, and posting to a used link replays. Confirming
+  the act's transaction, and posting to a used link replays, also a post
+  that lost the claim to one made at the same moment (`claimOrReplay`,
+  P08.H: a double click never reads "hold expired"). Confirming
   re-reads the calendar and cancels the hold (SYSTEM, CALENDAR_CONFLICT)
   rather than confirm over a busy time; a confirmed booking the calendar
   later takes is only flagged (`calendarConflict`), never moved by CRM.

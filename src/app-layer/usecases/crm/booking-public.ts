@@ -23,8 +23,9 @@
  * Each link is SINGLE-USE. Using it is a conditional update the database
  * refuses on a used, revoked or expired link, in the same transaction as
  * the act, so a failed act leaves the link unused. Posting to a used link
- * again shows what it did (`replayed: true`) and does nothing more, so a
- * repeated cancellation is safe.
+ * again, or at the same moment as the post that uses it, shows what it did
+ * (`replayed: true`) and does nothing more, so a repeated cancellation or a
+ * double click is safe.
  *
  *   - CONFIRM: a standing hold becomes CONFIRMED, unless the host's calendar,
  *     read fresh, now takes its time: then the hold is cancelled (SYSTEM,
@@ -286,24 +287,39 @@ export async function readCrmBookingLinkPage(token: string): Promise<{ opens: bo
     }
 }
 
-/** Claim a link for its one use; false when it is used, revoked or expired. */
-async function claimLink(db: PrismaTx, ctx: RequestContext, linkId: string, now: Date): Promise<boolean> {
-    try {
-        const moved = await db.crmBookingLink.updateMany({
-            where: { id: linkId, tenantId: ctx.tenantId, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
-            data: { usedAt: now },
-        });
-        return moved.count === 1;
-    } catch (err) {
-        if (isBookingTriggerRefusal(err, 'CRM_BOOKING_LINK_EXPIRED')) return false;
-        throw err;
-    }
-}
-
 type ActOutcome =
     | { kind: 'DONE'; result: PublicBookingActResult }
     | { kind: 'NOT_FRESH'; freshness: CrmCalendarFreshness | null; refreshRequested: boolean }
     | { kind: 'CONFLICT_CANCELLED' };
+
+/**
+ * Claim a link for its one use. `REFUSED` when it is used, revoked or
+ * expired. Two posts of one link at once (a double click) both find it
+ * unused, and the second waits on the first's claim: when that one commits,
+ * the second's claim misses, and it answers the first's act as a replay,
+ * exactly as a later post of the used link would be answered (P08.H). It
+ * never answers "expired" for a hold the first post just confirmed.
+ *
+ * A database refusal of an expired link aborts the transaction, so nothing
+ * is read after one: only a claim that matched no row looks again.
+ */
+async function claimOrReplay(db: PrismaTx, ctx: RequestContext, link: Resolved['link'], now: Date): Promise<'CLAIMED' | 'REFUSED' | ActOutcome> {
+    try {
+        const moved = await db.crmBookingLink.updateMany({
+            where: { id: link.id, tenantId: ctx.tenantId, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
+            data: { usedAt: now },
+        });
+        if (moved.count === 1) return 'CLAIMED';
+    } catch (err) {
+        if (isBookingTriggerRefusal(err, 'CRM_BOOKING_LINK_EXPIRED')) return 'REFUSED';
+        throw err;
+    }
+    const used = await db.crmBookingLink.findFirst({ where: { id: link.id, tenantId: ctx.tenantId }, select: { usedAt: true } });
+    if (!used?.usedAt) return 'REFUSED';
+    const after = await readBooking(db, ctx, link.bookingId);
+    if (!after) return 'REFUSED';
+    return { kind: 'DONE', result: { view: viewOf({ ...link, usedAt: used.usedAt }, after, now, null), links: [], replayed: true } };
+}
 
 /**
  * Use a booking link for what it is for, as described above. A reschedule
@@ -362,7 +378,9 @@ export async function actOnCrmBookingLink(token: string, body: { startsAt?: stri
 }
 
 async function confirmInTx(db: PrismaTx, ctx: RequestContext, link: Resolved['link'], row: PublicBookingRow, now: Date): Promise<ActOutcome> {
-    if (!(await claimLink(db, ctx, link.id, now))) throw holdExpired();
+    const claim = await claimOrReplay(db, ctx, link, now);
+    if (claim === 'REFUSED') throw holdExpired();
+    if (claim !== 'CLAIMED') return claim;
     const busy = await readCalendarBusyInTx(db, ctx, row.schedule.connectionId, { from: row.blockedFrom, to: row.blockedUntil }, { refreshIfStale: true });
     if (busy && busy.freshness.state === 'FRESH' && overlapsTaken(busy.intervals.map((b) => ({ from: b.startsAt, to: b.endsAt })), row)) {
         // The calendar took the time after the hold: release it rather than confirm a double booking.
@@ -400,7 +418,9 @@ async function confirmInTx(db: PrismaTx, ctx: RequestContext, link: Resolved['li
 }
 
 async function cancelInTx(db: PrismaTx, ctx: RequestContext, link: Resolved['link'], row: PublicBookingRow, now: Date): Promise<ActOutcome> {
-    if (!(await claimLink(db, ctx, link.id, now))) throw linkClosed();
+    const claim = await claimOrReplay(db, ctx, link, now);
+    if (claim === 'REFUSED') throw linkClosed();
+    if (claim !== 'CLAIMED') return claim;
     const moved = await db.crmBooking.updateMany({
         where: { id: row.id, tenantId: ctx.tenantId, status: 'CONFIRMED', version: row.version, startsAt: { gt: now } },
         data: { status: 'CANCELLED', cancelledAt: now, cancelledBy: 'CUSTOMER', cancelReason: 'CUSTOMER_REQUEST', version: { increment: 1 } },
@@ -435,7 +455,9 @@ async function rescheduleInTx(
         return { kind: 'NOT_FRESH', freshness: busy?.freshness ?? null, refreshRequested: busy?.refreshRequested ?? false };
     }
     if (overlapsTaken(busy.intervals.map((b) => ({ from: b.startsAt, to: b.endsAt })), slot)) throw slotTaken();
-    if (!(await claimLink(db, ctx, link.id, now))) throw linkClosed();
+    const claim = await claimOrReplay(db, ctx, link, now);
+    if (claim === 'REFUSED') throw linkClosed();
+    if (claim !== 'CLAIMED') return claim;
 
     const replaced = await db.crmBooking.updateMany({
         where: { id: row.id, tenantId: ctx.tenantId, status: 'CONFIRMED', version: row.version, startsAt: { gt: now } },

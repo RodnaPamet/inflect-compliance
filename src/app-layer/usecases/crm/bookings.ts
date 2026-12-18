@@ -32,7 +32,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
-import { bookingRangeOf, offeredStart, overlapsTaken } from '@/lib/crm/booking-slots';
+import { offeredStart, overlapsTaken } from '@/lib/crm/booking-slots';
 import { readCalendarBusyInTx, type CrmCalendarFreshness } from './calendar-sync';
 import { bookingRulesOf, hostMayHostInTx, readBookingScheduleInTx } from './booking-schedules';
 import { assertCrm, holdsCrmKey, isRecordId, visiblePersonWhere } from './policy';
