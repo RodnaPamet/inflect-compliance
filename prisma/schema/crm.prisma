@@ -88,6 +88,7 @@ model CrmPerson {
   mailThreads    CrmMailThread[]
   bookings       CrmBooking[]
   listSubscriptions CrmListSubscription[]
+  campaignRecipients CrmCampaignRecipient[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])
@@ -261,6 +262,7 @@ model CrmIntakeForm {
   tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   versions    CrmIntakeFormVersion[]
   submissions CrmIntakeSubmission[]
+  campaignRevisions CrmCampaignRevision[]
 
   @@unique([tenantId, id])
   @@index([tenantId, createdAt])

@@ -6187,6 +6187,40 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   Every page asks the usecase its API uses and the browser then reads the API
   with the same path (`marketing-ui.ts`). Nothing on either page sends a
   message.
+- **CRM's campaign preparation** (P09.2a, `CrmCampaignRevision` /
+  `CrmCampaignDecision` / `CrmCampaignTestSend` / `CrmCampaignRecipient` /
+  `CrmMarketingSinkMessage`, pure rules in `src/lib/crm/campaign-{template,lifecycle}.ts`,
+  `usecases/crm/campaign-{revisions,decisions}.ts`, `marketing-sink.ts`).
+  A campaign's STATUS moves only by a `CrmCampaignDecision` naming the
+  move, the current revision and its content hash and, from the freeze on,
+  the audience hash (trigger `crm_campaign_guard`). Its message is a
+  REVISION written once (subject and body in bg and en, encrypted, a
+  `contentHash`); a new revision before sending withdraws any approval in
+  the same write and moves the campaign back to READY. Merge fields
+  (`{{first_name|fallback}}` …) render as text; `{{unsubscribe_link}}` is
+  required in every body and is the system's; `{{form_link}}` links only a
+  PUBLISHED form, on the https page the marketer names; `{{review_link}}`
+  is a page the marketer names. FREEZING decides the audience once more and
+  writes EVERY candidate as a recipient with its decision and its address
+  HASH (never the address), the counts and an audience hash on the
+  campaign: written once (no UPDATE or DELETE for `app_user`, trigger for
+  the owning role), refused with nobody eligible. A person added, or a stop
+  recorded, after the freeze leaves it as it was; dispatch (P09.2a2)
+  rechecks each ELIGIBLE recipient when it sends. SUBMIT needs a test send
+  of the current revision in BOTH languages; a test send renders for the
+  marketer and goes only to the simulated sink (`CrmMarketingSinkMessage`,
+  unique `deliveryKey`, the rendered hash and who it was for, never the
+  text or an address). APPROVE is `crm.campaigns_approve` (OWNER and ADMIN,
+  a person, no API-key scope) and never by the revision's author, the
+  freezer or the submitter (403 `CRM_CAMPAIGN_SELF_APPROVAL`, and the
+  trigger); it binds both hashes. RETURN and CANCEL take a code from a
+  closed list, never a note. The campaign reads and the decisions route
+  take `crm.view` and ask `assertCrmCampaignReader` (a marketer or an
+  approver, in person); writes to the message and the audience stay
+  `crm.campaigns_manage`. A revision, a freeze and a decision name the
+  version read, a test send the revision it tests, and every write a
+  command id (replayed for the same input, 409 otherwise). Nothing here
+  reaches a mail provider (U06 is open).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

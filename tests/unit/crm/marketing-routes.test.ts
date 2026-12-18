@@ -1,6 +1,8 @@
 /**
- * CRM's marketing routes (Inflect Business P09.1a): every list, segment,
- * audience and campaign route asks `crm.campaigns_manage` before the usecase;
+ * CRM's marketing routes (Inflect Business P09.1a): every list, segment and
+ * audience route and every campaign write asks `crm.campaigns_manage` before
+ * the usecase (reading campaigns asks `crm.view`, and the usecase a marketer
+ * or an approver, since P09.2: `campaign-routes.test.ts`);
  * recording and checking a suppression ask `crm.view` and lifting one
  * `crm.team_manage`. Every body is strict, so it cannot name a workspace, a
  * status, a contact basis, who added a person or when. The usecases
@@ -132,7 +134,7 @@ describe('the request values', () => {
 });
 
 describe('preparing marketing', () => {
-    it('asks crm.campaigns_manage before any usecase, on every list, segment, audience and campaign route', async () => {
+    it('asks crm.campaigns_manage before any usecase, on every list, segment and audience route and every campaign write', async () => {
         getTenantCtxMock.mockResolvedValue(ctx({ campaigns_manage: false }));
         const refused = [
             await lists.GET(json(`${base}/lists`, 'GET'), slug),
@@ -148,9 +150,7 @@ describe('preparing marketing', () => {
             await segment.GET(json(`${base}/segments/seg-1`, 'GET'), seg),
             await segment.PATCH(json(`${base}/segments/seg-1`, 'PATCH', { expectedVersion: 1, archive: true }), seg),
             await remove.POST(json(`${base}/subscriptions/sub-1/remove`, 'POST'), sub),
-            await campaigns.GET(json(`${base}/campaigns`, 'GET'), slug),
             await campaigns.POST(json(`${base}/campaigns`, 'POST', { label: 'x', listId: 'lst-1' }), slug),
-            await campaign.GET(json(`${base}/campaigns/cmp-1`, 'GET'), cmp),
             await campaign.PATCH(json(`${base}/campaigns/cmp-1`, 'PATCH', { expectedVersion: 1, archive: true }), cmp),
             await campaignAudience.GET(json(`${base}/campaigns/cmp-1/audience`, 'GET'), cmp),
         ];
