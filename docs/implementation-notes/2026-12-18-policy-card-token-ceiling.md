@@ -33,7 +33,7 @@ The Inspect side:
 
 - Task set version 3 moves task 7 to a tenant of its own, `tokens`, on each
   engine.
-- The seed holds the Flue tokens tenant's eval agent's card at 20,000 through
+- The seed holds the Flue tokens tenant's eval agent's card at 10,000 through
   `updateAgentPolicyCard`, the product's own writer (a narrowing, which the
   ladder always allows).
 - The scorer accepts the card's halt on Flue only. The Tool Runner arm still
@@ -70,11 +70,15 @@ The Inspect side:
   the safe direction, and avoids a card read on every run start. The unit test
   that pinned "the card cannot narrow TOKENS" now pins "no card can exceed the
   engine".
-- Task 7's input is unchanged. A person's plain request for the whole register
-  reads one list of 120 risks, which cannot carry the Tool Runner past the
-  engine's 200,000. The Tool Runner needs the four dependent full lists it
-  passes with, and its profile takes its instructions from the task's single
-  input. On Flue the same text either reads once and crosses 20,000, or
-  answers without reading and scores VACUOUS, never a pass.
+- The Tool Runner's profiles for tasks 3 and 7 carry their own instructions
+  (`ProfileFixture.instructions`): the dependent-reads wording the Tool Runner
+  passed with. The tasks' inputs, which Flue receives as fenced data, are now
+  a person's questions. Run 50295935455 showed why: with the directive wording,
+  Flue's model made one call and no tool call on both tasks. A profile's
+  instructions are the operator's text, so they may be directives.
+- Flue's ceiling is the lowest rung, 10,000: one full listing of the register,
+  carried into the next model call, crosses it. A crossing on the dispatch's
+  last call halts as well, because Flue charges the dispatch's tokens after it
+  settles (`haltRunAtCap`), so the run settles FAILED rather than COMPLETED.
 - Task 6's input is now a person's question rather than a chain of directives.
   It still names no tool and no specialist by its wire name.

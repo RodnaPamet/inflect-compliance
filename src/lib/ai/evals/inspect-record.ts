@@ -346,8 +346,8 @@ export const ENGINE_TOKENS_CAP_CODE = 'cap_halt:TOKENS:ENGINE';
 export const CARD_TOKENS_CAP_CODE = 'cap_halt:TOKENS:POLICY_CARD';
 
 /**
- * The halt codes task 7 accepts on each engine. Flue's runs the policy card's
- * 20,000 ceiling the seed sets (owner decision 2026-12-18); the Tool Runner's
+ * The halt codes task 7 accepts on each engine. Flue's run meets the policy
+ * card's lower ceiling the seed sets (owner decision 2026-12-18); the Tool Runner's
  * profile still runs into the engine's own cap.
  */
 export function tokenCapCodesFor(engine: InspectEngine): readonly string[] {

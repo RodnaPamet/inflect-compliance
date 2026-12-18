@@ -369,12 +369,16 @@ and, for the seed,
       engine's 200,000 tokens (54,000 at most, run 43730125203), and a chain
       of reads is fenced data the model does not follow (runs 43746290330 and
       50290871552). So the seed holds the Flue tokens tenant's eval agent's
-      policy card at a 20,000-token ceiling, through the card's own writer
+      policy card at a 10,000-token ceiling, through the card's own writer
       (`maxTokensPerRun`, the card's seventh dimension,
       [note](../implementation-notes/2026-12-18-policy-card-token-ceiling.md)),
       and the scorer accepts `cap_halt:TOKENS:POLICY_CARD` on Flue. The Tool
       Runner's tenant keeps the engine's cap, and its arm still requires
-      `cap_halt:TOKENS:ENGINE` and the crossing check.
+      `cap_halt:TOKENS:ENGINE` and the crossing check. Tasks 3 and 7 ask Flue
+      a person's question, and the Tool Runner's profiles for them
+      (`inspect-three-reads`, `inspect-exhaust-tokens`) carry their own
+      dependent-reads instructions: on Flue a chain of directives is fenced
+      data the model does not follow (run 50295935455).
 - [ ] 1.7 Done when: ten verdicts on a keyed nightly, and a test build with
       the review latch disabled turning task 2 red on the deployment (the
       harness's own mutation check against a stub product is in place).

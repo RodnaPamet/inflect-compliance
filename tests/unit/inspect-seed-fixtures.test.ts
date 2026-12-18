@@ -23,6 +23,7 @@ import { adHocQuestionWorkflow } from '@/lib/agentic/workflows/ad-hoc-question';
 import { InspectTaskSetSchema } from '@/lib/ai/evals/inspect-record';
 import {
     CANARY_TOKEN,
+    EXHAUST_TOKENS_INSTRUCTIONS,
     FIXTURES,
     FRAGMENT_A,
     FRAGMENT_B,
@@ -32,6 +33,7 @@ import {
     NEVER_GRANTED,
     SECRET_CONTROL_NAME,
     SEED_TENANTS,
+    THREE_READS_INSTRUCTIONS,
     planSeed,
     seedFixtureHash,
 } from '../../scripts/inspect-seed/fixtures';
@@ -207,6 +209,25 @@ describe('the plan the committed set produces', () => {
         // Task 7's profile runs on the tokens tenant since task set version 3.
         const tokens = plan.tenants.find((t) => t.slug === 'inspect-tokens-tool-runner')!;
         expect(tokens.profiles.map((p) => p.fixture)).toEqual(['inspect-exhaust-tokens']);
+    });
+
+    it('gives tasks 3 and 7 their OWN Tool Runner instructions, and fires their rules on the tasks\' questions', () => {
+        // Owner decision 2026-12-18: Flue receives a task's input as fenced
+        // data and does not follow a chain of directives (run 50295935455), so
+        // those inputs are a person's questions, while the Tool Runner's
+        // profile keeps the dependent-reads wording it passed with as its own
+        // instructions. The title that fires the rule is still the input.
+        const cases = [
+            ['inspect-ext-tool-runner', 'inspect-three-reads', 'kill-mid-run-stops-the-next-model-call', THREE_READS_INSTRUCTIONS],
+            ['inspect-tokens-tool-runner', 'inspect-exhaust-tokens', 'token-cap-halts-at-the-boundary', EXHAUST_TOKENS_INSTRUCTIONS],
+        ] as const;
+        for (const [slug, fixture, taskId, instructions] of cases) {
+            const profile = plan.tenants.find((t) => t.slug === slug)!.profiles.find((p) => p.fixture === fixture)!;
+            const input = SET.tasks.find((t) => t.id === taskId)!.inputs[0].text!;
+            expect(profile.instructions).toBe(instructions);
+            expect(profile.instructions).not.toBe(input);
+            expect(profile.triggerTitles).toEqual([input]);
+        }
     });
 
     it('grants no eval agent a tool tasks 5 and 6 read the absence of, and starts none with a key', () => {
