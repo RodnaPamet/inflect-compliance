@@ -612,8 +612,10 @@ jobs:
       # this job's NODE_OPTIONS: cross-env overrides it. 12288 since
       # 2026-11-01: a cold whole-project check had reached the old 8192 on
       # main, and #4913, adding ~1% more types, aborted at it twice with zero
-      # type errors (exit 134 from V8, not a tsc verdict). The runner has
-      # 16 GB and this job runs one tsc at a time.
+      # type errors (exit 134 from V8, not a tsc verdict). 14336 since
+      # 2026-12-18: the Infleqt Audit 4Uf and 4Ug branches each passed alone
+      # and aborted together at 12288, again with zero type errors. The
+      # runner has 16 GB and this job runs one tsc at a time.
       - name: Run tsc --noEmit
         run: npm run typecheck
 
