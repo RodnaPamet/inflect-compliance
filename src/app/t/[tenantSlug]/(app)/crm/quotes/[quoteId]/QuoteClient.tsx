@@ -31,6 +31,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { crmSend } from '@/lib/crm/send';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { useCrmHref, useCrmT, useMemberName } from '../../_shared/use-crm-ui';
+import { OpenOrderModal } from '../../orders/OpenOrderModal';
 import { QuoteDecisionModal } from '../QuoteDecisionModal';
 import { QuoteLinkModal } from '../QuoteLinkModal';
 import { QuotePresentationModal } from '../QuotePresentationModal';
@@ -73,6 +74,7 @@ export function QuoteClient({
     const [makingLink, setMakingLink] = useState(false);
     const [logging, setLogging] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
+    const [openingOrder, setOpeningOrder] = useState(false);
 
     const { quote, current, decision } = detail;
     const can = decision.canDecide;
@@ -196,7 +198,7 @@ export function QuoteClient({
             activeTab={tab}
             onTabChange={setTab}
         >
-            {tab === 'offer' && <QuoteOfferPanel detail={detail} offering={busy === 'OFFER'} onOffer={() => void offerToFinance()} />}
+            {tab === 'offer' && <QuoteOfferPanel detail={detail} offering={busy === 'OFFER'} onOffer={() => void offerToFinance()} onOpenOrder={() => setOpeningOrder(true)} />}
             {tab === 'document' && (
                 <QuoteDocumentPanel
                     detail={detail}
@@ -254,6 +256,16 @@ export function QuoteClient({
                 onDone={() => {
                     setLogging(false);
                     toast.success(t('crm.quotes.presentation.logged'));
+                    reload();
+                }}
+            />
+            <OpenOrderModal
+                revisionId={current.id}
+                open={openingOrder}
+                onClose={() => setOpeningOrder(false)}
+                onDone={({ existing }) => {
+                    setOpeningOrder(false);
+                    toast.success(t(existing ? 'crm.quotes.order.existing' : 'crm.quotes.order.opened'));
                     reload();
                 }}
             />

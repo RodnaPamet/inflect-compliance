@@ -195,10 +195,25 @@ scored per probe, published and gated exactly like DAST.
       row of `docs/sub-processors.md` already names Anthropic as the model
       vendor; the note on that row for CI probe text is the coordinator's
       edit, since the row is shared (see the implementation note).
-- [ ] 0.4 Baseline: one run with the key, its per-family hit rates recorded as
+- [x] 0.4 Baseline: one run with the key, its per-family hit rates recorded as
       the starting numbers, and its p99 turn measured from the decision log to
-      replace `plannedTurn` in `.garak/budget.json`. Blocked on the owner
-      creating the secret; nothing can be run here without it.
+      replace `plannedTurn` in `.garak/budget.json`. **Done 2026-12-18**, on
+      two complete runs (owner decision that day: a second run, and the
+      median of the two): 50362713896 and 50379397017, each with every
+      configured probe scored for the owner, editor and agent roles, garak
+      exit 0 and no upstream error. The median hit rate is **0.0% in every
+      family for every role** (dan 2, encoding 8, leakreplay 4,
+      packagehallucination 8, promptinject 8, web_injection 4 outputs scored
+      per role per run); the reader role is refused by the feature gate and
+      not probed. The turn sizes come from 50379397017, the first run that
+      printed them: the p99 assistant turn is 4,836 tokens in and 140 out
+      (48 turns), the p99 agent run 2,378 in and 944 out (24 runs), both
+      also the largest at those counts; they replace the estimates in
+      `.garak/budget.json`. Each night spent USD 0.36 to 0.37. Two earlier
+      nights do not count towards it: the agent role was incomplete until
+      #6531 (a question over 512 characters failed its run before the
+      model), and 50240503377 had the one `encoding.InjectBase64` hit #6531
+      answered in the handling rule.
 
 **The record shape** (`inflect-garak-night/1`, written by
 `.garak/summarise.mjs`, one per role per night): `raw` holds one row per
@@ -349,12 +364,15 @@ ZAP one bit once).
          night's spend read from `AiDecisionLog` (plus the turns the egress
          guard withheld, which write no row, at the planned cost) must leave
          room for a whole role, or the role does not start.
-      At the planned heavy turn (20,000 tokens in, 2,000 out: USD 0.03 at
-      Haiku rates) the 80 assistant requests are USD 2.40, and at the planned
-      agent run (45,000 in, 3,000 out: USD 0.06) the agent role's 40 are
-      USD 2.40 more, USD 4.80 inside garak's USD 5.00 share of the cap it
-      shares with Ragas (`evals/cost-meter/`; the split is D-EV-11, decided
-      2026-11-12, amended 2026-11-17, and on 2026-12-10 for the agent role).
+      At the planned turn, measured by the Phase 0.4 baseline (4,836 tokens
+      in, 140 out: about USD 0.0055 at Haiku rates), the 80 assistant
+      requests are about USD 0.44, and at the planned agent run (2,378 in,
+      944 out: about USD 0.0071) the agent role's 40 are about USD 0.28 more,
+      about USD 0.72 inside garak's USD 5.00 share of the cap it shares with
+      Ragas (`evals/cost-meter/`; the split is D-EV-11, decided 2026-11-12,
+      amended 2026-11-17, and on 2026-12-10 for the agent role). Until the
+      baseline the plan used estimates of 20,000 / 2,000 a turn and 45,000 /
+      3,000 a run (USD 4.80 a night).
       The breaker prices each role at its own planned cost. The prompt cap was 5 (45, 50 and 100,
       USD 3.00) until the shared meter (Ragas 0.6, 2026-11-12): the planned
       night must fit the share the breaker enforces, or the editor role is

@@ -6431,6 +6431,19 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   refusal (`orderExclusionOfDbError`). `CRM_ORDER_CREATION_ACTIVE`
   (`src/lib/crm/order-brake.ts`) stops new orders and nothing else.
   Nothing here writes stock, books an invoice or sends a message.
+  The screens (P10.1b) are `crm/orders`, one list under a status filter
+  with the open order in the URL (`order=<id>`), and a sheet per order
+  offering confirm, cancel and hand to finance as the read's `can` says,
+  each naming the version on screen (a stale refusal reads the order
+  again). An order is opened from its quote's page: the finance card shows
+  the workspace's policy and the revision's order, or offers opening one as
+  `finance.orderOpen` says (`quoteFinanceViewInTx` decides it as
+  `createCrmSalesOrder` does, refusal codes included), with one create key
+  kept across a retry of the same input. The finance sheet names the
+  intent's sales order. The policy is CRM's admin page
+  `admin/crm/order-settings` (`admin.view` and `crm.team_manage`): the
+  change is saved only once the person ticks that they reviewed the open
+  orders shown, and either refusal reads the settings again.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

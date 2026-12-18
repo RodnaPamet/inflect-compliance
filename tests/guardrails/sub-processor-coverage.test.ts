@@ -296,6 +296,7 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // Feature flags.
     AUTH_REQUIRE_EMAIL_VERIFICATION: 'feature flag',
     AUTH_TEST_MODE: 'test-only flag',
+    PM_E2E_TODAY: 'test-only fixed date (the PM module\'s E2E clock)',
     RATE_LIMIT_ENABLED: 'feature flag',
     RATE_LIMIT_MODE: 'feature flag',
     AI_RISK_DAILY_QUOTA: 'AI usage quota config',

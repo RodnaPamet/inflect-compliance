@@ -666,10 +666,16 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // confirmation (a cancellation renders it destructive, so it counts once
 // here), and "Release hold". Edit, Archive, the test sends, the language
 // switch and "Load more" are secondary or ghost.
-// 2026-12-18 — Infleqt Audit 4Ul request restrictions: 219 -> 220. One
+// 2026-12-18 — Inflect Business P10.1b CRM order screens: 219 -> 222, three
+// genuinely-earned primaries, each the LAST action of its form: "Open order"
+// in the open-order dialog, "Record confirmation" in the confirm dialog and
+// "Save" on the order policy page. The quote page's "Open sales order", the
+// sheet's "Record confirmation", "Hand to finance" and "Cancel order"
+// triggers are secondary, and cancelling ends in a destructive button.
+// 2026-12-18 — Infleqt Audit 4Ul request restrictions: 222 -> 223. One
 // primary is earned: "Save" in the restrictions dialog on the firm's request
 // page, its one commit. "Change", which only opens it, and "Cancel" are ghost.
-const MAX_PRIMARY_COUNT = 220;
+const MAX_PRIMARY_COUNT = 223;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

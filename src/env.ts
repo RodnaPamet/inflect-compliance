@@ -194,6 +194,25 @@ export const env = createEnv({
                     });
                 }
             }),
+        // The PM module's fixed "today" for the E2E server (Islestone; module
+        // map, F2; Islestone's owner decision 180). Read only by
+        // `src/lib/pm/clock.ts`: every PM cycle, repeat, due window and
+        // reminder reads one day for a whole Playwright run, so a run that
+        // crosses midnight cannot split a spec across two days. A production
+        // process refuses it unless it is the E2E server (NEXT_TEST_MODE=1),
+        // as AUTH_TEST_MODE is refused.
+        PM_E2E_TODAY: z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}$/, 'PM_E2E_TODAY is a date, YYYY-MM-DD.')
+            .optional()
+            .superRefine((val, ctx) => {
+                if (val === undefined || process.env.NODE_ENV !== 'production') return;
+                if (process.env.NEXT_TEST_MODE === '1') return;
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    message: 'PM_E2E_TODAY must not be set in production: it fixes the PM module\'s "today" for the E2E server only.',
+                });
+            }),
         // When "1", the Credentials provider rejects sign-ins whose User row
         // has `emailVerified = null`. See src/lib/auth/credentials.ts. Default
         // is OFF so existing deployments behave unchanged until verification
@@ -991,6 +1010,7 @@ export const env = createEnv({
         RATE_LIMIT_ENABLED: process.env.RATE_LIMIT_ENABLED,
         RATE_LIMIT_MODE: process.env.RATE_LIMIT_MODE,
         AUTH_TEST_MODE: process.env.AUTH_TEST_MODE,
+        PM_E2E_TODAY: process.env.PM_E2E_TODAY,
         AUTH_REQUIRE_EMAIL_VERIFICATION: process.env.AUTH_REQUIRE_EMAIL_VERIFICATION,
         UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
         UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
