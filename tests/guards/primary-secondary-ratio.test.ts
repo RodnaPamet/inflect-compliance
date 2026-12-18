@@ -641,7 +641,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // resume and archive only open a dialog or a confirmation and are secondary or
 // ghost; the outcome and new-links confirmations and the archive use the shared
 // confirm dialog, and cancelling a booking ends in a destructive button.
-const MAX_PRIMARY_COUNT = 204;
+// 2026-12-18 — Inflect Business P08.3d CRM booking link page: 204 -> 206,
+// two genuinely-earned primaries, each the one act of a customer's link: the
+// confirm link's "Confirm meeting" and the reschedule link's "Move meeting"
+// (in its own file, under the slot list). The cancel link's one act is a
+// destructive button, and the week, reload and slot buttons are ghost or
+// secondary.
+const MAX_PRIMARY_COUNT = 206;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

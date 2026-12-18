@@ -12,6 +12,7 @@
  *   /audit/shared/<64 hex>   randomBytes(32).toString('hex')     — audit-readiness/sharing.ts
  *   /invite/<43 base64url>   randomBytes(32).toString('base64url') — tenant-invites.ts
  *   /invite/org/<43 base64url>                                     — org-invites.ts
+ *   /crm-booking/cbk_<43 base64url>                                — usecases/crm/bookings.ts
  *
  * and the database deliberately stores only a SHA-256 hash of each. `ID_SEGMENT`
  * collapsed neither: a hex token matches `c[a-z0-9]{20,}` only when it happens
@@ -47,6 +48,7 @@ describe('a route label never contains a bearer capability', () => {
         [`/audit/shared/${HEX_C}`, '/audit/shared/[token]'],
         [`/invite/${B64}`, '/invite/[token]'],
         [`/invite/org/${B64}`, '/invite/org/[token]'],
+        [`/crm-booking/cbk_${B64}`, '/crm-booking/[token]'],
     ])('collapses %s', (pathname, expected) => {
         const label = normalizeVitalRoute(pathname);
         expect(label).toBe(expected);

@@ -47,8 +47,10 @@ import type { RequestContext } from '@/app-layer/types';
 import { buildSystemContext, resolveMemberContext } from '@/app-layer/context-system';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, notFound, NotFoundError } from '@/lib/errors/types';
 import { readHeldModules } from '@/lib/server/module-grants.server';
+import { DEFAULT_LOCALE, resolveLocale, type Locale } from '@/lib/locale-constants';
+import { logger } from '@/lib/observability/logger';
 import { offeredStart, overlapsTaken } from '@/lib/crm/booking-slots';
 import { readCalendarBusyInTx, type CrmCalendarFreshness } from './calendar-sync';
 import {
@@ -152,6 +154,8 @@ const publicBookingSelect = {
 interface Resolved {
     system: RequestContext;
     link: { id: string; tenantId: string; bookingId: string; purpose: CrmBookingLinkPurpose; expiresAt: Date; usedAt: Date | null };
+    /** The workspace's language, the one the link's page is shown in. */
+    locale: Locale;
 }
 
 /** The link a token names and the context to act in, or the one 404. */
@@ -162,7 +166,7 @@ async function resolveLink(token: string): Promise<Resolved> {
         select: {
             ...linkSelect,
             booking: { select: { hostUserId: true, endsAt: true } },
-            tenant: { select: { id: true, slug: true, organizationId: true, deletedAt: true } },
+            tenant: { select: { id: true, slug: true, organizationId: true, deletedAt: true, defaultLocale: true } },
         },
     });
     const now = Date.now();
@@ -186,6 +190,7 @@ async function resolveLink(token: string): Promise<Resolved> {
     return {
         system,
         link: { id: link.id, tenantId: link.tenantId, bookingId: link.bookingId, purpose: link.linkPurpose, expiresAt: link.expiresAt, usedAt: link.usedAt },
+        locale: resolveLocale(link.tenant.defaultLocale),
     };
 }
 
@@ -255,6 +260,30 @@ export async function readCrmBookingLink(token: string, query: { fromDate?: stri
         }
         return viewOf(resolved.link, row, now, slots);
     });
+}
+
+/**
+ * Whether a booking link opens its page, and the language to show it in
+ * (P08.3d). The page asks exactly what the API asks (`resolveLink`): a link
+ * that names nothing live, whose workspace no longer holds CRM, or whose host
+ * may no longer read it opens nothing, shown in the default language, and the
+ * page then reads nothing. An open link is shown in its workspace's default
+ * language: the customer is outside the workspace, so the product knows no
+ * language of theirs. A check that fails for any other reason lets the page
+ * render and ask the API, which answers for itself.
+ */
+export async function readCrmBookingLinkPage(token: string): Promise<{ opens: boolean; locale: Locale }> {
+    try {
+        const resolved = await resolveLink(token);
+        return { opens: true, locale: resolved.locale };
+    } catch (err) {
+        if (err instanceof NotFoundError) return { opens: false, locale: DEFAULT_LOCALE };
+        logger.warn('crm_booking_link.page_check_failed', {
+            component: 'crm-booking',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return { opens: true, locale: DEFAULT_LOCALE };
+    }
 }
 
 /** Claim a link for its one use; false when it is used, revoked or expired. */

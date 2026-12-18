@@ -468,6 +468,8 @@ const PAGE_DIRS: Record<string, string> = {
     'vendor-assessment': 'Side door: `vendor-assessment`; the page is a shell over its API.',
     audit: 'The public audit-pack share page: Audits are in the edition.',
     invite: 'Invitation pages: joining a workspace is in every edition.',
+    'crm-booking':
+        'Public CRM booking link page by its token: a shell over `/api/crm-booking/:token`, which refuses (404) a link whose workspace does not hold CRM, which no audit-edition workspace can (P08.3d).',
 };
 
 /**

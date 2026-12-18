@@ -1489,6 +1489,7 @@ public	account/profile	-	UNGATED	UNGATED	UNGATED
 public	account/security	-	UNGATED	UNGATED	UNGATED
 public	audit/shared/[token]	-	UNGATED	UNGATED	UNGATED
 public	bots/vendor-monitor	-	UNGATED	UNGATED	UNGATED
+public	crm-booking/[token]	-	REFUSE	REFUSE	REFUSE
 public	dashboard	-	UNGATED	UNGATED	UNGATED
 public	forgot-password	-	UNGATED	UNGATED	UNGATED
 public	invite/[token]	-	UNGATED	UNGATED	UNGATED

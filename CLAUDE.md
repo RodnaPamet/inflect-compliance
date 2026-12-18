@@ -6110,6 +6110,28 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   the read's `can`, each naming the version on screen. A customer link's
   address (`/crm-booking/<token>`) is shown once, when it is made; the
   customer's page is P08.3d. Nothing on either page sends a message.
+  The customer's page (P08.3d) is `/crm-booking/<token>`, outside the
+  tenant tree (`PUBLIC_PATH_PREFIXES`; owned by CRM, `public:crm-booking`,
+  because a file under a `crm-` root is CRM's and may read its usecases).
+  The edge limits it by address alone (middleware 0d2), never by the token,
+  which no rate-limit key, log line or vital route may carry. On the server
+  it asks the API's own link check (`readCrmBookingLinkPage`, the same
+  `resolveLink`, so the workspace must still hold CRM): a link that opens
+  nothing renders that sentence and reads nothing, and a link that opens
+  renders its own catalogue in the workspace's language
+  (`BOOKING_LINK_MESSAGE_PATHS`, every namespace the page reaches). That
+  check is the page's module self-gate, so the baseline reads
+  `public:crm-booking/[token]` REFUSE for a workspace without CRM
+  (`moduleSelfGateOf` reads public pages as it reads flat routes). The
+  booking itself comes from the rate-limited API in the browser, so the page
+  says nothing the API would not. It is `noindex` and sends no referrer. A
+  link offers its one act as the view's `can` allows: confirm a hold, move
+  to one of the server's offered times a week at a time (never before the
+  first week the link offers), or cancel. A refusal is a sentence of the
+  page's own, read by reason (`refusalKeyOf`), never the server's English;
+  one that may have moved the booking reads it again. The new links a
+  confirmation or a move gives are shown once. Nothing here names a person,
+  a host or a calendar, and nothing sends a message.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

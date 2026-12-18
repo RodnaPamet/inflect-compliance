@@ -55,6 +55,8 @@ const EXEMPT_FILES: Record<string, string> = {
         "Invite preview renders one H1 for valid invite and another for `invalid / expired` — two distinct page identities.",
     "src/app/invite/org/[token]/page.tsx":
         "Org invite preview — same shape as tenant invite.",
+    "src/app/crm-booking/[token]/BookingLinkClient.tsx":
+        "Customer booking link page renders one H1 for the booking it opens and another for a link that opens nothing (or failed to load) — two distinct page identities, as the invite preview (P08.3d).",
 };
 
 function isExempt(rel: string): boolean {
