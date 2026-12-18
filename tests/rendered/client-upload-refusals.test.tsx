@@ -44,6 +44,8 @@ function detail(): Detail {
         askedOfMe: true,
         description: null,
         requestees: [{ id: 'me', name: 'Me' }],
+        requesters: [{ id: 'aud', name: 'Ana Auditor' }],
+        history: [],
         submittedAt: null,
         responseNote: null,
         returnReason: null,

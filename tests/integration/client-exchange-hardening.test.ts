@@ -174,9 +174,15 @@ describe('drafts and the firm side stay out of the client frame', () => {
         const firm = await getEvidenceRequest(ctx.auditor, r2);
         expect(Object.keys(firm)).toEqual(expect.arrayContaining(['control', 'checklistItem', 'evidence', 'requesters']));
         const view = await getClientEvidenceRequest(ctx.ana, r2);
-        for (const key of ['control', 'controlId', 'checklistItem', 'auditChecklistItemId', 'evidence', 'requesters', 'createdByUserId']) {
+        for (const key of ['control', 'controlId', 'checklistItem', 'auditChecklistItemId', 'evidence', 'createdByUserId', 'createdAt']) {
             expect({ key, present: key in view }).toEqual({ key, present: false });
         }
+        // The auditors asking are named, as decision 22 allows (4Ub, decision 108),
+        // and named only: an id and a name.
+        expect(view.requesters.length).toBeGreaterThan(0);
+        for (const p of view.requesters) expect(Object.keys(p).sort()).toEqual(['id', 'name']);
+        // Its history never shows the drafting.
+        expect(view.history.map((h) => h.step)).not.toContain('CREATED');
     });
 });
 

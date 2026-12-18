@@ -390,6 +390,10 @@ only the requests asked of their company and a dashboard of them.
 | 102 | (4Ua) Each row reads "number - title" as one link with the request's description beneath it; "Show details" (on by default) hides the descriptions. |
 | 103 | (4Ua) "My requests" and "Team requests": for a client user, asked of me or the company's (a manager's choice, the company's by default); for an auditor, the requests I ask or am asked, or every one I may see. On a client's home the same switch moves the dashboard. |
 | 104 | (4Ua) The auditor's request list is one list for Inflect Compliance and Infleqt Audit: the 4Ua layout applies to both products. |
+| 105 | (4Ub) A request opens as its own page, with its own address, as before. |
+| 106 | (4Ub) The request page is a column of the request's facts (audit, number, due date, who asks, who is asked) beside the description in a folding panel and tabs for the documents, the discussion and the history; on a phone the column stacks above. |
+| 107 | (4Ub) The header carries the one next step (Submit for a client; Accept, with Return beside it, on a submitted request; Open on a draft) and puts everything else (Edit, Cancel, Recall) in a "More" menu. |
+| 108 | (4Ub) A client user sees the request's history (sent, submitted, returned with its reason, accepted), with who took each step by name, auditors included, as the auditors see it. |
 
 ## Rules every step obeys
 

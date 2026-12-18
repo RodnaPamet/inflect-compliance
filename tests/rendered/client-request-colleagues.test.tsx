@@ -40,6 +40,8 @@ function detail(reassign: boolean): Detail {
         askedOfMe: false,
         description: null,
         requestees: [{ id: 'u-1', name: 'Ana' }],
+        requesters: [{ id: 'aud', name: 'Ana Auditor' }],
+        history: [],
         submittedAt: null,
         responseNote: null,
         returnReason: null,

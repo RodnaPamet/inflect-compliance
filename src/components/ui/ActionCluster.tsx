@@ -59,6 +59,8 @@ export interface ActionClusterAction {
     disabled?: boolean;
     /** Forwarded to the underlying control (E2E selector). */
     "data-testid"?: string;
+    /** The element's `id`, for a page whose tests and links select by id. */
+    id?: string;
 }
 
 export interface ActionClusterOverflowItem extends ActionClusterAction {
@@ -109,6 +111,7 @@ function renderTriggerAction(
         <Button
             variant={variant}
             size="md"
+            id={action.id}
             disabled={action.disabled}
             onClick={action.href ? undefined : action.onClick}
             data-testid={
@@ -165,6 +168,7 @@ export function ActionCluster({
                                               }
                                     }
                                     aria-label={item.label}
+                                    id={item.id}
                                     disabled={item.disabled}
                                     data-testid={
                                         item["data-testid"] ??

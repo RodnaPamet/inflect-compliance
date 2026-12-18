@@ -490,9 +490,21 @@ services:
       # than the default 300.
       DOCLING_SERVE_SINGLE_USE_RESULTS: "true"
       DOCLING_SERVE_RESULT_REMOVAL_DELAY: "10"
-      # The synchronous convert endpoint's own wait. The seam's deadline
-      # (120 s) is shorter, so the client gives up first.
-      DOCLING_SERVE_MAX_SYNC_WAIT: "300"
+      # ONE conversion at a time, inside the parser itself (2026-12-18). The
+      # local engine's default is two worker threads, each loading its own
+      # models (SHARE_MODELS is off), and a conversion whose caller gave up
+      # cannot be stopped: the seam's one-at-a-time gate held, but a parse it
+      # had abandoned at its deadline kept running beside the retry. One
+      # thread makes the parser queue that retry behind it.
+      DOCLING_SERVE_ENG_LOC_NUM_WORKERS: "1"
+      # The parser's own ceiling per document, a little under the seam's
+      # request deadline (600 s, DOCLING_REQUEST_TIMEOUT_MS), so a document
+      # too slow to finish ends INSIDE the parser rather than running on after
+      # the caller left. The seam also sends it as `document_timeout`.
+      DOCLING_SERVE_MAX_DOCUMENT_TIMEOUT: "570"
+      # The synchronous convert endpoint's own wait, longer than the seam's
+      # deadline (600 s), so the client gives up first.
+      DOCLING_SERVE_MAX_SYNC_WAIT: "660"
     networks:
       - parser
     read_only: true

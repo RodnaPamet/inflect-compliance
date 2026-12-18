@@ -1133,7 +1133,7 @@ new tenant-membership creation path).
   and a sign-out, and one navigation link, Requests (3b).
   **Its requests** (3b, #6237; owner decisions 61-66):
   `usecases/client-evidence-requests.ts`, each act behind `getClientCtx` and the
-  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown); an
+  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown); the request page is the shared `RequestPageBody` (4Ub, #6445: facts column, folding description, Documents / Discussion / History tabs, the next step in the header via `ActionCluster`), and a client's read carries the requesters and a `history` built by `requestHistory` (`src/lib/audit-evidence-requests/history.ts`) from the same stamps the auditor's tab reads, never the drafting; an
   item is an upload or a web link (`AuditEvidenceRequestClientItem`, `webAddress`
   encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
   until an acceptance promotes each into the register (`promoteClientItemsInTx`

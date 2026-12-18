@@ -137,7 +137,9 @@
 #   `configure` and `start`. Not below 0.20.0 once `add-ml-dsa` has run: the
 #   key then holds an ML-DSA-65 block an earlier scanner does not read, and
 #   the register holds the key with both halves, so it would accept nothing
-#   an earlier scanner signs. scanent 0.26.0 was
+#   an earlier scanner signs. scanent 0.27.0 was
+#     ghcr.io/rodnapamet/scanent@sha256:c6b7b98676b11d6866ff888cac933778f34f58a547911c0c0fa28c861bfed777
+#   0.26.0 was
 #     ghcr.io/rodnapamet/scanent@sha256:30833f08a8c205802e9d61bf42783749b33a9bb0dbd89e2a17a40767e0b70f73
 #   0.22.0 was
 #     ghcr.io/rodnapamet/scanent@sha256:d80db49533766ea9fc2ad323eacee378f9f2914ea534b93e5e38371e696543a6
@@ -161,11 +163,11 @@
 #
 services:
   harness-scanner:
-    # scanent 0.27.0, the multi-arch index digest of
-    # ghcr.io/rodnapamet/scanent:0.27.0, signed by
-    # https://github.com/RodnaPamet/scanent/.github/workflows/release.yml@refs/tags/v0.27.0
+    # scanent 0.29.2, the multi-arch index digest of
+    # ghcr.io/rodnapamet/scanent:0.29.2, signed by
+    # https://github.com/RodnaPamet/scanent/.github/workflows/release.yml@refs/tags/v0.29.2
     # (cosign verify, and its SLSA provenance by `gh attestation verify`).
-    image: ghcr.io/rodnapamet/scanent@sha256:c6b7b98676b11d6866ff888cac933778f34f58a547911c0c0fa28c861bfed777
+    image: ghcr.io/rodnapamet/scanent@sha256:8acde937ccb474330ab51939cd4156c1155f277cdfce718feb34e59c3144ad65
     restart: unless-stopped
     # The image's own default command, stated so the mount below and the
     # command cannot drift apart.
@@ -220,7 +222,7 @@ services:
     # The SAME digest as the scanner: the proxy is scanent's reviewed code,
     # shipped in its image, not a third-party image. `vm.sh` refuses two
     # digests.
-    image: ghcr.io/rodnapamet/scanent@sha256:c6b7b98676b11d6866ff888cac933778f34f58a547911c0c0fa28c861bfed777
+    image: ghcr.io/rodnapamet/scanent@sha256:8acde937ccb474330ab51939cd4156c1155f277cdfce718feb34e59c3144ad65
     restart: unless-stopped
     # As scanent's deploy/compose.egress.yaml starts it. `node` is on the
     # distroless image's PATH (/nodejs/bin).

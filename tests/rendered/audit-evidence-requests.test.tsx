@@ -79,8 +79,8 @@ jest.mock('@/components/ui/user-combobox', () => ({
 }));
 
 import { filterRequests } from '@/app/t/[tenantSlug]/(app)/audits/requests/RequestsClient';
-import { requestTimeline } from '@/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient';
-import { RequestActions } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestActions';
+import { requestHistory } from '@/lib/audit-evidence-requests/history';
+import { RequestActions, requestActionLayout } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestActions';
 import { RequestFormModal } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestFormModal';
 import { AuditRequestsPanel } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/AuditRequestsPanel';
 import type { EvidenceRequestRow } from '@/app/t/[tenantSlug]/(app)/audits/requests/_components/request-types';
@@ -168,9 +168,20 @@ describe('the history', () => {
             decidedByUserId: 'auditor-1',
             returnReason: 'Wrong quarter',
         });
-        const events = requestTimeline(r, (k, v) => (v ? `${k}:${v.name}` : k), 'someone');
-        expect(events.map((e) => e.label)).toEqual(['created', 'opened', 'submitted:Ben', 'decided:Ana']);
+        const events = requestHistory(r);
+        expect(events.map((e) => [e.step, e.byUserId])).toEqual([
+            ['CREATED', 'auditor-1'],
+            ['OPENED', null],
+            ['SUBMITTED', 'client-1'],
+            ['RETURNED', 'auditor-1'],
+        ]);
         expect(events[3].note).toBe('Wrong quarter');
+    });
+
+    it('calls a decision an acceptance only while the request is accepted', () => {
+        const r = row({ status: 'ACCEPTED', submittedAt: '2026-12-02T10:00:00.000Z', decidedAt: '2026-12-03T10:00:00.000Z', returnReason: 'old' });
+        const last = requestHistory(r).at(-1)!;
+        expect([last.step, last.note]).toEqual(['ACCEPTED', null]);
     });
 });
 
@@ -183,17 +194,34 @@ describe('the buttons on a request', () => {
                 onEdit={jest.fn()}
             />,
         );
-        expect(document.getElementById('evidence-request-edit')).not.toBeNull();
+        // The next step and Return beside it; Edit and Cancel behind "More" (4Ub, decision 107).
         expect(document.getElementById('evidence-request-accept')).not.toBeNull();
         expect(document.getElementById('evidence-request-return')).not.toBeNull();
+        expect(document.getElementById('evidence-request-edit')).toBeNull();
+        fireEvent.click(screen.getByTestId('action-cluster-more'));
+        expect(document.getElementById('evidence-request-edit')).not.toBeNull();
         expect(document.getElementById('evidence-request-cancel')).not.toBeNull();
         expect(document.getElementById('evidence-request-submit')).toBeNull();
         expect(document.getElementById('evidence-request-open')).toBeNull();
     });
 
+    it('lays the header out by the next step, dropping and adding nothing', () => {
+        expect(requestActionLayout(['ACCEPT', 'RETURN', 'CANCEL'], true)).toEqual({
+            primary: 'ACCEPT',
+            secondary: 'RETURN',
+            overflow: ['EDIT', 'CANCEL'],
+        });
+        expect(requestActionLayout(['OPEN', 'CANCEL'], true)).toEqual({ primary: 'OPEN', secondary: null, overflow: ['EDIT', 'CANCEL'] });
+        expect(requestActionLayout(['SUBMIT'], false)).toEqual({ primary: 'SUBMIT', secondary: null, overflow: [] });
+        expect(requestActionLayout(['REOPEN'], false)).toEqual({ primary: 'REOPEN', secondary: null, overflow: [] });
+        expect(requestActionLayout(['CANCEL'], false)).toEqual({ primary: null, secondary: null, overflow: ['CANCEL'] });
+        expect(requestActionLayout([], false)).toEqual({ primary: null, secondary: null, overflow: [] });
+    });
+
     it('offers nothing to someone the server gives nothing', () => {
         render(<RequestActions request={row()} onChanged={jest.fn()} onEdit={jest.fn()} />);
-        expect(document.getElementById('evidence-request-actions')?.children).toHaveLength(0);
+        expect(screen.queryByTestId('evidence-request-actions')).toBeNull();
+        expect(screen.queryByTestId('action-cluster-more')).toBeNull();
     });
 
     it('Return waits for a reason, and sends it', async () => {

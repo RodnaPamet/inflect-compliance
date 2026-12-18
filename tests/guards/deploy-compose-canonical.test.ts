@@ -41,6 +41,7 @@ import { repoRelativeFiles } from '../helpers/repo-files';
 import { EMBED_CANDIDATES, RERANK_CANDIDATES } from '../../scripts/retriever-benchmark/candidates';
 import { MAX_EMBED_BATCH, MAX_RERANK_PASSAGES } from '@/lib/ai/embeddings/types';
 import { KNOWLEDGE_RERANK_POOL } from '@/app-layer/services/knowledge-search-revision';
+import { DOCLING_DOCUMENT_TIMEOUT_S, DOCLING_REQUEST_TIMEOUT_MS } from '@/lib/ai/parsing/docling-provider';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
@@ -982,6 +983,23 @@ describe('deploy compose — docling is a nightly, private parser that holds not
         expect(svc.environment?.DOCLING_SERVE_SINGLE_USE_RESULTS).toBe('true');
         expect(Number(svc.environment?.DOCLING_SERVE_RESULT_REMOVAL_DELAY)).toBeLessThanOrEqual(60);
         expect(svc.environment?.DOCLING_SERVE_ENABLE_UI).toBe('false');
+    });
+
+    /*
+     * 2026-12-18: the seam's one-at-a-time gate held, but docling-serve's local
+     * engine runs TWO worker threads by default, each with its own models, and
+     * a conversion whose caller gave up cannot be stopped: an abandoned parse
+     * ran on beside its retry. One thread, and a per-document ceiling under
+     * the seam's deadline, make the parser itself one-at-a-time.
+     */
+    it('converts one document at a time and stops a slow one before the client gives up', () => {
+        const env = svc.environment ?? {};
+        expect(env.DOCLING_SERVE_ENG_LOC_NUM_WORKERS).toBe('1');
+        expect(Number(env.DOCLING_SERVE_MAX_DOCUMENT_TIMEOUT)).toBe(DOCLING_DOCUMENT_TIMEOUT_S);
+        expect(Number(env.DOCLING_SERVE_MAX_DOCUMENT_TIMEOUT) * 1000).toBeLessThan(DOCLING_REQUEST_TIMEOUT_MS);
+        // The synchronous endpoint must wait longer than the client does, or
+        // the parser answers with an error while the client is still willing.
+        expect(Number(env.DOCLING_SERVE_MAX_SYNC_WAIT) * 1000).toBeGreaterThan(DOCLING_REQUEST_TIMEOUT_MS);
     });
 
     it('runs with every capability dropped, no privilege gain and a bounded restart', () => {

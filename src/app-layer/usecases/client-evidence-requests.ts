@@ -65,6 +65,7 @@ export { CLIENT_ITEM_CAP };
 import { notifyEvidenceRequestStep } from './audit-evidence-requests';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
+import { requestHistory, type RequestHistoryEntry } from '@/lib/audit-evidence-requests/history';
 
 /** At most this many requests in one list; one more says it was cut. */
 export const CLIENT_REQUEST_READ_CAP = 500;
@@ -139,8 +140,17 @@ export interface ClientRequestListRow {
     askedOfMe: boolean;
 }
 
+/** A step of the request's history, with the name of who took it (4Ub, decision 108). */
+export interface ClientRequestHistoryEntry extends RequestHistoryEntry {
+    byName: string | null;
+}
+
 export interface ClientRequestView extends ClientRequestListRow {
+    /** The auditors asking: their names are the client's to see (4Ub, decision 108). */
+    requesters: Array<{ id: string; name: string | null }>;
     requestees: Array<{ id: string; name: string | null }>;
+    /** Opened, submitted, accepted or returned: the auditors' own story of it, without the drafting. */
+    history: ClientRequestHistoryEntry[];
     submittedAt: string | null;
     responseNote: string | null;
     returnReason: string | null;
@@ -250,7 +260,40 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: CLIENT_ITEM_CAP,
         });
-        const peopleIds = [...new Set([...facts.requesteeIds, ...items.map((i) => i.addedByUserId)])];
+        // The request is visible (read above); its stamps and requesters, for
+        // the page's facts and history.
+        const stamps = await db.auditEvidenceRequest.findFirst({
+            where: { id: requestId, tenantId: ctx.tenantId },
+            select: {
+                openedAt: true,
+                openedByUserId: true,
+                decidedAt: true,
+                decidedByUserId: true,
+                requesters: { select: { userId: true }, orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }] },
+            },
+        });
+        const requesterIds = stamps?.requesters.map((p) => p.userId) ?? [];
+        const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+        const history = requestHistory({
+            status: row.status,
+            openedAt: iso(stamps?.openedAt),
+            openedByUserId: stamps?.openedByUserId ?? null,
+            submittedAt: iso(row.submittedAt),
+            submittedByUserId: row.submittedByUserId,
+            decidedAt: iso(stamps?.decidedAt),
+            decidedByUserId: stamps?.decidedByUserId ?? null,
+            returnReason: row.returnReason,
+        });
+        const peopleIds = [
+            ...new Set(
+                [
+                    ...facts.requesteeIds,
+                    ...requesterIds,
+                    ...items.map((i) => i.addedByUserId),
+                    ...history.map((h) => h.byUserId),
+                ].filter((id): id is string => !!id),
+            ),
+        ];
         const users = peopleIds.length
             ? await db.user.findMany({ where: { id: { in: peopleIds } }, select: { id: true, name: true }, take: peopleIds.length })
             : [];
@@ -274,7 +317,9 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
         });
         return {
             ...listRowOf(ctx, row, new Date()),
+            requesters: requesterIds.map((id) => ({ id, name: names.get(id) ?? null })),
             requestees: facts.requesteeIds.map((id) => ({ id, name: names.get(id) ?? null })),
+            history: history.map((h) => ({ ...h, byName: h.byUserId ? (names.get(h.byUserId) ?? null) : null })),
             submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
             responseNote: row.responseNote,
             returnReason: row.returnReason,

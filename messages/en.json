@@ -5140,31 +5140,15 @@
         "titleFallback": "Evidence request",
         "notFound": "This evidence request does not exist, or you cannot see it.",
         "edit": "Edit",
-        "sectionDetails": "What is asked",
-        "noDescription": "No details given.",
-        "sectionPeople": "People",
-        "requesters": "Requesters",
-        "requestees": "Asked of",
-        "sectionTimeline": "History",
-        "sectionResponse": "Response",
-        "sectionEvidence": "Evidence",
-        "sectionClientItems": "Provided by the client",
         "clientItemsHint": "Uploads and web links the company added through its own pages. Accepting the request adds each one to the evidence register and links it here.",
-        "sectionComments": "Discussion",
         "noEvidence": "No evidence linked yet",
         "metaStatus": "Status",
-        "metaAudit": "Audit",
         "metaDue": "Due",
         "metaChecklistItem": "Checklist item",
         "someone": "someone",
-        "returnReason": "Reason given",
-        "event": {
-          "created": "Created",
-          "opened": "Requested",
-          "submitted": "Submitted by {name}",
-          "decided": "Decided by {name}",
-          "cancelled": "Cancelled"
-        }
+        "responseHeading": "The response note",
+        "clientItemsHeading": "Provided by the client",
+        "evidenceHeading": "Evidence"
       },
       "evidence": {
         "pick": "Link existing evidence",
@@ -22779,14 +22763,10 @@
       "ACCEPTED": "Accepted"
     },
     "metaStatus": "Status",
-    "metaAudit": "Audit",
     "metaDue": "Due",
     "returnedTitle": "Your auditors sent this back",
     "submitted": "Submitted. Your auditors will review it.",
     "submittedAt": "Submitted on {at}. Your auditors will review it.",
-    "sectionAsked": "What was asked",
-    "noDescription": "No further details.",
-    "askedOf": "Asked of: {names}",
     "someone": "Someone",
     "nobody": "nobody yet",
     "sectionProvided": "What your company provided",
@@ -22803,14 +22783,12 @@
     "removedToast": "Removed “{title}”",
     "undo": "Undo",
     "removeFailed": "The item could not be removed.",
-    "sectionAnswer": "Your answer",
     "noteLabel": "Note to your auditors",
     "noteHint": "Optional when you have added a file or a link.",
     "submit": "Submit to auditors",
     "submitFailed": "The request could not be submitted.",
     "recall": "Recall",
     "recallFailed": "The request could not be recalled.",
-    "sectionComments": "Discussion",
     "colleagues": "Colleagues",
     "colleaguesTitle": "Add colleagues to this request",
     "colleaguesHint": "They will be asked to answer it too. Nobody already on it is taken off. You can add up to {room} more.",
@@ -22849,7 +22827,12 @@
       "zip": "ZIP",
       "image": "images"
     },
-    "showAccepted": "Show accepted"
+    "showAccepted": "Show accepted",
+    "submitTitle": "Submit to your auditors",
+    "submitDesc": "Your auditors are told the request is ready for them. You can add a note.",
+    "submitEmpty": "Add a file, a link or a note first.",
+    "back": "Back",
+    "responseHeading": "Your note to the auditors"
   },
   "clientDashboard": {
     "figuresAria": "Requests in open audits",
@@ -25698,5 +25681,44 @@
     "team": "Team requests",
     "showDetails": "Show details",
     "count": "{count, plural, one {# request} other {# requests}}"
+  },
+  "requestPage": {
+    "facts": "Request details",
+    "description": "Description",
+    "noDescription": "No further details.",
+    "tabsAria": "Request sections",
+    "tabs": {
+      "documents": "Documents",
+      "discussion": "Discussion",
+      "history": "History"
+    },
+    "fact": {
+      "audit": "Audit",
+      "request": "Request",
+      "due": "Due",
+      "askedBy": "Asked by",
+      "askedOf": "Asked of"
+    },
+    "noDue": "No due date",
+    "nobody": "Nobody yet",
+    "someone": "Someone",
+    "historyEmpty": "Nothing has happened to this request yet.",
+    "returnReason": "Reason",
+    "step": {
+      "CREATED": "Created",
+      "OPENED": "Sent",
+      "SUBMITTED": "Submitted",
+      "ACCEPTED": "Accepted",
+      "RETURNED": "Returned",
+      "CANCELLED": "Cancelled"
+    },
+    "stepBy": {
+      "CREATED": "Created by {name}",
+      "OPENED": "Sent by {name}",
+      "SUBMITTED": "Submitted by {name}",
+      "ACCEPTED": "Accepted by {name}",
+      "RETURNED": "Returned by {name}",
+      "CANCELLED": "Cancelled by {name}"
+    }
   }
 }
