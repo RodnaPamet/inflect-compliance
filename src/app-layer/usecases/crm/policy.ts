@@ -25,7 +25,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { assertActiveMember } from './records';
 
-export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review';
+export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review' | 'campaigns_manage';
 
 async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
     await appendAuditEntry({
@@ -261,6 +261,63 @@ export async function assertMayChangeMailReply(ctx: RequestContext, replyId: str
     if (mayChangeMailReply(ctx, authorUserId)) return;
     await recordDenial(ctx, 'CrmMailReply', replyId, 'CRM_MAIL_REPLY_NOT_YOURS');
     throw forbidden('Only the author of a reply, or a sales manager, can change it.', { reason: 'CRM_MAIL_REPLY_NOT_YOURS' });
+}
+
+/**
+ * Whether the caller prepares marketing (P09): a person holding
+ * `crm.campaigns_manage`. A key never does: an audience is read as a
+ * person's review, and a campaign is a person's to prepare.
+ */
+export function isCrmMarketer(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'campaigns_manage');
+}
+
+/** Refuse a marketing act to anybody but a marketer, recorded. */
+export async function assertCrmMarketer(ctx: RequestContext, entity = 'CrmMarketingList', entityId = '-'): Promise<void> {
+    await crmGate(ctx);
+    if (isCrmMarketer(ctx)) return;
+    const reason = ctx.apiKeyId || !ctx.userId ? 'CRM_MARKETING_NEEDS_A_PERSON' : 'CRM_CAMPAIGNS_MANAGE_REQUIRED';
+    await recordDenial(ctx, entity, entityId, reason);
+    throw forbidden(
+        reason === 'CRM_MARKETING_NEEDS_A_PERSON' ? 'Marketing is prepared by a person, not a key.' : 'You do not have permission to do this in CRM.',
+        { reason },
+    );
+}
+
+/**
+ * Refuse, recorded, lifting a suppression to anybody but a person holding
+ * `crm.team_manage` (P09). Recording a stop is anybody's who reads CRM;
+ * taking one away is a sales manager's own act, never a key's or an import's,
+ * and a marketer never lifts a suppression of their own audience.
+ */
+export async function assertMayLiftSuppression(ctx: RequestContext, suppressionId: string): Promise<void> {
+    await crmGate(ctx);
+    if (!ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'team_manage')) return;
+    const reason = ctx.apiKeyId || !ctx.userId ? 'CRM_SUPPRESSION_LIFT_NEEDS_A_PERSON' : 'CRM_TEAM_MANAGE_REQUIRED';
+    await recordDenial(ctx, 'CrmSuppression', suppressionId, reason);
+    throw forbidden(
+        reason === 'CRM_TEAM_MANAGE_REQUIRED'
+            ? 'Only a sales manager can lift a suppression.'
+            : 'A suppression is lifted by a person, not a key.',
+        { reason },
+    );
+}
+
+/**
+ * Refuse, recorded, reading the suppression list to anybody but a marketer or
+ * a sales manager, each a person (P09). It names no person, only the first
+ * letter and domain of each address, but it is still a list of who asked not
+ * to be written to.
+ */
+export async function assertCrmSuppressionReader(ctx: RequestContext): Promise<void> {
+    await crmGate(ctx);
+    if (isCrmMarketer(ctx) || (!ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'team_manage'))) return;
+    const reason = ctx.apiKeyId || !ctx.userId ? 'CRM_MARKETING_NEEDS_A_PERSON' : 'CRM_CAMPAIGNS_MANAGE_REQUIRED';
+    await recordDenial(ctx, 'CrmSuppression', '-', reason);
+    throw forbidden(
+        reason === 'CRM_MARKETING_NEEDS_A_PERSON' ? 'The suppression list is read by a person, not a key.' : 'You do not have permission to do this in CRM.',
+        { reason },
+    );
 }
 
 /** Refuse changing a private record that is not the caller's. */

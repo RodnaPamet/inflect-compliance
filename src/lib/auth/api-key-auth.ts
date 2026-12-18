@@ -206,6 +206,8 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // no group either: reading the finance queue and releasing a held entry
     // is finance's own review, and those usecases refuse a key. Nor is
     // `mail_review` (P08.2): private mail is read by a named person only.
+    // Nor is `campaigns_manage` (P09): a marketer prepares and reviews an
+    // audience in person, and the marketing usecases refuse a key.
     crm:        { read: ['view'], write: ['leads_manage', 'accounts_manage', 'deals_manage'], admin: ['team_manage', 'import', 'forms_manage'] },
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —
