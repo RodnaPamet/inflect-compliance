@@ -952,7 +952,7 @@ P9 and P10 are needed only by A12 and Phase 6 respectively, and may land later.
 | PR | Scope | Size | Depends on |
 |---|---|---|---|
 | F1 (built) | Skeleton: `src/lib/modules/pm/` (manifest with sections, `agent-tools.ts` empty, `jobs.ts` empty), the home page and access probe, the rail, the schema file convention, the module copy namespace | S | P3, P6 |
-| F2 (part a built) | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
+| F2 (parts a and b built) | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
 | F3 | The module's perf project: the scale seed's skeleton and the plan-check harness for `pm` tables (decision 830) | M | F2 |
 
 As built (F1):
@@ -1012,6 +1012,24 @@ module's transaction wrappers; d, the change-notice stream and its channels):
   4). The raw-SQL qualification guard is P6's
   (`tests/guards/pm-schema-qualified-sql.test.ts`), unchanged.
 - Tests: `tests/unit/pm/write-queue.test.ts`, `tests/unit/pm/clock.test.ts`.
+
+As built (F2b):
+- **The item-text set.** `src/lib/pm/item-text.ts` (the Tiptap-free node and
+  mark table, the plain-text projection) and `src/lib/pm/item-text-schema.ts`
+  (`itemTextSchemaExtensions()`: StarterKit with headings 1 to 3 and no
+  undo, the hardened link, `PersonMention`), copied from Islestone;
+  `tests/unit/pm/item-text.test.ts` holds the two equal and proves every
+  accepted document builds and checks under the schema.
+- **The sanitiser.** `src/lib/pm/item-text-sanitize.ts`
+  (`sanitizeItemTextDocument`, Islestone's `sanitizeRichTextDocument`
+  renamed): it refuses any node, mark, key or attribute the set does not know,
+  naming the path, and runs every text node through this repository's
+  `sanitizePlainText` and every link through `sanitizeUrlText` (both
+  unchanged). Nothing outside the module calls it (the module-boundary rule).
+- **The token grammar.** `src/lib/pm/mention-token.ts` (`mentionToken`,
+  `MAX_MENTIONS_PER_TEXT`); A12 brings the rest of Islestone's mention
+  grammar beside it. `src/lib/pm/link-uri.ts` and `src/lib/pm/ref-id.ts` are
+  the link and id rules both sides read.
 
 **Feature areas, in Islestone's build order.** Each row names the Islestone
 sub-phases it brings and its rough size.
