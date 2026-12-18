@@ -574,6 +574,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/t/[tenantSlug]/(app)/admin/roles/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/security/page.tsx': reader('BEHAVIOUR', 'Shows a firm-only section'),
     'src/app/t/[tenantSlug]/(app)/audits/requests/_components/AuditRequestsPanel.tsx': reader('BEHAVIOUR', 'Offers copy forward only where the gate admits it'),
+    'src/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestFormPage.tsx': reader('BEHAVIOUR', 'Offers the client restrictions on a new request only in the audit edition; the server refuses them elsewhere'),
     'src/app/t/[tenantSlug]/(app)/layout.tsx': reader('RULE', 'The (app) layout applies editionAdmitsTenantPath'),
     'src/app/t/[tenantSlug]/layout.tsx': reader('RULE', 'Carries the edition to the workspace context'),
     'src/app/tenants/page.tsx': reader('BEHAVIOUR', 'Role label'),

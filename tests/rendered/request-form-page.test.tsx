@@ -47,6 +47,8 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: (key: string | nu
 jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
     useCurrentUserId: () => 'auditor-1',
+    // The workspace's edition (4Ul offers restrictions only in an audit firm's client workspace).
+    useStoredEdition: () => undefined,
 }));
 const toast = { success: jest.fn(), error: jest.fn(), info: jest.fn(), warning: jest.fn(), dismiss: jest.fn() };
 jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => toast }));
@@ -133,6 +135,7 @@ describe('the rules', () => {
                 firmValues: { '1': 'v-1', '2': '', '3': '' },
                 tags: ['Stock'],
                 release: { on: '2027-03-15', notifyByEmail: false },
+                restrictions: { visibility: true, downloads: false, colleagues: true },
             }),
         ).toEqual({
             title: '',
@@ -150,6 +153,8 @@ describe('the rules', () => {
             tags: [],
             // And its release date (4Uj): each request is scheduled on its own.
             release: { on: null, notifyByEmail: true },
+            // And its restrictions on the client (4Ul): each request is restricted on its own.
+            restrictions: { visibility: false, downloads: false, colleagues: false },
         });
     });
 });

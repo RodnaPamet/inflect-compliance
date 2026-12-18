@@ -47,6 +47,8 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: (key: string | nu
 jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
     useCurrentUserId: () => 'auditor-1',
+    // The workspace's edition (4Ul offers restrictions only in an audit firm's client workspace).
+    useStoredEdition: () => undefined,
 }));
 const toast = { success: jest.fn(), error: jest.fn(), info: jest.fn(), warning: jest.fn(), dismiss: jest.fn() };
 jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => toast }));

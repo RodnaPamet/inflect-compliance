@@ -33,6 +33,7 @@ import {
     CLIENT_REFUSAL,
     CLIENT_VISIBLE_STATUSES,
     CLIENT_WHO_REFUSALS,
+    clientItemDownloadRefusal,
     clientItemRemovalRefusal,
     clientReassignRefusal,
     clientRefusal,
@@ -84,6 +85,8 @@ async function clientRefusalError(
             });
         case CLIENT_REFUSAL.NOT_A_MANAGER:
             return forbidden('Only a client manager can add people to an evidence request.', { reason: refusal });
+        case CLIENT_REFUSAL.COLLEAGUES_LOCKED:
+            return forbidden('The audit firm decides who this evidence request is sent to.', { reason: refusal });
         case CLIENT_REFUSAL.WRONG_STATUS:
             return new ConflictError('This evidence request is not in a state that allows that.', { reason: refusal });
         case CLIENT_REFUSAL.AUDIT_READ_ONLY:
@@ -132,8 +135,40 @@ export async function assertClientMayRemoveItem(
             throw new ConflictError('This item was accepted into the evidence register and can no longer be removed.', {
                 reason: refusal,
             });
+        case CLIENT_ITEM_REFUSAL.DOWNLOAD_RESTRICTED:
+            // A download's refusal; a removal never answers it.
+            throw notFound('Item not found');
         default:
             throw await clientRefusalError(ctx, requestId, 'LINK', refusal);
+    }
+}
+
+/**
+ * Throws unless this Client may download the file of `item` on the request
+ * (4Ul, decision 149): it reads the request, and the firm has not kept the
+ * request's files to their uploaders while the item is somebody else's. That
+ * refusal is about WHO, and is recorded.
+ */
+export async function assertClientMayDownloadItem(
+    ctx: RequestContext,
+    requestId: string,
+    facts: ClientRequestFacts,
+    item: Pick<ClientItemFacts, 'addedByUserId'>,
+): Promise<void> {
+    if (!ctx.client) throw await clientRefusalError(ctx, requestId, 'READ', CLIENT_REFUSAL.NOT_VISIBLE);
+    const refusal = clientItemDownloadRefusal({ userId: ctx.userId, level: ctx.client.level }, facts, item);
+    switch (refusal) {
+        case null:
+            return;
+        case CLIENT_ITEM_REFUSAL.DOWNLOAD_RESTRICTED:
+            await recordDenial(ctx, requestId, 'READ', refusal);
+            throw forbidden('On this evidence request you can download only the files you added.', { reason: refusal });
+        case CLIENT_ITEM_REFUSAL.NOT_YOURS:
+        case CLIENT_ITEM_REFUSAL.PROMOTED:
+            // Removal's refusals; a download never answers them.
+            throw notFound('File not found');
+        default:
+            throw await clientRefusalError(ctx, requestId, 'READ', refusal);
     }
 }
 
@@ -172,7 +207,9 @@ export async function assertClientMayAddColleagues(
 /**
  * The evidence requests this Client sees, for a query. Fail-closed: no
  * `ctx.client` matches nothing. A manager sees the company's requests that
- * are out with it; a contributor, those of them asked of it.
+ * are out with it, except those the firm kept to the people asked (4Ul,
+ * decision 148) and not asked of the manager; a contributor, those of them
+ * asked of it.
  */
 export function clientEvidenceRequestWhere(ctx: RequestContext): Prisma.AuditEvidenceRequestWhereInput {
     const viewer = clientViewerOf(ctx);
@@ -184,7 +221,10 @@ export function clientEvidenceRequestWhere(ctx: RequestContext): Prisma.AuditEvi
     };
     switch (viewer.level) {
         case 'MANAGER':
-            return base;
+            return {
+                ...base,
+                OR: [{ restrictClientVisibility: false }, { requestees: { some: { userId: viewer.userId } } }],
+            };
         case 'CONTRIBUTOR':
             return { ...base, requestees: { some: { userId: viewer.userId } } };
     }

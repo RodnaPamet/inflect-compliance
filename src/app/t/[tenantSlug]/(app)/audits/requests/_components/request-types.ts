@@ -10,6 +10,7 @@ import type { FileSafetyState } from '@/components/evidence-requests/RequestItem
 import type { RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
 import type { RequestFirmField } from '@/lib/audit-evidence-requests/firm-fields-shape';
 import type { RequestTagView } from '@/lib/audit-evidence-requests/tags';
+import type { RequestRestrictions } from '@/lib/audit-evidence-requests/restrictions';
 import { useTranslations } from 'next-intl';
 import { useCallback } from 'react';
 
@@ -90,6 +91,12 @@ export interface EvidenceRequestRow {
     release?: { on: string; notifyByEmail: boolean; scheduledBy: PersonRef; scheduledAt: string } | null;
     /** The last release that could not be done, and why (4Uj). */
     releaseFailure?: { on: string; reason: ReleaseFailureReason } | null;
+    /**
+     * The firm's restrictions on the client and whether the caller may change
+     * them (Infleqt Audit 4Ul): on a single read in an audit firm's client
+     * workspace only.
+     */
+    clientRestrictions?: { set: RequestRestrictions; editable: boolean };
 }
 
 /** Why a release could not be done (4Uj); mirrors `RELEASE_FAILURES`. */

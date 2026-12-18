@@ -74,6 +74,16 @@ The bell button in the page's header says what this request's notifications do f
 
 The choice is yours alone and only for this request; it is not copied when requests are copied to next year's audit. Company users have no bell: somebody asked to answer a request is always told.
 
+### Restrict it for the client
+
+In an audit firm's client workspace, the request's details show **{{ui:audits.evidenceRequests.restrictions.fact}}**. Click **{{ui:audits.evidenceRequests.restrictions.change}}** and switch any of these on or off:
+
+- **{{ui:audits.evidenceRequests.restrictions.option.visibility}}**: only the company users the request is asked of see it. A company manager it is not asked of no longer sees it anywhere.
+- **{{ui:audits.evidenceRequests.restrictions.option.downloads}}**: a company user downloads only the files they uploaded themselves, and your templates. Their colleagues' uploads are listed by name only.
+- **{{ui:audits.evidenceRequests.restrictions.option.colleagues}}**: no company user adds colleagues to the request. Only your firm changes who it is asked of.
+
+All three are off until somebody turns one on. Anyone who can change the request can change them, at any status until it is accepted, including while an answer waits for your decision; you can also set them in the request's form. Your firm keeps seeing and downloading everything. The company users see which restrictions apply, and cannot change them. Each change is recorded in the audit log, and the restrictions come along when the request is copied to next year's audit.
+
 ### Change or cancel it
 
 Under **{{ui:common.ui.moreActions}}**, **{{ui:audits.evidenceRequests.detail.edit}}** changes what is asked, the due date and the people, while the request is a draft, open or returned. **{{ui:audits.evidenceRequests.transition.CANCEL}}** closes it for good; it keeps its history.

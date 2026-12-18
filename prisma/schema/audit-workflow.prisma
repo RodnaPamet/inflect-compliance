@@ -909,6 +909,13 @@ model AuditEvidenceRequest {
   /// (CHECK `AuditEvidenceRequest_release_failure_shape`).
   releaseFailedOn          DateTime?                  @db.Date
   releaseFailure           String?
+  /// The firm's restrictions on the client (Infleqt Audit 4Ul; owner
+  /// decisions 148-151): only the client users asked see it; a client user
+  /// downloads only the files they uploaded; no client user adds colleagues.
+  /// All off by default. Read by `src/lib/client/scope-rules.ts`.
+  restrictClientVisibility Boolean                    @default(false)
+  restrictClientDownloads  Boolean                    @default(false)
+  restrictClientColleagues Boolean                    @default(false)
   createdAt                DateTime                   @default(now())
   updatedAt                DateTime                   @updatedAt
 

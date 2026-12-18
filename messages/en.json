@@ -5359,6 +5359,28 @@
           "OFF": "No more notifications about this request"
         },
         "failed": "The bell could not be changed. Try again."
+      },
+      "restrictions": {
+        "fact": "Client restrictions",
+        "formSection": "Restrictions on the client",
+        "option": {
+          "visibility": "Only the people asked see it",
+          "downloads": "Client users download only their own files",
+          "colleagues": "Clients cannot add colleagues"
+        },
+        "hint": {
+          "visibility": "A client manager who is not asked does not see this request. Your firm still does.",
+          "downloads": "A client user downloads only the files they uploaded, and your templates. Colleagues' uploads show by name only. Your firm still downloads everything.",
+          "colleagues": "No client user adds colleagues to this request. Only your firm changes who it is asked of."
+        },
+        "none": "None",
+        "change": "Change",
+        "dialogTitle": "Restrictions on the client",
+        "dialogDescription": "The client sees which restrictions apply but cannot change them.",
+        "save": "Save",
+        "cancel": "Cancel",
+        "saved": "Restrictions saved",
+        "failed": "The restrictions could not be saved."
       }
     },
     "auditorsMoved": {
@@ -21116,6 +21138,7 @@
       "EVIDENCE_REQUEST_RELEASE_CLEARED": "Release date taken off an evidence request",
       "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released on its date",
       "EVIDENCE_REQUEST_BELL_CHANGED": "Evidence request bell changed",
+      "EVIDENCE_REQUEST_RESTRICTIONS_CHANGED": "Evidence request restrictions changed",
       "CRM_SALES_ORDER_CREATED": "CRM sales order opened",
       "CRM_SALES_ORDER_CONFIRMED": "CRM sales order confirmed by the customer",
       "CRM_SALES_ORDER_CANCELLED": "CRM sales order cancelled",
@@ -23138,7 +23161,13 @@
     "submitDesc": "Your auditors are told the request is ready for them. You can add a note.",
     "submitEmpty": "Add a file, a link or a note first.",
     "back": "Back",
-    "responseHeading": "Your note to the auditors"
+    "responseHeading": "Your note to the auditors",
+    "restrictions": {
+      "fact": "Restrictions",
+      "visibility": "Only the people this request is asked of see it.",
+      "downloads": "You can download only the files you added and the auditors' templates.",
+      "colleagues": "Only the audit firm changes who this request is asked of."
+    }
   },
   "clientDashboard": {
     "figuresAria": "Requests in open audits",
@@ -23169,7 +23198,8 @@
     "remove": "Remove",
     "waitingForCheck": "Waiting for its safety check",
     "waitingForCheckHint": "It can be opened once the virus check has cleared it.",
-    "flagged": "Flagged as unsafe"
+    "flagged": "Flagged as unsafe",
+    "downloadRestricted": "Only its uploader can download it"
   },
   "requestTemplates": {
     "heading": "Templates",

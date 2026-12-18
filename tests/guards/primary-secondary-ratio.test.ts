@@ -672,7 +672,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Save" on the order policy page. The quote page's "Open sales order", the
 // sheet's "Record confirmation", "Hand to finance" and "Cancel order"
 // triggers are secondary, and cancelling ends in a destructive button.
-const MAX_PRIMARY_COUNT = 222;
+// 2026-12-18 — Infleqt Audit 4Ul request restrictions: 222 -> 223. One
+// primary is earned: "Save" in the restrictions dialog on the firm's request
+// page, its one commit. "Change", which only opens it, and "Cancel" are ghost.
+const MAX_PRIMARY_COUNT = 223;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -16,9 +16,11 @@ import { makeRequestContext } from '../helpers/make-context';
 import {
     assertClientMay,
     assertClientMayAddColleagues,
+    assertClientMayDownloadItem,
     clientEvidenceRequestWhere,
 } from '@/app-layer/policies/client-scope';
-import { CLIENT_REASSIGN_REFUSAL, CLIENT_REFUSAL, type ClientLevel } from '@/lib/client/scope-rules';
+import { CLIENT_ITEM_REFUSAL, CLIENT_REASSIGN_REFUSAL, CLIENT_REFUSAL, type ClientLevel } from '@/lib/client/scope-rules';
+import { NO_RESTRICTIONS, type RequestRestrictions } from '@/lib/audit-evidence-requests/restrictions';
 import type { RequestContext } from '@/app-layer/types';
 
 const clientCtx = (level: ClientLevel | null): RequestContext =>
@@ -28,7 +30,12 @@ const clientCtx = (level: ClientLevel | null): RequestContext =>
         ...(level ? { client: { level } } : {}),
     });
 
-const open = (requesteeIds: string[]) => ({ status: 'OPEN' as const, requesteeIds, auditReadOnly: false });
+const open = (requesteeIds: string[], restrictions: Partial<RequestRestrictions> = {}) => ({
+    status: 'OPEN' as const,
+    requesteeIds,
+    auditReadOnly: false,
+    restrictions: { ...NO_RESTRICTIONS, ...restrictions },
+});
 
 beforeEach(() => appendAuditEntryOrQueue.mockClear());
 
@@ -50,7 +57,7 @@ describe('assertClientMay', () => {
 
     it('a draft reads as missing even to a manager it names', async () => {
         await expect(
-            assertClientMay(clientCtx('MANAGER'), 'req-1', { status: 'DRAFT', requesteeIds: ['me'], auditReadOnly: false }, 'READ'),
+            assertClientMay(clientCtx('MANAGER'), 'req-1', { status: 'DRAFT', requesteeIds: ['me'], auditReadOnly: false, restrictions: NO_RESTRICTIONS }, 'READ'),
         ).rejects.toMatchObject({ status: 404 });
     });
 
@@ -78,10 +85,10 @@ describe('assertClientMay', () => {
 
     it('a refusal about WHEN is a 409 and writes no AUTHZ_DENIED row', async () => {
         await expect(
-            assertClientMay(clientCtx('CONTRIBUTOR'), 'req-1', { status: 'SUBMITTED', requesteeIds: ['me'], auditReadOnly: false }, 'SUBMIT'),
+            assertClientMay(clientCtx('CONTRIBUTOR'), 'req-1', { status: 'SUBMITTED', requesteeIds: ['me'], auditReadOnly: false, restrictions: NO_RESTRICTIONS }, 'SUBMIT'),
         ).rejects.toMatchObject({ status: 409, details: { reason: CLIENT_REFUSAL.WRONG_STATUS } });
         await expect(
-            assertClientMay(clientCtx('CONTRIBUTOR'), 'req-1', { status: 'OPEN', requesteeIds: ['me'], auditReadOnly: true }, 'LINK'),
+            assertClientMay(clientCtx('CONTRIBUTOR'), 'req-1', { status: 'OPEN', requesteeIds: ['me'], auditReadOnly: true, restrictions: NO_RESTRICTIONS }, 'LINK'),
         ).rejects.toMatchObject({ status: 409, details: { reason: CLIENT_REFUSAL.AUDIT_READ_ONLY } });
         expect(appendAuditEntryOrQueue).not.toHaveBeenCalled();
     });
@@ -114,12 +121,43 @@ describe('assertClientMayAddColleagues', () => {
     });
 });
 
+describe("the firm's restrictions (4Ul)", () => {
+    it('adding colleagues to a request the firm keeps to itself is a recorded 403', async () => {
+        await expect(
+            assertClientMayAddColleagues(clientCtx('MANAGER'), 'req-1', open(['me'], { colleagues: true }), ['a'], new Set(['a'])),
+        ).rejects.toMatchObject({ status: 403, details: { reason: CLIENT_REFUSAL.COLLEAGUES_LOCKED } });
+        expect(appendAuditEntryOrQueue).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: 'AUTHZ_DENIED',
+                detailsJson: expect.objectContaining({ reason: CLIENT_REFUSAL.COLLEAGUES_LOCKED, clientAction: 'REASSIGN' }),
+            }),
+        );
+    });
+
+    it("downloading a colleague's upload kept to its uploader is a recorded 403; your own passes", async () => {
+        await expect(
+            assertClientMayDownloadItem(clientCtx('MANAGER'), 'req-1', open(['me'], { downloads: true }), { addedByUserId: 'colleague' }),
+        ).rejects.toMatchObject({ status: 403, details: { reason: CLIENT_ITEM_REFUSAL.DOWNLOAD_RESTRICTED } });
+        expect(appendAuditEntryOrQueue).toHaveBeenCalledTimes(1);
+        await expect(
+            assertClientMayDownloadItem(clientCtx('CONTRIBUTOR'), 'req-1', open(['me'], { downloads: true }), { addedByUserId: 'me' }),
+        ).resolves.toBeUndefined();
+    });
+
+    it('a download from a request the Client does not see reads as missing', async () => {
+        await expect(
+            assertClientMayDownloadItem(clientCtx('MANAGER'), 'req-1', open(['other'], { visibility: true }), { addedByUserId: 'me' }),
+        ).rejects.toMatchObject({ status: 404 });
+    });
+});
+
 describe('clientEvidenceRequestWhere', () => {
-    it('a manager reads the company\'s requests that are out with it', () => {
+    it("a manager reads the company's requests that are out with it, except those kept to the people asked", () => {
         expect(clientEvidenceRequestWhere(clientCtx('MANAGER'))).toEqual({
             tenantId: 'tenant-a',
             audit: { deletedAt: null },
             status: { in: ['OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPTED'] },
+            OR: [{ restrictClientVisibility: false }, { requestees: { some: { userId: 'me' } } }],
         });
     });
 
