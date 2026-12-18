@@ -63,7 +63,7 @@ export class SerialQueue {
 }
 
 /** A tool whose calls run one at a time through `queue`, every other member unchanged. */
-export function serialised<C, R, T extends { run: (context: C) => Promise<R> }>(queue: SerialQueue, tool: T): T {
-    const run = tool.run;
-    return { ...tool, run: (context: C) => queue.run(() => run(context)) };
+export function serialised<T extends { readonly run: (...args: never[]) => Promise<unknown> }>(queue: SerialQueue, tool: T): T {
+    const run = tool.run as unknown as (...args: unknown[]) => Promise<unknown>;
+    return { ...tool, run: (...args: unknown[]) => queue.run(() => run(...args)) } as T;
 }
