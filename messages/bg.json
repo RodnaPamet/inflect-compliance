@@ -6364,6 +6364,20 @@
         "description": "Никоя роля не дава този достъп, включително собствениците и администраторите. Всяка промяна се записва в одитния дневник.",
         "failed": "Достъпът до заплати и банкови данни не можа да бъде променен.",
         "updated": "Достъпът до заплати и банкови данни за {email} е променен."
+      },
+      "moduleRole": {
+        "column": "Роля в {module}",
+        "default": "По подразбиране: {role}",
+        "none": "Няма",
+        "roles": {
+          "OWNER": "Собственик",
+          "ADMIN": "Администратор",
+          "MEMBER": "Член",
+          "VIEWER": "Наблюдател",
+          "GUEST": "Гост"
+        },
+        "updated": "Ролята в {module} е променена за {email}.",
+        "failed": "Ролята в {module} не можа да бъде променена."
       }
     },
     "security": {
@@ -20754,6 +20768,7 @@
       "AGENT365_WORK_IQ_TOOLS_READ_FAILED": "Неуспешно прочитане на инструменти на Work IQ с влизане в Microsoft",
       "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Неуспешно одобрение на запис в Work IQ с влизане в Microsoft",
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Промяна на достъпа на член до заплати и банкови данни",
+      "MEMBER_MODULE_ROLE_CHANGED": "Промяна на ролята на член в модул",
       "CRM_ACCOUNT_CREATED": "Създаден клиент",
       "CRM_ACCOUNT_UPDATED": "Променен клиент",
       "CRM_CONSENT_WITHDRAWN": "Оттеглено съгласие за контакт",

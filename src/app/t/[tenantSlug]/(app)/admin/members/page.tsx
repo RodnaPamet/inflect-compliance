@@ -60,6 +60,8 @@ import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { ClientPeopleSection } from './ClientPeopleSection';
 import { RestrictedAccessCell, RestrictedAccessDialog } from './RestrictedAccessCell';
+import { ModuleRoleCell, moduleRoleRowOf } from './ModuleRoleCell';
+import { moduleRoleLayers, type ModuleRoleLayer } from '@/lib/modules/role-layers';
 
 // ─── Types ───
 
@@ -99,6 +101,8 @@ interface Member {
     lineOfDefence?: LineOfDefence | null;
     /** P02.1c (U20) — the payroll, bank and treasury keys an OWNER granted. */
     restrictedAccess?: string[];
+    /** Owner decision 802 — each role-layered module's row, with its version. */
+    moduleRoles?: { module: string; role: string; version: number }[];
 }
 
 const LINES_OF_DEFENCE = ['FIRST', 'SECOND', 'THIRD'] as const;
@@ -183,6 +187,7 @@ const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'error' | 'neutral'
 export default function MembersAdminPage() {
     const t = useTranslations('admin');
     const tRoles = useTranslations('roles');
+    const tModules = useTranslations('modules');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
     // A role's display label (`roles.*`), falling back to the raw value for one
@@ -213,6 +218,17 @@ export default function MembersAdminPage() {
     // workspace holds ERP, changed by an OWNER (the same two checks), on any
     // membership including their own. `setMembershipRestrictedAccess` asks again.
     const showRestrictedAccess = modules.erp === true;
+    // A member's role within each role-layered module the workspace holds
+    // (decisions 802 and 818): set by a holder of admin.members, the module's
+    // owner role only with admin.owner_management. `setMembershipModuleRole`
+    // asks again.
+    const heldModuleRoleLayers: ModuleRoleLayer[] = useMemo(
+        () =>
+            moduleRoleLayers().filter(
+                (l) => (modules as Record<string, boolean | undefined>)[l.module.toLowerCase()] === true,
+            ),
+        [modules],
+    );
     const canSetRestrictedAccess = canSetLineOfDefence;
     const lineOfDefenceOptions: ComboboxOption[] = useMemo(
         () =>
@@ -272,6 +288,7 @@ export default function MembersAdminPage() {
 
     // Line of defence — the membership being saved, if any.
     const [savingLineId, setSavingLineId] = useState<string | null>(null);
+    const [savingModuleRoleId, setSavingModuleRoleId] = useState<string | null>(null);
 
     // Action menu
     const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -491,6 +508,46 @@ export default function MembersAdminPage() {
             setError((err as Error).message);
         } finally {
             setChangingRole(false);
+        }
+    }
+
+    async function handleModuleRoleChange(member: Member, layer: ModuleRoleLayer, role: string | null) {
+        const moduleName = tModules(`names.${layer.module}`);
+        const row = moduleRoleRowOf(member, layer);
+        setError(null);
+        setSuccess(null);
+        setSavingModuleRoleId(member.id);
+        try {
+            const res = await fetch(apiUrl(`/admin/members/${member.id}/module-roles`), {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ module: layer.module, role, version: row?.version ?? null }),
+            });
+            const body = (await res.json().catch(() => null)) as { role?: string | null; version?: number | null } | null;
+            if (!res.ok) {
+                setError(apiErrorMessage(body, t('members.moduleRole.failed', { module: moduleName })));
+                return;
+            }
+            const saved = body?.role ?? null;
+            const version = body?.version ?? null;
+            setMembers((ms) =>
+                ms.map((m) => {
+                    if (m.id !== member.id) return m;
+                    const others = (m.moduleRoles ?? []).filter((r) => r.module !== layer.module);
+                    return {
+                        ...m,
+                        moduleRoles:
+                            saved !== null && version !== null
+                                ? [...others, { module: layer.module, role: saved, version }]
+                                : others,
+                    };
+                }),
+            );
+            setSuccess(t('members.moduleRole.updated', { module: moduleName, email: member.user.email }));
+        } catch {
+            setError(t('members.moduleRole.failed', { module: moduleName }));
+        } finally {
+            setSavingModuleRoleId(null);
         }
     }
 
@@ -1028,6 +1085,22 @@ export default function MembersAdminPage() {
                     );
                 },
             },
+            ...heldModuleRoleLayers.map((layer) => ({
+                id: `moduleRole-${layer.module}`,
+                header: t('members.moduleRole.column', { module: tModules(`names.${layer.module}`) }),
+                accessorFn: (m: Member) => moduleRoleRowOf(m, layer)?.role ?? '',
+                cell: ({ row }: { row: { original: Member } }) => (
+                    <ModuleRoleCell
+                        member={row.original}
+                        layer={layer}
+                        moduleName={tModules(`names.${layer.module}`)}
+                        canManageMembers={canManageMembers}
+                        canManageOwnerRoles={canManageOwnerRoles}
+                        saving={savingModuleRoleId !== null}
+                        onChange={(role) => void handleModuleRoleChange(row.original, layer, role)}
+                    />
+                ),
+            })),
             ...(showRestrictedAccess
                 ? [
                       {
@@ -1202,7 +1275,7 @@ export default function MembersAdminPage() {
         // changes — otherwise the inline edit row's combobox would
         // render with a stale selection.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [editingRoleId, pendingRole, pendingCustomRoleId, changingRole, customRoles, openMenuId, t, roleLabel, roleChangeOptions, canManageOwnerRoles, canSetLineOfDefence, viewerUserId, lineOfDefenceOptions, savingLineId, members, showRestrictedAccess, canSetRestrictedAccess],
+        [editingRoleId, pendingRole, pendingCustomRoleId, changingRole, customRoles, openMenuId, t, roleLabel, roleChangeOptions, canManageOwnerRoles, canSetLineOfDefence, viewerUserId, lineOfDefenceOptions, savingLineId, members, showRestrictedAccess, canSetRestrictedAccess, heldModuleRoleLayers, savingModuleRoleId, canManageMembers, tModules],
     );
 
     // ─── Invites DataTable columns ───

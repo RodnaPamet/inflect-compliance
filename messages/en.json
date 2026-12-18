@@ -6364,6 +6364,20 @@
         "description": "No role carries these, owners and admins included. Each change is recorded in the audit log.",
         "failed": "Could not change payroll and bank access.",
         "updated": "Payroll and bank access changed for {email}."
+      },
+      "moduleRole": {
+        "column": "{module} role",
+        "default": "Default: {role}",
+        "none": "None",
+        "roles": {
+          "OWNER": "Owner",
+          "ADMIN": "Admin",
+          "MEMBER": "Member",
+          "VIEWER": "Viewer",
+          "GUEST": "Guest"
+        },
+        "updated": "{module} role changed for {email}.",
+        "failed": "Could not change the {module} role."
       }
     },
     "security": {
@@ -20754,6 +20768,7 @@
       "AGENT365_WORK_IQ_TOOLS_READ_FAILED": "Reading Work IQ tools with a Microsoft sign-in failed",
       "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Approving a Work IQ write with a Microsoft sign-in failed",
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
+      "MEMBER_MODULE_ROLE_CHANGED": "Member module role changed",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",
       "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
