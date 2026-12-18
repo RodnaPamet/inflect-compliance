@@ -66,8 +66,13 @@ describe('pg-dump-to-s3.sh object naming', () => {
         expect(r.status).toBe(0);
         const upload = uploadOf(r.awsCalls);
         expect(upload).toMatch(/\.dump s3:\/\/bucket\/pg-backups\/inflect_compliance\/\S+\.dump /);
-        expect(upload).not.toContain('.sql');
-        expect(upload).not.toContain('.gz');
+        // Judge the file NAMES, not the whole line: the local path sits under
+        // a `mktemp -d` directory (`/tmp/tmp.XXXXXXXXXX`) whose random suffix
+        // can itself spell `gz` or `sql` — it read `/tmp/tmp.gzXSVjt9Du/` once.
+        const [, , localPath = '', objectKey = ''] = upload.split(' ');
+        const plainTextSuffix = /\.(sql|gz)\b/;
+        expect(plainTextSuffix.test(path.basename(localPath))).toBe(false);
+        expect(plainTextSuffix.test(objectKey)).toBe(false);
     });
 
     it('appends .gpg when the dump is encrypted', () => {
