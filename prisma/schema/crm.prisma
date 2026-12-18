@@ -87,6 +87,7 @@ model CrmPerson {
   importAliases  CrmImportAlias[]
   mailThreads    CrmMailThread[]
   bookings       CrmBooking[]
+  listSubscriptions CrmListSubscription[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])
@@ -352,6 +353,7 @@ model CrmConsentEvent {
   tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   submission  CrmIntakeSubmission?  @relation(fields: [tenantId, submissionId], references: [tenantId, id], onDelete: NoAction)
   formVersion CrmIntakeFormVersion? @relation(fields: [tenantId, formVersionId], references: [tenantId, id], onDelete: NoAction)
+  listSubscriptions CrmListSubscription[]
 
   @@unique([tenantId, id])
   @@index([tenantId, channel, contactHash, occurredAt])

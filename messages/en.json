@@ -6226,7 +6226,8 @@
         "deals_manage": "Manage deals",
         "quotes_approve": "Approve quotes",
         "finance_review": "Review the finance queue",
-        "mail_review": "Review private mail"
+        "mail_review": "Review private mail",
+        "campaigns_manage": "Prepare campaigns"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -20814,6 +20815,16 @@
       "CRM_MAIL_REPLY_CANCELLED": "CRM inbox reply cancelled",
       "CRM_MAIL_REPLY_RESOLVED": "Outcome of a CRM inbox reply recorded",
       "CRM_MAIL_REPLY_DELIVERY_FAILED": "CRM inbox reply not delivered",
+      "CRM_MARKETING_LIST_CREATED": "CRM marketing list created",
+      "CRM_MARKETING_LIST_UPDATED": "CRM marketing list changed",
+      "CRM_LIST_SUBSCRIPTIONS_ADDED": "People added to a CRM marketing list",
+      "CRM_LIST_SUBSCRIPTION_REMOVED": "Person removed from a CRM marketing list",
+      "CRM_SEGMENT_CREATED": "CRM audience segment created",
+      "CRM_SEGMENT_UPDATED": "CRM audience segment changed",
+      "CRM_SUPPRESSION_RECORDED": "Address suppressed from CRM marketing",
+      "CRM_SUPPRESSION_LIFTED": "CRM marketing suppression lifted",
+      "CRM_CAMPAIGN_CREATED": "CRM campaign created",
+      "CRM_CAMPAIGN_UPDATED": "CRM campaign changed",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21201,6 +21212,11 @@
       "crm_booking_schedule": "CRM booking schedule",
       "crm_booking": "CRM booking",
       "crm_booking_link": "CRM booking link",
+      "crm_marketing_list": "CRM marketing list",
+      "crm_list_subscription": "CRM marketing list member",
+      "crm_segment": "CRM audience segment",
+      "crm_suppression": "CRM marketing suppression",
+      "crm_campaign": "CRM campaign",
       "task_reminder": "Task reminder"
     }
   },
