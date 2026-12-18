@@ -35,7 +35,8 @@ import type { CrmImportRejectCode } from '@/lib/crm/import-fields';
 import { CRM_EVERY_PURPOSE } from '@/lib/crm/consent';
 import { nameKey } from '@/lib/crm/normalize';
 import { assertCrm, visiblePersonWhere, visibleRecordWhere } from './policy';
-import { appendTimeline, crmEmail, crmName, crmPhone, staleVersion } from './records';
+import { appendTimeline, crmEmail, crmName, crmPhone, lockCrmContactPointInTx, staleVersion } from './records';
+import { appendOptOutPushInTx } from './marketing-optout-push';
 import {
     batchSelect,
     batchShape,
@@ -296,6 +297,8 @@ async function withdrawForOptOut(
     points: Array<{ channel: 'EMAIL' | 'PHONE'; contactHash: string }>,
 ): Promise<void> {
     for (const p of points) {
+        // Never beside a campaign send to the same address: one waits for the other.
+        await lockCrmContactPointInTx(db, ctx.tenantId, p.channel, p.contactHash);
         const latest = await db.crmConsentEvent.findFirst({ // guardrail-allow: n+1 — at most two contact points a row (address and number).
             where: { tenantId: ctx.tenantId, channel: p.channel, contactHash: p.contactHash },
             orderBy: [{ occurredAt: 'desc' }, { kind: 'desc' }, { id: 'desc' }],
@@ -316,6 +319,7 @@ async function withdrawForOptOut(
             select: { id: true },
         });
         await journal(db, ctx, batch.id, row.id, { effect: 'CONSENT_WITHDRAWN', consentEventId: event.id });
+        await appendOptOutPushInTx(db, ctx, { entityType: 'CrmConsentEvent', entityId: event.id, channel: p.channel });
     }
 }
 

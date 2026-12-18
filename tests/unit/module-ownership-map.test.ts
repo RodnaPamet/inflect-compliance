@@ -197,14 +197,17 @@ describe('owners', () => {
         // one admin console (U24), behind the module gate like its root, and
         // P04.2c the page of that section. P08.2 adds the mailbox read and
         // the reply sender, and P08.3d the page a customer's booking link
-        // opens at, beside the link's public route. PM (Islestone, P2)
+        // opens at, beside the link's public route. P09.2a2 adds campaign
+        // dispatch and the opt-out push. PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route. A later phase that adds one widens this list in the same
         // diff.
         expect([...touching, ...files].sort()).toEqual([
+            'jobs.crm-campaign-dispatch',
             'jobs.crm-channel-sync',
             'jobs.crm-deal-stage-changed',
             'jobs.crm-mail-reply-send',
+            'jobs.crm-marketing-optout-push',
             'routes.api:admin/crm',
             'routes.api:crm',
             'routes.api:erp',

@@ -20858,6 +20858,9 @@
       "CRM_CAMPAIGN_TEST_SENT": "CRM campaign test sent to the simulated sink",
       "CRM_CAMPAIGN_AUDIENCE_FROZEN": "CRM campaign audience frozen",
       "CRM_CAMPAIGN_DECIDED": "CRM campaign step decided",
+      "CRM_MARKETING_DISPATCH_HELD": "Campaign sending held: the mail sink holds more than the restored records",
+      "CRM_MARKETING_SINK_RECONCILED": "The mail sink was read back",
+      "CRM_MARKETING_DISPATCH_RELEASED": "Campaign sending hold released",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21255,6 +21258,10 @@
       "crm_campaign_test_send": "CRM campaign test send",
       "crm_campaign_recipient": "CRM campaign recipient",
       "crm_marketing_sink_message": "Simulated marketing sink message",
+      "crm_marketing_sink_entry": "Simulated marketing sink opt-out record",
+      "crm_marketing_sink_account": "Simulated marketing sink account",
+      "crm_campaign_delivery": "CRM campaign delivery",
+      "crm_marketing_dispatch_state": "CRM campaign dispatch state",
       "task_reminder": "Task reminder"
     }
   },
@@ -22945,7 +22952,8 @@
         "source": {
           "MANUAL": "Entered by hand",
           "FORM": "Intake form",
-          "IMPORT": "Import"
+          "IMPORT": "Import",
+          "PROVIDER_RECORD": "Mail provider's record"
         }
       },
       "overview": {
@@ -25630,7 +25638,8 @@
         },
         "suppressionSource": {
           "MANUAL": "Recorded by a person",
-          "DELIVERY_EVENT": "Delivery event"
+          "DELIVERY_EVENT": "Delivery event",
+          "PROVIDER_RECORD": "Mail provider's record"
         },
         "lists": {
           "colLabel": "List",

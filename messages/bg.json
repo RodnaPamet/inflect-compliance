@@ -20858,6 +20858,9 @@
       "CRM_CAMPAIGN_TEST_SENT": "Пробно изпращане на кампания към симулирания приемник",
       "CRM_CAMPAIGN_AUDIENCE_FROZEN": "Замразена е аудиторията на кампания",
       "CRM_CAMPAIGN_DECIDED": "Взето е решение по кампания",
+      "CRM_MARKETING_DISPATCH_HELD": "Изпращането на кампании е задържано: приемникът на поща знае повече от възстановените записи",
+      "CRM_MARKETING_SINK_RECONCILED": "Записите на приемника на поща са прочетени обратно",
+      "CRM_MARKETING_DISPATCH_RELEASED": "Освободено е задържането на изпращането на кампании",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Променени настройки за напомняния за задачи"
     },
     "entity": {
@@ -21255,6 +21258,10 @@
       "crm_campaign_test_send": "Пробно изпращане на кампания",
       "crm_campaign_recipient": "Получател на кампания",
       "crm_marketing_sink_message": "Съобщение в симулирания маркетингов приемник",
+      "crm_marketing_sink_entry": "Запис за отказ в симулирания маркетингов приемник",
+      "crm_marketing_sink_account": "Сметка в симулирания маркетингов приемник",
+      "crm_campaign_delivery": "Доставка на кампания",
+      "crm_marketing_dispatch_state": "Състояние на изпращането на кампании",
       "task_reminder": "Напомняне за задача"
     }
   },
@@ -22945,7 +22952,8 @@
         "source": {
           "MANUAL": "Въведено ръчно",
           "FORM": "Форма за запитване",
-          "IMPORT": "Импорт"
+          "IMPORT": "Импорт",
+          "PROVIDER_RECORD": "Запис на доставчика на поща"
         }
       },
       "overview": {
@@ -25630,7 +25638,8 @@
         },
         "suppressionSource": {
           "MANUAL": "Записан от човек",
-          "DELIVERY_EVENT": "Събитие при доставка"
+          "DELIVERY_EVENT": "Събитие при доставка",
+          "PROVIDER_RECORD": "Запис на доставчика на поща"
         },
         "lists": {
           "colLabel": "Списък",

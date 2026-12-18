@@ -305,6 +305,12 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmCampaignTestSend: 'tests/integration/crm-campaign-preparation.test.ts',
     CrmCampaignRecipient: 'tests/integration/crm-campaign-preparation.test.ts',
     CrmMarketingSinkMessage: 'tests/integration/crm-campaign-preparation.test.ts',
+    // P09.2a2 — another workspace holding CRM finds none of A's deliveries,
+    // sink entries, sink account or dispatch hold, and runs none of A's events.
+    CrmCampaignDelivery: 'tests/integration/crm-campaign-dispatch.test.ts',
+    CrmMarketingSinkEntry: 'tests/integration/crm-campaign-dispatch.test.ts',
+    CrmMarketingSinkAccount: 'tests/integration/crm-campaign-dispatch.test.ts',
+    CrmMarketingDispatchState: 'tests/integration/crm-campaign-dispatch.test.ts',
     // P07.3 — another workspace holding CRM issues, reads and reconciles
     // nothing of A's, and its synthetic book holds none of A's invoices.
     CrmInvoiceAttempt: 'tests/integration/crm-invoice-issue.test.ts',
