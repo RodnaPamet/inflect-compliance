@@ -439,6 +439,24 @@ jobs:
                FROM \"WorkflowRun\" WHERE status = 'FAILED' ORDER BY \"startedAt\" LIMIT 20" || true
           grep -E '"level":(40|50)' /tmp/worker.log | grep -v 'rls-middleware' | tail -n 10 | cut -c1-500 || true
           echo "::endgroup::"
+          # Phase 0.4 measures the p99 turn for .garak/budget.json: an
+          # assistant turn is one decision row, an agent run is every row its
+          # run wrote (sessionRef is the run id). Counts and tokens only.
+          echo "::group::turn sizes from the decision log (p99, max)"
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' | ' -c \
+            "SELECT 'assistant turn', COUNT(*),
+                    percentile_disc(0.99) WITHIN GROUP (ORDER BY \"tokensIn\"), MAX(\"tokensIn\"),
+                    percentile_disc(0.99) WITHIN GROUP (ORDER BY \"tokensOut\"), MAX(\"tokensOut\")
+               FROM \"AiDecisionLog\" WHERE feature = 'assistant' AND COALESCE(\"tokensIn\", 0) > 0
+             UNION ALL
+             SELECT 'agent run', COUNT(*),
+                    percentile_disc(0.99) WITHIN GROUP (ORDER BY tin), MAX(tin),
+                    percentile_disc(0.99) WITHIN GROUP (ORDER BY tout), MAX(tout)
+               FROM (SELECT \"sessionRef\", SUM(\"tokensIn\") AS tin, SUM(\"tokensOut\") AS tout
+                       FROM \"AiDecisionLog\" WHERE feature = 'agentic-run:ad-hoc-question'
+                        AND COALESCE(\"tokensIn\", 0) > 0 GROUP BY \"sessionRef\") runs" || true
+          echo "(columns: what, count, p99 in, max in, p99 out, max out)"
+          echo "::endgroup::"
           exit "$status"
 
       # Every line written to the job summary is also written to the job log
