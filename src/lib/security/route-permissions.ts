@@ -2317,6 +2317,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'audits.fieldwork',
         note: 'Attach or remove a template file; whoever may edit the request, while it is draft, open or returned.',
     },
+    // Infleqt Audit 4Uh (#6451) — the firm's tags on a request: put on and
+    // taken off by fieldwork at any status; the usecase asks again. The
+    // workspace's tags (`evidence-requests/tags`) are read with the list.
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+\\/tags(\\/[^/]+)?$`),
+        methods: ['POST', 'DELETE'],
+        permission: 'audits.fieldwork',
+        note: "Put a tag on an evidence request or take one off: anybody doing fieldwork, whatever the request's status.",
+    },
     // Step 4d (#3681) — the agent-audit reliance pack. Assembling it freezes
     // it, so the key is the freeze population's, as for the auditor routes.
     {

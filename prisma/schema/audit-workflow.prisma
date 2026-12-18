@@ -912,6 +912,7 @@ model AuditEvidenceRequest {
   clientItems        AuditEvidenceRequestClientItem[]
   notes              AuditEvidenceRequestNote[]
   templates          AuditEvidenceRequestTemplate[]
+  tags               AuditEvidenceRequestTag[]
   comments           Comment[]
 
   @@unique([id, tenantId])
@@ -1019,6 +1020,30 @@ model AuditEvidenceRequestTemplate {
 
   @@index([tenantId, requestId, createdAt])
   @@index([tenantId, fileRecordId])
+  @@schema("public")
+}
+
+/// A tag the firm puts on a request to sort its work (Infleqt Audit 4Uh; owner
+/// decisions 128-131). Created by typing, and offered again from the tags the
+/// workspace already uses: there is no list of tags apart from these rows.
+/// Firm only: no client read selects one. `tagKey` is the label folded to
+/// lower case with its spaces collapsed, unique per request; a new tag whose
+/// key the workspace already uses takes that tag's label, so one tag reads one
+/// way. A row never changes (trigger `audit_evidence_request_tag_frozen`).
+model AuditEvidenceRequestTag {
+  id            String   @id @default(cuid())
+  tenantId      String
+  requestId     String
+  tagLabel      String
+  tagKey        String
+  addedByUserId String
+  createdAt     DateTime @default(now())
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  request AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, requestId, tagKey])
+  @@index([tenantId, tagKey])
   @@schema("public")
 }
 

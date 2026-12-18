@@ -3042,6 +3042,15 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestCreateRequ
         }
       },
       "additionalProperties": false
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "maxItems": 10
     }
   },
   "required": [
@@ -3199,6 +3208,24 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestOpenReques
   ],
   "additionalProperties": false,
   "description": "Open drafts of one audit. With \`notifyByEmail\`, each requestee gets one email listing every request this act opened for them."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: EvidenceRequestTagRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    }
+  },
+  "required": [
+    "label"
+  ],
+  "additionalProperties": false,
+  "description": "A tag the firm puts on an evidence request to sort its work; never shown to the client."
 }"
 `;
 

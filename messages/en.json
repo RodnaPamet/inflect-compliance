@@ -5278,6 +5278,13 @@
         "retiredValue": "{label} (retired)",
         "none": "—",
         "filterDesc": "Requests with this {name}"
+      },
+      "tags": {
+        "filter": "Tag",
+        "filterDesc": "Requests carrying any of these tags",
+        "column": "Tags",
+        "none": "—",
+        "formSection": "Tags"
       }
     },
     "auditorsMoved": {
@@ -20874,7 +20881,9 @@
       "CRM_CAMPAIGN_UPDATED": "CRM campaign changed",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed",
       "EVIDENCE_REQUEST_TEMPLATE_ADDED": "Template file attached to an evidence request",
-      "EVIDENCE_REQUEST_TEMPLATE_REMOVED": "Template file removed from an evidence request"
+      "EVIDENCE_REQUEST_TEMPLATE_REMOVED": "Template file removed from an evidence request",
+      "EVIDENCE_REQUEST_TAG_ADDED": "Tag put on an evidence request",
+      "EVIDENCE_REQUEST_TAG_REMOVED": "Tag taken off an evidence request"
     },
     "entity": {
       "access_review": "Access review",
@@ -21269,6 +21278,7 @@
       "crm_campaign": "CRM campaign",
       "task_reminder": "Task reminder",
       "audit_evidence_request_template": "Evidence request template file",
+      "audit_evidence_request_tag": "Evidence request tag",
       "audit_firm_request_field": "Firm request field",
       "audit_firm_request_field_value": "Firm request field value"
     }
@@ -22938,6 +22948,22 @@
     "copyLabel": "Copy template files",
     "copyHint": "Each copy keeps the template files of the request it comes from.",
     "copied": "{count, plural, one {# template file copied.} other {# template files copied.}}"
+  },
+  "requestTags": {
+    "label": "Tags",
+    "none": "No tags",
+    "add": "Add a tag",
+    "searchPlaceholder": "Find or type a tag…",
+    "emptySearch": "No tag by that name yet",
+    "create": "Create tag “{tag}”",
+    "remove": "Remove tag {tag}",
+    "removed": "Tag {tag} removed",
+    "undo": "Undo",
+    "addFailed": "Could not add the tag.",
+    "removeFailed": "Could not remove the tag.",
+    "full": "A request carries at most {max} tags.",
+    "tooLong": "A tag is at most {max} characters.",
+    "formHint": "Your firm’s labels for sorting work. The client never sees them. Up to {max}."
   },
   "modules": {
     "switcherTitle": "Modules",
@@ -25771,7 +25797,8 @@
       "request": "Request",
       "due": "Due",
       "askedBy": "Asked by",
-      "askedOf": "Asked of"
+      "askedOf": "Asked of",
+      "tags": "Tags"
     },
     "noDue": "No due date",
     "nobody": "Nobody yet",

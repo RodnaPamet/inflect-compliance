@@ -9,12 +9,12 @@
  * The audit options are the audits the rows belong to.
  */
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
-import { CalendarClock, ClipboardList, ListChecks, Tag } from 'lucide-react';
+import { CalendarClock, ClipboardList, ListChecks, Tag, Tags } from 'lucide-react';
 
 type T = (key: string, values?: Record<string, unknown>) => string;
 type TGroup = (key: string) => string;
 
-export const REQUEST_FILTER_KEYS = ['audit', 'status', 'overdue', 'field1', 'field2', 'field3'] as const;
+export const REQUEST_FILTER_KEYS = ['audit', 'status', 'overdue', 'field1', 'field2', 'field3', 'tag'] as const;
 
 /** One of the firm's named request fields (4Ug): its slot, name and the values the rows hold. */
 export interface FirmFieldFilter {
@@ -30,6 +30,7 @@ export function buildRequestFilters(
     tGroup: TGroup,
     audits: ReadonlyArray<{ id: string; title: string }>,
     firmFields: readonly FirmFieldFilter[] = [],
+    tags: ReadonlyArray<{ key: string; label: string }> = [],
 ) {
     // The firm's named fields (4Ug) filter by the values the rows hold; the
     // name is the firm's own words, so it is not translated.
@@ -79,5 +80,19 @@ export function buildRequestFilters(
         ...field(1),
         ...field(2),
         ...field(3),
+        // The firm's tags (4Uh), as the rows carry them; any one of those picked.
+        ...(tags.length > 0
+            ? {
+                  tag: {
+                      label: t('evidenceRequests.tags.filter'),
+                      description: t('evidenceRequests.tags.filterDesc'),
+                      group: tGroup('attributes'),
+                      icon: Tags,
+                      options: tags.map((x) => ({ value: x.key, label: x.label })),
+                      multiple: true,
+                      resetBehavior: 'clearable' as const,
+                  },
+              }
+            : {}),
     } as const).filters;
 }

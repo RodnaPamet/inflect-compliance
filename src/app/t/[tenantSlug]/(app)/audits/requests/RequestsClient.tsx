@@ -76,6 +76,7 @@ export function filterRequests(
     const statuses = state.status ?? [];
     const overdue = (state.overdue ?? []).length > 0;
     const fieldPicks = ([1, 2, 3] as const).map((slot) => ({ slot, ids: state[`field${slot}`] ?? [] }));
+    const tagPicks = state.tag ?? [];
     const needle = search.trim().toLowerCase();
     const matched = rows.filter(
         (r) =>
@@ -88,6 +89,7 @@ export function filterRequests(
             fieldPicks.every(
                 (f) => f.ids.length === 0 || f.ids.includes(r.firmFields?.find((x) => x.slot === f.slot)?.value?.id ?? ''),
             ) &&
+            (tagPicks.length === 0 || (r.tags ?? []).some((x) => tagPicks.includes(x.key))) &&
             (!needle || `${r.label} ${r.title} ${r.auditTitle} ${r.description ?? ''}`.toLowerCase().includes(needle)),
     );
     return withoutFinished(matched, options.showFinished, FINISHED_STATUSES, statuses);
@@ -116,6 +118,13 @@ export function firmFieldFilters(rows: readonly EvidenceRequestRow[]): FirmField
         }));
 }
 
+/** The tags the rows carry (4Uh), each once by key, sorted by label. Exported for tests. */
+export function rowTags(rows: readonly EvidenceRequestRow[]): Array<{ key: string; label: string }> {
+    const seen = new Map<string, string>();
+    for (const r of rows) for (const x of r.tags ?? []) if (!seen.has(x.key)) seen.set(x.key, x.label);
+    return [...seen].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label));
+}
+
 export function RequestsClient({
     tenantSlug,
     startOnMine,
@@ -140,6 +149,7 @@ export function RequestsClient({
         return [...seen].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title));
     }, [rows]);
     const firmFields = useMemo(() => firmFieldFilters(rows), [rows]);
+    const tags = useMemo(() => rowTags(rows), [rows]);
     const filters = useMemo(
         () =>
             buildRequestFilters(
@@ -147,8 +157,9 @@ export function RequestsClient({
                 (k) => tGroup(k as Parameters<typeof tGroup>[0]),
                 audits,
                 firmFields,
+                tags,
             ),
-        [tAudits, tGroup, audits, firmFields],
+        [tAudits, tGroup, audits, firmFields, tags],
     );
     const filterCtx = useFilterContext(filters, [...REQUEST_FILTER_KEYS]);
     // Read once: a filter moved later re-renders the server page, and the
@@ -216,6 +227,8 @@ function RequestsInner({
 
     // The firm's named fields, as every row carries them (4Ug).
     const fieldNames = useMemo(() => firmFieldFilters(allRows).map(({ slot, name }) => ({ slot, name })), [allRows]);
+    // A tags column only while some request carries one (4Uh).
+    const anyTags = useMemo(() => allRows.some((r) => (r.tags?.length ?? 0) > 0), [allRows]);
     const columns = useMemo(
         () =>
             createColumns<EvidenceRequestRow>([
@@ -256,6 +269,30 @@ function RequestsInner({
                         );
                     },
                 })),
+                // The firm's tags (4Uh).
+                ...(anyTags
+                    ? [
+                          {
+                              id: 'tags',
+                              minSize: 180,
+                              maxSize: 180,
+                              header: t('evidenceRequests.tags.column'),
+                              accessorFn: (r: EvidenceRequestRow) => (r.tags ?? []).map((x) => x.label).join(', '),
+                              cell: ({ row }: { row: { original: EvidenceRequestRow } }) =>
+                                  (row.original.tags?.length ?? 0) > 0 ? (
+                                      <span className="flex flex-wrap gap-tight">
+                                          {(row.original.tags ?? []).map((x) => (
+                                              <StatusBadge key={x.id} variant="info" tone="subtle">
+                                                  {x.label}
+                                              </StatusBadge>
+                                          ))}
+                                      </span>
+                                  ) : (
+                                      <span className="text-content-subtle">{t('evidenceRequests.tags.none')}</span>
+                                  ),
+                          },
+                      ]
+                    : []),
                 {
                     id: 'status',
                     // Fixed, so every audit's table lines up under the one before it.
@@ -310,7 +347,7 @@ function RequestsInner({
                     cell: ({ row }) => <span className="text-content-muted">{row.original.evidence.length}</span>,
                 },
             ]),
-        [t, statusLabel, rowHref, showDetails, fieldNames],
+        [t, statusLabel, rowHref, showDetails, fieldNames, anyTags],
     );
 
     const loadError = query.error ? extractMutationError(query.error, t('evidenceRequests.loadFailed')) : undefined;

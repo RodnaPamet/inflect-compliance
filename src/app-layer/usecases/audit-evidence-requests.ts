@@ -60,6 +60,7 @@ import {
     assertCanEditEvidenceRequest,
     assertCanLinkEvidence,
     assertCanReadEvidenceRequests,
+    assertCanTagEvidenceRequests,
     assertCanTransitionEvidenceRequest,
 } from '../policies/audit-evidence-request.policies';
 import { enqueueEmail } from '../notifications/enqueue';
@@ -90,6 +91,8 @@ import {
 import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { countRequestNotes } from './evidence-request-notes';
+import { addTagsInTx, cleanTag, copyTagsInTx, TAG_SELECT, tagViewOf } from './evidence-request-tags';
+import { REQUEST_TAG_CAP, tagKeyOf, type RequestTagView } from '@/lib/audit-evidence-requests/tags';
 
 /** At most this many requests are read in one list; one more says it was cut. */
 export const EVIDENCE_REQUEST_READ_CAP = 500;
@@ -151,6 +154,11 @@ const requestSelect = {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: REQUEST_TEMPLATE_CAP,
     },
+    tags: {
+        select: TAG_SELECT,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: REQUEST_TAG_CAP,
+    },
 } satisfies Prisma.AuditEvidenceRequestSelect;
 
 type RequestRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof requestSelect }>;
@@ -200,6 +208,13 @@ export interface EvidenceRequestView {
      * named none.
      */
     firmFields: RequestFirmField[];
+    /**
+     * The firm's tags on it (Infleqt Audit 4Uh), oldest first. Firm only: the
+     * client's reads carry none.
+     */
+    tags: RequestTagView[];
+    /** Whether the caller may put tags on and take them off (fieldwork, audit not closed). */
+    tagsEditable: boolean;
     createdByUserId: string;
     createdAt: string;
     openedAt: string | null;
@@ -298,6 +313,8 @@ function toView(
         })),
         templates: row.templates.map((t) => templateViewOf(t, names)),
         firmFields: requestFirmFields(firmDefs, row),
+        tags: row.tags.map(tagViewOf),
+        tagsEditable: mayDoAuditFieldwork(ctx) && !isAuditReadOnly(row.audit.status),
         createdByUserId: row.createdByUserId,
         createdAt: row.createdAt.toISOString(),
         openedAt: iso(row.openedAt),
@@ -360,6 +377,8 @@ export interface EvidenceRequestListFilters {
     firmField1?: string;
     firmField2?: string;
     firmField3?: string;
+    /** Requests carrying this tag, by key (4Uh). */
+    tag?: string;
 }
 
 export async function listEvidenceRequests(
@@ -384,6 +403,7 @@ export async function listEvidenceRequests(
         ...(filters.firmField1 ? { firmFieldValue1Id: filters.firmField1 } : {}),
         ...(filters.firmField2 ? { firmFieldValue2Id: filters.firmField2 } : {}),
         ...(filters.firmField3 ? { firmFieldValue3Id: filters.firmField3 } : {}),
+        ...(filters.tag ? { tags: { some: { tagKey: tagKeyOf(filters.tag) } } } : {}),
     };
     if (filters.status === 'DRAFT' && !seeDrafts) return { requests: [], truncated: false };
     return runInTenantContext(ctx, async (db) => {
@@ -552,6 +572,8 @@ export interface CreateEvidenceRequestInput {
     firmValues?: Partial<FirmValueIds>;
     /** As the API sends them; `createEvidenceRequest` resolves them into `firmValues`. */
     firmFields?: FirmFieldInput;
+    /** Tags typed on the form (4Uh); put on by `createEvidenceRequest` for someone doing fieldwork. */
+    tags?: string[];
 }
 
 async function assertAuditWritable(db: PrismaTx, ctx: RequestContext, auditId: string) {
@@ -661,9 +683,24 @@ export async function createEvidenceRequest(
 ): Promise<EvidenceRequestView> {
     await assertCanCreateEvidenceRequest(ctx, input.auditId);
     const firmValues = input.firmFields ? await firmValuesFor(ctx, input.firmFields) : undefined;
+    const tags = input.tags ?? [];
+    if (tags.length > 0) {
+        await assertCanTagEvidenceRequests(ctx, input.auditId);
+        tags.forEach(cleanTag);
+    }
     const view = await runInTenantContext(ctx, async (db) => {
         await assertAuditWritable(db, ctx, input.auditId);
         const id = await createEvidenceRequestInTx(db, ctx, { ...input, firmValues });
+        const tagged = await addTagsInTx(db, ctx, id, tags);
+        if (tagged > 0) {
+            await logEvent(db, ctx, {
+                action: 'EVIDENCE_REQUEST_TAG_ADDED',
+                entityType: 'AuditEvidenceRequest',
+                entityId: id,
+                details: `${tagged} tag(s) put on a new evidence request`,
+                detailsJson: { category: 'custom', event: 'evidence_request_tag_added', auditId: input.auditId, tagCount: tagged },
+            });
+        }
         return viewOf(db, ctx, await loadRequest(db, ctx, id));
     });
     if (input.open && input.notifyByEmail) await emailOpenedRequests(ctx, [view.id]);
@@ -1598,6 +1635,8 @@ export interface EvidenceRequestCopyResult {
     }>;
     /** Template files the copies took from the requests they were copied from (4Uf). */
     templatesCopied: number;
+    /** How many tags came with the copies (4Uh, decision 131: always). */
+    tagsCopied: number;
 }
 
 /**
@@ -1676,7 +1715,7 @@ export async function copyEvidenceRequestsForward(
         const people = rows.flatMap((r) => [...r.requesters, ...r.requestees].map((p) => p.userId));
         const eligibility = await readEligibility(db, ctx, [ctx.userId, ...people]);
 
-        const out: EvidenceRequestCopyResult = { created: 0, createdIds: [], skipped: [], adjusted: [], templatesCopied: 0 };
+        const out: EvidenceRequestCopyResult = { created: 0, createdIds: [], skipped: [], adjusted: [], templatesCopied: 0, tagsCopied: 0 };
         // The firm's field values come along while they are still live values of a named field (4Ug).
         const firmDefs = await readFirmRequestFields(ctx.tenantId);
         const copiedPairs: Array<{ fromRequestId: string; toRequestId: string }> = [];
@@ -1723,6 +1762,7 @@ export async function copyEvidenceRequestsForward(
         out.created = out.createdIds.length;
         // On unless the copier turned it off (decision 122).
         if (input.copyTemplates !== false) out.templatesCopied = await copyTemplatesInTx(db, ctx, copiedPairs);
+        out.tagsCopied = await copyTagsInTx(db, ctx, copiedPairs);
 
         const droppedIds = [...new Set(dropsByRow.flatMap((d) => d.dropped))];
         const users = droppedIds.length
@@ -1750,6 +1790,7 @@ export async function copyEvidenceRequestsForward(
                 skipped: out.skipped.length,
                 adjusted: out.adjusted.length,
                 templatesCopied: out.templatesCopied,
+                tagsCopied: out.tagsCopied,
             },
         });
         return out;
