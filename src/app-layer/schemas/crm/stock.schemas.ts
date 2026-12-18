@@ -32,11 +32,12 @@ export const CrmStockConnectionUpdateBody = z
     .strict()
     .refine((b) => b.connectionLabel !== undefined || b.disabled !== undefined, { message: 'Name a change.' });
 
-/** A page of the connection's links. */
+/** A page of the connection's links, or one product's effective link. */
 export const CrmStockLinkListQuery = z
     .object({
         limit: z.coerce.number().int().min(1).max(100).optional(),
         cursor: z.string().max(100).optional(),
+        productId: z.string().max(64).optional(),
     })
     .strip();
 

@@ -167,7 +167,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     ],
     // Pipeline stage settings (P04.2b), the product catalogue and the quote
     // settings (P06.1): the sales manager's, `crm.team_manage`.
-    adminPages: ['admin/crm', 'admin/crm/accounting', 'admin/crm/booking-schedules', 'admin/crm/channels', 'admin/crm/order-settings', 'admin/crm/products', 'admin/crm/quote-settings'],
+    adminPages: ['admin/crm', 'admin/crm/accounting', 'admin/crm/booking-schedules', 'admin/crm/channels', 'admin/crm/order-settings', 'admin/crm/products', 'admin/crm/quote-settings', 'admin/crm/stock'],
     adminApis: [
         'admin/crm/accounting-connections',
         'admin/crm/accounting-connections/[connectionId]',
@@ -198,6 +198,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/crm/products', labelKey: 'crm.settings.products.navLabel', permission: 'crm.team_manage' },
         { href: 'admin/crm/quote-settings', labelKey: 'crm.settings.quoteSettings.navLabel', permission: 'crm.team_manage' },
         { href: 'admin/crm/order-settings', labelKey: 'crm.settings.orderSettings.navLabel', permission: 'crm.team_manage' },
+        { href: 'admin/crm/stock', labelKey: 'crm.settings.stock.navLabel', permission: 'crm.team_manage' },
         { href: 'admin/crm/accounting', labelKey: 'crm.settings.accounting.navLabel', permission: 'crm.finance_review' },
         { href: 'admin/crm/channels', labelKey: 'crm.settings.channels.navLabel', permission: 'crm.team_manage' },
         { href: 'admin/crm/booking-schedules', labelKey: 'crm.settings.bookingSchedules.navLabel', permission: 'crm.team_manage' },

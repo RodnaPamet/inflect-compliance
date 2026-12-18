@@ -314,7 +314,7 @@ describe('opening an order', () => {
         expect(order.order.orderReference).toMatch(/^SO-\d{4}$/);
         expect(order.lines).toEqual([expect.objectContaining({ position: 1, quantity: '2', unitLabel: 'бр.', grossMinor: 480_000 })]);
         expect(order.events).toEqual([expect.objectContaining({ kind: 'CREATED', toStatus: 'DRAFT', toVersion: 1, note: 'Phoned in by the buyer' })]);
-        expect(order.can).toEqual({ confirm: true, cancel: true, offer: false });
+        expect(order.can).toEqual({ confirm: true, cancel: true, offer: false, checkStock: false, refreshStock: false });
         expect(order.intent).toBeNull();
 
         // The note is stored encrypted.
@@ -410,7 +410,7 @@ describe('confirming and cancelling', () => {
         expect(done.order.order).toMatchObject({ status: 'CONFIRMED', version: 2, confirmationChannel: 'PURCHASE_ORDER' });
         expect(done.order.order.confirmedAt?.toISOString()).toBe(confirmedAt);
         expect(done.event).toMatchObject({ kind: 'CONFIRMED', fromStatus: 'DRAFT', toStatus: 'CONFIRMED', toVersion: 2, channel: 'PURCHASE_ORDER' });
-        expect(done.order.can).toEqual({ confirm: false, cancel: true, offer: true });
+        expect(done.order.can).toEqual({ confirm: false, cancel: true, offer: true, checkStock: false, refreshStock: false });
 
         const replay = await confirm(seller, order, { commandId, confirmedAt, channel: 'PURCHASE_ORDER' });
         expect(replay).toMatchObject({ replayed: true, event: { id: done.event.id } });
@@ -440,7 +440,7 @@ describe('confirming and cancelling', () => {
         expect(lost.reason).toMatchObject({ status: 409, details: { reason: 'CRM_STALE_VERSION' } });
         const after = await getCrmSalesOrder(seller, order.order.id);
         expect(after.order).toMatchObject({ status: 'CANCELLED', version: 2 });
-        expect(after.can).toEqual({ confirm: false, cancel: false, offer: false });
+        expect(after.can).toEqual({ confirm: false, cancel: false, offer: false, checkStock: false, refreshStock: false });
         expect(await prisma.crmSalesOrderEvent.count({ where: { orderId: order.order.id, kind: 'CANCELLED' } })).toBe(1);
 
         // A cancelled order no longer takes the revision: a new one may be opened.
@@ -584,7 +584,7 @@ describe('reading orders', () => {
 
         // A reader sees the orders of the deals they see, and changes none of them.
         const reader = await ctxOf(T1, user.reader);
-        expect((await getCrmSalesOrder(reader, a.order.id)).can).toEqual({ confirm: false, cancel: false, offer: false });
+        expect((await getCrmSalesOrder(reader, a.order.id)).can).toEqual({ confirm: false, cancel: false, offer: false, checkStock: false, refreshStock: false });
         await expect(confirm(reader, a)).rejects.toMatchObject({ status: 403 });
     });
 

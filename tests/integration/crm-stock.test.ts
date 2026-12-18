@@ -404,6 +404,12 @@ describe('the stock connection and its links', () => {
 
         const { links } = await listCrmStockLinks(manager, conn);
         expect(links.map((l) => l.externalItemId).sort()).toEqual(['ITEM-FRESH', 'ITEM-STALE', 'ITEM-ZERO', 'unavailable-1']);
+        // One product's link, as the link dialog reads it before naming the link it replaces.
+        expect((await listCrmStockLinks(manager, conn, { productId: fixture.pFresh, limit: 1 })).links)
+            .toMatchObject([{ productId: fixture.pFresh, externalItemId: 'ITEM-FRESH', state: 'EFFECTIVE' }]);
+        expect((await listCrmStockLinks(manager, conn, { productId: fixture.pSpare })).links).toEqual([]);
+        await expect(listCrmStockLinks(manager, conn, { productId: 'x'.repeat(65) }))
+            .rejects.toMatchObject({ status: 400, details: { reason: 'CRM_PRODUCT_ID_INVALID' } });
         const { items } = await listCrmStockProviderItems(manager, conn, { search: 'item-' });
         expect(items.find((i) => i.externalItemId === 'ITEM-FRESH')).toMatchObject({ unitCode: 'pcs', linkedProduct: { productId: fixture.pFresh } });
         expect(items.find((i) => i.externalItemId === 'ITEM-SPARE')).toMatchObject({ linkedProduct: null });
@@ -602,6 +608,10 @@ describe('who reads the stock system, and the brake', () => {
         await expect(refreshCrmStockMovements(await ctxOf(T2, user.owner2))).rejects.toMatchObject({ status: 404 });
 
         const order = await confirmedOrder(seller, fixture.dealId, [{ productId: fixture.pFresh, quantity: '3' }]);
+        // The order offers both reads while a connection is in use; reading deliveries is a person's.
+        expect(order.can).toMatchObject({ checkStock: true, refreshStock: true });
+        expect((await getCrmSalesOrder({ ...seller, apiKeyId: 'key-1' }, order.order.id)).can)
+            .toMatchObject({ checkStock: true, refreshStock: false });
         await feed(T1, fixture.connectionId, { sourceId: 'BRAKE-1', orderNumber: order.order.orderNumber, lines: [line('1')] });
         expect(await refreshCrmStockMovements(seller)).toMatchObject({ applied: 1 });
         await feed(T1, fixture.connectionId, { sourceId: 'BRAKE-2', orderNumber: order.order.orderNumber, lines: [line('1')] });
@@ -610,6 +620,7 @@ describe('who reads the stock system, and the brake', () => {
             await expect(refreshCrmStockMovements(seller)).rejects.toMatchObject({ status: 409, details: { reason: 'CRM_STOCK_REFRESH_PAUSED' } });
             await expect(getCrmOrderAvailability(seller, order.order.id)).rejects.toMatchObject({ status: 409, details: { reason: 'CRM_STOCK_REFRESH_PAUSED' } });
             const held = await getCrmSalesOrder(seller, order.order.id);
+            expect(held.can).toMatchObject({ checkStock: false, refreshStock: false });
             expect(held.order.status).toBe('PARTIALLY_FULFILLED');
             expect(held.fulfilment.lines[0]).toMatchObject({ delivered: '1', net: '1' });
         } finally {
@@ -730,7 +741,9 @@ describe('the database', () => {
         const availability = await getCrmOrderAvailability(seller, order.order.id);
         expect(availability.connection).toBeNull();
         expect(availability.lines[0]).toMatchObject({ state: 'NOT_LINKED', sufficient: null });
-        expect((await getCrmSalesOrder(seller, order.order.id)).fulfilment.lines[0]).toMatchObject({ delivered: '1', net: '1' });
+        const kept = await getCrmSalesOrder(seller, order.order.id);
+        expect(kept.fulfilment.lines[0]).toMatchObject({ delivered: '1', net: '1' });
+        expect(kept.can).toMatchObject({ checkStock: false, refreshStock: false });
         await expect(setCrmStockLink(manager, fixture.connectionId, { productId: fixture.pSpare, externalItemId: 'ITEM-SPARE', expectedLinkId: null, commandId: `link-${randomUUID()}` }))
             .rejects.toMatchObject({ status: 409, details: { reason: 'CRM_STOCK_CONNECTION_STOPPED' } });
 
