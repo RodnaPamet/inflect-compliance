@@ -794,6 +794,14 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // the keyed hash beside it), subject and text (removed with the mailbox's
     // content). Named apart from every other model's columns, as above.
     CrmMailReply: ['replyRecipient', 'replySubject', 'replyBody'],
+    // P09.2 — a campaign revision's subject and text in each language.
+    // Named apart from every other model's columns, as above.
+    CrmCampaignRevision: [
+        'revisionSubjectBg',
+        'revisionSubjectEn',
+        'revisionBodyBg',
+        'revisionBodyEn',
+    ],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

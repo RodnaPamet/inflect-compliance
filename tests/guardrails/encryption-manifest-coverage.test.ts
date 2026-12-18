@@ -103,6 +103,14 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +
         'recomputes it to report integrity and the approval (P06.2) binds to it by equality.',
+    'CrmCampaignRevision.contentHash':
+        'The hex SHA-256 of a campaign revision\'s canonical content (Inflect Business P09.2a), never the ' +
+        'content: an identifier, frozen by the revision trigger. Plaintext because the approval binds to it ' +
+        'and the decision trigger compares it with the decision\'s own by equality.',
+    'CrmCampaignDecision.contentHash':
+        'The revision\'s content hash a campaign decision was taken against (Inflect Business P09.2a): an ' +
+        'identifier, never the content. Plaintext because the decision trigger compares it with the ' +
+        'current revision\'s own hash by equality, which an encrypted column could not be.',
     'CrmQuoteDecision.contentHash':
         'The revision\'s content hash a quote decision was taken against (Inflect Business P06.2): an ' +
         'identifier, never the content. Plaintext because the decision trigger compares it with the ' +
