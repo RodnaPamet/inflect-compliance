@@ -59,6 +59,28 @@ describe('the live schema', () => {
     });
 });
 
+describe('a module may key to the agent engine (owner decision 831)', () => {
+    const ENGINE_MODELS = [
+        'WorkflowRun', 'WorkflowStep', 'WorkflowRunDeferral', 'WorkflowRunCheckpoint',
+        'AgentProposal', 'AgentProposalApproval', 'AgentProposalSampleAudit',
+        'KnowledgeChunk', 'KnowledgeChunkEmbedding',
+    ];
+    const rel = (field: string, target: string, onDelete: string | null = null) => ({ field, target, onDelete });
+
+    it("the engine's run, step, proposal and knowledge models are Platform's in the live map", () => {
+        expect(ENGINE_MODELS.filter((m) => ownership.get(m)?.owner !== 'PLATFORM')).toEqual([]);
+    });
+
+    it('so a PM model may point at them, and still not at the agent register, which stays GRC’s', () => {
+        const owners = new Map(ownership);
+        owners.set('PmFixtureItem', { owner: 'PM', shared: [] });
+        const engine = ENGINE_MODELS.map((m) => rel(m.toLowerCase(), m, 'SetNull'));
+        expect(judgeRelations([{ name: 'PmFixtureItem', relations: engine }], owners)).toEqual([]);
+        expect(ownership.get('RegisteredAgent')?.owner).toBe('GRC');
+        expect(judgeRelations([{ name: 'PmFixtureItem', relations: [rel('agent', 'RegisteredAgent')] }], owners)).toHaveLength(1);
+    });
+});
+
 describe('the rules bite (fixtures)', () => {
     const owners = new Map<string, ModelOwnership>([
         ['Lead', { owner: 'CRM', shared: [] }],
