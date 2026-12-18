@@ -300,6 +300,13 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmSegment: 'tests/integration/crm-marketing-audience.test.ts',
     CrmSuppression: 'tests/integration/crm-marketing-audience.test.ts',
     CrmCampaign: 'tests/integration/crm-marketing-audience.test.ts',
+    // P09.2a — another workspace holding CRM finds none of A's campaigns, so
+    // reads, revises, freezes, tests and decides nothing of theirs.
+    CrmCampaignRevision: 'tests/integration/crm-campaign-preparation.test.ts',
+    CrmCampaignDecision: 'tests/integration/crm-campaign-preparation.test.ts',
+    CrmCampaignTestSend: 'tests/integration/crm-campaign-preparation.test.ts',
+    CrmCampaignRecipient: 'tests/integration/crm-campaign-preparation.test.ts',
+    CrmMarketingSinkMessage: 'tests/integration/crm-campaign-preparation.test.ts',
     // P07.3 — another workspace holding CRM issues, reads and reconciles
     // nothing of A's, and its synthetic book holds none of A's invoices.
     CrmInvoiceAttempt: 'tests/integration/crm-invoice-issue.test.ts',

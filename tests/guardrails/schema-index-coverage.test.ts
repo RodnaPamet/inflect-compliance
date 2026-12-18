@@ -796,6 +796,20 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/marketing-campaigns.ts lists a workspace\'s campaigns (equality on tenantId and status, optional ' +
         'listId, ORDER BY updatedAt DESC, id DESC, take 101), served by [tenantId, status, updatedAt] and ' +
         '[tenantId, listId].',
+    CrmCampaignRevision:
+        'usecases/crm/campaign-decisions.ts lists one campaign\'s revisions (equality on tenantId and campaignId, ' +
+        'ORDER BY revisionNumber DESC, take 100), served by the unique [tenantId, campaignId, revisionNumber].',
+    CrmCampaignDecision:
+        'usecases/crm/campaign-decisions.ts lists one campaign\'s decisions (equality on tenantId and campaignId, ' +
+        'ORDER BY decisionNumber DESC, take 200), served by the unique [tenantId, campaignId, decisionNumber].',
+    CrmCampaignTestSend:
+        'usecases/crm/campaign-decisions.ts reads one revision\'s test sends (equality on tenantId, campaignId and ' +
+        'revisionId, ORDER BY sentAt DESC, id DESC, take 50: a handful per revision), served by ' +
+        '[tenantId, campaignId, revisionId].',
+    CrmCampaignRecipient:
+        'usecases/crm/campaign-decisions.ts pages one campaign\'s eligible recipients (equality on tenantId, ' +
+        'campaignId and decision, position after a cursor, ORDER BY position, take 101), served by ' +
+        '[tenantId, campaignId, decision, position].',
     CrmChannelFixtureEvent:
         'usecases/crm/calendar-sync.ts reads the synthetic calendar of one connection (equality on tenantId and ' +
         'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +
