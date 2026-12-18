@@ -17,13 +17,23 @@
  * Neither act touches `Organization.productEdition`: the edition writer stays
  * the only edition writer (D2).
  *
- * ═══ AN AUDIT FIRM IS NOT OFFERED CRM OR ERP ═══
+ * ═══ AN AUDIT FIRM IS NOT OFFERED A MODULE ═══
  *
  * An audit-edition organization is refused a grant (409,
  * `MODULE_NOT_OFFERED_TO_EDITION`). This follows the proposed answer to U16
  * (modules mix freely, audit firms apart), which is still open; the edition
  * gate refuses a module path in the audit edition anyway, so a grant there
  * would be dead weight the operator could mistake for access.
+ *
+ * ═══ PM IS NOT COMBINED WITH CRM OR ERP YET ═══
+ *
+ * Owner decision 836 (U16's rows for Islestone's module): PM alone in an
+ * EXPLICIT organization, PM with GRC in a legacy Compliance organization, and
+ * PM with CRM or ERP only after U16 is decided for them. So a grant of PM to
+ * an organization holding CRM or ERP is refused, and so is a grant of CRM or
+ * ERP to one holding PM (409 `MODULE_COMBINATION_NOT_OFFERED`). The check and
+ * the write share one transaction under the organization's grant lock, so two
+ * grants at once cannot both pass it. A withdrawal is never refused.
  *
  * ═══ AUDITED, IDEMPOTENT ═══
  *
@@ -72,6 +82,19 @@ export const MODULE_POLICY_ORG_HAS_WORKSPACES = 'MODULE_POLICY_ORG_HAS_WORKSPACE
 /** The refusal code for moving an organization out of EXPLICIT. */
 export const MODULE_POLICY_ONE_WAY = 'MODULE_POLICY_ONE_WAY' as const;
 
+/** The refusal code for a grant that would combine modules not yet offered together (decision 836). */
+export const MODULE_COMBINATION_NOT_OFFERED = 'MODULE_COMBINATION_NOT_OFFERED' as const;
+
+/**
+ * Modules not yet offered alongside each other (decision 836): each key is
+ * refused while any module it names is granted. Symmetric by construction.
+ */
+export const MODULES_NOT_COMBINED: Readonly<Partial<Record<GrantedModuleId, readonly GrantedModuleId[]>>> = {
+    PM: ['CRM', 'ERP'],
+    CRM: ['PM'],
+    ERP: ['PM'],
+};
+
 /** The refusal code for a module every reader knows and no writer takes yet. */
 export const MODULE_NOT_OFFERED_YET = 'MODULE_NOT_OFFERED_YET' as const;
 
@@ -80,9 +103,10 @@ export const MODULE_NOT_OFFERED_YET = 'MODULE_NOT_OFFERED_YET' as const;
  * meeting a value it was not generated with fails the whole read). Deploy 1
  * teaches every reader the value; no grant or opt-out names it until deploy 2
  * removes it from this list. PM, Islestone's module (owner decisions 798 and
- * 807), is here until pull request P3.
+ * 807), was here from P2 until P3; the list is empty, and kept for the next
+ * module that ships the same way.
  */
-export const MODULES_NOT_OFFERED_YET: readonly GrantedModuleId[] = ['PM'];
+export const MODULES_NOT_OFFERED_YET: readonly GrantedModuleId[] = [];
 
 function assertModuleOffered(module: GrantedModuleId): void {
     if (MODULES_NOT_OFFERED_YET.includes(module)) {
@@ -145,7 +169,7 @@ export async function setOrganizationModuleGrantAsPlatform(input: {
     if (!org) throw notFound(`Organization not found: ${input.organizationSlug}`);
     assertModuleOffered(input.module);
     if (input.granted && (await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
-        throw new ConflictError('An audit-edition organization is not offered CRM or ERP.', {
+        throw new ConflictError(`An audit-edition organization is not offered the ${input.module} module.`, {
             reason: MODULE_NOT_OFFERED_TO_EDITION,
         });
     }
@@ -154,24 +178,42 @@ export async function setOrganizationModuleGrantAsPlatform(input: {
     const now = new Date();
     let changed: boolean;
     if (input.granted) {
-        // A revoked row is granted again in place: the unique key holds one row
-        // per (organization, module), and its grantedAt restarts.
-        const regranted = await prisma.organizationModuleGrant.updateMany({
-            where: { organizationId: org.id, module: grantedModule, revokedAt: { not: null } },
-            data: { grantedAt: now, revokedAt: null },
-        });
-        changed = regranted.count > 0;
-        if (!changed) {
-            try {
-                await prisma.organizationModuleGrant.create({
-                    data: { organizationId: org.id, module: grantedModule, grantedAt: now },
+        changed = await prisma.$transaction(async (tx) => {
+            // One grant at a time per organization, so the combination read
+            // below and the write cannot interleave with another grant's.
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org-module-grant:${org.id}`}))`;
+            const notWith = MODULES_NOT_COMBINED[input.module] ?? [];
+            if (notWith.length > 0) {
+                const held = await tx.organizationModuleGrant.findMany({
+                    where: { organizationId: org.id, module: { in: [...notWith] }, revokedAt: null },
+                    select: { module: true },
+                    take: notWith.length,
                 });
-                changed = true;
-            } catch (err) {
-                if (!isUniqueViolation(err)) throw err;
-                changed = false; // already granted
+                if (held.length > 0) {
+                    const names = held.map((h) => h.module).sort();
+                    const list = names.join(', ');
+                    throw new ConflictError(
+                        `The ${input.module} module is not offered together with ${list} yet.`,
+                        { reason: MODULE_COMBINATION_NOT_OFFERED, held: names },
+                    );
+                }
             }
-        }
+            // A revoked row is granted again in place: the unique key holds one
+            // row per (organization, module), and its grantedAt restarts.
+            const regranted = await tx.organizationModuleGrant.updateMany({
+                where: { organizationId: org.id, module: grantedModule, revokedAt: { not: null } },
+                data: { grantedAt: now, revokedAt: null },
+            });
+            if (regranted.count > 0) return true;
+            const live = await tx.organizationModuleGrant.count({
+                where: { organizationId: org.id, module: grantedModule },
+            });
+            if (live > 0) return false; // already granted
+            await tx.organizationModuleGrant.create({
+                data: { organizationId: org.id, module: grantedModule, grantedAt: now },
+            });
+            return true;
+        });
     } else {
         const revoked = await prisma.organizationModuleGrant.updateMany({
             where: { organizationId: org.id, module: grantedModule, revokedAt: null },
@@ -249,7 +291,7 @@ export async function setOrganizationModulePolicyAsPlatform(input: {
     }
     if (current === 'EXPLICIT') return unchanged;
     if ((await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
-        throw new ConflictError('An audit-edition organization is not offered CRM or ERP.', {
+        throw new ConflictError('An audit-edition organization is not offered a module.', {
             reason: MODULE_NOT_OFFERED_TO_EDITION,
         });
     }
