@@ -3124,6 +3124,24 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestLinkReques
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: EvidenceRequestNoteRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "additionalProperties": false,
+  "description": "A note the firm keeps on an evidence request; never shown to the client."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: EvidenceRequestOpenRequest 1`] = `
 "{
   "type": "object",

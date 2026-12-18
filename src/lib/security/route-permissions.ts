@@ -2293,6 +2293,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'evidence.upload',
         note: 'A requestee links or unlinks evidence while the request is open or returned.',
     },
+    // Infleqt Audit 4Ue (#6448) — the firm's notes on a request: fieldwork
+    // only, both to read and to write; the usecase asks again, and only a
+    // note's author changes or deletes it.
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+\\/notes(\\/[^/]+)?$`),
+        methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+        permission: 'audits.fieldwork',
+        note: "The firm's notes on an evidence request: read and added by fieldwork, changed or deleted by their author.",
+    },
     // Step 4d (#3681) — the agent-audit reliance pack. Assembling it freezes
     // it, so the key is the freeze population's, as for the auditor routes.
     {

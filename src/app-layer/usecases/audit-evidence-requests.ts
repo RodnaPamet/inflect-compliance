@@ -73,6 +73,7 @@ import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
+import { countRequestNotes } from './evidence-request-notes';
 
 /** At most this many requests are read in one list; one more says it was cut. */
 export const EVIDENCE_REQUEST_READ_CAP = 500;
@@ -175,6 +176,13 @@ export interface EvidenceRequestView {
     returnReason: string | null;
     cancelledAt: string | null;
     actions: OfferedActions;
+    /**
+     * How many notes the firm keeps on it (Infleqt Audit 4Ue): set on the list
+     * for someone doing fieldwork, null for anybody else and on a single read.
+     */
+    noteCount?: number | null;
+    /** Whether the caller may read and write the firm's notes on it (4Ue). */
+    notesVisible: boolean;
 }
 
 function factsOf(row: RequestRow): EvidenceRequestFacts {
@@ -260,6 +268,7 @@ function toView(ctx: RequestContext, row: RequestRow, names: NameMap, now = new 
             { userId: ctx.userId, permissions: ctx.permissions, appPermissions: ctx.appPermissions },
             factsOf(row),
         ),
+        notesVisible: mayDoAuditFieldwork(ctx),
     };
 }
 
@@ -336,7 +345,13 @@ export async function listEvidenceRequests(
         const truncated = rows.length > EVIDENCE_REQUEST_READ_CAP;
         const kept = rows.slice(0, EVIDENCE_REQUEST_READ_CAP);
         const names = await namesFor(db, kept);
-        return { requests: kept.map((r) => toView(ctx, r, names, now)), truncated };
+        // The firm's notes are counted only for someone who may read them (4Ue).
+        const noteCounts = seeDrafts ? await countRequestNotes(db, ctx, kept.map((r) => r.id)) : null;
+        const requests = kept.map((r) => ({
+            ...toView(ctx, r, names, now),
+            noteCount: noteCounts ? (noteCounts.get(r.id) ?? 0) : null,
+        }));
+        return { requests, truncated };
     });
 }
 

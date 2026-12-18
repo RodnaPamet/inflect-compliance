@@ -401,6 +401,10 @@ only the requests asked of their company and a dashboard of them.
 | 113 | (4Ud) An auditor's My Day is the requests they ask or are asked that are with the client, plus a group of their own: the submitted requests they ask, waiting for their decision. A client user's is the requests asked of them, whatever the company view. |
 | 114 | (4Ud) Working days are Monday to Friday less the Bulgarian public holidays (Orthodox Easter computed each year, a holiday on a weekend carried to the next working day), from a table in the code with no setting. |
 | 115 | (4Ud) "Today" is the person's own day, in the time zone they keep on the notifications page (Europe/Sofia until they choose another). |
+| 116 | (4Ue) A request's notes are the firm's only: a client user never sees them, on any page, export, email or bell. |
+| 117 | (4Ue) Notes are a dated list: each note keeps its author and the time written; its author alone edits it (marked edited) or deletes it. |
+| 118 | (4Ue) Anybody on the firm side doing audit fieldwork who can see the request reads and writes its notes, not only its requesters. |
+| 119 | (4Ue) Notes sit beside the description on the request page; the request list shows how many a request has, with its details. |
 
 ## Rules every step obeys
 

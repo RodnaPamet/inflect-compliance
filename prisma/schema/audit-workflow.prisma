@@ -901,6 +901,7 @@ model AuditEvidenceRequest {
   requestees         AuditEvidenceRequestRequestee[]
   evidenceLinks      AuditEvidenceRequestEvidence[]
   clientItems        AuditEvidenceRequestClientItem[]
+  notes              AuditEvidenceRequestNote[]
   comments           Comment[]
 
   @@unique([id, tenantId])
@@ -908,6 +909,33 @@ model AuditEvidenceRequest {
   @@index([tenantId, status, dueDate])
   @@index([tenantId, controlId])
   @@index([tenantId, auditChecklistItemId])
+  @@schema("public")
+}
+
+/// A note the firm keeps on a request (Infleqt Audit 4Ue, #6448; owner
+/// decisions 116-119): a dated list, each note by one author, who alone edits
+/// or deletes it. Firm only: read and written by members doing audit
+/// fieldwork who see the request, never by a Client, an External auditor or a
+/// requestee without fieldwork. The only writer is
+/// `src/app-layer/usecases/evidence-request-notes.ts`.
+///
+/// `noteText` is encrypted at rest (Epic B manifest) and sanitised on write;
+/// no audit row, notification or email carries it. The author, the request
+/// and the time written never change, and an edit stamps `editedAt`
+/// (trigger `audit_evidence_request_note_frozen`).
+model AuditEvidenceRequestNote {
+  id           String    @id @default(cuid())
+  tenantId     String
+  requestId    String
+  authorUserId String
+  noteText     String
+  createdAt    DateTime  @default(now())
+  editedAt     DateTime?
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  request AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@index([tenantId, requestId, createdAt])
   @@schema("public")
 }
 

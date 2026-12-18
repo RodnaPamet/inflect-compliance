@@ -199,6 +199,13 @@ function RequestsInner({
                             title={row.original.title}
                             description={row.original.description}
                             showDetails={showDetails}
+                            detailsExtra={
+                                row.original.noteCount ? (
+                                    <p className="text-xs text-content-muted" data-note-count={row.original.noteCount}>
+                                        {t('evidenceRequests.notes.count', { count: row.original.noteCount })}
+                                    </p>
+                                ) : undefined
+                            }
                         />
                     ),
                 },

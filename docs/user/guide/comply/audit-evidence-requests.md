@@ -34,7 +34,7 @@ The requests are grouped by audit, each audit a section you can fold away. Each 
 - **{{ui:audits.evidenceRequests.colRequestees}}**: the people asked.
 - **{{ui:audits.evidenceRequests.colEvidence}}**: how many pieces of evidence are linked.
 
-Accepted and cancelled requests are left out until you switch on **{{ui:audits.evidenceRequests.showFinished}}**, or filter on one of those statuses. **{{ui:requestGroups.showDetails}}** (on at first) shows each request's details under its title; switch it off for a shorter list.
+Accepted and cancelled requests are left out until you switch on **{{ui:audits.evidenceRequests.showFinished}}**, or filter on one of those statuses. **{{ui:requestGroups.showDetails}}** (on at first) shows each request's details under its title, and, if you do audit fieldwork, how many notes your firm keeps on it; switch it off for a shorter list.
 
 Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**. The search box finds a request by its number, title or audit.
 

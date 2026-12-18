@@ -51,6 +51,28 @@ export async function assertCanCreateEvidenceRequest(ctx: RequestContext, auditI
     }
 }
 
+/**
+ * The firm's notes on a request (Infleqt Audit 4Ue, decisions 116-119) are
+ * read and written by someone doing audit fieldwork who may see audits; a
+ * Client, an External auditor and a member without fieldwork never reach
+ * them. A refusal of somebody who may see audits is recorded.
+ */
+export async function assertCanUseRequestNotes(ctx: RequestContext, requestId: string): Promise<void> {
+    assertCanReadEvidenceRequests(ctx);
+    if (!mayDoAuditFieldwork(ctx)) {
+        await recordDenial(ctx, requestId, 'NOT_FIELDWORK');
+        throw forbidden('Only someone doing fieldwork on audits can see the firm’s notes.', { reason: 'NOT_FIELDWORK' });
+    }
+}
+
+/** Only a note's author changes or deletes it. */
+export async function assertNoteAuthor(ctx: RequestContext, requestId: string, authorUserId: string): Promise<void> {
+    if (!ctx.userId || ctx.userId !== authorUserId) {
+        await recordDenial(ctx, requestId, 'NOT_NOTE_AUTHOR');
+        throw forbidden('Only the person who wrote a note can change or delete it.', { reason: 'NOT_NOTE_AUTHOR' });
+    }
+}
+
 async function throwRefusal(ctx: RequestContext, requestId: string, refusal: EvidenceRequestRefusal): Promise<never> {
     switch (refusal) {
         case 'AUDIT_READ_ONLY':
