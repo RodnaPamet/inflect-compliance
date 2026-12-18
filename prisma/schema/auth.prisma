@@ -1098,6 +1098,8 @@ model TenantMembership {
   accessReviewDecisions AccessReviewDecision[] @relation("AccessReviewDecisionMembership")
   // #6042 — an External auditor's grant (at most one).
   externalAuditorGrant ExternalAuditorGrant?
+  // Owner decision 802 — the member's role in each role-layered module.
+  moduleRoles           TenantModuleRole[]
 
   @@unique([tenantId, userId])
   @@index([tenantId, status])

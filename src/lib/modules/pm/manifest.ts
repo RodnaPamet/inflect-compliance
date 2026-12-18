@@ -9,6 +9,8 @@
  * engine (owner decision 799), so it never has a task page here.
  */
 import type { GrantedModuleManifest } from '../manifest-types';
+import { PM_ROLE_LAYER } from '../role-layers';
+import { PM_PERMISSION_SCHEMA } from './contract/roles';
 
 export const PM_MANIFEST: GrantedModuleManifest = {
     id: 'PM',
@@ -22,7 +24,12 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     adminNavigation: [],
     orgPages: [],
     navigation: [],
-    permissions: [],
+    // Every key of the module's domains (P4): they come from a person's role
+    // in the module (`roleLayer`), never from an inflect role.
+    permissions: Object.entries(PM_PERMISSION_SCHEMA).flatMap(([domain, actions]) =>
+        actions.map((action) => `${domain}.${action}`),
+    ),
+    roleLayer: PM_ROLE_LAYER,
     jobs: [],
     search: [],
     taskPage: null,

@@ -1,0 +1,209 @@
+/**
+ * The PM module's role layer (Islestone; owner decision 802, map section 5).
+ *
+ * Islestone's Owner, Admin, Member, Viewer and Guest stay roles WITHIN the
+ * module, beside the person's inflect role in the workspace. They are not
+ * mapped onto inflect's roles: a person's module role decides the module's
+ * keys (the `pm` and `pm_…` permission domains), and inflect's role decides
+ * everything else.
+ *
+ * This file is part of the module's CONTRACT, so Platform code may import it
+ * (`eslint-rules/module-boundaries.js`, rule 1): `src/lib/permissions.ts`
+ * reads the domains and the role sets from here. It is pure data, client-safe,
+ * and imports nothing of the module's internals.
+ *
+ *   - `PM_PERMISSION_SCHEMA`: the module's domains and their actions, from
+ *     Islestone's `PERMISSION_SCHEMA` renamed by the map's table ("The module's
+ *     domains"). Islestone's Platform domains (members, SSO, SCIM, key
+ *     rotations, owners, API keys, agents, billing) are inflect's own and are
+ *     not repeated here.
+ *   - `PM_MODULE_ROLES`: the roles, most senior first.
+ *   - `pmPermissionsForRole`: each role's keys, from Islestone's
+ *     `getPermissionsForRole` restricted to the module's domains.
+ *   - `defaultPmRole`: the role of a member with no row (decision 817).
+ */
+
+import type { Role } from '@prisma/client';
+
+/** The module's permission domains and their actions. */
+export const PM_PERMISSION_SCHEMA = {
+    pm: ['view', 'export'],
+    pm_projects: ['view', 'create', 'edit', 'archive', 'manage_members'],
+    pm_work_items: ['view', 'create', 'edit', 'assign', 'comment', 'delete'],
+    pm_views: ['view', 'create', 'edit', 'share'],
+    pm_cycles: ['view', 'manage'],
+    pm_intake: ['view', 'triage', 'manage'],
+    pm_goals: ['view', 'manage'],
+    pm_time: ['view', 'track', 'approve', 'rates'],
+    pm_workload: ['view', 'time_off', 'manage'],
+    pm_analytics: ['view', 'share', 'people'],
+    pm_pages: ['view', 'create', 'edit', 'comment', 'delete'],
+    pm_checklists: ['view', 'record', 'manage'],
+    pm_automations: ['view', 'manage'],
+    pm_integrations: ['view', 'manage'],
+    /**
+     * The module's own configuration (Islestone's `admin.view` / `admin.manage`
+     * as used by its Settings pages), and "Allow this file" (Islestone's
+     * `admin.tenant_lifecycle` as used by that one act), which only the
+     * module's OWNER holds.
+     */
+    pm_admin: ['view', 'manage', 'allow_files'],
+} as const;
+
+type Schema = typeof PM_PERMISSION_SCHEMA;
+
+/** The module's slice of the permission set: every domain, every action a boolean. */
+export type PmPermissionSet = { [D in keyof Schema]: { [A in Schema[D][number]]: boolean } };
+
+/** A domain of the PM module. */
+export type PmPermissionDomain = keyof PmPermissionSet;
+
+/** The module's roles, most senior first (Islestone's `Role` without its Platform meaning). */
+export const PM_MODULE_ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST'] as const;
+
+export type PmModuleRole = (typeof PM_MODULE_ROLES)[number];
+
+/** Whether `value` is one of the module's roles. */
+export function isPmModuleRole(value: unknown): value is PmModuleRole {
+    return typeof value === 'string' && (PM_MODULE_ROLES as readonly string[]).includes(value);
+}
+
+type Grants = { [D in PmPermissionDomain]?: readonly Schema[D][number][] | 'all' };
+
+function setOf(grants: Grants): PmPermissionSet {
+    const out: Record<string, Record<string, boolean>> = {};
+    for (const domain of Object.keys(PM_PERMISSION_SCHEMA) as PmPermissionDomain[]) {
+        const granted = grants[domain];
+        out[domain] = Object.fromEntries(
+            (PM_PERMISSION_SCHEMA[domain] as readonly string[]).map((action) => [
+                action,
+                granted === 'all' || (granted as readonly string[] | undefined)?.includes(action) === true,
+            ]),
+        );
+    }
+    return out as unknown as PmPermissionSet;
+}
+
+const EVERY_DOMAIN: Grants = Object.fromEntries(
+    (Object.keys(PM_PERMISSION_SCHEMA) as PmPermissionDomain[]).map((d) => [d, 'all']),
+) as Grants;
+
+/**
+ * The module's keys a role holds. Islestone's role matrix, restricted to the
+ * module's domains:
+ *
+ *   OWNER   every key.
+ *   ADMIN   every key but `pm_admin.allow_files` (Islestone's ADMIN holds no
+ *           `admin.tenant_lifecycle`, which "Allow this file" asked).
+ *   MEMBER  does the work (Islestone's MEMBER: decisions 92, 213, 265, 298,
+ *           329, 339, 467); no module configuration.
+ *   VIEWER  reads every project, records its own time off, saves personal
+ *           views (decision 60), reads analytics.
+ *   GUEST   nothing (decision 204), until 8.4 scopes guests to projects; no
+ *           writer accepts it before then (decision 820).
+ */
+export function pmPermissionsForRole(role: PmModuleRole | null): PmPermissionSet {
+    switch (role) {
+        case 'OWNER':
+            return setOf(EVERY_DOMAIN);
+        case 'ADMIN': {
+            const set = setOf(EVERY_DOMAIN);
+            set.pm_admin.allow_files = false;
+            return set;
+        }
+        case 'MEMBER':
+            return setOf({
+                pm: ['view'],
+                pm_projects: ['view', 'create', 'edit'],
+                pm_work_items: ['view', 'create', 'edit', 'assign', 'comment'],
+                pm_views: 'all',
+                pm_cycles: 'all',
+                pm_intake: ['view', 'triage'],
+                pm_goals: 'all',
+                pm_time: ['view', 'track'],
+                pm_workload: ['view', 'time_off'],
+                pm_analytics: ['view', 'share'],
+                pm_pages: 'all',
+                pm_checklists: 'all',
+                pm_automations: ['view'],
+                pm_integrations: ['view'],
+            });
+        case 'VIEWER':
+            return setOf({
+                pm: ['view'],
+                pm_projects: ['view'],
+                pm_work_items: ['view'],
+                pm_views: ['view', 'create', 'edit'],
+                pm_cycles: ['view'],
+                pm_goals: ['view'],
+                pm_time: ['view'],
+                pm_workload: ['view', 'time_off'],
+                pm_analytics: ['view'],
+                pm_pages: ['view'],
+                pm_checklists: ['view'],
+            });
+        case 'GUEST':
+        case null:
+            return setOf({});
+        default: {
+            const unknownRole: never = role;
+            void unknownRole;
+            return setOf({});
+        }
+    }
+}
+
+/**
+ * The module role of a member who has no row (owner decision 817, option A):
+ * OWNER → OWNER, ADMIN → ADMIN, EDITOR → MEMBER, READER and AUDITOR → VIEWER;
+ * AI_ADMIN (it runs the agent register, not projects), EXTERNAL_AUDITOR and
+ * CLIENT (the confined roles) → none. A workspace that takes the module works
+ * at once, and an admin narrows or widens per person.
+ *
+ * `inflectRole` is the role the membership's permissions resolve from: the
+ * custom role's base when it carries one, else the built-in role.
+ */
+export function defaultPmRole(inflectRole: Role): PmModuleRole | null {
+    switch (inflectRole) {
+        case 'OWNER':
+            return 'OWNER';
+        case 'ADMIN':
+            return 'ADMIN';
+        case 'EDITOR':
+            return 'MEMBER';
+        case 'READER':
+        case 'AUDITOR':
+            return 'VIEWER';
+        case 'AI_ADMIN':
+        case 'EXTERNAL_AUDITOR':
+        case 'CLIENT':
+            return null;
+        default: {
+            const unknownRole: never = inflectRole;
+            void unknownRole;
+            return null;
+        }
+    }
+}
+
+/**
+ * The module role a membership resolves to, from its row (`stored`, the
+ * `TenantModuleRole.role` text, or null when it has none):
+ *
+ *   - inflect's OWNER always reads as the module's OWNER, whatever the row
+ *     says, so a workspace's owner can never be locked out of a module the
+ *     workspace holds and the module needs no last-owner rule of its own;
+ *   - the confined roles (EXTERNAL_AUDITOR, CLIENT) hold none, whatever a
+ *     row says (the database refuses such a row; this is the reader's half);
+ *   - otherwise the row's role, else the default. A row naming a role this
+ *     build does not know resolves to none, never to a guess.
+ */
+export function resolvePmRole(stored: string | null, inflectRole: Role): PmModuleRole | null {
+    if (inflectRole === 'OWNER') return 'OWNER';
+    if (inflectRole === 'EXTERNAL_AUDITOR' || inflectRole === 'CLIENT') return null;
+    if (stored === null) return defaultPmRole(inflectRole);
+    return isPmModuleRole(stored) ? stored : null;
+}
+
+/** What a job's system context holds in the module (`buildTenantSystemJobContext`). */
+export const PM_SYSTEM_MODULE_ROLE: PmModuleRole = 'ADMIN';

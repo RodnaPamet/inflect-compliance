@@ -55,6 +55,7 @@ import {
     PERMISSION_SCHEMA,
     type PermissionSet,
 } from '@/lib/permissions';
+import { layerOfPermissionDomain } from '@/lib/modules/role-layers';
 import {
     Shield, Pencil, Trash2, Check,
     ChevronDown, ChevronUp, Users,
@@ -294,7 +295,11 @@ function PermissionGrid({
     // holds the module: elsewhere its keys are switched off (`withHeldModules`),
     // and a role's stored value for one is kept, not shown.
     const { modules } = useTenantContext();
+    // A role-layered module's domain (`pm`, `pm_…`) is never a custom role's
+    // (owner decision 819): its keys come from the person's role in the
+    // module, and the server refuses a role granting one.
     const domainOffered = (resource: string) => {
+        if (layerOfPermissionDomain(resource) !== null) return false;
         const owner = moduleOfPermissionDomain(resource);
         if (owner === null) return true;
         const root = (Object.keys(GRANTED_MODULE_ROOTS) as GrantedModuleRoot[]).find(

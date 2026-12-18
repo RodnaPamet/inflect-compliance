@@ -14,6 +14,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getPermissionsForRole, isRestrictedPermission, PERMISSION_SCHEMA, RESTRICTED_PERMISSION_KEYS } from '@/lib/permissions';
+import { layerOfPermissionDomain } from '@/lib/modules/role-layers';
 import type { RequestContext } from '@/app-layer/types';
 import type { Role } from '@prisma/client';
 
@@ -418,6 +419,14 @@ describe('API Key Management — Revoke', () => {
  * the one decision this test admits: no key reaches it, by decision, until
  * a later phase decides with the owner how a machine may.
  */
+/**
+ * A role-layered module's domain (owner decision 802; today PM's). An API key
+ * holds no module role: the key-facing reach of a module is its own pull
+ * request (the map's A37), so until then no scope names one and none reaches
+ * its keys, `*` included.
+ */
+const layeredModuleDomain = (domain: string): boolean => layerOfPermissionDomain(domain) !== null;
+
 const restrictedOnly = (domain: string): boolean => {
     const actions: readonly string[] | undefined =
         PERMISSION_SCHEMA[domain as keyof typeof PERMISSION_SCHEMA];
@@ -454,9 +463,26 @@ describe('API Key Scopes — every permission domain has a scope decision', () =
 
     it('every PermissionSet domain is reachable by a scoped key', () => {
         const unreachable = Object.keys(PERMISSION_SCHEMA).filter(
-            (domain) => !scopeResources.has(domain) && !restrictedOnly(domain),
+            (domain) => !scopeResources.has(domain) && !restrictedOnly(domain) && !layeredModuleDomain(domain),
         );
         expect(unreachable).toEqual([]);
+    });
+
+    it("no scope names a role-layered module's domain, and none reaches its keys, `*` included (decision 802)", () => {
+        const layered = Object.keys(PERMISSION_SCHEMA).filter(layeredModuleDomain);
+        expect(layered.length).toBeGreaterThan(0);
+        const named = VALID_SCOPES.filter((s) => s !== '*' && layeredModuleDomain(s.split(':')[0]));
+        expect(named).toEqual([]);
+        const reached: string[] = [];
+        for (const scope of VALID_SCOPES) {
+            const perms = scopesToPermissions([scope]) as unknown as Record<string, Record<string, boolean>>;
+            for (const domain of layered) {
+                for (const [action, granted] of Object.entries(perms[domain] ?? {})) {
+                    if (granted === true) reached.push(`${scope} -> ${domain}.${action}`);
+                }
+            }
+        }
+        expect(reached).toEqual([]);
     });
 
     it('no scope names a restricted key, and none reaches one, `*` included (U20)', () => {
@@ -563,10 +589,11 @@ describe('API Key Scopes — every domain the auth layer accepts is offerable', 
     });
 
     it('every PermissionSet domain has an operator-facing group', () => {
-        // A domain made only of restricted keys (U20) has no scope, so it has
-        // nothing to offer in a group either.
+        // A domain made only of restricted keys (U20), or a role-layered
+        // module's (decision 802), has no scope, so it has nothing to offer in
+        // a group either.
         const missing = Object.keys(PERMISSION_SCHEMA).filter(
-            (domain) => !declared.includes(domain) && !restrictedOnly(domain),
+            (domain) => !declared.includes(domain) && !restrictedOnly(domain) && !layeredModuleDomain(domain),
         );
         expect(missing).toEqual([]);
     });

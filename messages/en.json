@@ -21150,6 +21150,7 @@
       "agent_entra_identity": "Agent Entra identity",
       "organization_module_grant": "Organization module grant",
       "tenant_module_opt_out": "Tenant module opt-out",
+      "tenant_module_role": "Member module role",
       "crm_account": "CRM account",
       "crm_person": "CRM contact",
       "crm_account_person": "CRM account contact",

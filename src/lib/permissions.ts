@@ -1,8 +1,24 @@
 import type { Role, OrgRole } from '@prisma/client';
 import type { ProductEdition } from '@/lib/edition/edition';
 import { GRANTED_MODULE_ROOTS, type GrantedModuleId } from '@/lib/modules/gate';
+import { PM_PERMISSION_SCHEMA, type PmPermissionDomain, type PmPermissionSet } from '@/lib/modules/pm/contract/roles';
+import {
+    layerOfPermissionDomain,
+    moduleRoleLayers,
+    type ModuleRoleRow,
+    type ModuleRoles,
+} from '@/lib/modules/role-layers';
 
-export type PermissionSet = {
+/**
+ * The permission set: inflect's own domains, then each role-layered module's
+ * domains (owner decision 802). No inflect role and no custom role carries a
+ * layered module's keys; they come from the person's role in the module
+ * (`withModuleRoles`).
+ */
+export type PermissionSet = InflectPermissionSet & PmPermissionSet;
+
+/** inflect's own domains: every domain a built-in or custom role decides. */
+type InflectPermissionSet = {
     controls: { view: boolean; create: boolean; edit: boolean };
     evidence: { view: boolean; upload: boolean; edit: boolean; download: boolean };
     policies: { view: boolean; create: boolean; edit: boolean; approve: boolean };
@@ -656,6 +672,11 @@ export const PERMISSION_SCHEMA: Record<keyof PermissionSet, string[]> = {
         'agent_probes_ingest',
         'agent_ownership', 'agent_skill_review', 'agent_skill_author',
     ],
+    // The role-layered modules' domains (owner decision 802). In the schema so
+    // every enumeration, the escalation guard and the key type see them; no
+    // inflect role or custom role carries one (`getPermissionsForRole`,
+    // `validatePermissionsJson`, `parsePermissionsJson`).
+    ...(PM_PERMISSION_SCHEMA as unknown as Record<PmPermissionDomain, string[]>),
 };
 
 /**
@@ -765,6 +786,9 @@ export function withHeldModules(set: PermissionSet, held: readonly string[] | nu
         if (!owner || holds.includes(owner)) continue;
         const actions = out[domain];
         if (!actions || typeof actions !== 'object') continue;
+        // Nothing to switch off: keep the caller's object (a role-layered
+        // module's domains are all false in every inflect role's set).
+        if (!Object.values(actions).some((granted) => granted === true)) continue;
         out[domain] = Object.fromEntries(Object.keys(actions).map((a) => [a, false]));
         changed = true;
     }
@@ -785,6 +809,26 @@ export { mayReadAgentInventory, mayReadAgentActivity } from '@/lib/agent-invento
  * Note: Backend/API authorization must still independently verify permissions.
  */
 export function getPermissionsForRole(role: Role): PermissionSet {
+    return { ...inflectPermissionsForRole(role), ...layeredModuleDomainsOff() } as PermissionSet;
+}
+
+/**
+ * Every role-layered module's domain with every key false: what each inflect
+ * role, built-in or custom, holds of them. Their keys come from the person's
+ * role in the module (`withModuleRoles`), never from the inflect role.
+ */
+function layeredModuleDomainsOff(): Record<string, Record<string, boolean>> {
+    const out: Record<string, Record<string, boolean>> = {};
+    for (const layer of moduleRoleLayers()) {
+        for (const [domain, actions] of Object.entries(layer.schema)) {
+            out[domain] = Object.fromEntries(actions.map((action) => [action, false]));
+        }
+    }
+    return out;
+}
+
+/** inflect's own domains for a built-in role. */
+function inflectPermissionsForRole(role: Role): InflectPermissionSet {
     switch (role) {
         case 'OWNER':
             // OWNER = ADMIN + tenant_lifecycle + owner_management +
@@ -1043,7 +1087,7 @@ export function noPermissions(): PermissionSet {
  * READER's set — every domain readable except the people layer
  * (`personnel.view` is OWNER/ADMIN only), nothing writable, no admin key.
  */
-function readerPermissions(): PermissionSet {
+function readerPermissions(): InflectPermissionSet {
     return {
         controls: { view: true, create: false, edit: false },
         evidence: { view: true, upload: false, edit: false, download: true },
@@ -1295,6 +1339,25 @@ export function validatePermissionsJson(json: unknown): string[] {
 
     // Check for missing domains
     for (const domain of expectedDomains) {
+        // A role-layered module's domain (owner decision 819): a custom role
+        // never carries one. It may be left out, and stated only with every
+        // key false; its keys come from the person's role in the module.
+        if (layerOfPermissionDomain(domain)) {
+            const value = obj[domain];
+            if (value === undefined) continue;
+            if (typeof value !== 'object' || value === null) {
+                errors.push(`Permission domain "${domain}" must be an object`);
+                continue;
+            }
+            for (const [action, granted] of Object.entries(value as Record<string, unknown>)) {
+                if (!PERMISSION_SCHEMA[domain].includes(action)) {
+                    errors.push(`Unexpected action "${domain}.${action}"`);
+                } else if (granted !== false) {
+                    errors.push(`"${domain}.${action}" is granted by the person's role in the module, never by a custom role`);
+                }
+            }
+            continue;
+        }
         if (!(domain in obj)) {
             errors.push(`Missing permission domain: "${domain}"`);
             continue;
@@ -1375,6 +1438,9 @@ export function parsePermissionsJson(json: unknown, baseRole: Role): PermissionS
     const result = { ...defaults };
 
     for (const domain of Object.keys(PERMISSION_SCHEMA) as (keyof PermissionSet)[]) {
+        // A role-layered module's domain is never read from a role (owner
+        // decision 819): it keeps the base role's all-false whatever the blob says.
+        if (layerOfPermissionDomain(domain)) continue;
         if (domain in obj && typeof obj[domain] === 'object' && obj[domain] !== null) {
             const actions = PERMISSION_SCHEMA[domain];
             const domainResult: Record<string, boolean> = { ...defaults[domain] };
@@ -1401,27 +1467,116 @@ export function parsePermissionsJson(json: unknown, baseRole: Role): PermissionS
 }
 
 /**
- * The permission set a MEMBERSHIP resolves to — the custom role's, parsed over
- * its base role, when it has one; the built-in role's otherwise.
+ * The permission set a MEMBERSHIP resolves to: the custom role's, parsed over
+ * its base role, when it has one, the built-in role's otherwise; then each
+ * role-layered module's domains from the person's role in that module
+ * (`withModuleRoles`, owner decision 802); then the restricted keys an OWNER
+ * granted the membership (U20). Switching off the modules the workspace does
+ * not hold (`withHeldModules`) is the caller's, which knows the workspace.
  *
- * The same expression `getTenantCtx` (via `src/lib/tenant-context.ts`) builds
- * `appPermissions` from, for a principal who is not the caller. It exists for a
- * usecase that must predict what ANOTHER member will be allowed to do — the
- * agent ownership transfer (#3698) refuses at step one a recipient who could
- * never pass step two's `requirePermission`. A job acting for the member who
- * started it reads it too (`initiatorAuthority`, #4362). The request-context
- * resolvers keep their own inline copies; this one must stay in step with them.
+ * The ONE path from a membership to its keys: `resolveTenantContext` (every
+ * request), the job and initiator contexts (`context-system.ts`) and every
+ * usecase predicting what ANOTHER member may do (the agent ownership transfer
+ * #3698, reviewer and requestee eligibility) call it.
+ *
+ * `moduleRoles` are the membership's `TenantModuleRole` rows. A caller that
+ * did not read them leaves it out, and every layered module's keys are then
+ * false: a caller that reads only inflect's keys pays no query, and one that
+ * forgot to read the rows fails closed rather than handing out the default.
  */
 export function permissionsForMembership(membership: {
     role: Role;
     customRole: { permissionsJson: unknown; baseRole: Role } | null;
     /** The restricted keys an OWNER granted the membership (U20); absent is none. */
     restrictedAccess?: readonly string[] | null;
+    /** The membership's module role rows; absent is no module role at all. */
+    moduleRoles?: readonly ModuleRoleRow[] | null;
 }): PermissionSet {
     const set = membership.customRole
         ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
         : getPermissionsForRole(membership.role);
-    return withRestrictedAccess(set, membership.restrictedAccess);
+    const roles = membership.moduleRoles
+        ? resolveModuleRoles(membership.moduleRoles, membershipInflectRole(membership))
+        : {};
+    return withRestrictedAccess(withModuleRoles(set, roles), membership.restrictedAccess);
+}
+
+/**
+ * The inflect role a membership's keys resolve from: its custom role's base
+ * when it carries one, else its built-in role. A confined role and an OWNER
+ * never carry a custom role (`BUILT_IN_SCOPE_ROLES`), so their own role is
+ * what is read for them.
+ */
+export function membershipInflectRole(membership: {
+    role: Role;
+    customRole: { baseRole: Role } | null;
+}): Role {
+    return membership.customRole?.baseRole ?? membership.role;
+}
+
+/**
+ * Each role-layered module's resolved role for one membership (owner
+ * decisions 802 and 817), from its `TenantModuleRole` rows: the layer's
+ * `resolve` (inflect's OWNER is always the module's OWNER, a confined role is
+ * nobody, a member with no row takes the default from the inflect role). With
+ * `held`, only the modules the workspace holds have an entry, which is what a
+ * request context carries (`ctx.moduleRoles`).
+ */
+export function resolveModuleRoles(
+    rows: readonly ModuleRoleRow[],
+    inflectRole: Role,
+    held?: readonly string[] | null,
+): ModuleRoles {
+    const out: ModuleRoles = {};
+    for (const layer of moduleRoleLayers()) {
+        if (held && !held.includes(layer.module)) continue;
+        const row = rows.find((r) => r.module === layer.module);
+        out[layer.module] = layer.resolve(row?.role ?? null, inflectRole);
+    }
+    return out;
+}
+
+/**
+ * `set` with each role-layered module's domains replaced by what the person's
+ * module role holds (`moduleRoles`); a module with no entry, or `null`, gives
+ * every key of its domains false. A module without a layer keeps its keys from
+ * the inflect role. Never touches inflect's own domains.
+ */
+export function withModuleRoles(set: PermissionSet, moduleRoles: ModuleRoles): PermissionSet {
+    const out = { ...set } as unknown as Record<string, Record<string, boolean>>;
+    for (const layer of moduleRoleLayers()) {
+        const slice = layer.permissionsForRole(moduleRoles[layer.module] ?? null);
+        for (const domain of Object.keys(layer.schema)) {
+            out[domain] = { ...slice[domain] };
+        }
+    }
+    return out as unknown as PermissionSet;
+}
+
+/**
+ * What a job's system context holds in each held, role-layered module: the
+ * layer's `systemRole` (PM's is ADMIN), as the context holds ADMIN's inflect
+ * keys. A module the job does not hold has no entry.
+ */
+export function systemModuleRoles(held: readonly string[] | null | undefined): ModuleRoles {
+    const out: ModuleRoles = {};
+    for (const layer of moduleRoleLayers()) {
+        if (held?.includes(layer.module)) out[layer.module] = layer.systemRole;
+    }
+    return out;
+}
+
+/**
+ * A context's role in a layered module, read from `ctx.moduleRoles`. Module
+ * code asks keys, never roles; the few places that read a role (Islestone's
+ * project visibility: every live project for OWNER to VIEWER, none for GUEST)
+ * go through this one helper.
+ */
+export function moduleRoleOf(
+    ctx: { moduleRoles?: ModuleRoles },
+    module: GrantedModuleId,
+): string | null {
+    return ctx.moduleRoles?.[module] ?? null;
 }
 
 // ─── Privilege-escalation guard ──────────────────────────────────────

@@ -75,6 +75,7 @@ const mockRunInTx = runInTenantContext as jest.MockedFunction<any>;
 const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/roles.ts': 'TENANT_ROLES (readers), BUILT_IN_SCOPE_ROLES, and its unassignable wording',
     'src/lib/permissions.ts': 'getPermissionsForRole: noPermissions()',
+    'src/lib/modules/pm/contract/roles.ts': 'defaultPmRole and resolvePmRole: an External auditor holds no PM module role (owner decision 802); writes no membership',
     'src/lib/tenant-context.ts': 'ROLE_ORDER: rung 0',
     'src/lib/auth.ts': 'ROLE_HIERARCHY: rung 0',
     'src/lib/agentic/agent-authority.ts': 'ROLE_RANK: rung 0, a label only',

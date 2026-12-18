@@ -11,12 +11,13 @@ import prisma from './prisma';
 import { notFound, forbidden } from '@/lib/errors/types';
 import type { Role, Tenant, TenantMembership, TenantCustomRole } from '@prisma/client';
 import {
-    getPermissionsForRole,
-    parsePermissionsJson,
+    membershipInflectRole,
+    permissionsForMembership,
+    resolveModuleRoles,
     withHeldModules,
-    withRestrictedAccess,
     type PermissionSet,
 } from '@/lib/permissions';
+import type { ModuleRoles } from '@/lib/modules/role-layers';
 import { readHeldModules } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
@@ -43,6 +44,11 @@ export interface TenantContext {
      * key of a module it does not hold switched off.
      */
     heldModules: GrantedModuleId[];
+    /**
+     * The person's role in each held, role-layered module (owner decision
+     * 802), read with the membership; `appPermissions` holds what it gives.
+     */
+    moduleRoles: ModuleRoles;
 }
 
 // ─── Permission calculator ───
@@ -131,6 +137,9 @@ export async function resolveTenantContext(
         },
         include: {
             customRole: true,
+            // The member's role in each role-layered module (owner decision
+            // 802): at most one row per module, read in the same statement.
+            moduleRoles: { select: { module: true, role: true } },
         },
     });
 
@@ -147,21 +156,15 @@ export async function resolveTenantContext(
         throw forbidden('You are no longer a member of this tenant.');
     }
 
-    // Resolve permissions: custom role overrides enum-based defaults when present
-    const effectiveRole = membership.customRole?.baseRole ?? membership.role;
-    // and the restricted keys an OWNER granted this membership (U20) are laid
-    // over either: no role carries them. Then every key of a module the
-    // workspace does not hold is switched off (P02.2b), the grant included.
+    // Resolve permissions through the one path (`permissionsForMembership`):
+    // the custom role over its base when it has one, else the built-in role;
+    // each role-layered module's keys from the member's role in it (owner
+    // decision 802); the restricted keys an OWNER granted (U20). Then every key
+    // of a module the workspace does not hold is switched off (P02.2b).
+    const effectiveRole = membershipInflectRole(membership);
     const heldModules = await readHeldModules(tenant);
-    const appPermissions = withHeldModules(
-        withRestrictedAccess(
-            membership.customRole
-                ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
-                : getPermissionsForRole(membership.role),
-            membership.restrictedAccess,
-        ),
-        heldModules,
-    );
+    const appPermissions = withHeldModules(permissionsForMembership(membership), heldModules);
+    const moduleRoles = resolveModuleRoles(membership.moduleRoles, effectiveRole, heldModules);
 
     return {
         tenant,
@@ -171,6 +174,7 @@ export async function resolveTenantContext(
         permissions: computePermissions(effectiveRole),
         appPermissions,
         heldModules,
+        moduleRoles,
     };
 }
 

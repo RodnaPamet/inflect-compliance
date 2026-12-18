@@ -14,6 +14,7 @@
  * Pure and client-safe: the shell's module switcher and rails read the
  * registry in the browser.
  */
+import type { ModuleRoleLayer } from './role-layers';
 import type { GrantedModuleId } from './gate';
 
 export type ModuleId = 'GRC' | 'AUDIT' | GrantedModuleId;
@@ -73,6 +74,12 @@ export interface GrantedModuleManifest {
     readonly navigation: readonly ModuleNavItem[];
     /** Its permission keys (P02 introduces them). */
     readonly permissions: readonly string[];
+    /**
+     * Its role layer, when its keys come from a person's role within the
+     * module rather than from their inflect role (owner decision 802; today
+     * PM's). The object `MODULE_ROLE_LAYERS` holds for the module.
+     */
+    readonly roleLayer?: ModuleRoleLayer;
     /** Its background job names. */
     readonly jobs: readonly string[];
     /** The search providers it feeds into the shared search (each checks the grant). */
