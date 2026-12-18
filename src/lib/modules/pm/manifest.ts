@@ -18,7 +18,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     root: 'pm',
     home: 'pm',
     pages: ['pm'],
-    apis: ['pm/access'],
+    apis: ['pm/access', 'pm/change-notices'],
     adminPages: [],
     adminApis: [],
     adminNavigation: [],

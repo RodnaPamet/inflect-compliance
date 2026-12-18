@@ -13,6 +13,7 @@ import { closeOpenRunStreams } from '@/lib/agentic/open-run-streams';
 import { cutAllOpenStreams } from '@/app-layer/ai/assistant/stream-capacity';
 import { closeOpenListenStreams } from '@/lib/mcp/open-subscriptions';
 import { closeOpenA2aStreams } from '@/lib/agentic/a2a/stream';
+import { closeRegisteredStreams } from './stream-shutdown-registry';
 
 /**
  * One-shot SIGTERM / SIGINT handler. Drains observability surfaces
@@ -154,6 +155,25 @@ export function installShutdownHandlers(): void {
             }
         } catch (err) {
             logger.warn('shutdown: closing A2A streams threw', {
+                component: 'shutdown',
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+
+        // Stage 3e — end the streams a module registered (the PM module's
+        // change-notice streams, Islestone module map F2d): Platform cannot
+        // import a module's code, so modules register a closer instead
+        // (`stream-shutdown-registry.ts`). Each sends its client the end
+        // event that tells it to reconnect against the next pod. Synchronous
+        // and never-throwing by contract, and guarded per closer.
+        try {
+            const closed = closeRegisteredStreams();
+            const total = Object.values(closed).reduce((a, b) => a + b, 0);
+            if (total > 0) {
+                logger.info('shutdown: closed registered streams', { component: 'shutdown', count: total, ...closed });
+            }
+        } catch (err) {
+            logger.warn('shutdown: closing registered streams threw', {
                 component: 'shutdown',
                 error: err instanceof Error ? err.message : String(err),
             });
