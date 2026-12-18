@@ -142,7 +142,7 @@ describe('the form', () => {
         swr.mockImplementation((key: string | null) =>
             key === '/audits/evidence-requests/r-1' ? { data: existing } : { data: key ? { id: 'a-1', title: 'FY2026', checklist: [] } : undefined },
         );
-        const fetchMock = jest.fn(async () => ({ ok: true, json: async () => ({ id: 'r-1', label: 'R-1' }) }));
+        const fetchMock: jest.Mock = jest.fn(async () => ({ ok: true, json: async () => ({ id: 'r-1', label: 'R-1' }) }));
         (global as unknown as { fetch: unknown }).fetch = fetchMock;
         render(<RequestFormPage tenantSlug="acme" requestId="r-1" back="/t/acme/audits/requests/r-1" />);
         return fetchMock;
