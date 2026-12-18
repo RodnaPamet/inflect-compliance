@@ -355,7 +355,7 @@ describe('no model or enum outside the engine is a task of its own', () => {
 
     it('names the separate engines the import rule names, each with its decision', () => {
         expect(Object.keys(SEPARATE_WORK_ENGINES)).toEqual([...scope.SEPARATE_WORK_ENGINE_MODULES]);
-        for (const reason of Object.values(SEPARATE_WORK_ENGINES)) expect(reason).toMatch(/owner decision \d+/i);
+        expect(Object.values(SEPARATE_WORK_ENGINES).filter((reason) => !/owner decision \d+/i.test(reason))).toEqual([]);
         expect(separateEngineOfPath('prisma/schema/pm-work.prisma')).toBe('PM');
         expect(separateEngineOfPath('src/app-layer/usecases/pm/work-item.ts')).toBe('PM');
         expect(separateEngineOfPath('src/app-layer/usecases/spam-filter.ts')).toBeNull();
