@@ -342,6 +342,7 @@ export const SUBPAGES: readonly string[] = [
     // managers; a list opens from marketing.
     '/crm/marketing',
     '/crm/marketing/lists/[listId]',
+    '/crm/marketing/campaigns/[campaignId]',
 
     // Incidents (NIS2 Article 23) — subpage of Internal Audit
     '/incidents',
