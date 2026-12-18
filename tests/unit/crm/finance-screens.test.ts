@@ -62,7 +62,9 @@ import {
     type ConnectionWire,
     type FactWire,
     type ObservationWire,
+    changedHandoffPreviewOf,
     handoffBody,
+    HANDOFF_PREVIEW_CHANGED,
     handoffDownloadPath,
     handoffListPath,
     handoffSelectionKey,
@@ -168,12 +170,26 @@ describe('the handoff paths and body', () => {
         expect(handoffSelectionKey(['a', 'b'])).not.toBe(handoffSelectionKey(['a']));
     });
 
-    it('builds a commit the route accepts, a copy of the selection', () => {
+    it('builds a commit the route accepts, a copy of the selection naming the preview it confirms', () => {
         const ids = ['i1', 'i2'];
-        const body = handoffBody(ids, randomUUID());
+        const body = handoffBody(ids, randomUUID(), 'c'.repeat(64));
         expect(CrmInvoiceHandoffCommitBody.safeParse(body).success).toBe(true);
+        expect(body.expectedContentHash).toBe('c'.repeat(64));
         expect(CrmInvoiceHandoffPreviewBody.safeParse({ intentIds: body.intentIds }).success).toBe(true);
         expect(body.intentIds).not.toBe(ids);
+    });
+
+    it('reads the preview a changed-queue refusal carries, and nothing else', () => {
+        const preview = { contractVersion: 'v', issuer: 'MANUAL', rows: [], instructionCount: 0, totals: [], contentHash: 'd'.repeat(64) };
+        expect(HANDOFF_PREVIEW_CHANGED).toBe('CRM_INVOICE_HANDOFF_PREVIEW_CHANGED');
+        expect(changedHandoffPreviewOf({ reason: HANDOFF_PREVIEW_CHANGED, preview })).toBe(preview);
+        expect(changedHandoffPreviewOf(null)).toBeNull();
+        expect(changedHandoffPreviewOf({ reason: HANDOFF_PREVIEW_CHANGED })).toBeNull();
+        expect(changedHandoffPreviewOf({ preview: [preview] })).toBeNull();
+        expect(changedHandoffPreviewOf({ preview: { ...preview, contentHash: 'not-a-hash' } })).toBeNull();
+        expect(changedHandoffPreviewOf({ preview: { ...preview, rows: null } })).toBeNull();
+        expect(changedHandoffPreviewOf({ preview: { ...preview, totals: undefined } })).toBeNull();
+        expect(changedHandoffPreviewOf({ preview: { ...preview, instructionCount: '0' } })).toBeNull();
     });
 });
 

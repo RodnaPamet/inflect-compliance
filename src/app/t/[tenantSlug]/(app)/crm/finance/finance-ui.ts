@@ -164,8 +164,34 @@ export function handoffSelectionKey(intentIds: readonly string[]): string {
 }
 
 /** A handoff as the API takes it. */
-export function handoffBody(intentIds: readonly string[], commandId: string): { intentIds: string[]; commandId: string } {
-    return { intentIds: [...intentIds], commandId };
+export interface HandoffBody {
+    intentIds: string[];
+    commandId: string;
+    /** The `contentHash` of the preview the person confirmed: the server refuses a commit whose plan differs from it. */
+    expectedContentHash: string;
+}
+
+/** A handoff as the API takes it, naming the preview it confirms. */
+export function handoffBody(intentIds: readonly string[], commandId: string, expectedContentHash: string): HandoffBody {
+    return { intentIds: [...intentIds], commandId, expectedContentHash };
+}
+
+/** The refusal a handoff gets when the queue changed after its preview. */
+export const HANDOFF_PREVIEW_CHANGED = 'CRM_INVOICE_HANDOFF_PREVIEW_CHANGED';
+
+/**
+ * The preview a `CRM_INVOICE_HANDOFF_PREVIEW_CHANGED` refusal carries: what
+ * the same selection would hand off now, which the dialog shows in place of
+ * the one the person confirmed. Null when the refusal carries none it can
+ * show, so the dialog falls back to the server's sentence.
+ */
+export function changedHandoffPreviewOf(details: Readonly<Record<string, unknown>> | null): HandoffPreviewWire | null {
+    const preview = details?.preview;
+    if (!preview || typeof preview !== 'object' || Array.isArray(preview)) return null;
+    const candidate = preview as Record<string, unknown>;
+    if (typeof candidate.contentHash !== 'string' || !/^[0-9a-f]{64}$/.test(candidate.contentHash)) return null;
+    if (!Array.isArray(candidate.rows) || !Array.isArray(candidate.totals) || typeof candidate.instructionCount !== 'number') return null;
+    return preview as HandoffPreviewWire;
 }
 
 // ─── Invoice references (P07.1b) ────────────────────────────────────────────
