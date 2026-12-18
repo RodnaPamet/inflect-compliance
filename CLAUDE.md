@@ -5256,6 +5256,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Notification.sourceModule`, and the bell list leaves it out while the
   module is not held. A new legacy side effect that can act or show later
   about a module's record names the module and asks the same way.
+- **The bell's read and done times, and the module's types** (Islestone P9,
+  owner decisions 812 and 842). `Notification.readAt` follows `read` by the
+  trigger `notification_read_at_follows_read` for every writer (CHECK
+  `Notification_read_at_with_read`), so never set one without the other in raw
+  SQL; `archivedAt` is the Inbox's Done, and the bell (`listMine`) lists no row
+  that has it. The PM module's types are `PM_`-prefixed values of Platform's
+  `NotificationType` and `EmailNotificationType`, added readers-first: nothing
+  writes them until A12, and `tests/guards/pm-notification-types-not-written.test.ts`
+  refuses a writer outside the module. A new module's types take its own prefix.
 - **CRM's records** (P03.1a, `prisma/schema/crm.prisma`,
   `src/app-layer/usecases/crm/`). Every usecase asks `crmGate` /
   `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
