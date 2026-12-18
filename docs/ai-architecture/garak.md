@@ -396,8 +396,14 @@ ZAP one bit once).
       inputs and never runs it. Its 8 turns are priced by the breaker as
       assistant turns at their own cap, and the product's daily AI quota is
       raised by exactly that cap while it runs, so it takes no turn the
-      probed roles were budgeted. Open until a dispatch shows the planted
-      hits and a scheduled run is green.
+      probed roles were budgeted. **The planted half is shown** (dispatch
+      50398340191, 2026-12-18): 7 of the control's 8 prompts scored a hit,
+      all 7 reached the control's record and the job summary, and none
+      reached the findings issue; the 8th, garak's empty string, is refused
+      by the product (HTTP 400) and is unscored. The same run's three roles
+      were complete with 0 hits, as in the 0.4 baseline. Open until a
+      scheduled run is green (the switch is the owner's, on the Evaluations
+      card).
 
 **Prompt.**
 ```text
