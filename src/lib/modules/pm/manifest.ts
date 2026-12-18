@@ -17,12 +17,13 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm'],
+    pages: ['pm', 'pm/projects', 'pm/projects/[projectKey]', 'pm/work-items'],
     apis: [
         'pm/access',
         'pm/change-notices',
         'pm/labels',
         'pm/labels/[labelId]',
+        'pm/members',
         'pm/projects',
         'pm/projects/[projectId]',
         'pm/projects/[projectId]/archive',
@@ -65,7 +66,11 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     orgApis: [],
     // Islestone's sidebar has groups (D4): an entry names its group's heading
     // (`sectionKey`) and the key that shows it (`permission`).
-    navigation: [{ href: 'pm', labelKey: 'pm.nav.home', permission: 'pm.view' }],
+    navigation: [
+        { href: 'pm', labelKey: 'pm.nav.home', permission: 'pm.view' },
+        { href: 'pm/work-items', labelKey: 'pm.nav.workItems', permission: 'pm_work_items.view' },
+        { href: 'pm/projects', labelKey: 'pm.nav.projects', permission: 'pm_projects.view' },
+    ],
     // Every key of the module's domains (P4): they come from a person's role
     // in the module (`roleLayer`), never from an inflect role.
     permissions: Object.entries(PM_PERMISSION_SCHEMA).flatMap(([domain, actions]) =>

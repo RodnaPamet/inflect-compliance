@@ -58,6 +58,12 @@ const MIGRATED_PAGES = [
     // landing rather than counted as debt they never incurred.
     'crm/page.tsx',
     'crm/CrmOverview.tsx',
+    // Islestone module A3 — the PM module's list pages, on EntityListPage from
+    // birth (their components live in src/components/pm/).
+    'pm/work-items/page.tsx',
+    'pm/projects/page.tsx',
+    'pm/projects/[projectKey]/page.tsx',
+    'pm/projects/[projectKey]/loading.tsx',
     'crm/accounts/page.tsx',
     'crm/accounts/AccountsClient.tsx',
     // P03.2b — CRM's real screens: the lead inbox and lead page, the account

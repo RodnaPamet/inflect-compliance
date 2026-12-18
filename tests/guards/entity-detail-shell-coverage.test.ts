@@ -241,6 +241,12 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       "src/app/t/[tenantSlug]/(app)/admin/agents/[agentId]/page.tsx",
       "src/app/t/[tenantSlug]/(app)/admin/vendor-templates/[templateId]/page.tsx",
       "src/app/t/[tenantSlug]/(app)/admin/vendor-assessment-reviews/[assessmentId]/page.tsx",
+      // Islestone module A3: one PM project's work items, a LIST on
+      // EntityListPage that sits under [projectKey] only because the project
+      // is in the path, as the reconciliation queue above sits under its
+      // connection. The project's own record page arrives with the module's
+      // settings.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {

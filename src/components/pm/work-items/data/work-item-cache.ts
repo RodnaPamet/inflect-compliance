@@ -1,0 +1,134 @@
+'use client';
+
+/**
+ * The one place a PM work-item change reaches every view that shows the item
+ * (Islestone module A3; Islestone's `work-item-cache.ts`, same licensor, cut
+ * to the list and the detail: the timeline, calendar, workload and refs reads
+ * arrive with their areas). Every view reads through the same hooks
+ * (`useWorkItemList`, the detail's read), which keep their data in the one
+ * SWR cache; this module is how a mutation writes into it.
+ *
+ *   - `applyRow(row)` puts a row where it belongs in every loaded list: out of
+ *     the lists it no longer matches, into the ones it now matches at its
+ *     order, in place where the client cannot tell. The server's answer then
+ *     replaces the optimistic row, so the server's `sortKey` and `version` win.
+ *   - `removeRow(id)` takes it out of every list (an optimistic delete).
+ *   - `revalidateLists()` / `revalidateItem(id)` re-read after a rollback or a
+ *     bulk change, so what is on screen is what the server holds.
+ *
+ * `useSWRInfinite` keeps its pages under a `$inf$` key that SWR's
+ * filter-`mutate` skips, so each list registers its own `mutate` here while it
+ * is mounted.
+ */
+import { useMemo } from 'react';
+import { useSWRConfig } from 'swr';
+
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import type { WorkItemDetailData, WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';
+
+import { compareRows, rowBelongs, type WorkItemListFilters } from './list-filters';
+
+export interface RegisteredList {
+    filters: WorkItemListFilters;
+    /** The list route's tenant-relative path (`/pm/work-items`, or an item's `/sub-items`). */
+    path: string;
+    /** Apply a change to the list's pages without a refetch. */
+    update: (fn: (pages: WorkItemPage[]) => WorkItemPage[]) => void;
+    /** Refetch the list's loaded pages. */
+    revalidate: () => void;
+}
+
+const lists = new Set<RegisteredList>();
+
+/** Register a mounted list; returns the unregister function. */
+export function registerWorkItemList(list: RegisteredList): () => void {
+    lists.add(list);
+    return () => {
+        lists.delete(list);
+    };
+}
+
+/** The lists mounted now (tests read it). */
+export function registeredWorkItemListCount(): number {
+    return lists.size;
+}
+
+function withoutRow(pages: WorkItemPage[], id: string): { pages: WorkItemPage[]; at: { page: number; index: number } | null } {
+    let at: { page: number; index: number } | null = null;
+    const next = pages.map((page, p) => {
+        const index = page.items.findIndex((r) => r.id === id);
+        if (index === -1) return page;
+        at = { page: p, index };
+        return { ...page, items: page.items.filter((r) => r.id !== id) };
+    });
+    return { pages: next, at };
+}
+
+/** Place `row` in a list's pages (pure). A row that sorts after everything loaded while more pages exist is left for the next page. */
+export function placeRow(pages: WorkItemPage[], filters: WorkItemListFilters, row: WorkItemRow, belongs: 'yes' | 'no' | 'unknown' = rowBelongs(filters, row)): WorkItemPage[] {
+    const { pages: removed, at } = withoutRow(pages, row.id);
+    if (belongs === 'no') return removed;
+    if (belongs === 'unknown') {
+        if (!at) return removed;
+        const { page, index } = at;
+        return removed.map((p, i) => (i === page ? { ...p, items: [...p.items.slice(0, index), row, ...p.items.slice(index)] } : p));
+    }
+    for (let p = 0; p < removed.length; p++) {
+        const page = removed[p]!;
+        const index = page.items.findIndex((r) => compareRows(filters.order, row, r) < 0);
+        if (index !== -1) return removed.map((pg, i) => (i === p ? { ...pg, items: [...pg.items.slice(0, index), row, ...pg.items.slice(index)] } : pg));
+    }
+    const last = removed[removed.length - 1];
+    if (!last) return [{ items: [row], pageInfo: { hasNextPage: false } }];
+    if (last.pageInfo.hasNextPage) return removed;
+    return removed.map((pg, i) => (i === removed.length - 1 ? { ...pg, items: [...pg.items, row] } : pg));
+}
+
+export function removeRowFromPages(pages: WorkItemPage[], id: string): WorkItemPage[] {
+    return withoutRow(pages, id).pages;
+}
+
+/** The detail's SWR path for an item (tenant-relative). */
+export function workItemDetailPath(id: string): string {
+    return `/pm/work-items/${encodeURIComponent(id)}`;
+}
+
+export interface WorkItemCache {
+    applyRow: (row: WorkItemRow, detail?: Partial<WorkItemDetailData>) => void;
+    removeRow: (id: string) => void;
+    /** Re-read every mounted list, or only those whose filters `match`. */
+    revalidateLists: (match?: (filters: WorkItemListFilters) => boolean) => void;
+    revalidateItem: (id: string) => Promise<unknown>;
+    /** Revalidate one of the item's own reads (comments, watchers, …). */
+    revalidatePath: (path: string) => Promise<unknown>;
+}
+
+export function useWorkItemCache(): WorkItemCache {
+    const { mutate, cache } = useSWRConfig();
+    const apiUrl = useTenantApiUrl();
+    return useMemo<WorkItemCache>(
+        () => ({
+            applyRow(row, detail) {
+                for (const list of lists) list.update((pages) => placeRow(pages, list.filters, row));
+                // Only a detail that is loaded: SWR drops an in-flight fetch's
+                // answer when its key is mutated after the fetch began.
+                const key = apiUrl(workItemDetailPath(row.id));
+                if (cache.get(key)?.data === undefined) return;
+                void mutate<WorkItemDetailData>(key, (current) => (current ? { ...current, ...row, ...detail } : current), { revalidate: false });
+            },
+            removeRow(id) {
+                for (const list of lists) list.update((pages) => removeRowFromPages(pages, id));
+            },
+            revalidateLists(match) {
+                for (const list of lists) if (!match || match(list.filters)) list.revalidate();
+            },
+            revalidateItem(id) {
+                return mutate(apiUrl(workItemDetailPath(id)));
+            },
+            revalidatePath(path) {
+                return mutate(apiUrl(path));
+            },
+        }),
+        [mutate, cache, apiUrl],
+    );
+}

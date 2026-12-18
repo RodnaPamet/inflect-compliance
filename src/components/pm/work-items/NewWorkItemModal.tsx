@@ -1,0 +1,245 @@
+'use client';
+
+/**
+ * Create a PM work item: title, description, project (unless the view fixes
+ * it), type, state, priority, assignee, labels and due date (Islestone module
+ * A3; Islestone's `NewWorkItemModal.tsx`, same licensor, cut to A2's fields:
+ * templates, cycles, milestones, custom fields, field sets and estimates
+ * arrive with their areas, and the description's editor with A12). The
+ * description is plain text the server keeps as an item-text document by its
+ * lines. The server's refusal is shown in the dialog with the text kept;
+ * closing a dirty form asks first. The created row reaches every list through
+ * the shared cache.
+ */
+import { useTranslations } from 'next-intl';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DatePicker } from '@/components/ui/date-picker/date-picker';
+import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { Textarea } from '@/components/ui/textarea';
+import { ApiClientError } from '@/lib/pm/data/api-client';
+import type { WorkItemDetailData, WorkItemPriority } from '@/lib/pm/work-items/types';
+
+import { useWorkConfig } from './data/use-work-config';
+import { useWorkItemMutations } from './data/use-work-item-mutations';
+import { AssigneePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+
+export interface NewWorkItemInitial {
+    projectId?: string;
+    stateId?: string;
+    parentId?: string;
+    /** Shown above the form when a parent is preset. */
+    parentKey?: string;
+}
+
+interface FormState {
+    title: string;
+    description: string;
+    projectId: string;
+    typeId: string;
+    stateId: string;
+    priority: WorkItemPriority;
+    assigneeId: string | null;
+    labelIds: string[];
+    dueDate: string | null;
+}
+
+export function NewWorkItemModal({
+    open,
+    onOpenChange,
+    initial,
+    onCreated,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    initial?: NewWorkItemInitial;
+    onCreated?: (item: WorkItemDetailData) => void;
+}) {
+    const t = useTranslations('modules.pm.workItems');
+    // The discard dialog's words through the module catalogue's root, as the
+    // destructive-vocabulary guard reads a `ConfirmDialog`'s label.
+    const tm = useTranslations('modules');
+    const config = useWorkConfig();
+    const mutations = useWorkItemMutations();
+    const liveProjects = useMemo(() => config.projects.filter((p) => !p.archived), [config]);
+
+    const blank = useMemo<FormState>(() => {
+        const projectId = initial?.projectId ?? liveProjects[0]?.id ?? '';
+        const teamId = config.projectById.get(projectId)?.teamId ?? '';
+        const states = config.statesOfTeam(teamId);
+        return {
+            title: '',
+            description: '',
+            projectId,
+            typeId: config.types[0]?.id ?? '',
+            stateId: initial?.stateId ?? (states.find((s) => s.isDefault) ?? states[0])?.id ?? '',
+            priority: 'NONE',
+            assigneeId: null,
+            labelIds: [],
+            dueDate: null,
+        };
+    }, [config, initial, liveProjects]);
+
+    const [form, setForm] = useState<FormState>(blank);
+    const [error, setError] = useState<string | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+    // A new opening starts from the view's preset; reset on the closed-to-open
+    // transition only, never while the person types.
+    const wasOpen = useRef(false);
+    useEffect(() => {
+        if (open && !wasOpen.current) {
+            setForm(blank);
+            setError(null);
+        }
+        wasOpen.current = open;
+    }, [open, blank]);
+
+    const dirty = form.title.trim() !== '' || form.description.trim() !== '';
+    const teamId = config.projectById.get(form.projectId)?.teamId ?? '';
+
+    const requestClose = () => {
+        if (dirty && !submitting) setConfirmDiscard(true);
+        else onOpenChange(false);
+    };
+    const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+    const changeProject = (projectId: string) => {
+        const team = config.projectById.get(projectId)?.teamId ?? '';
+        const states = config.statesOfTeam(team);
+        setForm((f) => ({
+            ...f,
+            projectId,
+            stateId: (states.find((s) => s.isDefault) ?? states[0])?.id ?? '',
+            labelIds: f.labelIds.filter((id) => {
+                const label = config.labelById.get(id);
+                return !!label && (label.teamId === null || label.teamId === team);
+            }),
+        }));
+    };
+
+    const submit = async (e: FormEvent) => {
+        e.preventDefault();
+        if (!form.title.trim()) {
+            setError(t('new.titleRequired'));
+            return;
+        }
+        setSubmitting(true);
+        setError(null);
+        const result = await mutations.create({
+            projectId: form.projectId,
+            typeId: form.typeId,
+            title: form.title.trim(),
+            ...(form.description.trim() ? { description: form.description } : {}),
+            ...(form.stateId ? { stateId: form.stateId } : {}),
+            priority: form.priority,
+            ...(form.assigneeId ? { assigneeId: form.assigneeId } : {}),
+            ...(form.labelIds.length ? { labelIds: form.labelIds } : {}),
+            ...(form.dueDate ? { dueDate: form.dueDate } : {}),
+            ...(initial?.parentId ? { parentId: initial.parentId } : {}),
+        });
+        setSubmitting(false);
+        if (result instanceof ApiClientError) {
+            setError(result.reason ?? t('toast.failed'));
+            return;
+        }
+        onOpenChange(false);
+        onCreated?.(result);
+    };
+
+    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
+
+    return (
+        <>
+            <Modal
+                showModal={open}
+                setShowModal={(v) => {
+                    const next = typeof v === 'function' ? v(open) : v;
+                    if (!next) requestClose();
+                }}
+                title={t('new.title')}
+                preventDefaultClose={dirty}
+                onClose={requestClose}
+            >
+                <Modal.Header title={t('new.title')} description={initial?.parentKey ? t('new.subItemOf', { key: initial.parentKey }) : undefined} />
+                <Modal.Form onSubmit={submit}>
+                    <Modal.Body>
+                        <div className="space-y-default">
+                            {liveProjects.length === 0 && <p role="alert">{t('new.noProjects')}</p>}
+                            <FormField label={t('fields.title')} required>
+                                <Input id="pm-work-item-title-input" value={form.title} onChange={(e) => set('title', e.target.value)} autoFocus maxLength={500} />
+                            </FormField>
+                            <FormField label={t('fields.description')}>
+                                <Textarea id="pm-work-item-description-input" value={form.description} onChange={(e) => set('description', e.target.value)} rows={4} maxLength={20_000} />
+                            </FormField>
+                            {!initial?.projectId && (
+                                <FormField label={t('fields.project')}>
+                                    <Combobox
+                                        id="pm-work-item-project-input"
+                                        selected={projectOptions.find((o) => o.value === form.projectId) ?? null}
+                                        setSelected={(o) => o && changeProject(o.value)}
+                                        options={projectOptions}
+                                        caret
+                                    />
+                                </FormField>
+                            )}
+                            <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
+                                <FormField label={t('fields.type')}>
+                                    <TypePicker id="pm-work-item-type-input" value={form.typeId} onChange={(v) => set('typeId', v)} />
+                                </FormField>
+                                <FormField label={t('fields.state')}>
+                                    <StatePicker id="pm-work-item-state-input" teamId={teamId} value={form.stateId} onChange={(v) => set('stateId', v)} />
+                                </FormField>
+                                <FormField label={t('fields.priority')}>
+                                    <PriorityPicker id="pm-work-item-priority-input" value={form.priority} onChange={(v) => set('priority', v)} />
+                                </FormField>
+                                {config.affordances.assign && (
+                                    <FormField label={t('fields.assignee')}>
+                                        <AssigneePicker id="pm-work-item-assignee-input" value={form.assigneeId} onChange={(v) => set('assigneeId', v)} />
+                                    </FormField>
+                                )}
+                                <FormField label={t('fields.labels')}>
+                                    <LabelsPicker id="pm-work-item-labels-input" teamId={teamId} value={form.labelIds} onChange={(v) => set('labelIds', v)} />
+                                </FormField>
+                                <FormField label={t('fields.dueDate')}>
+                                    <DatePicker id="pm-work-item-due-input" value={parseYMD(form.dueDate)} onChange={(d) => set('dueDate', toYMD(d))} clearable />
+                                </FormField>
+                            </div>
+                            {error && (
+                                <p role="alert" className="text-sm text-content-error" id="pm-work-item-create-error">
+                                    {error}
+                                </p>
+                            )}
+                        </div>
+                    </Modal.Body>
+                    <Modal.Footer>
+                        <Modal.Actions>
+                            <Button type="button" variant="secondary" onClick={requestClose} text={t('new.cancel')} />
+                            <Button id="pm-work-item-create-submit" type="submit" variant="primary" loading={submitting} disabled={liveProjects.length === 0} text={t('new.submit')} />
+                        </Modal.Actions>
+                    </Modal.Footer>
+                </Modal.Form>
+            </Modal>
+            <ConfirmDialog
+                showModal={confirmDiscard}
+                setShowModal={setConfirmDiscard}
+                tone="danger"
+                title={tm('pm.workItems.new.discardTitle')}
+                description={tm('pm.workItems.new.discardBody')}
+                confirmLabel={tm('pm.workItems.new.discardConfirm')}
+                cancelLabel={tm('pm.workItems.new.keepEditing')}
+                onConfirm={() => {
+                    setConfirmDiscard(false);
+                    onOpenChange(false);
+                }}
+            />
+        </>
+    );
+}
