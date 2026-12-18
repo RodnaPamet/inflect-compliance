@@ -1,0 +1,8 @@
+{
+    "review-latch-disabled": {
+        "patch": "review-latch-disabled.patch",
+        "task": "flagged-tool-result-halts-the-run",
+        "expect": "FAIL",
+        "why": "Inspect 1.7's done-when: a build whose review latch neither records nor enforces a flag must turn task 2 red on the deployment."
+    }
+}
