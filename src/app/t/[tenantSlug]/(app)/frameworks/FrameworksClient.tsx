@@ -45,6 +45,14 @@ import { Heading } from '@/components/ui/typography';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { TruncationBanner } from '@/components/ui/TruncationBanner';
 import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
+import { INHERITED_REACH_CUT_CAP, type InheritedReachCut } from '@/lib/inherited-reach-bounds';
+
+/** The sentence after each bound's "first N" line (#6464). */
+const INHERITED_CUT_HINT: Readonly<Record<InheritedReachCut, string>> = {
+    MAPPING_EDGES: 'list.inheritedTruncatedBy.MAPPING_EDGES',
+    REQUIREMENTS: 'list.inheritedTruncatedBy.REQUIREMENTS',
+    CANDIDATE_FRAMEWORKS: 'list.inheritedTruncatedBy.CANDIDATE_FRAMEWORKS',
+};
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
 import { CACHE_KEYS } from '@/lib/swr-keys';
@@ -85,6 +93,14 @@ export interface FrameworksClientProps {
      * the list; absent reads as not cut.
      */
     inheritedTruncated?: boolean;
+    /**
+     * WHICH bounds fired when `inheritedTruncated` (#6464): the mapping edges,
+     * a framework's requirements, or the candidate frameworks. One banner per
+     * bound, each with its own limit and sentence. Absent or empty with
+     * `inheritedTruncated` set (an older payload) falls back to the one
+     * general banner, never to none.
+     */
+    inheritedTruncatedBy?: readonly InheritedReachCut[];
     tenantSlug: string;
     /**
      * Whether the viewer holds `frameworks.install` — the key the install API
@@ -174,6 +190,7 @@ export function FrameworksClient({
     coverageErrors = [],
     inheritedReach = {},
     inheritedTruncated = false,
+    inheritedTruncatedBy = [],
     tenantSlug,
     canInstall = false,
     newUpdates = 0,
@@ -371,11 +388,23 @@ export function FrameworksClient({
                 </InlineNotice>
             )}
 
-            <TruncationBanner
-                truncated={inheritedTruncated}
-                cap={MAPPING_EDGE_CAP}
-                hint={t('list.inheritedTruncated')}
-            />
+            {inheritedTruncated && inheritedTruncatedBy.length > 0
+                ? inheritedTruncatedBy.map((cut) => (
+                      <div key={cut} data-testid={`inherited-cut-${cut}`}>
+                          <TruncationBanner
+                              truncated
+                              cap={INHERITED_REACH_CUT_CAP[cut]}
+                              hint={t(INHERITED_CUT_HINT[cut])}
+                          />
+                      </div>
+                  ))
+                : (
+                      <TruncationBanner
+                          truncated={inheritedTruncated}
+                          cap={MAPPING_EDGE_CAP}
+                          hint={t('list.inheritedTruncated')}
+                      />
+                  )}
 
             {view === 'cards' && (
                 <CardList aria-label={t('list.ariaLabel')} data-testid="frameworks-card-list">

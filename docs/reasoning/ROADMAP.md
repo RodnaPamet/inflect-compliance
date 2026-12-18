@@ -30,10 +30,11 @@
   the readiness report's `missingEvidence`, control health's freshness gate.
 - **Not built.** ERP books, VAT ledger, payroll D1/D6, SAF-T, CRM handoff, audit snapshot receiver. No generic
   feature-flag table.
-- **The F0′ / F1′ experiment exists, unrouted.** `projectEvidenceGaps`
+- **The F0′ / F1′ projection has one reader: the F2 evidence-gap panel.** `projectEvidenceGaps`
   (`src/app-layer/services/evidence-gap-projection.ts`) and the `reach` operation it is built on
-  (`src/app-layer/services/reach.ts`) have no route, no UI, no schema change and no reader; nothing on a coverage path
-  calls them. Fixtures and measurements: `tests/integration/evidence-gap-projection.test.ts`, `tests/unit/reach.test.ts`;
+  (`src/app-layer/services/reach.ts`) are read by `getFrameworkEvidenceGaps`
+  (`src/app-layer/usecases/framework/evidence-gaps.ts`) alone, behind a per-tenant switch that is off by default
+  and for admins only; nothing on a coverage path calls them. Fixtures and measurements: `tests/integration/evidence-gap-projection.test.ts`, `tests/unit/reach.test.ts`;
   results per gate in [Review.csv](Review.csv); design in
   `docs/implementation-notes/2026-12-13-evidence-gap-projection.md`. One correction to the design below, found by the
   oracle: an item whose `retentionUntil` equals the horizon still qualifies there, because the sweep's comparison is
@@ -76,7 +77,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 - *Prevalence:* the share of fixture tenants with any last-support loss in the window (development statistic only).
 - No timed gate.
 
-**Rollback** · delete the service; nothing reads it.
+**Rollback** · delete the service and the F2 panel, its one reader (the switch off first).
 
 ### Done
 
@@ -90,13 +91,27 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   filed pack document. The framework Coverage tab's inherited panel already said so. The mapping BFS's depth bound
   (finding F4) now reports `stats.depthLimited` from one batched probe of the nodes at the bound, carried into the
   traceability report and the gap analysis; no page renders those two results yet, so nothing shows it.
+- **Name the bound** (done 18 December 2026, #6464). The Frameworks list's hint carries `truncatedBy` beside
+  `truncated` — `MAPPING_EDGES`, `REQUIREMENTS` or `CANDIDATE_FRAMEWORKS`, each once — and the page shows one banner
+  per bound that fired, with that bound's own limit (2,000 edges, 2,000 requirements, 12 frameworks) and sentence
+  (`src/lib/inherited-reach-bounds.ts`). A payload without it still shows the general banner.
+
+- **F2 · evidence-gap panel** (done 18 December 2026; owner decisions of the same day). "Evidence gap" is stated
+  beside coverage as an advisory policy; "current" is the coverage predicate (`isCoverageQualifyingEvidence`, the
+  one the projection already uses), not the freshness bucket; the horizon is 30 days; the panel is read-only, on
+  a framework's Coverage tab beside the inherited panel, for admins only (`admin.view`), behind a per-tenant switch
+  that is off by default (`TenantSecuritySettings.evidenceGapPanelEnabled`, set on Admin → Security, audited with
+  both values). `GET /api/t/{slug}/frameworks/{key}/evidence-gaps` narrows `projectEvidenceGaps` to the framework's
+  family and answers `{ enabled: false }` (nothing computed) while the switch is off; otherwise INCOMPLETE (a read
+  was cut: the banner, no claim), NOT_ASSESSED (no current evidence in the workspace, or none on this framework),
+  NO_GAPS or GAPS with witnesses. No coverage figure changes.
+  (`docs/implementation-notes/2026-12-18-evidence-gap-panel.md`.)
 
 ### Parked behind owner decisions
 
 - **Historical comparison (past A).** Needs history for links and mapping strength — a schema decision.
-- **F2 · review panel.** Needs a decision that "evidence gap" is a policy the product states beside coverage, and
-  which definition of "current" it uses (coverage predicate or freshness bucket). Then: read-only panel behind a
-  per-tenant switch, reviewer-time study measured in counted tasks and classifications, not minutes alone.
+- **F2 · reviewer-time study.** The panel is built (Done, above); whether it saves review work is not measured.
+  That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone.
 
 ### Blocked
 
