@@ -13,23 +13,50 @@
  *   - `+revoked`     authorize grants, and a probe answers GRANT_REVOKED
  * Any other address is granted.
  *
+ * A REPLY's recipient chooses how its send goes, by the recipient's `+tag`:
+ *   - `+refuse`      the send answers REFUSED
+ *   - `+unavailable` the send answers UNAVAILABLE
+ *   - `+timeout`     the send answers TIMEOUT (it may have been sent)
+ *   - `+bounce`      it is sent, and its delivery FAILED
+ *   - `+deferred`    it is sent, and its delivery stays PENDING
+ * Any other recipient is sent and DELIVERED. Sending needs a grant holding
+ * `MAIL_SEND`, else REFUSED. The provider keeps nothing of a sent message:
+ * its id carries what its delivery will be.
+ *
  * Its MAILBOX (P08.2) is kept by CRM in its own table and passed in as a
  * `SyntheticMailbox`: a list of messages in the order the provider received
  * them (`seq`, 1, 2, 3…). A cursor names the last place read. Messages removed
  * from the front of the list (the provider keeping less) expire a cursor that
  * pointed before them, as a real provider's history does. Without a mailbox
  * it reads as empty.
+ *
+ * Its CALENDAR (P08.3) is kept the same way, as a `SyntheticCalendar`: a list
+ * of event changes in the order the provider made them (`seq`), each an
+ * event's whole state at a revision. A read from no cursor returns every
+ * change still kept, so an event whose every change was removed from the
+ * front of the list has gone from the calendar, as a real provider's full
+ * read no longer lists a deleted event; a cursor that pointed before the
+ * removed changes has expired. Reading needs a grant holding
+ * `CALENDAR_FREEBUSY`. Without a calendar it reads as empty.
  */
 import { randomBytes } from 'crypto';
 import {
+    CHANNEL_CALENDAR_PAGE_MAX,
+    CHANNEL_DELIVERY_ASK_MAX,
     CHANNEL_MAIL_PAGE_MAX,
     CRM_CHANNEL_SCOPES,
     type ChannelAdapter,
+    type ChannelCalendarEvent,
+    type ChannelCalendarPage,
     type ChannelFailure,
+    type ChannelMailDelivery,
     type ChannelMailMessage,
     type ChannelMailPage,
+    type ChannelMailReply,
+    type ChannelMailSent,
     type ChannelResult,
     type CrmChannelScope,
+    type CrmMailDeliveryStateName,
 } from './contract';
 
 /** A message in the synthetic mailbox, at its place in the list. */
@@ -57,6 +84,32 @@ export function readSyntheticMailCursor(cursor: string): number | null {
 
 export function syntheticMailCursor(seq: number): string {
     return `syn-mail.${seq}`;
+}
+
+/** A change in the synthetic calendar, at its place in the list. */
+export interface SyntheticCalendarEvent extends ChannelCalendarEvent {
+    seq: number;
+}
+
+/** Where the synthetic provider keeps a connection's calendar changes (CRM's own table). */
+export interface SyntheticCalendar {
+    /**
+     * Up to `take` changes after place `afterSeq`, in order, and the first
+     * place still kept (null when the calendar is empty).
+     */
+    read(afterSeq: number, take: number): Promise<{ events: SyntheticCalendarEvent[]; firstSeq: number | null }>;
+}
+
+const CALENDAR_CURSOR = /^syn-cal\.(0|[1-9][0-9]{0,8})$/;
+
+/** The place a synthetic calendar cursor names, or null when it is not one. */
+export function readSyntheticCalendarCursor(cursor: string): number | null {
+    const m = CALENDAR_CURSOR.exec(cursor);
+    return m ? Number(m[1]) : null;
+}
+
+export function syntheticCalendarCursor(seq: number): string {
+    return `syn-cal.${seq}`;
 }
 
 const TOKEN_PREFIX = 'syn1.';
@@ -129,27 +182,108 @@ export async function readSyntheticMail(
     };
 }
 
+/** Read the synthetic calendar's changes for a grant holding CALENDAR_FREEBUSY. */
+export async function readSyntheticCalendar(
+    token: string,
+    request: { cursor: string | null; limit: number },
+    calendar: SyntheticCalendar | undefined,
+): Promise<ChannelResult<ChannelCalendarPage>> {
+    const read = readSyntheticToken(token);
+    if (!read) return { ok: false, failure: 'UNEXPECTED_SHAPE' };
+    const failure = failureForTag(read.tag);
+    if (failure) return { ok: false, failure };
+    if (read.tag === 'revoked') return { ok: false, failure: 'GRANT_REVOKED' };
+    if (!read.scopes.includes('CALENDAR_FREEBUSY')) return { ok: false, failure: 'REFUSED' };
+    const after = request.cursor === null ? 0 : readSyntheticCalendarCursor(request.cursor);
+    if (after === null) return { ok: false, failure: 'CURSOR_EXPIRED' };
+    const limit = Math.max(1, Math.min(CHANNEL_CALENDAR_PAGE_MAX, Math.trunc(request.limit)));
+    if (!calendar) return { ok: true, value: { events: [], nextCursor: syntheticCalendarCursor(after), more: false } };
+    const { events, firstSeq } = await calendar.read(after, limit + 1);
+    // The changes just after a held cursor are no longer kept: it has expired.
+    if (request.cursor !== null && firstSeq !== null && firstSeq > after + 1) return { ok: false, failure: 'CURSOR_EXPIRED' };
+    const page = events.slice(0, limit);
+    return {
+        ok: true,
+        value: {
+            events: page.map(({ seq: _seq, recurrence, ...e }) => ({ ...e, recurrence: recurrence ? { ...recurrence } : null })),
+            nextCursor: syntheticCalendarCursor(page.length > 0 ? page[page.length - 1].seq : after),
+            more: events.length > limit,
+        },
+    };
+}
+
+const SENT_ID = /^syn-sent\.([dpf])\.[A-Za-z0-9_-]{8,64}$/;
+const DELIVERY_OF: Readonly<Record<string, CrmMailDeliveryStateName>> = { d: 'DELIVERED', p: 'PENDING', f: 'FAILED' };
+
+/** Send a reply for a grant: refused without MAIL_SEND; the recipient's tag chooses the rest. */
+export async function sendSyntheticMail(token: string, reply: ChannelMailReply): Promise<ChannelResult<ChannelMailSent>> {
+    const read = readSyntheticToken(token);
+    if (!read) return { ok: false, failure: 'UNEXPECTED_SHAPE' };
+    const failure = failureForTag(read.tag);
+    if (failure) return { ok: false, failure };
+    if (read.tag === 'revoked') return { ok: false, failure: 'GRANT_REVOKED' };
+    if (!read.scopes.includes('MAIL_SEND')) return { ok: false, failure: 'REFUSED' };
+    const tag = syntheticTag(reply.recipient);
+    if (tag === 'refuse') return { ok: false, failure: 'REFUSED' };
+    const recipientFailure = failureForTag(tag);
+    if (recipientFailure) return { ok: false, failure: recipientFailure };
+    const delivery = tag === 'bounce' ? 'f' : tag === 'deferred' ? 'p' : 'd';
+    return { ok: true, value: { providerMessageId: `syn-sent.${delivery}.${randomBytes(12).toString('base64url')}`, sentAt: new Date() } };
+}
+
+/** The delivery of messages the synthetic provider sent; an id it did not issue is not reported. */
+export async function syntheticMailDelivery(
+    token: string,
+    providerMessageIds: readonly string[],
+): Promise<ChannelResult<ChannelMailDelivery[]>> {
+    const read = readSyntheticToken(token);
+    if (!read) return { ok: false, failure: 'UNEXPECTED_SHAPE' };
+    const failure = failureForTag(read.tag);
+    if (failure) return { ok: false, failure };
+    if (read.tag === 'revoked') return { ok: false, failure: 'GRANT_REVOKED' };
+    const out: ChannelMailDelivery[] = [];
+    for (const id of providerMessageIds.slice(0, CHANNEL_DELIVERY_ASK_MAX)) {
+        const m = SENT_ID.exec(id);
+        if (m) out.push({ providerMessageId: id, state: DELIVERY_OF[m[1]] });
+    }
+    return { ok: true, value: out };
+}
+
+/** Where the synthetic provider keeps a connection's mail and calendar. */
+export interface SyntheticSources {
+    mailbox?: SyntheticMailbox;
+    calendar?: SyntheticCalendar;
+}
+
 /**
- * The synthetic adapter reading `mailbox`. Each call goes through
+ * The synthetic adapter reading `sources`. Each call goes through
  * `syntheticChannelAdapter`, so a test that replaces one of its operations
  * replaces it here too.
  */
-export function syntheticChannelAdapterWith(mailbox: SyntheticMailbox): ChannelAdapter {
+export function syntheticChannelAdapterWith(sources: SyntheticSources): ChannelAdapter {
     return {
         authorize: (input) => syntheticChannelAdapter.authorize(input),
         revoke: (token) => syntheticChannelAdapter.revoke(token),
         probe: (token) => syntheticChannelAdapter.probe(token),
-        listMail: (token, request) => syntheticChannelAdapter.listMail(token, request, mailbox),
+        listMail: (token, request) => syntheticChannelAdapter.listMail(token, request, sources.mailbox),
+        sendMail: (token, reply) => syntheticChannelAdapter.sendMail(token, reply),
+        mailDelivery: (token, ids) => syntheticChannelAdapter.mailDelivery(token, ids),
+        listEvents: (token, request) => syntheticChannelAdapter.listEvents(token, request, sources.calendar),
     };
 }
 
-/** The synthetic adapter, whose mailbox read takes the mailbox it reads. */
+/** The synthetic adapter, whose mailbox and calendar reads take what they read. */
 export interface SyntheticChannelAdapter extends ChannelAdapter {
     listMail(
         token: string,
         request: { cursor: string | null; limit: number },
         mailbox?: SyntheticMailbox,
     ): Promise<ChannelResult<ChannelMailPage>>;
+    listEvents(
+        token: string,
+        request: { cursor: string | null; limit: number },
+        calendar?: SyntheticCalendar,
+    ): Promise<ChannelResult<ChannelCalendarPage>>;
 }
 
 export const syntheticChannelAdapter: SyntheticChannelAdapter = {
@@ -178,5 +312,14 @@ export const syntheticChannelAdapter: SyntheticChannelAdapter = {
     },
     async listMail(token, request, mailbox): Promise<ChannelResult<ChannelMailPage>> {
         return readSyntheticMail(token, request, mailbox);
+    },
+    async sendMail(token, reply): Promise<ChannelResult<ChannelMailSent>> {
+        return sendSyntheticMail(token, reply);
+    },
+    async mailDelivery(token, ids): Promise<ChannelResult<ChannelMailDelivery[]>> {
+        return syntheticMailDelivery(token, ids);
+    },
+    async listEvents(token, request, calendar): Promise<ChannelResult<ChannelCalendarPage>> {
+        return readSyntheticCalendar(token, request, calendar);
     },
 };

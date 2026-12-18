@@ -35,6 +35,24 @@
  *
  * Which records a caller sees through a task is the contract's business
  * (`docs/inflect-business/module-contracts.md`), not this file's.
+ *
+ * ONE MODULE RUNS AN ENGINE OF ITS OWN
+ * ────────────────────────────────────
+ * Owner decision 799 (2026-12-17) reversed D11 for the Islestone module, root
+ * `pm`: it keeps Islestone's work-item engine (`WorkItem`, its projects,
+ * workflow states, relations, cycles, reviews), separate from `Task`. So
+ * SEPARATE_WORK_ENGINES below names that module, and only it:
+ *
+ *   - rule 2 does not judge the models of its schema files (`pm.prisma`,
+ *     `pm-….prisma`), nor an enum only those models use: they are its engine;
+ *   - rule 3 holds it as it holds CRM and ERP: no key into a task table;
+ *   - rule 4 is turned round for it: its code neither touches a task table nor
+ *     imports the task engine, which the import rule refuses it
+ *     (`exceptFor` in `eslint-rules/module-boundaries.js`).
+ *
+ * The two engines never link but through a versioned contract (D8). Every
+ * other module stays held to all four rules, and a module joins the list only
+ * by a recorded decision of its own: the entry names the decision.
  */
 import { parseSchemaModels, type SchemaModel } from '../helpers/prisma-schema-models';
 import { parseDeclaredEnums } from '../helpers/prisma-enum-order';
@@ -55,7 +73,62 @@ import {
 // CommonJS on purpose: the same scope the ESLint rule reads.
 const scope = require('../../eslint-rules/module-boundaries') as {
     appLayerGrantFor(module: string, targetRel: string): { path: string; reason: string } | null;
+    stripExtension(rel: string): string;
+    SEPARATE_WORK_ENGINE_MODULES: readonly string[];
 };
+
+/**
+ * Modules that run a work engine of their own instead of the task engine, each
+ * by a recorded owner decision. A schema or source file is the module's when a
+ * segment of its path is the module's root or starts with `<root>-`, the path
+ * rule of `eslint-rules/module-boundaries.js`, which holds this list too.
+ */
+const SEPARATE_WORK_ENGINES: Readonly<Record<string, string>> = {
+    PM: "Owner decision 799 (2026-12-17), reversing D11 for the Islestone module: it keeps Islestone's work-item engine, separate from Task, and never reads, writes or imports the task engine.",
+};
+
+/** The separate-engine module a repository path belongs to, or null. */
+function separateEngineOfPath(rel: string): string | null {
+    const segments = scope.stripExtension(rel).split('/').map((s) => s.toLowerCase());
+    const found = Object.keys(SEPARATE_WORK_ENGINES).filter((m) => {
+        const id = m.toLowerCase();
+        return segments.some((s) => s === id || s.startsWith(`${id}-`));
+    });
+    return found.length === 1 ? found[0] : null;
+}
+
+interface EnumUse {
+    readonly name: string;
+    readonly fields: readonly { type: string }[];
+}
+
+/**
+ * The models of a separate engine's schema files, and the enums only those
+ * models use. `byFile` is keyed by schema file name, as `modelsBySchemaFile`.
+ */
+function separateEngineDeclarations(
+    byFile: ReadonlyMap<string, readonly string[]>,
+    models: readonly EnumUse[],
+    enums: readonly string[],
+): { models: Set<string>; enums: Set<string> } {
+    const own = new Set<string>();
+    for (const [file, names] of byFile) {
+        if (separateEngineOfPath(`prisma/schema/${file}`) !== null) names.forEach((n) => own.add(n));
+    }
+    const enumSet = new Set(enums);
+    const usedBy = new Map<string, Set<string>>();
+    for (const m of models) {
+        for (const f of m.fields) {
+            if (!enumSet.has(f.type)) continue;
+            if (!usedBy.has(f.type)) usedBy.set(f.type, new Set());
+            usedBy.get(f.type)!.add(m.name);
+        }
+    }
+    const ownEnums = new Set(
+        [...usedBy].filter(([, users]) => [...users].every((u) => own.has(u))).map(([name]) => name),
+    );
+    return { models: own, enums: ownEnums };
+}
 
 const ENGINE_SCHEMA_FILE = 'tasks.prisma';
 const ENGINE_ROOT = 'tasks';
@@ -106,17 +179,18 @@ function judgeLookalikes(
     enums: readonly string[],
     engine: { models: ReadonlySet<string>; enums: ReadonlySet<string> },
     known: Readonly<Record<string, string>>,
+    separate: { models: ReadonlySet<string>; enums: ReadonlySet<string> } = { models: new Set(), enums: new Set() },
 ): string[] {
     const problems: string[] = [];
     for (const model of models) {
-        if (engine.models.has(model.name) || known[model.name] !== undefined) continue;
+        if (engine.models.has(model.name) || separate.models.has(model.name) || known[model.name] !== undefined) continue;
         const signals = taskSignals(model);
         if (signals.length > 0) {
             problems.push(`${model.name}: ${signals.join(' and ')}; make its work a Task attached through TaskLink`);
         }
     }
     for (const name of enums) {
-        if (engine.enums.has(name) || known[name] !== undefined) continue;
+        if (engine.enums.has(name) || separate.enums.has(name) || known[name] !== undefined) continue;
         if (TASK_NAME.test(name)) problems.push(`enum ${name}: names a task outside the engine; use the Task enums`);
     }
     return problems;
@@ -133,6 +207,7 @@ function judgeEngineKeys(
     engineModels: ReadonlySet<string>,
     ownership: ReadonlyMap<string, ModelOwnership>,
     knownEngineKeys: Readonly<Record<string, string>>,
+    separateModels: ReadonlyMap<string, string> = new Map(),
 ): string[] {
     const problems: string[] = [];
     const isPathModule = (m: string | undefined) => (PATH_MODULES as readonly string[]).includes(m ?? '');
@@ -144,6 +219,8 @@ function judgeEngineKeys(
                 if (engineModels.has(rel.target) || ownership.get(rel.target)?.owner === 'PLATFORM') continue;
                 if (knownEngineKeys[key] !== undefined) continue;
                 problems.push(`${key} → ${rel.target}: the task engine holds no new key into a domain model; link it through TaskLink`);
+            } else if (separateModels.has(model.name) && engineModels.has(rel.target)) {
+                problems.push(`${key} → ${rel.target}: ${separateModels.get(model.name)} runs a separate work engine and holds no key into the task tables`);
             } else if (isPathModule(owner) && engineModels.has(rel.target)) {
                 problems.push(`${key} → ${rel.target}: ${owner} attaches to a task through TaskLink, not a key into the task tables`);
             }
@@ -154,11 +231,14 @@ function judgeEngineKeys(
 
 /** Module code that touches a task table itself. */
 function judgeEngineAccess(file: string, accesses: readonly DataAccess[], engineModels: ReadonlySet<string>): string[] {
-    const owner = moduleOfPath(file);
+    const separate = separateEngineOfPath(file);
+    const owner = separate ?? moduleOfPath(file);
     if (owner === null) return [];
-    return accesses
-        .filter((a) => engineModels.has(a.model))
-        .map((a) => `${file}:${a.line} ${a.via} ${a.model}: ${owner} reaches tasks through the task usecases, never the table`);
+    const why =
+        separate !== null
+            ? `${owner} runs a separate work engine and never touches a task table`
+            : `${owner} reaches tasks through the task usecases, never the table`;
+    return accesses.filter((a) => engineModels.has(a.model)).map((a) => `${file}:${a.line} ${a.via} ${a.model}: ${why}`);
 }
 
 const map = readOwnershipMap();
@@ -174,6 +254,13 @@ const engineEnums = new Set(
         .filter((t) => enumSet.has(t)),
 );
 const shapes: ModelShape[] = schemaModels.map((m: SchemaModel) => ({ name: m.name, fields: m.fields.map((f) => f.name) }));
+const separate = separateEngineDeclarations(modelsBySchemaFile(), schemaModels, enumNames);
+const separateModelOwners = new Map(
+    [...modelsBySchemaFile()].flatMap(([file, names]) => {
+        const m = separateEngineOfPath(`prisma/schema/${file}`);
+        return m === null ? [] : names.map((n) => [n, m] as const);
+    }),
+);
 
 describe('the task engine is Platform in the ownership map', () => {
     it('every model in tasks.prisma is owned by PLATFORM', () => {
@@ -215,7 +302,7 @@ describe('no model or enum outside the engine is a task of its own', () => {
                 'TaskReminderStatus',
             ]),
         );
-        expect(judgeLookalikes(shapes, enumNames, { models: engineModels, enums: engineEnums }, KNOWN_TASK_LOOKALIKES)).toEqual([]);
+        expect(judgeLookalikes(shapes, enumNames, { models: engineModels, enums: engineEnums }, KNOWN_TASK_LOOKALIKES, separate)).toEqual([]);
     });
 
     it('lists no legacy case that no longer matches', () => {
@@ -240,6 +327,41 @@ describe('no model or enum outside the engine is a task of its own', () => {
         expect(judgeLookalikes(fixtures, ['CrmTaskStatus', 'TaskStatus'], engine, {})).toHaveLength(6);
     });
 
+    it("does not judge a separate engine's own schema file, and still judges every other module's", () => {
+        const byFile = new Map<string, string[]>([
+            ['pm-work.prisma', ['WorkItem', 'WorkItemRelation']],
+            ['pm.prisma', ['PmFollowUp']],
+            ['crm.prisma', ['CrmWorkItem']],
+            ['erp-close.prisma', ['ErpCloseStep']],
+            ['spam-filter.prisma', ['SpamTask']],
+        ]);
+        const models: { name: string; fields: { name: string; type: string }[] }[] = [
+            { name: 'WorkItem', fields: [{ name: 'dueDate', type: 'DateTime' }, { name: 'assigneeUserId', type: 'String' }, { name: 'state', type: 'WorkItemStateCategory' }, { name: 'p', type: 'WorkItemPriority' }] },
+            { name: 'WorkItemRelation', fields: [{ name: 'type', type: 'WorkItemRelationType' }] },
+            { name: 'PmFollowUp', fields: [] },
+            { name: 'CrmWorkItem', fields: [{ name: 'p', type: 'WorkItemPriority' }] },
+            { name: 'ErpCloseStep', fields: [{ name: 'dueAt', type: 'DateTime' }, { name: 'assigneeUserId', type: 'String' }] },
+            { name: 'SpamTask', fields: [] },
+        ];
+        const enums = ['WorkItemStateCategory', 'WorkItemRelationType', 'WorkItemPriority'];
+        const own = separateEngineDeclarations(byFile, models, enums);
+        expect([...own.models].sort()).toEqual(['PmFollowUp', 'WorkItem', 'WorkItemRelation']);
+        // An enum a model outside the module also uses is not the module's alone.
+        expect([...own.enums].sort()).toEqual(['WorkItemRelationType', 'WorkItemStateCategory']);
+        const shapesOf = models.map((m) => ({ name: m.name, fields: m.fields.map((f) => f.name) }));
+        const problems = judgeLookalikes(shapesOf, enums, { models: new Set(['Task']), enums: new Set() }, {}, own);
+        expect(problems.map((p) => p.split(':')[0]).sort()).toEqual(['CrmWorkItem', 'ErpCloseStep', 'SpamTask', 'enum WorkItemPriority'].sort());
+    });
+
+    it('names the separate engines the import rule names, each with its decision', () => {
+        expect(Object.keys(SEPARATE_WORK_ENGINES)).toEqual([...scope.SEPARATE_WORK_ENGINE_MODULES]);
+        expect(Object.values(SEPARATE_WORK_ENGINES).filter((reason) => !/owner decision \d+/i.test(reason))).toEqual([]);
+        expect(separateEngineOfPath('prisma/schema/pm-work.prisma')).toBe('PM');
+        expect(separateEngineOfPath('src/app-layer/usecases/pm/work-item.ts')).toBe('PM');
+        expect(separateEngineOfPath('src/app-layer/usecases/spam-filter.ts')).toBeNull();
+        expect(separateEngineOfPath('src/app-layer/usecases/crm/leads.ts')).toBeNull();
+    });
+
     it('lets ordinary records with a due date or an assignment timestamp through', () => {
         const engine = { models: new Set(['Task']), enums: new Set<string>() };
         const fixtures: ModelShape[] = [
@@ -254,7 +376,7 @@ describe('no model or enum outside the engine is a task of its own', () => {
 
 describe('records attach to tasks through TaskLink', () => {
     it('holds of the schema', () => {
-        expect(judgeEngineKeys(schemaModels, engineModels, ownership, ENGINE_DOMAIN_KEYS)).toEqual([]);
+        expect(judgeEngineKeys(schemaModels, engineModels, ownership, ENGINE_DOMAIN_KEYS, separateModelOwners)).toEqual([]);
     });
 
     it('lists no engine key that no longer exists', () => {
@@ -286,6 +408,14 @@ describe('records attach to tasks through TaskLink', () => {
             'ErpInvoice.approvalTask → Task: ERP attaches to a task through TaskLink, not a key into the task tables',
             'Task.risk → Risk: the task engine holds no new key into a domain model; link it through TaskLink',
         ]);
+        // A separate engine's model holds no key into a task table either,
+        // whoever the ownership map names as its owner.
+        const pmFixtures: RelationShape[] = [
+            { name: 'WorkItem', relations: [{ field: 'task', target: 'Task' }, { field: 'creator', target: 'User' }] },
+        ];
+        expect(judgeEngineKeys(pmFixtures, engine, owners, {}, new Map([['WorkItem', 'PM']]))).toEqual([
+            'WorkItem.task → Task: PM runs a separate work engine and holds no key into the task tables',
+        ]);
     });
 });
 
@@ -296,15 +426,24 @@ describe('module code reaches tasks through the task usecases', () => {
     it('no module file touches a task table', () => {
         expect(files.length).toBeGreaterThan(2000);
         const problems = files
-            .filter((f) => moduleOfPath(f) !== null)
+            .filter((f) => moduleOfPath(f) !== null || separateEngineOfPath(f) !== null)
             .flatMap((f) => judgeEngineAccess(f, scanDataAccess(readRepoFile(f), f, delegates, tables).accesses, engineModels));
         expect(problems).toEqual([]);
     });
 
-    it('every module may import the task usecases, and they exist', () => {
+    it("every module but a separate engine's may import the task usecases, and they exist", () => {
         expect(files).toContain(ENGINE_USECASES);
-        const refused = PATH_MODULES.filter((m) => scope.appLayerGrantFor(m, ENGINE_USECASES) === null);
-        expect(refused).toEqual([]);
+        const sharing = PATH_MODULES.filter((m) => SEPARATE_WORK_ENGINES[m] === undefined);
+        expect(sharing.length).toBeGreaterThan(0);
+        expect(sharing.filter((m) => scope.appLayerGrantFor(m, ENGINE_USECASES) === null)).toEqual([]);
+    });
+
+    it('refuses the task engine to a separate engine, whether or not it is a path module yet', () => {
+        for (const m of Object.keys(SEPARATE_WORK_ENGINES)) {
+            expect(scope.appLayerGrantFor(m, ENGINE_USECASES)).toBeNull();
+            expect(scope.appLayerGrantFor(m, 'src/app-layer/repositories/TaskRepository.ts')).toBeNull();
+            expect(scope.appLayerGrantFor(m, 'src/app-layer/usecases/task-module.ts')).toBeNull();
+        }
     });
 
     it('refuses a delegate call or raw SQL on a task table from module code, and only from module code', () => {
@@ -317,5 +456,11 @@ describe('module code reaches tasks through the task usecases', () => {
         expect(judgeEngineAccess(crmFile, scan(delegateCall, crmFile), engineModels)).toHaveLength(2);
         expect(judgeEngineAccess(erpFile, scan(raw, erpFile), engineModels)).toHaveLength(1);
         expect(judgeEngineAccess(legacyFile, scan(delegateCall, legacyFile), engineModels)).toEqual([]);
+        const pmFile = 'src/app-layer/usecases/pm/work-item.ts';
+        expect(judgeEngineAccess(pmFile, scan(delegateCall, pmFile), engineModels)).toEqual([
+            expect.stringContaining('PM runs a separate work engine and never touches a task table'),
+            expect.stringContaining('PM runs a separate work engine and never touches a task table'),
+        ]);
+        expect(judgeEngineAccess(pmFile, scan(raw, pmFile), engineModels)).toHaveLength(1);
     });
 });

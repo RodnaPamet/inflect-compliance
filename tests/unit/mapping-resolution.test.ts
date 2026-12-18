@@ -655,4 +655,115 @@ describe('Mapping Resolution Engine', () => {
             expect(result.paths).toHaveLength(50);
         });
     });
+
+    // ─── The depth bound says whether it hid anything ────────────
+    describe('stats.depthLimited', () => {
+        // A chain C0 → C1 → … → C<length>, one edge a hop, alternating
+        // framework so the framework filter has something to exclude.
+        const chainNode = (i: number) => ({
+            reqId: `req-c${i}`,
+            code: `C${i}`,
+            title: `Chain ${i}`,
+            fwKey: i % 2 === 0 ? 'EVEN' : 'ODD',
+            fwName: i % 2 === 0 ? 'Even' : 'Odd',
+        });
+
+        /**
+         * A loader over a chain of `length` edges that counts its calls. The
+         * edge out of `C<weakFrom>` (when given) is RELATED, every other EQUAL.
+         */
+        function countingChain(length: number, opts: { weakFrom?: number } = {}) {
+            const calls: string[] = [];
+            const loader: MappingEdgeLoader = async (id) => {
+                calls.push(id);
+                const i = Number(id.replace('req-c', ''));
+                if (!Number.isInteger(i) || i >= length) return [];
+                return [makeEdge(`c${i}`, chainNode(i), chainNode(i + 1), i === opts.weakFrom ? 'RELATED' : 'EQUAL')];
+            };
+            return { loader, calls };
+        }
+
+        it('is TRUE when the chain is one edge longer than maxDepth, at one extra loader call', async () => {
+            const { loader, calls } = countingChain(3);
+            const result = await resolveMapping({ sourceRequirementId: 'req-c0', maxDepth: 2 }, loader);
+
+            expect(result.paths.map((p) => p.target.requirementCode)).toEqual(['C1', 'C2']);
+            expect(result.stats.depthLimited).toBe(true);
+            // C0 and C1 expanded (N = 2), then ONE probe of C2, the node at the bound.
+            expect(calls).toEqual(['req-c0', 'req-c1', 'req-c2']);
+        });
+
+        it('is FALSE when the chain ends exactly at maxDepth — the probe runs and finds nothing', async () => {
+            const { loader, calls } = countingChain(2);
+            const result = await resolveMapping({ sourceRequirementId: 'req-c0', maxDepth: 2 }, loader);
+
+            expect(result.paths).toHaveLength(2);
+            expect(result.stats.depthLimited).toBe(false);
+            expect(calls).toEqual(['req-c0', 'req-c1', 'req-c2']);
+        });
+
+        it('makes no extra loader call when the walk never reached maxDepth', async () => {
+            const { loader, calls } = countingChain(1);
+            const result = await resolveMapping({ sourceRequirementId: 'req-c0', maxDepth: 3 }, loader);
+
+            expect(result.paths).toHaveLength(1);
+            expect(result.stats.depthLimited).toBe(false);
+            // C0 expanded, C1 expanded (found nothing): N = 2, and no probe.
+            expect(calls).toEqual(['req-c0', 'req-c1']);
+        });
+
+        it('is FALSE when the only edge past the bound fails the minimum strength', async () => {
+            // C2 → C3 is RELATED; the walk asks for INTERSECT or better.
+            const { loader, calls } = countingChain(3, { weakFrom: 2 });
+            const result = await resolveMapping(
+                { sourceRequirementId: 'req-c0', maxDepth: 2, minStrength: 'INTERSECT' },
+                loader,
+            );
+
+            expect(result.paths).toHaveLength(2);
+            expect(result.stats.depthLimited).toBe(false);
+            expect(calls).toHaveLength(3);
+        });
+
+        it('is TRUE under a minimum strength the edge past the bound meets — the filter is not a blanket no', async () => {
+            const { loader } = countingChain(3);
+            const result = await resolveMapping(
+                { sourceRequirementId: 'req-c0', maxDepth: 2, minStrength: 'INTERSECT' },
+                loader,
+            );
+            expect(result.paths).toHaveLength(2);
+            expect(result.stats.depthLimited).toBe(true);
+        });
+
+        it('is FALSE when the only edge past the bound lands outside the target frameworks', async () => {
+            // C3 is in ODD; the walk asks for EVEN targets only.
+            const { loader } = countingChain(3);
+            const result = await resolveMapping(
+                { sourceRequirementId: 'req-c0', maxDepth: 2, targetFrameworkKeys: ['EVEN'] },
+                loader,
+            );
+            expect(result.stats.depthLimited).toBe(false);
+
+            const odd = await resolveMapping(
+                { sourceRequirementId: 'req-c0', maxDepth: 2, targetFrameworkKeys: ['ODD'] },
+                loader,
+            );
+            expect(odd.stats.depthLimited).toBe(true);
+        });
+
+        it('is FALSE when the edge past the bound returns to a requirement already reached', async () => {
+            // C2 → C1: a cycle, not a route the bound cut off.
+            const calls: string[] = [];
+            const loader: MappingEdgeLoader = async (id) => {
+                calls.push(id);
+                if (id === 'req-c0') return [makeEdge('a', chainNode(0), chainNode(1), 'EQUAL')];
+                if (id === 'req-c1') return [makeEdge('b', chainNode(1), chainNode(2), 'EQUAL')];
+                if (id === 'req-c2') return [makeEdge('c', chainNode(2), chainNode(1), 'EQUAL')];
+                return [];
+            };
+            const result = await resolveMapping({ sourceRequirementId: 'req-c0', maxDepth: 2 }, loader);
+            expect(result.stats.depthLimited).toBe(false);
+            expect(calls).toEqual(['req-c0', 'req-c1', 'req-c2']);
+        });
+    });
 });

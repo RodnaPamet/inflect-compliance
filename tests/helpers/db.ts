@@ -1151,17 +1151,38 @@ export const RESET_TABLES: readonly string[] = [
  * reachable from a test with a name that does not exist — proving the
  * check can fail is the only way to know it can also pass for a reason.
  */
+/**
+ * Every application table in the two Postgres schemas (owner decision 808:
+ * `public`, and the PM module's `pm`), by name, with its schema. Prisma keeps
+ * model names unique across schemas, so a name names one table.
+ */
+async function presentTables(prisma: PrismaClient): Promise<Map<string, string>> {
+    // No parameters and no interpolation: the whole table list comes back
+    // and the comparison happens in JS.
+    const rows = await prisma.$queryRawUnsafe<{ table_name: string; table_schema: string }[]>(
+        `SELECT table_name, table_schema FROM information_schema.tables
+          WHERE table_schema IN ('public', 'pm') AND table_type = 'BASE TABLE'`,
+    );
+    return new Map(rows.map((r) => [r.table_name, r.table_schema]));
+}
+
 export async function resolveResetTables(
     prisma: PrismaClient,
     tables: readonly string[] = RESET_TABLES,
 ): Promise<string[]> {
-    // No parameters and no interpolation: the whole public table list
-    // comes back and the comparison happens in JS.
-    const rows = await prisma.$queryRawUnsafe<{ table_name: string }[]>(
-        `SELECT table_name FROM information_schema.tables
-          WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
-    );
-    const present = new Set(rows.map((r) => r.table_name));
+    return (await resolveResetTargets(prisma, tables)).map((t) => t.name);
+}
+
+/**
+ * The listed tables that exist, each with the schema it was found in, from
+ * ONE catalogue read: the reset is one query and one statement whatever the
+ * list's length (`tests/integration/reset-database-truncates-what-it-names.test.ts`).
+ */
+async function resolveResetTargets(
+    prisma: PrismaClient,
+    tables: readonly string[],
+): Promise<{ name: string; schema: string }[]> {
+    const present = await presentTables(prisma);
     const missing = tables.filter((t) => !present.has(t));
     if (missing.length > 0) {
         throw new Error(
@@ -1176,7 +1197,7 @@ export async function resolveResetTables(
     // Returned in the caller's order, so concurrent resets request the
     // same locks in the same sequence and cannot deadlock against
     // each other.
-    return tables.filter((t) => present.has(t));
+    return tables.filter((t) => present.has(t)).map((name) => ({ name, schema: present.get(name) as string }));
 }
 
 /**
@@ -1213,11 +1234,12 @@ export async function resolveResetTables(
  * and nothing asserts them.
  */
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
-    const tables = await resolveResetTables(prisma);
-    if (tables.length === 0) return;
+    const targets = await resolveResetTargets(prisma, RESET_TABLES);
+    if (targets.length === 0) return;
     // Safe to interpolate: every name survived the information_schema
-    // check above, so each is a real identifier in this database.
-    const list = tables.map((t) => `"${t}"`).join(', ');
+    // check above, so each is a real identifier in this database, and each
+    // is qualified by the schema it was found in (`public` or `pm`).
+    const list = targets.map((t) => `"${t.schema}"."${t.name}"`).join(', ');
     await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} CASCADE`);
 }
 

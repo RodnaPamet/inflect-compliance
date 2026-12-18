@@ -153,6 +153,22 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
         return NextResponse.next();
     }
 
+    // ── 0d2. A CRM booking link's page — rate-limit (per address), THEN
+    // allow (Inflect Business P08.3d). `/crm-booking/<token>` is anonymous
+    // and token-gated: the page asks the API's own link check by the
+    // token's hash (does it open, in which language), and the booking itself
+    // comes from
+    // `/api/crm-booking/<token>`, which carries its own per-address limits
+    // in the handler. Keyed by address alone, never by the token: a token in
+    // a rate-limit key is a capability written to the limiter's store.
+    if (pathname.startsWith('/crm-booking/')) {
+        const rl = await checkApiReadRateLimit(req, null, 'crmbookingpage');
+        if (!rl.ok && rl.response) {
+            return rl.response;
+        }
+        return NextResponse.next();
+    }
+
     // ── 0e. CSP violation report — meter the operator GET, leave the
     // browser POST alone. Same shape as 0–0d: an anonymous-at-the-edge path
     // whose credential is verified in the handler, rate-limited BEFORE the

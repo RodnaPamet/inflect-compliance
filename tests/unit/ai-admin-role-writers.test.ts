@@ -119,6 +119,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/roles.ts':
         'TENANT_ROLES (readers), MEMBER_ROLE_CHANGE_ROLES (the role change), OWNER_MANAGED_ROLES, BUILT_IN_SCOPE_ROLES',
     'src/lib/permissions.ts': 'getPermissionsForRole: READER’s set plus the agent keys',
+    'src/lib/modules/pm/contract/roles.ts': 'defaultPmRole: the PM module role an AI_ADMIN takes with no row (none, owner decision 817); writes no membership',
     'src/lib/tenant-context.ts': 'ROLE_ORDER: READER’s rung of the coarse ladder',
     'src/lib/agentic/agent-authority.ts': 'ROLE_RANK: READER’s rung, a label only',
     'src/lib/auth.ts': 'ROLE_HIERARCHY and canRead: READER’s rung',

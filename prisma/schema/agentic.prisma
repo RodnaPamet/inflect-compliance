@@ -9,7 +9,7 @@
 /// (the proposed content, validated + Epic-D sanitised at the propose boundary)
 /// and `rationale` are encrypted at rest (Epic B — see encrypted-fields.ts).
 model AgentProposal {
-  id                   String               @id @default(cuid())
+  id                   String                 @id @default(cuid())
   tenantId             String
   kind                 AgentProposalKind
   /// CREATE (queue a new record) or UPDATE (change one that already exists).
@@ -17,7 +17,7 @@ model AgentProposal {
   /// NULL here would be a third state the diff builder would have to guess at —
   /// see `AgentProposalOperation` in enums.prisma.
   operation            AgentProposalOperation @default(CREATE)
-  status               SuggestionItemStatus @default(PENDING)
+  status               SuggestionItemStatus   @default(PENDING)
   payloadJson          String
   /// The id of the record an UPDATE proposal would change. NULL for a CREATE,
   /// and a database CHECK (`AgentProposal_update_requires_target`) refuses an
@@ -101,8 +101,8 @@ model AgentProposal {
   /// unique target for Postgres to point at. The CHECK below carries the half
   /// that IS enforceable: a step ordinal naming no run addresses nothing, so it
   /// must not be storable.
-  runId                String?
-  stepSeq              Int?
+  runId   String?
+  stepSeq Int?
 
   /// ─── The agentic OUTPUT GUARD verdict (see ai/guard/proposal-guard.ts) ───
   ///
@@ -111,18 +111,18 @@ model AgentProposal {
   /// The default is CLEAN so pre-guard rows read as unscanned-but-permitted
   /// rather than as scanned-and-clean — which they were, since the queue they
   /// entered had no guard.
-  guardVerdict         AgentGuardVerdict    @default(CLEAN)
+  guardVerdict     AgentGuardVerdict      @default(CLEAN)
   /// The stable rule ids that fired. Ids ONLY — never the matched text, so this
   /// column can be read by an operator surface without leaking the payload.
-  guardRuleIds         String[]             @default([])
+  guardRuleIds     String[]               @default([])
   /// `sha256:<hex>` over (kind, payload, rationale). The join key that proves
   /// "the same content was guarded" without persisting the content. Same
   /// construction as `AiDecisionLog.inputDigest`.
-  guardInputDigest     String?
+  guardInputDigest String?
   /// The trust label the guarded content carried. Defaults to the untrusted
   /// value: an agent proposal is third-party content by construction, and a row
   /// that somehow arrives without a label must not read as tenant-authored.
-  guardProvenance      AgentContentProvenance @default(THIRD_PARTY_INGESTED)
+  guardProvenance  AgentContentProvenance @default(THIRD_PARTY_INGESTED)
 
   /// HOW MANY DISTINCT HUMANS must approve this proposal — resolved ONCE, at
   /// the propose seam, by `resolveApprovalRequirement` in
@@ -145,7 +145,7 @@ model AgentProposal {
   /// requirement was never computed, and it reads as
   /// `UNKNOWN_REQUIREMENT_APPROVALS` (2) at EVERY consumer including the
   /// trigger — an uncomputed requirement must not be the cheapest one.
-  requiredApprovals    Int?
+  requiredApprovals Int?
   /// WHEN THE REVIEW WINDOW CLOSES. Past this instant the proposal cannot be
   /// approved, and the `agent-proposal-expiry` sweep moves it to `EXPIRED`.
   ///
@@ -166,23 +166,23 @@ model AgentProposal {
   /// absence as "window closed" would retire every in-flight proposal at the
   /// moment of deploy — an outage wearing the costume of a control. The sweep
   /// stamps a deadline onto those rows instead.
-  expiresAt            DateTime?
+  expiresAt         DateTime?
 
-  createdAt            DateTime             @default(now())
-  updatedAt            DateTime             @updatedAt
-  tenant               Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  agent                RegisteredAgent?     @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  createdAt DateTime                @default(now())
+  updatedAt DateTime                @updatedAt
+  tenant    Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent     RegisteredAgent?        @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
   /// Composite FK so a proposal can never point at another tenant's run, the
   /// shape every tenant-scoped child here uses. `Restrict` matches the `agent`
   /// relation directly above: a run is the evidence for the proposals it
   /// produced, so deleting one out from under them has to be refused rather
   /// than silently nulling the link that made them reviewable.
-  run                  WorkflowRun?         @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  approvals            AgentProposalApproval[]
+  run       WorkflowRun?            @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  approvals AgentProposalApproval[]
 
   /// Composite parent key, so an approval can never point cross-tenant. Same
   /// shape `AgentPolicyCard` carries for its versions.
-  sampleAudits         AgentProposalSampleAudit[]
+  sampleAudits AgentProposalSampleAudit[]
 
   /// Composite parent key, so a sample-audit row can never point at another
   /// tenant's proposal — the same shape `AgentPolicyCard` carries for its
@@ -234,6 +234,7 @@ model AgentProposal {
   /// would be a prefix it never supplies. The tenant-leading index above still
   /// exists and still serves every per-tenant read.
   @@index([status, expiresAt])
+  @@schema("public")
 }
 
 /// OWASP ASI09 — the RETROSPECTIVE SAMPLE AUDIT of an approved proposal.
@@ -309,6 +310,7 @@ model AgentProposalSampleAudit {
   @@unique([tenantId, proposalId])
   /// The reviewer's queue: open audits for this tenant, oldest first.
   @@index([tenantId, outcome, sampledAt])
+  @@schema("public")
 }
 
 /// Tenant-scoped: ONE HUMAN'S SIGNATURE on one agent proposal.
@@ -384,6 +386,7 @@ model AgentProposalApproval {
   /// ONE signature per human per proposal. The four-eyes constraint itself.
   @@unique([tenantId, proposalId, approverUserId])
   @@index([tenantId, proposalId])
+  @@schema("public")
 }
 
 /// Epic Agentic 1A — a durable, audited, human-gated agentic workflow run. The
@@ -394,14 +397,14 @@ model AgentProposalApproval {
 /// (accumulated state) and `summary` (the output artifact) are encrypted at rest
 /// (Epic B — see encrypted-fields.ts).
 model WorkflowRun {
-  id                String            @id @default(cuid())
-  tenantId          String
-  workflowKey       String
-  status            WorkflowRunStatus @default(RUNNING)
-  startedByUserId   String?
-  triggeredViaKeyId String?
-  startedAt         DateTime          @default(now())
-  completedAt       DateTime?
+  id                      String                       @id @default(cuid())
+  tenantId                String
+  workflowKey             String
+  status                  WorkflowRunStatus            @default(RUNNING)
+  startedByUserId         String?
+  triggeredViaKeyId       String?
+  startedAt               DateTime                     @default(now())
+  completedAt             DateTime?
   /// WHEN THE HUMAN'S WINDOW CLOSES, pinned when the run parks at a
   /// HUMAN_CHECKPOINT from that step's mandatory `approvalWindow`.
   ///
@@ -418,8 +421,8 @@ model WorkflowRun {
   /// later one gets a fresh window for that step, because it is a new
   /// decision by (possibly) a new person. A single checkpoint's clock runs
   /// once and never restarts.
-  approvalExpiresAt DateTime?
-  contextJson       String?
+  approvalExpiresAt       DateTime?
+  contextJson             String?
   /// Chain head over `contextJson` — the SHA-256 link computed by
   /// `sealContext` in `src/lib/agentic/context-integrity.ts` (OWASP ASI06).
   ///
@@ -440,7 +443,7 @@ model WorkflowRun {
   /// sealed. Any run in flight across the deploy that adds this column is
   /// therefore halted, on purpose — trust-on-first-use here would let anyone
   /// who can clear the head bypass the chain entirely.
-  contextHash       String?
+  contextHash             String?
   /// UNPOPULATED, AND NOT A PLACEHOLDER (#3910). Nothing in `src` writes this
   /// column, and nothing has; every run ever executed has it NULL.
   ///
@@ -461,16 +464,16 @@ model WorkflowRun {
   /// `tests/guardrails/agentic-engine-coverage.test.ts` keeps this comment TRUE:
   /// it fails if any `workflowRun` write starts setting `summary`. If you are
   /// adding a writer, that is fine — update this comment in the same diff.
-  summary           String?
-  stepCount         Int               @default(0)
-  costTokens        Int               @default(0)
-  errorMessage      String?
+  summary                 String?
+  stepCount               Int                          @default(0)
+  costTokens              Int                          @default(0)
+  errorMessage            String?
   /// Which registered agent this run belongs to. Same nullable-in-schema,
   /// required-at-the-usecase split as `AgentProposal.agentId` above, and for the
   /// same reason: the column is added to a populated table in the migration that
   /// backfills it, so it cannot be NOT NULL at ALTER time. A NULL means
   /// "pre-register", not "any agent".
-  agentId           String?
+  agentId                 String?
   /// WHICH AUTOMATION-RULE FIRING CAUSED THIS RUN (#3537).
   ///
   /// NULL for a human-started run and for an MCP-credential-started one: they
@@ -494,7 +497,7 @@ model WorkflowRun {
   /// runs resolves precisely, where joining on `(agentId, workflowKey)` does
   /// not: two rules may invoke the same agent on the same workflow, and a
   /// human may start the same workflow for the same agent.
-  parentExecutionId String?
+  parentExecutionId       String?
   /// WHICH VERSION OF THE AGENT'S POLICY CARD WAS IN FORCE when this run was
   /// admitted. Same three states and the same write-once trigger as
   /// `AgentProposal.policyCardVersion` above — see that comment.
@@ -506,7 +509,7 @@ model WorkflowRun {
   /// (`MCP_TOOL_INVOKED` / `AUTHZ_DENIED`) carries the version that decided it.
   /// This column answers "what did this run open under", which is the question
   /// that stops being answerable once the card has moved on.
-  policyCardVersion Int?
+  policyCardVersion       Int?
   /// WHICH ENGINE WALKED THIS RUN — the driver `selectRunDriver` actually
   /// chose, not the one the tenant configured or the definition asked for.
   ///
@@ -531,7 +534,7 @@ model WorkflowRun {
   /// second driver exists a run spanning an operator's toggle could walk its
   /// later segments on the other engine. The per-segment truth would belong on
   /// `WorkflowStep`, and this column would keep meaning what it says.
-  driver            AgentDriverMode   @default(STATIC)
+  driver                  AgentDriverMode              @default(STATIC)
   /// WHAT THIS RUN WAS TAUGHT (#3666): one `{ name, version, contentHash }`
   /// per skill the run mounted, in declaration order, written in the CREATE.
   ///
@@ -549,7 +552,7 @@ model WorkflowRun {
   ///
   /// Names and hashes only — no skill text — so it is not in the Epic B
   /// encryption manifest; the hash points at the document in the repository.
-  mountedSkills     Json?
+  mountedSkills           Json?
   /// THE AGENT PROFILE VERSION THIS RUN EXECUTES (Step 1a, #4143), or NULL
   /// for every run of a registered workflow. A plain id with no FK, as
   /// `parentExecutionId` is: the run must say what it was told after the
@@ -597,10 +600,10 @@ model WorkflowRun {
   /// never dispatches an external write above `PROPOSE_ONLY` (threat-model
   /// R17) and never sends an outbound A2A task (R14). WRITE-ONCE at the
   /// database with `inboundMessageId`, so a later UPDATE cannot lift either.
-  inboundPeerId     String?
+  inboundPeerId           String?
   /// The `PeerAgentMessage` (INBOUND, TASK) whose verified, signed message
   /// started this run. A plain id, for the reason above.
-  inboundMessageId  String?
+  inboundMessageId        String?
   /// THE SAME TWO NARROWINGS, FOR A HOST CONSUMER (#3861).
   ///
   /// Separate columns rather than reusing `inboundPeerId`, which is a plain id
@@ -613,9 +616,9 @@ model WorkflowRun {
   /// segment and LOSES it on a person's resume or a queued Flue segment —
   /// a run that starts at `PROPOSE_ONLY` and resumes able to write. Write-once
   /// with `inboundHostMessageId`, by the same trigger, for the same reason.
-  inboundHostConsumerId String?
+  inboundHostConsumerId   String?
   /// The `HostConsumerMessage` whose request started this run. A plain id.
-  inboundHostMessageId  String?
+  inboundHostMessageId    String?
   /// WHO IS EXECUTING THIS RUN RIGHT NOW (#5854 finding 2): the attempt token
   /// of the worker that claimed it, or NULL when nobody holds it.
   ///
@@ -631,12 +634,12 @@ model WorkflowRun {
   /// Written ONLY by `src/lib/agentic/run-lease.ts` (claim, renew, release)
   /// and cleared by the SIGTERM drain and the reaper. A run executed inline (a
   /// static start or resume in the request) takes no lease and is unchanged.
-  leaseHolder       String?
+  leaseHolder             String?
   /// When the holder's claim lapses unless renewed. Set from the DATABASE's
   /// clock, never an application host's. An expired lease lets ANOTHER worker
   /// claim the run; it does not fence the holder, which is fenced only once
   /// somebody else holds the token.
-  leaseExpiresAt    DateTime?
+  leaseExpiresAt          DateTime?
   /// HOSTED: this Managed Agents run took a slot in INFLECT's own Anthropic
   /// workspace (Step 6b of `docs/claude-managed-agents-design.md`, shape
   /// MA-C1). Set to true ONLY by the SQL function
@@ -648,7 +651,7 @@ model WorkflowRun {
   /// executing (settled, or its lease released or lapsed) stops counting by
   /// itself. With the costs on the run row, it is also how a tenant's hosted
   /// usage is read: Inflect pays for those runs.
-  hostedManagedAgents Boolean           @default(false)
+  hostedManagedAgents     Boolean                      @default(false)
   /// HOSTED SESSION TIME (#4173, owner decision 4 of 2026-11-25): the sum of
   /// `usage.active_seconds` over this run's sessions in Inflect's own
   /// workspace whose usage was read at settle. Anthropic prices a session's
@@ -658,41 +661,31 @@ model WorkflowRun {
   /// "not known". Written ONLY by `managed-agents/session-usage.ts`, and only
   /// on a hosted run (a CHECK: a run in the tenant's own workspace records
   /// nothing here, because that cost is the customer's).
-  hostedSessionSeconds Float?
+  hostedSessionSeconds    Float?
   /// Hosted sessions this run created whose usage has NOT been read: counted
   /// up when the session's `SESSION_CREATED` step is written, down when its
   /// usage is read at settle. Above zero, `hostedSessionSeconds` is a lower
   /// bound and the rest is UNKNOWN: a read that failed, a session still
   /// running at settle, or one a dead worker left for the reconciliation.
-  hostedSessionsUnmetered Int           @default(0)
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  agent             RegisteredAgent?  @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  steps             WorkflowStep[]
-  proposals         AgentProposal[]
+  hostedSessionsUnmetered Int                          @default(0)
+  createdAt               DateTime                     @default(now())
+  updatedAt               DateTime                     @updatedAt
+  tenant                  Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent                   RegisteredAgent?             @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  steps                   WorkflowStep[]
+  proposals               AgentProposal[]
   /// The owner suggestion a `discovered-agent-review` run's answer parsed into
   /// (#3728) — at most one, and only for that workflow.
-  reviewAttributions DiscoveredAgentAttribution[]
+  reviewAttributions      DiscoveredAgentAttribution[]
   /// The tool calls this run deferred to a person (Step 2f, #5530): one row per
   /// deferral, the proposal it waits for and the transcript it resumes from.
-  deferrals          WorkflowRunDeferral[]
+  deferrals               WorkflowRunDeferral[]
   /// Where this run continues from when a retry or a lease takeover picks it
   /// up (#5854 item 3): at most one row, by `@@unique([tenantId, runId])`.
-  checkpoints        WorkflowRunCheckpoint[]
+  checkpoints             WorkflowRunCheckpoint[]
   /// The A2A push subscription a pinned peer set on this task (#6123): at most
   /// one, by `@@unique([tenantId, runId])`.
-  a2aPushSubscriptions A2aPushSubscription[]
-
-  @@index([tenantId, status, startedAt])
-  /// A pinned peer listing the tasks it started (A2A `tasks/list`, #6122).
-  @@index([tenantId, inboundPeerId, startedAt])
-  @@index([tenantId, agentId])
-  /// The canvas query: every run one rule firing started, for one tenant.
-  @@index([tenantId, parentExecutionId])
-  /// The hosted capacity count (Step 6b): the hosted runs still RUNNING,
-  /// across every tenant, read under the claim function's advisory lock.
-  @@index([hostedManagedAgents, status])
+  a2aPushSubscriptions    A2aPushSubscription[]
 
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
@@ -702,15 +695,26 @@ model WorkflowRun {
   agent365TelemetryExport Agent365TelemetryExport?
   agent365WorkIqToken     Agent365WorkIqToken?
   agent365Message         Agent365Message?
+
   @@unique([id, tenantId])
+  @@index([tenantId, status, startedAt])
+  /// A pinned peer listing the tasks it started (A2A `tasks/list`, #6122).
+  @@index([tenantId, inboundPeerId, startedAt])
+  @@index([tenantId, agentId])
+  /// The canvas query: every run one rule firing started, for one tenant.
+  @@index([tenantId, parentExecutionId])
+  /// The hosted capacity count (Step 6b): the hosted runs still RUNNING,
+  /// across every tenant, read under the claim function's advisory lock.
+  @@index([hostedManagedAgents, status])
+  @@schema("public")
 }
 
 /// An append-only record of one workflow step — the run's audit narrative.
 model WorkflowStep {
-  id          String             @id @default(cuid())
-  runId       String
-  tenantId    String
-  seq         Int
+  id           String             @id @default(cuid())
+  runId        String
+  tenantId     String
+  seq          Int
   /// The CONTEXT-CHAIN position in force when this step was recorded.
   ///
   /// The replay anchor, and it lives HERE rather than on `WorkflowRun` for one
@@ -722,11 +726,11 @@ model WorkflowStep {
   ///
   /// Nullable: added to a populated table, and a step recorded before this
   /// column existed genuinely does not know its position.
-  contextSeq  Int?
-  kind        WorkflowStepKind
-  toolCalled  String?
-  inputJson   String?
-  outputJson  String?
+  contextSeq   Int?
+  kind         WorkflowStepKind
+  toolCalled   String?
+  inputJson    String?
+  outputJson   String?
   /// ─── What the guard said about THIS step ────────────────────────────────
   /// NULL means no guard ran here, and that is a different fact from CLEAN.
   /// A checkpoint or a synthesis reaches no tenant content and is never
@@ -743,7 +747,7 @@ model WorkflowStep {
   /// reported usage. `WorkflowRun.costTokens` remains the enforced total and
   /// the cap still reads it; this is the per-step breakdown an incident
   /// review wants, which the run total cannot give.
-  costTokens  Int?
+  costTokens   Int?
   /// The inline sub-agent this step belongs to (Step 2e of
   /// `docs/claude-tool-runner-design.md`), set on every MODEL_CALL and
   /// TOOL_CALL a sub-agent produces and NULL on every parent step. A column,
@@ -751,13 +755,14 @@ model WorkflowStep {
   /// and a key added to them could not be told from an argument of that name.
   /// CHECK: NULL or the name pattern `^[a-z][a-z0-9_]{1,39}$`.
   subagentName String?
-  status      WorkflowStepStatus @default(PENDING)
-  at          DateTime           @default(now())
-  actorUserId String?
-  run         WorkflowRun        @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  status       WorkflowStepStatus @default(PENDING)
+  at           DateTime           @default(now())
+  actorUserId  String?
+  run          WorkflowRun        @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
   @@index([runId, seq])
   @@index([tenantId, runId])
+  @@schema("public")
 }
 
 /// Epic Agentic — the agent REGISTER: one row per autonomous agent a tenant
@@ -919,71 +924,71 @@ model RegisteredAgent {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  aiSystem  AiSystem        @relation(fields: [aiSystemId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  owner     User            @relation("RegisteredAgentOwner", fields: [ownerUserId], references: [id])
-  vendor    Vendor?         @relation("RegisteredAgentVendor", fields: [vendorId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  proposals AgentProposal[]
-  runs      WorkflowRun[]
+  tenant                        Tenant                              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  aiSystem                      AiSystem                            @relation(fields: [aiSystemId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  owner                         User                                @relation("RegisteredAgentOwner", fields: [ownerUserId], references: [id])
+  vendor                        Vendor?                             @relation("RegisteredAgentVendor", fields: [vendorId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  proposals                     AgentProposal[]
+  runs                          WorkflowRun[]
   /// The credentials that speak for this agent. Many, not one: rotation issues
   /// a new key before revoking the old, and an agent must not become
   /// unregistered for the width of that window.
-  apiKeys   TenantApiKey[]
+  apiKeys                       TenantApiKey[]
   /// The tools this agent is allowed to reach. EMPTY MEANS NONE — the list is
   /// an allowlist, and an agent nobody has granted anything to can call nothing.
-  tools     RegisteredAgentTool[]
+  tools                         RegisteredAgentTool[]
   /// The agent-risk-assessment runs against this agent (Epic Agentic 3). Many,
   /// not one: a re-score after a staleness trigger is a NEW run, so the
   /// previous judgement and the basis it was true of stay legible.
-  assessments AgentRiskAssessment[]
+  assessments                   AgentRiskAssessment[]
   /// The agent's policy card (Epic Agentic 5) — at most one, holding many
   /// versions. Optional because an agent registered before the card existed has
   /// none, and an absent card contributes NO term at the tool boundary: the
   /// register's own governance artefact must never be the thing that takes a
   /// working agent dark.
-  policyCard  AgentPolicyCard?
+  policyCard                    AgentPolicyCard?
   /// What the agent should DO, as a customer wrote it (Step 1a, #4143). At
   /// most one, holding many versions. Never what it may REACH: its tools are a
   /// subset of `tools` above, checked at save and again at run.
-  profile     AgentProfile?
+  profile                       AgentProfile?
   /// What the agent can SPEND, as declared and reviewed (Agent Pay Phase 1).
   /// A declaration to review, never a grant Inflect enforces at payment time:
   /// the issuer enforces the token's limits.
-  spendingAuthorities AgentSpendingAuthority[]
+  spendingAuthorities           AgentSpendingAuthority[]
   /// The agent's own behavioural history, and the latch it can throw. The
   /// breaker is optional for the same reason the card is: an agent registered
   /// before it existed has none, and an absent breaker refuses nothing.
-  behaviourWindows AgentBehaviourWindow[]
-  circuitBreaker   AgentCircuitBreaker?
+  behaviourWindows              AgentBehaviourWindow[]
+  circuitBreaker                AgentCircuitBreaker?
   /// The nightly behaviour fingerprint (Morpheus roadmap Phase 1): one row per
   /// active UTC day, and one per day that scored anomalous.
-  behaviourBaselineDays AgentBehaviourBaseline[]
-  behaviourAnomalies    AgentBehaviourAnomaly[]
+  behaviourBaselineDays         AgentBehaviourBaseline[]
+  behaviourAnomalies            AgentBehaviourAnomaly[]
   /// Harness assurance (#3665): the keys this agent signs scans with when it
   /// is a scanner, the scans it signed, and the discovered agents a scan
   /// reconciled to this register row.
-  harnessScannerKeys AgentHarnessScannerKey[]
-  harnessScans       AgentHarnessScan[]
-  discoveredAs       DiscoveredAgent[]
+  harnessScannerKeys            AgentHarnessScannerKey[]
+  harnessScans                  AgentHarnessScan[]
+  discoveredAs                  DiscoveredAgent[]
   /// The third-party application scans this agent signed, when it is a
   /// scanner (`scanent-integrations/1`), with the same key as its harness scans.
-  thirdPartyAppScans ThirdPartyAppScan[]
+  thirdPartyAppScans            ThirdPartyAppScan[]
   /// The agent-surface rules scans this agent signed, when it is a scanner
   /// (`scanent-agent-rules/1`), with the same key as its harness scans.
-  agentRuleScans     AgentRuleScan[]
+  agentRuleScans                AgentRuleScan[]
   /// The keys this agent signs probe reports with, when it is a prober
   /// (`scanent-probes/1`), and the runs it signed.
-  proberKeys         AgentProberKey[]
-  probeRuns          ProbeRun[]
+  proberKeys                    AgentProberKey[]
+  probeRuns                     ProbeRun[]
   /// The client estate this agent scans, when it is a scanner (#3678). At most
   /// one: `@@unique([tenantId, scannerAgentId])` on the estate.
-  harnessEstates     AgentHarnessEstate[]
+  harnessEstates                AgentHarnessEstate[]
   /// Two-step handovers of this agent's accountability (#3698). The current
   /// owner is `ownerUserId`; this is how it came to be that person.
-  ownershipTransfers AgentOwnershipTransfer[]
+  ownershipTransfers            AgentOwnershipTransfer[]
   /// The per-agent evidence artefacts about this agent (#3700) — the ones its
   /// retirement withdraws for the periods still open.
-  evidenceArtefacts  AgenticEvidenceArtefact[]
+  evidenceArtefacts             AgenticEvidenceArtefact[]
   /// People's confirmations that a discovered Entra service principal is this
   /// agent's own (#3671). Required before an unattended disable.
   servicePrincipalConfirmations AgentServicePrincipalConfirmation[]
@@ -994,9 +999,9 @@ model RegisteredAgent {
   /// Inbound A2A credentials that name this agent as the receiving agent
   /// (#3679). The credential binds a peer to ONE agent; the agent's own grants
   /// decide what a peer-started run may reach.
-  peerInboundCredentials PeerAgentInboundCredential[]
-  peerInvitations        PeerInvitation[]
-  hostConsumers          HostConsumer[]
+  peerInboundCredentials        PeerAgentInboundCredential[]
+  peerInvitations               PeerInvitation[]
+  hostConsumers                 HostConsumer[]
 
   /// Composite parent key so the child tables that attribute work to an agent
   /// can never point cross-tenant. Mirrors AiSystem's own shape.
@@ -1021,6 +1026,7 @@ model RegisteredAgent {
   @@index([tenantId, createdAt])
   @@index([tenantId, ownerUserId])
   @@index([tenantId, vendorId])
+  @@schema("public")
 }
 
 /// Epic Agentic 2 — DENY-BY-DEFAULT tool exposure. One row per (agent, MCP
@@ -1083,6 +1089,7 @@ model RegisteredAgentTool {
   /// tenant-scoped lookup index.
   @@unique([tenantId, agentId, toolName])
   @@index([tenantId, agentId])
+  @@schema("public")
 }
 
 // ═════════════════════════════════════════════════════════════════════
@@ -1126,6 +1133,8 @@ model AgentAssessmentDomain {
   sortOrder   Int    @default(0)
 
   questions AgentAssessmentQuestion[]
+
+  @@schema("public")
 }
 
 /// Global reference: one agent-risk-assessment question.
@@ -1157,10 +1166,11 @@ model AgentAssessmentQuestion {
   /// the answer weight in the scorer — see `agent-risk-scoring.ts`.
   criticality String
 
-  domain  AgentAssessmentDomain      @relation(fields: [domainId], references: [id])
+  domain  AgentAssessmentDomain       @relation(fields: [domainId], references: [id])
   answers AgentRiskAssessmentAnswer[]
 
   @@index([domainId])
+  @@schema("public")
 }
 
 /// Tenant-scoped: one run of the agent risk assessment against ONE agent.
@@ -1243,6 +1253,7 @@ model AgentRiskAssessment {
   @@index([tenantId, agentId])
   @@index([tenantId, updatedAt])
   @@index([tenantId, status])
+  @@schema("public")
 }
 
 /// Tenant-scoped: one answer within an agent risk assessment.
@@ -1271,6 +1282,7 @@ model AgentRiskAssessmentAnswer {
   @@unique([assessmentId, questionId])
   @@index([tenantId, assessmentId])
   @@index([questionId])
+  @@schema("public")
 }
 
 // ═════════════════════════════════════════════════════════════════════
@@ -1349,6 +1361,7 @@ model AgentPolicyCard {
   /// without the other being noticed.
   @@unique([tenantId, agentId])
   @@unique([agentId, tenantId])
+  @@schema("public")
 }
 
 /// Tenant-scoped: ONE IMMUTABLE VERSION of a policy card.
@@ -1425,6 +1438,7 @@ model AgentPolicyCardVersion {
 
   @@unique([tenantId, cardId, version])
   @@index([tenantId, cardId])
+  @@schema("public")
 }
 
 // ═════════════════════════════════════════════════════════════════════
@@ -1519,6 +1533,7 @@ model McpToolManifestPin {
   /// tenant-scoped lookup index and no separate `@@index([tenantId])` is needed:
   /// every query this table serves is `tenantId` alone or `tenantId + toolName`.
   @@unique([tenantId, toolName])
+  @@schema("public")
 }
 
 /// A tenant's SAVED ARGUMENTS for one external tool — the Grafana query, the
@@ -1564,7 +1579,7 @@ model ExternalToolParameterSet {
   label    String
 
   /// The arguments themselves, exactly as they will be dispatched.
-  parameters Json
+  parameters     Json
   /// SHA-256 over the canonicalised (sorted-key, no-whitespace) parameters.
   /// What an approval names, so a caller approves what it reviewed rather than
   /// whatever the row says at the moment the request lands.
@@ -1682,13 +1697,13 @@ model ExternalToolParameterSet {
   /// tenant-scoped lookup index — every query this table serves is `tenantId`,
   /// or `tenantId + toolName`, or all three.
   @@unique([tenantId, toolName, label])
-
   /// Composite parent key, so a four-eyes signature can never be attached to
   /// another tenant's parameter set. Same shape `AgentProposal` carries for
   /// its approvals, and the migration creates the index with `IF NOT EXISTS`
   /// for the reason that one gives: the key belongs to the TABLE, not to one
   /// migration.
   @@unique([id, tenantId])
+  @@schema("public")
 }
 
 /// ═════════════════════════════════════════════════════════════════════
@@ -1765,12 +1780,12 @@ model ExternalToolParameterSetApproval {
   /// there is no application-layer arrangement of that check that closes the
   /// window — there is a unique index that never opens one.
   @@unique([tenantId, parameterSetId, revision, approverUserId, pendingHash])
-
   /// The read the promotion trigger and the operator listing both make:
   /// (tenantId, parameterSetId) and then the revision. Tenant-leading, and it
   /// also makes `parameterSetId` the second column of a tenant composite,
   /// which is what Layer B of `schema-index-coverage` asks of an FK.
   @@index([tenantId, parameterSetId, revision])
+  @@schema("public")
 }
 
 // ═════════════════════════════════════════════════════════════════════
@@ -1891,6 +1906,7 @@ model AgentKillSwitch {
   @@index([tenantId, agentId, liftedAt])
   /// The operator surface: "what has been killed here, most recent first".
   @@index([tenantId, engagedAt])
+  @@schema("public")
 }
 
 /// GLOBAL: the platform-wide stop. Not tenant-scoped, and therefore no RLS.
@@ -1922,9 +1938,9 @@ model PlatformAgentKillSwitch {
   engagedByRef String
   engagedAt    DateTime @default(now())
 
-  liftedAt   DateTime?
+  liftedAt    DateTime?
   liftedByRef String?
-  liftReason String?
+  liftReason  String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1932,6 +1948,7 @@ model PlatformAgentKillSwitch {
   /// The boundary's only question: is there an unlifted row? A partial unique
   /// index in the migration additionally holds "at most one".
   @@index([liftedAt])
+  @@schema("public")
 }
 
 /// Tenant-scoped: ONE RUN of the scheduled kill-switch drill.
@@ -2002,6 +2019,7 @@ model AgentKillSwitchDrill {
   @@index([tenantId, startedAt])
   /// "Has any drill failed?" — the alert query.
   @@index([tenantId, outcome])
+  @@schema("public")
 }
 
 // ═════════════════════════════════════════════════════════════════════
@@ -2083,6 +2101,7 @@ model AgentBehaviourWindow {
   /// tenant-scoped lookup index and the `agentId` foreign-key index — every
   /// query this table serves is a prefix of it.
   @@unique([tenantId, agentId, windowStart])
+  @@schema("public")
 }
 
 /// Tenant-scoped: the LATCH, and the baseline it judges against.
@@ -2131,7 +2150,7 @@ model AgentCircuitBreaker {
 
   trippedAt      DateTime?
   trippedWindow  String?
-  trippedSignals String[] @default([])
+  trippedSignals String[]  @default([])
 
   /// Samples from before this instant are DISCARDED.
   ///
@@ -2148,20 +2167,20 @@ model AgentCircuitBreaker {
   /// not interchangeable: the first says the anomaly WAS the new normal and
   /// advances the epoch, the second says the agent was fixed and KEEPS the old
   /// baseline. Collapsing them would silently adopt rogue behaviour as normal.
-  closeReason String?
+  closeReason    String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  agent  RegisteredAgent @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent    RegisteredAgent @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Cascade)
   /// RESTRICT, not the Prisma default SetNull for an optional relation. The DB
   /// is right and its migration says why (20260906120000_agent_circuit_breaker):
   /// "RESTRICT, not CASCADE, and not SET NULL. The name against a close is the
   /// evidence; deleting the user must not silently erase who un-trapped an
   /// agent, and SET NULL would violate the accountability CHECK above rather
   /// than fail loudly."
-  closedBy User?         @relation("AgentCircuitBreakerClosedBy", fields: [closedByUserId], references: [id], onDelete: Restrict)
+  closedBy User?           @relation("AgentCircuitBreakerClosedBy", fields: [closedByUserId], references: [id], onDelete: Restrict)
 
   /// The pair `AgentPolicyCard` carries, and for the same two reasons: the
   /// tenant-leading unique is the tenant-scoped lookup index every tenant model
@@ -2170,6 +2189,7 @@ model AgentCircuitBreaker {
   @@unique([tenantId, agentId])
   @@unique([agentId, tenantId])
   @@index([closedByUserId])
+  @@schema("public")
 }
 
 /// Tenant-scoped: ONE UTC DAY of one agent's behaviour fingerprint, and the
@@ -2219,6 +2239,7 @@ model AgentBehaviourBaseline {
   @@unique([tenantId, agentId, day])
   /// The baseline read: a tenant's in-baseline days inside the look-back.
   @@index([tenantId, day])
+  @@schema("public")
 }
 
 /// Tenant-scoped: ONE anomalous agent-day — what drove it, and what it did.
@@ -2229,10 +2250,10 @@ model AgentBehaviourBaseline {
 /// the finding the day raised or found open — a plain id, deliberately without
 /// a foreign key, so the finding's lifecycle never rewrites this record.
 model AgentBehaviourAnomaly {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   tenantId    String
   agentId     String
-  day         DateTime @db.Date
+  day         DateTime  @db.Date
   score       Float
   /// `FINDING` | `LATCH` — `ANOMALY_TIERS`, pinned by a CHECK.
   tier        String
@@ -2251,6 +2272,7 @@ model AgentBehaviourAnomaly {
   /// One anomaly per agent-day: a re-run of the night writes nothing new.
   @@unique([tenantId, agentId, day])
   @@index([tenantId, day])
+  @@schema("public")
 }
 
 // ═════════════════════════════════════════════════════════════════════
@@ -2417,6 +2439,7 @@ model AgenticEvidenceArtefact {
   /// `evidenceId`'s foreign-key index, and the reverse lookup an evidence detail
   /// page needs to say "this row was emitted, it was not uploaded".
   @@index([tenantId, evidenceId])
+  @@schema("public")
 }
 
 /// WHAT AN AGENT CHANGED IN A SYSTEM THAT IS NOT OURS (#2861).
@@ -2597,7 +2620,7 @@ model ExternalWriteJournal {
   /// It records a visit, not an outcome.
   lastCheckedAt DateTime?
   /// Why a FAILED write failed, or what an INDETERMINATE one was last seen doing.
-  detail  String?
+  detail        String?
 
   attemptedAt DateTime  @default(now())
   settledAt   DateTime?
@@ -2615,7 +2638,7 @@ model ExternalWriteJournal {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  tenant     Tenant                @relation(fields: [tenantId], references: [id])
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id])
   connection IntegrationConnection? @relation(fields: [connectionId, tenantId], references: [id, tenantId])
 
   /// "What did we last do through this connection?" — the operator's first
@@ -2633,6 +2656,7 @@ model ExternalWriteJournal {
   /// The dwell's evidence query: RECORDED_ONLY rows since a window opened.
   @@index([tenantId, mode, attemptedAt])
   @@index([connectionId])
+  @@schema("public")
 }
 
 /// HOW THE PRODUCT LEARNS WHAT AN EXTERNAL WRITE IS ABOUT TO REPLACE (#2861).
@@ -2666,7 +2690,7 @@ model ExternalToolPriorStateRead {
   /// The qualified name of the READ called first. Validated to be on the SAME
   /// connection and to be a read — see `external-prior-state-read.ts`, because
   /// neither is expressible as a constraint.
-  readToolName String
+  readToolName  String
 
   /// Who nominated it. This decides what gets called before a customer's system
   /// is changed, so the column is not decoration.
@@ -2681,6 +2705,7 @@ model ExternalToolPriorStateRead {
   /// detail rather than a decision somebody made.
   @@unique([tenantId, writeToolName])
   @@index([tenantId])
+  @@schema("public")
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -2726,9 +2751,9 @@ model AgentHarnessScannerKey {
   revokedAt       DateTime?
   revokedByUserId String?
 
-  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  agent  RegisteredAgent    @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: NoAction)
-  scans  AgentHarnessScan[]
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent              RegisteredAgent     @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  scans              AgentHarnessScan[]
   /// The third-party application scans this key verified. The same key signs
   /// both of a scanner's reports; each verifier refuses the other's contract.
   thirdPartyAppScans ThirdPartyAppScan[]
@@ -2738,6 +2763,7 @@ model AgentHarnessScannerKey {
   @@unique([id, tenantId])
   @@unique([tenantId, keyFingerprint])
   @@index([tenantId, agentId])
+  @@schema("public")
 }
 
 /// One verified, ingested harness report.
@@ -2776,6 +2802,7 @@ model AgentHarnessScan {
   @@index([tenantId, asOf])
   @@index([tenantId, scannerAgentId])
   @@index([tenantId, scannerKeyId])
+  @@schema("public")
 }
 
 /// An agent-shaped principal some scan found, keyed by the id the source gave
@@ -2803,20 +2830,21 @@ model DiscoveredAgent {
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
-  tenant          Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  registeredAgent RegisteredAgent?         @relation(fields: [registeredAgentId, tenantId], references: [id, tenantId], onDelete: NoAction)
-  items           AgentHarnessScanItem[]
-  acceptances     AgentHarnessAcceptance[]
+  tenant                        Tenant                              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  registeredAgent               RegisteredAgent?                    @relation(fields: [registeredAgentId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  items                         AgentHarnessScanItem[]
+  acceptances                   AgentHarnessAcceptance[]
   servicePrincipalConfirmations AgentServicePrincipalConfirmation[]
   /// The newest parsed owner suggestion of a review run (#3728) — at most one,
   /// held by `@@unique([tenantId, discoveredAgentId])` on that model. A
   /// suggestion, never the owner: `ownerRef` above is what the SOURCE records.
-  attributions    DiscoveredAgentAttribution[]
+  attributions                  DiscoveredAgentAttribution[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, discoveredId])
   @@index([tenantId, registeredAgentId])
   @@index([tenantId, lastSeenAt])
+  @@schema("public")
 }
 
 /// One agent in one scan: the derived level and the verdicts it came from.
@@ -2851,6 +2879,7 @@ model AgentHarnessScanItem {
 
   @@unique([tenantId, scanId, discoveredAgentId])
   @@index([tenantId, discoveredAgentId])
+  @@schema("public")
 }
 
 /// A time-limited acceptance of one agent's HARNESS_SHORTFALL (#3665, owner
@@ -2885,6 +2914,7 @@ model AgentHarnessAcceptance {
   @@unique([id, tenantId])
   @@index([tenantId, discoveredAgentId])
   @@index([tenantId, expiresAt])
+  @@schema("public")
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -2942,6 +2972,7 @@ model ThirdPartyAppScan {
   @@index([tenantId, asOf])
   @@index([tenantId, scannerAgentId])
   @@index([tenantId, scannerKeyId])
+  @@schema("public")
 }
 
 /// A third-party application some scan found, keyed by the id the report gave
@@ -2981,6 +3012,7 @@ model DiscoveredThirdPartyApp {
   @@unique([id, tenantId])
   @@unique([tenantId, applicationId])
   @@index([tenantId, lastSeenAt])
+  @@schema("public")
 }
 
 /// One application in one scan, as the planner concluded it. Every column is
@@ -3015,6 +3047,7 @@ model ThirdPartyAppScanItem {
 
   @@unique([tenantId, scanId, appId])
   @@index([tenantId, appId])
+  @@schema("public")
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -3074,6 +3107,7 @@ model AgentRuleScan {
   @@index([tenantId, asOf])
   @@index([tenantId, scannerAgentId])
   @@index([tenantId, scannerKeyId])
+  @@schema("public")
 }
 
 /// One finding in one scan, as the planner listed it. `originRef` is what a
@@ -3102,6 +3136,7 @@ model AgentRuleScanItem {
 
   @@unique([tenantId, scanId, sourceRef])
   @@index([tenantId, sourceRef])
+  @@schema("public")
 }
 
 /// One client ESTATE a harness scanner covers (#3678, step 4a): a named
@@ -3141,6 +3176,7 @@ model AgentHarnessEstate {
   @@unique([id, tenantId])
   @@unique([tenantId, scannerAgentId])
   @@unique([tenantId, name])
+  @@schema("public")
 }
 
 /// One source an estate's scanner reads (`okta-app`, `vault`, …), and the
@@ -3166,6 +3202,7 @@ model AgentHarnessEstateSource {
 
   @@unique([tenantId, estateId, kind])
   @@index([tenantId, ownerUserId])
+  @@schema("public")
 }
 
 /// Step 2c (#3671): a PERSON's confirmation that one discovered Entra service
@@ -3219,6 +3256,7 @@ model AgentServicePrincipalConfirmation {
   @@unique([id, tenantId])
   @@index([tenantId, registeredAgentId])
   @@index([tenantId, discoveredAgentId])
+  @@schema("public")
 }
 
 /// The Entra agent identity a person created for a registered agent in the
@@ -3269,8 +3307,8 @@ model AgentEntraIdentity {
   tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   registeredAgent RegisteredAgent @relation(fields: [registeredAgentId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
-  telemetryExports   Agent365TelemetryExport[]
-  messages           Agent365Message[]
+  telemetryExports Agent365TelemetryExport[]
+  messages         Agent365Message[]
 
   @@unique([id, tenantId])
   /// One identity per agent; `[registeredAgentId, tenantId]` is the order the
@@ -3279,6 +3317,7 @@ model AgentEntraIdentity {
   @@index([tenantId, registeredAgentId])
   @@index([tenantId, state])
   @@index([tenantId, connectionId])
+  @@schema("public")
 }
 
 /// Step 1d follow-up (#3728): the newest PARSED owner suggestion of a
@@ -3384,6 +3423,7 @@ model WorkflowRunDeferral {
 
   @@unique([tenantId, proposalId])
   @@index([tenantId, runId])
+  @@schema("public")
 }
 
 /// WHERE A RUN CONTINUES FROM WHEN IT IS RETRIED (#5854 item 3; owner
@@ -3454,6 +3494,7 @@ model WorkflowRunCheckpoint {
   run    WorkflowRun @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
   @@unique([tenantId, runId])
+  @@schema("public")
 }
 
 model DiscoveredAgentAttribution {
@@ -3484,6 +3525,7 @@ model DiscoveredAgentAttribution {
 
   @@unique([tenantId, discoveredAgentId])
   @@index([tenantId, runId])
+  @@schema("public")
 }
 
 /// Step 2a (#3698): a TWO-STEP handover of one agent's accountability. Step one
@@ -3543,6 +3585,7 @@ model AgentOwnershipTransfer {
   @@unique([id, tenantId])
   /// The agent's transfer history, newest first, and the open-transfer lookup.
   @@index([tenantId, agentId, createdAt])
+  @@schema("public")
 }
 
 /// An A2A PEER: an agent in ANOTHER organisation that this tenant may one day
@@ -3657,6 +3700,7 @@ model PeerAgent {
   @@index([tenantId, status])
   @@index([tenantId, ownerUserId])
   @@index([tenantId, vendorId])
+  @@schema("public")
 }
 
 /// A PINNED PEER'S PUSH SUBSCRIPTION FOR ONE TASK IT STARTED HERE (#6123, owner
@@ -3675,10 +3719,10 @@ model A2aPushSubscription {
 
   /// The A2A push-config id: the peer's, or the subscription's own id when the
   /// peer named none.
-  configId       String
+  configId          String
   /// The URL the peer asked for, which equalled `PeerAgent.pushUrl` when it was
   /// set. A push is sent only while it still does.
-  url            String
+  url               String
   /// The peer's own token, echoed in `X-A2A-Notification-Token` so the peer can
   /// tell our pushes from anyone else's. Encrypted (Epic B manifest). NOT named
   /// `token`: the manifest encrypts a field NAME on every model outside it, and
@@ -3687,7 +3731,7 @@ model A2aPushSubscription {
   notificationToken String?
   /// The id of the peer's TASK message that set it. Every push's RESULT
   /// receipt answers that message.
-  setByMessageId String
+  setByMessageId    String
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3700,6 +3744,7 @@ model A2aPushSubscription {
   @@unique([id, tenantId])
   @@unique([tenantId, runId])
   @@index([tenantId, peerId])
+  @@schema("public")
 }
 
 /// ONE PUSH TO SEND: the status a run moved to, for one subscription (#6123).
@@ -3730,6 +3775,7 @@ model A2aPushDelivery {
   /// The sweep: what is due, oldest first, across every tenant.
   @@index([deliveredAt, failedAt, nextAttemptAt])
   @@index([tenantId, subscriptionId, createdAt])
+  @@schema("public")
 }
 
 /// A SKILL AUTHORED BY A TENANT (#3680, step 4c; UC6, settled decision Q5).
@@ -3760,6 +3806,7 @@ model TenantSkill {
 
   @@unique([id, tenantId])
   @@unique([tenantId, name])
+  @@schema("public")
 }
 
 /// ONE IMMUTABLE VERSION of a tenant skill (#3680). An edit is a new version that
@@ -3853,6 +3900,7 @@ model TenantSkillVersion {
   @@unique([tenantId, skillId, version])
   /// The mount read: a tenant's APPROVED versions.
   @@index([tenantId, status])
+  @@schema("public")
 }
 
 /// AN AGENT PROFILE: what one registered agent should DO, as its tenant wrote
@@ -3879,12 +3927,12 @@ model AgentProfile {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   /// Composite FK to the agent's (id, tenantId) key, so a profile can never
   /// point at another tenant's agent. CASCADE: instructions for an agent that
   /// no longer exists describe nothing.
-  agent    RegisteredAgent       @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  versions AgentProfileVersion[]
+  agent      RegisteredAgent         @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  versions   AgentProfileVersion[]
   /// Where its flow's boxes sit on the canvas (Phase 3.2 of langflow.md).
   flowLayout AgentProfileFlowLayout?
 
@@ -3894,6 +3942,7 @@ model AgentProfile {
   /// over the relation's exact field list that Prisma needs to type it 1:1.
   @@unique([tenantId, agentId])
   @@unique([agentId, tenantId])
+  @@schema("public")
 }
 
 /// ONE IMMUTABLE VERSION of an agent profile (#4143).
@@ -3951,6 +4000,7 @@ model AgentProfileFlowLayout {
   @@unique([tenantId, profileId])
   /// The exact field list of the 1:1 relation, which Prisma needs to type it.
   @@unique([profileId, tenantId])
+  @@schema("public")
 }
 
 model AgentProfileVersion {
@@ -3962,24 +4012,24 @@ model AgentProfileVersion {
 
   /// What the agent should do, in the tenant's words. Sanitised and scanned at
   /// the write seam, and encrypted at rest (Epic B).
-  instructions     String
+  instructions              String
   /// The version's content hash. Hex SHA-256 of `instructions` as stored in
   /// plaintext, or, when the version has a `flowJson`, of the instructions and
   /// the flow together (`profileContentHash`). A run recomputes it from the
   /// decrypted columns and refuses a version whose text or flow no longer
   /// matches, whoever changed it. The name predates the flow.
-  instructionsHash String
+  instructionsHash          String
   /// The MCP tools the profile uses: a subset of the agent's grants when it
   /// was saved, and intersected with the grants again at run time. With a
   /// `flowJson` it is DERIVED from the flow's nodes, never entered beside it.
-  toolNames        String[]
+  toolNames                 String[]
   /// What the agent does, as a drawn flow (Phase 1 of
   /// `docs/ai-architecture/langflow.md`): canonical JSON of a checked
   /// `AgentFlow` (`src/lib/agentic/agent-flow.ts`), or NULL for a version with
   /// no flow. A specification for a reasoning engine, never executable. Frozen
   /// with the rest of the version (trigger), covered by the content hash, and
   /// encrypted at rest (Epic B): its labels are the tenant's own words.
-  flowJson         String?
+  flowJson                  String?
   /// The version's inline sub-agents (Step 2e of
   /// `docs/claude-tool-runner-design.md`): canonical JSON of a checked list
   /// (`src/lib/agentic/agent-profile.ts`), at most four, each a name, its own
@@ -3987,15 +4037,15 @@ model AgentProfileVersion {
   /// or NULL for a version with none (never `[]`; CHECK). Frozen with the rest
   /// of the version (trigger), covered by the content hash, and encrypted at
   /// rest (Epic B): the instructions are the tenant's own words.
-  subagentsJson    String?
+  subagentsJson             String?
   /// The skills the profile mounts, as a JSON array of `{ origin, name }`.
-  skillRefs        Json
+  skillRefs                 Json
   /// A deployment tier, never a model id (`PROFILE_MODEL_TIERS`; CHECK).
-  modelTier        String
+  modelTier                 String
   /// `PROFILE_EFFORTS`; CHECK.
-  effort           String
+  effort                    String
   /// 1 to `ENGINE_CAPS.MAX_STEPS`; CHECK.
-  maxTurns         Int
+  maxTurns                  Int
   /// The version's context-compaction threshold, in tokens (Step 2g of
   /// `docs/claude-tool-runner-design.md`): NULL takes the engine's, 0 turns
   /// compaction off, and any other value is 10,000 to 150,000 (CHECK) and no
@@ -4013,10 +4063,10 @@ model AgentProfileVersion {
   /// version (trigger); not in the content hash, as `toolNames` is not. Tool
   /// names are not secret, so no encrypted-fields entry. A version naming any is
   /// refused at admission on an engine whose `RUNS_DEFERRALS` entry is false.
-  deferredToolNames String[] @default([])
-  outputKind       AgentProfileOutputKind
+  deferredToolNames         String[]               @default([])
+  outputKind                AgentProfileOutputKind
   /// `PROFILE_TRIGGERS`: ASK, AUTOMATION, TEST_RUN; CHECK, non-empty.
-  allowedTriggers  String[]
+  allowedTriggers           String[]
 
   status            AgentProfileVersionStatus @default(DRAFT)
   authoredByUserId  String
@@ -4040,6 +4090,7 @@ model AgentProfileVersion {
   @@unique([id, tenantId])
   @@unique([tenantId, profileId, version])
   @@index([tenantId, status])
+  @@schema("public")
 }
 
 /// ONE MANAGED AGENT INFLECT WROTE for one approved profile version, in one
@@ -4110,6 +4161,7 @@ model AgentProfileProvision {
   @@index([tenantId, profileId, connectionId])
   /// Every agent in one workspace, for Step 5c's clean-up.
   @@index([tenantId, connectionId])
+  @@schema("public")
 }
 
 /// ONE REMOTE CLEAN-UP of what Inflect created in a customer's Anthropic
@@ -4179,6 +4231,7 @@ model ManagedAgentsCleanup {
   @@index([tenantId, connectionId])
   /// The data-lifecycle job's cross-tenant read of `OPEN` records, oldest first.
   @@index([status, createdAt])
+  @@schema("public")
 }
 
 /// ONE SIGNED A2A MESSAGE, sent or received (#3679, step 4b; UC5): the receipt
@@ -4268,6 +4321,7 @@ model PeerAgentMessage {
   @@index([tenantId, peerId, direction, createdAt])
   @@index([tenantId, runId])
   @@index([tenantId, journalId])
+  @@schema("public")
 }
 
 /// ONE DELIVERY DECISION PER PEER REPLY (#3744).
@@ -4304,7 +4358,7 @@ model PeerAgentReplyDelivery {
   /// `DELIVERED` or `REFUSED`, pinned by a CHECK rather than an enum: an enum
   /// value cannot be added without the two-deploy dance a Prisma client that
   /// predates it forces (see the `PROPOSE` rung and `AI_ADMIN`).
-  outcome String
+  outcome     String
   /// Named reason, required when REFUSED and absent when DELIVERED (CHECK).
   ///
   /// NOT called `reason`, and that is not style. `reason` is a manifest field
@@ -4326,8 +4380,8 @@ model PeerAgentReplyDelivery {
   @@unique([tenantId, messageId])
   @@index([tenantId, runId, outcome])
   @@index([tenantId, decidedAt])
+  @@schema("public")
 }
-
 
 /// A KILL FOR ONE A2A PEER (#3679): while one is in force, every message to or
 /// from that peer is refused at the next message, in both directions.
@@ -4365,6 +4419,7 @@ model PeerAgentKillSwitch {
   /// peer.
   @@index([tenantId, peerId, liftedAt])
   @@index([tenantId, engagedAt])
+  @@schema("public")
 }
 
 /// THE CREDENTIAL ONE A2A PEER PRESENTS INBOUND (#3679), bound to the ONE
@@ -4409,6 +4464,7 @@ model PeerAgentInboundCredential {
   @@unique([tenantId, keyHash])
   @@index([tenantId, peerId, revokedAt])
   @@index([tenantId, receivingAgentId])
+  @@schema("public")
 }
 
 /// An invitation to become an A2A peer (#3752; owner decisions 2026-11-11).
@@ -4468,6 +4524,7 @@ model PeerInvitation {
   @@unique([tenantId, codeHash])
   @@index([tenantId, status, createdAt])
   @@index([tenantId, receivingAgentId])
+  @@schema("public")
 }
 
 /// A host that calls Inflect as a CLIENT, not as a peer agent (#3861).
@@ -4499,7 +4556,7 @@ model HostConsumer {
 
   /// SHA-256 of the client secret, hex. The secret itself is shown once at
   /// creation and never stored, like a peer's inbound credential.
-  clientSecretHash String
+  clientSecretHash   String
   /// The leading characters of the secret, so a person can tell two apart
   /// without revealing either.
   clientSecretPrefix String
@@ -4509,7 +4566,7 @@ model HostConsumer {
   receivingAgentId String
   /// Which workflows this consumer may name (threat-model R6). Empty admits
   /// nothing — deny by default.
-  workflowKeys String[]
+  workflowKeys     String[]
 
   status HostConsumerStatus @default(ACTIVE)
 
@@ -4537,7 +4594,6 @@ model HostConsumer {
   owner  User            @relation("HostConsumerOwner", fields: [ownerUserId], references: [id])
   agent  RegisteredAgent @relation(fields: [receivingAgentId, tenantId], references: [id, tenantId], onDelete: Restrict)
 
-
   @@unique([id, tenantId])
   @@unique([tenantId, clientId])
   @@unique([tenantId, clientSecretHash])
@@ -4545,6 +4601,7 @@ model HostConsumer {
   @@index([tenantId, receivingAgentId])
   @@index([tenantId, ownerUserId])
   @@index([tenantId, revokedAt])
+  @@schema("public")
 }
 
 /// The evidence a host consumer leaves, in place of a signed receipt (#3861).
@@ -4581,7 +4638,7 @@ model HostConsumerMessage {
   method String?
 
   /// The EXACT request body bytes, encrypted through the manifest.
-  body String
+  body       String
   /// SHA-256 of those bytes, hex — so a later read can prove the body is the
   /// one that arrived.
   bodyDigest String
@@ -4602,6 +4659,7 @@ model HostConsumerMessage {
   @@unique([tenantId, hostConsumerId, tokenJti, bodyDigest], map: "HostConsumerMessage_replay_key")
   @@index([tenantId, hostConsumerId, createdAt])
   @@index([tenantId, runId])
+  @@schema("public")
 }
 
 /// A kill per host consumer (threat-model R11), mirroring
@@ -4627,6 +4685,7 @@ model HostConsumerKillSwitch {
 
   @@index([tenantId, hostConsumerId, liftedAt])
   @@index([tenantId, engagedAt])
+  @@schema("public")
 }
 
 /// THE TENANT'S OWN A2A SIGNING KEY (#3679, owner decision 2026-10-19): the
@@ -4649,14 +4708,14 @@ model HostConsumerKillSwitch {
 /// and a key's identity is fixed at birth (trigger). No key, no A2A: both
 /// directions refuse with `NO_SIGNING_KEY` for that tenant.
 model TenantA2aSigningKey {
-  id              String    @id @default(cuid())
-  tenantId        String
+  id                  String    @id @default(cuid())
+  tenantId            String
   /// Raw 32-byte Ed25519 public key, hex.
-  publicKey       String
+  publicKey           String
   /// SPKI SHA-256, hex — the key id a receipt records.
-  fingerprint     String
+  fingerprint         String
   /// The 32-byte seed, hex, ENCRYPTED (v2, tenant DEK). NULL once retired.
-  privateKeySeed  String?
+  privateKeySeed      String?
   /// The ML-DSA-65 half (post-quantum step 5, #6090): the raw 1,952-byte public
   /// key, lowercase hex. NULL on an Ed25519-only key. Added once, never removed
   /// or replaced (trigger `tenant_a2a_signing_key_is_final`); kept on retirement.
@@ -4664,11 +4723,11 @@ model TenantA2aSigningKey {
   /// The ML-DSA-65 32-byte seed (FIPS 204 xi), hex, ENCRYPTED. Present with the
   /// half while the key is in force; NULL once retired.
   privateKeySeedMlDsa String?
-  createdByUserId String
-  createdAt       DateTime  @default(now())
-  retiredAt       DateTime?
-  retiredByUserId String?
-  updatedAt       DateTime  @updatedAt
+  createdByUserId     String
+  createdAt           DateTime  @default(now())
+  retiredAt           DateTime?
+  retiredByUserId     String?
+  updatedAt           DateTime  @updatedAt
 
   tenant         Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   cardSignatures TenantA2aCardSignature[]
@@ -4676,6 +4735,7 @@ model TenantA2aSigningKey {
   @@unique([id, tenantId])
   @@unique([tenantId, fingerprint])
   @@index([tenantId, retiredAt])
+  @@schema("public")
 }
 
 /// THE STORED ML-DSA-65 HALF OF A CARD SIGNATURE (post-quantum step 6, #6091;
@@ -4706,6 +4766,7 @@ model TenantA2aCardSignature {
 
   @@unique([tenantId, keyId, messageDigest])
   @@index([tenantId, keyId])
+  @@schema("public")
 }
 
 /// ONE ROW PER LIVE SANDBOX, and only while it lives — #4568.
@@ -4738,7 +4799,7 @@ model OpenShellSandboxLease {
   /// comment's claim and #6204 disproved it against the live 0.1.10 gateway.
   /// `ObjectMeta` carries an id and a name, they differ, and the gateway
   /// resolves only the name.
-  sandboxId String
+  sandboxId    String
   /// The gateway's CANONICAL NAME for the same sandbox — what every call
   /// resolves, so the one the sweep's delete must send (#6207).
   ///
@@ -4746,7 +4807,7 @@ model OpenShellSandboxLease {
   /// this column was added (measured: 0 rows in production, 2026-12-10). A
   /// nullable column would have meant a lease nobody can delete, which is the
   /// state this column exists to end.
-  sandboxName String
+  sandboxName  String
   /// The credential provider the gateway attached, so a leaked sandbox can be
   /// chased to what it could reach. A NAME, never a secret, which is the
   /// property `attachProvider` holds at the transport.
@@ -4761,13 +4822,14 @@ model OpenShellSandboxLease {
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  /// The kill switch's read: every live sandbox of one tenant.
-  @@index([tenantId, openedAt])
   @@unique([sandboxId])
   /// Unique on its own axis: the gateway makes both unique, and a second lease
   /// claiming one sandbox under either identifier is the double-open this
   /// table's idempotency depends on refusing.
   @@unique([sandboxName])
+  /// The kill switch's read: every live sandbox of one tenant.
+  @@index([tenantId, openedAt])
+  @@schema("public")
 }
 
 /// ONE AGENT'S DECLARED SPENDING AUTHORITY ON ONE PAYMENT RAIL
@@ -4851,6 +4913,7 @@ model AgentSpendingAuthority {
   /// One envelope per agent per rail.
   @@unique([tenantId, agentId, rail])
   @@index([tenantId, status])
+  @@schema("public")
 }
 
 // ─── Probe runs (active flavour, step 8a) ─────────────────────────────────
@@ -4892,6 +4955,7 @@ model AgentProberKey {
   @@unique([id, tenantId])
   @@unique([tenantId, keyFingerprint])
   @@index([tenantId, agentId])
+  @@schema("public")
 }
 
 /// A key that may AUTHORISE an engagement: it signs the engagement scope the
@@ -4919,6 +4983,7 @@ model ProbeApproverKey {
 
   @@unique([id, tenantId])
   @@unique([tenantId, keyFingerprint])
+  @@schema("public")
 }
 
 /// One verified, ingested probe report.
@@ -4989,6 +5054,7 @@ model ProbeRun {
   @@index([tenantId, proberAgentId])
   @@index([tenantId, proberKeyId])
   @@index([tenantId, approverKeyId])
+  @@schema("public")
 }
 
 /// One target of a run: an agent endpoint the scope named.
@@ -5018,6 +5084,7 @@ model ProbeRunTarget {
   @@unique([id, tenantId])
   @@unique([tenantId, runId, endpointDigest])
   @@index([tenantId, endpointDigest])
+  @@schema("public")
 }
 
 /// One probe sent to one target in one run, and its verdict.
@@ -5064,6 +5131,7 @@ model ProbeRunOutcome {
   @@index([tenantId, runId])
   @@index([tenantId, targetId])
   @@index([tenantId, sourceRef])
+  @@schema("public")
 }
 
 /// MICROSOFT AGENT 365 TELEMETRY OUTBOX (Step 3 of
@@ -5111,6 +5179,7 @@ model Agent365TelemetryExport {
   @@index([status, nextAttemptAt])
   @@index([identityId, tenantId])
   @@index([tenantId, registeredAgentId])
+  @@schema("public")
 }
 
 /// A member's Microsoft delegated token for Work IQ (Microsoft Agent 365,
@@ -5158,6 +5227,7 @@ model Agent365WorkIqToken {
   @@unique([runId, tenantId])
   @@index([tenantId, userId])
   @@index([tenantId, expiresAt])
+  @@schema("public")
 }
 
 /// Microsoft Agent 365, Step 5b2 (#6340): the tool list a reviewer read from a
@@ -5201,6 +5271,7 @@ model Agent365WorkIqToolCatalogue {
   /// One read per Work IQ server: the newest.
   @@unique([tenantId, connectionId])
   @@index([tenantId, expiresAt])
+  @@schema("public")
 }
 
 /// Microsoft Agent 365, Step 6b (#6341): one message Teams or Outlook delivered
@@ -5240,9 +5311,9 @@ model Agent365Message {
   runId          String?
   receivedAt     DateTime @default(now())
 
-  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  identity AgentEntraIdentity @relation(fields: [identityId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  run      WorkflowRun?       @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  identity AgentEntraIdentity    @relation(fields: [identityId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  run      WorkflowRun?          @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
   reply    Agent365MessageReply?
 
   @@unique([id, tenantId])
@@ -5252,6 +5323,7 @@ model Agent365Message {
   @@unique([runId, tenantId])
   @@index([tenantId, identityId, receivedAt])
   @@index([identityId, tenantId])
+  @@schema("public")
 }
 
 /// The reply a Teams or Outlook message gets (Agent 365 Step 6c, #6341).
@@ -5288,4 +5360,5 @@ model Agent365MessageReply {
   @@index([status, nextAttemptAt])
   /// An operator re-run narrows it to one tenant.
   @@index([tenantId, status, nextAttemptAt])
+  @@schema("public")
 }

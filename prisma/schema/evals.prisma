@@ -34,4 +34,5 @@ model EvalNightlySwitch {
 
   @@index([changedByUserId])
   @@index([changedInOrganizationId])
+  @@schema("public")
 }

@@ -233,6 +233,36 @@ export async function assertCrmMailReviewer(ctx: RequestContext, threadId: strin
     throw forbidden('Only a reviewer of private mail can share a private conversation.', { reason: 'CRM_MAIL_REVIEW_REQUIRED' });
 }
 
+/**
+ * Whether the caller may reply on a conversation (P08.2): a person working it
+ * (its assignee) or a sales manager. Seeing the conversation is asked first,
+ * by the caller's own read.
+ */
+export function mayReplyOnMailThread(ctx: RequestContext, assigneeUserId: string | null): boolean {
+    if (ctx.apiKeyId || !ctx.userId) return false;
+    return assigneeUserId === ctx.userId || holdsCrmKey(ctx, 'team_manage');
+}
+
+/** Refuse, recorded, a reply by anybody but the conversation's assignee or a sales manager. */
+export async function assertMayReplyOnMailThread(ctx: RequestContext, threadId: string, assigneeUserId: string | null): Promise<void> {
+    if (mayReplyOnMailThread(ctx, assigneeUserId)) return;
+    await recordDenial(ctx, 'CrmMailThread', threadId, 'CRM_MAIL_REPLY_NOT_ASSIGNEE');
+    throw forbidden('Take the conversation to reply on it.', { reason: 'CRM_MAIL_REPLY_NOT_ASSIGNEE' });
+}
+
+/** Whether the caller may cancel or settle a reply: its author or a sales manager. */
+export function mayChangeMailReply(ctx: RequestContext, authorUserId: string): boolean {
+    if (ctx.apiKeyId || !ctx.userId) return false;
+    return authorUserId === ctx.userId || holdsCrmKey(ctx, 'team_manage');
+}
+
+/** Refuse, recorded, a change to somebody else's reply without `crm.team_manage`. */
+export async function assertMayChangeMailReply(ctx: RequestContext, replyId: string, authorUserId: string): Promise<void> {
+    if (mayChangeMailReply(ctx, authorUserId)) return;
+    await recordDenial(ctx, 'CrmMailReply', replyId, 'CRM_MAIL_REPLY_NOT_YOURS');
+    throw forbidden('Only the author of a reply, or a sales manager, can change it.', { reason: 'CRM_MAIL_REPLY_NOT_YOURS' });
+}
+
 /** Refuse changing a private record that is not the caller's. */
 export async function assertMayEditRecord(
     ctx: RequestContext,

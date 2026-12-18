@@ -42,3 +42,27 @@ export const CrmMailThreadLinkBody = z
         personId: id.nullable().optional(),
     })
     .strict();
+
+const commandKey = z.string().max(200);
+
+/**
+ * A reply on a conversation (P08.2). The recipient, subject and mailbox are
+ * the conversation's, never the body's; the command id may come in the
+ * `Idempotency-Key` header instead.
+ */
+export const CrmMailReplyBody = z
+    .object({
+        body: z.string().max(40_000),
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+export const CrmMailReplyVersionBody = z.object({ expectedVersion: version }).strict();
+
+/** What a person found in the mailbox about a reply whose outcome was unknown. */
+export const CrmMailReplyResolveBody = z
+    .object({
+        expectedVersion: version,
+        outcome: z.enum(['SENT', 'NOT_SENT']),
+    })
+    .strict();

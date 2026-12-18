@@ -650,16 +650,16 @@ the mount gate can see.
       (1,785), rounded up to 2,048: `memory.peak` counts the model file in the
       page cache, which the 1,536 MiB run showed is given back under pressure.
 
-      Still open in 2.4: the owner's `VM apply`; the operator's
-      `AI_RERANK_LOCAL_BASE_URL=http://tei-rerank:8080` and
-      `AI_RERANK_LOCAL_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, set
-      together with the RAG record measured under the reranked revision, never
-      before it, since the variables alone make the mount gate refuse. That
-      record comes from a dispatch of the RAG eval workflow with `rerank`
-      ticked (2026-12-12): it starts `tei-rerank` beside the embedder, on the
-      Compose file's image, model, revision and batch size, and hands the
-      probe and the answer stage the route the VM is given. The Sunday run
-      never reranks, so its record stays on the revision production runs.
+      The operator's `AI_RERANK_LOCAL_BASE_URL=http://tei-rerank:8080` and
+      `AI_RERANK_LOCAL_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` are
+      set together with the RAG record measured under the reranked revision,
+      never before it, since the variables alone make the mount gate refuse.
+      That record comes from the RAG eval workflow with `rerank` ticked: it
+      starts `tei-rerank` beside the embedder, on the Compose file's image,
+      model, revision and batch size, and hands the probe and the answer stage
+      the route the VM is given. Every scheduled (Sunday) run reranks, because
+      production runs the reranked revision; a dispatch reranks unless
+      `rerank` is unticked.
 
       The first such dispatch (run 48953157681, 2026-12-12) met the
       retrieval floors (recall@10 0.983) and missed every answer floor: all
@@ -686,9 +686,18 @@ the mount gate can see.
       | refusal / missing-input / injection | 5/5 each | 5/5 each | all |
 
       The gate mounts the record only where the reranker is configured: with
-      production's settings and no `AI_RERANK_LOCAL_*` it still reads the
-      record without one. The CI latency is the dense stage's (15.6 ms p95);
-      the cross-encoder's own time is the one-core measurement above.
+      no `AI_RERANK_LOCAL_*` it reads the record without one. The CI latency
+      is the dense stage's (15.6 ms p95); the cross-encoder's own time is the
+      one-core measurement above.
+
+      In production since 2026-12-17: `tei-rerank` applied through `VM apply`
+      (healthy, on the patched image beside `tei-embed`), the two variables
+      set in the VM's env file and `app` and `worker` recreated, and both
+      records on `main` (#6330, #6333). A search from the assistant reached
+      `tei-embed` (77 ms) and then `tei-rerank` (157 ms) with no fallback
+      warning, so the gate is on under the reranked revision. Phase 2's "done
+      when" then needs only the weekly run's record under it, which every
+      scheduled run now produces.
 
 **Prompt.**
 ```text

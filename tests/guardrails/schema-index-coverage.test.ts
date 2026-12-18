@@ -751,8 +751,33 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/mail-threads.ts reads one conversation\'s messages (equality on tenantId and threadId, ORDER ' +
         'BY sentAt, id, take 201), served by [tenantId, threadId, sentAt]; mail-sync.ts deduplicates a page by the ' +
         'unique [tenantId, connectionId, providerMessageId], at most 100 per page.',
+    CrmMailReply:
+        'usecases/crm/mail-replies.ts reads one conversation\'s replies (equality on tenantId and threadId, ORDER BY ' +
+        'createdAt DESC, id DESC, take 51), served by [tenantId, threadId, createdAt]; a mailbox\'s sent replies ' +
+        'awaiting delivery (equality on tenantId, connectionId and status, take 50), served by ' +
+        '[tenantId, connectionId, status]; a command by the unique [tenantId, commandId].',
     CrmChannelFixtureMessage:
         'usecases/crm/mail-sync.ts reads the synthetic mailbox of one connection (equality on tenantId and ' +
+        'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +
+        '[tenantId, connectionId, seq].',
+    CrmCalendarEvent:
+        'usecases/crm/calendar-sync.ts reads one calendar\'s busy times over a range (equality on tenantId and ' +
+        'connectionId, live rows, a start before the range end, ORDER BY startsAt, take 5001), served by ' +
+        '[tenantId, connectionId, startsAt]; a page\'s events by the unique [tenantId, connectionId, providerEventId], ' +
+        'at most 100 per page.',
+    CrmBookingSchedule:
+        'usecases/crm/booking-schedules.ts lists a workspace\'s schedules (equality on tenantId, active ones unless a ' +
+        'manager asks, ORDER BY status, createdAt, take 200, at most 50 by a creation limit), served by ' +
+        '[tenantId, status, createdAt].',
+    CrmBooking:
+        'usecases/crm/booking-schedules.ts reads a host\'s taking bookings over a range (equality on tenantId and ' +
+        'hostUserId, a status list, the blocked range overlapping, take 5001), served by [tenantId, hostUserId, ' +
+        'startsAt] and the no-overlap exclusion\'s GiST index; usecases/crm/bookings.ts lists the bookings a member ' +
+        'may see (equality on tenantId, a start from a time, optional schedule, person, host or status, ORDER BY ' +
+        'startsAt, id, take 201), served by [tenantId, scheduleId, startsAt], [tenantId, hostUserId, startsAt], ' +
+        '[tenantId, personId] and [tenantId, status, startsAt]; a command by the unique [tenantId, commandId].',
+    CrmChannelFixtureEvent:
+        'usecases/crm/calendar-sync.ts reads the synthetic calendar of one connection (equality on tenantId and ' +
         'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +
         '[tenantId, connectionId, seq].',
     CrmAccountingCustomerLink:

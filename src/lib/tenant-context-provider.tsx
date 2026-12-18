@@ -3,6 +3,7 @@
 import { createContext, useContext, useCallback } from 'react';
 import type { Role } from '@prisma/client';
 import type { PermissionSet } from '@/lib/permissions';
+import type { HeldModuleFlags } from '@/lib/modules/gate';
 
 // ─── Tenant context ───
 
@@ -53,14 +54,13 @@ export interface TenantContextValue {
         /** The process canvas surface. Default OFF — see `process-canvas-module`. */
         processCanvas: boolean;
         /**
-         * Whether the workspace holds the CRM / ERP module (Inflect Business
-         * P01.2). Absent reads as NOT held: the switcher and rails offer a
-         * module only on an explicit `true`, and the server's module gate
-         * refuses its paths whatever the client offers.
+         * Whether the workspace holds each granted module, one flag per root
+         * in `GRANTED_MODULE_ROOTS` (Inflect Business P01.2). Absent reads as
+         * NOT held: the switcher and rails offer a module only on an explicit
+         * `true`, and the server's module gate refuses its paths whatever the
+         * client offers.
          */
-        crm?: boolean;
-        erp?: boolean;
-    };
+    } & HeldModuleFlags;
     /**
      * The workspace's product edition (Infleqt Audit 0c), for navigation only.
      * Absent reads as `COMPLIANCE`, the whole product. Read it through

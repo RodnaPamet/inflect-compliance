@@ -89,7 +89,7 @@ import { codeOf, declarationOf, functionBodyOf } from './source-blocks';
 
 // ─── The map ────────────────────────────────────────────────────────
 
-export const MODULES = ['PLATFORM', 'GRC', 'AUDIT', 'CRM', 'ERP'] as const;
+export const MODULES = ['PLATFORM', 'GRC', 'AUDIT', 'CRM', 'ERP', 'PM'] as const;
 export type Module = (typeof MODULES)[number];
 
 export const OWNERSHIP_MAP_PATH = 'docs/inflect-business/ownership-map.json';
@@ -351,15 +351,17 @@ const moduleRule = require('../../eslint-rules/module-boundaries') as {
 const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule)\(/;
 
 /**
- * The module a flat route answers for, when the route is module code whose
- * usecase asks the workspace it acts in for that module (P03.1b: the public
- * CRM intake endpoint has no session; the form names the workspace, and the
- * usecase refuses one that does not hold CRM). Null otherwise, so a flat
- * route under a module's name that asks nothing stays UNGATED, which the
- * widening check refuses for every legacy profile.
+ * The module a flat route or a public page answers for, when it is module
+ * code whose usecase asks the workspace it acts in for that module (P03.1b:
+ * the public CRM intake endpoint has no session; the form names the
+ * workspace, and the usecase refuses one that does not hold CRM. P08.3d: the
+ * customer's booking link page asks the same of the link's workspace before
+ * it reads or shows anything). Null otherwise, so a flat route or public page
+ * under a module's name that asks nothing stays UNGATED, which the widening
+ * check refuses for every legacy profile.
  */
 export function moduleSelfGateOf(route: RouteOnDisk): GrantedModuleId | null {
-    if (route.surface !== 'flat' || route.rel.startsWith('(probe)')) return null;
+    if ((route.surface !== 'flat' && route.surface !== 'public') || route.rel.startsWith('(probe)')) return null;
     const owner = moduleRule.moduleOfPath(route.rel);
     if (!owner) return null;
     const usecases = [...code(route.rel).matchAll(/from '@\/(app-layer\/usecases\/[^']+)'/g)].map((m) => `src/${m[1]}.ts`);
@@ -679,6 +681,9 @@ export function routeDecision(route: RouteOnDisk, profile: Profile, method: stri
             decision = yes(editionAdmitsOrgPath(edition, route.url));
             break;
         case 'public':
+            // A module's own public page asks the workspace it shows for the
+            // module, and no legacy profile holds one.
+            if (moduleSelfGateOf(route)) return 'REFUSE';
             return 'UNGATED';
     }
     if (decision === 'ADMIT' && edition !== 'AUDIT' && auditOnlyGatesOf(route, method).length > 0) return 'REFUSE';
@@ -728,8 +733,12 @@ export function explicitRouteDecision(
         case 'org-page':
         case 'org-api':
             return 'N/A';
-        case 'public':
-            return 'UNGATED';
+        case 'public': {
+            const owner = moduleSelfGateOf(route);
+            if (!owner) return 'UNGATED';
+            decision = yes(held.includes(owner));
+            break;
+        }
     }
     if (decision === 'ADMIT' && auditOnlyGatesOf(route, method).length > 0) return 'REFUSE';
     return decision;

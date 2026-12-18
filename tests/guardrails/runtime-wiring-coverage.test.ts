@@ -124,7 +124,8 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     // (`ModuleOutboxEvent.jobName`), so no file enqueues it by name: the
     // every-minute module-outbox-dispatch publishes it, one job per event.
     'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',
-    'crm-channel-sync': 'published from the CRM outbox by module-outbox-dispatch, one job per mailbox synchronisation a manager asks for',
+    'crm-channel-sync': 'published from the CRM outbox by module-outbox-dispatch, one job per mailbox or calendar synchronisation a manager (or a stale calendar read) asks for',
+    'crm-mail-reply-send': 'published from the CRM outbox by module-outbox-dispatch, one job per inbox reply a member queues',
     'rule-chain-dispatch': 'automation engine internal rule-chain fan-out',
     'subflow-dispatch': 'automation engine internal sub-flow fan-out',
     'key-rotation': 'admin-triggered master-KEK rotation sweep (API)',

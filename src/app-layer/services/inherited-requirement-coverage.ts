@@ -27,6 +27,7 @@
  * `ctx.tenantId` and run inside the caller's tenant transaction.
  */
 import type { PrismaTx } from '@/lib/db-context';
+import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
 import {
     MAPPING_STRENGTH_RANK,
     type MappingStrengthValue,
@@ -82,8 +83,12 @@ export interface FrameworkCatalogueEntry {
  */
 export const FRAMEWORK_CATALOGUE_CAP = 500;
 
-/** Bound on the mapping edges landing on one call's targets. */
-export const MAPPING_EDGE_CAP = 2000;
+/**
+ * Bound on the mapping edges landing on one call's targets. Declared in
+ * `@/lib/mapping-edge-cap` so the pages that report a cut read can name it
+ * without importing this module.
+ */
+export { MAPPING_EDGE_CAP };
 
 export async function loadFrameworkCatalogue(db: PrismaTx): Promise<FrameworkCatalogueEntry[]> {
     return db.framework.findMany({

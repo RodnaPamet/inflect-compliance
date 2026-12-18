@@ -42,6 +42,7 @@ import {
     isRestrictedPermission,
     type PermissionSet,
 } from '@/lib/permissions';
+import { layerOfPermissionDomain } from '@/lib/modules/role-layers';
 
 const TENANT_CTX = {
     userId: 'user-1',
@@ -146,13 +147,14 @@ describe('custom-role permission grid — coverage of PERMISSION_SCHEMA', () => 
         await renderGrid();
 
         // 1. Every (domain, action) pair a role can hold has a toggle, and a
-        //    restricted key (U20), which no role holds, has none.
+        //    restricted key (U20), or a role-layered module's key (owner
+        //    decision 819), which no role holds, has none.
         const missingToggles: string[] = [];
         const restrictedToggles: string[] = [];
         for (const domain of DOMAINS) {
             for (const action of PERMISSION_SCHEMA[domain]) {
                 const toggle = document.getElementById(`perm-${domain}-${action}`);
-                if (isRestrictedPermission(domain, action)) {
+                if (isRestrictedPermission(domain, action) || layerOfPermissionDomain(domain) !== null) {
                     if (toggle) restrictedToggles.push(`${domain}.${action}`);
                 } else if (!toggle) {
                     missingToggles.push(`${domain}.${action}`);
@@ -165,6 +167,7 @@ describe('custom-role permission grid — coverage of PERMISSION_SCHEMA', () => 
         //    which no toggle assertion would have caught.
         const unlabelled: string[] = [];
         for (const domain of DOMAINS) {
+            if (layerOfPermissionDomain(domain) !== null) continue;
             const offered = PERMISSION_SCHEMA[domain].find((a) => !isRestrictedPermission(domain, a));
             if (offered === undefined) continue;
             const anyToggle = document.getElementById(`perm-${domain}-${offered}`);

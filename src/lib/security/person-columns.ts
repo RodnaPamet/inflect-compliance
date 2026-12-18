@@ -124,6 +124,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // synthetic mailbox's. Listed voluntarily: none is named like an address.
     CrmMailMessage: ['senderAddress', 'senderHash', 'recipientAddresses'],
     CrmChannelFixtureMessage: ['fixtureSender', 'fixtureRecipients'],
+    // P08.2 — the address a reply is sent to, taken from the conversation's
+    // latest inbound message, and its keyed hash (the same address).
+    CrmMailReply: ['replyRecipient', 'replyRecipientHash'],
 } as const;
 
 /**

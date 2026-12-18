@@ -22,8 +22,9 @@
  *   4. The embedder is the deployment's: the TEI image digest, model and Hub
  *      revision equal the canonical Compose file's, and the embedding variables
  *      are the ones docs/deployment.md gives the VM (the E5 prefixes, 384).
- *      So is the reranker, which runs only on a dispatch that asks for it
- *      (Retriever 2.4): a scheduled run measures the revision production runs.
+ *      So is the reranker (Retriever 2.4), which every scheduled run starts
+ *      because production runs the reranked revision since 2026-12-17; a
+ *      dispatch starts it unless `rerank` is unticked.
  *      And so is the parser (owner, 2026-12-12): Docling from the Compose
  *      file's definition and the parser route production sets, because the
  *      parser is a term of the revision the gate compares.
@@ -247,7 +248,7 @@ describe('the parser is the deployment’s, so the record is for production’s 
     });
 });
 
-describe('the reranker is the deployment’s, and only a dispatch that asks for it runs it', () => {
+describe('the reranker is the deployment’s, and every scheduled run starts it', () => {
     const compose = yaml.load(read('deploy/docker-compose.prod.yml')) as { services: Record<string, { image: string; command: string[] }> };
     const tei = compose.services['tei-rerank'];
     const arg = (name: string) => tei.command[tei.command.indexOf(name) + 1];
@@ -276,9 +277,11 @@ describe('the reranker is the deployment’s, and only a dispatch that asks for 
         expect(start?.run ?? '').toMatch(/if curl -fsS http:\/\/127\.0\.0\.1:8081\/health[^\n]*; then\n\s+echo "The reranker is up/);
     });
 
-    it('is a boolean input that defaults to off, and a scheduled run never reranks', () => {
-        expect(dispatch?.inputs?.rerank).toMatchObject({ type: 'boolean', default: false });
-        expect(start?.if).toBe("steps.key.outputs.present == 'true' && github.event_name == 'workflow_dispatch' && inputs.rerank");
+    it('a scheduled run always reranks, and a dispatch does unless the boolean input is unticked', () => {
+        // Production runs the reranked revision (AI_RERANK_LOCAL_* set on the
+        // VM 2026-12-17), so the weekly record must be measured under it.
+        expect(dispatch?.inputs?.rerank).toMatchObject({ type: 'boolean', default: true });
+        expect(start?.if).toBe("steps.key.outputs.present == 'true' && (github.event_name == 'schedule' || inputs.rerank)");
         expect(Object.keys(JOB.env).filter((k) => k.startsWith('AI_RERANK_'))).toEqual([]);
     });
 

@@ -203,6 +203,13 @@ export interface TraceabilityReport {
         /** Best coverage confidence found across all findings */
         readonly bestConfidence: CoverageConfidence;
     };
+    /**
+     * TRUE when the walk stopped at its depth bound with a reportable path one
+     * hop further (`MappingTraceResult.stats.depthLimited`), so `findings` may
+     * be missing a longer route. Optional only so a hand-built report still
+     * type-checks; every report this module builds sets it.
+     */
+    readonly depthLimited?: boolean;
 }
 
 // ─── Gap Analysis Types ──────────────────────────────────────────────
@@ -270,6 +277,13 @@ export interface GapAnalysisResult {
         /** Coverage including partial (COVERED + PARTIALLY_COVERED) */
         readonly inclusiveCoveragePercent: number;
     };
+    /**
+     * TRUE when ANY source requirement's walk stopped at the depth bound with a
+     * reportable path one hop further, so an entry reading NOT_COVERED (or a
+     * weaker status) may have a longer route the bound cut off. Optional only
+     * so a hand-built result still type-checks; `analyzeGaps` always sets it.
+     */
+    readonly depthLimited?: boolean;
 }
 
 // ─── Tenant Control-Implementation Overlay ───────────────────────────
@@ -542,6 +556,7 @@ export function buildTraceabilityReport(
             informationalOnly,
             bestConfidence,
         },
+        depthLimited: trace.stats.depthLimited,
     };
 }
 
@@ -770,5 +785,6 @@ export async function analyzeGaps(
             coveragePercent: total > 0 ? Math.round((covered / total) * 100) : 0,
             inclusiveCoveragePercent: total > 0 ? Math.round(((covered + partiallyCovered) / total) * 100) : 0,
         },
+        depthLimited: traces.some((trace) => trace.stats.depthLimited),
     };
 }

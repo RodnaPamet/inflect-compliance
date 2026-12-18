@@ -103,6 +103,31 @@ describe('eslint-rules/module-boundaries.js — which module a path belongs to',
         expect(scope.appLayerGrantFor('CRM', 'src/app-layer/usecases/task-source-reconcile')).toBeNull();
     });
 
+    it('refuses the task engine to a module with a separate work engine, and only to it (owner decision 799)', () => {
+        expect(scope.SEPARATE_WORK_ENGINE_MODULES).toEqual(['PM']);
+        const taskEntries = scope.PLATFORM_APP_LAYER.filter((e: { exceptFor?: string[] }) => e.exceptFor !== undefined);
+        // Every entry of the task engine, and nothing else, carries the exception.
+        expect(taskEntries.map((e: { path: string }) => e.path).sort()).toEqual(
+            [
+                'src/app-layer/domain/task-status',
+                'src/app-layer/policies/task.policies',
+                'src/app-layer/repositories/TaskRepository',
+                'src/app-layer/schemas/task-checklist.schemas',
+                'src/app-layer/usecases/task',
+                'src/app-layer/usecases/task-checklist',
+                'src/app-layer/usecases/task-module',
+                'src/app-layer/usecases/task-reminders',
+            ].sort(),
+        );
+        for (const e of taskEntries) {
+            expect(scope.appLayerGrantFor('PM', `${e.path}.ts`)).toBeNull();
+            expect(scope.appLayerGrantFor('CRM', `${e.path}.ts`)).not.toBeNull();
+        }
+        // The rest of the Platform layer stays open to the module.
+        expect(scope.appLayerGrantFor('PM', 'src/app-layer/context')).not.toBeNull();
+        expect(scope.appLayerGrantFor('PM', 'src/app-layer/events/audit.ts')).not.toBeNull();
+    });
+
     it("admits from the agentic engine only the tool types, into a module's own agent-tools file", () => {
         for (const [m, file] of [['CRM', CRM_AGENT_TOOLS], ['ERP', ERP_AGENT_TOOLS]]) {
             expect(scope.agentEngineSeamFor(m, file, 'src/lib/mcp/tools/types.ts', true)).not.toBeNull();

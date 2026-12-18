@@ -48,4 +48,8 @@ datasource db {
   // it via `prisma.config.ts` at the repo root. Schema only
   // declares the provider; everything else is config.
   provider = "postgresql"
+  // Two Postgres schemas (owner decision 808): `public` holds every model and
+  // enum of GRC, Audit, CRM, ERP and Platform; `pm` holds the Islestone
+  // module's. Prisma then requires `@@schema(...)` on every declaration.
+  schemas  = ["public", "pm"]
 }

@@ -110,6 +110,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/channels/[connectionId]/check/route.ts',
     'admin/crm/channels/[connectionId]/revoke/route.ts',
     'admin/crm/channels/[connectionId]/sync/route.ts',
+    // CRM's booking schedules (P08.3b), the same section and key.
+    'admin/crm/booking-schedules/route.ts',
+    'admin/crm/booking-schedules/[scheduleId]/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

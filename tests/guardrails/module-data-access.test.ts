@@ -27,6 +27,7 @@
  * denominator checks prove the scanner reads the code it claims to.
  */
 import { repoFiles, repoRelative } from '../helpers/repo-files';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import {
     judgeAccess,
     modelOwnership,
@@ -52,7 +53,7 @@ const files = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map(repoR
 
 interface Scanned {
     file: string;
-    module: 'CRM' | 'ERP' | null;
+    module: GrantedModuleId | null;
     accesses: DataAccess[];
     rawSites: number;
 }
