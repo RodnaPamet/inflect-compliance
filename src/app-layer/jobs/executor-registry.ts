@@ -1162,6 +1162,32 @@ executorRegistry.register('crm-marketing-optout-push', async (payload) => {
     );
 });
 
+// ── crm-marketing-sink-events ────────────────────────────────────────
+//
+// Inflect Business P09.3a. Records what the marketing sink reported about
+// the messages it accepted (a delivery, a delay, a hard bounce, a complaint,
+// an unsubscribe), each once, by the sink's own id: a bounce or a complaint
+// stops the address, an unsubscribe withdraws consent. An event recorded
+// before (a duplicate, or another run first) is counted, never refused.
+
+executorRegistry.register('crm-marketing-sink-events', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, outboxEventId } = payload;
+    const { runCrmMarketingSinkEvents } = await import('@/lib/modules/crm/jobs');
+    const run = await runCrmMarketingSinkEvents(payload);
+    return makeResult(
+        'crm-marketing-sink-events',
+        startedAt,
+        startMs,
+        run.recorded + run.duplicates,
+        run.recorded,
+        run.duplicates,
+        { outcome: run.outcome, recorded: run.recorded, duplicates: run.duplicates, more: run.more, tenantId, outboxEventId },
+        { status: 'PASSED' },
+    );
+});
+
 // ── notification-dispatch ────────────────────────────────────────────
 
 executorRegistry.register('notification-dispatch', async (payload) => {

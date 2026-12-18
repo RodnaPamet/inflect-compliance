@@ -21304,6 +21304,8 @@
       "crm_marketing_sink_account": "Simulated marketing sink account",
       "crm_campaign_delivery": "CRM campaign delivery",
       "crm_marketing_dispatch_state": "CRM campaign dispatch state",
+      "crm_marketing_sink_event": "Simulated marketing sink event",
+      "crm_campaign_delivery_event": "CRM campaign delivery event",
       "task_reminder": "Task reminder",
       "audit_evidence_request_template": "Evidence request template file"
     }

@@ -324,6 +324,7 @@
     "crm-mail-reply-send": {"owner": "CRM", "note": "P08.2: sends one queued inbox reply from the CRM outbox, asking the author, the mailbox and the recipient's consent again first."},
     "crm-campaign-dispatch": {"owner": "CRM", "note": "P09.2a2: sends one batch of a sending campaign to the simulated marketing sink from the CRM outbox, reading the sink back first and asking each recipient's consent and suppressions again."},
     "crm-marketing-optout-push": {"owner": "CRM", "note": "P09.2a2: tells the marketing sink about one e-mail suppression, lift, withdrawal or grant from the CRM outbox, so a stop CRM later loses to a restore still stops a send."},
+    "crm-marketing-sink-events": {"owner": "CRM", "note": "P09.3a: records what the marketing sink reported about the messages it accepted, each event once; a hard bounce or complaint suppresses the address, an unsubscribe withdraws consent."},
     "audit-pack-snapshot-encryption": {"owner": "GRC"},
     "audit-workpaper-sample-review": {"owner": "GRC"},
     "automation-event-dispatch": {"owner": "PLATFORM"},

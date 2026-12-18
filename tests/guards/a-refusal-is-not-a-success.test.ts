@@ -168,9 +168,12 @@ describe('an executor that computes a refusal must report one', () => {
             // (P09.2a2), which refuse nothing: a recipient skipped or refused,
             // a campaign that paused itself and a fact the sink already held
             // are the dispatcher working, reported as `outcome`.
-            callSites: 70,
+            // 71 since `crm-marketing-sink-events` (P09.3a), which refuses
+            // nothing: an event another run recorded first is counted as a
+            // duplicate, and every effect is recorded.
+            callSites: 71,
             carryingASignal: 15,
-            withoutASignal: 55,
+            withoutASignal: 56,
         });
     });
 
