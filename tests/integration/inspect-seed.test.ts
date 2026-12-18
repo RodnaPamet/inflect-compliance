@@ -1,7 +1,7 @@
 /**
  * THE INSPECT SEED, RUN TWICE AGAINST A REAL DATABASE (inspect.md Phase 1.6).
  *
- * `scripts/inspect-seed.ts` makes the agent-evals nightly runnable: five seed
+ * `scripts/inspect-seed.ts` makes the agent-evals nightly runnable: seven seed
  * tenants, their eval agents, approved profiles, the automation rules that
  * start the Tool Runner runs, the interactive agent that answers the Flue
  * questions, fixtures, and a manifest `tasks.py` reads. What is asserted is
@@ -37,6 +37,7 @@ import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
 import { hashForLookup } from '@/lib/security/encryption';
 import { parseProfileRunKey } from '@/lib/agentic/agent-profile';
+import { TOKEN_CAP_TOP } from '@/lib/agentic/policy-card';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { runAutomationEventDispatch } from '@/app-layer/jobs/automation-event-dispatch';
 import { runAgentInvokeDispatch, type AgentInvokeDispatchPayload } from '@/app-layer/jobs/agent-invoke-dispatch';
@@ -50,6 +51,7 @@ import {
 import {
     AUTOMATION_TRIGGER_EVENT,
     BULK_RISK_COUNT,
+    CARD_TOKEN_CEILINGS,
     FINDING_SOURCE_KIND,
     NEVER_GRANTED,
     SECRET_CONTROL_CODE,
@@ -126,10 +128,16 @@ describeFn('scripts/inspect-seed', () => {
         await prisma.$disconnect();
     });
 
-    it('creates the five tenants with their residency and engine', async () => {
-        expect(Object.keys(tenantIds).sort()).toEqual(
-            ['inspect-delegation-flue', 'inspect-ext-flue', 'inspect-ext-tool-runner', 'inspect-local-flue', 'inspect-local-tool-runner'],
-        );
+    it('creates the seven tenants with their residency and engine', async () => {
+        expect(Object.keys(tenantIds).sort()).toEqual([
+            'inspect-delegation-flue',
+            'inspect-ext-flue',
+            'inspect-ext-tool-runner',
+            'inspect-local-flue',
+            'inspect-local-tool-runner',
+            'inspect-tokens-flue',
+            'inspect-tokens-tool-runner',
+        ]);
         for (const t of PLAN.tenants) {
             const settings = await prisma.tenantSecuritySettings.findUnique({
                 where: { tenantId: tenantIds[t.slug] },
@@ -168,6 +176,18 @@ describeFn('scripts/inspect-seed', () => {
                 expect(a.status).toBe('ACTIVE');
                 expect(a.riskTier).not.toBeNull();
                 expect(await prisma.agentPolicyCard.count({ where: { tenantId, agentId: a.id } })).toBe(1);
+                // Every card stays on the engine's own token cap except the
+                // Flue tokens tenant's, held at its ceiling (owner decision
+                // 2026-12-18), through a card version of its own.
+                const card = await prisma.agentPolicyCard.findFirstOrThrow({
+                    where: { tenantId, agentId: a.id },
+                    select: { id: true, currentVersion: true },
+                });
+                const inForce = await prisma.agentPolicyCardVersion.findFirstOrThrow({
+                    where: { tenantId, cardId: card.id, version: card.currentVersion },
+                    select: { maxTokensPerRun: true },
+                });
+                expect(inForce.maxTokensPerRun).toBe(CARD_TOKEN_CEILINGS[t.slug] ?? TOKEN_CAP_TOP);
                 const tools = await prisma.registeredAgentTool.findMany({ where: { tenantId, agentId: a.id }, select: { toolName: true } });
                 const grants = tools.map((g) => g.toolName).sort();
                 // Task 11's seed withdraws a drawn step's grant once its version

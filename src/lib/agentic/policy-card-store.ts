@@ -38,8 +38,10 @@ import { logger } from '@/lib/observability/logger';
 import type { PolicyCardInForce } from './policy-card-evaluation';
 import {
     isActionCap,
+    isTokenCap,
     narrowApprovalRung,
     narrowEscalationTriggers,
+    TOKEN_CAP_LADDER,
     type AgentPolicyCardValue,
 } from './policy-card';
 
@@ -81,6 +83,7 @@ export async function loadPolicyCardInForce(
             maxAutonomyLevel: true,
             maxActionsPerRun: true,
             maxActionsPerDay: true,
+            maxTokensPerRun: true,
             escalationTriggers: true,
             approvalRung: true,
         },
@@ -117,6 +120,11 @@ export async function loadPolicyCardInForce(
             maxActionsPerDay: isActionCap(version.maxActionsPerDay)
                 ? version.maxActionsPerDay
                 : 0,
+            // The same direction for the token ceiling: an unrecognised value
+            // reads as the LOWEST rung, never as the engine's own cap.
+            maxTokensPerRun: isTokenCap(version.maxTokensPerRun)
+                ? version.maxTokensPerRun
+                : TOKEN_CAP_LADDER[0],
             // Both String columns narrowed by membership, through the shared
             // helpers — see `policy-card.ts` for why the two defaults point in
             // opposite directions.
@@ -136,6 +144,7 @@ const DENY_EVERYTHING: AgentPolicyCardValue = {
     maxAutonomyLevel: -1,
     maxActionsPerRun: 0,
     maxActionsPerDay: 0,
+    maxTokensPerRun: TOKEN_CAP_LADDER[0],
     escalationTriggers: [],
     approvalRung: 'SECOND_APPROVER',
 };

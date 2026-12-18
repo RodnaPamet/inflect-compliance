@@ -130,6 +130,7 @@ describeFn('the decision log settles rows nobody will review (#4896)', () => {
                 maxAutonomyLevel: 2,
                 maxActionsPerRun: 10,
                 maxActionsPerDay: 100,
+                maxTokensPerRun: 200_000,
                 escalationTriggers: [],
                 approvalRung: 'SINGLE_APPROVER',
                 seeded: true,

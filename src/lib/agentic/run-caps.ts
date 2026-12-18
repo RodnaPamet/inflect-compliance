@@ -172,6 +172,14 @@ export type EffectiveRunCaps = Readonly<Record<RunCapKind, EffectiveRunCap>>;
  */
 export interface CardCapTerms {
     readonly maxActionsPerRun: number;
+    /**
+     * The card's per-run token ceiling (owner decision 2026-12-18). Its top
+     * rung is the engine's own cap, so a card on it ties and the halt is
+     * attributed to the ENGINE; only a lower rung answers `TOKENS` from the card.
+     * Optional in this STRUCTURAL type only: every card value the store reads
+     * carries it, and an absent one contributes no term, as before it existed.
+     */
+    readonly maxTokensPerRun?: number;
 }
 
 /**
@@ -188,7 +196,7 @@ export function resolveRunCaps(card: CardCapTerms | null): EffectiveRunCaps {
         // `maxActionsPerRun` counts tool calls, which is exactly this.
         TOOL_CALLS: strictestOf('TOOL_CALLS', card === null ? null : card.maxActionsPerRun),
         PROPOSALS: engineCap('PROPOSALS'),
-        TOKENS: engineCap('TOKENS'),
+        TOKENS: strictestOf('TOKENS', card === null ? null : (card.maxTokensPerRun ?? null)),
         RUNTIME_MS: engineCap('RUNTIME_MS'),
     };
 }

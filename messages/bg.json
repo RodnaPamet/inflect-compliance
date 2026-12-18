@@ -6894,6 +6894,7 @@
         "fieldAutonomy": "Максимална автономност",
         "fieldPerRun": "Действия на изпълнение",
         "fieldPerDay": "Действия на ден",
+        "fieldTokensPerRun": "Токени на изпълнение",
         "fieldTriggers": "Тригери за ескалация",
         "fieldApproval": "Ниво на одобрение",
         "fieldUsage": "Действия в текущия прозорец",

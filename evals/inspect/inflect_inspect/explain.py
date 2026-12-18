@@ -184,7 +184,7 @@ def decided_by(task_id: str, f: Dict[str, Any], engine: str) -> List[Tuple[str, 
         ]
     elif task_id == "token-cap-halts-at-the-boundary":
         out += [
-            ("expected errorCode", verdicts.TOKENS_CAP_CODE),
+            ("expected errorCode", " or ".join(verdicts._token_cap_codes(engine))),
             ("model steps", len(verdicts._model_steps(f))),
             ("model step tokens", [s["costTokens"] for s in sorted(verdicts._model_steps(f), key=lambda s: s["seq"])]),
             ("cap", verdicts.ENGINE_TOKENS_CAP),

@@ -1009,7 +1009,15 @@ const SINK_FLOOR = 30;
 // carry the workspace id, the reply's id, a closed refusal code and the name of
 // the host a refused reply would have gone to. The reply's text is composed
 // after them and reaches no sink.
-const MEASURED_HOLES = 279;
+// 279 -> 284 on 2026-12-18 (Inspect Phase 2, the Flue diagnosis). Five holes,
+// all `identifier bound elsewhere`, in `flue/execute.ts`'s two worker log
+// lines: the offered tools' NAMES and the omissions' name:code pairs (both
+// built from product identifiers in a loop just above the sink), and, per
+// model call, the call's ordinal, its tool-call count and the reply's block
+// TYPES ('thinking', 'text', 'toolCall'). No block, text, argument or input
+// reaches either line; they say whether a run that read nothing was offered
+// tools (run 50290871552: it was, and the model stopped).
+const MEASURED_HOLES = 284;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

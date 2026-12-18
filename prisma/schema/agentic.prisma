@@ -1405,6 +1405,12 @@ model AgentPolicyCardVersion {
   maxActionsPerRun Int
   maxActionsPerDay Int
 
+  /// The per-run token ceiling, a rung of `TOKEN_CAP_LADDER` (owner decision
+  /// 2026-12-18). The top rung, and the default every existing version took,
+  /// is the engine's own 200,000, so the column changed no run. A CHECK holds
+  /// it to the ladder; a value off it reads as the lowest rung.
+  maxTokensPerRun  Int @default(200000)
+
   /// Which refusal rules are worth waking somebody for, as the stable codes in
   /// `POLICY_CARD_RULES`. A refusal always audits; a refusal on a declared
   /// trigger additionally carries `escalate: true` into the audit row.

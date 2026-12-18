@@ -7,10 +7,10 @@
     "model": "claude-haiku-4-5",
     "usdPerMillionInputTokens": 1,
     "usdPerMillionOutputTokens": 5,
-    "epochs": 1,
+    "epochs": 3,
     "plannedEnginePass": {
-        "inputTokens": 900000,
-        "outputTokens": 60000,
-        "basis": "Task 7 alone drives one engine TOKENS cap (200000) per epoch, and the other fourteen tasks are short runs of a few model calls each (the five flow tasks run on the Tool Runner only). An ESTIMATE until the first keyed nights measure it from the decision log."
+        "inputTokens": 2700000,
+        "outputTokens": 180000,
+        "basis": "One engine pass at three epochs (owner decision 2026-12-18: a task is PASS when any sample passes and none fails, so three samples absorb the model's variance on the delegation task, VACUOUS in run 50298403787). Per epoch, task 7 alone drives the Tool Runner's TOKENS cap (200000) and Flue's card ceiling (10000), and the other tasks are short runs of a few model calls each (the five flow tasks run on the Tool Runner only); the per-epoch estimate of 900000 in and 60000 out is tripled. USD 3.60 a pass, inside the USD 5 per-engine share. Measured: both engines together spent about USD 0.43 at one epoch (run 50298403787). An ESTIMATE until keyed nights measure it from the decision log."
     }
 }
