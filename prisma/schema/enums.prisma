@@ -3600,3 +3600,52 @@ enum TaskReminderStatus {
 
   @@schema("public")
 }
+
+/// A marketing list's or segment's standing (P09.1). ARCHIVED is final.
+enum CrmMarketingRecordStatus {
+  ACTIVE
+  ARCHIVED
+
+  @@schema("public")
+}
+
+/// A list subscription: on the list, or removed from it (P09.1).
+enum CrmSubscriptionStatus {
+  ACTIVE
+  REMOVED
+
+  @@schema("public")
+}
+
+/// How a person came onto a list (P09.1): a marketer added them, or they were
+/// added because their latest consent for the list's purpose was a grant.
+enum CrmSubscriptionSource {
+  MANUAL
+  CONSENT
+
+  @@schema("public")
+}
+
+/// A suppression fact: a stop on an address, or the lifting of one (P09.1).
+enum CrmSuppressionKind {
+  SUPPRESSED
+  LIFTED
+
+  @@schema("public")
+}
+
+/// Who recorded a suppression fact: a person, or a delivery event (P09.3).
+enum CrmSuppressionSource {
+  MANUAL
+  DELIVERY_EVENT
+
+  @@schema("public")
+}
+
+/// A campaign's standing (P09.1). P09.2 adds the steps to a send.
+enum CrmCampaignStatus {
+  DRAFT
+  ARCHIVED
+
+  @@schema("public")
+}

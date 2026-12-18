@@ -127,6 +127,11 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // P08.2 — the address a reply is sent to, taken from the conversation's
     // latest inbound message, and its keyed hash (the same address).
     CrmMailReply: ['replyRecipient', 'replyRecipientHash'],
+    // P09.1a — a list subscription's keyed hash of the person's address at
+    // subscription, and a suppression's keyed hash with its masked hint
+    // ("a…@example.com"). Listed voluntarily: none is named like an address.
+    CrmListSubscription: ['contactHash'],
+    CrmSuppression: ['contactHash', 'addressHint'],
 } as const;
 
 /**

@@ -278,6 +278,16 @@ stays isolated, and what each module may assume about the others.
   the reply UNKNOWN, and nothing sends it again on a guess: its author or a
   manager records what the mailbox shows. A bounce is a failed delivery, not
   a withdrawal of consent.
+- **CRM decides a marketing audience on every read, and anything unknown
+  is out (P09.1a).** A marketer (`crm.campaigns_manage`, a person) keeps
+  lists of people for one purpose, segments of them and draft campaigns. Who
+  a campaign would reach is decided again each time it is read, from each
+  address's latest consent fact for that purpose and its latest
+  suppression: no recorded grant, a withdrawal, a suppression, a shared or
+  missing address and a private person are each excluded and counted, and
+  only the eligible are named, with a masked address. A suppression is a
+  fact written once, and only a sales manager lifts the latest one. Nothing
+  is frozen, approved or sent in P09.1a.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
