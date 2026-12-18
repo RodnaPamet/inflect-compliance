@@ -126,8 +126,9 @@ describe('what the baseline says about the legacy profiles', () => {
 
     it('an audit firm reaches nothing a Compliance workspace does not, except what only the audit edition has', () => {
         // The Client's pages and API, the Client people API, the firm's
-        // client team, copying requests forward, the status-bell switch and
-        // the Client role exist only in the audit edition, by their own gates
+        // client team and request fields (4Ug), copying requests forward, the
+        // status-bell switch and the Client role exist only in the audit
+        // edition, by their own gates
         // and writers. Anything else here is an audit firm reaching more.
         const wider = computed.rows.filter((r) => r.decisions['audit-firm'] === 'ADMIT' && r.decisions.compliance !== 'ADMIT');
         const other = wider.filter(
@@ -139,6 +140,10 @@ describe('what the baseline says about the legacy profiles', () => {
                     'org-api:tenants/[tenantId]/team DELETE',
                     'api:audits/evidence-requests/copy-forward POST',
                     'api:notifications/request-status-bells PUT',
+                    'org-api:request-fields GET',
+                    'org-api:request-fields/[slot] POST',
+                    'org-api:request-fields/[slot] PUT',
+                    'org-api:request-fields/values/[valueId] PATCH',
                     'role:CLIENT',
                 ].includes(r.id),
         );

@@ -26,7 +26,7 @@ The buttons on the page are exactly what you can do now. A button you do not see
 
 **The header.** The request's title and number, its **{{ui:audits.evidenceRequests.detail.metaStatus}}** and **{{ui:audits.evidenceRequests.detail.metaDue}}**, and the one next step you can take: **{{ui:audits.evidenceRequests.transition.SUBMIT}}** for the people asked, **{{ui:audits.evidenceRequests.transition.ACCEPT}}** with **{{ui:audits.evidenceRequests.transition.RETURN}}** beside it on a submitted request, **{{ui:audits.evidenceRequests.transition.OPEN}}** on a draft. Everything else you may do, such as **{{ui:audits.evidenceRequests.detail.edit}}** and **{{ui:audits.evidenceRequests.transition.CANCEL}}**, is under **{{ui:common.ui.moreActions}}** (the ⋯ button).
 
-**{{ui:requestPage.facts}}.** A column of the request's facts: the **{{ui:requestPage.fact.audit}}**, the **{{ui:requestPage.fact.request}}** number, the **{{ui:requestPage.fact.due}}** date, who it is **{{ui:requestPage.fact.askedBy}}** and who it is **{{ui:requestPage.fact.askedOf}}**. On a phone the column sits above the rest.
+**{{ui:requestPage.facts}}.** A column of the request's facts: the **{{ui:requestPage.fact.audit}}**, the **{{ui:requestPage.fact.request}}** number, the **{{ui:requestPage.fact.due}}** date, who it is **{{ui:requestPage.fact.askedBy}}** and who it is **{{ui:requestPage.fact.askedOf}}**. In an audit firm, the firm's request fields follow, each with this request's value. The company's users see the values too, but only the requesters change them, on the request's form. On a phone the column sits above the rest.
 
 **{{ui:requestPage.description}}.** The details the requesters gave, in a panel you can fold away.
 

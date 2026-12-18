@@ -35,6 +35,7 @@ import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import {
     RequestGroups,
     RequestListSwitchControls,
+    FirmFieldsLine,
     RequestTitleCell,
     RequestViewTabs,
     groupRequestsByAudit,
@@ -235,6 +236,7 @@ function ClientRequestsInner({
                             title={row.original.title}
                             description={row.original.description}
                             showDetails={showDetails}
+                            detailsExtra={<FirmFieldsLine fields={row.original.firmFields} />}
                         />
                     ),
                 },

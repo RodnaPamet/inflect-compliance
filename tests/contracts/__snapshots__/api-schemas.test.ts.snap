@@ -3012,6 +3012,36 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestCreateRequ
     },
     "notifyByEmail": {
       "type": "boolean"
+    },
+    "firmFields": {
+      "type": "object",
+      "properties": {
+        "1": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "2": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "3": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
@@ -3266,10 +3296,40 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestUpdateRequ
         "maxLength": 64
       },
       "maxItems": 5
+    },
+    "firmFields": {
+      "type": "object",
+      "properties": {
+        "1": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "2": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "3": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,
-  "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones."
+  "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones. \`firmFields\` sets the audit firm's request fields, a live value of each named field."
 }"
 `;
 

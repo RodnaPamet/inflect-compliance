@@ -6,8 +6,8 @@
  *
  * `/audits/requests/new` and `/audits/requests/:id/edit`, one form in
  * sections: the request (which audit, title, description, due date, checklist
- * item), its template files for the client (4Uf), and its people (who asks,
- * who is asked). The firm's fields join it in 4Ug. Each page file draws the
+ * item), its template files for the client (4Uf), the audit firm's fields
+ * (4Ug), and its people (who asks, who is asked). Each page file draws the
  * header (its smart back link, its breadcrumbs) above this form.
  *
  * Template files are sent after the request is saved (decision 121). A new
@@ -58,6 +58,13 @@ import { cn } from '@inflect/ui/lib/cn';
 import { checklistPromptText } from '@/app/t/[tenantSlug]/(app)/audits/_lib/checklist-prompt';
 
 import { EmailChoiceModal } from './EmailChoiceModal';
+import {
+    NO_FIRM_FIELD_PICKS,
+    RequestFormFirmFields,
+    firmFieldsBody,
+    type FirmFieldPicks,
+} from './RequestFormFirmFields';
+import type { FirmFieldDefinition } from '@/lib/audit-evidence-requests/firm-fields-shape';
 import {
     NO_TEMPLATE_CHANGES,
     RequestFormTemplates,
@@ -119,9 +126,26 @@ interface FormState {
     requesterIds: string[];
     requesteeIds: string[];
     auditChecklistItemId: string;
+    /** The audit firm's request fields (4Ug): a value id per slot, '' for none. */
+    firmValues: FirmFieldPicks;
 }
 
-const EMPTY: FormState = { title: '', description: '', dueDate: '', requesterIds: [], requesteeIds: [], auditChecklistItemId: '' };
+const EMPTY: FormState = {
+    title: '',
+    description: '',
+    dueDate: '',
+    requesterIds: [],
+    requesteeIds: [],
+    auditChecklistItemId: '',
+    firmValues: NO_FIRM_FIELD_PICKS,
+};
+
+/** A request's field values as the form holds them. */
+function picksOf(r: EvidenceRequestRow): FirmFieldPicks {
+    const picks = { ...NO_FIRM_FIELD_PICKS };
+    for (const f of r.firmFields ?? []) picks[String(f.slot) as '1' | '2' | '3'] = f.value?.id ?? '';
+    return picks;
+}
 
 /** What "Add another" keeps: the people; everything about the request itself is cleared. */
 export function nextRequestForm(previous: FormState): FormState {
@@ -189,10 +213,15 @@ export function RequestFormPage({
             requesterIds: existing.requesters.map((p) => p.id),
             requesteeIds: existing.requestees.map((p) => p.id),
             auditChecklistItemId: existing.checklistItem?.id ?? '',
+            firmValues: picksOf(existing),
         });
     }, [existing]);
 
     const update = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+    // The firm's named fields and their lists (4Ug); none outside an audit firm.
+    const firmFieldsQuery = useTenantSWR<{ fields: FirmFieldDefinition[] }>(`${EVIDENCE_REQUESTS_ENDPOINT}/firm-fields`);
+    const firmFields = firmFieldsQuery.data?.fields ?? [];
 
     const checklistOptions = useMemo<ComboboxOption[]>(
         () => [
@@ -218,6 +247,7 @@ export function RequestFormPage({
             auditChecklistItemId: form.auditChecklistItemId || null,
             requesteeIds: form.requesteeIds,
             requesterIds: editing ? form.requesterIds : requesterPicks,
+            firmFields: firmFieldsBody(firmFields, form.firmValues, editing && existing ? picksOf(existing) : null),
             ...extra,
         };
     }
@@ -398,6 +428,12 @@ export function RequestFormPage({
                             onChange={setTemplates}
                             pickerKey={pickerKey}
                             onPicked={() => setPickerKey((k) => k + 1)}
+                        />
+
+                        <RequestFormFirmFields
+                            fields={firmFields}
+                            picks={form.firmValues}
+                            onChange={(next) => update('firmValues', next)}
                         />
 
                         <FormSection eyebrow={t('evidenceRequests.form.sectionPeople')} data-testid="evidence-request-form-people">

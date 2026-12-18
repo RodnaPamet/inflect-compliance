@@ -14,6 +14,8 @@ import { OrgAgentSwitchesSection } from './OrgAgentSwitchesSection';
 import { OrgEvaluationsCard } from './OrgEvaluationsCard';
 import { OrgSettingsIntro } from './OrgSettingsIntro';
 import { FirmDetailsCard } from './FirmDetailsCard';
+import { FirmRequestFieldsCard } from './FirmRequestFieldsCard';
+import { getFirmRequestFields } from '@/app-layer/usecases/firm-request-fields';
 
 /**
  * Organization settings (#4557). The two agent switches an organization
@@ -53,6 +55,8 @@ export default async function OrgSettingsPage({ params }: PageProps) {
     // page reads none of the agent switches, whose routes the edition refuses,
     // and shows the firm itself.
     const audit = ctx.edition === 'AUDIT';
+    // The firm's three request fields (4Ug): every member who sees the firm reads them.
+    const requestFields = audit ? await getFirmRequestFields(ctx) : null;
     const [switches, turnCaps] = audit
         ? [null, null]
         : await Promise.all([getOrgAgentSwitches(ctx), getOrgAgentTurnCaps(ctx)]);
@@ -74,7 +78,10 @@ export default async function OrgSettingsPage({ params }: PageProps) {
                 <OrgSettingsIntro />
             </div>
             {audit ? (
-                <FirmDetailsCard orgSlug={ctx.orgSlug} />
+                <>
+                    <FirmDetailsCard orgSlug={ctx.orgSlug} />
+                    {requestFields && <FirmRequestFieldsCard initial={JSON.parse(JSON.stringify(requestFields))} />}
+                </>
             ) : (
                 <OrgAgentSwitchesSection
                     initial={JSON.parse(JSON.stringify(switches))}

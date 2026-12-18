@@ -173,6 +173,7 @@
     "org-api:members": {"owner": "PLATFORM"},
     "org-api:modules": {"owner": "PLATFORM", "note": "The organization's module grants and per-workspace switches (P02.1, D14); granting is the platform operator's, under flat:admin."},
     "org-api:portfolio": {"owner": "GRC"},
+    "org-api:request-fields": {"owner": "AUDIT", "note": "An audit firm's three request fields (Infleqt Audit 4Ug); firm-request-fields refuses elsewhere."},
     "org-api:tenants": {"owner": "PLATFORM"},
     "org-api:threat-level": {"owner": "GRC"},
     "org-page:(root)": {"owner": "PLATFORM"},

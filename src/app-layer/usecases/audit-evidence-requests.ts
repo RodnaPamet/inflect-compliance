@@ -72,6 +72,15 @@ import {
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import {
+    readFirmRequestFields,
+    requestFirmFields,
+    resolveFirmFieldInput,
+    type FirmFieldDefinition,
+    type FirmFieldInput,
+    type FirmValueIds,
+    type RequestFirmField,
+} from '@/lib/audit-evidence-requests/firm-fields';
+import {
     copyTemplatesInTx,
     REQUEST_TEMPLATE_CAP,
     TEMPLATE_SELECT,
@@ -110,6 +119,9 @@ const requestSelect = {
     decidedByUserId: true,
     returnReason: true,
     cancelledAt: true,
+    firmFieldValue1Id: true,
+    firmFieldValue2Id: true,
+    firmFieldValue3Id: true,
     audit: { select: { title: true, status: true } },
     control: { select: { id: true, code: true, name: true } },
     auditChecklistItem: { select: { id: true, prompt: true } },
@@ -182,6 +194,12 @@ export interface EvidenceRequestView {
      * Changed by whoever may edit the request (`actions.edit`).
      */
     templates: RequestTemplateView[];
+    /**
+     * The firm's named request fields and this request's value of each
+     * (Infleqt Audit 4Ug). Empty outside an audit firm, or while the firm has
+     * named none.
+     */
+    firmFields: RequestFirmField[];
     createdByUserId: string;
     createdAt: string;
     openedAt: string | null;
@@ -240,7 +258,13 @@ async function namesFor(db: PrismaTx, rows: readonly RequestRow[]): Promise<Name
     return new Map(users.map((u) => [u.id, u.name]));
 }
 
-function toView(ctx: RequestContext, row: RequestRow, names: NameMap, now = new Date()): EvidenceRequestView {
+function toView(
+    ctx: RequestContext,
+    row: RequestRow,
+    names: NameMap,
+    now = new Date(),
+    firmDefs: readonly FirmFieldDefinition[] = [],
+): EvidenceRequestView {
     const iso = (d: Date | null) => (d ? d.toISOString() : null);
     return {
         id: row.id,
@@ -273,6 +297,7 @@ function toView(ctx: RequestContext, row: RequestRow, names: NameMap, now = new 
             promotedEvidenceId: i.promotedEvidenceId,
         })),
         templates: row.templates.map((t) => templateViewOf(t, names)),
+        firmFields: requestFirmFields(firmDefs, row),
         createdByUserId: row.createdByUserId,
         createdAt: row.createdAt.toISOString(),
         openedAt: iso(row.openedAt),
@@ -308,7 +333,7 @@ function cleanTitle(title: string): string {
 }
 
 async function viewOf(db: PrismaTx, ctx: RequestContext, row: RequestRow): Promise<EvidenceRequestView> {
-    return toView(ctx, row, await namesFor(db, [row]));
+    return toView(ctx, row, await namesFor(db, [row]), new Date(), await readFirmRequestFields(ctx.tenantId));
 }
 
 async function loadRequest(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestRow> {
@@ -331,6 +356,10 @@ export interface EvidenceRequestListFilters {
     /** Requests the caller is a requester or a requestee on. */
     mine?: 'REQUESTER' | 'REQUESTEE';
     overdue?: boolean;
+    /** Requests holding this value of the firm's field in that slot (4Ug). */
+    firmField1?: string;
+    firmField2?: string;
+    firmField3?: string;
 }
 
 export async function listEvidenceRequests(
@@ -352,6 +381,9 @@ export async function listEvidenceRequests(
         ...(filters.overdue
             ? { dueDate: { lt: today }, status: { in: ['OPEN', 'RETURNED'] } }
             : {}),
+        ...(filters.firmField1 ? { firmFieldValue1Id: filters.firmField1 } : {}),
+        ...(filters.firmField2 ? { firmFieldValue2Id: filters.firmField2 } : {}),
+        ...(filters.firmField3 ? { firmFieldValue3Id: filters.firmField3 } : {}),
     };
     if (filters.status === 'DRAFT' && !seeDrafts) return { requests: [], truncated: false };
     return runInTenantContext(ctx, async (db) => {
@@ -364,14 +396,26 @@ export async function listEvidenceRequests(
         const truncated = rows.length > EVIDENCE_REQUEST_READ_CAP;
         const kept = rows.slice(0, EVIDENCE_REQUEST_READ_CAP);
         const names = await namesFor(db, kept);
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
         // The firm's notes are counted only for someone who may read them (4Ue).
         const noteCounts = seeDrafts ? await countRequestNotes(db, ctx, kept.map((r) => r.id)) : null;
         const requests = kept.map((r) => ({
-            ...toView(ctx, r, names, now),
+            ...toView(ctx, r, names, now, firmDefs),
             noteCount: noteCounts ? (noteCounts.get(r.id) ?? 0) : null,
         }));
         return { requests, truncated };
     });
+}
+
+/**
+ * The firm's named request fields with their lists (Infleqt Audit 4Ug), for
+ * the request form and anybody who reads requests: empty outside an audit
+ * firm. Retired values are included, marked, so a form can show one a request
+ * still holds; it offers only live ones.
+ */
+export async function listFirmRequestFields(ctx: RequestContext): Promise<{ fields: FirmFieldDefinition[] }> {
+    assertCanReadEvidenceRequests(ctx);
+    return { fields: await readFirmRequestFields(ctx.tenantId) };
 }
 
 export async function getEvidenceRequest(ctx: RequestContext, requestId: string): Promise<EvidenceRequestView> {
@@ -504,6 +548,10 @@ export interface CreateEvidenceRequestInput {
     notifyByEmail?: boolean;
     /** Year-on-year (1d): the prior audit's request this draft was copied from, recorded on its audit row. */
     copiedFrom?: { auditId: string; requestId: string };
+    /** The firm's request fields (4Ug): a value id per slot. Checked by the caller (`firmValuesFor`). */
+    firmValues?: Partial<FirmValueIds>;
+    /** As the API sends them; `createEvidenceRequest` resolves them into `firmValues`. */
+    firmFields?: FirmFieldInput;
 }
 
 async function assertAuditWritable(db: PrismaTx, ctx: RequestContext, auditId: string) {
@@ -581,6 +629,7 @@ export async function createEvidenceRequestInTx(
             status,
             createdByUserId: ctx.userId,
             ...(status === 'OPEN' ? { openedAt: now, openedByUserId: ctx.userId } : {}),
+            ...(input.firmValues ?? {}),
         },
         select: { id: true, number: true },
     });
@@ -611,9 +660,10 @@ export async function createEvidenceRequest(
     input: CreateEvidenceRequestInput,
 ): Promise<EvidenceRequestView> {
     await assertCanCreateEvidenceRequest(ctx, input.auditId);
+    const firmValues = input.firmFields ? await firmValuesFor(ctx, input.firmFields) : undefined;
     const view = await runInTenantContext(ctx, async (db) => {
         await assertAuditWritable(db, ctx, input.auditId);
-        const id = await createEvidenceRequestInTx(db, ctx, input);
+        const id = await createEvidenceRequestInTx(db, ctx, { ...input, firmValues });
         return viewOf(db, ctx, await loadRequest(db, ctx, id));
     });
     if (input.open && input.notifyByEmail) await emailOpenedRequests(ctx, [view.id]);
@@ -631,6 +681,41 @@ export interface UpdateEvidenceRequestInput {
     dueDate?: string | null;
     requesterIds?: string[];
     requesteeIds?: string[];
+    /** The firm's request fields (4Ug): a value id per slot, null to clear, absent to keep. */
+    firmFields?: FirmFieldInput;
+}
+
+/**
+ * The column values a write's field input asks for, held to the firm's own
+ * fields: a live value of the named field in each slot (`current` lets a
+ * write keep a value retired since it was set). Refused with 400 otherwise.
+ */
+async function firmValuesFor(
+    ctx: RequestContext,
+    input: FirmFieldInput,
+    current?: Partial<FirmValueIds>,
+): Promise<Partial<FirmValueIds>> {
+    const defs = await readFirmRequestFields(ctx.tenantId);
+    const out = resolveFirmFieldInput(defs, input, current);
+    if ('refusal' in out) {
+        throw badRequest('That value is not on the firm’s list for this field.', {
+            reason: out.refusal.reason,
+            slot: out.refusal.slot,
+        });
+    }
+    return out.data;
+}
+
+/** A copied request's values that are still live values of a named field of the firm. */
+function liveFirmValues(defs: readonly FirmFieldDefinition[], row: Partial<FirmValueIds>): Partial<FirmValueIds> {
+    const kept: Partial<FirmValueIds> = {};
+    for (const d of defs) {
+        if (!d.name) continue;
+        const column = `firmFieldValue${d.slot}Id` as keyof FirmValueIds;
+        const id = row[column];
+        if (id && d.values.some((v) => v.id === id && !v.retired)) kept[column] = id;
+    }
+    return kept;
 }
 
 export async function updateEvidenceRequest(
@@ -662,12 +747,13 @@ export async function updateEvidenceRequest(
         const data: Prisma.AuditEvidenceRequestUpdateManyMutationInput & {
             controlId?: string | null;
             auditChecklistItemId?: string | null;
-        } = {};
+        } & Partial<FirmValueIds> = {};
         if (input.title !== undefined) data.title = cleanTitle(input.title);
         if (input.description !== undefined) data.description = cleanText(input.description);
         if (input.dueDate !== undefined) data.dueDate = parseDue(input.dueDate);
         if (input.controlId !== undefined) data.controlId = input.controlId;
         if (input.auditChecklistItemId !== undefined) data.auditChecklistItemId = input.auditChecklistItemId;
+        if (input.firmFields) Object.assign(data, await firmValuesFor(ctx, input.firmFields, row));
 
         const changed = await db.auditEvidenceRequest.updateMany({
             where: { id: requestId, tenantId: ctx.tenantId, status: row.status },
@@ -767,7 +853,8 @@ export async function openEvidenceRequests(
             take: ids.length,
         });
         const names = await namesFor(db, after);
-        return after.map((r) => toView(ctx, r, names));
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
+        return after.map((r) => toView(ctx, r, names, new Date(), firmDefs));
     });
     if (input.notifyByEmail) await emailOpenedRequests(ctx, opened.map((v) => v.id));
     // The bell rings whatever the email choice: Skip suppresses only the email.
@@ -1561,6 +1648,9 @@ export async function copyEvidenceRequestsForward(
                 description: true,
                 controlId: true,
                 control: { select: { deletedAt: true } },
+                firmFieldValue1Id: true,
+                firmFieldValue2Id: true,
+                firmFieldValue3Id: true,
                 requesters: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
                 requestees: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
             },
@@ -1587,6 +1677,8 @@ export async function copyEvidenceRequestsForward(
         const eligibility = await readEligibility(db, ctx, [ctx.userId, ...people]);
 
         const out: EvidenceRequestCopyResult = { created: 0, createdIds: [], skipped: [], adjusted: [], templatesCopied: 0 };
+        // The firm's field values come along while they are still live values of a named field (4Ug).
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
         const copiedPairs: Array<{ fromRequestId: string; toRequestId: string }> = [];
         const dropsByRow: Array<{ label: string; title: string; dropped: string[]; controlDropped: boolean }> = [];
         for (const row of rows) {
@@ -1622,6 +1714,7 @@ export async function copyEvidenceRequestsForward(
                 requesteeIds,
                 open: false,
                 copiedFrom: { auditId: input.fromAuditId, requestId: row.id },
+                firmValues: liveFirmValues(firmDefs, row),
             });
             out.createdIds.push(id);
             copiedPairs.push({ fromRequestId: row.id, toRequestId: id });

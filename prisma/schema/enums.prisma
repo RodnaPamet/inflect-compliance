@@ -182,6 +182,10 @@ enum OrgAuditAction {
   /// (P02.1b): its workspaces reach Platform and their granted modules only.
   /// One-way; written only while the organization has no live workspace.
   ORG_MODULE_POLICY_EXPLICIT
+  /// An audit firm's owner or admin named a request field, or added, renamed,
+  /// retired or restored a value on its list (Infleqt Audit 4Ug). The kind of
+  /// change, the slot and the ids are in detailsJson; no label.
+  ORG_REQUEST_FIELDS_CHANGED
 
   @@schema("public")
 }

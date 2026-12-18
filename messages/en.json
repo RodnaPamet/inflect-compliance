@@ -5273,7 +5273,13 @@
         "placeholder": "Choose an audit…",
         "none": "There is no open audit to add a request to."
       },
-      "showFinished": "Show accepted and cancelled"
+      "showFinished": "Show accepted and cancelled",
+      "firmFields": {
+        "formSection": "Fields",
+        "retiredValue": "{label} (retired)",
+        "none": "—",
+        "filterDesc": "Requests with this {name}"
+      }
     },
     "auditorsMoved": {
       "title": "The auditor list has moved",
@@ -17860,6 +17866,16 @@
         "ragas": "Ragas",
         "garak": "garak",
         "inspect": "Inspect"
+      },
+      "actionRequestFieldsChanged": "Request fields changed",
+      "requestFieldsChangedSummary": "{change} · field {slot}",
+      "requestFieldChange": {
+        "FIELD_NAMED": "Field named",
+        "FIELD_CLEARED": "Field taken out of use",
+        "VALUE_ADDED": "Value added",
+        "VALUE_RENAMED": "Value renamed",
+        "VALUE_RETIRED": "Value retired",
+        "VALUE_RESTORED": "Value restored"
       }
     },
     "controls": {
@@ -18200,6 +18216,28 @@
           "tests": "Runs a fixed set of tasks on the product's own agent engines, Flue and the Tool Runner, and scores each run from the record it left: what it called, what it proposed and how it settled.",
           "budget": "USD {amount} a run, once a week, for both engines together ({decision})."
         }
+      },
+      "requestFields": {
+        "heading": "Request fields",
+        "intro": "Up to three fields your firm names once, such as “Area” or “Financial statement line”, and fills on every request from its own list, in every client workspace. The client sees the values but cannot change them.",
+        "readOnly": "Only the firm’s partners and managers change these.",
+        "unnamed": "Field {slot} (not in use)",
+        "notInUse": "Not in use.",
+        "nameLabel": "Field name",
+        "nameHint": "Leave empty to stop using the field; its values stay on the requests that have them.",
+        "saveName": "Save name",
+        "valuesHeading": "Values",
+        "noValues": "No values yet",
+        "newValueLabel": "New value",
+        "addValue": "Value",
+        "rename": "Rename",
+        "renameLabel": "New name for {name}",
+        "save": "Save",
+        "cancel": "Cancel",
+        "retire": "Retire",
+        "restore": "Restore",
+        "retired": "Retired",
+        "failed": "The change could not be saved."
       }
     },
     "forbidden": {
@@ -21306,7 +21344,9 @@
       "crm_campaign_delivery": "CRM campaign delivery",
       "crm_marketing_dispatch_state": "CRM campaign dispatch state",
       "task_reminder": "Task reminder",
-      "audit_evidence_request_template": "Evidence request template file"
+      "audit_evidence_request_template": "Evidence request template file",
+      "audit_firm_request_field": "Firm request field",
+      "audit_firm_request_field_value": "Firm request field value"
     }
   },
   "workspaceText": {
@@ -26398,7 +26438,8 @@
       "ACCEPTED": "Accepted by {name}",
       "RETURNED": "Returned by {name}",
       "CANCELLED": "Cancelled by {name}"
-    }
+    },
+    "noValue": "—"
   },
   "myDay": {
     "title": "My day",

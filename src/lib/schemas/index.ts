@@ -893,6 +893,14 @@ const EvidenceRequestStatusSchema = z.enum(['DRAFT', 'OPEN', 'SUBMITTED', 'RETUR
 const EvidenceRequestPeopleSchema = z.array(z.string().min(1).max(64)).max(5);
 /** A calendar day, `YYYY-MM-DD`; the request is due by the end of it (UTC). */
 const EvidenceRequestDueSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish();
+/** Infleqt Audit 4Ug: a value id per firm request field slot; null clears it, absent keeps it. */
+const EvidenceRequestFirmFieldsSchema = z
+    .object({
+        '1': z.string().min(1).max(64).nullable().optional(),
+        '2': z.string().min(1).max(64).nullable().optional(),
+        '3': z.string().min(1).max(64).nullable().optional(),
+    })
+    .strict();
 
 export const EvidenceRequestListQuerySchema = z
     .object({
@@ -900,6 +908,9 @@ export const EvidenceRequestListQuerySchema = z
         status: EvidenceRequestStatusSchema.optional(),
         mine: z.enum(['REQUESTER', 'REQUESTEE']).optional(),
         overdue: z.enum(['true', 'false']).optional(),
+        firmField1: z.string().min(1).max(64).optional(),
+        firmField2: z.string().min(1).max(64).optional(),
+        firmField3: z.string().min(1).max(64).optional(),
     })
     .strict();
 
@@ -915,6 +926,7 @@ export const CreateEvidenceRequestSchema = z
         requesteeIds: EvidenceRequestPeopleSchema.optional(),
         open: z.boolean().optional(),
         notifyByEmail: z.boolean().optional(),
+        firmFields: EvidenceRequestFirmFieldsSchema.optional(),
     })
     .strict()
     .openapi('EvidenceRequestCreateRequest', {
@@ -931,10 +943,12 @@ export const UpdateEvidenceRequestSchema = z
         dueDate: EvidenceRequestDueSchema,
         requesterIds: EvidenceRequestPeopleSchema.min(1).optional(),
         requesteeIds: EvidenceRequestPeopleSchema.optional(),
+        firmFields: EvidenceRequestFirmFieldsSchema.optional(),
     })
     .strict()
     .openapi('EvidenceRequestUpdateRequest', {
-        description: 'A requester changes a draft, open or returned request. Lists of people replace the stored ones.',
+        description:
+            'A requester changes a draft, open or returned request. Lists of people replace the stored ones. `firmFields` sets the audit firm\'s request fields, a live value of each named field.',
     });
 
 export const OpenEvidenceRequestsSchema = z

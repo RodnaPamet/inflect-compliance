@@ -67,6 +67,12 @@ import {
     serveTemplateFile,
 } from '../services/client-request-files';
 import {
+    readFirmRequestFields,
+    requestFirmFields,
+    type FirmFieldDefinition,
+    type RequestFirmField,
+} from '@/lib/audit-evidence-requests/firm-fields';
+import {
     clientTemplateViewOf,
     REQUEST_TEMPLATE_CAP,
     TEMPLATE_SELECT,
@@ -98,6 +104,9 @@ const requestSelect = {
     submittedByUserId: true,
     responseNote: true,
     returnReason: true,
+    firmFieldValue1Id: true,
+    firmFieldValue2Id: true,
+    firmFieldValue3Id: true,
     audit: { select: { title: true, status: true } },
     requestees: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.AuditEvidenceRequestSelect;
@@ -150,6 +159,8 @@ export interface ClientRequestListRow {
     dueDate: string | null;
     overdue: boolean;
     askedOfMe: boolean;
+    /** The audit firm's named request fields, read only (4Ug, decision 127). */
+    firmFields: RequestFirmField[];
 }
 
 /** A step of the request's history, with the name of who took it (4Ub, decision 108). */
@@ -193,7 +204,12 @@ export function isOverdue(row: { dueDate: Date | null; status: string }, now: Da
     return row.dueDate.getTime() < Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
 }
 
-function listRowOf(ctx: RequestContext, row: RequestRow, now: Date): ClientRequestListRow {
+function listRowOf(
+    ctx: RequestContext,
+    row: RequestRow,
+    now: Date,
+    firmDefs: readonly FirmFieldDefinition[] = [],
+): ClientRequestListRow {
     return {
         id: row.id,
         number: row.number,
@@ -206,6 +222,7 @@ function listRowOf(ctx: RequestContext, row: RequestRow, now: Date): ClientReque
         dueDate: row.dueDate ? row.dueDate.toISOString() : null,
         overdue: isOverdue(row, now),
         askedOfMe: row.requestees.some((p) => p.userId === ctx.userId),
+        firmFields: requestFirmFields(firmDefs, row),
     };
 }
 
@@ -258,7 +275,8 @@ export async function listClientEvidenceRequests(
             take: CLIENT_REQUEST_READ_CAP + 1,
         });
         const truncated = rows.length > CLIENT_REQUEST_READ_CAP;
-        return { requests: rows.slice(0, CLIENT_REQUEST_READ_CAP).map((r) => listRowOf(ctx, r, now)), truncated };
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
+        return { requests: rows.slice(0, CLIENT_REQUEST_READ_CAP).map((r) => listRowOf(ctx, r, now, firmDefs)), truncated };
     });
 }
 
@@ -336,7 +354,7 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
                 clientItemRemovalRefusal(viewer, facts, { addedByUserId: i.addedByUserId, promoted: i.promotedAt !== null }) === null,
         });
         return {
-            ...listRowOf(ctx, row, new Date()),
+            ...listRowOf(ctx, row, new Date(), await readFirmRequestFields(ctx.tenantId)),
             requesters: requesterIds.map((id) => ({ id, name: names.get(id) ?? null })),
             requestees: facts.requesteeIds.map((id) => ({ id, name: names.get(id) ?? null })),
             history: history.map((h) => ({ ...h, byName: h.byUserId ? (names.get(h.byUserId) ?? null) : null })),

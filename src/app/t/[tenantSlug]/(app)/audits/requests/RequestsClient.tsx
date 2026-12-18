@@ -52,7 +52,7 @@ import {
     type EvidenceRequestListPayload,
     type EvidenceRequestRow,
 } from './_components/request-types';
-import { REQUEST_FILTER_KEYS, buildRequestFilters } from './filter-defs';
+import { REQUEST_FILTER_KEYS, buildRequestFilters, type FirmFieldFilter } from './filter-defs';
 import { requestFormHref } from './_components/RequestFormPage';
 import type { MyDay } from '@/app-layer/usecases/evidence-request-my-day';
 import { MyDayRail, MyDaySummary } from '@/components/evidence-requests/MyDayPanel';
@@ -75,6 +75,7 @@ export function filterRequests(
     const audits = state.audit ?? [];
     const statuses = state.status ?? [];
     const overdue = (state.overdue ?? []).length > 0;
+    const fieldPicks = ([1, 2, 3] as const).map((slot) => ({ slot, ids: state[`field${slot}`] ?? [] }));
     const needle = search.trim().toLowerCase();
     const matched = rows.filter(
         (r) =>
@@ -84,9 +85,35 @@ export function filterRequests(
                 r.requesters.some((p) => p.id === me) ||
                 r.requestees.some((p) => p.id === me)) &&
             (!overdue || r.overdue) &&
+            fieldPicks.every(
+                (f) => f.ids.length === 0 || f.ids.includes(r.firmFields?.find((x) => x.slot === f.slot)?.value?.id ?? ''),
+            ) &&
             (!needle || `${r.label} ${r.title} ${r.auditTitle} ${r.description ?? ''}`.toLowerCase().includes(needle)),
     );
     return withoutFinished(matched, options.showFinished, FINISHED_STATUSES, statuses);
+}
+
+/**
+ * The firm's named fields (4Ug) as the rows carry them, each with the values
+ * the rows hold, by label. Every row carries the same names: they are the
+ * firm's, read with the list. Exported for tests.
+ */
+export function firmFieldFilters(rows: readonly EvidenceRequestRow[]): FirmFieldFilter[] {
+    const out = new Map<number, FirmFieldFilter & { seen: Map<string, string> }>();
+    for (const r of rows) {
+        for (const f of r.firmFields ?? []) {
+            const entry = out.get(f.slot) ?? { slot: f.slot, name: f.name, values: [], seen: new Map() };
+            if (f.value) entry.seen.set(f.value.id, f.value.label);
+            out.set(f.slot, entry);
+        }
+    }
+    return [...out.values()]
+        .sort((a, b) => a.slot - b.slot)
+        .map(({ slot, name, seen }) => ({
+            slot,
+            name,
+            values: [...seen].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
+        }));
 }
 
 export function RequestsClient({
@@ -112,14 +139,16 @@ export function RequestsClient({
         for (const r of rows) seen.set(r.auditId, r.auditTitle);
         return [...seen].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title));
     }, [rows]);
+    const firmFields = useMemo(() => firmFieldFilters(rows), [rows]);
     const filters = useMemo(
         () =>
             buildRequestFilters(
                 (k, v) => tAudits(k as Parameters<typeof tAudits>[0], v as Parameters<typeof tAudits>[1]),
                 (k) => tGroup(k as Parameters<typeof tGroup>[0]),
                 audits,
+                firmFields,
             ),
-        [tAudits, tGroup, audits],
+        [tAudits, tGroup, audits, firmFields],
     );
     const filterCtx = useFilterContext(filters, [...REQUEST_FILTER_KEYS]);
     // Read once: a filter moved later re-renders the server page, and the
@@ -185,6 +214,8 @@ function RequestsInner({
     );
     const exportAudit = state.audit?.length === 1 ? state.audit[0] : null;
 
+    // The firm's named fields, as every row carries them (4Ug).
+    const fieldNames = useMemo(() => firmFieldFilters(allRows).map(({ slot, name }) => ({ slot, name })), [allRows]);
     const columns = useMemo(
         () =>
             createColumns<EvidenceRequestRow>([
@@ -209,6 +240,22 @@ function RequestsInner({
                         />
                     ),
                 },
+                // The firm's named fields (4Ug), one column each; the header is the firm's own name.
+                ...fieldNames.map((f) => ({
+                    id: `field${f.slot}`,
+                    minSize: 160,
+                    maxSize: 160,
+                    header: f.name,
+                    accessorFn: (r: EvidenceRequestRow) => r.firmFields?.find((x) => x.slot === f.slot)?.value?.label ?? '',
+                    cell: ({ row }: { row: { original: EvidenceRequestRow } }) => {
+                        const v = row.original.firmFields?.find((x) => x.slot === f.slot)?.value;
+                        return v ? (
+                            <span className="text-content-muted wrap-anywhere">{v.label}</span>
+                        ) : (
+                            <span className="text-content-subtle">{t('evidenceRequests.firmFields.none')}</span>
+                        );
+                    },
+                })),
                 {
                     id: 'status',
                     // Fixed, so every audit's table lines up under the one before it.
@@ -263,7 +310,7 @@ function RequestsInner({
                     cell: ({ row }) => <span className="text-content-muted">{row.original.evidence.length}</span>,
                 },
             ]),
-        [t, statusLabel, rowHref, showDetails],
+        [t, statusLabel, rowHref, showDetails, fieldNames],
     );
 
     const loadError = query.error ? extractMutationError(query.error, t('evidenceRequests.loadFailed')) : undefined;
