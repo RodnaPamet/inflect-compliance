@@ -300,6 +300,17 @@ stays isolated, and what each module may assume about the others.
   instruction. A draft order holds the offer back, and a cancelled one
   stops it; an order is not cancelled once finance holds its intent. The
   database refuses an intent the policy forbids, whatever path wrote it.
+- **CRM reads stock and writes none (P10.2).** One read-only stock
+  connection per workspace is the authoritative source: CRM shows each
+  order line's availability with the provider's source time (fresh, stale,
+  unavailable and zero are told apart, and a stale figure promises
+  nothing), and mirrors the deliveries and returns the provider reports,
+  each once by its source id, onto the order's lines. A delivery over the
+  ordered quantity, a return over what was delivered, a unit that does not
+  match the linked item's and an order not confirmed are refused and kept
+  as refused. The stock adapter has no write, reservation or cost method;
+  ERP's native inventory (P25) takes over as the source only through a
+  versioned contract, with a single writer of each physical event.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

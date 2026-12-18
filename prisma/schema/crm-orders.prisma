@@ -12,6 +12,13 @@
 // confirmed, partially fulfilled, fulfilled, cancelled) is its own and moves
 // independently of the intent's.
 //
+// FULFILMENT (P10.2) is READ, never written: CRM reads the authoritative stock
+// system through one connection (`CrmStockConnection`, a provider adapter in
+// `src/lib/crm/stock/`), shows each line's availability with the provider's
+// source time, and mirrors the deliveries and returns the provider reports,
+// each once by its source id, onto the order's lines. CRM reserves, moves,
+// adjusts and values nothing: the stock adapter has no write and no cost.
+//
 // An order and its lines copy the accepted revision's terms and are frozen
 // (trigger); only its status, the confirmation's and the cancellation's facts
 // and its version move, each step with an event written once. Nothing here
@@ -84,6 +91,7 @@ model CrmSalesOrder {
   revision CrmQuoteRevision     @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
   lines    CrmSalesOrderLine[]
   events   CrmSalesOrderEvent[]
+  movements CrmStockMovement[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, orderNumber])
@@ -137,6 +145,9 @@ model CrmSalesOrderEvent {
   occurredAt          DateTime?
   /// A cancellation's reason (a closed list).
   reasonCode          String?
+  /// A FULFILMENT step's stock movement (P10.2), the delivery or return that
+  /// moved the order; null on every other step.
+  movementId          String?
   /// The person's note (encrypted; in no audit row).
   orderNote           String?
   actorUserId         String
@@ -151,5 +162,204 @@ model CrmSalesOrderEvent {
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, orderId, toVersion])
+  @@schema("public")
+}
+
+/// The stock system CRM reads (P10.2): availability for an order's lines and
+/// the deliveries and returns mirrored onto orders. At most ONE connection in
+/// use per workspace (partial unique), the authoritative source; switching
+/// provider is stopping one and starting another, and what the first mirrored
+/// keeps its source ids. It holds no credential, and CRM writes nothing to it.
+/// The movement cursor and the last read's time and outcome are background
+/// facts that move no version; every person's change names the version read.
+model CrmStockConnection {
+  id                   String           @id @default(cuid())
+  tenantId             String
+  provider             CrmStockProvider
+  /// As the sales manager named it, and its folded key (unique per workspace).
+  connectionLabel      String
+  connectionLabelKey   String
+  /// Where the next read of the provider's movements starts, in the
+  /// provider's own terms, and when and how the last read ended.
+  movementCursor       String?
+  movementsReadAt      DateTime?
+  movementsReadOutcome String?
+  /// When it stopped being used, and who. A stopped connection reads nothing
+  /// and takes no new link; what it mirrored stays.
+  disabledAt           DateTime?
+  disabledByUserId     String?
+  version              Int              @default(1)
+  createdByUserId      String
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  tenant           Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  itemLinks        CrmStockItemLink[]
+  movements        CrmStockMovement[]
+  fixtureBalances  CrmStockFixtureBalance[]
+  fixtureMovements CrmStockFixtureMovement[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionLabelKey])
+  @@index([tenantId, createdAt])
+  @@schema("public")
+}
+
+/// A CRM product's item in the stock system (P10.2), checked against the
+/// provider when linked: the provider's unit for it and the product's unit
+/// then, so an order line counts against the item only in that unit. One
+/// EFFECTIVE link per product and per item on a connection (partial uniques);
+/// linking again retires the link it replaces, unlinking retires it, and
+/// nothing is deleted or rewritten (trigger).
+model CrmStockItemLink {
+  id                 String            @id @default(cuid())
+  tenantId           String
+  connectionId       String
+  productId          String
+  externalItemId     String
+  /// The provider's unit code for the item, as it answered.
+  providerUnitCode   String
+  /// The product's unit label when it was linked.
+  unitLabel          String
+  state              CrmStockLinkState @default(EFFECTIVE)
+  linkedByUserId     String
+  linkedAt           DateTime          @default(now())
+  retiredByUserId    String?
+  retiredAt          DateTime?
+  /// `REPLACED` or `UNLINKED`, and the command that did it.
+  retireReasonCode   String?
+  retiredCommandId   String?
+  commandId          String
+  commandFingerprint String
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmStockConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  product    CrmProduct         @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, connectionId, state])
+  @@index([tenantId, productId])
+  @@schema("public")
+}
+
+/// One delivery or return read from the stock provider (P10.2), kept once per
+/// connection and source id, whatever came of it: APPLIED (it counts on its
+/// order's lines) or REJECTED with a reason (an unknown order or item, a unit
+/// that does not match, more than ordered, more returned than delivered, an
+/// order not confirmed or cancelled). Its delivery date is the provider's and
+/// is kept apart from the order's, the confirmation's and any payment's.
+/// Written once (trigger); no DELETE for the application.
+model CrmStockMovement {
+  id                String                @id @default(cuid())
+  tenantId          String
+  connectionId      String
+  /// The provider's own id for the movement, and a hash of it as read.
+  sourceId          String
+  sourceHash        String
+  /// Null only on a movement refused as unreadable.
+  kind              CrmStockMovementKind?
+  state             CrmStockMovementState
+  /// Why it was refused (a closed list); null when applied.
+  reasonCode        String?
+  /// The order reference the provider gave (`SO-0001`), and the order it
+  /// names when there is one.
+  orderReference    String
+  orderId           String?
+  /// The provider's delivery note number, when it gave one.
+  deliveryReference String?
+  /// When the provider says it happened: the delivery (or return) date.
+  occurredAt        DateTime
+  readAt            DateTime              @default(now())
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmStockConnection     @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  order      CrmSalesOrder?         @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: NoAction)
+  lines      CrmStockMovementLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, sourceId])
+  @@index([tenantId, orderId, readAt])
+  @@index([tenantId, connectionId, readAt])
+  @@schema("public")
+}
+
+/// One line of a stock movement (P10.2): the provider's item, unit, quantity,
+/// warehouse and lot, and, on an applied movement, the order line it counts
+/// against. Written with its movement, never changed.
+model CrmStockMovementLine {
+  id                String   @id @default(cuid())
+  tenantId          String
+  movementId        String
+  /// 1.., the line's place in the movement.
+  position          Int
+  externalItemId    String
+  unitCode          String
+  /// Decimal text, more than zero.
+  quantity          String
+  warehouseCode     String
+  lotCode           String?
+  /// The order line it counts against (its position), when applied.
+  orderLinePosition Int?
+  createdAt         DateTime @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  movement CrmStockMovement @relation(fields: [tenantId, movementId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, movementId, position])
+  @@schema("public")
+}
+
+/// The synthetic stock provider's balances (P10.2), kept by CRM so a test or a
+/// rehearsal can set what it answers: one row per item, warehouse and lot,
+/// with the time the provider's figure is from. Nothing in the product writes
+/// it; the synthetic adapter reads it.
+model CrmStockFixtureBalance {
+  id             String   @id @default(cuid())
+  tenantId       String
+  connectionId   String
+  externalItemId String
+  itemLabel      String?
+  unitCode       String
+  warehouseCode  String
+  lotCode        String?
+  /// Decimal text; reserved is held by the provider's own reservations.
+  onHand         String
+  reserved       String
+  sourceTime     DateTime
+  createdAt      DateTime @default(now())
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmStockConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, connectionId, externalItemId])
+  @@schema("public")
+}
+
+/// The synthetic stock provider's movement feed (P10.2): deliveries and
+/// returns in the order the provider recorded them (`seq`), each naming an
+/// order by its reference. A source id may appear twice, as a provider
+/// re-sending a movement does. Nothing in the product writes it.
+model CrmStockFixtureMovement {
+  id                String   @id @default(cuid())
+  tenantId          String
+  connectionId      String
+  seq               Int
+  sourceId          String
+  movementKind      String
+  orderReference    String
+  deliveryReference String?
+  occurredAt        DateTime
+  /// `[{ externalItemId, unitCode, quantity, warehouseCode, lotCode?, orderLine? }]`
+  linesJson         Json
+  createdAt         DateTime @default(now())
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmStockConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, seq])
   @@schema("public")
 }

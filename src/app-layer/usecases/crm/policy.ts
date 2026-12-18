@@ -198,6 +198,27 @@ export async function assertCrmChannelManager(ctx: RequestContext, entityId = '-
 }
 
 /**
+ * Whether the caller manages the stock connection (P10.2): a person holding
+ * `crm.team_manage`, as for mailboxes. Which stock system CRM reads, and
+ * which product counts as which of its items, is a manager's own act.
+ */
+export function isCrmStockManager(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'team_manage');
+}
+
+/** Refuse a stock connection or item link act to anybody but a stock manager, recorded. */
+export async function assertCrmStockManager(ctx: RequestContext, entityType: string, entityId = '-'): Promise<void> {
+    await crmGate(ctx);
+    if (isCrmStockManager(ctx)) return;
+    if (ctx.apiKeyId || !ctx.userId) {
+        await recordDenial(ctx, entityType, entityId, 'CRM_STOCK_NEEDS_A_PERSON');
+        throw forbidden('The stock connection is managed by a person, not a key.', { reason: 'CRM_STOCK_NEEDS_A_PERSON' });
+    }
+    await recordDenial(ctx, entityType, entityId, 'CRM_TEAM_MANAGE_REQUIRED');
+    throw forbidden('You do not have permission to do this in CRM.', { reason: 'CRM_TEAM_MANAGE_REQUIRED' });
+}
+
+/**
  * Whether the caller reviews private mail (P08.2): a person holding
  * `crm.mail_review`. A key never does.
  */

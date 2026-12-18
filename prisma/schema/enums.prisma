@@ -3187,6 +3187,11 @@ enum CrmTimelineKind {
   ORDER_CREATED
   ORDER_CONFIRMED
   ORDER_CANCELLED
+  /// A delivery or a return of one of the account's orders, read from the
+  /// stock provider and applied (P10.2): `dataJson` names the order, the
+  /// movement and its delivery date, never a quantity's cost.
+  ORDER_DELIVERED
+  ORDER_RETURNED
 
   @@schema("public")
 }
@@ -3299,11 +3304,48 @@ enum CrmSalesOrderStatus {
   @@schema("public")
 }
 
-/// One step of a sales order's history (P10.1).
+/// One step of a sales order's history (P10.1). FULFILMENT (P10.2) is the
+/// stock mirror moving the order between confirmed, partially fulfilled and
+/// fulfilled as deliveries and returns are read.
 enum CrmSalesOrderEventKind {
   CREATED
   CONFIRMED
   CANCELLED
+  FULFILMENT
+
+  @@schema("public")
+}
+
+/// Where CRM reads stock (P10.2). SYNTHETIC answers in process from CRM's own
+/// fixture tables; a real warehouse provider, or ERP's own stock when both
+/// modules are held (P25), is a later step and a new value here.
+enum CrmStockProvider {
+  SYNTHETIC
+
+  @@schema("public")
+}
+
+/// A product's item in a stock system (P10.2): effective, or retired.
+enum CrmStockLinkState {
+  EFFECTIVE
+  RETIRED
+
+  @@schema("public")
+}
+
+/// What a stock movement read from the provider is (P10.2).
+enum CrmStockMovementKind {
+  DELIVERY
+  RETURN
+
+  @@schema("public")
+}
+
+/// Whether a stock movement read from the provider counts on its order
+/// (APPLIED) or was refused with a reason (REJECTED). Either way it is kept.
+enum CrmStockMovementState {
+  APPLIED
+  REJECTED
 
   @@schema("public")
 }

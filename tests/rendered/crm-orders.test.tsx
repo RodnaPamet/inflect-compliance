@@ -189,6 +189,7 @@ function detail(over: Partial<OrderDetailWire> = {}, orderOver: Partial<OrderWir
                 occurredAt: null,
                 reasonCode: null,
                 note: null,
+                movementId: null,
                 actorUserId: 'u-bo',
                 createdAt: AT,
             },

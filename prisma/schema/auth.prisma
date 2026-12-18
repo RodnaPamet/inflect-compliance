@@ -492,6 +492,12 @@ model Tenant {
   crmSalesOrders                CrmSalesOrder[]
   crmSalesOrderLines            CrmSalesOrderLine[]
   crmSalesOrderEvents           CrmSalesOrderEvent[]
+  crmStockConnections           CrmStockConnection[]
+  crmStockItemLinks             CrmStockItemLink[]
+  crmStockMovements             CrmStockMovement[]
+  crmStockMovementLines         CrmStockMovementLine[]
+  crmStockFixtureBalances       CrmStockFixtureBalance[]
+  crmStockFixtureMovements      CrmStockFixtureMovement[]
   taskReminders                 TaskReminder[]
 
   @@index([organizationId])

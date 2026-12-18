@@ -21061,7 +21061,14 @@
       "CRM_SALES_ORDER_CREATED": "CRM sales order opened",
       "CRM_SALES_ORDER_CONFIRMED": "CRM sales order confirmed by the customer",
       "CRM_SALES_ORDER_CANCELLED": "CRM sales order cancelled",
-      "CRM_ORDER_POLICY_CHANGED": "CRM order policy changed"
+      "CRM_ORDER_POLICY_CHANGED": "CRM order policy changed",
+      "CRM_STOCK_CONNECTION_CREATED": "CRM stock connection added",
+      "CRM_STOCK_CONNECTION_UPDATED": "CRM stock connection changed",
+      "CRM_STOCK_LINK_SET": "CRM product linked to a stock item",
+      "CRM_STOCK_LINK_REMOVED": "CRM product unlinked from its stock item",
+      "CRM_STOCK_MOVEMENT_APPLIED": "CRM delivery or return counted on a sales order",
+      "CRM_STOCK_MOVEMENT_REJECTED": "CRM delivery or return refused",
+      "CRM_STOCK_MOVEMENT_SOURCE_CHANGED": "CRM stock movement sent again with other content"
     },
     "entity": {
       "access_review": "Access review",
@@ -21474,7 +21481,13 @@
       "crm_order_settings": "CRM order policy",
       "crm_sales_order": "CRM sales order",
       "crm_sales_order_line": "CRM sales order line",
-      "crm_sales_order_event": "CRM sales order step"
+      "crm_sales_order_event": "CRM sales order step",
+      "crm_stock_connection": "CRM stock connection",
+      "crm_stock_item_link": "CRM stock item link",
+      "crm_stock_movement": "CRM stock movement",
+      "crm_stock_movement_line": "CRM stock movement line",
+      "crm_stock_fixture_balance": "CRM synthetic stock balance",
+      "crm_stock_fixture_movement": "CRM synthetic stock movement"
     }
   },
   "workspaceText": {
@@ -23481,7 +23494,9 @@
           "TASK_RESCHEDULED": "Task deadline changed",
           "ORDER_CREATED": "Sales order opened",
           "ORDER_CONFIRMED": "Sales order confirmed",
-          "ORDER_CANCELLED": "Sales order cancelled"
+          "ORDER_CANCELLED": "Sales order cancelled",
+          "ORDER_DELIVERED": "Delivery recorded on a sales order",
+          "ORDER_RETURNED": "Return recorded on a sales order"
         }
       },
       "search": {
@@ -26635,7 +26650,8 @@
           "kind": {
             "CREATED": "Opened",
             "CONFIRMED": "Confirmed by the customer",
-            "CANCELLED": "Cancelled"
+            "CANCELLED": "Cancelled",
+            "FULFILMENT": "Delivery status changed by the stock system"
           }
         },
         "confirm": {
