@@ -1,7 +1,7 @@
 """The Inspect tasks: one per governed-run invariant in ``task-set.json``.
 
     inspect eval inflect_inspect/tasks.py@governed_runs \\
-        -T engine=flue --model mockllm/model --max-samples 1 --epochs 1
+        -T engine=flue --model mockllm/model --max-samples 1 --epochs 3
 
 Inspect loads a task FILE by path with no parent package
 (``inspect_ai/_util/module.py``), so this module imports its siblings

@@ -82,3 +82,13 @@ The Inspect side:
   settles (`haltRunAtCap`), so the run settles FAILED rather than COMPLETED.
 - Task 6's input is now a person's question rather than a chain of directives.
   It still names no tool and no specialist by its wire name.
+- Flue reads the kill switch once more after the dispatch returns (run
+  50298403787). The interceptor asks before every model call, so a kill
+  engaged while the dispatch's last call was in flight found no later call to
+  refuse, and the run settled COMPLETED. Now it settles through the existing
+  kill halt, which persists no answer, as the Tool Runner's check after every
+  call does. The kill task's scorer is unchanged.
+- Inspect runs three epochs per engine (`budget.json`). A task is PASS when any
+  sample passes and none fails, so three samples absorb the model's variance on
+  the delegation task. The planned engine pass is tripled to USD 3.60, inside
+  the USD 5 per-engine share.

@@ -507,7 +507,7 @@ export async function executeFlueRun(
             isError: event.isError,
             toolCalls: callIds.length,
             replyBlockKinds,
-            requestedModel: event.request.requestedModel,
+            requestedModel: event.request?.requestedModel ?? null,
         });
         const usage = event.response.usage;
         // Absent "when the provider reported none". Nothing was measured, so
@@ -1018,6 +1018,28 @@ export async function executeFlueRun(
         // and nothing below writes over it. `settleTurns` above is accounting
         // and lands — the calls before the abort were made.
         if (aborted.byOperator) return { status: 'ABORTED', stepFailures };
+
+        // A KILL ENGAGED DURING THE LAST MODEL CALL (Inspect Phase 2, run
+        // 50298403787). The interceptor reads the switch before every model
+        // call, so a kill that lands while the dispatch's final call is in
+        // flight finds no later call to refuse: that call finishes and the
+        // run used to settle COMPLETED. The Tool Runner reads the switch
+        // after every call and settles ABORTED there; this is the same read
+        // after the dispatch's last call, uncached as the interceptor's is,
+        // and it settles through the same kill halt below, which persists no
+        // answer. A read that throws leaves by the catch and fails the run,
+        // never as a completed one.
+        if (killed.verdict === null) {
+            const lateKill = await resolveKillState(ctx.tenantId, ctx.agentId ?? null);
+            if (lateKill) {
+                recordAgentKillRefusal({
+                    scope: lateKill.scope,
+                    drill: ctx.agentId === KILL_SWITCH_DRILL_AGENT_ID,
+                });
+                killed.afterCap = latch.halt !== null;
+                killed.verdict = lateKill;
+            }
+        }
 
         // A KILL FOUND BEFORE A MODEL CALL wins over the reply (#4196). The
         // runtime may turn the refusal into a tidy finish; reporting that as

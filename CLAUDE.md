@@ -3928,6 +3928,9 @@ awaits the run binding's `beforeModelCall` once per model operation, keyed on
 the operation object, because the runtime intercepts every streamed chunk of
 one call with the same object. Do not move the check to the tool boundary or
 the agent render: the tool boundary is too late, and the render cannot await.
+Flue also reads the switch once after the dispatch returns, so a kill engaged
+during its last model call settles the run ABORTED, never COMPLETED (Inspect
+run 50298403787).
 On the Tool Runner the check runs after every model call and after every tool
 call (`execute.ts`, `tools.ts`), so a kill engaged DURING a model call lets that
 call finish and settles the run ABORTED at the check that follows it, with
