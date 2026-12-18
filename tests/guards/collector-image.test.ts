@@ -169,6 +169,25 @@ describe('the collector image is built the way the sandbox will run it', () => {
         expect({ missing, badSha }).toEqual({ missing: [], badSha: [] });
     });
 
+    it('the GCP pins are the ones the Vertex AI removal was measured at (#5331)', () => {
+        /*
+            The GCP policy drops `aiplatform.googleapis.com` on a MEASUREMENT of
+            these two versions (2026-12-17): the mod queries no
+            `gcp_vertex_ai_*` table, and the FDW dials Vertex AI only on
+            regional `<location>-aiplatform.googleapis.com` hosts. Both are
+            facts about a version. A bump re-opens them: re-run the measurement
+            in `collector-policy.ts`'s note against the new pair (grep the mod
+            for `gcp_vertex_ai`, read the FDW's `gcp/service.go`), then move
+            these two values with it. If the new mod does query Vertex AI, the
+            GCP collection fails closed until the policy admits what it dials.
+        */
+        const args = dockerArgs(read(DOCKERFILE));
+        expect({ fdw: args.FDW_VERSION_gcp, mod: args.MOD_VERSION_gcp }).toEqual({
+            fdw: 'v1.15.0',
+            mod: 'v1.3.2',
+        });
+    });
+
     it('the image and the POLICY agree on the writable path and the UID', () => {
         /*
             The cross-file assertion. Nothing else holds these together, and a

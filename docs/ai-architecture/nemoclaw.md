@@ -192,7 +192,7 @@ and the vendored `generate-sandbox-policy` skill.
 | Writable paths | `/tmp`, `/dev/null`, `/dev/pts`, two state directories, `/home/linuxbrew`, plus the workdir | one scratch directory, root read-only | ours tighter |
 | Process identity | `run_as_user: sandbox` | pinned uid `65532`, root refused | equal or tighter |
 | Binaries per rule | every rule names the binaries allowed to use it | none: any process in the sandbox may reach any listed host | **NemoClaw tighter — take (1.1)** |
-| L7 rules | every rule is `protocol: rest` with a method and path allowlist; the inference host admits only named POST paths | host-level only; `aiplatform.googleapis.com` admits Vertex AI inference along with the configuration reads it audits, recorded as the L7 residual | **NemoClaw tighter — take (1.2)** |
+| L7 rules | every rule is `protocol: rest` with a method and path allowlist; the inference host admits only named POST paths | host-level only, and no inference host admitted: `aiplatform.googleapis.com`, the one Phase 0 found, was removed in 1.2 once measured to carry nothing the collector reads | equal for inference (1.2); no L7 rule needed |
 | Looser rules | `managed_inference` admits `curl` and `python3` on `GET /**` and `POST /**`; `allow_encoded_slash` on one host | none | not taken |
 
 The vendored `generate-sandbox-policy` skill already teaches both binaries and
@@ -264,12 +264,17 @@ problem.
       it starts), and name them on every network rule
       (`NetworkPolicyRule.binaries`). Then a process the collector did not
       ship cannot reach a cloud API even inside the sandbox.
-- [ ] 1.2 **L7 rule on the Vertex AI residual.** Turn
-      `aiplatform.googleapis.com` into a `protocol: rest` rule that admits the
-      configuration reads a real GCP run makes (method and path, measured) and
-      refuses the inference verbs (`:predict`, `:generateContent`). This is the
-      shape NemoClaw's inference rule uses, and it closes the residual
-      `collector-policy.ts` records.
+- [x] 1.2 **The Vertex AI residual.** Planned as an L7 rule on
+      `aiplatform.googleapis.com` admitting the configuration reads a real GCP
+      run makes and refusing `:predict` / `:generateContent`. *Measured
+      2026-12-17 at the pinned FDW v1.15.0 and mod v1.3.2: the mod queries no
+      `gcp_vertex_ai_*` table, and the plugin's Vertex AI clients dial
+      `<location>-aiplatform.googleapis.com` over gRPC, never the global host.
+      There were no reads to admit, so the host was removed instead (owner
+      decision 2026-12-17, amending D-L1-12; #5331). The collector now admits
+      no inference host. `tests/guards/collector-image.test.ts` holds the two
+      pins the measurement depends on. The planted-`:predict` denial and the
+      real GCP run are 1.4's, with #6467.*
 - [ ] 1.3 Extend `prover-policy.ts` for both, or add each field it cannot
       express to `UNREPRESENTABLE_FIELDS`, so the prover's verdict says what it
       did not see.
