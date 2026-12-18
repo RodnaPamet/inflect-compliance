@@ -562,6 +562,10 @@ workspace.
 - An audit-edition organization is refused a grant
   (`MODULE_NOT_OFFERED_TO_EDITION`), following the proposed answer to U16
   below until the owner decides it.
+- PM, Islestone's module, is not granted beside CRM or ERP, either way round
+  (`MODULE_COMBINATION_NOT_OFFERED`; owner decision 836 in
+  [islestone-module.md](islestone-module.md), until U16 is decided for CRM and
+  ERP).
 
 ### D15. Restricted keys: payroll, bank, treasury
 
@@ -671,6 +675,14 @@ was queued.
     asked, and stamps the event in the transaction that settles the answer.
     Between the two the reply's own status holds the effect once (only a
     QUEUED reply is sent), so a second run sends nothing.
+    CRM's campaign dispatch (`crm-campaign-dispatch`, P09.2a2) claims a
+    batch of recipients in one transaction and settles each in a
+    transaction of its own; one claim per recipient (a unique key), and a
+    claim settled only while it is SUBMITTING, after asking whether the sink
+    already holds its delivery key, hold the effect once, and the event is
+    stamped in the run's last transaction. Its opt-out push
+    (`crm-marketing-optout-push`) writes to the sink's own record, which
+    keeps each fact once by its id, then stamps the event.
   - *Policy revision.* Every event records `MODULE_POLICY_REVISION`, the
     revision of the module access rules its writer enforced, and so does every
     worker decision the registry logs. A dispatcher or worker running older

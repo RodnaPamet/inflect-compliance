@@ -111,6 +111,14 @@ run's own key against the version the seed left pending (the manifest's
 force (canvas 5.3), so the harness accepts any version of the rule's profile as
 the rule's run and lets the task score which one it was.
 
+### Cadence
+
+Owner decision 2026-12-18: the scheduled run is **weekly**, Sunday 02:20 UTC,
+after garak (01:15) and Ragas (00:40). D-EV-6's USD 10 cap is per run, so the
+dedicated key's workspace (`INSPECT_CI_ANTHROPIC_KEY`, when set) spends about
+USD 50 a month at most, and a spend limit of USD 50 on it is the invoice-level
+stop. A manual dispatch still runs whenever it is started.
+
 ### The nightly's switch
 
 Owner decision 2026-11-27: the nightly is switched **in the product**, not by

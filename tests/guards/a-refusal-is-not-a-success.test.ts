@@ -164,9 +164,13 @@ describe('an executor that computes a refusal must report one', () => {
             // 68 since `crm-mail-reply-send` (P08.2), which passes its outcome
             // the same way: ERROR when the provider failed the send or its
             // outcome is unknown, PASSED for a reply sent or refused at send.
-            callSites: 68,
+            // 70 since `crm-campaign-dispatch` and `crm-marketing-optout-push`
+            // (P09.2a2), which refuse nothing: a recipient skipped or refused,
+            // a campaign that paused itself and a fact the sink already held
+            // are the dispatcher working, reported as `outcome`.
+            callSites: 70,
             carryingASignal: 15,
-            withoutASignal: 53,
+            withoutASignal: 55,
         });
     });
 

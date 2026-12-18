@@ -864,6 +864,8 @@ api	crm/marketing/campaigns/[campaignId]/preview	GET	REFUSE	REFUSE	REFUSE
 api	crm/marketing/campaigns/[campaignId]/recipients	GET	REFUSE	REFUSE	REFUSE
 api	crm/marketing/campaigns/[campaignId]/revisions	POST	REFUSE	REFUSE	REFUSE
 api	crm/marketing/campaigns/[campaignId]/test-sends	POST	REFUSE	REFUSE	REFUSE
+api	crm/marketing/dispatch-hold	GET	REFUSE	REFUSE	REFUSE
+api	crm/marketing/dispatch-hold/release	POST	REFUSE	REFUSE	REFUSE
 api	crm/marketing/lists	GET	REFUSE	REFUSE	REFUSE
 api	crm/marketing/lists	POST	REFUSE	REFUSE	REFUSE
 api	crm/marketing/lists/[listId]	GET	REFUSE	REFUSE	REFUSE

@@ -810,6 +810,14 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/campaign-decisions.ts pages one campaign\'s eligible recipients (equality on tenantId, ' +
         'campaignId and decision, position after a cursor, ORDER BY position, take 101), served by ' +
         '[tenantId, campaignId, decision, position].',
+    CrmCampaignDelivery:
+        'usecases/crm/campaign-dispatch.ts reads one campaign\'s claimed, unsettled deliveries oldest first (equality ' +
+        'on tenantId, campaignId and status SUBMITTING, ORDER BY claimedAt, id, take one batch), served by ' +
+        '[tenantId, campaignId, status]; one recipient\'s delivery by the unique [tenantId, recipientId].',
+    CrmMarketingSinkEntry:
+        'usecases/crm/marketing-sink.ts reads the sink\'s entries after a sequence number in order (equality on ' +
+        'tenantId, sequence after the cursor, ORDER BY sequence, take one page), served by the unique ' +
+        '[tenantId, sequence]; the facts it already holds by the unique [tenantId, originKind, originFactId].',
     CrmChannelFixtureEvent:
         'usecases/crm/calendar-sync.ts reads the synthetic calendar of one connection (equality on tenantId and ' +
         'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +

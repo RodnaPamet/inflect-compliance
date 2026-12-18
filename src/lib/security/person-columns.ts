@@ -132,6 +132,11 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // ("a…@example.com"). Listed voluntarily: none is named like an address.
     CrmListSubscription: ['contactHash'],
     CrmSuppression: ['contactHash', 'addressHint'],
+    // P09.2a2 — a delivery's keyed hash of the recipient's address, and the
+    // sink's record of an opt-out with the same keyed hash and a suppression's
+    // masked hint. Listed voluntarily: none is named like an address.
+    CrmCampaignDelivery: ['contactHash'],
+    CrmMarketingSinkEntry: ['contactHash', 'addressHint'],
 } as const;
 
 /**

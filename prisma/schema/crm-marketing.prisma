@@ -188,6 +188,7 @@ model CrmCampaign {
   decisions  CrmCampaignDecision[]
   testSends  CrmCampaignTestSend[]
   recipients CrmCampaignRecipient[]
+  deliveries CrmCampaignDelivery[]
 
   @@unique([tenantId, id])
   @@index([tenantId, status, updatedAt])
@@ -237,8 +238,9 @@ model CrmCampaignRevision {
 
   tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   campaign  CrmCampaign           @relation("CrmCampaignRevisions", fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
-  form      CrmIntakeForm?        @relation(fields: [tenantId, formId], references: [tenantId, id], onDelete: NoAction)
-  testSends CrmCampaignTestSend[]
+  form       CrmIntakeForm?        @relation(fields: [tenantId, formId], references: [tenantId, id], onDelete: NoAction)
+  testSends  CrmCampaignTestSend[]
+  deliveries CrmCampaignDelivery[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, campaignId, revisionNumber])
@@ -335,6 +337,7 @@ model CrmCampaignRecipient {
   campaign     CrmCampaign         @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
   person       CrmPerson           @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
   subscription CrmListSubscription @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: NoAction)
+  delivery     CrmCampaignDelivery?
 
   @@unique([tenantId, id])
   @@unique([tenantId, campaignId, position])
@@ -376,5 +379,134 @@ model CrmMarketingSinkMessage {
   @@unique([tenantId, id])
   @@unique([tenantId, deliveryKey])
   @@index([tenantId, campaignId])
+  @@schema("public")
+}
+
+/// The sink's own record of opt-outs (P09.2a2), one entry per CRM fact it was
+/// told about, numbered in the order it learnt them. CRM tells it of every
+/// e-mail suppression, lift, consent withdrawal and grant (the
+/// `crm-marketing-optout-push` job), and the sink refuses a message to an
+/// address whose latest entry, ordered as CRM orders its facts, is a stop: so
+/// a CRM restored from a backup that forgot an opt-out still cannot reach the
+/// address. It stands for the provider's systems, which a restore of CRM does
+/// not touch. Written once.
+model CrmMarketingSinkEntry {
+  id               String                    @id @default(cuid())
+  tenantId         String
+  /// 1, 2, 3… in the order the sink learnt the facts.
+  sequence         Int
+  kind             CrmMarketingSinkEntryKind
+  /// `CrmSuppression` or `CrmConsentEvent` (CHECK).
+  originKind       String
+  /// The CRM fact's own id, so a fact is recorded once and a lost one can be given back.
+  originFactId     String
+  contactHash      String
+  /// A consent fact's purpose (`*` for every purpose); NULL for a suppression fact.
+  purposeKey       String?
+  /// A stop's code; NULL for a grant or a lift.
+  originCode       String?
+  /// A suppression's address hint (`a…@example.com`), so a lost stop reads as it did.
+  addressHint      String?
+  /// When CRM recorded the fact: an address's entries are ordered by it, as CRM orders its facts.
+  originOccurredAt DateTime
+  recordedAt       DateTime                  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sequence])
+  @@unique([tenantId, originKind, originFactId])
+  @@index([tenantId, contactHash, originOccurredAt])
+  @@schema("public")
+}
+
+/// The sink's account for one workspace (P09.2a2): the last entry it
+/// numbered, and the last one CRM acknowledged reading back. CRM reading back
+/// less than it once acknowledged is how a restore is found.
+model CrmMarketingSinkAccount {
+  id            String   @id @default(cuid())
+  tenantId      String   @unique
+  headSequence  Int      @default(0)
+  ackedSequence Int      @default(0)
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@schema("public")
+}
+
+// ─── Dispatch (P09.2a2) ──────────────────────────────────────────────────────
+//
+// A started campaign is sent by the `crm-campaign-dispatch` job, a batch at a
+// time through the outbox. Every eligible recipient is checked again when
+// claimed, under its address's lock: a person made private, an address
+// changed, a subscription removed, a suppression or a withdrawal since the
+// freeze each skip them with a code. A claimed delivery is on record before
+// the sink is asked, under a key unique per recipient and revision, so a
+// retry, a duplicate job or a restored queue hands the sink the same key and
+// never sends twice. Before any batch CRM reads the sink's record back: a
+// stop it no longer holds is recorded again, and finding that it knows less
+// than the sink holds every campaign until a person releases the hold.
+
+/// One eligible recipient's delivery (P09.2a2), one per recipient. Moves once
+/// from SUBMITTING to a final status (trigger); never deleted by `app_user`.
+model CrmCampaignDelivery {
+  id            String                    @id @default(cuid())
+  tenantId      String
+  campaignId    String
+  recipientId   String
+  /// The approved revision the message is written from.
+  revisionId    String
+  /// SHA-256 of the workspace, campaign, recipient and revision (`campaignDeliveryKey`).
+  deliveryKey   String
+  /// `bg` or `en`, the recipient's.
+  language      String
+  /// The address's keyed hash at the freeze, which the message is addressed by.
+  contactHash   String
+  status        CrmCampaignDeliveryStatus
+  /// Why a delivery was skipped or refused (CHECK).
+  outcomeCode   String?
+  /// The sink's reference, once it accepted the message.
+  sinkMessageId String?
+  /// True when the delivery was found in the sink after a restore, not recorded as it was sent.
+  reconciled    Boolean                   @default(false)
+  claimedAt     DateTime                  @default(now())
+  settledAt     DateTime?
+  version       Int                       @default(1)
+
+  tenant    Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign  CrmCampaign          @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
+  recipient CrmCampaignRecipient @relation(fields: [tenantId, recipientId], references: [tenantId, id], onDelete: NoAction)
+  revision  CrmCampaignRevision  @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, recipientId])
+  @@unique([tenantId, deliveryKey])
+  @@index([tenantId, campaignId, status])
+  @@index([tenantId, revisionId])
+  @@schema("public")
+}
+
+/// CRM's side of the sink's record (P09.2a2), one row per workspace: the last
+/// sink entry read back, and the hold on every campaign's dispatch. A hold is
+/// set when CRM finds it knows less than the sink (it read back less than it
+/// acknowledged, a stop it held is gone, or the sink holds a message CRM has
+/// no delivery for) and is released only by a person, once every entry has
+/// been read back and every message accounted for.
+model CrmMarketingDispatchState {
+  id               String    @id @default(cuid())
+  tenantId         String    @unique
+  feedCursor       Int       @default(0)
+  lastSyncedAt     DateTime?
+  /// `RESTORE_SUSPECTED` while held (CHECK).
+  holdCode         String?
+  heldAt           DateTime?
+  releasedAt       DateTime?
+  releasedByUserId String?
+  version          Int       @default(1)
+  updatedAt        DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   @@schema("public")
 }

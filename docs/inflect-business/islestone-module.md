@@ -96,9 +96,11 @@ What decides how a module joins, as it stands:
   [ownership-map.json](ownership-map.json). The helper types in
   `tests/helpers/module-boundaries.ts`, the two grant routes' `MODULE_VALUES`
   and the held-module flags (`HeldModuleFlags`, `heldModuleFlagsOf`) derive
-  from the gate's list. PM is known to every reader and taken by no writer:
-  the grant and the workspace opt-out refuse it (`MODULES_NOT_OFFERED_YET`,
-  409 `MODULE_NOT_OFFERED_YET`) until P3.
+  from the gate's list. Since P3 the grant and the workspace opt-out take PM
+  as they take CRM and ERP (`MODULES_NOT_OFFERED_YET` is empty), an
+  audit-edition organization is refused it, and PM is not granted beside CRM
+  or ERP, either way round (409 `MODULE_COMBINATION_NOT_OFFERED`, decision
+  836).
 - **D11 holds today.** `tests/guardrails/module-task-engine.test.ts` refuses
   any model outside `tasks.prisma` whose name says task or work item, or that
   has both a due date and an assignee, and any enum outside the engine whose
@@ -374,7 +376,8 @@ deploy (D11's own rule, which outlives D11).
    `tests/helpers/module-boundaries.ts`'s three types derive from the list
    rather than spelling `'CRM' | 'ERP'`.
 5. The grant routes' `MODULE_VALUES` derive from `GRANTED_MODULES`, and the
-   usecase refuses `PM` until deploy 2 (`MODULE_NOT_OFFERED_YET`).
+   usecase refused `PM` until deploy 2 (`MODULE_NOT_OFFERED_YET`; P3 emptied
+   the list).
 6. `src/lib/tenant-context-provider.tsx` and
    `src/lib/server/module-grants.server.ts`: the flags are built from
    `GRANTED_MODULE_ROOTS` rather than two literals.
@@ -402,6 +405,20 @@ owner read from `reservedRoots` while nothing lives under the root; and no
 **Deploy 2 (pull request P3): writers.** The grant command and the
 workspace opt-out accept `PM` for a Compliance organization (an audit-edition
 one stays refused, D14, decision 836).
+
+As built (P3): `MODULES_NOT_OFFERED_YET` is empty and kept for the next module
+that ships readers first. Decision 836's third row is `MODULES_NOT_COMBINED`
+(`PM` beside `CRM` or `ERP`, either way round): a grant naming a module while
+one it may not sit beside is live is 409 `MODULE_COMBINATION_NOT_OFFERED`,
+naming the module held. The check and the grant's write share one transaction
+under a per-organization advisory lock (`org-module-grant:<organizationId>`),
+so two grants at once cannot both pass it; a withdrawal never asks it, and a
+workspace's opt-out never does either (it only narrows). The audit-edition
+refusal names the module it refuses. Tests:
+`tests/unit/org-module-grants-pm.test.ts` and the PM block of
+`tests/integration/org-module-grants.test.ts` (the round trip through the
+route, a workspace's switch, the combination both ways, the lock held by
+another grant, and the audit edition).
 
 ## 3. Every Islestone subsystem
 
@@ -839,7 +856,7 @@ and its behaviour tests ported from Islestone.
 | I0 | This map | S | — | docs-accuracy, classification |
 | P1 | D11 reversed: module-contracts D11, `module-task-engine` (`SEPARATE_WORK_ENGINES`), `module-boundaries` task entries `exceptFor`, `task-repository-seam` scope, CLAUDE.md | S | I0, decision 809 | Fixtures: a `pm-…` schema may hold `WorkItem`; a `crm` one may not; PM code touching a task table or importing the task usecases fails |
 | P2 | The module set, deploy 1: `PM` in `GrantedModule`, every reader, data-driven lists, ownership map, `Task.sourceModule` refuses `PM` | M | P1, decision 807 | module-gate rows for `pm`; legacy baseline refuses every profile under `pm`; registry equals disk |
-| P3 | The module set, deploy 2: grant and opt-out accept `PM` | S | P2 deployed | Grant round trip; audit-edition refusal |
+| P3 (built) | The module set, deploy 2: grant and opt-out accept `PM` | S | P2 deployed | Grant round trip; audit-edition refusal |
 | P4 (built) | Role layer, deploy 1: `TenantModuleRole`, `withModuleRoles` in every resolver, the module domains in `PermissionSet`, custom roles refuse them, `moduleRoles` on the context | M–L | P2, decisions 817 to 819 | Resolution property tests; one resolver path; custom-role refusal; confined-role CHECK |
 | P5 | Role layer, deploy 2: the writer, the members page column, the census | M | P4 deployed, decision 818 | Writer census; audit row by id; version conflict |
 | P6 (built) | The `pm` Postgres schema: `schemas`, `@@schema` on every declaration, the twelve files that assume `public` widened | L (mechanical), SIGNIFICANT | P2, decision 808 | RLS coverage and drift over both schemas; a guard that module raw SQL qualifies `pm` |
