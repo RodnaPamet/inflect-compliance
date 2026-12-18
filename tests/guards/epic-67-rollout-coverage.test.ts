@@ -31,6 +31,13 @@ interface SiteContract {
 
 const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     {
+        // Inflect Business P09.1b — taking a person off a CRM marketing list.
+        // The remove is sent when the window closes; Undo shows the row again.
+        file: 'src/app/t/[tenantSlug]/(app)/crm/marketing/lists/[listId]/MembersTab.tsx',
+        name: 'CRM marketing list member removal (list page, People tab)',
+        handlers: ['removeMember'],
+    },
+    {
         // #6017 — removing a client-side control a vendor's SOC report lists.
         // The DELETE is sent when the window closes; Undo restores the row.
         file: 'src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/_components/VendorClientControlsPanel.tsx',
