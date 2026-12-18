@@ -11,7 +11,7 @@
  * person may remove. A link is a link only when it is http(s).
  */
 import * as React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
@@ -50,6 +50,8 @@ function detail(over: Partial<Detail> = {}): Detail {
         askedOfMe: true,
         description: 'The HR leaver list for Q4.',
         requestees: [{ id: 'me', name: 'Me' }],
+        requesters: [{ id: 'aud', name: 'Ana Auditor' }],
+        history: [],
         submittedAt: null,
         responseNote: null,
         returnReason: null,
@@ -120,9 +122,51 @@ describe('the request page offers what the server takes', () => {
     it('a submitted request: Recall, and no upload, link or submit', async () => {
         serve(detail({ status: 'SUBMITTED', submittedAt: '2026-12-02T00:00:00.000Z', actions: actions({ COMMENT: true, RECALL: true }) }));
         render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
-        expect(await screen.findByRole('button', { name: t.recall })).toBeInTheDocument();
+        // Recall waits behind "More" (4Ub, decision 107).
+        fireEvent.click(await screen.findByTestId('action-cluster-more'));
+        await waitFor(() => expect(document.getElementById('client-request-recall')).toHaveTextContent(t.recall));
         expect(screen.queryByRole('button', { name: t.upload })).toBeNull();
         expect(screen.queryByRole('button', { name: t.submit })).toBeNull();
+    });
+
+    it('Submit is the header\'s step, and asks for a note in a dialog; with nothing provided it waits for one', async () => {
+        serve(detail({ items: [] }));
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
+        fireEvent.click(await screen.findByRole('button', { name: t.submit }));
+        const confirm = await waitFor(() => {
+            const el = document.getElementById('client-request-submit-confirm');
+            expect(el).not.toBeNull();
+            return el as HTMLButtonElement;
+        });
+        expect(confirm.disabled).toBe(true);
+        expect(document.getElementById('client-request-submit-empty')).not.toBeNull();
+        fireEvent.change(document.getElementById('client-request-note')!, { target: { value: 'Nothing changed this year.' } });
+        expect(confirm.disabled).toBe(false);
+    });
+
+    it('names who asks and who is asked, and keeps the discussion and the history in their own tabs', async () => {
+        serve(
+            detail({
+                history: [
+                    { step: 'OPENED', at: '2026-12-01T09:00:00.000Z', byUserId: 'aud', byName: 'Ana Auditor', note: null },
+                    { step: 'RETURNED', at: '2026-12-03T09:00:00.000Z', byUserId: 'aud', byName: 'Ana Auditor', note: 'Wrong quarter' },
+                ],
+            }),
+        );
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
+        expect(await screen.findByText('Leavers Q4')).toBeInTheDocument();
+        expect(document.getElementById('client-request-requesters')).toHaveTextContent('Ana Auditor');
+        expect(document.getElementById('client-request-requestees')).toHaveTextContent('Me');
+        expect(document.getElementById('client-request-timeline')).toBeNull();
+        fireEvent.click(document.getElementById('client-request-tab-history')!);
+        const steps = await waitFor(() => {
+            const list = document.getElementById('client-request-timeline');
+            expect(list).not.toBeNull();
+            return list!;
+        });
+        expect(steps).toHaveTextContent(en.requestPage.stepBy.RETURNED.replace('{name}', 'Ana Auditor'));
+        expect(steps).toHaveTextContent('Wrong quarter');
+        expect(screen.queryByText('Leavers Q4')).toBeNull();
     });
 
     it('a returned request shows why it came back', async () => {

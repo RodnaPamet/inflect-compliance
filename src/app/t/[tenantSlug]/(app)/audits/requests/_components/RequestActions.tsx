@@ -5,7 +5,9 @@
  *
  * Built only from the request's `actions`, the server's own answer to what this
  * viewer may do: no button is offered that the API would refuse, and none is
- * hidden that it would take.
+ * hidden that it would take. The next step is the one prominent button, with
+ * Return beside Accept, and everything else in a "More" menu (Infleqt Audit
+ * 4Ub, owner decision 107; `requestActionLayout`).
  *
  *   Open    → the email question, then POST …/open
  *   Submit  → an optional note, then POST …/transition
@@ -15,7 +17,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
+import { ActionCluster, type ActionClusterOverflowItem } from '@/components/ui/ActionCluster';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/hooks';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -33,6 +35,32 @@ type TextStep = 'SUBMIT' | 'RETURN' | 'REOPEN';
 type ConfirmStep = 'ACCEPT' | 'CANCEL';
 
 const TEXT_STEPS: readonly RequestTransition[] = ['SUBMIT', 'RETURN', 'REOPEN'];
+
+/** Which offered step leads, in this order. */
+const NEXT_STEP_ORDER: readonly RequestTransition[] = ['OPEN', 'SUBMIT', 'ACCEPT', 'REOPEN', 'RETURN'];
+
+export interface RequestActionLayout {
+    primary: RequestTransition | null;
+    secondary: RequestTransition | null;
+    /** Edit (when offered) first, then the other steps in the server's order. */
+    overflow: Array<'EDIT' | RequestTransition>;
+}
+
+/**
+ * The header's arrangement of the offered actions (decision 107): the next
+ * step leads; on a submitted request Return sits beside Accept; Edit, Cancel
+ * and anything else go in the menu. Nothing offered is dropped, and nothing
+ * not offered appears. Exported for tests.
+ */
+export function requestActionLayout(transitions: readonly RequestTransition[], canEdit: boolean): RequestActionLayout {
+    const primary = NEXT_STEP_ORDER.find((s) => transitions.includes(s)) ?? null;
+    const secondary = primary === 'ACCEPT' && transitions.includes('RETURN') ? 'RETURN' : null;
+    const overflow: Array<'EDIT' | RequestTransition> = [
+        ...(canEdit ? (['EDIT'] as const) : []),
+        ...transitions.filter((s) => s !== primary && s !== secondary),
+    ];
+    return { primary, secondary, overflow };
+}
 
 export function RequestActions({
     request,
@@ -54,6 +82,7 @@ export function RequestActions({
     const [error, setError] = useState('');
 
     const base = `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(request.id)}`;
+    const layout = requestActionLayout(request.actions.transitions, !!(request.actions.edit && onEdit));
 
     async function post(path: string, body: unknown): Promise<boolean> {
         setBusy(true);
@@ -116,25 +145,41 @@ export function RequestActions({
 
     return (
         <>
-            <div className="flex flex-wrap gap-tight" id="evidence-request-actions">
-                {request.actions.edit && onEdit && (
-                    <Button variant="secondary" size="sm" onClick={onEdit} id="evidence-request-edit">
-                        {t('evidenceRequests.detail.edit')}
-                    </Button>
+            <ActionCluster
+                data-testid="evidence-request-actions"
+                primary={
+                    layout.primary
+                        ? {
+                              label: t(`evidenceRequests.transition.${layout.primary}`),
+                              onClick: () => start(layout.primary!),
+                              disabled: busy,
+                              id: `evidence-request-${layout.primary.toLowerCase()}`,
+                          }
+                        : undefined
+                }
+                secondary={
+                    layout.secondary
+                        ? {
+                              label: t(`evidenceRequests.transition.${layout.secondary}`),
+                              onClick: () => start(layout.secondary!),
+                              disabled: busy,
+                              id: `evidence-request-${layout.secondary.toLowerCase()}`,
+                          }
+                        : undefined
+                }
+                overflow={layout.overflow.map(
+                    (entry): ActionClusterOverflowItem =>
+                        entry === 'EDIT'
+                            ? { label: t('evidenceRequests.detail.edit'), onClick: () => onEdit?.(), id: 'evidence-request-edit' }
+                            : {
+                                  label: t(`evidenceRequests.transition.${entry}`),
+                                  onClick: () => start(entry),
+                                  disabled: busy,
+                                  id: `evidence-request-${entry.toLowerCase()}`,
+                                  tone: entry === 'CANCEL' ? 'destructive' : 'default',
+                              },
                 )}
-                {request.actions.transitions.map((step) => (
-                    <Button
-                        key={step}
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => start(step)}
-                        disabled={busy}
-                        id={`evidence-request-${step.toLowerCase()}`}
-                    >
-                        {t(`evidenceRequests.transition.${step}`)}
-                    </Button>
-                ))}
-            </div>
+            />
 
             <EmailChoiceModal
                 open={askEmail}
