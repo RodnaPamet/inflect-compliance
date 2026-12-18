@@ -147,6 +147,7 @@ function detail(can: Partial<OrderDetailWire['can']> = {}): OrderDetailWire {
         events: [],
         orderPolicy: 'DIRECT',
         intent: null,
+        deliveryNotes: [],
         fulfilment: {
             lines: [{ position: 1, unitLabel: 'pcs', ordered: '10', delivered: '10', returned: '1', net: '9' }],
             totals: [{ unitLabel: 'pcs', ordered: '10', delivered: '10', returned: '1', net: '9' }],

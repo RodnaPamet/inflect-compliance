@@ -276,6 +276,10 @@ const RICH_TEXT_COVERAGE: Readonly<
     // text in `queueCrmMailReply`; its subject and recipient are derived from
     // the conversation's sanitised subject and sender.
     CrmMailReply: { usecases: ['src/app-layer/usecases/crm/mail-replies.ts'], sanitizer: 'sanitizePlainText' },
+    // P10.3a — a delivery note's address and its template field values are
+    // what the fulfilment worker typed (or the accepted buyer's address),
+    // each through sanitizePlainText in delivery-notes.ts before it is checked.
+    CrmDeliveryNote: { usecases: ['src/app-layer/usecases/crm/delivery-notes.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,

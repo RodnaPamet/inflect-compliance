@@ -47,6 +47,7 @@ import { quoteReference } from './quote-views';
 import { quoteText, utcToday } from './quote-values';
 import { sha256Of } from './invoice-intents';
 import { readOrderFulfilmentInTx, type CrmOrderFulfilment } from './stock-fulfilment';
+import { readOrderDeliveryNotesInTx, type CrmDeliveryNoteView } from './delivery-note-views';
 import {
     CRM_CONFIRMED_ORDER_STATUSES,
     CRM_LIVE_ORDER_STATUSES,
@@ -166,6 +167,8 @@ export interface CrmSalesOrderDetail {
     intent: CrmSalesOrderIntentRef | null;
     /** What the stock provider delivered and took back on it (P10.2). */
     fulfilment: CrmOrderFulfilment;
+    /** The delivery notes issued for its deliveries (P10.3), oldest first. */
+    deliveryNotes: CrmDeliveryNoteView[];
     /** What the caller may do with it now, as the commands decide it. */
     can: {
         confirm: boolean;
@@ -447,6 +450,7 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, order: SalesOrderRo
     const works = deal !== null && holdsCrmKey(ctx, 'deals_manage') && mayWorkDeal(ctx, deal);
     const confirmed = (CRM_CONFIRMED_ORDER_STATUSES as readonly string[]).includes(order.status);
     const fulfilment = await readOrderFulfilmentInTx(db, ctx.tenantId, order.id, lines);
+    const deliveryNotes = await readOrderDeliveryNotesInTx(db, ctx.tenantId, order.id);
     const stockReadable = stockConnection !== null && CRM_STOCK_REFRESH_ACTIVE;
     return {
         order: toOrderView(order),
@@ -455,6 +459,7 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, order: SalesOrderRo
         orderPolicy,
         intent: intent ? { id: intent.id, status: intent.status, version: intent.version, offeredAt: intent.offeredAt } : null,
         fulfilment,
+        deliveryNotes,
         can: {
             confirm: works && order.status === 'DRAFT',
             cancel: works && intent === null && (order.status === 'DRAFT' || order.status === 'CONFIRMED'),

@@ -196,6 +196,7 @@ function detail(over: Partial<OrderDetailWire> = {}, orderOver: Partial<OrderWir
         ],
         orderPolicy: 'DIRECT',
         intent: null,
+        deliveryNotes: [],
         fulfilment: {
             lines: [{ position: 1, unitLabel: 'pcs', ordered: '10', delivered: '0', returned: '0', net: '0' }],
             totals: [{ unitLabel: 'pcs', ordered: '10', delivered: '0', returned: '0', net: '0' }],

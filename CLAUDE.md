@@ -6516,6 +6516,57 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   id, and `CRM_STOCK_LINK_CHANGED` shows the link as the server holds it
   and asks again under a new one. Unlinking asks first, and every
   connection change names the version on screen.
+- **CRM's fulfilment and delivery notes** (P10.3a, `crm-orders.prisma`
+  `CrmDeliveryNoteTemplate` / `CrmDeliveryNoteTemplateVersion` /
+  `CrmDeliveryNote`, `src/lib/crm/delivery-note/`,
+  `usecases/crm/delivery-note{s,-templates,-views}.ts`, routes
+  `admin/crm/delivery-note-templates…`, `crm/delivery-note-templates`,
+  `crm/fulfilment/…` and `crm/delivery-notes/[noteId]/document`).
+  `crm.fulfilment` is the warehouse's key (OWNER and ADMIN by default, a
+  person, never a key; `assertCrmFulfilment`): it reads CONFIRMED,
+  PARTIALLY_FULFILLED and FULFILLED orders WITHOUT a price (number,
+  references, the buyer's name and billing address, lines' labels, units
+  and quantities, the deliveries and returns read, the notes issued) and
+  issues delivery notes, and a role holding it without `crm.view` reads
+  nothing else of CRM, no quote, deal, campaign, mail or private note.
+  Fulfilment keeps reading an order whose account was made private. CRM's
+  tables bind their rows to the modules whose `view` key the person
+  holds, so a fulfilment transaction is OPENED with
+  `crmFulfilmentDbContext(ctx)` (`policy.ts`), which binds CRM for a
+  fulfilment worker and is the first argument of `runInTenantContext`
+  and nothing else (`tests/unit/crm/fulfilment-binding.test.ts` reads
+  every use): never hand it to a policy or a usecase, its `crm.view` is
+  the binding's. A sales manager (`crm.team_manage`) keeps TEMPLATES: a
+  label (unique per workspace by its folded key) and numbered versions,
+  each a closed definition (`fields.ts`: at most ten controlled fields of
+  kind TEXT, NUMBER, DATE or CHOICE with both languages' labels and their
+  bounds, a closing line per language, whether lines show warehouse and
+  lot), written once and hashed; a change is a new version, retiring is
+  final, and every change names the template's version (triggers
+  `crm_delivery_note_template_guard` / `…_version_guard`). A template
+  previews as a DRAFT over a made-up delivery and stores nothing. A NOTE
+  is issued for ONE APPLIED delivery read onto a confirmed order (a
+  return is 409 `CRM_DELIVERY_NOTE_NOT_A_DELIVERY`; one note per movement,
+  unique), from the template's LATEST version the person read (409
+  `CRM_DELIVERY_TEMPLATE_CHANGED` / `…_RETIRED`), in English or
+  Bulgarian, with only the fields the version takes, each checked by
+  kind, and an address (typed, else the buyer's billing address). It is
+  numbered per workspace (`DN-0001`), rendered and stored OUTSIDE the
+  transaction, then committed under the workspace's note lock with a
+  `FileRecord`, the bytes' SHA-256, the content hash and an
+  `ORDER_DELIVERY_NOTE_ISSUED` fact on the account timeline; a command id
+  replays the first answer (409 `CRM_DELIVERY_NOTE_COMMAND_REUSED`
+  otherwise). Its delivery date is the movement's own, apart from the
+  order's, the confirmation's and any payment's dates. The address and
+  field values are encrypted; a note and a version are written once and
+  `app_user` has no DELETE (trigger `crm_delivery_note_guard` also admits
+  a note only for an APPLIED delivery of its own order). Every read of the
+  PDF checks the bytes against the note and its file record (409
+  `CRM_DELIVERY_NOTE_ALTERED`); fulfilment reads any note, anybody else
+  under `crm.view` where they see the order, which carries its notes.
+  Nothing here writes to a stock system, sends anything or posts stock.
+  Notes purge with the workspace: U21's statutory period after a tenant's
+  deletion is not held yet.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

@@ -396,6 +396,12 @@ api	admin/crm/channels/[connectionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]/check	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]/revoke	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]/sync	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates/[templateId]	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates/[templateId]	PATCH	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates/[templateId]/preview	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates/[templateId]/versions	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/order-settings	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/order-settings	PUT	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines	POST	REFUSE	REFUSE	REFUSE
@@ -815,6 +821,8 @@ api	crm/deals	POST	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]	PATCH	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]/moves	POST	REFUSE	REFUSE	REFUSE
+api	crm/delivery-note-templates	GET	REFUSE	REFUSE	REFUSE
+api	crm/delivery-notes/[noteId]/document	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/accounting	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/accounting/[connectionId]/links	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/accounting/[connectionId]/links	POST	REFUSE	REFUSE	REFUSE
@@ -843,6 +851,10 @@ api	crm/forms	POST	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]/status	POST	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]/versions	POST	REFUSE	REFUSE	REFUSE
+api	crm/fulfilment/movements/[movementId]/delivery-note-preview	POST	REFUSE	REFUSE	REFUSE
+api	crm/fulfilment/movements/[movementId]/delivery-notes	POST	REFUSE	REFUSE	REFUSE
+api	crm/fulfilment/orders	GET	REFUSE	REFUSE	REFUSE
+api	crm/fulfilment/orders/[orderId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/identifiers/[identifierId]/verify	POST	REFUSE	REFUSE	REFUSE
 api	crm/imports	GET	REFUSE	REFUSE	REFUSE
 api	crm/imports	POST	REFUSE	REFUSE	REFUSE

@@ -275,6 +275,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmStockMovementLine: 'tests/integration/crm-stock.test.ts',
     CrmStockFixtureBalance: 'tests/integration/crm-stock.test.ts',
     CrmStockFixtureMovement: 'tests/integration/crm-stock.test.ts',
+    CrmDeliveryNoteTemplate: 'tests/integration/crm-delivery-notes.test.ts',
+    CrmDeliveryNoteTemplateVersion: 'tests/integration/crm-delivery-notes.test.ts',
+    CrmDeliveryNote: 'tests/integration/crm-delivery-notes.test.ts',
     // P07.1 — another workspace holding CRM previews, hands off, downloads,
     // links and reviews nothing of A's.
     CrmInvoiceHandoffBatch: 'tests/integration/crm-invoice-handoffs.test.ts',

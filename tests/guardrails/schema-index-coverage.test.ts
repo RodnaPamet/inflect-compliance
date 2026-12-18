@@ -873,6 +873,18 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     CrmStockFixtureMovement:
         'usecases/crm/stock-connections.ts reads the synthetic provider\'s feed in order (equality on tenantId and ' +
         'connectionId, seq after the cursor, ORDER BY seq, take 50), served by the unique [tenantId, connectionId, seq].',
+    CrmDeliveryNoteTemplate:
+        'usecases/crm/delivery-note-templates.ts lists a workspace\'s templates, every one or the live ones (equality ' +
+        'on tenantId, ORDER BY templateLabelKey, id, take 50, at most 50 exist), served by the unique [tenantId, ' +
+        'templateLabelKey].',
+    CrmDeliveryNoteTemplateVersion:
+        'usecases/crm/delivery-note-templates.ts reads one template\'s versions newest first (equality on tenantId and ' +
+        'templateId, ORDER BY versionNumber DESC, take 50) and the latest version of each listed template (take one ' +
+        'per template), served by the unique [tenantId, templateId, versionNumber].',
+    CrmDeliveryNote:
+        'usecases/crm/delivery-note-views.ts reads one order\'s delivery notes oldest first (equality on tenantId and ' +
+        'orderId, ORDER BY noteNumber, take 100), served by [tenantId, orderId, issuedAt]; a movement\'s note by the ' +
+        'unique [tenantId, movementId], a replay by the unique [tenantId, commandId].',
     CrmQuotePresentation:
         'usecases/crm/quote-presentations.ts reads one revision\'s presentation log newest first (equality on ' +
         'tenantId and revisionId, ORDER BY presentedAt DESC, take 200), served by [tenantId, revisionId, ' +

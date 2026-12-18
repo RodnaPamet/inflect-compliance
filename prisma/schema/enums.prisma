@@ -3192,6 +3192,9 @@ enum CrmTimelineKind {
   /// movement and its delivery date, never a quantity's cost.
   ORDER_DELIVERED
   ORDER_RETURNED
+  /// A delivery note issued for one of the account's deliveries (P10.3):
+  /// `dataJson` names the order, the note, its content hash and its PDF's SHA-256.
+  ORDER_DELIVERY_NOTE_ISSUED
 
   @@schema("public")
 }
