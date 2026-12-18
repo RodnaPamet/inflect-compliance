@@ -635,7 +635,19 @@ const BUDGETS_KB: Record<string, number> = {
     // the rest is the regrouping, which every route but the risk pages takes
     // alike. Local builds read within 0.1 KB of CI here. 718 is measured + ~4,
     // the convention.
-    'tenant-default': 718,
+    //
+    // Raised 718 -> 725 by the mapping depth reports (#6542), and the route
+    // that tripped it is not in that PR. CI's webpack builds of two branches
+    // on the same main (6e77b59c): #6540 (no client change) measured
+    // `policies/[policyId]/page` at 715.6 KB, #6542 at 720.8 (+5.2). The
+    // policy page reaches none of the modules #6542 changes (a walk of its
+    // static imports from the page: not the framework explorer, the new
+    // traceability sheet or compare panel, the cut hints or the bounds), and
+    // 42 routes moved in the same build, most by 0.4 to 1.9 KB. That is
+    // webpack regrouping the shared chunks around the framework page's two
+    // new on-demand panels, the effect the `controls` note describes, not
+    // code added to this route. 725 is measured + ~4, the convention.
+    'tenant-default': 725,
     // Auth / public / org pages.
     //
     // RAISED 575 -> 580 on 2026-10-23, and this entry is the cautionary one.
