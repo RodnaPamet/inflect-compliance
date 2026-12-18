@@ -98,6 +98,7 @@ model ComplianceSnapshot {
   @@unique([tenantId, snapshotDate])
   @@index([tenantId, snapshotDate])
   @@index([tenantId])
+  @@schema("public")
 }
 
 /// AI compliance-posture summary — a tenant-wide narrative + prioritized
@@ -140,7 +141,8 @@ model CompliancePostureSummary {
   /// proposed dropping the constraint with nothing to re-add it (#2367).
   /// Cascade is what docs/data-retention.md specifies for this row
   /// ("Cascade on tenant delete; overwritten daily").
-  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
+  @@schema("public")
 }

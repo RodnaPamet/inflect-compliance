@@ -21,6 +21,7 @@ model OrganizationModuleGrant {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, module])
+  @@schema("public")
 }
 
 /// A workspace switched off for one module its organization holds. Deleting
@@ -35,6 +36,7 @@ model TenantModuleOptOut {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, module])
+  @@schema("public")
 }
 
 /// One event a module recorded about one of its records (Inflect Business
@@ -75,6 +77,7 @@ model ModuleOutboxEvent {
 
   @@index([tenantId, createdAt])
   @@index([publishedAt, heldBackAt, createdAt])
+  @@schema("public")
 }
 
 /// A member's role WITHIN a role-layered module (owner decision 802;
@@ -100,4 +103,5 @@ model TenantModuleRole {
   membership TenantMembership @relation(fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
 
   @@id([tenantId, userId, module])
+  @@schema("public")
 }

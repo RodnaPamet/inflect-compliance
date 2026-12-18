@@ -60,10 +60,18 @@ model Asset {
   // the asset Evidence tab). Mirrors Control/Task.
   evidence            Evidence[]
   evidenceLinks       EvidenceAssetLink[]
+  /// Composite parent key for tenant-carrying child foreign keys.
+  /// Postgres runs FK checks as the table owner, which bypasses RLS, so a
+  /// single-column child `xId -> Asset(id)` leaves a cross-tenant reference
+  /// REPRESENTABLE however carefully the application filters. Referencing
+  /// [assetId, tenantId] -> [id, tenantId] makes it unrepresentable. Issue #2356.
+  /// Process-map nodes that stand for this asset (`ProcessNodeAsset`).
+  processNodeAssets   ProcessNodeAsset[]
 
   /// Unique within a tenant — `AST-N` collisions are race-free
   /// via the AssetKeySequence counter.
   @@unique([tenantId, key])
+  @@unique([id, tenantId])
   /// CONSTRAINT NOT VISIBLE HERE: the database also carries
   /// `Asset_tenantId_name_key`, a PARTIAL unique index on
   /// (tenantId, name) WHERE "deletedAt" IS NULL — added by migration
@@ -87,15 +95,7 @@ model Asset {
   @@index([tenantId, criticality])
   @@index([tenantId, status])
   @@index([tenantId, deletedAt])
-  /// Composite parent key for tenant-carrying child foreign keys.
-  /// Postgres runs FK checks as the table owner, which bypasses RLS, so a
-  /// single-column child `xId -> Asset(id)` leaves a cross-tenant reference
-  /// REPRESENTABLE however carefully the application filters. Referencing
-  /// [assetId, tenantId] -> [id, tenantId] makes it unrepresentable. Issue #2356.
-  /// Process-map nodes that stand for this asset (`ProcessNodeAsset`).
-  processNodeAssets ProcessNodeAsset[]
-
-  @@unique([id, tenantId])
+  @@schema("public")
 }
 
 /// Per-tenant monotonic counter for minting `AST-N` asset keys.
@@ -104,6 +104,8 @@ model Asset {
 model AssetKeySequence {
   tenantId  String @id
   lastValue Int    @default(0)
+
+  @@schema("public")
 }
 
 /// Global CVE catalog — shared reference data, NOT tenant-scoped (like
@@ -135,6 +137,7 @@ model Cve {
   // (max(lastModifiedAt)) and the severity-filtered surfacing.
   @@index([cvssSeverity, publishedAt])
   @@index([lastModifiedAt])
+  @@schema("public")
 }
 
 /// Tenant-scoped: a CVE matched (or manually linked) to one of the
@@ -142,27 +145,27 @@ model Cve {
 /// sanitisation + index coverage (it carries a `tenantId`, so the
 /// rls-coverage / schema-index guardrails enforce all three).
 model AssetVulnerability {
-  id                String    @id @default(cuid())
-  tenantId          String
-  assetId           String
-  cveId             String
+  id                 String    @id @default(cuid())
+  tenantId           String
+  assetId            String
+  cveId              String
   /// OPEN | MITIGATING | MITIGATED | ACCEPTED | FALSE_POSITIVE
-  status            String    @default("OPEN")
-  matchedAt         DateTime  @default(now())
+  status             String    @default("OPEN")
+  matchedAt          DateTime  @default(now())
   /// How the link was made: 'CPE' (automatic) | 'MANUAL' (tenant-linked).
-  matchedVia        String
+  matchedVia         String
   /// Free-text analyst note — encrypted at rest (Epic B manifest) and
   /// sanitised on write (Epic D).
-  note              String?
+  note               String?
   /// Triage: the tenant member accountable for remediation. Nullable
   /// (unassigned). NOT encrypted — it is an FK id, not content.
-  ownerUserId       String?
+  ownerUserId        String?
   /// Triage: optional remediation SLA / due date.
-  remediationDueAt  DateTime?
+  remediationDueAt   DateTime?
   /// Triage: the Task spawned to drive remediation. `onDelete: SetNull`
   /// so deleting the task only clears the link — it never cascade-
   /// deletes the vulnerability row.
-  remediationTaskId String?
+  remediationTaskId  String?
   /// The Risk this vulnerability was converted into (#4465). Set once by
   /// `convertVulnerabilityToRisk`, which refuses a second conversion while
   /// the risk it names is live. The database FK is
@@ -194,6 +197,7 @@ model AssetVulnerability {
   @@index([remediationTaskId])
   @@index([tenantId, convertedRiskId])
   @@index([tenantId, convertedFindingId])
+  @@schema("public")
 }
 
 /// Tenant-scoped: one DevSecOps scanner execution (SAST/SCA/DAST/SECRETS/
@@ -227,15 +231,16 @@ model ScannerRun {
   tenant   Tenant           @relation(fields: [tenantId], references: [id])
   findings ScannerFinding[]
 
-  @@index([tenantId, source, ranAt])
-  @@index([tenantId, scanType, ranAt])
-  @@index([tenantId])
   /// Composite parent key for tenant-carrying child foreign keys.
   /// Postgres runs FK checks as the table owner, which bypasses RLS, so a
   /// single-column child `xId -> ScannerRun(id)` leaves a cross-tenant reference
   /// REPRESENTABLE however carefully the application filters. Referencing
   /// [scannerRunId, tenantId] -> [id, tenantId] makes it unrepresentable. Issue #2356.
   @@unique([id, tenantId])
+  @@index([tenantId, source, ranAt])
+  @@index([tenantId, scanType, ranAt])
+  @@index([tenantId])
+  @@schema("public")
 }
 
 /// Tenant-scoped normalised finding from a ScannerRun. Deduped across
@@ -281,6 +286,7 @@ model ScannerFinding {
   @@index([tenantId, status, severity])
   @@index([tenantId, assetId])
   @@index([scannerRunId])
+  @@schema("public")
 }
 
 model AssetRiskLink {
@@ -300,6 +306,7 @@ model AssetRiskLink {
   @@unique([tenantId, assetId, riskId])
   @@index([tenantId, riskId])
   @@index([tenantId])
+  @@schema("public")
 }
 
 // Finding <-> Asset junction — mirrors AssetRiskLink so converting a
@@ -323,4 +330,5 @@ model FindingAsset {
   @@index([tenantId])
   @@index([tenantId, findingId])
   @@index([tenantId, assetId])
+  @@schema("public")
 }

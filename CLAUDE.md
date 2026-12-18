@@ -267,7 +267,11 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                           for the seam rationale. Adding a new model: pick the matching
                           domain file (keep files ≤~30 models). Generator and datasource
                           ONLY live in base.prisma — Prisma rejects duplicates across the
-                          folder. Enums ONLY in enums.prisma.
+                          folder. Enums ONLY in enums.prisma. Every declaration says
+                          @@schema("public"); the datasource names two Postgres schemas,
+                          and the Islestone module's files (pm-<area>.prisma) say
+                          @@schema("pm") (owner decision 808; prisma/schema/README.md,
+                          tests/guards/pm-schema-qualified-sql.test.ts).
 ```
 
 ### Request Context (`RequestContext`)

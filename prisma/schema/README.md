@@ -59,7 +59,26 @@ Exactly one generator and one datasource block, both in `base.prisma`.
 Prisma rejects duplicates across the folder, so adding a new domain
 file MUST NOT redeclare these.
 
-### Enum policy
+### Two Postgres schemas: `public` and `pm`
+
+The datasource names two Postgres schemas (owner decision 808): `public`, and
+`pm` for the Islestone module (PM). Prisma then requires `@@schema(...)` on
+every model and enum:
+
+- every declaration in this folder says `@@schema("public")`, except in the
+  module's own files (`pm.prisma`, `pm-<area>.prisma`), whose declarations say
+  `@@schema("pm")`; `tests/guards/pm-schema-qualified-sql.test.ts` holds both
+  directions;
+- model and enum NAMES stay unique across the whole client whatever the schema,
+  so a name this repository already holds takes the `Pm` prefix in the module
+  (`PmComment`); the physical name equals the Prisma name;
+- the module's raw SQL writes `pm."Name"`, and nothing sets `search_path`
+  (the same guard).
+
+The `pm` schema itself is created by migration `20261218140000_pm_schema`,
+with `USAGE` for `app_user`; each module table's own migration grants the
+table and enables row-level security, as here.
+
 
 All shared enums live in `enums.prisma`, even when only one domain
 references them today. Reasons:

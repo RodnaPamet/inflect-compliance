@@ -16,6 +16,8 @@ model Nis2GapDomain {
   day         Int
 
   questions Nis2GapQuestion[]
+
+  @@schema("public")
 }
 
 /// Global reference: one NIS2 gap-assessment question.
@@ -46,6 +48,7 @@ model Nis2GapQuestion {
   answers Nis2SelfAssessmentAnswer[]
 
   @@index([domainId])
+  @@schema("public")
 }
 
 /// Tenant-scoped: one tenant's run through the NIS2 gap assessment.
@@ -73,15 +76,15 @@ model Nis2SelfAssessment {
   answers     Nis2SelfAssessmentAnswer[]
   assignments Nis2GapAssignment[]
 
-  @@index([tenantId, updatedAt])
-  @@index([tenantId, createdAt])
-
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+  @@index([tenantId, updatedAt])
+  @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 /// Tenant-scoped: one answer within a self-assessment.
@@ -107,6 +110,7 @@ model Nis2SelfAssessmentAnswer {
   @@unique([assessmentId, questionId])
   @@index([tenantId, assessmentId])
   @@index([questionId])
+  @@schema("public")
 }
 
 /// Multi-respondent delegation of a STANDALONE re-assessment: one row per
@@ -139,6 +143,7 @@ model Nis2GapAssignment {
   @@unique([assessmentId, respondentRole])
   @@index([tenantId, assessmentId])
   @@index([tenantId, assigneeUserId])
+  @@schema("public")
 }
 
 /// Tenant-scoped: one EXTERNAL (evidence-based) NIS2 gap assessment (#6286).
@@ -161,7 +166,7 @@ model Nis2ExternalAssessment {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tenant      Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant      Tenant                          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   files       Nis2ExternalAssessmentFile[]
   archives    Nis2ExternalAssessmentArchive[]
   evaluations Nis2ExternalEvaluationRun[]
@@ -169,6 +174,7 @@ model Nis2ExternalAssessment {
   /// The composite a tenant-scoped child's FK references (#2356).
   @@unique([id, tenantId])
   @@index([tenantId, createdAt])
+  @@schema("public")
 }
 
 /// Tenant-scoped: one evidence file uploaded into an external assessment, and
@@ -207,6 +213,7 @@ model Nis2ExternalAssessmentFile {
   @@unique([id, tenantId])
   @@index([tenantId, assessmentId])
   @@index([tenantId, fileRecordId])
+  @@schema("public")
 }
 
 /// Tenant-scoped: one ZIP archive of a client's evidence uploaded into an
@@ -248,6 +255,7 @@ model Nis2ExternalAssessmentArchive {
   @@unique([id, tenantId])
   @@index([tenantId, assessmentId])
   @@index([tenantId, fileRecordId])
+  @@schema("public")
 }
 
 /// Tenant-scoped: one chunk of an assessment file's text, cut by the same
@@ -256,18 +264,18 @@ model Nis2ExternalAssessmentArchive {
 /// knowledge store: a client's raw evidence dump is never searchable from the
 /// assistant or an agent.
 model Nis2ExternalAssessmentChunk {
-  id          String  @id @default(cuid())
-  tenantId    String
-  fileId      String
+  id             String                 @id @default(cuid())
+  tenantId       String
+  fileId         String
   /// 0-based position in the file.
-  position    Int
+  position       Int
   /// `text` | `table`, as the chunker labels it.
-  kind        String
+  kind           String
   /// ENCRYPTED (Epic B): the document's own text.
-  text        String
-  page        Int?
+  text           String
+  page           Int?
   /// ENCRYPTED (Epic B): the headings the chunk sits under are document text.
-  sectionPath String?
+  sectionPath    String?
   /// The embedding model `embedding` was computed by, exactly as configured
   /// (`AI_EMBED_LOCAL_MODEL`). NULL until the passage is embedded; a CHECK
   /// holds it and `embedding` NULL together. Vectors of two models are never
@@ -284,6 +292,7 @@ model Nis2ExternalAssessmentChunk {
 
   @@unique([fileId, position])
   @@index([tenantId, fileId])
+  @@schema("public")
 }
 
 /// One evaluation of an external assessment's evidence against the 116 gap
@@ -327,11 +336,12 @@ model Nis2ExternalEvaluationRun {
 
   @@unique([id, tenantId])
   @@index([tenantId, assessmentId, createdAt])
+  @@schema("public")
 }
 
 /// One gap question's drafted verdict in one evaluation run (#6288).
 model Nis2ExternalEvaluationItem {
-  id               String   @id @default(cuid())
+  id               String    @id @default(cuid())
   tenantId         String
   runId            String
   /// The gap question (`Nis2GapQuestion.id`, global reference content).
@@ -356,7 +366,7 @@ model Nis2ExternalEvaluationItem {
   /// the stored passage it names.
   citations        String?
   /// Citations the model gave that were not found in the passage they named.
-  citationsDropped Int      @default(0)
+  citationsDropped Int       @default(0)
   /// The assessor's review (#6289): ACCEPTED (the draft verdict stands) or
   /// OVERRIDDEN (another verdict). NULL while the verdict is an AI draft.
   /// CHECKs hold the review columns together and to the draft.
@@ -370,11 +380,12 @@ model Nis2ExternalEvaluationItem {
   /// The member who reviewed it (a user id; no FK, as `requestedById`).
   reviewedById     String?
   reviewedAt       DateTime?
-  createdAt        DateTime @default(now())
+  createdAt        DateTime  @default(now())
 
   tenant Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   run    Nis2ExternalEvaluationRun @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
   @@unique([runId, questionId])
   @@index([tenantId, runId])
+  @@schema("public")
 }

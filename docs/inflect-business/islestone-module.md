@@ -525,6 +525,28 @@ Option C, if the owner prefers not to touch every schema file: everything
 stays in `public`, and every name the module would share takes the prefix,
 including the two physical ones (`PmWorkItemType`, `PmWorkItemPriority`).
 
+As built (P6), against the plan above:
+
+- Prisma 7.10 takes `schemas` with no preview feature, and the implied
+  migration is unchanged: the fresh-database drift check compares the same
+  101 statements.
+- Migration `20261218140000_pm_schema` creates the empty `pm` schema with
+  `USAGE` for `app_user`. Prisma proposes nothing for an empty schema.
+- The files widened to both schemas:
+  - the RLS coverage guardrail (its policy and FORCE reads);
+  - the test database's reset (`tests/helpers/db.ts`, each name qualified by
+    its schema);
+  - the two tests that parsed an enum body by hand, which now skip block
+    attributes.
+- The other files that name `public` read specific Platform tables, and stay
+  as they are.
+- The tenant purge, member removal and user erasure across schemas are P8's,
+  as the delivery table says.
+- `tests/guards/pm-schema-qualified-sql.test.ts` holds three rules:
+  - PM code's quoted `pm` names are qualified;
+  - nothing sets `search_path`;
+  - each declaration is in its file's schema.
+
 ### Unique names in one Prisma client
 
 Model and enum names are unique across the whole client whatever the schema,
@@ -805,7 +827,7 @@ and its behaviour tests ported from Islestone.
 | P3 | The module set, deploy 2: grant and opt-out accept `PM` | S | P2 deployed | Grant round trip; audit-edition refusal |
 | P4 (built) | Role layer, deploy 1: `TenantModuleRole`, `withModuleRoles` in every resolver, the module domains in `PermissionSet`, custom roles refuse them, `moduleRoles` on the context | M–L | P2, decisions 817 to 819 | Resolution property tests; one resolver path; custom-role refusal; confined-role CHECK |
 | P5 | Role layer, deploy 2: the writer, the members page column, the census | M | P4 deployed, decision 818 | Writer census; audit row by id; version conflict |
-| P6 | The `pm` Postgres schema: `schemas`, `@@schema` on every declaration, the twelve files that assume `public` widened | L (mechanical), SIGNIFICANT | P2, decision 808 | RLS coverage and drift over both schemas; a guard that module raw SQL qualifies `pm` |
+| P6 (built) | The `pm` Postgres schema: `schemas`, `@@schema` on every declaration, the twelve files that assume `public` widened | L (mechanical), SIGNIFICANT | P2, decision 808 | RLS coverage and drift over both schemas; a guard that module raw SQL qualifies `pm` |
 | P7 | Postgres image: the dictionary, `btree_gin`, `btree_gist`; the search configuration in `pm`; the conditional startup and readiness checks | M, SIGNIFICANT | P6, decision 813 | Dictionary pin guard; image pin; configuration fixtures |
 | P8 | Platform hooks: member removal, tenant purge and user erasure across schemas, the edge and admin layout defer a layered module's admin section | M, SIGNIFICANT | P4, P6, decision 822 | Removal with a module row naming the member; purge leaves nothing in `pm`; edge cases for `admin/pm` |
 | P9 | Notifications: `readAt`, `archivedAt`, the module's types readers-first, the bell's module rows | M | P2, decision 812 | Enum isolation; bell hides a module's rows where it is not held |

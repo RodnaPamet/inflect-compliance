@@ -1151,17 +1151,26 @@ export const RESET_TABLES: readonly string[] = [
  * reachable from a test with a name that does not exist — proving the
  * check can fail is the only way to know it can also pass for a reason.
  */
+/**
+ * Every application table in the two Postgres schemas (owner decision 808:
+ * `public`, and the PM module's `pm`), by name, with its schema. Prisma keeps
+ * model names unique across schemas, so a name names one table.
+ */
+async function presentTables(prisma: PrismaClient): Promise<Map<string, string>> {
+    // No parameters and no interpolation: the whole table list comes back
+    // and the comparison happens in JS.
+    const rows = await prisma.$queryRawUnsafe<{ table_name: string; table_schema: string }[]>(
+        `SELECT table_name, table_schema FROM information_schema.tables
+          WHERE table_schema IN ('public', 'pm') AND table_type = 'BASE TABLE'`,
+    );
+    return new Map(rows.map((r) => [r.table_name, r.table_schema]));
+}
+
 export async function resolveResetTables(
     prisma: PrismaClient,
     tables: readonly string[] = RESET_TABLES,
 ): Promise<string[]> {
-    // No parameters and no interpolation: the whole public table list
-    // comes back and the comparison happens in JS.
-    const rows = await prisma.$queryRawUnsafe<{ table_name: string }[]>(
-        `SELECT table_name FROM information_schema.tables
-          WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
-    );
-    const present = new Set(rows.map((r) => r.table_name));
+    const present = await presentTables(prisma);
     const missing = tables.filter((t) => !present.has(t));
     if (missing.length > 0) {
         throw new Error(
@@ -1216,8 +1225,10 @@ export async function resetDatabase(prisma: PrismaClient): Promise<void> {
     const tables = await resolveResetTables(prisma);
     if (tables.length === 0) return;
     // Safe to interpolate: every name survived the information_schema
-    // check above, so each is a real identifier in this database.
-    const list = tables.map((t) => `"${t}"`).join(', ');
+    // check above, so each is a real identifier in this database, and each
+    // is qualified by the schema it was found in (`public` or `pm`).
+    const schemaOf = await presentTables(prisma);
+    const list = tables.map((t) => `"${schemaOf.get(t) ?? 'public'}"."${t}"`).join(', ');
     await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} CASCADE`);
 }
 

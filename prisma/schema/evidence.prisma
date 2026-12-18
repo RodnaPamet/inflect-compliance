@@ -3,84 +3,84 @@
 // Enums live in enums.prisma; relations resolve across the schema folder.
 
 model Evidence {
-  id                   String                    @id @default(cuid())
-  tenantId             String
+  id                      String                           @id @default(cuid())
+  tenantId                String
   // EP-3 — evidence↔control is now many-to-many via EvidenceControlLink.
   // Re-uploading the same artifact to N controls used to clone N Evidence
   // rows (singular `controlId`); one Evidence + N join rows is the fix.
   // Source task — set when this evidence was uploaded/linked from a
   // task's Evidence tab. Powers the task Evidence tab AND the
   // "uploaded from" back-reference on the evidence detail surface.
-  taskId               String?
+  taskId                  String?
   // Source risk / asset — same pattern as taskId: set when uploaded
   // from that entity's Evidence tab; powers the attached-evidence tab
   // + the "uploaded from" back-reference.
-  riskId               String?
-  assetId              String?
-  type                 EvidenceType
-  title                String
-  content              String?
+  riskId                  String?
+  assetId                 String?
+  type                    EvidenceType
+  title                   String
+  content                 String?
   // What this evidence shows and why it supports its controls (#5018). Plain
   // text, sanitised by every writer, encrypted at rest (Epic B manifest).
   // Distinct from `content`, which is a TEXT note's body or a LINK's URL.
-  description          String?
-  fileName             String?
-  fileSize             Int?
-  category             String?
-  dateCollected        DateTime                  @default(now())
-  owner                String? // Legacy free-text — kept for backward compat
-  ownerUserId          String? // Real user FK — used for due-item routing & notifications
-  reviewCycle          ReviewCadence?
-  nextReviewDate       DateTime?
-  status               EvidenceStatus            @default(DRAFT)
-  createdAt            DateTime                  @default(now())
-  updatedAt            DateTime                  @updatedAt
-  deletedAt            DateTime?
-  deletedByUserId      String?
-  fileRecordId         String?
+  description             String?
+  fileName                String?
+  fileSize                Int?
+  category                String?
+  dateCollected           DateTime                         @default(now())
+  owner                   String? // Legacy free-text — kept for backward compat
+  ownerUserId             String? // Real user FK — used for due-item routing & notifications
+  reviewCycle             ReviewCadence?
+  nextReviewDate          DateTime?
+  status                  EvidenceStatus                   @default(DRAFT)
+  createdAt               DateTime                         @default(now())
+  updatedAt               DateTime                         @updatedAt
+  deletedAt               DateTime?
+  deletedByUserId         String?
+  fileRecordId            String?
   // EP-3 Part 4 — file-version lineage. `replaceEvidenceFile` points
   // `fileRecordId` at a fresh FileRecord and bumps `fileVersion` so the
   // Evidence row (status/review/retention/links) is preserved instead of
   // spawning a new record. Prior FileRecords chain via
   // FileRecord.previousFileRecordId.
-  fileVersion          Int                       @default(1)
-  expiredAt            DateTime?
-  isArchived           Boolean                   @default(false)
-  retentionDays        Int?
-  retentionPolicy      RetentionPolicy           @default(NONE)
-  retentionUntil       DateTime?
+  fileVersion             Int                              @default(1)
+  expiredAt               DateTime?
+  isArchived              Boolean                          @default(false)
+  retentionDays           Int?
+  retentionPolicy         RetentionPolicy                  @default(NONE)
+  retentionUntil          DateTime?
   /// B8 follow-up — free-text folder label (e.g. "SOC2/2026" or
   /// "Quarterly access reviews"). Mirrors the `VendorDocument.folder`
   /// pattern. Nullable; null/empty maps to "no folder" in the UI.
   /// Sanitised + trimmed at the usecase boundary.
-  folder               String?
-  testEvidenceLinks    ControlTestEvidenceLink[]
-  policyEvidenceItems  PolicyEvidenceItem[]
+  folder                  String?
+  testEvidenceLinks       ControlTestEvidenceLink[]
+  policyEvidenceItems     PolicyEvidenceItem[]
   // Epic G-3 — vendor questionnaire FILE_UPLOAD answers attach
   // their proof here.
-  vendorAnswers        VendorAssessmentAnswer[]  @relation("VendorAnswerEvidence")
+  vendorAnswers           VendorAssessmentAnswer[]         @relation("VendorAnswerEvidence")
   // EP-3 — the join replaces the singular `control` relation.
-  evidenceControlLinks EvidenceControlLink[]
-  evidenceRiskLinks    EvidenceRiskLink[]
-  evidenceAssetLinks   EvidenceAssetLink[]
-  tags                 EvidenceTag[]
-  task                 Task?                     @relation(fields: [taskId, tenantId], references: [id, tenantId])
-  risk                 Risk?                     @relation(fields: [riskId, tenantId], references: [id, tenantId])
-  asset                Asset?                    @relation(fields: [assetId, tenantId], references: [id, tenantId])
-  fileRecord           FileRecord?               @relation(fields: [fileRecordId, tenantId], references: [id, tenantId])
-  ownerUser            User?                     @relation("EvidenceOwner", fields: [ownerUserId], references: [id])
-  tenant               Tenant                    @relation(fields: [tenantId], references: [id])
+  evidenceControlLinks    EvidenceControlLink[]
+  evidenceRiskLinks       EvidenceRiskLink[]
+  evidenceAssetLinks      EvidenceAssetLink[]
+  tags                    EvidenceTag[]
+  task                    Task?                            @relation(fields: [taskId, tenantId], references: [id, tenantId])
+  risk                    Risk?                            @relation(fields: [riskId, tenantId], references: [id, tenantId])
+  asset                   Asset?                           @relation(fields: [assetId, tenantId], references: [id, tenantId])
+  fileRecord              FileRecord?                      @relation(fields: [fileRecordId, tenantId], references: [id, tenantId])
+  ownerUser               User?                            @relation("EvidenceOwner", fields: [ownerUserId], references: [id])
+  tenant                  Tenant                           @relation(fields: [tenantId], references: [id])
   // Auditor step 8 (#6037) — discussion on the evidence. Cascades with it.
-  comments             Comment[]
+  comments                Comment[]
   // Auditor step 9 (#6038) — evidence requests this evidence answers.
-  evidenceRequestLinks AuditEvidenceRequestEvidence[]
+  evidenceRequestLinks    AuditEvidenceRequestEvidence[]
   /// Infleqt Audit 3b — the client item this record was promoted from.
   promotedFromClientItems AuditEvidenceRequestClientItem[]
-  reviews              EvidenceReview[]
-  findingLinks         FindingEvidence[]
-  incidentLinks        IncidentEvidence[]
-  reminderHistories    ReminderHistory[]
-  agenticArtefacts     AgenticEvidenceArtefact[]
+  reviews                 EvidenceReview[]
+  findingLinks            FindingEvidence[]
+  incidentLinks           IncidentEvidence[]
+  reminderHistories       ReminderHistory[]
+  agenticArtefacts        AgenticEvidenceArtefact[]
 
   @@unique([id, tenantId])
   @@index([tenantId])
@@ -106,27 +106,28 @@ model Evidence {
   // B8 follow-up — supports folder filter + group-by reads. Same
   // shape as VendorDocument's folder index.
   @@index([tenantId, folder])
+  @@schema("public")
 }
 
 model FileRecord {
-  id                   String           @id @default(cuid())
-  tenantId             String
-  pathKey              String           @unique
-  originalName         String
-  mimeType             String
-  sizeBytes            Int
-  sha256               String
-  status               FileRecordStatus @default(PENDING)
-  uploadedByUserId     String
-  createdAt            DateTime         @default(now())
-  updatedAt            DateTime         @updatedAt
-  storedAt             DateTime?
-  bucket               String?
-  domain               String           @default("general")
-  scanStatus           String           @default("PENDING")
-  storageProvider      String           @default("local")
-  scanDetails          String?
-  scannedAt            DateTime?
+  id                              String                           @id @default(cuid())
+  tenantId                        String
+  pathKey                         String                           @unique
+  originalName                    String
+  mimeType                        String
+  sizeBytes                       Int
+  sha256                          String
+  status                          FileRecordStatus                 @default(PENDING)
+  uploadedByUserId                String
+  createdAt                       DateTime                         @default(now())
+  updatedAt                       DateTime                         @updatedAt
+  storedAt                        DateTime?
+  bucket                          String?
+  domain                          String                           @default("general")
+  scanStatus                      String                           @default("PENDING")
+  storageProvider                 String                           @default("local")
+  scanDetails                     String?
+  scannedAt                       DateTime?
   // #120 — attempt bookkeeping, deliberately NOT the verdict columns above.
   // `scanStatus` / `scanDetails` / `scannedAt` say what the scanner decided;
   // these three say only that we tried. A row whose scan cannot succeed for a
@@ -138,41 +139,31 @@ model FileRecord {
   // that lets the backlog drain past it; `scanAttempts` is what sets the
   // exponential delay. Neither is ever written in the same statement as a
   // verdict.
-  scanAttempts         Int              @default(0)
-  lastScanAttemptAt    DateTime?
-  nextScanAttemptAt    DateTime?
-  deletedAt            DateTime?
-  deletedByUserId      String?
-  retentionUntil       DateTime?
+  scanAttempts                    Int                              @default(0)
+  lastScanAttemptAt               DateTime?
+  nextScanAttemptAt               DateTime?
+  deletedAt                       DateTime?
+  deletedByUserId                 String?
+  retentionUntil                  DateTime?
   // EP-3 Part 4 — file-version lineage. When evidence's file is replaced
   // the new FileRecord points back at the one it superseded, so a doc's
   // history is a walkable chain rather than an orphaned unrelated row.
-  previousFileRecordId String?
-  previousFileRecord   FileRecord?      @relation("FileRecordVersion", fields: [previousFileRecordId, tenantId], references: [id, tenantId])
-  supersededBy         FileRecord[]     @relation("FileRecordVersion")
-  evidence             Evidence[]
-  tenant               Tenant           @relation(fields: [tenantId], references: [id])
-  uploadedBy           User             @relation("FileUploader", fields: [uploadedByUserId], references: [id])
+  previousFileRecordId            String?
+  previousFileRecord              FileRecord?                      @relation("FileRecordVersion", fields: [previousFileRecordId, tenantId], references: [id, tenantId])
+  supersededBy                    FileRecord[]                     @relation("FileRecordVersion")
+  evidence                        Evidence[]
+  tenant                          Tenant                           @relation(fields: [tenantId], references: [id])
+  uploadedBy                      User                             @relation("FileUploader", fields: [uploadedByUserId], references: [id])
   // Epic G-4 — campaigns whose evidence PDF this row carries.
-  accessReviews        AccessReview[]   @relation("AccessReviewEvidence")
+  accessReviews                   AccessReview[]                   @relation("AccessReviewEvidence")
   // #6286 — evidence uploaded into an external NIS2 assessment.
-  nis2ExternalAssessmentFiles    Nis2ExternalAssessmentFile[]
-  nis2ExternalAssessmentArchives Nis2ExternalAssessmentArchive[]
+  nis2ExternalAssessmentFiles     Nis2ExternalAssessmentFile[]
+  nis2ExternalAssessmentArchives  Nis2ExternalAssessmentArchive[]
   // Infleqt Audit 3b — a file a Client uploaded to an evidence request.
   auditEvidenceRequestClientItems AuditEvidenceRequestClientItem[]
   // Inflect Business P06.3a — a quote revision's frozen PDF.
-  crmQuoteDocuments CrmQuoteDocument[]
+  crmQuoteDocuments               CrmQuoteDocument[]
 
-  @@index([tenantId])
-  @@index([tenantId, status])
-  @@index([tenantId, createdAt])
-  @@index([tenantId, scanStatus])
-  // Backs the rescan sweep's selection shape: tenant + PENDING + due-now,
-  // ordered by attempts. Without the third column every sweep re-reads the
-  // whole PENDING set to discard the backed-off rows.
-  @@index([tenantId, scanStatus, nextScanAttemptAt])
-  @@index([tenantId, deletedAt])
-  @@index([tenantId, previousFileRecordId])
   /// Composite parent key for tenant-carrying child foreign keys.
   /// Postgres runs FK checks as the table owner, which bypasses RLS, so a
   /// single-column child `fileRecordId -> FileRecord(id)` leaves a
@@ -187,6 +178,17 @@ model FileRecord {
   /// of prisma/fresh-db-schema-drift.expected.sql files rather than guesses.
   /// The key lands here so the follow-up carries no index work.
   @@unique([id, tenantId])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, scanStatus])
+  // Backs the rescan sweep's selection shape: tenant + PENDING + due-now,
+  // ordered by attempts. Without the third column every sweep re-reads the
+  // whole PENDING set to discard the backed-off rows.
+  @@index([tenantId, scanStatus, nextScanAttemptAt])
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, previousFileRecordId])
+  @@schema("public")
 }
 
 model EvidenceReview {
@@ -208,6 +210,7 @@ model EvidenceReview {
 
   @@index([tenantId])
   @@index([tenantId, evidenceId])
+  @@schema("public")
 }
 
 // EP-3 — many-to-many join between an Evidence record and the Controls it
@@ -233,6 +236,7 @@ model EvidenceControlLink {
   @@unique([tenantId, evidenceId, controlId])
   @@index([tenantId, controlId])
   @@index([tenantId, evidenceId])
+  @@schema("public")
 }
 
 /// Evidence ↔ Risk reuse join.
@@ -261,6 +265,7 @@ model EvidenceRiskLink {
   @@unique([tenantId, evidenceId, riskId])
   @@index([tenantId, riskId])
   @@index([tenantId, evidenceId])
+  @@schema("public")
 }
 
 /// Evidence ↔ Asset reuse join. See EvidenceRiskLink.
@@ -280,6 +285,7 @@ model EvidenceAssetLink {
   @@unique([tenantId, evidenceId, assetId])
   @@index([tenantId, assetId])
   @@index([tenantId, evidenceId])
+  @@schema("public")
 }
 
 /// Evidence tag — the second organisation dimension beside `folder`.
@@ -302,4 +308,5 @@ model EvidenceTag {
   @@unique([tenantId, evidenceId, tag])
   @@index([tenantId, tag])
   @@index([tenantId, evidenceId])
+  @@schema("public")
 }

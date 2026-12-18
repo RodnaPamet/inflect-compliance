@@ -85,7 +85,7 @@ describeFn('Guardrail: RLS coverage (pg_policies ↔ schema)', () => {
         policies = await prisma.$queryRawUnsafe<typeof policies>(`
             SELECT tablename, policyname, cmd, qual, with_check
             FROM pg_policies
-            WHERE schemaname = 'public'
+            WHERE schemaname IN ('public', 'pm')
         `);
 
         const forced = await prisma.$queryRawUnsafe<
@@ -94,7 +94,7 @@ describeFn('Guardrail: RLS coverage (pg_policies ↔ schema)', () => {
             SELECT c.relname AS tablename
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public'
+            WHERE n.nspname IN ('public', 'pm')
               AND c.relkind = 'r'
               AND c.relforcerowsecurity = true
         `);

@@ -44,15 +44,15 @@ model Comment {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  tenant             Tenant              @relation(fields: [tenantId], references: [id])
-  author             User                @relation("CommentAuthor", fields: [authorUserId], references: [id])
-  control            Control?            @relation(fields: [controlId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  evidence           Evidence?           @relation(fields: [evidenceId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  finding            Finding?            @relation(fields: [findingId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  auditChecklistItem AuditChecklistItem? @relation(fields: [auditChecklistItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  tenant             Tenant                @relation(fields: [tenantId], references: [id])
+  author             User                  @relation("CommentAuthor", fields: [authorUserId], references: [id])
+  control            Control?              @relation(fields: [controlId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  evidence           Evidence?             @relation(fields: [evidenceId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  finding            Finding?              @relation(fields: [findingId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  auditChecklistItem AuditChecklistItem?   @relation(fields: [auditChecklistItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
   evidenceRequest    AuditEvidenceRequest? @relation(fields: [evidenceRequestId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  parent             Comment?            @relation("CommentReplies", fields: [parentId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  replies            Comment[]           @relation("CommentReplies")
+  parent             Comment?              @relation("CommentReplies", fields: [parentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  replies            Comment[]             @relation("CommentReplies")
 
   @@unique([id, tenantId])
   @@index([tenantId, controlId, createdAt])
@@ -61,4 +61,5 @@ model Comment {
   @@index([tenantId, auditChecklistItemId, createdAt])
   @@index([tenantId, evidenceRequestId, createdAt])
   @@index([tenantId, parentId])
+  @@schema("public")
 }
