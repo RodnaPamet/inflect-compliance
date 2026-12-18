@@ -71,6 +71,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/audits/nis2-gap/external/[assessmentId]/ExternalAssessmentDetailClient.tsx", entity: "External NIS2 assessment" },
   // One evidence request (#6039). Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx", entity: "Evidence request" },
+  // Islestone module A3b — a PM work item, on EntityDetailLayout through WorkItemDetail.
+  { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
   // Inflect Business P03.2b — CRM's record pages.
   { page: "src/app/t/[tenantSlug]/(app)/crm/accounts/[accountId]/AccountProfileClient.tsx", entity: "CRM account" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/leads/[leadId]/LeadDetailClient.tsx", entity: "CRM lead" },
@@ -247,6 +249,11 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // connection. The project's own record page arrives with the module's
       // settings.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/page.tsx",
+      // A PM work item's page renders WorkItemDetail, the module's component
+      // (src/components/pm, the map's placement) that mounts
+      // EntityDetailLayout and is listed as adopted above; the route file
+      // only resolves the key.
+      "src/app/t/[tenantSlug]/(app)/pm/work-items/[workItemKey]/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {

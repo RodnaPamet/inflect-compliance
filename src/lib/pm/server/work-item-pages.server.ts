@@ -34,3 +34,13 @@ export function serverFiltersOf(searchParams: Record<string, string | string[] |
     }
     return out;
 }
+
+/** Run a page read; a 404 or 403 from the usecase is the page's 404. */
+export async function orNotFound<T>(read: () => Promise<T>): Promise<T> {
+    try {
+        return await read();
+    } catch (err) {
+        if (isAppError(err) && (err.status === 404 || err.status === 403)) (await import('next/navigation')).notFound();
+        throw err;
+    }
+}

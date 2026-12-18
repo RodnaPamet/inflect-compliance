@@ -339,7 +339,8 @@
       "crmHome": "CRM",
       "crmFinance": "Опашка на финансите",
       "crmMarketing": "Маркетинг",
-      "pmProjects": "Проекти"
+      "pmProjects": "Проекти",
+      "pmWorkItems": "Работни елементи"
     },
     "sections": {
       "accessReviews": "Прегледи на достъпа",
@@ -27710,13 +27711,75 @@
           "undo": "Отмени",
           "restored": "{key} е възстановен",
           "bulkDeleted": "{count, plural, one {# работен елемент е изтрит} other {# работни елемента са изтрити}}",
-          "bulkPartial": "Променени са {done} от {total} работни елемента; останалите не можаха да бъдат променени."
+          "bulkPartial": "Променени са {done} от {total} работни елемента; останалите не можаха да бъдат променени.",
+          "commentDeleted": "Коментарът е изтрит",
+          "watcherRemoved": "Наблюдаващият е премахнат",
+          "labelRemoved": "Етикетът е премахнат",
+          "relationRemoved": "Връзката е премахната",
+          "linkRemoved": "Препратката е премахната"
         },
         "detail": {
           "unassigned": "Без изпълнител",
           "unknownMember": "Непознат член",
           "searchMembers": "Търсене на членове…",
-          "noLabels": "Без етикети"
+          "noLabels": "Без етикети",
+          "formerMember": "Бивш член",
+          "system": "Islestone",
+          "comments": "Коментари",
+          "commentPlaceholder": "Напишете коментар",
+          "postComment": "Коментар",
+          "loadFailed": "Това не можа да бъде заредено. Опитайте отново.",
+          "noComments": "Все още няма коментари",
+          "edited": "редактиран",
+          "editComment": "Редакция на коментара",
+          "save": "Запазване",
+          "cancel": "Отказ",
+          "edit": "Редакция",
+          "delete": "Изтриване",
+          "activity": "Дейност",
+          "relations": "Връзки",
+          "hiddenItem": "Работен елемент, който не виждате",
+          "remove": "Премахване",
+          "removeRelation": "Премахване на връзката с {key}",
+          "noRelations": "Все още няма връзки",
+          "relationType": "Връзка",
+          "relatedItem": "Свързан работен елемент",
+          "addRelation": "Добавяне на връзка",
+          "links": "Препратки",
+          "removeLink": "Премахване на препратката {title}",
+          "noLinks": "Все още няма препратки",
+          "linkUrl": "Адрес на препратката",
+          "linkTitle": "Заглавие на препратката",
+          "addLink": "Добавяне на препратка",
+          "watchers": "Наблюдаващи",
+          "unwatch": "Спиране на наблюдението",
+          "watch": "Наблюдаване",
+          "removeWatcher": "Премахване на {name} от наблюдаващите",
+          "noWatchers": "Все още няма наблюдаващи",
+          "addWatcher": "Добавяне на наблюдаващ",
+          "pickWorkItem": "Изберете работен елемент",
+          "searchWorkItems": "Търсене по ключ или заглавие…",
+          "notFound": "Този работен елемент не съществува или не можете да го видите.",
+          "loading": "Зареждане на работния елемент…",
+          "properties": "Свойства",
+          "saveDescription": "Запазване на описанието",
+          "noDescription": "Все още няма описание",
+          "editDescription": "Редакция на описанието",
+          "tabs": {
+            "overview": "Преглед",
+            "sub-items": "Подзадачи",
+            "links": "Препратки",
+            "comments": "Коментари",
+            "activity": "Дейност"
+          },
+          "archivedProject": "Архивиран проект: само за четене",
+          "subItemOf": "Подзадача на",
+          "deleteItem": "Изтриване на работния елемент",
+          "sheetTitle": "Работен елемент",
+          "openFullPage": "Отваряне на цялата страница",
+          "sections": "Раздели",
+          "loadingAria": "Зареждане на работния елемент",
+          "linkUrlPlaceholder": "https://"
         },
         "filters": {
           "category": "Категория",
@@ -27767,7 +27830,8 @@
           "noMatches": "Няма работни елементи, отговарящи на тези филтри",
           "resource": "работен елемент",
           "resourcePlural": "работни елемента",
-          "loadingAria": "Зареждане на работните елементи"
+          "loadingAria": "Зареждане на работните елементи",
+          "loadMore": "Още"
         },
         "new": {
           "title": "Нов работен елемент",
@@ -27790,7 +27854,8 @@
           "priority": "Приоритет",
           "assignee": "Изпълнител",
           "labels": "Етикети",
-          "dueDate": "Срок"
+          "dueDate": "Срок",
+          "startDate": "Начална дата"
         },
         "projects": {
           "title": "Проекти",
@@ -27803,6 +27868,31 @@
           "archived": "Архивиран",
           "active": "Активен",
           "empty": "Все още няма проекти."
+        },
+        "activity": {
+          "commented": "коментира",
+          "stateChangedFromTo": "премести това от {from} в {to}"
+        },
+        "relation": {
+          "blocks": "Блокира",
+          "blockedBy": "Блокиран от",
+          "relatesTo": "Свързан с",
+          "duplicates": "Дублира",
+          "duplicatedBy": "Дублиран от",
+          "choice": {
+            "BLOCKS": "Блокира",
+            "BLOCKED_BY": "Блокиран от",
+            "RELATES": "Свързан с",
+            "DUPLICATES": "Дублира"
+          }
+        },
+        "subItems": {
+          "title": "Подзадачи",
+          "add": "Подзадача",
+          "progress": "{done} от {total} готови",
+          "progressLabel": "Готови подзадачи",
+          "markDone": "Отбелязване на {key} като готов",
+          "empty": "Все още няма подзадачи"
         }
       }
     }

@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/projects', 'pm/projects/[projectKey]', 'pm/work-items'],
+    pages: ['pm', 'pm/projects', 'pm/projects/[projectKey]', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
         'pm/change-notices',

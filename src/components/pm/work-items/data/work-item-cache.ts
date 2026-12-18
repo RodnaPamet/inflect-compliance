@@ -101,6 +101,8 @@ export interface WorkItemCache {
     revalidateItem: (id: string) => Promise<unknown>;
     /** Revalidate one of the item's own reads (comments, watchers, …). */
     revalidatePath: (path: string) => Promise<unknown>;
+    /** Write a tenant-relative key directly (the detail's sub-resources); a key whose first read is still in flight is left alone. */
+    setPath: <T>(path: string, fn: (current: T | undefined) => T | undefined) => Promise<unknown>;
 }
 
 export function useWorkItemCache(): WorkItemCache {
@@ -127,6 +129,10 @@ export function useWorkItemCache(): WorkItemCache {
             },
             revalidatePath(path) {
                 return mutate(apiUrl(path));
+            },
+            setPath<T>(path: string, fn: (current: T | undefined) => T | undefined) {
+                if (cache.get(apiUrl(path))?.data === undefined) return Promise.resolve(undefined);
+                return mutate<T>(apiUrl(path), fn, { revalidate: false });
             },
         }),
         [mutate, cache, apiUrl],

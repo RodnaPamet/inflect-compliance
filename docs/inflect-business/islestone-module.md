@@ -1372,6 +1372,29 @@ create dialog; b, the detail; c, the board; d, My Work):
 - **Copy** is `modules.pm.workItems.*` and `modules.pm.nav.*`, English and
   Bulgarian.
 
+As built (A3b, the detail):
+- **One detail, two frames.** `WorkItemDetail` is the item's page at
+  `/pm/work-items/<key>` (read by key on the server; an old key from a move
+  redirects to the current one, a missing or unseen item is a 404) and the
+  sheet a list row opens, so the list keeps its place. Both read the item
+  through `useWorkItem`, registered with the work-item cache, so a write in
+  either places the row in every mounted list.
+- **What it shows.** The title (edited in place, saved on the version read),
+  the state, assignee, priority, type, due and start dates, labels, the
+  description (plain text by its lines until A12's editor), sub-items, blocks
+  and blocked-by relations, links, watchers, comments and the activity. An
+  archived project's item is read-only; a reader gets disabled pickers and no
+  editors.
+- **Comments carry their affordances.** `listComments` answers each
+  comment's `affordances` (`commentAffordances`, the rule the edit and
+  delete usecases assert), so the panel offers Edit and Delete only where the
+  server would take them. A delete goes through the undo toast.
+- **The draft keeps its basis.** A title edit that has started follows the
+  server only while untouched (`draftBasis`), and is saved on the version it
+  started from; a conflict shows the server's row with the toast.
+- **Copy** is `modules.pm.workItems.detail.*`, `.activity.*`, `.relation.*`
+  and `.subItems.*`, English and Bulgarian.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

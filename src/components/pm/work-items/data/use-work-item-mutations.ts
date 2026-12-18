@@ -178,7 +178,7 @@ export function useWorkItemMutations() {
 
         return {
             /** Edit title, description, priority, type or dates (`PATCH`, `If-Match`). */
-            updateFields(item: WorkItemRow, patch: Partial<Pick<WorkItemRow, 'title' | 'priority' | 'typeId' | 'dueDate' | 'startDate'>> & { description?: ItemTextDocument | null }) {
+            updateFields(item: WorkItemRow, patch: Partial<Pick<WorkItemRow, 'title' | 'priority' | 'typeId' | 'dueDate' | 'startDate'>> & { description?: ItemTextDocument | string | null }) {
                 const { description, ...rowFields } = patch;
                 // A description edit is never retried on its own: the conflict
                 // answer carries no description, so the client cannot tell

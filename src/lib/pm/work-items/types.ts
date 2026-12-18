@@ -52,12 +52,12 @@ export interface WorkItemPage {
 export interface WorkItemDetailData extends WorkItemRow {
     /** The description as an item-text document, or `null` for none. */
     description: ItemTextDocument | null;
-    project?: { id?: string; keyPrefix: string; name?: string; archivedAt?: string | null };
-    state?: { id: string; name: string; category: WorkflowStateCategory; archivedAt?: string | null };
-    type?: { id: string; name: string } | null;
-    parent?: { id: string; key: string; title: string } | null;
-    labels?: Array<{ id: string; name: string; color: string | null }>;
-    counts?: { subItems: number; comments: number; watchers: number };
+    project: { id?: string; keyPrefix: string; name?: string; archivedAt?: string | null };
+    state: { id: string; name: string; category: WorkflowStateCategory; archivedAt?: string | null };
+    type: { id: string; name: string } | null;
+    parent: { id: string; key: string; title: string } | null;
+    labels: Array<{ id: string; name: string; color: string | null }>;
+    counts: { subItems: number; comments: number; watchers: number };
 }
 
 export interface ViewProject {
@@ -115,4 +115,62 @@ export interface WorkItemAffordances {
     assign: boolean;
     comment: boolean;
     delete: boolean;
+}
+
+/** One comment (`GET /pm/work-items/:id/comments`), with what the reader may do with it. */
+export interface CommentRow {
+    id: string;
+    workItemId: string;
+    authorUserId: string;
+    /** The comment's text as an item-text document. */
+    body: ItemTextDocument | null;
+    editedAt: string | null;
+    createdAt: string;
+    affordances?: { edit: boolean; delete: boolean };
+}
+
+export interface CommentsPage {
+    items: CommentRow[];
+    pageInfo: { nextCursor?: string; hasNextPage: boolean };
+}
+
+export interface WatcherRow {
+    userId: string;
+    createdAt: string;
+}
+
+export type WorkItemRelationType = 'BLOCKS' | 'RELATES' | 'DUPLICATES';
+
+/** A relation's other end: a reader who may not see it gets its id alone. */
+export type RelationEnd = { id: string; hidden: true } | { id: string; hidden: false; key: string; title: string; stateCategory: WorkflowStateCategory };
+
+export interface RelationRow {
+    id: string;
+    type: WorkItemRelationType;
+    createdAt: string;
+    item: RelationEnd;
+}
+
+export interface RelationsData {
+    outgoing: RelationRow[];
+    incoming: RelationRow[];
+}
+
+export interface LinkRow {
+    id: string;
+    type: 'URL' | 'PULL_REQUEST' | 'COMMIT';
+    location: string;
+    title: string | null;
+    createdByUserId: string;
+    createdAt: string;
+}
+
+/** One entry of an item's Activity: a recorded change, or a comment. */
+export type ActivityEntry =
+    | { kind: 'change'; id: string; createdAt: string; actorUserId: string | null; action: string; detailsJson: unknown }
+    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; editedAt: string | null } };
+
+export interface ActivityPage {
+    items: ActivityEntry[];
+    pageInfo: { nextCursor?: string; hasNextPage: boolean };
 }
