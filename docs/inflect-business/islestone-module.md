@@ -1395,6 +1395,31 @@ As built (A3b, the detail):
 - **Copy** is `modules.pm.workItems.detail.*`, `.activity.*`, `.relation.*`
   and `.subItems.*`, English and Bulgarian.
 
+As built (A3c, the board; owner decision 847: Islestone's board is ported with
+pragmatic-drag-and-drop):
+- **The board.** "List / Board" on the work-item views, remembered per view in
+  the browser with the board's swimlanes. A project's board has one column per
+  live state of its team, grouped by category; the workspace's has one column
+  per category, a drop taking the item's own team's default state of it. Each
+  column reads the shared list query with its own state, so a move is in the
+  list and the detail at once. The board and its library load only when the
+  board opens (`next/dynamic`), so the list's first load carries neither.
+- **Moving a card.** By pointer (`@atlaskit/pragmatic-drag-and-drop` 4.0.0,
+  its hitbox 3.0.0 and auto-scroll 3.2.1, Apache-2.0, exact versions), by
+  keyboard (Space to pick up, the arrows, Space to drop, Escape to cancel,
+  every step announced in a named live region), or by the card's "Move to"
+  menu. A move is the module's one move route (`POST …/move`, the new state
+  and the neighbour it landed beside, `If-Match`), shown at once from the
+  client's fractional key and replaced by the server's answer; a refused move
+  rolls back with the server's sentence. The moved card holds focus until the
+  person moves it.
+- **Swimlanes** by assignee, priority, type, label or project. A drop across
+  lanes changes the assignee (with the assign key), the priority or the type;
+  label and project lanes are fixed. Lanes for cycles, milestones, waiting on
+  and custom fields arrive with their areas.
+- **Copy** is `modules.pm.workItems.board.*`, `.layout.*` and `.lanes.*`,
+  English and Bulgarian.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

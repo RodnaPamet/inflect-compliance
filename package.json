@@ -103,6 +103,9 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",
     "@asteasolutions/zod-to-openapi": "^9.1.0",
+    "@atlaskit/pragmatic-drag-and-drop": "4.0.0",
+    "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "3.2.1",
+    "@atlaskit/pragmatic-drag-and-drop-hitbox": "3.0.0",
     "@aws-sdk/client-s3": "^3.1184.0",
     "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "@dagrejs/dagre": "^3.1.4",
