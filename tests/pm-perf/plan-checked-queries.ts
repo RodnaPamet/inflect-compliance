@@ -51,6 +51,12 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
+    'TeamRepository.countItemsInState':
+        "Not a list read: a workflow state's delete counts the items in one state (live and deleted) before it moves them, on `WorkItem_tenantId_stateId_idx` (A2a).",
+    'WorkItemRepository.lockInState':
+        "Not a list read: a workflow state's delete locks the items in one state in id order, on `WorkItem_tenantId_stateId_idx` (A2a).",
+    'WorkItemRepository.lockForWrite':
+        'Not a list read: locks named items by primary key, in id order, before a write that touches several (A2a).',
     'WorkItemMemberRepository.lockItemsAssignedTo':
         "Not a list read: it runs only inside a member's removal, twice, and locks the items assigned to one person on `WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx` (A1).",
 };

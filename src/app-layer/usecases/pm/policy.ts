@@ -28,7 +28,7 @@ export async function pmGate(ctx: RequestContext): Promise<void> {
 }
 
 /** Whether the context holds the module key `domain.action`. */
-export function holdsPmKey(ctx: RequestContext, ...[domain, action]: PmKey): boolean {
+export function holdsPmKey(ctx: Pick<RequestContext, 'appPermissions'>, ...[domain, action]: PmKey): boolean {
     const set = ctx.appPermissions?.[domain] as Record<string, boolean> | undefined;
     return set?.[action] === true;
 }

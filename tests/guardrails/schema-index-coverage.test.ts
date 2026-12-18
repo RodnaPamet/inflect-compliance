@@ -687,6 +687,26 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    // ── The PM module's work configuration (Islestone module A2a) ──
+    Team:
+        'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
+        'served by the unique [tenantId, name].',
+    WorkflowState:
+        'repositories/pm/TeamRepository.ts lists one team\'s states (equality on tenantId and teamId, ORDER BY sortKey, id, ' +
+        'take 100), served by [tenantId, teamId, sortKey].',
+    Project:
+        'repositories/pm/ProjectRepository.ts lists the visible projects (equality on tenantId and an optional teamId, ' +
+        'ORDER BY name, id, take 200), served by [tenantId, teamId] and the unique [tenantId, keyPrefix]; a workspace ' +
+        'holds tens of projects.',
+    WorkItemType:
+        'repositories/pm/WorkItemTypeRepository.ts lists a workspace\'s types (equality on tenantId, ORDER BY sortKey, id, ' +
+        'take 200), served by the unique [tenantId, name]; a workspace holds a handful.',
+    Label:
+        'repositories/pm/LabelRepository.ts lists the workspace\'s and a team\'s labels (equality on tenantId, an optional ' +
+        'teamId, ORDER BY sortKey, id, take 500), served by [tenantId, teamId].',
+    WorkItemLabel:
+        'repositories/pm/LabelRepository.ts drains one label\'s rows (equality on tenantId and labelId, ORDER BY workItemId, ' +
+        'take 500), served by [tenantId, labelId, workItemId].',
     CrmQuoteDocumentLink:
         'usecases/crm/quote-documents.ts reads one revision\'s customer links newest first (equality on tenantId ' +
         'and revisionId, ORDER BY createdAt DESC, take 100), served by [tenantId, revisionId, createdAt]; a ' +
