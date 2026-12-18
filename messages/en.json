@@ -6234,7 +6234,8 @@
         "quotes_approve": "Approve quotes",
         "finance_review": "Review the finance queue",
         "mail_review": "Review private mail",
-        "campaigns_manage": "Prepare campaigns"
+        "campaigns_manage": "Prepare campaigns",
+        "campaigns_approve": "Approve campaigns"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -20877,6 +20878,10 @@
       "CRM_SUPPRESSION_LIFTED": "CRM marketing suppression lifted",
       "CRM_CAMPAIGN_CREATED": "CRM campaign created",
       "CRM_CAMPAIGN_UPDATED": "CRM campaign changed",
+      "CRM_CAMPAIGN_REVISED": "CRM campaign message written",
+      "CRM_CAMPAIGN_TEST_SENT": "CRM campaign test sent to the simulated sink",
+      "CRM_CAMPAIGN_AUDIENCE_FROZEN": "CRM campaign audience frozen",
+      "CRM_CAMPAIGN_DECIDED": "CRM campaign step decided",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed",
       "EVIDENCE_REQUEST_TEMPLATE_ADDED": "Template file attached to an evidence request",
       "EVIDENCE_REQUEST_TEMPLATE_REMOVED": "Template file removed from an evidence request"
@@ -21272,6 +21277,11 @@
       "crm_segment": "CRM audience segment",
       "crm_suppression": "CRM marketing suppression",
       "crm_campaign": "CRM campaign",
+      "crm_campaign_revision": "CRM campaign message revision",
+      "crm_campaign_decision": "CRM campaign decision",
+      "crm_campaign_test_send": "CRM campaign test send",
+      "crm_campaign_recipient": "CRM campaign recipient",
+      "crm_marketing_sink_message": "Simulated marketing sink message",
       "task_reminder": "Task reminder",
       "audit_evidence_request_template": "Evidence request template file"
     }
@@ -25652,6 +25662,13 @@
         },
         "campaignStatus": {
           "DRAFT": "Draft",
+          "READY": "Ready",
+          "PENDING_APPROVAL": "Awaiting approval",
+          "APPROVED": "Approved",
+          "SENDING": "Sending",
+          "PAUSED": "Paused",
+          "SENT": "Sent",
+          "CANCELLED": "Cancelled",
           "ARCHIVED": "Archived"
         },
         "suppressionKind": {

@@ -29,6 +29,7 @@ import {
     parseSegmentRules,
     segmentKeeps,
     type CrmAudienceCandidate,
+    type CrmAudienceDecision,
     type CrmAudienceExclusion,
     type CrmSegmentRules,
 } from '@/lib/crm/marketing-audience';
@@ -138,7 +139,7 @@ export interface CrmAudienceSummary {
     page: { rows: CrmAudienceRow[]; nextCursor: string | null };
 }
 
-interface AudienceTarget {
+export interface AudienceTarget {
     listId: string;
     segmentId: string | null;
     purposeKey: string;
@@ -157,14 +158,26 @@ function pageStart(cursor: string | undefined): number {
     return Number(cursor);
 }
 
-/** Decide an audience in the caller's transaction. */
-export async function decideAudienceInTx(
+export interface CrmAudienceDecisions {
+    /** The list's active subscriptions. */
+    subscriptions: number;
+    /** Every subscription the segment keeps, decided, in the order decided. */
+    decisions: CrmAudienceDecision[];
+    /** Each candidate person's name, for the eligible page only. */
+    names: Map<string, string>;
+}
+
+/**
+ * Decide every candidate of an audience in the caller's transaction: the
+ * list's ACTIVE subscriptions the segment keeps, each with its reason. A
+ * freeze (P09.2) keeps all of them; a read shows the eligible a page at a
+ * time.
+ */
+export async function readAudienceDecisionsInTx(
     db: PrismaTx,
     ctx: RequestContext,
     target: AudienceTarget,
-    cursor?: string,
-): Promise<CrmAudienceSummary> {
-    const start = pageStart(cursor);
+): Promise<CrmAudienceDecisions> {
     const subscriptions = await db.crmListSubscription.findMany({
         where: { tenantId: ctx.tenantId, listId: target.listId, status: 'ACTIVE' },
         orderBy: [{ subscribedAt: 'asc' }, { id: 'asc' }],
@@ -210,6 +223,18 @@ export async function decideAudienceInTx(
     const suppressions = await readLatestSuppressionByHash(db, ctx.tenantId, target.channel, hashes);
     const suppressedHashes = new Set([...suppressions.values()].filter((s) => s.kind === 'SUPPRESSED').map((s) => s.contactHash));
     const decisions = decideAudience(candidates, { consentByHash, suppressedHashes }, target.purposeKey);
+    return { subscriptions: all.length, decisions, names };
+}
+
+/** Decide an audience in the caller's transaction. */
+export async function decideAudienceInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    target: AudienceTarget,
+    cursor?: string,
+): Promise<CrmAudienceSummary> {
+    const start = pageStart(cursor);
+    const { subscriptions, decisions, names } = await readAudienceDecisionsInTx(db, ctx, target);
 
     const eligible = decisions.filter((d) => d.reason === 'ELIGIBLE').map((d) => d.candidate);
     const slice = eligible.slice(start, start + CRM_AUDIENCE_PAGE_SIZE);
@@ -227,9 +252,9 @@ export async function decideAudienceInTx(
         purposeKey: target.purposeKey,
         channel: target.channel,
         decidedAt: new Date().toISOString(),
-        subscriptions: all.length,
-        outsideSegment: all.length - candidates.length,
-        candidates: candidates.length,
+        subscriptions,
+        outsideSegment: subscriptions - decisions.length,
+        candidates: decisions.length,
         eligible: eligible.length,
         excluded: countExclusions(decisions),
         eligibleByLanguage: {

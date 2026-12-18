@@ -251,6 +251,9 @@ const RICH_TEXT_COVERAGE: Readonly<
     CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
     // P05.1b — a private note goes through `crmText` too (private-notes.ts).
     CrmPrivateNote: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
+    // P09.2a — a campaign revision's subjects and bodies are plain text, each
+    // through sanitizePlainText in reviseCrmCampaign before the template check.
+    CrmCampaignRevision: { usecases: ['src/app-layer/usecases/crm/campaign-revisions.ts'], sanitizer: 'sanitizePlainText' },
     CrmQuoteDecision: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3a — a presentation's recipient and note go through `quoteText` too.
     CrmQuotePresentation: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },

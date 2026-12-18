@@ -212,6 +212,12 @@ afterAll(async () => {
     else process.env.MODULE_PREVIEW_CRM_TENANTS = saved;
     const inTenants = { where: { tenantId: { in: TENANTS } } };
     await deleteAuditRowsForTenants(prisma, TENANTS);
+    // A campaign's revisions, decisions, test sends and frozen recipients name it (P09.2).
+    await prisma.crmMarketingSinkMessage.deleteMany(inTenants);
+    await prisma.crmCampaignTestSend.deleteMany(inTenants);
+    await prisma.crmCampaignRecipient.deleteMany(inTenants);
+    await prisma.crmCampaignDecision.deleteMany(inTenants);
+    await prisma.crmCampaignRevision.deleteMany(inTenants);
     await prisma.crmCampaign.deleteMany(inTenants);
     await prisma.crmSegment.deleteMany(inTenants);
     await prisma.crmListSubscription.deleteMany(inTenants);
