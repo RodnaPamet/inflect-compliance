@@ -92,6 +92,12 @@ export async function listTenantMembers(ctx: RequestContext) {
                 customRole: {
                     select: { id: true, name: true },
                 },
+                // Each role-layered module's row (decision 802), with the
+                // version the members page sends back on a change.
+                moduleRoles: {
+                    select: { module: true, role: true, version: true },
+                    take: 8,
+                },
             },
             orderBy: { createdAt: 'asc' },
             take: MEMBERSHIP_SCAN_CAP,

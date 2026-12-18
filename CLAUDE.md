@@ -259,7 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written by nothing until P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -1238,6 +1238,16 @@ new tenant-membership creation path).
   `validatePermissionsJson` refuses one true, `parsePermissionsJson` never reads
   one, and the grid offers none. An API key holds none until the module's API
   (A37). A job's system context holds the layer's `systemRole` (PM's ADMIN).
+  The row has ONE writer, `setMembershipModuleRole` (`usecases/module-roles.ts`,
+  PUT `admin/members/:membershipId/module-roles`, a literal
+  `requirePermission('admin.members')`, decision 818): a person; a workspace
+  that holds the module; a role in the layer's `assignableRoles` (no GUEST until
+  8.4); never the workspace's OWNER, a confined or an inactive membership; the
+  module's owner role made or changed only with `admin.owner_management`;
+  conditional on the row's version (409 `MODULE_ROLE_CHANGED_MEANWHILE`);
+  audited `MEMBER_MODULE_ROLE_CHANGED` by id
+  (`tests/guards/module-role-single-writer.test.ts`). The Members page shows an
+  inline picker per held layered module.
   The context carries `moduleRoles` (each held layered module's role, read fresh);
   module code asks keys, and reads a role only through `moduleRoleOf`. The layer
   is registered once in `src/lib/modules/role-layers.ts`, and the module's

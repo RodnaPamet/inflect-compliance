@@ -120,6 +120,8 @@ const ADMIN_ONLY_ROUTES = [
     // #3675 — a member's line of defence. `admin.owner_management`, OWNER-only.
     'admin/members/[membershipId]/line-of-defence/route.ts',
     'admin/members/[membershipId]/restricted-access/route.ts',
+    // A member's module role (owner decisions 802 and 818), `admin.members`.
+    'admin/members/[membershipId]/module-roles/route.ts',
     'admin/settings/route.ts',
     'admin/scim/route.ts',
     'admin/integrations/route.ts',

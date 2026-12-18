@@ -46,7 +46,7 @@ describeFn('TenantModuleRole', () => {
         process.env.MODULE_PREVIEW_PM_TENANTS = A;
         orgId = (await prisma.organization.create({ data: { name: ORG, slug: ORG } })).id;
         for (const t of [A, B]) await prisma.tenant.create({ data: { id: t, name: t, slug: t, organizationId: orgId } });
-        // The grant is written directly: no writer accepts PM before P3.
+        // The grant is written directly; the grant writer is not under test here.
         await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
         await member(A, 'owner', 'OWNER');
         await member(A, 'editor', 'EDITOR');

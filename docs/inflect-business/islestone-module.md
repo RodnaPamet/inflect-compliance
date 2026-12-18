@@ -765,6 +765,30 @@ member by id. A census test holds it the one writer, as the restricted-access
 writer is held. The members page shows a module-role column for each held
 layered module.
 
+As built (P5):
+- The body is `{ module, role, version }`. `role: null` removes the row, so the
+  member takes the default again (decision 817). `version` is the row's version
+  as read, or `null` for no row. A stale version is 409
+  `MODULE_ROLE_CHANGED_MEANWHILE`, on create (the primary key), update and
+  delete alike.
+- `admin.owner_management` is asked for a move TO the module's owner role and
+  for any change of a row that holds it, so an admin can neither make nor
+  unmake a module owner (`MODULE_ROLE_OWNER_TIER`).
+- The workspace's OWNER is refused a row (`MODULE_ROLE_WORKSPACE_OWNER`): it is
+  always the module's owner. So is a confined membership
+  (`MODULE_ROLE_CONFINED_ROLE`) and one that is not ACTIVE
+  (`MODULE_ROLE_MEMBER_NOT_ACTIVE`). Removing a row asks none of these, nor
+  that the workspace still hold the module.
+- The layer declares `assignableRoles` (PM: OWNER to VIEWER; GUEST waits for
+  8.4), which the writer and the page read.
+- The members list (`listTenantMembers`) carries each membership's rows with
+  their versions. The page's column is `ModuleRoleCell`: an inline picker that
+  saves on change, as the line-of-defence column does, so it adds no dialog
+  and no primary button. Its first option is "Default: <role>".
+- Tests: `tests/integration/module-roles.test.ts`,
+  `tests/rendered/members-module-roles.test.tsx` and the single-writer guard
+  `tests/guards/module-role-single-writer.test.ts`.
+
 ### `requirePermission` and the edge
 
 - Every module route has a literal `requirePermission('pm_<area>.<key>', …)`
@@ -858,7 +882,7 @@ and its behaviour tests ported from Islestone.
 | P2 | The module set, deploy 1: `PM` in `GrantedModule`, every reader, data-driven lists, ownership map, `Task.sourceModule` refuses `PM` | M | P1, decision 807 | module-gate rows for `pm`; legacy baseline refuses every profile under `pm`; registry equals disk |
 | P3 (built) | The module set, deploy 2: grant and opt-out accept `PM` | S | P2 deployed | Grant round trip; audit-edition refusal |
 | P4 (built) | Role layer, deploy 1: `TenantModuleRole`, `withModuleRoles` in every resolver, the module domains in `PermissionSet`, custom roles refuse them, `moduleRoles` on the context | M–L | P2, decisions 817 to 819 | Resolution property tests; one resolver path; custom-role refusal; confined-role CHECK |
-| P5 | Role layer, deploy 2: the writer, the members page column, the census | M | P4 deployed, decision 818 | Writer census; audit row by id; version conflict |
+| P5 (built) | Role layer, deploy 2: the writer, the members page column, the census | M | P4 deployed, decision 818 | Writer census; audit row by id; version conflict |
 | P6 (built) | The `pm` Postgres schema: `schemas`, `@@schema` on every declaration, the twelve files that assume `public` widened | L (mechanical), SIGNIFICANT | P2, decision 808 | RLS coverage and drift over both schemas; a guard that module raw SQL qualifies `pm` |
 | P7 (built) | Postgres image: the dictionary, `btree_gin`, `btree_gist` (the search configuration and its checks are A11's, decision 841) | M, SIGNIFICANT | P6, decision 813 | Dictionary pin guard; image pin; smoke-tested stems |
 | P8 | Platform hooks: member removal, tenant purge and user erasure across schemas, the edge and admin layout defer a layered module's admin section | M, SIGNIFICANT | P4, P6, decision 822 | Removal with a module row naming the member; purge leaves nothing in `pm`; edge cases for `admin/pm` |

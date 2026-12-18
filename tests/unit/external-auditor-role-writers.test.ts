@@ -87,6 +87,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/edition/roles.ts': 'AUDIT_EDITION_TENANT_ROLES: an audit firm’s workspace still holds it (Infleqt Audit 1c); reads only',
     'src/app-layer/usecases/tenant-admin.ts': 'updateTenantMemberRole refuses a change OUT of it',
     'src/app-layer/usecases/membership-restricted-access.ts': 'a payroll, bank or treasury grant is refused to it (U20); reads only',
+    'src/app-layer/usecases/module-roles.ts': 'a module role is refused to it (decision 802); reads only',
     'src/app-layer/usecases/tenant-invites.ts': 'THE writer: an External auditor invitation, redeemed only with its grant',
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the invite email’s role label',
     'src/lib/email/invite-email.ts': 'the invite email’s worded roles',
@@ -95,6 +96,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
     'src/app-layer/jobs/agentic-evidence-emission.ts': 'resolveEmissionActor never picks it',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix',
+    'src/app/t/[tenantSlug]/(app)/admin/members/ModuleRoleCell.tsx': 'shows no module-role picker on its row (decision 802); reads only',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
     'src/components/policies/PolicyAcknowledgementsPanel.tsx': 'ROLE_VALUES: an acknowledgement audience; reads only',
     // Not the role: a task's finding-source value (a plain string, "an
