@@ -105,7 +105,7 @@ openshell_identity() {
         *) echo "openshell identity: tls.key is readable by others than its owner, which the scanner refuses"; bad=1 ;;
     esac
     if command -v openssl >/dev/null 2>&1; then
-        echo "openshell identity: certificate $(openssl x509 -in "$OPENSHELL_DIR/tls.crt" -noout -subject -enddate 2>/dev/null | tr '\n' ' ')"
+        echo "openshell identity: certificate $(openssl x509 -in "$OPENSHELL_DIR/tls.crt" -noout -nameopt oneline -subject -enddate 2>/dev/null | tr '\n' ' ')"
         if ! openssl x509 -in "$OPENSHELL_DIR/tls.crt" -noout -checkend 0 >/dev/null 2>&1; then
             echo "openshell identity: the certificate has expired"; bad=1
         fi
