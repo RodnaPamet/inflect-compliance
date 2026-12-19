@@ -10,6 +10,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import type { EmailNotificationType } from '@prisma/client';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { buildModuleEmail, type ModuleEmailPayload } from '@/lib/modules/email-templates';
 import { isNotificationsEnabled } from './settings';
 import { logger } from '@/lib/observability/logger';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -84,7 +85,8 @@ export interface EnqueueEmailInput {
         | ClientRequestDigestPayload
         | IdentityLeaverDisabledPayload
         | IdentityLeaverUnconfirmedPayload
-        | IdentityLeaverNeedsActionPayload;
+        | IdentityLeaverNeedsActionPayload
+        | ModuleEmailPayload;
     sendAfter?: Date;
     requestId?: string;
     /**
@@ -247,6 +249,10 @@ async function buildEmailContent(
         if (isSingleTaskAssigned(type, payload)) return buildTaskAssignedEmail(payload, t, locale);
         return buildTaskAssignedDigestEmail(payload as TaskAssignedDigestPayload, t, locale);
     }
+    // A module's type (Islestone module A9) is built by that module's own
+    // templates, reached through the one module email registry.
+    const moduleEmail = await buildModuleEmail(type, payload, locale);
+    if (moduleEmail) return moduleEmail;
     const w = await emailWording(locale);
     switch (type) {
         case 'EVIDENCE_EXPIRING':
