@@ -21214,7 +21214,20 @@
       "WORK_ITEM_WATCHER_REMOVED": "Work item watcher removed",
       "WORK_ITEM_LINKED": "Link added to a work item",
       "WORK_ITEM_UNLINKED": "Link removed from a work item",
-      "WORK_ITEM_PURGED": "Deleted work items purged"
+      "WORK_ITEM_PURGED": "Deleted work items purged",
+      "CUSTOM_FIELD_CREATED": "Field created",
+      "CUSTOM_FIELD_UPDATED": "Field changed",
+      "CUSTOM_FIELD_ARCHIVED": "Field archived",
+      "CUSTOM_FIELD_RESTORED": "Field restored",
+      "CUSTOM_FIELD_OPTION_CREATED": "Field option added",
+      "CUSTOM_FIELD_OPTION_UPDATED": "Field option changed",
+      "CUSTOM_FIELD_OPTION_DELETED": "Field option deleted",
+      "WORK_ITEM_CUSTOM_FIELD_SET": "Field value set on a work item",
+      "WORK_ITEM_PERSON_VALUES_CLEARED_ON_MEMBER_REMOVAL": "Person values cleared on member removal",
+      "SAVED_VIEW_CREATED": "View saved",
+      "SAVED_VIEW_UPDATED": "View changed",
+      "SAVED_VIEW_DELETED": "View deleted",
+      "SAVED_VIEW_MODERATED": "Shared view removed by an admin"
     },
     "entity": {
       "access_review": "Access review",
@@ -21657,7 +21670,11 @@
       "crm_automation_firing": "CRM idle-deal follow-up",
       "crm_rule_template": "CRM rule template",
       "crm_rule_template_version": "CRM rule template version",
-      "crm_rule_template_application": "CRM rule template application"
+      "crm_rule_template_application": "CRM rule template application",
+      "custom_field": "Field",
+      "custom_field_option": "Field option",
+      "custom_field_value": "Field value",
+      "saved_view": "View"
     }
   },
   "workspaceText": {

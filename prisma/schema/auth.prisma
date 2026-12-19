@@ -522,6 +522,11 @@ model Tenant {
   pmComments            PmComment[]
   pmWorkItemWatchers    WorkItemWatcher[]
   pmWorkItemLinks       WorkItemLink[]
+  // The PM module's custom fields and saved views (A5a).
+  pmCustomFields        CustomField[]
+  pmCustomFieldOptions  CustomFieldOption[]
+  pmCustomFieldValues   CustomFieldValue[]
+  pmSavedViews          SavedView[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1174,8 +1179,9 @@ model TenantMembership {
   moduleRoles                TenantModuleRole[]
 
   // The PM module's work items this member is accountable for, and watches (A1).
-  pmAssignedWorkItems WorkItem[]        @relation("PmWorkItemAssignee")
-  pmWatchedWorkItems  WorkItemWatcher[] @relation("PmWorkItemWatcherMember")
+  pmAssignedWorkItems WorkItem[]         @relation("PmWorkItemAssignee")
+  pmWatchedWorkItems  WorkItemWatcher[]  @relation("PmWorkItemWatcherMember")
+  pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
@@ -1545,6 +1551,7 @@ model User {
   pmCreatedWorkItemRelations WorkItemRelation[] @relation("PmWorkItemRelationCreator")
   pmComments                 PmComment[]        @relation("PmCommentAuthor")
   pmCreatedWorkItemLinks     WorkItemLink[]     @relation("PmWorkItemLinkCreator")
+  pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
 
   @@schema("public")
 }

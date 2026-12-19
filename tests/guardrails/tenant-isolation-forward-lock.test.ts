@@ -366,6 +366,12 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     PmComment: 'tests/integration/pm-work-core.test.ts',
     WorkItemWatcher: 'tests/integration/pm-work-core.test.ts',
     WorkItemLink: 'tests/integration/pm-work-core.test.ts',
+    // PM A5a — custom fields and saved views: another workspace sees none of
+    // a workspace's rows, a context without PM none, and writes are refused.
+    CustomField: 'tests/integration/pm-custom-fields.test.ts',
+    CustomFieldOption: 'tests/integration/pm-custom-fields.test.ts',
+    CustomFieldValue: 'tests/integration/pm-custom-fields.test.ts',
+    SavedView: 'tests/integration/pm-custom-fields.test.ts',
 };
 
 /**

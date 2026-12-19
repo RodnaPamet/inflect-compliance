@@ -7,9 +7,11 @@
 import type { RequestContext } from '@/app-layer/types';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import type { CustomFieldValueRow } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { WorkItemRepository, type WorkItemGateRow, type WorkItemListRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 
 /** `YYYY-MM-DD` of a date-only column, or null. */
 export function dateOnly(d: Date | null | undefined): string | null {
@@ -19,6 +21,44 @@ export function dateOnly(d: Date | null | undefined): string | null {
 /** `YYYY-MM-DD` → the date-only value Prisma writes (UTC midnight). */
 export function parseDateOnly(s: string | null | undefined): Date | null {
     return s ? new Date(`${s}T00:00:00.000Z`) : null;
+}
+
+/**
+ * An item's custom-field values as the API returns them (A5a): field id → a string (text, URL),
+ * a number, a `YYYY-MM-DD` date, `true`, an option id (select), option ids
+ * (multi-select) or a user id (person).
+ */
+export function customFieldsOf(values: readonly CustomFieldValueRow[] | undefined): Record<string, CustomFieldValueData> {
+    const out: Record<string, CustomFieldValueData> = {};
+    for (const v of values ?? []) {
+        switch (v.fieldType) {
+            case 'TEXT':
+            case 'URL':
+                if (v.textValue !== null) out[v.fieldId] = v.textValue;
+                break;
+            case 'NUMBER':
+                if (v.numberValue !== null) out[v.fieldId] = Number(v.numberValue);
+                break;
+            case 'DATE':
+                if (v.dateValue) out[v.fieldId] = dateOnly(v.dateValue)!;
+                break;
+            case 'CHECKBOX':
+                out[v.fieldId] = true;
+                break;
+            case 'SELECT':
+                if (v.optionId) out[v.fieldId] = v.optionId;
+                break;
+            case 'MULTI_SELECT': {
+                const held = out[v.fieldId];
+                if (v.optionId) out[v.fieldId] = Array.isArray(held) ? [...held, v.optionId] : [v.optionId];
+                break;
+            }
+            case 'PERSON':
+                if (v.userId) out[v.fieldId] = v.userId;
+                break;
+        }
+    }
+    return out;
 }
 
 /** The list and response shape of a work item. */

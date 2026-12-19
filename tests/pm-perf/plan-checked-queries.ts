@@ -92,8 +92,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'CommentRepository.get': "Not a list read: one comment by primary key, scoped to its item, before an edit or a delete (A2c).",
     'WorkItemRepository.listByIds': 'Not a list read: the rows of at most 100 ids the caller locked, by primary key (a move, a bulk act) (A2b).',
     'WorkItemRelationRepository.visibleIds': "Not a list read: which of at most 200 relation ends the reader may see, by primary key (A2b).",
-    'WorkItemMemberRepository.lockItemsAssignedTo':
-        "Not a list read: it runs only inside a member's removal, twice, and locks the items assigned to one person on `WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx` (A1).",
+    'WorkItemMemberRepository.lockItemsNamingMember':
+        "Not a list read: it runs only inside a member's removal, twice, and locks the items assigned to one person on `WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx` and those a person value names on `CustomFieldValue_tenantId_userId_idx` (A1, A5a).",
 };
 
 /** The buffer budget a query is judged by at `shape`, or `null` where buffers are only reported. */

@@ -31,6 +31,7 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCreateWorkItem, assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
+import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
@@ -209,6 +210,9 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 }
             }
 
+            // A5a: a value's keys carry the item's project (`ON UPDATE NO ACTION`), so
+            // the moved items' custom-field values go first: fields are a project's own.
+            const clearedCustomFieldValues = await CustomFieldRepository.deleteValuesOfItems(db, ctx, rows.map((r) => r.id));
             const first = await ProjectRepository.claimNumbers(db, ctx, dest.id, rows.length);
             const rootKey = await sortKeyForPosition(db, ctx, dest.id, input.position);
             const stateRemapped: Array<{ id: string; fromStateId: string; toStateId: string }> = [];
@@ -241,7 +245,7 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 entityId: id,
                 details: `Moved ${fromKey} to ${toKey}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['projectId'] },
-                metadata: { fromProjectId: item.projectId, toProjectId: dest.id, fromKey, toKey, movedCount: rows.length, stateRemapped },
+                metadata: { fromProjectId: item.projectId, toProjectId: dest.id, fromKey, toKey, movedCount: rows.length, stateRemapped, clearedCustomFieldValues },
             });
             return { fromKey, toKey, movedCount: rows.length };
         }),

@@ -59,6 +59,7 @@ import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import {
     assertProjectWritable,
     assertStartNotAfterDue,
+    customFieldsOf,
     keyOf,
     loadWritableItem,
     parseDateOnly,
@@ -220,6 +221,7 @@ async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibil
             : null,
         labels: item.labels.map((l) => l.label),
         counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
+        customFields: customFieldsOf(item.customFieldValues),
     };
 }
 

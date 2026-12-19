@@ -21214,7 +21214,20 @@
       "WORK_ITEM_WATCHER_REMOVED": "Премахнат наблюдател на работен елемент",
       "WORK_ITEM_LINKED": "Добавена връзка към работен елемент",
       "WORK_ITEM_UNLINKED": "Премахната връзка от работен елемент",
-      "WORK_ITEM_PURGED": "Изтрити работни елементи премахнати окончателно"
+      "WORK_ITEM_PURGED": "Изтрити работни елементи премахнати окончателно",
+      "CUSTOM_FIELD_CREATED": "Създадено поле",
+      "CUSTOM_FIELD_UPDATED": "Променено поле",
+      "CUSTOM_FIELD_ARCHIVED": "Архивирано поле",
+      "CUSTOM_FIELD_RESTORED": "Възстановено поле",
+      "CUSTOM_FIELD_OPTION_CREATED": "Добавена опция на поле",
+      "CUSTOM_FIELD_OPTION_UPDATED": "Променена опция на поле",
+      "CUSTOM_FIELD_OPTION_DELETED": "Изтрита опция на поле",
+      "WORK_ITEM_CUSTOM_FIELD_SET": "Зададена стойност на поле на работен елемент",
+      "WORK_ITEM_PERSON_VALUES_CLEARED_ON_MEMBER_REMOVAL": "Изчистени стойности за човек при премахване на член",
+      "SAVED_VIEW_CREATED": "Запазен изглед",
+      "SAVED_VIEW_UPDATED": "Променен изглед",
+      "SAVED_VIEW_DELETED": "Изтрит изглед",
+      "SAVED_VIEW_MODERATED": "Споделен изглед, премахнат от администратор"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21657,7 +21670,11 @@
       "crm_automation_firing": "Проследяване на неактивна сделка",
       "crm_rule_template": "Шаблон за правило",
       "crm_rule_template_version": "Версия на шаблон за правило",
-      "crm_rule_template_application": "Прилагане на шаблон за правило"
+      "crm_rule_template_application": "Прилагане на шаблон за правило",
+      "custom_field": "Поле",
+      "custom_field_option": "Опция на поле",
+      "custom_field_value": "Стойност на поле",
+      "saved_view": "Изглед"
     }
   },
   "workspaceText": {

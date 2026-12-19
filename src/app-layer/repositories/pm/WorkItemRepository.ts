@@ -15,6 +15,7 @@
 import { Prisma, type WorkflowStateCategory, type WorkItemPriority } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
+import { customFieldValueSelect, ITEM_VALUES_TAKE } from './CustomFieldRepository';
 import { recordNotice } from '@/lib/pm/live/collector';
 import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
 import { badRequest } from '@/lib/errors/types';
@@ -264,6 +265,8 @@ export class WorkItemRepository {
                 },
                 // Nested reads ignore soft delete unless told: each says `deletedAt: null` itself.
                 _count: { select: { subItems: { where: { deletedAt: null } }, comments: { where: { deletedAt: null } }, watchers: true } },
+                // A5a: the item's custom-field values, bounded.
+                customFieldValues: { select: customFieldValueSelect, take: ITEM_VALUES_TAKE, orderBy: { id: 'asc' } },
             },
         });
     }

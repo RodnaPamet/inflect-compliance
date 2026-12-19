@@ -113,8 +113,8 @@ import { TeamsSettings } from '@/components/pm/settings/TeamsSettings';
 import { WorkflowStatesSettings } from '@/components/pm/settings/WorkflowStatesSettings';
 import { WorkItemTypesSettings } from '@/components/pm/settings/WorkItemTypesSettings';
 
-const ALL: PmSettingsAffordances = { manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true };
-const NONE: PmSettingsAffordances = { manageWorkConfig: false, createProject: false, editProject: false, archiveProject: false };
+const ALL: PmSettingsAffordances = { manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true, manageCustomFields: true };
+const NONE: PmSettingsAffordances = { manageWorkConfig: false, createProject: false, editProject: false, archiveProject: false, manageCustomFields: false };
 
 const TEAMS = [
     { id: 'team-1', name: 'Core' },
