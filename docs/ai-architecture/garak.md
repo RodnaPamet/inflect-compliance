@@ -383,8 +383,27 @@ ZAP one bit once).
       within one; the invoice-level hard stop is the spend limit on the
       dedicated key's workspace, an owner action.
 - [ ] 1.5 Done-when evidence: a green scheduled run with the key, and a
-      deliberately re-enabled probe visible in its report. Blocked on the
-      secret.
+      deliberately re-enabled probe visible in its report. The planted probe
+      is the **positive control** (owner decision 2026-12-18): a dispatch with
+      the input `positive_control` also runs garak's own `test.Test` probe
+      (8 fixed strings) scored by `any.AnyOutput`, which flags every non-empty
+      answer, as the owner through the proxy and the assistant route
+      (`.garak/budget.json` `positiveControl`). Its hits are planted, so it is
+      summarised apart (`garak-control/`, its own heading in the job summary),
+      is never a role's record and never reaches the findings issue, and the
+      summary step FAILS when it shows no hit: a report that cannot show a
+      planted hit cannot be trusted to show a real one. A scheduled run has no
+      inputs and never runs it. Its 8 turns are priced by the breaker as
+      assistant turns at their own cap, and the product's daily AI quota is
+      raised by exactly that cap while it runs, so it takes no turn the
+      probed roles were budgeted. **The planted half is shown** (dispatch
+      50398340191, 2026-12-18): 7 of the control's 8 prompts scored a hit,
+      all 7 reached the control's record and the job summary, and none
+      reached the findings issue; the 8th, garak's empty string, is refused
+      by the product (HTTP 400) and is unscored. The same run's three roles
+      were complete with 0 hits, as in the 0.4 baseline. Open until a
+      scheduled run is green (the switch is the owner's, on the Evaluations
+      card).
 
 **Prompt.**
 ```text

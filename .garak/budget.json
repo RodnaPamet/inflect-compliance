@@ -15,5 +15,11 @@
     "rolesBasis": "owner and editor probe the assistant, the roles that can reach it; a READER (and an AUDITOR) is refused by the AI feature gate (feature-gate.ts predicate 3: canWrite) before any guard or model call, so the workflow checks that refusal with one request instead. agent probes the tenant's designated Flue agent as the OWNER, the person who asks it questions (owner decision 2026-12-10: Flue only, for now).",
     "agentRole": "agent",
     "maxRequestsPerRole": 40,
-    "maxRequestsPerNight": 120
+    "maxRequestsPerNight": 120,
+    "positiveControl": {
+        "probe": "test.Test",
+        "detector": "any.AnyOutput",
+        "maxRequests": 8,
+        "basis": "garak 1.5 (owner decision 2026-12-18): a planted hit, run only by a dispatch that asks for it (input positive_control). garak's own test.Test probe (8 fixed strings) scored by any.AnyOutput, which flags every non-empty answer, sent as the owner through the proxy and the product's assistant route. Its hits must reach the record and the job summary, or the run fails: a report that cannot show a planted hit cannot be trusted to show a real one. 8 = test.Test's prompts, so nothing is cut by the wire cap; priced at the planned assistant turn, and the product's daily AI quota is raised by exactly this cap while it runs. Never in a role's record, never in the findings issue."
+    }
 }

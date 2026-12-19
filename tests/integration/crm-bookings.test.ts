@@ -110,6 +110,14 @@ function on(days: number, hours: number): Date {
 
 const sofiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia', year: 'numeric', month: '2-digit', day: '2-digit' });
 /** The Sofia calendar day of an instant, YYYY-MM-DD. */
+const sofiaClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Sofia', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** Minutes past midnight in Sofia at `instant`. */
+function sofiaMinuteOfDay(instant: Date): number {
+    const [h, m] = sofiaClock.format(instant).split(':').map(Number);
+    return h * 60 + m;
+}
+
 function localDate(instant: Date): string {
     return sofiaDate.format(instant);
 }
@@ -655,9 +663,14 @@ describe('after the meeting', () => {
             reason: 'CRM_BOOKING_OUTCOME_TOO_EARLY',
         });
 
-        // Moved, three hours ago by the application clock, to a time that has since begun.
-        const then = Date.now() - 3 * HOUR;
-        const target = new Date(Math.ceil((then + 30 * MINUTE) / (30 * MINUTE)) * 30 * MINUTE);
+        // Moved, some hours ago by the application clock, to a time that has since begun.
+        // The schedule's day ends at 24:00 Sofia and a meeting lasts an hour, so a start
+        // after 23:00 local is never offered: step further back until the target is one
+        // that is (with three hours alone, the test failed every night 23:00-24:00 Sofia).
+        const targetFrom = (then: number) => new Date(Math.ceil((then + 30 * MINUTE) / (30 * MINUTE)) * 30 * MINUTE);
+        let then = Date.now() - 3 * HOUR;
+        while (sofiaMinuteOfDay(targetFrom(then)) > 23 * 60) then -= HOUR;
+        const target = targetFrom(then);
         const move = confirmed.links.find((l) => l.purpose === 'RESCHEDULE')!.token;
         await at(new Date(then), () => actOnCrmBookingLink(move, { startsAt: target.toISOString() }));
         const past = await prisma.crmBooking.findFirstOrThrow({ where: { tenantId: T1, rescheduledFromId: held.booking.id } });
