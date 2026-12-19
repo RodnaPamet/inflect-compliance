@@ -165,6 +165,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'Why a delivery or return read from the stock system was refused (Inflect Business P10.2): a code from a ' +
         'closed list (UNKNOWN_ORDER, OVER_DELIVERY, UNIT_MISMATCH, …) that a CHECK pins to the REJECTED state, ' +
         'never free text; the movement carries no note.',
+    'CrmDeliveryNote.contentHash':
+        'The SHA-256 of a delivery note\'s canonical content (Inflect Business P10.3): an identifier, never the ' +
+        'content, which is the order\'s lines, the delivery and the encrypted address and field values. Plaintext ' +
+        'because a read recomputes it and compares it by equality before serving the stored PDF.',
     'CrmInvoiceHandoffBatch.contentHash':
         'The SHA-256 of a handoff\'s rows (Inflect Business P07.1): an identifier, never the content, CHECKed to ' +
         'lowercase hex; plaintext so the stored rows can be re-hashed and compared with it.',

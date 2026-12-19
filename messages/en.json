@@ -6343,7 +6343,8 @@
         "finance_review": "Review the finance queue",
         "mail_review": "Review private mail",
         "campaigns_manage": "Prepare campaigns",
-        "campaigns_approve": "Approve campaigns"
+        "campaigns_approve": "Approve campaigns",
+        "fulfilment": "Work fulfilment"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -21150,7 +21151,12 @@
       "CRM_STOCK_MOVEMENT_APPLIED": "CRM delivery or return counted on a sales order",
       "CRM_STOCK_MOVEMENT_REJECTED": "CRM delivery or return refused",
       "CRM_STOCK_MOVEMENT_SOURCE_CHANGED": "CRM stock movement sent again with other content",
-      "EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED": "Client changed an item's description on a request"
+      "EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED": "Client changed an item's description on a request",
+      "CRM_DELIVERY_NOTE_TEMPLATE_CREATED": "CRM delivery-note template added",
+      "CRM_DELIVERY_NOTE_TEMPLATE_RENAMED": "CRM delivery-note template renamed",
+      "CRM_DELIVERY_NOTE_TEMPLATE_RETIRED": "CRM delivery-note template retired",
+      "CRM_DELIVERY_NOTE_TEMPLATE_VERSION_ADDED": "CRM delivery-note template version added",
+      "CRM_DELIVERY_NOTE_ISSUED": "CRM delivery note issued"
     },
     "entity": {
       "access_review": "Access review",
@@ -21569,7 +21575,10 @@
       "crm_stock_movement": "CRM stock movement",
       "crm_stock_movement_line": "CRM stock movement line",
       "crm_stock_fixture_balance": "CRM synthetic stock balance",
-      "crm_stock_fixture_movement": "CRM synthetic stock movement"
+      "crm_stock_fixture_movement": "CRM synthetic stock movement",
+      "crm_delivery_note_template": "CRM delivery-note template",
+      "crm_delivery_note_template_version": "CRM delivery-note template version",
+      "crm_delivery_note": "CRM delivery note"
     }
   },
   "workspaceText": {
@@ -23592,7 +23601,8 @@
           "ORDER_CONFIRMED": "Sales order confirmed",
           "ORDER_CANCELLED": "Sales order cancelled",
           "ORDER_DELIVERED": "Delivery recorded on a sales order",
-          "ORDER_RETURNED": "Return recorded on a sales order"
+          "ORDER_RETURNED": "Return recorded on a sales order",
+          "ORDER_DELIVERY_NOTE_ISSUED": "Delivery note issued"
         }
       },
       "search": {

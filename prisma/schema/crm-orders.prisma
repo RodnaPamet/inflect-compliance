@@ -92,6 +92,7 @@ model CrmSalesOrder {
   lines    CrmSalesOrderLine[]
   events   CrmSalesOrderEvent[]
   movements CrmStockMovement[]
+  deliveryNotes CrmDeliveryNote[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, orderNumber])
@@ -276,6 +277,7 @@ model CrmStockMovement {
   connection CrmStockConnection     @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
   order      CrmSalesOrder?         @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: NoAction)
   lines      CrmStockMovementLine[]
+  deliveryNote CrmDeliveryNote?
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, sourceId])
@@ -361,5 +363,121 @@ model CrmStockFixtureMovement {
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, seq])
+  @@schema("public")
+}
+
+/// A delivery-note template (P10.3): a sales manager's named layout for the
+/// delivery notes fulfilment issues. What it prints lives in its versions,
+/// each frozen; the template names the latest and moves its version by one
+/// with every change a person makes. Retiring it is final: it is offered no
+/// more, and every note issued from it keeps its version.
+model CrmDeliveryNoteTemplate {
+  id               String    @id @default(cuid())
+  tenantId         String
+  /// As the sales manager named it, and its folded key (unique per workspace).
+  templateLabel    String
+  templateLabelKey String
+  /// The number of its latest version (from 1).
+  latestVersion    Int       @default(1)
+  retiredAt        DateTime?
+  retiredByUserId  String?
+  version          Int       @default(1)
+  createdByUserId  String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tenant   Tenant                           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  versions CrmDeliveryNoteTemplateVersion[]
+  notes    CrmDeliveryNote[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, templateLabelKey])
+  @@index([tenantId, createdAt])
+  @@schema("public")
+}
+
+/// One version of a delivery-note template (P10.3), written once: its layout
+/// (`crm-delivery-note/1`), its controlled custom fields (each a key, a kind,
+/// whether it is required, its labels in both languages and its bounds), the
+/// closing line it prints in each language, whether lines show their
+/// warehouse and lot, and the SHA-256 of that definition.
+model CrmDeliveryNoteTemplateVersion {
+  id              String   @id @default(cuid())
+  tenantId        String
+  templateId      String
+  versionNumber   Int
+  /// The renderer this version is laid out for.
+  layout          String
+  /// The controlled custom fields, in print order:
+  /// `[{ key, kind, required, labelEn, labelBg, maxLength?, choices? }]`.
+  fieldsJson      Json
+  /// A closing line printed on every note in each language, or null.
+  closingLineEn   String?
+  closingLineBg   String?
+  showWarehouse   Boolean
+  showLot         Boolean
+  /// SHA-256 of the canonical definition (lowercase hex).
+  definitionHash  String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant   Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  template CrmDeliveryNoteTemplate @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: Cascade)
+  notes    CrmDeliveryNote[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, templateId, versionNumber])
+  @@schema("public")
+}
+
+/// A delivery note (P10.3): ONE per delivery read from the stock provider,
+/// numbered per workspace (`DN-0001`), rendered once from a template version
+/// in one language and stored with the SHA-256 of its bytes, which every read
+/// checks. Its delivery date is the movement's, kept apart from the order's,
+/// the confirmation's and any payment's. The address it was delivered to and
+/// the custom fields' values are encrypted. Written once (trigger).
+model CrmDeliveryNote {
+  id                  String                 @id @default(cuid())
+  tenantId            String
+  noteNumber          Int
+  orderId             String
+  movementId          String
+  templateId          String
+  templateVersionId   String
+  locale              CrmQuoteDocumentLocale
+  /// The delivery date: the movement's own `occurredAt` (trigger: equal).
+  deliveredAt         DateTime
+  /// Where the goods were delivered, as printed (encrypted).
+  deliverToAddress    String
+  /// The custom fields' values as filled, canonical JSON text (encrypted).
+  deliveryFieldValues String
+  /// SHA-256 of the note's canonical content (lowercase hex).
+  contentHash         String
+  fileRecordId        String
+  /// SHA-256 of the PDF bytes (lowercase hex), the file record's own.
+  sha256              String
+  sizeBytes           Int
+  issuedByUserId      String
+  issuedAt            DateTime
+  /// The caller's command id, unique per workspace.
+  commandId           String
+  commandFingerprint  String
+  createdAt           DateTime               @default(now())
+
+  tenant          Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order           CrmSalesOrder                  @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+  movement        CrmStockMovement               @relation(fields: [tenantId, movementId], references: [tenantId, id], onDelete: NoAction)
+  template        CrmDeliveryNoteTemplate        @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: NoAction)
+  templateVersion CrmDeliveryNoteTemplateVersion @relation(fields: [tenantId, templateVersionId], references: [tenantId, id], onDelete: NoAction)
+  fileRecord      FileRecord                     @relation(fields: [fileRecordId, tenantId], references: [id, tenantId], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, noteNumber])
+  @@unique([tenantId, movementId])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, orderId, issuedAt])
+  @@index([tenantId, templateId])
+  @@index([tenantId, templateVersionId])
+  @@index([tenantId, fileRecordId])
   @@schema("public")
 }

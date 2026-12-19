@@ -498,6 +498,9 @@ model Tenant {
   crmStockMovementLines         CrmStockMovementLine[]
   crmStockFixtureBalances       CrmStockFixtureBalance[]
   crmStockFixtureMovements      CrmStockFixtureMovement[]
+  crmDeliveryNoteTemplates      CrmDeliveryNoteTemplate[]
+  crmDeliveryNoteTemplateVersions CrmDeliveryNoteTemplateVersion[]
+  crmDeliveryNotes              CrmDeliveryNote[]
   taskReminders                 TaskReminder[]
 
   @@index([organizationId])
