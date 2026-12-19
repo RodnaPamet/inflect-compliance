@@ -55,3 +55,8 @@ export const CustomFieldValueSchema = z.union([
 ]);
 
 export const SetCustomFieldValueSchema = z.object({ value: CustomFieldValueSchema }).strict();
+
+/** A create's (or a template's) values, keyed by field id (A7c1); each parsed against its field's type. */
+export const CustomFieldValuesInputSchema = z
+    .record(Id, CustomFieldValueSchema)
+    .refine((r) => Object.keys(r).length <= CUSTOM_FIELD_LIMITS.fieldsPerProject, 'Too many fields.');

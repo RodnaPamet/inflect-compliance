@@ -21708,6 +21708,12 @@
       "MILESTONE_UPDATED": "Milestone updated",
       "MILESTONE_DELETED": "Milestone deleted",
       "WORK_ITEM_MILESTONE_CHANGED": "Work item's milestone changed",
+      "ITEM_TEMPLATE_CREATED": "Item template created",
+      "ITEM_TEMPLATE_UPDATED": "Item template updated",
+      "ITEM_TEMPLATE_ARCHIVED": "Item template archived",
+      "ITEM_TEMPLATE_RESTORED": "Item template restored",
+      "ITEM_TEMPLATE_DELETED": "Item template deleted",
+      "ITEM_TEMPLATES_CLEARED_ON_MEMBER_REMOVAL": "Item templates' assignee cleared on member removal",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
       "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
@@ -22169,6 +22175,8 @@
       "cycle_schedule": "Cycle schedule",
       "work_item_transition": "Work item transition",
       "milestone": "Milestone",
+      "work_item_template": "Item template",
+      "work_item_template_label": "Item template label",
       "audit_evidence_request_relation": "Related evidence requests"
     }
   },

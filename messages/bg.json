@@ -21708,6 +21708,12 @@
       "MILESTONE_UPDATED": "Променен етап",
       "MILESTONE_DELETED": "Изтрит етап",
       "WORK_ITEM_MILESTONE_CHANGED": "Променен етап на работна задача",
+      "ITEM_TEMPLATE_CREATED": "Създаден шаблон на задача",
+      "ITEM_TEMPLATE_UPDATED": "Променен шаблон на задача",
+      "ITEM_TEMPLATE_ARCHIVED": "Архивиран шаблон на задача",
+      "ITEM_TEMPLATE_RESTORED": "Възстановен шаблон на задача",
+      "ITEM_TEMPLATE_DELETED": "Изтрит шаблон на задача",
+      "ITEM_TEMPLATES_CLEARED_ON_MEMBER_REMOVAL": "Изчистен изпълнител на шаблони при премахване на член",
       "EVIDENCE_REQUESTS_EXPORTED": "Експорт на искания за доказателства като електронна таблица",
       "EVIDENCE_REQUEST_RELATED": "Свързване на искания за доказателства",
       "EVIDENCE_REQUEST_UNRELATED": "Премахване на връзка между искания за доказателства",
@@ -22169,6 +22175,8 @@
       "cycle_schedule": "График на циклите",
       "work_item_transition": "Преход на работен елемент",
       "milestone": "Етап",
+      "work_item_template": "Шаблон на задача",
+      "work_item_template_label": "Етикет на шаблон на задача",
       "audit_evidence_request_relation": "Свързани искания за доказателства"
     }
   },

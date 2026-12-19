@@ -44,6 +44,19 @@ export class WorkItemMemberRepository {
     }
 
     /**
+     * Clear `userId` from every item template that names them as its
+     * assignee (A7c; Islestone's `WorkItemTemplateRepository.clearAssignee`).
+     * The column has no key, so nothing would refuse the removal: this keeps
+     * a template from naming a person who is gone. Answers how many changed.
+     */
+    static async clearTemplateAssignee(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
+        return db.$executeRaw`
+            UPDATE pm."WorkItemTemplate"
+               SET "assigneeId" = NULL, "updatedAt" = now()
+             WHERE "tenantId" = ${tenantId} AND "assigneeId" = ${userId}`;
+    }
+
+    /**
      * Clear every person value naming `userId` (its key is NO ACTION, so the
      * membership's delete would be refused), each item's version increased
      * once. Answers how many items changed. The predicate decides the rows, as

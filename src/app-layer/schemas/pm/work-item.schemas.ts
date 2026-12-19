@@ -10,6 +10,7 @@ import { DUE_FILTERS } from '@/app-layer/domain/pm/work-item-due';
 import { badRequest } from '@/lib/errors/types';
 import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
 import { isListOrder } from '@/lib/pm/work-items/list-sorts';
+import { CustomFieldValuesInputSchema } from './custom-field.schemas';
 import { PositionSchema } from './work-config.schemas';
 
 export { PositionSchema };
@@ -33,8 +34,10 @@ export const DateOnly = z
 export const CreateWorkItemSchema = z
     .object({
         projectId: Id,
-        typeId: Id,
-        title: Title,
+        /** Required unless `templateId` names a template that gives one (A7c1). */
+        typeId: Id.optional(),
+        /** Required unless `templateId` names a template (A7c1). */
+        title: Title.optional(),
         description: Description.nullish(),
         stateId: Id.optional(),
         priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
@@ -47,9 +50,14 @@ export const CreateWorkItemSchema = z
         milestoneId: Id.nullish(),
         startDate: DateOnly.nullish(),
         dueDate: DateOnly.nullish(),
+        /** Values of the project's live fields, keyed by field id (A7c1). */
+        customFields: CustomFieldValuesInputSchema.optional(),
+        /** An item template of the project (A7c1): the request wins for every field it names. */
+        templateId: Id.optional(),
         position: PositionSchema.optional(),
     })
-    .strict();
+    .strict()
+    .refine((b) => b.templateId !== undefined || (b.typeId !== undefined && b.title !== undefined), 'Give a title and a type, or a template.');
 
 export const UpdateWorkItemSchema = z
     .object({

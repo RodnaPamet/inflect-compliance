@@ -20,9 +20,9 @@
  *   - TEXT and URL values are plaintext (they are filtered and sorted); they
  *     are sanitised before they are stored.
  *
- * Cut to A5a: field sets (A10), the create's initial values and templates'
- * values (A7) and the list's conditions and sort (A5b) arrive with their
- * parts.
+ * Cut to A5a: field sets (A10) arrive with their part; the list's
+ * conditions and sort came with A5b, the create's initial values and
+ * templates' values with A7c1.
  */
 import type { CustomFieldType } from '@prisma/client';
 
@@ -371,6 +371,61 @@ function sanitizedRaw(type: CustomFieldType, raw: unknown): unknown {
     if (type === 'TEXT') return sanitizePlainText(raw);
     if (type === 'URL') return sanitizeUrlText(raw);
     return raw;
+}
+
+/**
+ * Check a template's values against the project's live fields (A7c1):
+ * the values it keeps, sanitised, keyed by field id; a cleared value is
+ * dropped. Every field must be a live field of the project.
+ */
+export async function checkCustomFieldValues(
+    db: PrismaTx,
+    ctx: RequestContext,
+    projectId: string,
+    raw: Readonly<Record<string, unknown>>,
+): Promise<Record<string, unknown>> {
+    const fieldIds = Object.keys(raw);
+    if (fieldIds.length === 0) return {};
+    const byId = new Map((await CustomFieldRepository.listFields(db, ctx, projectId)).map((f) => [f.id, f]));
+    const out: Record<string, unknown> = {};
+    for (const fieldId of fieldIds) {
+        const field = byId.get(fieldId);
+        if (!field) throw badRequest(`${fieldId} is not a live field of this project.`, { reason: 'FIELD_NOT_LIVE' });
+        const value = sanitizedRaw(field.type, raw[fieldId]);
+        // guardrail-allow: n+1 — one check per field of the template, bounded by the project's field cap (50).
+        const rows = await valueRows(db, ctx, field, parseCustomFieldValue(field.type, value), new Set());
+        if (rows.length > 0) out[fieldId] = value;
+    }
+    return out;
+}
+
+/**
+ * Write a create's `customFields` for a new item, in the create's
+ * transaction (A7c1): the version stays 1, the values are part of the item
+ * as created. Every field must be a live field of the item's project.
+ * Returns the ids of the fields that hold a value.
+ */
+export async function writeInitialCustomFieldValues(
+    db: PrismaTx,
+    ctx: RequestContext,
+    item: { id: string; projectId: string },
+    raw: Readonly<Record<string, unknown>>,
+): Promise<string[]> {
+    const fieldIds = Object.keys(raw);
+    if (fieldIds.length === 0) return [];
+    const byId = new Map((await CustomFieldRepository.listFields(db, ctx, item.projectId)).map((f) => [f.id, f]));
+    const written: string[] = [];
+    for (const fieldId of fieldIds) {
+        const field = byId.get(fieldId);
+        if (!field) throw badRequest(`${fieldId} is not a live field of this project.`, { reason: 'FIELD_NOT_LIVE' });
+        const parsed = parseCustomFieldValue(field.type, sanitizedRaw(field.type, raw[fieldId]));
+        // guardrail-allow: n+1 — one write per field of the create, bounded by the project's field cap (50).
+        const rows = await valueRows(db, ctx, field, parsed, new Set());
+        // guardrail-allow: n+1 — one replace per field of the create, bounded by the project's field cap (50).
+        await CustomFieldRepository.replaceValues(db, ctx, item, field, rows);
+        if (rows.length > 0) written.push(field.id);
+    }
+    return written;
 }
 
 /**
