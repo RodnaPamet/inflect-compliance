@@ -275,6 +275,19 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── The PM module's intake requests (Islestone module A8a) ──────
+    {
+        model: 'IntakeRequest',
+        fields: ['tenantId', 'status', 'createdAt'],
+        justification:
+            "repositories/pm/IntakeRepository.ts::listRequests pages the workspace's requests of a view (equality on tenantId, "
+            + 'status IN the view\'s statuses, ORDER BY createdAt desc, id with a keyset cursor, take limit + 1).',
+    },
+    {
+        model: 'IntakeRequest',
+        fields: ['tenantId', 'projectId', 'status', 'createdAt'],
+        justification: "IntakeRepository.listRequests of one project's requests (a project's Intake page), the same order.",
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -773,6 +786,15 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/CycleRepository.ts lists a team's or the workspace's cycles (equality on tenantId and teamId, ORDER BY "
         + "startsOn, id, take 500), served by [tenantId, teamId, startsOn]; the rollover's open cycles by [tenantId, completedAt, "
         + 'endsOn]; a team makes a cycle a fortnight (A6a).',
+    ProjectIntake:
+        "repositories/pm/IntakeRepository.ts lists the intakes of a set of projects (equality on tenantId, projectId IN, take 500), "
+        + 'served by [tenantId, projectId]; one per project (A8).',
+    IntakeNotifyMember:
+        "repositories/pm/IntakeRepository.ts lists the notify lists of a set of projects (equality on tenantId, projectId IN), "
+        + 'served by [tenantId, projectId]; a handful of members a project (A8).',
+    IntakeForm:
+        "repositories/pm/IntakeRepository.ts lists a set of projects' forms (equality on tenantId, projectId IN, archivedAt, take 200), "
+        + 'served by [tenantId, projectId, archivedAt]; a project holds a handful (A8).',
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',

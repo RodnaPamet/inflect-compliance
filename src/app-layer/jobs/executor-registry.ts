@@ -1120,6 +1120,25 @@ executorRegistry.register('pm-work-item-recurrence', async (payload) => {
     });
 });
 
+// Islestone module A8: the PM intake's snooze wake and purge for one workspace.
+executorRegistry.register('pm-intake-snooze-wake', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmIntakeSnoozeWake } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmIntakeSnoozeWake({ tenantId });
+    return makeResult('pm-intake-snooze-wake', startedAt, startMs, r.woken, r.woken, 0, { tenantId, woken: r.woken });
+});
+
+executorRegistry.register('pm-intake-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmIntakePurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmIntakePurge({ tenantId });
+    return makeResult('pm-intake-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, purged: r.purged });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
