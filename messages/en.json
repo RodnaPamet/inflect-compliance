@@ -21187,7 +21187,11 @@
       "WORK_ITEM_MOVED": "Work item moved to another project",
       "WORK_ITEM_RELATION_ADDED": "Work item relation added",
       "WORK_ITEM_RELATION_REMOVED": "Work item relation removed",
-      "WORK_ITEM_LABELS_CHANGED": "Work item labels changed"
+      "WORK_ITEM_LABELS_CHANGED": "Work item labels changed",
+      "CRM_AUTOMATION_RULE_CREATED": "CRM idle-deal rule created",
+      "CRM_AUTOMATION_RULE_REVISED": "CRM idle-deal rule revised",
+      "CRM_AUTOMATION_RULE_STATUS_CHANGED": "CRM idle-deal rule switched on or off",
+      "CRM_AUTOMATION_RULE_FIRED": "CRM idle-deal rule created a follow-up"
     },
     "entity": {
       "access_review": "Access review",
@@ -21624,7 +21628,10 @@
       "work_item_label": "Work item label",
       "pm_comment": "Work item comment",
       "work_item_watcher": "Work item watcher",
-      "work_item_link": "Work item link"
+      "work_item_link": "Work item link",
+      "crm_automation_rule_revision": "CRM idle-deal rule revision",
+      "crm_automation_run": "CRM idle-deal rule sweep",
+      "crm_automation_firing": "CRM idle-deal follow-up"
     }
   },
   "workspaceText": {
@@ -24533,6 +24540,124 @@
           "layoutIntro": "A line printed under the goods, and what each line shows besides the product and quantity.",
           "showWarehouse": "Show the warehouse",
           "showLot": "Show the lot"
+        },
+        "automation": {
+          "navLabel": "Rules",
+          "breadcrumb": "Rules",
+          "heading": "Rules",
+          "intro": "Rules follow up deals nobody has moved. Each rule gives an idle deal one follow-up task on the shared task list, acting as the person who made it.",
+          "taskNote": "Each follow-up is one task, linked to its deal and given to the deal’s owner, or to nobody when the owner has left. Nothing is sent outside the workspace.",
+          "add": "Rule",
+          "emptyTitle": "No rules yet",
+          "emptyDesc": "Make a rule to follow up deals that have not moved for a number of days.",
+          "everyPipeline": "Every pipeline",
+          "pipelineGone": "A pipeline no longer offered",
+          "rowWhat": "One follow-up after {days, plural, one {# idle day} other {# idle days}} · {pipeline}",
+          "rowLimits": "Cooldown {cooldown, plural, one {# day} other {# days}} · at most {limit} a day · revision {revision}",
+          "status": {
+            "ENABLED": "On",
+            "PAUSED": "Paused",
+            "ARCHIVED": "Archived"
+          },
+          "statusBody": {
+            "ENABLED": "The rule follows up idle deals at each sweep, every four hours.",
+            "PAUSED": "The rule follows up nothing until it is turned on. A follow-up already queued finds it paused and creates nothing.",
+            "ARCHIVED": "The rule is archived for good. Its revisions, runs and follow-ups stay on record."
+          },
+          "loading": "Reading the rule…",
+          "sheetDesc": "Revision {revision} in force",
+          "authorStopped": "This rule acts as {name}, who can no longer manage sales rules here, so it follows up nothing. Archive it and make a new one.",
+          "authorLabel": "Acts as",
+          "createdLabel": "Made",
+          "lastFiredLabel": "Last follow-up",
+          "neverFired": "None yet",
+          "enable": "Turn on",
+          "pause": "Pause",
+          "archive": "Archive",
+          "edit": "Edit",
+          "statusHeading": "Status",
+          "configHeading": "What it does",
+          "labelField": "Name",
+          "taskTitleField": "Follow-up task title",
+          "taskTitleHint": "The title each follow-up task is given. The task is linked to its deal.",
+          "pipelineField": "Pipeline",
+          "pipelineHint": "Only deals in this pipeline, or in every pipeline.",
+          "numbersHeading": "When it follows up",
+          "number": {
+            "idleDays": "Idle days",
+            "cooldownDays": "Cooldown days",
+            "dailyLimit": "Follow-ups a day",
+            "taskDueInDays": "Task due in days"
+          },
+          "numberHint": {
+            "idleDays": "A deal nobody has changed for this many days gets one follow-up.",
+            "cooldownDays": "After a follow-up, the same deal waits at least this long for another.",
+            "dailyLimit": "The most follow-ups the rule makes in any 24 hours.",
+            "taskDueInDays": "Each follow-up task is due this many days after it is made."
+          },
+          "days": "{count, plural, one {# day} other {# days}}",
+          "followUpsHeading": "Follow-ups",
+          "followUpsBody": "The latest tasks this rule made, newest first.",
+          "followUpsNone": "No follow-ups yet",
+          "followUpAt": "Made {when}",
+          "idleSince": "Idle since {when}",
+          "openDeal": "Deal",
+          "openTask": "Task",
+          "runsHeading": "Runs",
+          "runsBody": "The latest sweeps of this rule, newest first.",
+          "runsNone": "No runs yet",
+          "runCounts": "Idle deals read: {considered} · queued: {emitted} · held by the daily limit: {held} · revision {revision}",
+          "runTruncated": "More idle deals than one run reads. The next run continues.",
+          "runOutcome": {
+            "SWEPT": "Swept",
+            "AUTHOR_NOT_AUTHORISED": "Author stopped",
+            "BRAKE": "Rules paused for everyone"
+          },
+          "runOutcomeOther": "Other",
+          "revisionsHeading": "Revisions",
+          "revisionLine": "Revision {revision} · {when} · {name}",
+          "revisionLimits": "Cooldown {cooldown, plural, one {# day} other {# days}} · at most {limit} a day · due in {due, plural, one {# day} other {# days}}",
+          "moved": {
+            "ENABLED": "{name} is on.",
+            "PAUSED": "{name} is paused.",
+            "ARCHIVED": "{name} is archived."
+          },
+          "stale": "Someone changed this rule meanwhile. It has been read again: make the change again.",
+          "addTitle": "New rule",
+          "addBody": "One follow-up task for each deal nobody has moved for a number of days. The rule starts paused: preview it, then turn it on.",
+          "editBody": "A changed configuration is a new revision. Follow-ups queued under the earlier one create nothing.",
+          "previewHeading": "Preview",
+          "previewBody": "What the rule would do now. Nothing is written.",
+          "preview": "Preview",
+          "previewFailed": "The preview could not be read. Try again.",
+          "previewSummary": "{count, plural, =0 {# deals would be followed up now.} one {# deal would be followed up now.} other {# deals would be followed up now.}} Follow-ups left today: {left}.",
+          "decisionCount": {
+            "FIRE": "To follow up: {count}",
+            "ALREADY_FIRED": "Already followed up: {count}",
+            "COOLDOWN": "Cooling down: {count}",
+            "LIMIT_REACHED": "Over today’s limit: {count}"
+          },
+          "decision": {
+            "FIRE": "Would follow up",
+            "ALREADY_FIRED": "Already followed up",
+            "COOLDOWN": "Cooling down",
+            "LIMIT_REACHED": "Over today’s limit"
+          },
+          "previewTruncated": "More idle deals than one read takes. The counts cover the oldest; the next sweep continues.",
+          "previewNone": "No deal has been idle long enough now.",
+          "previewMore": "{count, plural, one {# more deal is not listed.} other {# more deals are not listed.}}",
+          "addSave": "Add rule",
+          "added": "{name} was added. It is paused until you turn it on.",
+          "revised": "{name} is now at revision {revision}.",
+          "saved": "{name} was saved.",
+          "problem": {
+            "label": "Name the rule in one line of at most {max} characters.",
+            "taskTitle": "Give the follow-up task a title of one line, at most {max} characters.",
+            "number": "{field} must be a whole number from {min} to {max}."
+          },
+          "archiveTitle": "Archive this rule?",
+          "archiveBody": "{name} will follow up nothing again. Its revisions, runs and follow-ups stay on record, and the tasks it made stay on the task list.",
+          "archiveConfirm": "Archive rule"
         }
       },
       "deals": {

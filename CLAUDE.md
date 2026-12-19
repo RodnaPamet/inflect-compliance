@@ -6676,6 +6676,57 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   only to a visit whose URL names neither. A figure the API marks
   `UNAVAILABLE` says why instead of drawing a zero, and won and accepted
   value say they are not money received.
+- **A module's automation rule is a row of the one backbone** (P11.3a,
+  `crm-automation.prisma`, `src/lib/crm/automation-rules.ts`,
+  `usecases/crm/automation-{rules,sweep,firings}.ts`, routes
+  `admin/crm/automation-rules…`, each a literal
+  `requirePermission('crm.team_manage', …)`). CRM's idle-deal rule is an
+  `AutomationRule` whose `sourceModule` is CRM: set at creation and frozen,
+  with its trigger (`CRM_DEAL_IDLE`, a MODULE event, never in the legacy
+  catalogue), action (`{ module, kind }`), author and chain fields frozen by
+  the trigger `automation_rule_module_guard`, and the RESTRICTIVE
+  `module_visibility` on `AutomationRule` and `AutomationExecution` (bound by
+  `app.held_modules`). Every owning-client read of rules names
+  `sourceModule` (`null` for the legacy product's, else
+  `moduleOfAutomationEvent(event)`), held by
+  `tests/guards/automation-owning-client-rule-reads-name-the-module.test.ts`
+  with no allowlist; the generic rule usecases refuse a module event
+  (`MODULE_EVENT_OWN_RULES`). Its configuration is REVISIONS
+  (`CrmAutomationRuleRevision`, one per changed config hash, numbered, written
+  once; a relabel or a status change writes none); a change names the
+  revision it read (409 `CRM_STALE_VERSION`). Paused is the backbone's
+  DISABLED; archived is final. Only a PERSON holding `crm.team_manage`
+  manages one, and a rule ACTS AS ITS AUTHOR: it reads only the deals the
+  author sees, and stops (`AUTHOR_NOT_AUTHORISED`, a run row and a FAILED
+  execution) once the author leaves or loses the key. The Platform's
+  four-hourly `module-automation-sweep-dispatch` enqueues
+  `crm-automation-sweep` per workspace with an enabled CRM rule (the executor
+  registry pauses it where CRM is not held); the sweep writes one
+  `CrmAutomationRun` per rule and emits one `CRM_DEAL_IDLE` per deal on the
+  bus, creating nothing. The event dispatcher claims an execution and hands a
+  module rule to `runModuleRuleAction` (`src/app-layer/automation/module-actions.ts`,
+  the ONE seam to each module's `automation-actions.ts`), which asks the
+  module is held WHEN IT RUNS, then CRM's action decides everything again
+  under a per-rule lock: brake, author, ENABLED, the event's revision still in
+  force (`REVISION_SUPERSEDED`), the deal visible, open, unchanged since the
+  event's idle period, in the pipeline, idle long enough, not fired for this
+  period, out of its cooldown, under the daily limit. Only then one follow-up
+  task (`createCrmTaskInTx`, the shared engine, keyed by rule, deal and
+  period) and one `CrmAutomationFiring` (unique per rule, deal and idle
+  period, the period being the deal's `updatedAt`) in one transaction; any
+  change to the deal starts a new period. A skip settles the execution
+  SUCCEEDED with its reason, a refusal of authority FAILED. Runs and firings
+  are written once (`crm_written_once`, every role). The preview plans with
+  the same pure rules and reads only. `CRM_AUTOMATION_ACTIVE`
+  (`src/lib/crm/automation-brake.ts`) is the brake: runs record BRAKE and a
+  queued event creates nothing. The page (P11.3a2) is
+  `admin/crm/automation-rules`, a page of CRM's admin section (`admin.view`
+  and `crm.team_manage`): one list, archived rules included, a dialog that
+  makes or changes a rule and previews it first (the preview is shown only
+  while the form is unchanged), and a sheet per rule with its revisions, runs
+  and follow-ups. A new rule starts paused and is turned on from its sheet; a
+  change sends only what differs with the revision on screen; a rule whose
+  author lost the standing says it follows up nothing.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

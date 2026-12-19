@@ -1211,6 +1211,35 @@ executorRegistry.register('crm-marketing-sink-events', async (payload) => {
     );
 });
 
+// ── crm-automation-sweep ─────────────────────────────────────────────
+//
+// Inflect Business P11.3a. Sweeps one workspace's enabled CRM rules: plans
+// each as its author and emits one CRM_DEAL_IDLE event per deal due a
+// follow-up. It creates nothing itself; the event dispatcher and CRM's
+// declared action do, deciding again. A rule that failed to sweep is logged
+// and counted; the next run sweeps it again.
+
+executorRegistry.register('crm-automation-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runCrmAutomationSweep } = await import('@/lib/modules/crm/jobs');
+    const run = await runCrmAutomationSweep(payload);
+    const emitted = run.rules.reduce((n, r) => n + r.eventsEmitted, 0);
+    return makeResult(
+        'crm-automation-sweep',
+        startedAt,
+        startMs,
+        run.rules.length + run.failed,
+        run.rules.length,
+        run.failed,
+        { tenantId, rules: run.rules.length, eventsEmitted: emitted, failed: run.failed, truncated: run.truncated },
+        run.failed > 0 && run.rules.length === 0
+            ? { status: 'ERROR', errorMessage: `every one of ${run.failed} CRM rules failed to sweep` }
+            : { status: 'PASSED' },
+    );
+});
+
 // ── notification-dispatch ────────────────────────────────────────────
 
 executorRegistry.register('notification-dispatch', async (payload) => {
@@ -2382,6 +2411,21 @@ executorRegistry.register('identity-leaver-dispatch', async () => {
     const r = await runIdentityLeaverDispatch();
     return makeResult('identity-leaver-dispatch', startedAt, startMs, r.units, r.dispatched, 0, {
         units: r.units,
+    });
+});
+
+// ── module-automation-sweep-dispatch ─────────────────────────────────
+// Inflect Business P11.3a. Enqueues each module's automation sweep for every
+// workspace with an enabled rule of that module. See
+// ./module-automation-sweep-dispatch.
+executorRegistry.register('module-automation-sweep-dispatch', async () => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runModuleAutomationSweepDispatch } = await import('./module-automation-sweep-dispatch');
+    const r = await runModuleAutomationSweepDispatch();
+    return makeResult('module-automation-sweep-dispatch', startedAt, startMs, r.targets, r.dispatched, r.failed, {
+        targets: r.targets,
+        byModule: r.byModule,
     });
 });
 

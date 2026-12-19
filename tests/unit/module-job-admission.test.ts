@@ -65,7 +65,8 @@ describe('moduleOfJobName', () => {
         // P04.1: CRM's first job, the consumer of its deal-stage events;
         // P08.2: its mailbox synchronisation and its reply outbox; P09.2a2:
         // campaign dispatch and the opt-out push to the marketing sink;
-        // P09.3a: recording what the sink reported about its messages.
+        // P09.3a: recording what the sink reported about its messages;
+        // P11.3a: the sweep of its automation rules.
         expect(moduleJobs).toEqual([
             'crm-deal-stage-changed',
             'crm-channel-sync',
@@ -73,6 +74,7 @@ describe('moduleOfJobName', () => {
             'crm-campaign-dispatch',
             'crm-marketing-optout-push',
             'crm-marketing-sink-events',
+            'crm-automation-sweep',
         ]);
     });
 });

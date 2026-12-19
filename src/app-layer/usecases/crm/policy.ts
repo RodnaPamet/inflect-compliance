@@ -198,6 +198,27 @@ export async function assertCrmChannelManager(ctx: RequestContext, entityId = '-
 }
 
 /**
+ * Whether the caller manages CRM's automation rules (P11.3a): a person
+ * holding `crm.team_manage`. A rule acts as its author whenever it fires, so
+ * making, changing or pausing one is a manager's own act, never a key's.
+ */
+export function isCrmAutomationManager(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'team_manage');
+}
+
+/** Refuse an automation rule act to anybody but a rule manager, recorded. */
+export async function assertCrmAutomationManager(ctx: RequestContext, entityId = '-'): Promise<void> {
+    await crmGate(ctx);
+    if (isCrmAutomationManager(ctx)) return;
+    if (ctx.apiKeyId || !ctx.userId) {
+        await recordDenial(ctx, 'AutomationRule', entityId, 'CRM_AUTOMATION_NEEDS_A_PERSON');
+        throw forbidden('CRM rules are managed by a person, not a key.', { reason: 'CRM_AUTOMATION_NEEDS_A_PERSON' });
+    }
+    await recordDenial(ctx, 'AutomationRule', entityId, 'CRM_TEAM_MANAGE_REQUIRED');
+    throw forbidden('You do not have permission to do this in CRM.', { reason: 'CRM_TEAM_MANAGE_REQUIRED' });
+}
+
+/**
  * Whether the caller manages the stock connection (P10.2): a person holding
  * `crm.team_manage`, as for mailboxes. Which stock system CRM reads, and
  * which product counts as which of its items, is a manager's own act.

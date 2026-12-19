@@ -201,11 +201,13 @@ function sameDeadline(a: TaskDeadline | null, b: TaskDeadline | null): boolean {
 
 // ─── Records ────────────────────────────────────────────────────────
 
-interface AccountScope {
+/** The account a task is about, as its visibility decides who may see the task. */
+export interface CrmTaskAccountScope {
     id: string;
     visibility: CrmRecordVisibility;
     ownerUserId: string | null;
 }
+type AccountScope = CrmTaskAccountScope;
 
 async function readVisibleAccount(db: PrismaTx, ctx: RequestContext, accountId: string): Promise<AccountScope> {
     if (!isRecordId(accountId)) throw notFound('Account not found.', { reason: 'CRM_ACCOUNT_NOT_FOUND' });
@@ -309,6 +311,71 @@ async function recordFact(
 
 // ─── Create ─────────────────────────────────────────────────────────
 
+/**
+ * Open a follow-up in the caller's transaction, once the caller has decided
+ * the account it is about, the deal (at that account) and who it goes to:
+ * `createCrmTask` after its checks, and CRM's idle-deal rule (P11.3a), which
+ * checks its own author. It writes the task through the task engine, keyed by
+ * `crm:<createKey>` when a key is given (the same input replays, any other is
+ * 409 `CRM_TASK_KEY_REUSED`), and the account's one timeline fact. The caller
+ * calls `moduleTasksChanged` after its transaction commits.
+ */
+export async function createCrmTaskInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    input: {
+        account: CrmTaskAccountScope;
+        dealId: string | null;
+        title: string;
+        description: string | null;
+        assigneeUserId: string | null;
+        deadline: TaskDeadline | null;
+        createKey: string | null;
+        /** Added to the timeline fact (an automation rule names itself). */
+        timelineExtra?: Record<string, Prisma.InputJsonValue | null>;
+    },
+): Promise<{ task: ModuleTaskRow; replayed: boolean }> {
+    const { account, dealId, title, description, assigneeUserId, deadline } = input;
+    const createKey = input.createKey ? `crm:${input.createKey}` : null;
+    const created = await createModuleTaskInTx(
+        db,
+        ctx,
+        'CRM',
+        {
+            title,
+            description,
+            assigneeUserId,
+            deadline,
+            visibleToUserId: account.visibility === 'PRIVATE' ? account.ownerUserId : null,
+            links: [
+                { entityType: 'ACCOUNT', entityId: account.id },
+                ...(dealId ? [{ entityType: 'DEAL' as const, entityId: dealId }] : []),
+            ],
+            createKey,
+            createFingerprint: createKey
+                ? moduleTaskFingerprint([
+                      account.id,
+                      dealId,
+                      title,
+                      description,
+                      assigneeUserId,
+                      JSON.stringify(deadlineJson(deadline)),
+                  ])
+                : null,
+            auditEvent: 'crm_task_created',
+        },
+        'CRM_TASK_KEY_REUSED',
+    );
+    if (!created.replayed) {
+        await recordFact(db, ctx, 'TASK_CREATED', created.task, {
+            assigneeUserId: created.task.assigneeUserId,
+            deadline: deadlineJson(deadlineOf(created.task)),
+            ...(input.timelineExtra ?? {}),
+        });
+    }
+    return created;
+}
+
 export interface CreateCrmTaskInput {
     accountId: string;
     dealId?: string | null;
@@ -353,42 +420,15 @@ export async function createCrmTask(
         }
         const requested = input.assigneeUserId === undefined ? (ctx.userId ?? null) : input.assigneeUserId;
         const assigneeUserId = await resolveAssignee(db, ctx, account.id, account, requested);
-        const createKey = input.createKey ? `crm:${input.createKey}` : null;
-        const { task, replayed } = await createModuleTaskInTx(
-            db,
-            ctx,
-            'CRM',
-            {
-                title,
-                description,
-                assigneeUserId,
-                deadline,
-                visibleToUserId: account.visibility === 'PRIVATE' ? account.ownerUserId : null,
-                links: [
-                    { entityType: 'ACCOUNT', entityId: account.id },
-                    ...(dealId ? [{ entityType: 'DEAL' as const, entityId: dealId }] : []),
-                ],
-                createKey,
-                createFingerprint: createKey
-                    ? moduleTaskFingerprint([
-                          account.id,
-                          dealId,
-                          title,
-                          description,
-                          assigneeUserId,
-                          JSON.stringify(deadlineJson(deadline)),
-                      ])
-                    : null,
-                auditEvent: 'crm_task_created',
-            },
-            'CRM_TASK_KEY_REUSED',
-        );
-        if (!replayed) {
-            await recordFact(db, ctx, 'TASK_CREATED', task, {
-                assigneeUserId: task.assigneeUserId,
-                deadline: deadlineJson(deadlineOf(task)),
-            });
-        }
+        const { task, replayed } = await createCrmTaskInTx(db, ctx, {
+            account,
+            dealId,
+            title,
+            description,
+            assigneeUserId,
+            deadline,
+            createKey: input.createKey ?? null,
+        });
         return { task: toView(task), replayed };
     });
     if (!created.replayed) await moduleTasksChanged(ctx);

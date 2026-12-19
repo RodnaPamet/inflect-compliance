@@ -1,5 +1,13 @@
 {
   "CRM": {
+    "AutomationRule": {
+      "kinds": [
+        "read",
+        "write",
+        "raw"
+      ],
+      "reason": "CRM's idle-deal rules (P11.3a) are rows of the platform's one automation backbone, tagged sourceModule CRM: CRM creates, revises, switches and reads its own, and locks one FOR UPDATE while it changes it. The row policy shows a module rule only where the module is held. As a service, CRM would call the automation service's rule API and keep its revisions beside it."
+    },
     "FileRecord": {
       "kinds": [
         "write"

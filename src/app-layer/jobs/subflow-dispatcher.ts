@@ -88,6 +88,9 @@ export async function runSubflowDispatch(
                     subFlowGroupId: targetGroupId,
                     status: 'ENABLED',
                     deletedAt: null,
+                    // A module's rule is never in a sub-flow group (CHECK
+                    // `AutomationRule_module_rule_shape`).
+                    sourceModule: null,
                 },
                 orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
             }),

@@ -12,7 +12,7 @@
  * execution history all need without each producer re-stamping it.
  */
 
-import type { AutomationEventName } from './events';
+import type { AutomationEventName, ModuleAutomationEventName } from './events';
 
 /**
  * Metadata every automation event carries, regardless of type.
@@ -167,6 +167,20 @@ export interface IssueStatusChangedData {
     toStatus: string;
 }
 
+/**
+ * A CRM deal idle for a rule's period (Inflect Business P11.3a), emitted by
+ * CRM's sweep for its own rule. It names the rule and the revision it was
+ * emitted under, and the deal's idle period (`idleSince`, ISO): the handler
+ * acts only for the revision in force, and only while the deal is still idle
+ * since that instant, so a stale or replayed event creates nothing.
+ */
+export interface CrmDealIdleData {
+    automationRuleId: string;
+    revision: number;
+    dealId: string;
+    idleSince: string;
+}
+
 // ─── Discriminated union ───────────────────────────────────────────────
 //
 // The whole point: `event` is the tag; `data` narrows off it. Any
@@ -200,7 +214,9 @@ export type AutomationDomainEvent =
     | (AutomationEventMetadata & { event: 'TASK_CREATED'; data: TaskCreatedData })
     | (AutomationEventMetadata & { event: 'TASK_STATUS_CHANGED'; data: TaskStatusChangedData })
     | (AutomationEventMetadata & { event: 'ISSUE_CREATED'; data: IssueCreatedData })
-    | (AutomationEventMetadata & { event: 'ISSUE_STATUS_CHANGED'; data: IssueStatusChangedData });
+    | (AutomationEventMetadata & { event: 'ISSUE_STATUS_CHANGED'; data: IssueStatusChangedData })
+    // A module's own event (P11.3a): in the union, never in the catalogue.
+    | (AutomationEventMetadata & { event: 'CRM_DEAL_IDLE'; data: CrmDealIdleData });
 
 // Compile-time assertion: union membership equals the string catalogue.
 // If a new catalogue entry is added without a contract, this line
@@ -211,6 +227,10 @@ type _CatalogueConsistency = Exclude<
 >;
 
 const _catalogueCheck: _CatalogueConsistency extends never ? true : false = true;
+
+// And every module event has a contract.
+type _ModuleEventConsistency = Exclude<ModuleAutomationEventName, AutomationDomainEvent['event']>;
+const _moduleEventCheck: _ModuleEventConsistency extends never ? true : false = true;
 
 // ─── Producer-facing emit shape ────────────────────────────────────────
 //

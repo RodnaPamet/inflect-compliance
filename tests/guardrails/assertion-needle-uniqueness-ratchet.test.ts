@@ -679,7 +679,11 @@ const HIGH_MULTIPLICITY = 5;
 // formatter, other languages word the numbers themselves), so
 // `rq3-4-tail-language`'s `/formatTailAwareAle\(/` now names its one call
 // instead of two. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1097;
+// 1097 -> 1096 on 2026-12-19 (Inflect Business P11.3a). The event dispatcher
+// reads `payload.targetRuleId` once, through `ruleIdRestriction`, so
+// `automation-epic6-executions`'s `/payload\.targetRuleId/` names its one
+// read instead of two. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1096;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied

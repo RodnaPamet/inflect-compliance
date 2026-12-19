@@ -547,6 +547,7 @@ model CrmPipeline {
   tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   stages CrmStage[]
   deals  CrmDeal[]
+  automationRevisions CrmAutomationRuleRevision[]
 
   @@unique([tenantId, id])
   @@index([tenantId, createdAt])
@@ -620,6 +621,7 @@ model CrmDeal {
   changes      CrmStageChange[]
   privateNotes CrmPrivateNote[]
   quotes       CrmQuote[]
+  automationFirings CrmAutomationFiring[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, createKey])

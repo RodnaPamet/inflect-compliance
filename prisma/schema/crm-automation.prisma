@@ -1,0 +1,107 @@
+// CRM's automation rules (Inflect Business P11.3a).
+//
+// A CRM rule IS a Platform `AutomationRule` (automation.prisma) whose
+// `sourceModule` is CRM: it fires through the one automation backbone
+// (`emitAutomationEvent`, the event dispatcher, the executor registry), never
+// a second rules engine. What CRM keeps here is what the backbone does not
+// know: the rule's versioned configuration, the runs of CRM's sweep, and one
+// row per deal idle period the rule fired for, which is what makes "one idle
+// period, one follow-up" a database fact rather than a hope.
+//
+// No model here names a task: the follow-up is a Task of the shared engine
+// (U23), created through the task engine, and a firing records only the id it
+// was given, with no key into a task table (module-task-engine guardrail).
+
+/// One revision of a CRM rule's configuration. A change is a new revision,
+/// never an edit; the rule's events name the revision they were emitted
+/// under, and the handler acts only for the revision in force. Written once.
+model CrmAutomationRuleRevision {
+  id               String   @id @default(cuid())
+  tenantId         String
+  automationRuleId String
+  revision         Int
+  /// What the rule does. Only `IDLE_DEAL_FOLLOW_UP` today (CHECK).
+  ruleKind         String
+  /// A deal is idle once it has not changed for this many days (1..90).
+  idleDays         Int
+  /// After a firing for a deal, no other firing for it for this many days (0..90).
+  cooldownDays     Int
+  /// At most this many firings of the rule in any 24 hours (1..500).
+  dailyLimit       Int
+  /// Only deals of this pipeline, or every pipeline when null.
+  pipelineId       String?
+  /// The follow-up's title, and how many days after the firing it is due.
+  taskTitle        String
+  taskDueInDays    Int
+  /// SHA-256 of the canonical configuration (lowercase hex).
+  configHash       String
+  createdByUserId  String
+  createdAt        DateTime @default(now())
+
+  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule     AutomationRule        @relation(fields: [automationRuleId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  pipeline CrmPipeline?          @relation(fields: [tenantId, pipelineId], references: [tenantId, id], onDelete: NoAction)
+  firings  CrmAutomationFiring[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, automationRuleId, revision])
+  @@index([tenantId, pipelineId])
+  @@schema("public")
+}
+
+/// One run of CRM's sweep over one rule: how many idle deals it found, how
+/// many events it emitted, how many the daily limit held back, and why it
+/// stopped. Written once, when the run ends.
+model CrmAutomationRun {
+  id               String    @id @default(cuid())
+  tenantId         String
+  automationRuleId String
+  revision         Int
+  /// SWEPT, PAUSED, AUTHOR_NOT_AUTHORISED, BRAKE (CHECK).
+  outcome          String
+  dealsConsidered  Int       @default(0)
+  eventsEmitted    Int       @default(0)
+  heldByLimit      Int       @default(0)
+  /// More idle deals than one run reads; the next run continues.
+  truncated        Boolean   @default(false)
+  startedAt        DateTime
+  finishedAt       DateTime  @default(now())
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule   AutomationRule @relation(fields: [automationRuleId, tenantId], references: [id, tenantId], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, automationRuleId, startedAt])
+  @@schema("public")
+}
+
+/// One firing of a rule for one idle period of one deal: the follow-up it
+/// created. Unique per rule, deal and idle period, so a replayed event, a
+/// second worker or an old revision's event finds the firing and creates
+/// nothing. `createdTaskId` is the id the task engine returned, kept with no
+/// foreign key (a module never keys into a task table). Written once.
+model CrmAutomationFiring {
+  id               String   @id @default(cuid())
+  tenantId         String
+  automationRuleId String
+  revisionId       String
+  dealId           String
+  /// When the deal last changed: the idle period this firing is for.
+  idleSince        DateTime
+  /// The AutomationExecution that fired it.
+  executionId      String?
+  createdTaskId    String
+  createdAt        DateTime @default(now())
+
+  tenant   Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule     AutomationRule            @relation(fields: [automationRuleId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  revision CrmAutomationRuleRevision @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: NoAction)
+  deal     CrmDeal                   @relation(fields: [tenantId, dealId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, automationRuleId, dealId, idleSince])
+  @@index([tenantId, automationRuleId, createdAt])
+  @@index([tenantId, revisionId])
+  @@index([tenantId, dealId])
+  @@schema("public")
+}

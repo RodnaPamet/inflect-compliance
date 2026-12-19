@@ -501,6 +501,9 @@ model Tenant {
   crmDeliveryNoteTemplates      CrmDeliveryNoteTemplate[]
   crmDeliveryNoteTemplateVersions CrmDeliveryNoteTemplateVersion[]
   crmDeliveryNotes              CrmDeliveryNote[]
+  crmAutomationRuleRevisions    CrmAutomationRuleRevision[]
+  crmAutomationRuns             CrmAutomationRun[]
+  crmAutomationFirings          CrmAutomationFiring[]
   taskReminders                 TaskReminder[]
 
   // The PM module's work core (Islestone; module map, A1), in the `pm` schema.

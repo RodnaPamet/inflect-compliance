@@ -49,7 +49,10 @@ export async function runRuleChainDispatch(
         if (depth <= MAX_CHAIN_DEPTH) {
             const rule = await readRulesWithTenantDek(tenantId, () =>
                 prisma.automationRule.findFirst({
-                    where: { id: ruleId, tenantId, status: 'ENABLED', deletedAt: null },
+                    // A module's rule is never chained into (trigger
+                    // `automation_rule_module_guard`); named here too, as
+                    // every read through the owning client names it.
+                    where: { id: ruleId, tenantId, status: 'ENABLED', deletedAt: null, sourceModule: null },
                 }),
             );
 

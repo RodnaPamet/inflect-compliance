@@ -13,6 +13,7 @@ import type { CrmMailReplySendOutcome } from '@/app-layer/usecases/crm/mail-repl
 import type { CrmCampaignDispatchRun } from '@/app-layer/usecases/crm/campaign-dispatch';
 import type { CrmOptOutPushOutcome } from '@/app-layer/usecases/crm/marketing-optout-push';
 import type { CrmSinkEventsRun } from '@/app-layer/usecases/crm/campaign-outcomes';
+import type { CrmAutomationSweepOutcome } from '@/app-layer/usecases/crm/automation-sweep';
 
 /** Apply one published deal-stage event (`crm-deal-stage-changed`). */
 export async function runCrmDealStageChanged(payload: ModuleEventJobPayload): Promise<CrmDealStageChangedOutcome> {
@@ -51,4 +52,10 @@ export async function runCrmMarketingOptOutPush(payload: ModuleEventJobPayload):
 export async function runCrmMarketingSinkEvents(payload: ModuleEventJobPayload): Promise<CrmSinkEventsRun> {
     const { applyCrmMarketingSinkEvents } = await import('@/app-layer/usecases/crm/campaign-outcomes');
     return applyCrmMarketingSinkEvents(payload);
+}
+
+/** Sweep one workspace's enabled CRM rules (`crm-automation-sweep`, P11.3a). */
+export async function runCrmAutomationSweep(payload: { tenantId: string }): Promise<CrmAutomationSweepOutcome> {
+    const { sweepCrmAutomationRules } = await import('@/app-layer/usecases/crm/automation-sweep');
+    return sweepCrmAutomationRules(payload.tenantId);
 }

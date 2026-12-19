@@ -658,7 +658,12 @@ describe('sending a campaign', () => {
     });
 
     it('keeps each workspace to its own sink, hold and deliveries, and the database refuses every rewrite', async () => {
-        const t1Campaign = await prisma.crmCampaign.findFirstOrThrow({ where: { tenantId: T1, status: 'SENT' } });
+        // The campaign with a suppressed recipient: when the cancellation above loses its race, a second
+        // campaign is SENT too, and an unordered pick of either made the forged insert below select nothing.
+        const t1Campaign = await prisma.crmCampaign.findFirstOrThrow({
+            where: { tenantId: T1, status: 'SENT', recipients: { some: { decision: 'SUPPRESSED' } } },
+            orderBy: { createdAt: 'asc' },
+        });
         const delivery = await prisma.crmCampaignDelivery.findFirstOrThrow({ where: { tenantId: T1, campaignId: t1Campaign.id, status: 'ACCEPTED' } });
 
         // Another workspace with CRM reads its own state, untouched; a workspace without CRM reads nothing.

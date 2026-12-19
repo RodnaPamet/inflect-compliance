@@ -53,7 +53,7 @@ jest.mock('@/lib/prisma', () => ({
 }));
 
 import { Prisma } from '@prisma/client';
-import { runAutomationEventDispatch } from '@/app-layer/jobs/automation-event-dispatch';
+import { ruleIdRestriction, runAutomationEventDispatch } from '@/app-layer/jobs/automation-event-dispatch';
 import type { AutomationEventDispatchPayload } from '@/app-layer/jobs/types';
 
 function makePayload(
@@ -123,16 +123,50 @@ describe('runAutomationEventDispatch', () => {
         await runAutomationEventDispatch(makePayload());
 
         const call = automationRule.findMany.mock.calls[0][0];
+        // A legacy event loads only the legacy product's rules (P11.3a).
         expect(call.where).toEqual({
             tenantId: 'tenant-A',
             triggerEvent: 'RISK_CREATED',
             status: 'ENABLED',
             deletedAt: null,
+            sourceModule: null,
         });
         expect(call.orderBy).toEqual([
             { priority: 'desc' },
             { createdAt: 'asc' },
         ]);
+    });
+
+    it('a module event loads only the one rule of that module it names (P11.3a)', async () => {
+        automationRule.findMany.mockResolvedValue([]);
+
+        await runAutomationEventDispatch(
+            makePayload({
+                event: 'CRM_DEAL_IDLE',
+                entityType: 'CrmDeal',
+                entityId: 'deal-1',
+                data: { automationRuleId: 'crm-rule-1', revision: 2, dealId: 'deal-1', idleSince: '2026-12-01T00:00:00.000Z' },
+            } as never),
+        );
+
+        expect(automationRule.findMany.mock.calls[0][0].where).toEqual({
+            tenantId: 'tenant-A',
+            triggerEvent: 'CRM_DEAL_IDLE',
+            status: 'ENABLED',
+            deletedAt: null,
+            sourceModule: 'CRM',
+            id: 'crm-rule-1',
+        });
+    });
+
+    it('a module event naming no rule loads none, and a re-trigger must agree with the rule it names', () => {
+        expect(ruleIdRestriction(undefined, undefined)).toEqual({});
+        expect(ruleIdRestriction('r-1', undefined)).toEqual({ id: 'r-1' });
+        expect(ruleIdRestriction(undefined, null)).toEqual({ id: { in: [] } });
+        expect(ruleIdRestriction('r-1', null)).toEqual({ id: { in: [] } });
+        expect(ruleIdRestriction('r-2', 'r-1')).toEqual({ id: { in: [] } });
+        expect(ruleIdRestriction('r-1', 'r-1')).toEqual({ id: 'r-1' });
+        expect(ruleIdRestriction(undefined, 'r-1')).toEqual({ id: 'r-1' });
     });
 
     it('creates an execution row per matching rule and advances to SUCCEEDED', async () => {

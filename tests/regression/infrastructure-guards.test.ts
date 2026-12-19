@@ -141,6 +141,7 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'identity-sync-dispatch',
     'incident-notification-deadlines',
     'integration-passport-sweep',
+    'module-automation-sweep-dispatch',
     'module-outbox-dispatch',
     'notification-dispatch',
     'notification-outbox-flush',

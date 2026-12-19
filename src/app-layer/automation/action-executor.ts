@@ -26,6 +26,7 @@ import { AppError } from '@/lib/errors/types';
 import { permissionsForMembership, resolveModuleRoles, withHeldModules } from '@/lib/permissions';
 import { readHeldModules, readModuleJobAdmission } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { runModuleRuleAction } from './module-actions';
 import { computePermissions } from '@/lib/tenant-context';
 import type { RequestContext } from '../types';
 import type {
@@ -170,6 +171,13 @@ export interface ExecutableRule {
      * `actionConfig.secretRef`" during the migration window.
      */
     webhookSecretEncrypted?: string | null;
+    /**
+     * The module this rule belongs to (P11.3a), or null for a legacy rule. A
+     * module's rule is run by its module's declared action, never by the
+     * generic handlers below. Optional for the hand-built call sites, which
+     * only ever load legacy rules.
+     */
+    sourceModule?: GrantedModuleId | null;
 }
 
 /** The slice of the firing event the executor needs. */
@@ -258,6 +266,11 @@ export async function executeAction(
     event: ActionEvent,
 ): Promise<ActionResult> {
     try {
+        // A module's own rule (P11.3a) is its module's to run; the module
+        // must still be held when it runs.
+        if (rule.sourceModule) {
+            return await runModuleRuleAction(rule.sourceModule, rule, event);
+        }
         const owner = await moduleOfActionEntity(db, event);
         if (owner) {
             const admission = await readModuleJobAdmission(owner, { tenantId: event.tenantId });

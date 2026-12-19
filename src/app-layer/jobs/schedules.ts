@@ -13,6 +13,7 @@
  *   - module-outbox-dispatch:  every minute (publish committed module events)
  *   - task-reminder-dispatch:  every minute (send due module task reminders)
  *   - task-reminder-rebuild:   daily 03:40 UTC (re-derive waiting task reminders)
+ *   - module-automation-sweep-dispatch: every 4 hours at :25 UTC (each module's rule sweep per workspace)
  *   - data-lifecycle:          daily at 03:00 UTC (purge + retention)
  *   - policy-review-reminder:  daily at 08:00 UTC (overdue review audit)
  *   - task-due-notification:   daily at 08:00 local (NOTIFICATIONS_TZ) (in-app task deadline reminders)
@@ -170,6 +171,17 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         // withdrawn, and repairs the rows after dispatch was paused.
         pattern: '40 3 * * *',
         description: 'Re-derive every waiting module task reminder from the tasks as they now are, as each assignee: plan the ones missing, re-time the ones whose person changed zone or quiet hours, and decline those of a person who left or no longer reads the module.',
+        defaultPayload: {},
+    },
+    {
+        name: 'module-automation-sweep-dispatch',
+        // Every four hours at :25 UTC (Inflect Business P11.3a): off the hour
+        // and the `0 */4` SharePoint fan-out, clear of the `*/15` automation
+        // tick. An idle-deal rule counts in days, so four hours is the most a
+        // follow-up waits after its deal crosses the threshold.
+        pattern: '25 */4 * * *',
+        tz: 'UTC',
+        description: 'Enqueue one automation sweep per workspace and module with an enabled module rule (CRM\'s idle-deal rule). Each sweep emits the module\'s own event on the automation bus for the deals due a follow-up; the module\'s action decides again before it creates one.',
         defaultPayload: {},
     },
     {
