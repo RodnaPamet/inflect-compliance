@@ -41,6 +41,7 @@ import {
     parseTemplateValues,
     planTemplateRollback,
     type CrmRuleTemplateValues,
+    type CrmTemplateApplicationOutcome,
     type CrmTemplateField,
     type CrmTemplateFieldChange,
     CRM_RULE_TEMPLATES_MAX,
@@ -63,7 +64,7 @@ import { templateCommandIdOf, valuesOfVersion, type CrmRuleTemplateStatus } from
 export const CRM_RULE_TEMPLATE_APPLICATION_HISTORY = 50;
 
 export type CrmTemplateApplicationKind = 'APPLY' | 'ROLLBACK';
-export type CrmTemplateApplicationOutcome = 'CREATED' | 'UPDATED' | 'UNCHANGED' | 'REVERTED' | 'ARCHIVED' | 'UNLINKED';
+export type { CrmTemplateApplicationOutcome };
 
 function templateNotFound() {
     return notFound('Template not found.', { reason: 'CRM_RULE_TEMPLATE_NOT_FOUND' });

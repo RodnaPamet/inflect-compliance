@@ -157,6 +157,7 @@ describe("the admin hub and a module's section of the console (P04.2c, U24)", ()
             '/t/acme/admin/crm/channels',
             '/t/acme/admin/crm/booking-schedules',
             '/t/acme/admin/crm/automation-rules',
+            '/t/acme/admin/crm/rule-templates',
         ]);
     });
 

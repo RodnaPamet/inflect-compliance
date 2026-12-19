@@ -6773,6 +6773,27 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   latest act read (409 `CRM_STALE_VERSION`) and a command id (replayed), and
   takes turns under an advisory lock, then the rule's row lock. A retired
   template is applied nowhere new and still rolls back where it is linked.
+  The screens (P11.3b2) are two pages. The organization's
+  `/org/:slug/crm/templates` (a CRM page, `orgPages`, behind the module gate;
+  `canViewPortfolio` reads it, `canManageModules` writes) lists every
+  template, retired ones too, and opens one beside the list from
+  `?template=`, read on the server: its newest values, each version with the
+  fields it changed, and each workspace's standing as of its latest act (its
+  version, outcome and whether its rule is still linked; nothing of the rule
+  itself). Writing a template or its next version is one form whose command
+  id is kept while the same change is sent again; a version names the one
+  read, and a stale refusal reads the page again. Each workspace's
+  `admin/crm/rule-templates` (CRM's admin section, `admin.view` and
+  `crm.team_manage`) lists the templates it may apply with where it stands
+  (not applied, a version in force, no longer linked) and a newer version
+  when one is offered; a template's sheet shows the server's apply and
+  rollback plans field by field, kept local fields marked, offers Apply only
+  where the server would take it (not retired, the name free, not already in
+  force), sends the act the preview followed, and keeps its command id across
+  a lost answer. Their shared pure helpers are `src/lib/crm/rule-template-screens.ts`
+  (one route surface never imports another's), and every outcome badge is
+  keyed on the server's `CrmTemplateApplicationOutcome`, so a new outcome
+  fails tsc.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

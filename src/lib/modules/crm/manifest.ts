@@ -178,7 +178,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     ],
     // Pipeline stage settings (P04.2b), the product catalogue and the quote
     // settings (P06.1): the sales manager's, `crm.team_manage`.
-    adminPages: ['admin/crm', 'admin/crm/accounting', 'admin/crm/automation-rules', 'admin/crm/booking-schedules', 'admin/crm/channels', 'admin/crm/delivery-notes', 'admin/crm/order-settings', 'admin/crm/products', 'admin/crm/quote-settings', 'admin/crm/stock'],
+    adminPages: ['admin/crm', 'admin/crm/accounting', 'admin/crm/automation-rules', 'admin/crm/booking-schedules', 'admin/crm/channels', 'admin/crm/delivery-notes', 'admin/crm/order-settings', 'admin/crm/products', 'admin/crm/quote-settings', 'admin/crm/rule-templates', 'admin/crm/stock'],
     adminApis: [
         'admin/crm/accounting-connections',
         'admin/crm/accounting-connections/[connectionId]',
@@ -227,8 +227,9 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/crm/channels', labelKey: 'crm.settings.channels.navLabel', permission: 'crm.team_manage' },
         { href: 'admin/crm/booking-schedules', labelKey: 'crm.settings.bookingSchedules.navLabel', permission: 'crm.team_manage' },
         { href: 'admin/crm/automation-rules', labelKey: 'crm.settings.automation.navLabel', permission: 'crm.team_manage' },
+        { href: 'admin/crm/rule-templates', labelKey: 'crm.settings.templates.navLabel', permission: 'crm.team_manage' },
     ],
-    orgPages: ['crm'],
+    orgPages: ['crm', 'crm/templates'],
     // Rule templates (P11.3b): the organization's shared rule configuration,
     // which each workspace applies and rolls back in its own admin section.
     orgApis: [

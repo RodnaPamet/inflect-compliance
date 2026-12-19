@@ -694,7 +694,14 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // commit. The list's "Rule" trigger, "Preview", and the rule sheet's "Edit",
 // "Turn on", "Pause" and "Archive" are secondary, and archiving ends in the
 // shared confirm dialog's destructive button.
-const MAX_PRIMARY_COUNT = 228;
+// 2026-12-19 — Inflect Business P11.3b2 CRM rule-template screens:
+// 228 -> 231, three genuinely-earned primaries, each the LAST action of its
+// surface: "Apply version" in the workspace's template sheet, the
+// organization template list's "Template" create trigger (the page's one
+// header action), and "Save" in the template dialog (a new template or a new
+// version). "Roll back", "New version", "Retire" and "Restore" are secondary,
+// and "Roll back" acts on the plan the sheet shows above it.
+const MAX_PRIMARY_COUNT = 231;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
