@@ -26,7 +26,7 @@ import { useSWRConfig } from 'swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { WorkItemDetailData, WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';
 
-import { compareRows, rowBelongs, type WorkItemListFilters } from './list-filters';
+import { clientOrdered, compareRows, rowBelongs, type WorkItemListFilters } from './list-filters';
 
 export interface RegisteredList {
     filters: WorkItemListFilters;
@@ -53,29 +53,40 @@ export function registeredWorkItemListCount(): number {
     return lists.size;
 }
 
-function withoutRow(pages: WorkItemPage[], id: string): { pages: WorkItemPage[]; at: { page: number; index: number } | null } {
+function withoutRow(pages: WorkItemPage[], id: string): { pages: WorkItemPage[]; at: { page: number; index: number } | null; previous: WorkItemRow | null } {
     let at: { page: number; index: number } | null = null;
+    let previous: WorkItemRow | null = null;
     const next = pages.map((page, p) => {
         const index = page.items.findIndex((r) => r.id === id);
         if (index === -1) return page;
         at = { page: p, index };
+        previous = page.items[index]!;
         return { ...page, items: page.items.filter((r) => r.id !== id) };
     });
-    return { pages: next, at };
+    return { pages: next, at, previous };
 }
 
-/** Place `row` in a list's pages (pure). A row that sorts after everything loaded while more pages exist is left for the next page. */
-export function placeRow(pages: WorkItemPage[], filters: WorkItemListFilters, row: WorkItemRow, belongs: 'yes' | 'no' | 'unknown' = rowBelongs(filters, row)): WorkItemPage[] {
-    const { pages: removed, at } = withoutRow(pages, row.id);
+/**
+ * Place `row` in a list's pages (pure). A row that sorts after everything
+ * loaded while more pages exist is left for the next page. A row that came
+ * without custom-field values (a read across projects, A5c) keeps the values
+ * the list's own row held; a sort the client cannot evaluate (A5b: created,
+ * due, priority, key, a field) keeps the row where it was, and the next
+ * revalidation settles it.
+ */
+export function placeRow(pages: WorkItemPage[], filters: WorkItemListFilters, incoming: WorkItemRow, belongs: 'yes' | 'no' | 'unknown' = rowBelongs(filters, incoming)): WorkItemPage[] {
+    const { pages: removed, at, previous } = withoutRow(pages, incoming.id);
+    const held = (previous as WorkItemRow | null)?.customFields;
+    const row = !incoming.customFields && held ? { ...incoming, customFields: held } : incoming;
     if (belongs === 'no') return removed;
-    if (belongs === 'unknown') {
+    if (belongs === 'unknown' || !clientOrdered(filters.order, filters.dir)) {
         if (!at) return removed;
         const { page, index } = at;
         return removed.map((p, i) => (i === page ? { ...p, items: [...p.items.slice(0, index), row, ...p.items.slice(index)] } : p));
     }
     for (let p = 0; p < removed.length; p++) {
         const page = removed[p]!;
-        const index = page.items.findIndex((r) => compareRows(filters.order, row, r) < 0);
+        const index = page.items.findIndex((r) => compareRows(filters.order, row, r, filters.dir) < 0);
         if (index !== -1) return removed.map((pg, i) => (i === p ? { ...pg, items: [...pg.items.slice(0, index), row, ...pg.items.slice(index)] } : pg));
     }
     const last = removed[removed.length - 1];

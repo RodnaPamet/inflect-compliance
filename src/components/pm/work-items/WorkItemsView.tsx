@@ -18,7 +18,7 @@ import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,8 @@ import { useLocalStorage } from '@/components/ui/hooks';
 import { BatchActionButton, createColumns, useColumnsDropdown, type TableInstance } from '@/components/ui/table';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
+import { LIST_SORTS } from '@/lib/pm/work-items/list-sorts';
 import { WORKFLOW_STATE_CATEGORIES, type WorkItemRow, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { LANE_BY_VALUES, categoryColumns, laneByOf, stateColumns } from './board/board-model';
@@ -187,19 +189,41 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const mayManageFields = can.manageCustomFields && !!scope.projectId;
     const [storedLayout, setLayout] = useLocalStorage<string>(`inflect:pm:work-items:layout:${viewKey}`, 'list');
     const [storedLaneBy, setLaneBy] = useLocalStorage<string>(`inflect:pm:work-items:lanes:${viewKey}`, 'none');
+    const [storedSort, setSort] = useLocalStorage<string>(`inflect:pm:work-items:sort:${viewKey}`, 'manual');
+    // The remembered layout and sort are read from storage after the first render (the hook's effect, which runs
+    // before this one); no rows are read until they are known, so a view never reads a list it will not show.
+    const [rememberedKnown, setRememberedKnown] = useState(false);
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is read after mount, by design
+        setRememberedKnown(true);
+    }, []);
+    // A5c: the page's live fields decide which field sorts exist; a remembered one whose field is gone falls back.
+    const sortableFields = useMemo(() => config.customFields.filter((f) => !f.archived && CUSTOM_FIELD_TYPE_SPECS[f.type].sortable), [config]);
+    const sortFieldId = fieldIdOfOrder(storedSort);
+    const sort = sortFieldId
+        ? sortableFields.some((f) => f.id === sortFieldId)
+            ? storedSort
+            : 'manual'
+        : (LIST_SORTS as readonly string[]).includes(storedSort)
+          ? storedSort
+          : 'manual';
     const layout = storedLayout === 'board' ? 'board' : 'list';
     const laneBy = laneByOf(storedLaneBy);
     const columnChoices = useWorkItemColumnChoices();
     const columnsGear = useColumnsDropdown({ storageKey: `inflect:pm:col-vis:work-items:${viewKey}`, columns: columnChoices });
     const fromContext = useListFiltersFromContext();
     const { search } = useFilters();
-    const filters = useMemo<WorkItemListFilters>(() => ({ ...fromContext, ...(scope.projectId ? { projectId: scope.projectId } : {}), order: 'manual' }), [fromContext, scope.projectId]);
+    const filters = useMemo<WorkItemListFilters>(() => ({ ...fromContext, ...(scope.projectId ? { projectId: scope.projectId } : {}), order: sort }), [fromContext, scope.projectId, sort]);
     // The board reads one list per column; the list's own read is off while it shows.
-    const list = useWorkItemList(filters, { enabled: layout === 'list' });
+    const list = useWorkItemList(filters, { enabled: rememberedKnown && layout === 'list' });
     const baseColumns = useWorkItemColumns();
     const columns = useMemo(() => columnsGear.orderColumns(baseColumns), [columnsGear, baseColumns]);
     const boardColumns = useMemo(() => (scope.teamId ? stateColumns(config.statesOfTeam(scope.teamId)) : categoryColumns()), [scope.teamId, config]);
     const laneOptions: ComboboxOption[] = LANE_BY_VALUES.map((v) => ({ value: v, label: tBody(`lanes.${v}`) }));
+    const sortOptions: ComboboxOption[] = [
+        ...LIST_SORTS.map((v) => ({ value: v, label: tBody(`sort.${v}`) })),
+        ...sortableFields.map((f) => ({ value: `cf:${f.id}`, label: f.name })),
+    ];
 
     if (showDeleted) return <DeletedView onBack={() => setShowDeleted(false)} />;
 
@@ -215,6 +239,16 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 selected={layout}
                 selectAction={(v) => setLayout(v === 'board' ? 'board' : 'list')}
             />
+            {layout === 'list' && (
+                <Combobox
+                    selected={sortOptions.find((o) => o.value === sort) ?? null}
+                    setSelected={(o) => o && setSort(o.value)}
+                    options={sortOptions}
+                    hideSearch
+                    caret
+                    buttonProps={{ 'aria-label': tBody('sort.choose') }}
+                />
+            )}
             {layout === 'list' && columnsGear.dropdown}
             {layout === 'board' && (
                 <Combobox

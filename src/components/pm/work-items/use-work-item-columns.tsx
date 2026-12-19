@@ -5,16 +5,19 @@
  * date, and behind the column gear created, updated and type), shared by the
  * list layout and My Work's sections so every list reads the same (Islestone
  * module A3; Islestone's `use-work-item-columns.tsx`, same licensor, cut to
- * A1's fields).
+ * A1's fields). A5c adds the page's project's custom fields, hidden until the
+ * column gear (or a saved view) shows them.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { createColumns } from '@/components/ui/table';
+import type { ColumnDef } from '@/components/ui/table';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { PriorityBadge, StateBadge } from './badges';
 import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
+import { customFieldText } from './fields/custom-field-format';
 
 export function useWorkItemColumns() {
     const tCols = useTranslations('modules.pm.workItems');
@@ -36,6 +39,24 @@ export function useWorkItemColumns() {
             { id: 'created', header: tCols('col.created'), cell: ({ row }) => row.original.createdAt.slice(0, 10) },
             { id: 'updated', header: tCols('col.updated'), cell: ({ row }) => row.original.updatedAt.slice(0, 10) },
             { id: 'type', header: tCols('col.type'), cell: ({ row }) => config.typeById.get(row.original.typeId)?.name ?? '' },
+            ...config.customFields
+                .filter((f) => !f.archived)
+                .map((field): ColumnDef<WorkItemRow> => ({
+                    id: `cf:${field.id}`,
+                    header: field.name,
+                    cell: ({ row }) => {
+                        const value = row.original.customFields?.[field.id];
+                        const text = customFieldText(field, value, (id) => memberLabel(memberById.get(id)), tCols('customFields.checked'));
+                        if (field.type === 'URL' && typeof value === 'string' && /^https?:\/\//.test(value)) {
+                            return (
+                                <a href={value} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline" onClick={(e) => e.stopPropagation()}>
+                                    {text}
+                                </a>
+                            );
+                        }
+                        return text;
+                    },
+                })),
         ]);
     }, [tCols, config, memberById]);
 }
@@ -43,6 +64,7 @@ export function useWorkItemColumns() {
 /** The column gear's columns: the six by default, the rest hidden until chosen. */
 export function useWorkItemColumnChoices() {
     const tChoice = useTranslations('modules.pm.workItems');
+    const config = useWorkConfig();
     return useMemo(
         () => [
             { id: 'key', label: tChoice('col.key') },
@@ -54,7 +76,8 @@ export function useWorkItemColumnChoices() {
             { id: 'created', label: tChoice('col.created'), defaultVisible: false },
             { id: 'updated', label: tChoice('col.updated'), defaultVisible: false },
             { id: 'type', label: tChoice('col.type'), defaultVisible: false },
+            ...config.customFields.filter((f) => !f.archived).map((f) => ({ id: `cf:${f.id}`, label: f.name, defaultVisible: false })),
         ],
-        [tChoice],
+        [tChoice, config],
     );
 }

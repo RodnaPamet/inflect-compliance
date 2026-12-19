@@ -1,14 +1,16 @@
 /**
  * The PM work-item list's filter definitions, for the shared filter system
  * (`FilterProvider`, `FilterToolbar`) (Islestone module A3; Islestone's
- * `filter-defs.ts`, same licensor, cut to A2's filters). EVERY option comes
+ * `filter-defs.ts`, same licensor, cut to A2's filters and A5c's custom
+ * fields). EVERY option comes
  * from the server page's configuration or the member roster, never from the
  * loaded rows: with cursor pages the loaded rows are a subset, and an option
  * list built from them would shrink as pages load.
  */
-import { CalendarDays, CircleDot, Flag, Folder, Shapes, Tag, UserCheck } from 'lucide-react';
+import { CalendarDays, CircleDot, Flag, Folder, ListChecks, Shapes, Tag, UserCheck } from 'lucide-react';
 
 import { createFilterDefs, type FilterDefInput } from '@/components/ui/filter';
+import { customFieldFilterKey, NO_VALUE } from '@/lib/pm/work-items/custom-fields';
 import { WORKFLOW_STATE_CATEGORIES, type Member } from '@/lib/pm/work-items/types';
 
 import type { WorkConfigIndex } from './data/use-work-config';
@@ -79,6 +81,39 @@ export function workItemFilterDefsInput(config: WorkConfigIndex, members: readon
             { value: 'next7d', label: t('filters.next7d') },
         ],
     };
+    // A5c: one filter per live custom field of the page's project (the
+    // configuration carries fields only on a project's page). Keys `cf.<id>`;
+    // `customFieldFilterParam` turns the values into the list query.
+    for (const field of config.customFields) {
+        if (field.archived) continue;
+        const key = customFieldFilterKey(field.id);
+        const noValue = { value: NO_VALUE, label: t('customFields.noValue') };
+        if (field.type === 'SELECT' || field.type === 'MULTI_SELECT') {
+            defs[key] = { label: field.name, icon: ListChecks, multiple: true, options: [...field.options.map((o) => ({ value: o.id, label: o.name })), noValue] };
+        } else if (field.type === 'PERSON') {
+            defs[key] = { label: field.name, icon: UserCheck, multiple: true, options: [...members.map((m) => ({ value: m.id, label: m.name?.trim() || m.email })), noValue] };
+        } else if (field.type === 'CHECKBOX') {
+            defs[key] = {
+                label: field.name,
+                icon: ListChecks,
+                singleSelect: true,
+                options: [
+                    { value: 'checked', label: t('customFields.checked') },
+                    { value: 'unchecked', label: t('customFields.unchecked') },
+                ],
+            };
+        } else {
+            defs[key] = {
+                label: field.name,
+                icon: ListChecks,
+                singleSelect: true,
+                options: [
+                    { value: 'set', label: t('customFields.hasValue') },
+                    { value: 'empty', label: t('customFields.noValue') },
+                ],
+            };
+        }
+    }
     return defs;
 }
 

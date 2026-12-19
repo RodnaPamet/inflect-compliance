@@ -28024,7 +28024,19 @@
             "PERSON": "Person",
             "URL": "URL",
             "CHECKBOX": "Checkbox"
-          }
+          },
+          "hasValue": "Has a value",
+          "checked": "Checked",
+          "unchecked": "Unchecked"
+        },
+        "sort": {
+          "choose": "Sort by",
+          "manual": "Manual order",
+          "updated": "Recently updated",
+          "created": "Newest",
+          "due": "Due date",
+          "priority": "Priority",
+          "key": "Key"
         }
       },
       "settings": {
