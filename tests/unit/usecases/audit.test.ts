@@ -65,6 +65,8 @@ jest.mock('@/app-layer/usecases/task', () => ({
 
 import {
     createAudit,
+    getAudit,
+    listAudits,
     updateAudit,
 } from '@/app-layer/usecases/audit';
 import { runInTenantContext } from '@/lib/db-context';
@@ -615,5 +617,121 @@ describe('updateAudit — a completed or cancelled audit is read-only', () => {
         mockLockStatus.mockResolvedValueOnce(null);
         await expect(updateAudit(ctx, 'a1', { title: 'x' })).rejects.toMatchObject({ status: 404 });
         expectNothingWritten();
+    });
+});
+
+describe('listAudits / getAudit', () => {
+    const mockList = AuditRepository.list as jest.MockedFunction<typeof AuditRepository.list>;
+    const mockGetById = AuditRepository.getById as jest.MockedFunction<typeof AuditRepository.getById>;
+
+    function readDb(groups: { auditChecklistItemId: string; _count: { _all: number } }[] = []) {
+        return { comment: { groupBy: jest.fn().mockResolvedValue(groups) } };
+    }
+
+    it('lists with no options by default, and passes a cycle filter through', async () => {
+        mockList.mockResolvedValue([] as never);
+        const db = readDb();
+        mockRunInTx.mockImplementation(async (_ctx, fn) => fn(db as never));
+        const ctx = makeRequestContext('READER');
+
+        await listAudits(ctx);
+        await listAudits(ctx, { auditCycleId: 'cyc1', take: 10 });
+
+        expect(mockList.mock.calls[0][2]).toEqual({});
+        expect(mockList.mock.calls[1][2]).toEqual({ auditCycleId: 'cyc1', take: 10 });
+    });
+
+    it('an audit that is not this tenant’s is not found', async () => {
+        mockGetById.mockResolvedValueOnce(null as never);
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) => fn(readDb() as never));
+
+        await expect(getAudit(makeRequestContext('READER'), 'a-foreign')).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('counts each checklist item’s comment threads, zero where it has none', async () => {
+        mockGetById.mockResolvedValueOnce({
+            id: 'a1',
+            checklist: [{ id: 'i1', prompt: 'P1' }, { id: 'i2', prompt: 'P2' }],
+        } as never);
+        const db = readDb([{ auditChecklistItemId: 'i1', _count: { _all: 3 } }]);
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) => fn(db as never));
+
+        const audit = await getAudit(makeRequestContext('READER'), 'a1');
+
+        expect(audit.checklist).toEqual([
+            { id: 'i1', prompt: 'P1', commentCount: 3 },
+            { id: 'i2', prompt: 'P2', commentCount: 0 },
+        ]);
+        expect(db.comment.groupBy.mock.calls[0][0].where.auditChecklistItemId).toEqual({ in: ['i1', 'i2'] });
+    });
+
+    it('an audit read without its checklist has an empty one, and asks for no counts', async () => {
+        mockGetById.mockResolvedValueOnce({ id: 'a1' } as never);
+        const db = readDb();
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) => fn(db as never));
+
+        const audit = await getAudit(makeRequestContext('READER'), 'a1');
+
+        expect(audit.checklist).toEqual([]);
+        expect(db.comment.groupBy).not.toHaveBeenCalled();
+    });
+});
+
+describe('createAudit / updateAudit — the wording and the ids it is given', () => {
+    it('stores the schedule as a date when one is given', async () => {
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) => fn(fakeDbWithControls() as never));
+
+        await createAudit(makeRequestContext('EDITOR'), { title: 'Q4', schedule: '2026-12-31' });
+
+        const data = (mockCreate.mock.calls[0] as any[])[2];
+        expect(data.schedule).toEqual(new Date('2026-12-31'));
+    });
+
+    it('words a requirement with no title by its code alone, and a control with no annex as Custom', async () => {
+        mockCreate.mockResolvedValueOnce({ id: 'a1', title: 'SANITISED(Q4)', frameworkKey: 'OWASP' } as never);
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
+            fn(fakeDbWithFramework([{ code: 'R.1', title: null }]) as never),
+        );
+        await createAudit(makeRequestContext('EDITOR'), { title: 'Q4', frameworkKey: 'OWASP', generateChecklist: true });
+        expect((mockCreateItem.mock.calls[0] as any[])[3]).toBe('Verify R.1: confirm implementation and evidence');
+
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
+            fn(fakeDbWithControls([{ id: 'c1', name: 'Backups' }]) as never),
+        );
+        await createAudit(makeRequestContext('EDITOR'), { title: 'Q4', generateChecklist: true });
+        expect((mockCreateItem.mock.calls[1] as any[])[3]).toBe(
+            'Verify control "Backups" (Custom): check implementation status and evidence',
+        );
+    });
+
+    it('skips a checklist id that is not one of this tenant’s items', async () => {
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
+            fn(fakeUpdateDb({ priorItems: [{ id: 'i1', prompt: 'P1', result: 'NOT_TESTED', auditId: 'a1' }] }) as never),
+        );
+
+        await updateAudit(makeRequestContext('AUDITOR'), 'a1', {
+            checklistUpdates: [
+                { id: 'foreign', result: 'FAIL' },
+                { id: 'i1', result: 'PASS' },
+            ],
+        });
+
+        expect(mockUpdateItem).toHaveBeenCalledTimes(1);
+        expect((mockUpdateItem.mock.calls[0] as any[])[2]).toBe('i1');
+        expect(mockCreateFinding).not.toHaveBeenCalled();
+    });
+
+    it('shortens a long prompt for the finding title, keeping the whole prompt in its description', async () => {
+        const prompt = 'Verify '.repeat(30).trim();
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
+            fn(fakeUpdateDb({ priorItems: [{ id: 'i1', prompt, result: 'NOT_TESTED', auditId: 'a1' }] }) as never),
+        );
+
+        await updateAudit(makeRequestContext('AUDITOR'), 'a1', { checklistUpdates: [{ id: 'i1', result: 'FAIL' }] });
+
+        const finding = mockCreateFinding.mock.calls[0][1] as { title: string; description: string };
+        expect(finding.title).toHaveLength(118);
+        expect(finding.title.endsWith('…')).toBe(true);
+        expect(finding.description).toBe(`Audit checklist item failed: ${prompt}`);
     });
 });

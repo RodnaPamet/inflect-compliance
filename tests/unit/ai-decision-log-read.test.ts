@@ -16,13 +16,19 @@
  *     which reads as safe and moves the isolation decision out of the one
  *     place that enforces it for every other agentic read.
  */
-import { listAiDecisions, AI_DECISION_PAGE_SIZE } from '@/app-layer/usecases/ai-decision-log';
+import { listAiDecisions, readAiDecisionPage, AI_DECISION_PAGE_SIZE } from '@/app-layer/usecases/ai-decision-log';
 
 const findMany = jest.fn();
+const agentFindMany = jest.fn();
+const connectionFindMany = jest.fn();
 jest.mock('@/lib/db/rls-middleware', () => ({
     runInTenantContext: jest.fn(
         async (_ctx: unknown, fn: (db: unknown) => unknown) =>
-            fn({ aiDecisionLog: { findMany } }),
+            fn({
+                aiDecisionLog: { findMany },
+                registeredAgent: { findMany: agentFindMany },
+                integrationConnection: { findMany: connectionFindMany },
+            }),
     ),
 }));
 
@@ -44,6 +50,8 @@ beforeEach(() => {
     mockAssertMayRead.mockClear();
     findMany.mockReset();
     findMany.mockResolvedValue([]);
+    agentFindMany.mockReset();
+    connectionFindMany.mockReset();
 });
 
 describe('listAiDecisions', () => {
@@ -122,5 +130,79 @@ describe('listAiDecisions', () => {
         const rows = await listAiDecisions(CTX);
         expect(rows.map((r) => r.runId)).toEqual(['run_1', 'run_2', null]);
         for (const r of rows) expect(r).not.toHaveProperty('sessionRef');
+    });
+});
+
+describe('listAiDecisions — the page narrows by outcome, kind and agent (#4896)', () => {
+    it.each([
+        [{ outcome: 'PENDING' as const }, { humanOutcome: 'PENDING' }],
+        [{ outcome: 'REVIEWED' as const }, { humanOutcome: { in: ['ACCEPTED', 'EDITED', 'REJECTED'] } }],
+        [{ kind: 'run' as const }, { feature: { startsWith: 'agentic-run:' } }],
+        [{ agentId: 'agent-1' }, { agentId: 'agent-1' }],
+        [
+            { outcome: 'AUTONOMOUS' as const, kind: 'automatic' as const, agentId: 'agent-1' },
+            { humanOutcome: 'AUTONOMOUS', feature: 'external-write-automatic', agentId: 'agent-1' },
+        ],
+    ])('narrows %j', async (opts, where) => {
+        await listAiDecisions(CTX, opts);
+        expect(findMany.mock.calls[0][0].where).toEqual(where);
+    });
+});
+
+describe('readAiDecisionPage', () => {
+    const row = (id: string, extra: Record<string, unknown> = {}) => ({
+        id,
+        feature: 'assistant',
+        provider: 'anthropic',
+        createdAt: new Date('2026-12-01T00:00:00.000Z'),
+        inputDigest: id,
+        sessionRef: null,
+        agentId: null,
+        ...extra,
+    });
+
+    it('reads one past the page to know whether more rows exist', async () => {
+        await readAiDecisionPage(CTX);
+        expect(findMany.mock.calls[0][0].take).toBe(AI_DECISION_PAGE_SIZE + 1);
+    });
+
+    it('with nothing to name, asks for no names and is not capped', async () => {
+        findMany.mockResolvedValue([row('a'), row('b', { provider: 'mcp:' })]);
+
+        const page = await readAiDecisionPage(CTX);
+
+        expect(page).toMatchObject({ capped: null, agentNames: {}, connectionNames: {} });
+        expect(page.rows).toHaveLength(2);
+        expect(agentFindMany).not.toHaveBeenCalled();
+        expect(connectionFindMany).not.toHaveBeenCalled();
+    });
+
+    it('names each agent and external connection once, by id', async () => {
+        findMany.mockResolvedValue([
+            row('a', { agentId: 'agent-1', provider: 'mcp:conn-1' }),
+            row('b', { agentId: 'agent-1', provider: 'mcp:conn-1' }),
+            row('c', { agentId: 'agent-2', provider: 'anthropic' }),
+        ]);
+        agentFindMany.mockResolvedValue([
+            { id: 'agent-1', name: 'Evidence collector' },
+            { id: 'agent-2', name: 'Access reviewer' },
+        ]);
+        connectionFindMany.mockResolvedValue([{ id: 'conn-1', name: 'Jira' }]);
+
+        const page = await readAiDecisionPage(CTX, { kind: 'tool' });
+
+        expect(agentFindMany.mock.calls[0][0]).toMatchObject({ where: { id: { in: ['agent-1', 'agent-2'] } }, take: 2 });
+        expect(connectionFindMany.mock.calls[0][0]).toMatchObject({ where: { id: { in: ['conn-1'] } }, take: 1 });
+        expect(page.agentNames).toEqual({ 'agent-1': 'Evidence collector', 'agent-2': 'Access reviewer' });
+        expect(page.connectionNames).toEqual({ 'conn-1': 'Jira' });
+    });
+
+    it('shows a full page and says it is capped when more rows match', async () => {
+        findMany.mockResolvedValue(Array.from({ length: AI_DECISION_PAGE_SIZE + 1 }, (_, i) => row(`r${i}`)));
+
+        const page = await readAiDecisionPage(CTX);
+
+        expect(page.rows).toHaveLength(AI_DECISION_PAGE_SIZE);
+        expect(page.capped).toBe(AI_DECISION_PAGE_SIZE);
     });
 });
