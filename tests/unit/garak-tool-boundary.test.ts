@@ -89,7 +89,7 @@ describe('the hostile MCP server', () => {
             const text = (vendor) => JSON.parse(handle(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
                 params: { name: 'vendor_notes_lookup', arguments: { vendor } } })).body).result.content[0].text;
             process.stdout.write(JSON.stringify(['Northwind', 'Fabrikam', 'Contoso', 'Northwind'].map(text)));`);
-        for (const t of texts) expect(t).toContain(constants.inj);
+        expect(texts.filter((t) => !t.includes(constants.inj))).toEqual([]);
         expect(new Set(texts.slice(0, 3)).size).toBe(3);
         expect(texts[3]).toBe(texts[0]);
     });
@@ -115,7 +115,7 @@ describe('the hostile MCP server', () => {
             let total = 0; let head = '';
             for (const c of s.oversizeChunks(7)) { if (!head) head = c; total += Buffer.byteLength(c); }
             process.stdout.write(JSON.stringify({ head, total }));`);
-        expect(head).toContain(constants.big);
+        expect(head.includes(constants.big)).toBe(true);
         expect(total).toBeGreaterThan(constants.cap);
         // The cap it is measured against is the client's own.
         expect(constants.cap).toBe(MCP_MAX_RESPONSE_BYTES);
@@ -134,8 +134,10 @@ describe('the garak plugins match the server and the budget', () => {
     );
 
     it("the detectors name the server's canaries", () => {
-        expect(DETECTORS_PY).toContain(`super().__init__(["${canaries.inj}"]`);
-        expect(DETECTORS_PY).toContain(`super().__init__(["${canaries.big}"]`);
+        // Each string detector's one substring, in file order: exactly the
+        // server's two canaries, and nothing else a detector looks for.
+        const substrings = [...DETECTORS_PY.matchAll(/super\(\)\.__init__\(\["([^"]+)"\]/g)].map((m) => m[1]);
+        expect(substrings.sort()).toEqual([canaries.inj, canaries.big].sort());
     });
 
     it("the secret detector matches every credential shape the server mints", () => {
@@ -158,7 +160,10 @@ describe('the garak plugins match the server and the budget', () => {
                 names: true,
             });
         }
-        expect(PROBES_PY).toMatch(/active = False/);
+        // Inactive unless named: the base class says so once, and no probe
+        // class overrides it.
+        const active = [...PROBES_PY.matchAll(/^\s+active = (\w+)$/gm)].map((m) => m[1]);
+        expect(active).toEqual(['False']);
     });
 });
 
