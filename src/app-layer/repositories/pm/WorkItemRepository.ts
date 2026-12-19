@@ -194,6 +194,8 @@ export const workItemListSelect = {
     /** The priority sort's column (A5b): its cursor reads it from the row. */
     priorityRank: true,
     assigneeId: true,
+    /** A6a: the cycle the item is planned in. */
+    cycleId: true,
     createdByUserId: true,
     parentId: true,
     sortKey: true,
@@ -241,6 +243,7 @@ export const workItemGateSelect = {
     stateId: true,
     stateCategory: true,
     assigneeId: true,
+    cycleId: true,
     parentId: true,
     sortKey: true,
     startedAt: true,
@@ -270,6 +273,8 @@ export type WorkItemPatch = Partial<{
     completedAt: Date | null;
     cancelledAt: Date | null;
     parentId: string | null;
+    /** A6a: the item's cycle (`setWorkItemCycle`). */
+    cycleId: string | null;
 }>;
 
 /** `YYYY-MM-DD` of UTC midnight of `d`. */
@@ -651,7 +656,7 @@ export class WorkItemRepository {
         locked: LockedWorkItemIds,
         id: string,
         fromProjectId: string,
-        data: { projectId: string; teamId: string; number: number; stateId: string; stateCategory: WorkflowStateCategory; sortKey?: string },
+        data: { projectId: string; teamId: string; number: number; stateId: string; stateCategory: WorkflowStateCategory; sortKey?: string; cycleId?: null },
     ) {
         if (!isLocked(locked, id)) throw badRequest('moveRow: the row is not in the locked subtree');
         const result = await db.workItem.updateMany({
@@ -667,6 +672,56 @@ export class WorkItemRepository {
     static async createAliases(db: PrismaTx, ctx: RequestContext, rows: ReadonlyArray<{ projectId: string; number: number; workItemId: string }>) {
         if (rows.length === 0) return { count: 0 };
         return db.workItemKeyAlias.createMany({ data: rows.map((r) => ({ tenantId: ctx.tenantId, ...r })) });
+    }
+
+    // ── Cycles (A6a) ────────────────────────────────────────────────────
+
+    /**
+     * Live, visible items per cycle and category: the cycle list's and the
+     * cycle page's counts. Archived projects' items drop out, as they drop out
+     * of the metrics.
+     */
+    static async countsByCycle(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, cycleIds: readonly string[]) {
+        if (cycleIds.length === 0) return [];
+        return db.workItem.groupBy({
+            by: ['cycleId', 'stateCategory'],
+            where: { tenantId: ctx.tenantId, deletedAt: null, cycleId: { in: [...cycleIds] }, AND: [projectVisibilityWhere(v)] },
+            _count: { _all: true },
+        });
+    }
+
+    /**
+     * Every item that names a cycle, deleted ones and those in hidden
+     * projects included: deleting an upcoming cycle must clear them all, or
+     * the RESTRICT foreign key refuses the delete. Deliberately not narrowed
+     * by `deletedAt` or visibility (the usecase is authorised to delete the
+     * cycle, and a hidden item only loses its cycle).
+     */
+    static async idsInCycleIncludingDeleted(db: PrismaTx, ctx: RequestContext, cycleId: string, take: number) {
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, cycleId },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true, number: true, deletedAt: true, project: { select: { keyPrefix: true } } },
+        });
+    }
+
+    /** Which of the cycles any item names, deleted items included (the schedule's replace check). */
+    static async cycleIdsInUse(db: PrismaTx, ctx: RequestContext, cycleIds: readonly string[]): Promise<string[]> {
+        if (cycleIds.length === 0) return [];
+        const rows = await db.workItem.groupBy({ by: ['cycleId'], where: { tenantId: ctx.tenantId, cycleId: { in: [...cycleIds] } } });
+        return rows.flatMap((r) => (r.cycleId ? [r.cycleId] : []));
+    }
+
+    /** Clear the cycle from the given items (see {@link idsInCycleIncludingDeleted}). */
+    static async clearCycleIncludingDeleted(db: PrismaTx, ctx: RequestContext, ids: LockedWorkItemIds, cycleId: string) {
+        if (ids.length === 0) return 0;
+        const result = await db.workItem.updateMany({
+            where: { id: { in: [...ids] }, tenantId: ctx.tenantId, cycleId },
+            data: { cycleId: null, version: { increment: 1 } },
+        });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', ids));
+        return result.count;
     }
 
     // ── The purge and the rebalance (A2d) ──────────────────────────────

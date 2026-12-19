@@ -80,6 +80,9 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'job: a purged project', methods: ['WorkItemRepository.projectItemIds'], indexes: ['WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key|WorkItem_tenantId_projectId_stateId_sortKey_idx|WorkItem_tenantId_projectId_updatedAt_id_idx'], maxBuffers: 400, maxBuffers100k: 1600 },
     { name: 'job: the sort-key rebalance', methods: ['WorkItemRepository.projectsNeedingRebalance', 'WorkItemRepository.orderedPageIncludingDeleted'], indexes: ['WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_stateId_sortKey_idx', 'WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 500, maxBuffers100k: 3100 },
     { name: 'deletion: a deletion group', methods: ['WorkItemRepository.idsOfDeletion'], indexes: ['WorkItem_tenantId_deletionId_idx'], maxBuffers: 100, maxBuffers100k: 100 },
+    // A6a, Islestone's budgets ("counts: cycles"; its cycle and milestone deletes' entry, cut to the cycle's).
+    { name: 'counts: cycles', methods: ['WorkItemRepository.countsByCycle', 'WorkItemRepository.cycleIdsInUse'], indexes: ['WorkItem_tenantId_cycleId_stateCategory_idx'], maxBuffers: 1100, maxBuffers100k: 1800 },
+    { name: 'cycle delete: its items', methods: ['WorkItemRepository.idsInCycleIncludingDeleted'], indexes: ['WorkItem_tenantId_cycleId_stateCategory_idx'], maxBuffers: 2400, maxBuffers100k: 4400 },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */

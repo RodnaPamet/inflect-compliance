@@ -67,6 +67,10 @@ const FIELD_DEFS = [
 ] as const;
 /** Islestone's `RATIOS.customFieldFill`: the chance an item has a value of a field. */
 const FIELD_FILL = 0.6;
+/** A6a: each team's fortnightly cycles, half of them closed before the seed's day. */
+const CYCLES_PER_TEAM = 12;
+/** A6a: the share of items planned in a cycle (closed items in a closed one). */
+const IN_CYCLE = 0.35;
 const CUSTOMERS = ['Acme', 'Globex', 'Initech', 'Umbrella', 'Hooli', 'Stark', 'Wayne', 'Wonka'] as const;
 /** Items of the project the deleted groups are cut from (its last 200). */
 const DELETED_IN = 2;
@@ -108,7 +112,7 @@ interface World {
     ctx: RequestContext;
     /** The members who may write and be assigned, the owner (the heavy member) first. */
     writerIds: string[];
-    teams: Array<{ id: string; states: Map<string, { id: string; category: string }>; labels: string[] }>;
+    teams: Array<{ id: string; states: Map<string, { id: string; category: string }>; labels: string[]; cycles: Array<{ id: string; past: boolean }> }>;
     projects: Array<{ id: string; teamIndex: number; fields: Array<{ id: string; type: (typeof FIELD_DEFS)[number]['type']; options: string[] }> }>;
     typeIds: string[];
 }
@@ -146,7 +150,7 @@ async function ensureConfiguration(tenantId: string, slug: string, projects: num
             const existing = await prisma.label.findFirst({ where: { tenantId, teamId: team.id, name: label }, select: { id: true } });
             labels.push(existing?.id ?? (await createLabel(ctx, { name: label, teamId: team.id })).id);
         }
-        teams.push({ id: team.id, states: new Map(states.map((s) => [s.name, { id: s.id, category: s.category }])), labels });
+        teams.push({ id: team.id, states: new Map(states.map((s) => [s.name, { id: s.id, category: s.category }])), labels, cycles: await ensureCycles(tenantId, team.id) });
     }
     const out: World['projects'] = [];
     for (const p of PROJECTS.slice(0, projects)) {
@@ -177,8 +181,33 @@ async function ensureConfiguration(tenantId: string, slug: string, projects: num
     return { tenantId, ctx, writerIds, teams, projects: out, typeIds: types.map((t) => t.id) };
 }
 
+/**
+ * A6a: a team's cycles, written once: fortnightly windows, the first half
+ * before today and closed, the rest from the week of today. Written raw: a
+ * person makes no cycle in the past.
+ */
+async function ensureCycles(tenantId: string, teamId: string): Promise<Array<{ id: string; past: boolean }>> {
+    const half = CYCLES_PER_TEAM / 2;
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const first = today - (half * 14 + 7) * DAY;
+    // guardrail-allow: n+1 — a seed reads a team's cycles once.
+    const existing = await prisma.cycle.findMany({ where: { tenantId, teamId }, orderBy: { number: 'asc' }, select: { id: true, completedAt: true }, take: CYCLES_PER_TEAM });
+    if (existing.length > 0) return existing.map((c) => ({ id: c.id, past: c.completedAt !== null }));
+    const data = Array.from({ length: CYCLES_PER_TEAM }, (_, i) => {
+        const startsOn = new Date(first + i * 14 * DAY);
+        const endsOn = new Date(startsOn.getTime() + 13 * DAY);
+        return { id: randomUUID(), tenantId, teamId, number: i + 1, startsOn, endsOn, fromSchedule: true, completedAt: i < half ? new Date(endsOn.getTime() + DAY) : null };
+    });
+    // guardrail-allow: n+1 — one insert of a team's cycles, once.
+    await prisma.cycle.createMany({ data });
+    return data.map((c) => ({ id: c.id, past: c.completedAt !== null }));
+}
+
 interface Row {
     id: string;
+    /** A6a: the cycle the item is planned in, or none. */
+    cycleId: string | null;
     projectId: string;
     teamId: string;
     number: number;
@@ -233,6 +262,9 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
         const deletionIds = Array.from({ length: DELETED_GROUPS }, () => randomUUID());
         const rng = stream(slug, `items:${p}`);
         const fieldRng = stream(slug, `fields:${p}`);
+        const cycleRng = stream(slug, `cycles:${p}`);
+        const past = team.cycles.filter((c) => c.past);
+        const open = team.cycles.filter((c) => !c.past);
         for (const [j, i] of indices.entries()) {
             const state = team.states.get(rng.weighted(STATE_MIX))!;
             const assigneeId = rng.chance(ASSIGNED) ? w.writerIds[assigneeRank(rng)]! : null;
@@ -259,8 +291,12 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
                 else v.textValue = fieldRng.pick(CUSTOMERS);
                 values.push(v);
             }
+            const closed = state.category === 'DONE' || state.category === 'CANCELLED';
+            const pool = closed ? past : open.slice(0, 4);
+            const cycleId = pool.length > 0 && cycleRng.chance(IN_CYCLE) ? cycleRng.pick(pool).id : null;
             rows.push({
                 id: ids[j]!,
+                cycleId,
                 projectId: project.id,
                 teamId: team.id,
                 number: j + 1,
@@ -294,20 +330,21 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
     await prisma.$executeRaw`
         INSERT INTO "pm"."WorkItem" ("id", "tenantId", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory",
             "priority", "assigneeId", "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt",
-            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId")
+            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId")
         SELECT t."id", ${tenantId}, t."projectId", t."teamId", t."number", t."typeId", t."title", t."stateId",
                t."stateCategory"::"pm"."WorkflowStateCategory", t."priority"::"pm"."WorkItemPriority", t."assigneeId",
                t."createdByUserId", t."parentId", t."sortKey", t."dueDate"::date, t."startedAt", t."completedAt", t."cancelledAt",
-               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId"
+               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId"
           FROM unnest(${col('id')}::text[], ${col('projectId')}::text[], ${col('teamId')}::text[], ${col('number')}::int[],
                       ${col('typeId')}::text[], ${col('title')}::text[], ${col('stateId')}::text[], ${col('stateCategory')}::text[],
                       ${col('priority')}::text[], ${col('assigneeId')}::text[], ${col('createdByUserId')}::text[], ${col('parentId')}::text[],
                       ${col('sortKey')}::text[], ${col('dueDate')}::timestamptz[], ${col('startedAt')}::timestamptz[],
                       ${col('completedAt')}::timestamptz[], ${col('cancelledAt')}::timestamptz[], ${col('createdAt')}::timestamptz[],
-                      ${col('deletedAt')}::timestamptz[], ${col('deletedByUserId')}::text[], ${col('deletionId')}::text[])
+                      ${col('deletedAt')}::timestamptz[], ${col('deletedByUserId')}::text[], ${col('deletionId')}::text[],
+                      ${col('cycleId')}::text[])
             AS t("id", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory", "priority", "assigneeId",
                  "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt", "createdAt",
-                 "deletedAt", "deletedByUserId", "deletionId")`;
+                 "deletedAt", "deletedByUserId", "deletionId", "cycleId")`;
     const labelled = rows.filter((r) => r.labelId);
     if (labelled.length > 0) {
         await prisma.$executeRaw`
@@ -362,6 +399,9 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemLabel"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."PmComment"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."CustomFieldValue"');
+    // A6a: the insert trigger wrote one transition row an item.
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemTransition"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Cycle"');
 }
 
 /** Up to four comments on each live item, by writers, after the item was made. */
@@ -428,6 +468,14 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
             SELECT count(*) AS n FROM "pm"."WorkItem" WHERE "tenantId" = ${tenantId}
                AND "priorityRank" <> CASE "priority" WHEN 'URGENT' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 WHEN 'LOW' THEN 4 ELSE 5 END`;
         if (Number(ranked[0]?.n ?? 0) > 0) problems.push(`${slug} has items whose priority rank does not follow their priority`);
+        // A6a: every team's cycles, about a third of the items in one, and one transition row an item at least.
+        const teams = await prisma.team.count({ where: { tenantId } });
+        const cycles = await prisma.cycle.count({ where: { tenantId } });
+        if (cycles !== teams * CYCLES_PER_TEAM) problems.push(`${slug} has ${cycles} cycles, the seed ${teams * CYCLES_PER_TEAM}`);
+        const planned = await prisma.workItem.count({ where: { tenantId, cycleId: { not: null } } });
+        if (planned < count * IN_CYCLE * 0.8 || planned > count * IN_CYCLE * 1.2) problems.push(`${slug} has ${planned} items in a cycle, about ${Math.round(count * IN_CYCLE)} expected`);
+        const recorded = await prisma.workItemTransition.count({ where: { tenantId } });
+        if (recorded < count) problems.push(`${slug} has ${recorded} transition rows, fewer than one an item`);
     }
     return problems;
 }

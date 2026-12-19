@@ -228,6 +228,8 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                     number: n,
                     stateId: target.id,
                     stateCategory: target.category,
+                    // A6a: a cycle is its team's; a move to another team leaves it (the composite key would refuse it).
+                    ...(crossTeam ? { cycleId: null } : {}),
                     ...(row.id === id ? { sortKey: rootKey } : {}),
                 });
                 if (count === 0) throw new ConflictError('The work item was moved by someone else.', { reason: 'CONCURRENT_MOVE' });

@@ -515,6 +515,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['FINDING_REVIEW_PREPARE', 'FINDING_REVIEW_APPROVE', 'FINDING_REVIEW_RETURN'],
         why: 'FINDING_REVIEW_<action>, the action a FindingReviewAction union (#6036)',
     },
+    'src/app-layer/usecases/pm/cycle.ts': {
+        sites: 1,
+        codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],
+        why: 'auditCycle(<action>), the PM module\'s one cycle audit helper (A6a)',
+    },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app-layer/usecases/scim-users.ts': {
         sites: 1,

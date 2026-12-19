@@ -143,6 +143,47 @@ export interface WorkItemAffordances {
     manageCustomFields: boolean;
 }
 
+/** A cycle's status, derived from its dates and the rollover (A6a). */
+export type CycleStatusName = 'upcoming' | 'current' | 'ended' | 'completed';
+
+/** A cycle as the views name it (pickers, filters, lanes and the column; A6). */
+export interface ViewCycle {
+    id: string;
+    teamId: string;
+    number: number;
+    name: string | null;
+    /** `YYYY-MM-DD`, inclusive. */
+    startsOn: string;
+    endsOn: string;
+    status: CycleStatusName;
+}
+
+/** A cycle's live, visible items not cancelled: in scope, started (or done), done. */
+export interface CycleCounts {
+    scope: number;
+    started: number;
+    completed: number;
+}
+
+/** A cycle as `GET /pm/cycles` and `GET /pm/cycles/:id` return it (A6a). */
+export interface CycleData extends ViewCycle {
+    fromSchedule: boolean;
+    completedAt: string | null;
+    daysLeft: number;
+    counts: CycleCounts;
+}
+
+/** A team's cycle settings (`GET /pm/teams/:id/cycle-schedule`); `saved` false: never saved, the defaults. */
+export interface CycleScheduleData {
+    teamId: string;
+    saved: boolean;
+    enabled: boolean;
+    lengthWeeks: number;
+    firstStartsOn: string;
+    upcomingCount: number;
+    rollover: 'NEXT_CYCLE' | 'NO_CYCLE';
+}
+
 /**
  * What the views menu offers this viewer (`savedViewAffordances`, asked on
  * the server, A5c4); `null` on a page for a reader without `pm_views.view`.

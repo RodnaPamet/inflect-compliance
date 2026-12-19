@@ -769,6 +769,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/SavedViewRepository.ts lists the views a person may read (equality on tenantId, the person's own or "
         + 'SHARED, an optional projectId, ORDER BY name, id, take 201), served by [tenantId, createdByUserId, projectId] and '
         + '[tenantId, visibility, projectId]; a workspace holds tens of views (A5a).',
+    Cycle:
+        "repositories/pm/CycleRepository.ts lists a team's or the workspace's cycles (equality on tenantId and teamId, ORDER BY "
+        + "startsOn, id, take 500), served by [tenantId, teamId, startsOn]; the rollover's open cycles by [tenantId, completedAt, "
+        + 'endsOn]; a team makes a cycle a fortnight (A6a).',
+    CycleSchedule:
+        "repositories/pm/CycleRepository.ts lists the workspace's schedules (equality on tenantId, take 500), one per team, "
+        + 'served by [tenantId, teamId] (A6a).',
     CrmQuoteDocumentLink:
         'usecases/crm/quote-documents.ts reads one revision\'s customer links newest first (equality on tenantId ' +
         'and revisionId, ORDER BY createdAt DESC, take 100), served by [tenantId, revisionId, createdAt]; a ' +

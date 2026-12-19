@@ -43,6 +43,9 @@ model Team {
   workflowStates WorkflowState[]
   projects       Project[]
   labels         Label[]
+  /// A6: the team's cycles and its cycle schedule.
+  cycles         Cycle[]
+  cycleSchedule  CycleSchedule?
 
   @@unique([id, tenantId])
   @@unique([tenantId, name])
@@ -227,6 +230,11 @@ model WorkItem {
   deletedByUserId String?
   /// Rows deleted together share it, so a restore brings back exactly them.
   deletionId      String?
+  /// A6: the cycle of the item's own team it is planned in, by the composite
+  /// FK to `Cycle(id, teamId, tenantId)`, RESTRICT: deleting a named cycle
+  /// clears its items first. A move to another team clears it in the same
+  /// `UPDATE`.
+  cycleId         String?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
@@ -234,6 +242,7 @@ model WorkItem {
   type      WorkItemType      @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
   assignee  TenantMembership? @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
   createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
+  cycle     Cycle?            @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
   parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   subItems  WorkItem[]        @relation("PmWorkItemParent")
 
@@ -266,6 +275,8 @@ model WorkItem {
   @@index([tenantId, assigneeId, sortKey, id])
   @@index([tenantId, dueDate, id])
   @@index([tenantId, typeId])
+  /// A6: a cycle's counts and the burn-up's scope.
+  @@index([tenantId, cycleId, stateCategory])
   /// Deleting or merging a state finds its items across projects.
   @@index([tenantId, stateId])
   @@index([tenantId, deletionId])
