@@ -1626,6 +1626,7 @@
   "This module’s records cannot be exported now.": "Записите на този модул не могат да бъдат изнесени сега.",
   "This note names a document layout this build cannot render.": "Тази разписка посочва оформление на документ, което тази версия на приложението не може да изобрази.",
   "This organization already has as many rule templates as it may.": "Организацията вече има максималния брой шаблони за правила.",
+  "This organization does not hold the {0} module.": "Тази организация няма модула {0}.",
   "This organization has already tried or bought a module of this plan.": "Тази организация вече е пробвала или купила модул от този план.",
   "This organization has not been granted every module of this plan.": "На тази организация не са предоставени всички модули от този план.",
   "This pack is not one of your chosen packs.": "Този пакет не е от избраните от вас пакети.",

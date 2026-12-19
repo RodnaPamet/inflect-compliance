@@ -6,7 +6,9 @@
  *     (canManageTenants). Creator becomes OWNER of the new tenant.
  *     `provisionAllOrgAdminsToTenant` fans ADMIN rows to the OTHER
  *     ORG_ADMINs (the creator already has OWNER, which the
- *     unique constraint preserves).
+ *     unique constraint preserves). An optional `modules` list keeps
+ *     only those of the organization's granted modules (P12.3b); the
+ *     answer carries `access`, the review of what resulted.
  *
  *   GET /api/org/[orgSlug]/tenants
  *     list every tenant under the org. Any org member can read. Each row
@@ -36,12 +38,15 @@ export const POST = withApiErrorHandling(
             name: body.name,
             slug: body.slug,
             financialYearEnd: body.financialYearEnd ?? null,
+            modules: body.modules ?? null,
         });
 
         return NextResponse.json(
             {
                 tenant: result.tenant,
                 provisionedAdmins: result.provisionedAdmins,
+                // The review of the resulting access (P12.3b); null when unread.
+                access: result.access,
             },
             { status: 201 },
         );
