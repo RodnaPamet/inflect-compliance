@@ -1114,12 +1114,13 @@ openshell-gateway   europe-west1-b   e2-standard-2 (2 vCPU / 8 GiB)
 
 ### Why this shape
 
-The project has **one** commitment, `agrent-inflect-e2-3yr` (36-month,
-GENERAL\_PURPOSE\_E2, europe-west1, `VCPU;MEMORY = 4;32768`, active to
-2029-09-21), and a commitment is **regional and aggregated across the family**,
-not per-VM. `agrent` and `inflect-compliance` are both `e2-highmem-2` in
-europe-west1 and together consume it **exactly**, so this third VM bills
-entirely on-demand. The last time one of these VMs was resized beyond the
+The project has **two** commitments, both 36-month GENERAL\_PURPOSE\_E2 in
+europe-west1: `agrent-inflect-e2-3yr` (`VCPU;MEMORY = 4;32768`, to 2029-09-21)
+and `inflect-compliance-e2-3yr-add` (`2;16384`, 2026-12-19 to 2029-12-19, bought
+when `inflect-compliance` moved to `e2-highmem-4`). A commitment is **regional
+and aggregated across the family**, not per-VM. `agrent` (`e2-highmem-2`) and
+`inflect-compliance` (`e2-highmem-4`) together consume them **exactly**, so this
+third VM bills entirely on-demand. The last time one of these VMs was resized beyond the
 commitment it billed about EUR 64 per month and was reverted the same day.
 
 RAM and CPU come from a measurement, not a guess. On the lab VM a 0.1.6 gateway
