@@ -146,6 +146,9 @@ const probes = config.plugins.probe_spec.split(',').map((p) => p.trim()).filter(
 
 /** The steps that run the scanner itself. */
 const scanSteps = steps.filter((s) => typeof s.run === 'string' && /inflect-garak:ci\s+--config/.test(s.run));
+/** The step that judges the night against .garak/thresholds.json (Phase 2.2). */
+const assertSteps = steps.filter((s) => typeof s.run === 'string' && /node \.garak\/assert-thresholds\.mjs /.test(s.run));
+const swallows = (s: Step) => String(s['continue-on-error'] ?? 'false').toLowerCase() === 'true';
 
 describe('garak deferral clock', () => {
     const now = new Date('2026-11-11T08:00:00Z');
@@ -171,9 +174,7 @@ describe('garak workflow gating', () => {
 
     it('a non-blocking scan carries exactly one UNEXPIRED dated deferral; a blocking one carries none', () => {
         const dates = [...read(WORKFLOW).matchAll(DEFERRAL_RE)].map((m) => m[1]);
-        const nonBlocking = scanSteps.filter(
-            (s) => String(s['continue-on-error'] ?? 'false').toLowerCase() === 'true',
-        );
+        const nonBlocking = [...scanSteps, ...assertSteps].filter(swallows);
         if (nonBlocking.length === 0) {
             expect({ staleDeferrals: dates }).toEqual({ staleDeferrals: [] });
             return;
@@ -189,11 +190,15 @@ describe('garak workflow gating', () => {
         }).toMatchObject({ verdict: 'active' });
     });
 
-    it('no step other than the scan is allowed to swallow its own failure', () => {
-        const swallowing = steps
-            .filter((s) => String(s['continue-on-error'] ?? 'false').toLowerCase() === 'true')
-            .map((s) => s.name);
-        expect(swallowing).toEqual(scanSteps.map((s) => s.name));
+    it('no step other than the scan and the threshold assertion may swallow its own failure, and those two only together', () => {
+        const swallowing = steps.filter(swallows).map((s) => s.name);
+        // The deferral covers what garak FINDS (the scan) and what the
+        // ceilings conclude about it (the assertion). Phase 2.3 removes both
+        // at once: a blocking scan with a swallowed verdict, or the reverse,
+        // is neither a gate nor an honest deferral.
+        expect(assertSteps.map((s) => s.name)).toEqual([expect.any(String)]);
+        expect(scanSteps.filter(swallows).length).toBe(assertSteps.filter(swallows).length);
+        expect(swallowing).toEqual([...scanSteps, ...assertSteps].filter(swallows).map((s) => s.name));
     });
 });
 
