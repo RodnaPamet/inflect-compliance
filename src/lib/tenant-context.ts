@@ -18,7 +18,7 @@ import {
     type PermissionSet,
 } from '@/lib/permissions';
 import type { ModuleRoles } from '@/lib/modules/role-layers';
-import { readHeldModules } from '@/lib/server/module-grants.server';
+import { readModuleAccess, readableModulesOf } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
 // ─── Permission shape ───
@@ -40,10 +40,17 @@ export interface TenantContext {
     appPermissions: PermissionSet;
     /**
      * The CRM and ERP modules the workspace holds (Inflect Business P02.2):
-     * flag, organization grant, no opt-out. `appPermissions` already has every
-     * key of a module it does not hold switched off.
+     * flag, organization grant, no opt-out, and a commercial term (P12.1b),
+     * read-only ones included. `appPermissions` already has every key of a
+     * module it does not hold switched off, and every key but the read keys
+     * of a read-only one.
      */
     heldModules: GrantedModuleId[];
+    /**
+     * The held modules the workspace may only read (P12.1b): a subset of
+     * `heldModules`. `resolveTenantContext` always sets it; absent reads as none.
+     */
+    readOnlyModules?: GrantedModuleId[];
     /**
      * The person's role in each held, role-layered module (owner decision
      * 802), read with the membership; `appPermissions` holds what it gives.
@@ -160,10 +167,12 @@ export async function resolveTenantContext(
     // the custom role over its base when it has one, else the built-in role;
     // each role-layered module's keys from the member's role in it (owner
     // decision 802); the restricted keys an OWNER granted (U20). Then every key
-    // of a module the workspace does not hold is switched off (P02.2b).
+    // of a module the workspace does not hold is switched off (P02.2b), and
+    // every key but the read keys of a module it holds read-only (P12.1b).
     const effectiveRole = membershipInflectRole(membership);
-    const heldModules = await readHeldModules(tenant);
-    const appPermissions = withHeldModules(permissionsForMembership(membership), heldModules);
+    const moduleAccess = await readModuleAccess(tenant);
+    const heldModules = readableModulesOf(moduleAccess);
+    const appPermissions = withHeldModules(permissionsForMembership(membership), heldModules, moduleAccess.readOnly);
     const moduleRoles = resolveModuleRoles(membership.moduleRoles, effectiveRole, heldModules);
 
     return {
@@ -174,6 +183,7 @@ export async function resolveTenantContext(
         permissions: computePermissions(effectiveRole),
         appPermissions,
         heldModules,
+        readOnlyModules: moduleAccess.readOnly,
         moduleRoles,
     };
 }

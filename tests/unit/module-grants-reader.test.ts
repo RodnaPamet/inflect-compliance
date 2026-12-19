@@ -2,26 +2,37 @@
  * Whether a workspace holds CRM or ERP (Inflect Business P02.1, decisions D2
  * and D14; `src/lib/server/module-grants.server.ts`).
  *
- * Three terms, all required: the release flag names the workspace (U19), its
- * organization holds a live grant (U26), and the workspace has not opted out
- * (U26). A workspace with no organization holds nothing. The flag is asked
- * first, so a workspace it does not name (every workspace in production
- * today) costs no read.
+ * Four terms, all required: the release flag names the workspace (U19), its
+ * organization holds a live grant (U26), the workspace has not opted out
+ * (U26), and the organization's commercial term is not NONE (P12.1b). A
+ * workspace with no organization holds nothing. The flag is asked first, so a
+ * workspace it does not name (every workspace in production today) costs no
+ * read. A lapsed term holds a module READ-ONLY: readable, never acted on.
  */
 const mockPrisma = {
     tenant: { findUnique: jest.fn() },
     organizationModuleGrant: { findMany: jest.fn() },
     tenantModuleOptOut: { findMany: jest.fn() },
+    organizationModuleSubscription: { findMany: jest.fn() },
 };
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: mockPrisma, prisma: mockPrisma }));
 
+let mockBillingMode: 'SAAS' | 'SELFHOSTED' = 'SELFHOSTED';
+jest.mock('@/lib/billing/billing-mode', () => ({ getBillingMode: () => mockBillingMode }));
+
+import type { NextRequest } from 'next/server';
 import { MODULE_NOT_GRANTED } from '@/lib/modules/gate';
 import {
+    MODULE_READ_ONLY,
+    assertModuleAdmitsRequest,
     assertTenantHoldsModule,
     readHeldModuleFlags,
     readHeldModules,
+    readModuleAccess,
+    readModuleJobAdmission,
     tenantHoldsModule,
-    tenantSlugHoldsModule,
+    tenantMayReadModule,
+    tenantSlugMayReadModule,
 } from '@/lib/server/module-grants.server';
 
 function setAllowlists(crm: string | undefined, erp: string | undefined) {
@@ -42,14 +53,26 @@ function grants(modules: string[], optOuts: string[] = []) {
 
 const ACME = { id: 't-acme', slug: 'acme', organizationId: 'org-1' };
 
+const DAY = 86_400_000;
+const at = (days: number) => new Date(Date.now() + days * DAY);
+
+/** The organization's subscription rows, as the reader selects them. */
+function subscriptions(rows: Array<Partial<Record<string, unknown>> & { offer: string; status: string }>) {
+    mockPrisma.organizationModuleSubscription.findMany.mockResolvedValue(
+        rows.map((r) => ({ seats: null, trialEndsAt: null, graceEndsAt: null, endedAt: null, exportUntil: null, ...r })),
+    );
+}
+
 beforeEach(() => {
     jest.clearAllMocks();
+    mockBillingMode = 'SELFHOSTED';
     grants(['CRM', 'ERP']);
+    subscriptions([]);
     mockPrisma.tenant.findUnique.mockResolvedValue({ ...ACME, deletedAt: null });
 });
 afterEach(() => setAllowlists(undefined, undefined));
 
-describe('the three terms', () => {
+describe('the four terms', () => {
     it('holds nothing, and reads nothing, while the flag names the workspace for nothing', async () => {
         setAllowlists('beta', 'beta');
         expect(await readHeldModules(ACME)).toEqual([]);
@@ -104,23 +127,133 @@ describe('the three terms', () => {
     });
 });
 
+describe('the commercial term (P12.1b)', () => {
+    beforeEach(() => setAllowlists('acme', 'acme'));
+
+    it('self-hosted with no subscription holds in full, after one bounded read of the subscriptions', async () => {
+        expect(await readModuleAccess(ACME)).toEqual({ full: ['CRM', 'ERP'], readOnly: [] });
+        expect(mockPrisma.organizationModuleSubscription.findMany).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.organizationModuleSubscription.findMany.mock.calls[0][0]).toMatchObject({
+            where: { organizationId: 'org-1' },
+        });
+        expect(mockPrisma.organizationModuleSubscription.findMany.mock.calls[0][0].take).toBeGreaterThan(0);
+    });
+
+    it('a hosted deployment with no subscription holds nothing, and reads no opt-out', async () => {
+        mockBillingMode = 'SAAS';
+        expect(await readModuleAccess(ACME)).toEqual({ full: [], readOnly: [] });
+        expect(mockPrisma.tenantModuleOptOut.findMany).not.toHaveBeenCalled();
+    });
+
+    it('a lapsed trial holds the module read-only: readable, never acted on', async () => {
+        subscriptions([{ offer: 'CRM', status: 'TRIALING', trialEndsAt: at(-20), graceEndsAt: at(-6) }]);
+        expect(await readModuleAccess(ACME)).toEqual({ full: ['ERP'], readOnly: ['CRM'] });
+        expect(await readHeldModules(ACME)).toEqual(['ERP']);
+        expect(await tenantHoldsModule(ACME, 'CRM')).toBe(false);
+        expect(await tenantMayReadModule(ACME, 'CRM')).toBe(true);
+        expect(await readHeldModuleFlags(ACME)).toEqual({ crm: true, erp: true, pm: false });
+    });
+
+    it('a suspension holds read-only and an ended subscription holds nothing', async () => {
+        subscriptions([
+            { offer: 'CRM', status: 'SUSPENDED' },
+            { offer: 'ERP', status: 'ENDED', endedAt: at(-1), exportUntil: at(29) },
+        ]);
+        expect(await readModuleAccess(ACME)).toEqual({ full: [], readOnly: ['CRM'] });
+        expect(await tenantMayReadModule(ACME, 'ERP')).toBe(false);
+    });
+
+    it('the best covering offer wins: a live BUSINESS subscription keeps a suspended CRM in full', async () => {
+        subscriptions([
+            { offer: 'CRM', status: 'SUSPENDED' },
+            { offer: 'BUSINESS', status: 'ACTIVE' },
+        ]);
+        expect(await readModuleAccess(ACME)).toEqual({ full: ['CRM', 'ERP'], readOnly: [] });
+    });
+
+    it('never grants: a live subscription without the organization’s grant holds nothing, and is not read', async () => {
+        grants([]);
+        subscriptions([{ offer: 'BUSINESS', status: 'ACTIVE' }]);
+        expect(await readModuleAccess(ACME)).toEqual({ full: [], readOnly: [] });
+        expect(mockPrisma.organizationModuleSubscription.findMany).not.toHaveBeenCalled();
+    });
+
+    it('never restores an opt-out: a read-only module the workspace switched off stays off', async () => {
+        grants(['CRM', 'ERP'], ['CRM']);
+        subscriptions([{ offer: 'CRM', status: 'SUSPENDED' }]);
+        expect(await readModuleAccess(ACME)).toEqual({ full: ['ERP'], readOnly: [] });
+    });
+
+    it('a job of a read-only module is refused as MODULE_READ_ONLY, of another module as before', async () => {
+        mockPrisma.tenant.findUnique.mockResolvedValue({ ...ACME, deletedAt: null });
+        subscriptions([{ offer: 'CRM', status: 'SUSPENDED' }]);
+        expect(await readModuleJobAdmission('CRM', { tenantId: 't-acme' })).toEqual({
+            admitted: false,
+            reason: MODULE_READ_ONLY,
+        });
+        expect(await readModuleJobAdmission('ERP', { tenantId: 't-acme' })).toEqual({
+            admitted: true,
+            heldModules: ['ERP'],
+        });
+    });
+});
+
+describe('the API gate and a read-only module', () => {
+    const req = (method: string, path: string) =>
+        ({ method, url: `https://app.example${path}` }) as unknown as NextRequest;
+
+    beforeEach(() => {
+        setAllowlists('acme', 'acme');
+        subscriptions([{ offer: 'CRM', status: 'SUSPENDED' }]);
+    });
+
+    it.each(['GET', 'HEAD'])('admits a %s under the module root', async (method) => {
+        await expect(assertModuleAdmitsRequest(ACME, req(method, '/api/t/acme/crm/accounts'))).resolves.toBeUndefined();
+    });
+
+    it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('refuses a %s as a 403 MODULE_READ_ONLY', async (method) => {
+        await expect(assertModuleAdmitsRequest(ACME, req(method, '/api/t/acme/crm/accounts'))).rejects.toMatchObject({
+            status: 403,
+            details: { reason: MODULE_READ_ONLY },
+        });
+    });
+
+    it('refuses a write to the module’s admin section the same way', async () => {
+        await expect(
+            assertModuleAdmitsRequest(ACME, req('POST', '/api/t/acme/admin/crm/pipelines')),
+        ).rejects.toMatchObject({ status: 403, details: { reason: MODULE_READ_ONLY } });
+    });
+
+    it('leaves a module held in full untouched', async () => {
+        await expect(assertModuleAdmitsRequest(ACME, req('POST', '/api/t/acme/erp/journals'))).resolves.toBeUndefined();
+    });
+
+    it('a module the workspace does not hold at all is still a 404', async () => {
+        subscriptions([{ offer: 'CRM', status: 'ENDED', endedAt: at(-40) }]);
+        await expect(assertModuleAdmitsRequest(ACME, req('GET', '/api/t/acme/crm/accounts'))).rejects.toMatchObject({
+            status: 404,
+            details: { reason: MODULE_NOT_GRANTED },
+        });
+    });
+});
+
 describe('the page gate, by slug', () => {
     it('reads the live workspace the slug names', async () => {
         setAllowlists('acme', undefined);
-        expect(await tenantSlugHoldsModule('acme', 'CRM')).toBe(true);
+        expect(await tenantSlugMayReadModule('acme', 'CRM')).toBe(true);
         expect(mockPrisma.tenant.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { slug: 'acme' } }));
     });
 
     it('a soft-deleted or unknown workspace holds nothing', async () => {
         setAllowlists('acme', undefined);
         mockPrisma.tenant.findUnique.mockResolvedValueOnce({ ...ACME, deletedAt: new Date() });
-        expect(await tenantSlugHoldsModule('acme', 'CRM')).toBe(false);
+        expect(await tenantSlugMayReadModule('acme', 'CRM')).toBe(false);
         mockPrisma.tenant.findUnique.mockResolvedValueOnce(null);
-        expect(await tenantSlugHoldsModule('acme', 'CRM')).toBe(false);
+        expect(await tenantSlugMayReadModule('acme', 'CRM')).toBe(false);
     });
 
     it('reads nothing for a slug the flag does not name', async () => {
-        expect(await tenantSlugHoldsModule('acme', 'CRM')).toBe(false);
+        expect(await tenantSlugMayReadModule('acme', 'CRM')).toBe(false);
         expect(mockPrisma.tenant.findUnique).not.toHaveBeenCalled();
     });
 });
@@ -144,6 +277,12 @@ describe('the data gate', () => {
             details: { reason: MODULE_NOT_GRANTED },
         });
         expect(mockPrisma.tenant.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('answers a read-only module: its data may be read, and its keys refuse every write', async () => {
+        setAllowlists('acme', undefined);
+        subscriptions([{ offer: 'CRM', status: 'SUSPENDED' }]);
+        await expect(assertTenantHoldsModule(ctx('acme'), 'CRM')).resolves.toBeUndefined();
     });
 
     it('refuses when the organization holds no grant or the workspace opted out', async () => {

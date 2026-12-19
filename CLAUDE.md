@@ -6907,7 +6907,29 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   subscriptions again.
   `MODULE_PLAN_CHANGES_ACTIVE` (`module-plan-brake.ts`) refuses every event
   before it is recorded, so a redelivery applies once released.
-  `tests/guards/module-subscription-single-seam.test.ts` holds the writer.
+  `tests/guards/module-subscription-single-seam.test.ts` holds the writer,
+  and holds `module-grants.server.ts` as the subscriptions' one ACCESS reader.
+- **The commercial term is the module gate's fourth term, and READ-ONLY
+  reads and does nothing else** (P12.1b, `src/lib/server/module-grants.server.ts`).
+  `accessByWorkspace` intersects flag, grant, opt-out and term and splits each
+  workspace's modules into `full` and `readOnly` (NONE is not held). A request
+  context (session and API key) carries every readable module in
+  `heldModules` and the read-only ones in `readOnlyModules`;
+  `withHeldModules(set, held, readOnly)` keeps only a read-only module's
+  `view` / `*_view` keys (`isModuleReadKey`), and the API gate
+  (`assertModuleAdmitsRequest`) admits only GET and HEAD under its root,
+  refusing any other method with a 403 `MODULE_READ_ONLY` before the handler.
+  The page gate (`tenantSlugMayReadModule`) and the data gate
+  (`assertTenantHoldsModule`) admit it. Everything that ACTS stays on the
+  FULL-only readers (`readHeldModules`, `readHeldModulesById`,
+  `readHeldModulesByTenantIds`, `heldByWorkspace`, `tenantHoldsModule`): the
+  job and system contexts, the automation executor, the email outbox, task
+  reminders, the organization console and the public intake, booking and
+  quote links. A read-only module's job pauses (`MODULE_READ_ONLY`), and its
+  outbox events are held back with that code, never left waiting (they would
+  fill the oldest-first claim) and never replayed when a payment restores the
+  term. Never widen an acting reader to read-only: a lapsed term must stop
+  work, not merely hide buttons.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

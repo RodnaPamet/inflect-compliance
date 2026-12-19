@@ -7,7 +7,7 @@
  * job, every minute, turns committed rows into queued work:
  *
  *   claim (FOR UPDATE SKIP LOCKED) ─ held now? ─ enqueue(jobName, ids) ─ stamp publishedAt
- *                                  └ not held / no consumer ─ stamp heldBackAt + code
+ *                                  └ not held / read-only / no consumer ─ stamp heldBackAt + code
  *
  * Six rules, each one careless edit from being undone:
  *
@@ -49,7 +49,7 @@ import { logger } from '@/lib/observability/logger';
 import { recordModuleOutboxDispatch } from '@/lib/observability/integration-metrics';
 import { MODULE_POLICY_REVISION, moduleOfJobName } from '@/lib/modules/gate';
 import { moduleEventContracts } from '@/lib/modules/event-contracts';
-import { readHeldModulesByTenantIds } from '@/lib/server/module-grants.server';
+import { readModuleAccessByTenantIds } from '@/lib/server/module-grants.server';
 import type { ModuleEventJobPayload } from '../automation/module-outbox';
 
 /** Rows one pass publishes or holds back. */
@@ -61,7 +61,16 @@ export const MODULE_OUTBOX_RETENTION_DAYS = 30;
 /** Rows one pass deletes or reports, so a backlog never makes one pass unbounded. */
 const SWEEP_LIMIT = 1_000;
 
-export type ModuleOutboxHoldBackCode = 'UNKNOWN_JOB' | 'MODULE_NOT_HELD';
+/**
+ * Why an event was held back. `MODULE_READ_ONLY` (P12.1b): the workspace still
+ * reads the module, but its commercial term no longer admits work (a lapsed
+ * trial, a payment past its grace, a suspension), so its events do nothing.
+ * It is held back, not left waiting, so a read-only workspace's rows never fill
+ * the oldest-first claim; and, like every hold-back, it is never replayed when
+ * the term is restored.
+ */
+export const MODULE_OUTBOX_HOLD_BACK_CODES = ['UNKNOWN_JOB', 'MODULE_NOT_HELD', 'MODULE_READ_ONLY'] as const;
+export type ModuleOutboxHoldBackCode = (typeof MODULE_OUTBOX_HOLD_BACK_CODES)[number];
 
 export interface ModuleOutboxDispatchDeps {
     /** Whether a registered job of this name consumes module events. */
@@ -180,9 +189,13 @@ export async function dispatchModuleOutbox(
                  FOR UPDATE SKIP LOCKED`;
             if (rows.length === 0) return;
 
-            const held = await readHeldModulesByTenantIds(rows.map((r) => r.tenantId));
+            const access = await readModuleAccessByTenantIds(rows.map((r) => r.tenantId));
             const published: string[] = [];
-            const heldBack: Record<ModuleOutboxHoldBackCode, string[]> = { UNKNOWN_JOB: [], MODULE_NOT_HELD: [] };
+            const heldBack: Record<ModuleOutboxHoldBackCode, string[]> = {
+                UNKNOWN_JOB: [],
+                MODULE_NOT_HELD: [],
+                MODULE_READ_ONLY: [],
+            };
 
             for (const [index, row] of rows.entries()) {
                 const owner = moduleOfJobName(row.jobName);
@@ -190,8 +203,9 @@ export async function dispatchModuleOutbox(
                     heldBack.UNKNOWN_JOB.push(row.id);
                     continue;
                 }
-                if (!(held.get(row.tenantId) ?? []).includes(owner)) {
-                    heldBack.MODULE_NOT_HELD.push(row.id);
+                const ofWorkspace = access.get(row.tenantId);
+                if (!ofWorkspace?.full.includes(owner)) {
+                    heldBack[ofWorkspace?.readOnly.includes(owner) ? 'MODULE_READ_ONLY' : 'MODULE_NOT_HELD'].push(row.id);
                     continue;
                 }
                 try {
@@ -230,7 +244,7 @@ export async function dispatchModuleOutbox(
                     data: { publishedAt: now },
                 });
             }
-            for (const code of ['UNKNOWN_JOB', 'MODULE_NOT_HELD'] as const) {
+            for (const code of MODULE_OUTBOX_HOLD_BACK_CODES) {
                 if (heldBack[code].length === 0) continue;
                 await tx.moduleOutboxEvent.updateMany({
                     where: { id: { in: heldBack[code] }, ...unstamped },
@@ -243,7 +257,7 @@ export async function dispatchModuleOutbox(
                 });
             }
             result.published = published.length;
-            result.heldBack = heldBack.UNKNOWN_JOB.length + heldBack.MODULE_NOT_HELD.length;
+            result.heldBack = MODULE_OUTBOX_HOLD_BACK_CODES.reduce((sum, code) => sum + heldBack[code].length, 0);
         },
         { timeout: 30_000, maxWait: 10_000 },
     );

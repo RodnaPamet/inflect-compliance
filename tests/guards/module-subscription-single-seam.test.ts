@@ -7,9 +7,13 @@
  * skipped the event log, the stale-event rule or the organization's lock. This
  * guard holds the shape over the source:
  *
- *   - only `src/app-layer/usecases/module-subscriptions.ts` names either
+ *   - only `src/app-layer/usecases/module-subscriptions.ts` writes either
  *     table's delegate, through any client, and no raw SQL in `src/` names
  *     either;
+ *   - the subscriptions are read for ACCESS in one place,
+ *     `src/lib/server/module-grants.server.ts` (P12.1b), and only read there:
+ *     a second access reader would be a second answer to "may this workspace
+ *     use the module", which the module gate exists to give once;
  *   - the event command has exactly one caller, a platform-key route outside
  *     the tenant and organization trees that checks the key before it calls.
  *
@@ -21,6 +25,8 @@ import * as fs from 'node:fs';
 
 const WRITER = 'src/app-layer/usecases/module-subscriptions.ts';
 const PLATFORM_ROUTE = 'src/app/api/admin/organizations/[slug]/module-subscriptions/route.ts';
+/** The module gate: the one reader of the subscriptions for access (P12.1b). */
+const ACCESS_READER = 'src/lib/server/module-grants.server.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -50,9 +56,14 @@ describe('the module subscription tables', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('are read by the subscription usecase alone', () => {
+    it('are read by the subscription usecase and the module gate alone', () => {
         const readers = sources.filter((s) => delegateCalls(s.code).length > 0).map((s) => s.rel);
-        expect(readers).toEqual([WRITER]);
+        expect(readers.sort()).toEqual([WRITER, ACCESS_READER].sort());
+    });
+
+    it('the module gate reads the subscriptions only, and never the event log', () => {
+        const calls = delegateCalls(sources.find((s) => s.rel === ACCESS_READER)?.code ?? '');
+        expect(calls).toEqual([{ table: 'organizationModuleSubscription', verb: 'findMany' }]);
     });
 
     it('no raw SQL in src names either table', () => {

@@ -13,6 +13,8 @@ const mockPrisma = {
     tenant: { findMany: jest.fn() },
     tenantMembership: { findMany: jest.fn() },
     organizationModuleGrant: { findMany: jest.fn() },
+    // No subscription: a self-hosted deployment holds a granted module in full (P12.1a's term).
+    organizationModuleSubscription: { findMany: jest.fn(async () => []) },
     tenantModuleOptOut: { findMany: jest.fn() },
 };
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: mockPrisma, prisma: mockPrisma }));

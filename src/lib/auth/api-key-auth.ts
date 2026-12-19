@@ -33,7 +33,7 @@ import prisma from '@/lib/prisma';
 import { getPermissionsForRole, withHeldModules, type PermissionSet } from '@/lib/permissions';
 import { computePermissions, type Permissions } from '@/lib/tenant-context';
 import { forbidden } from '@/lib/errors/types';
-import { readHeldModules } from '@/lib/server/module-grants.server';
+import { readModuleAccess, readableModulesOf } from '@/lib/server/module-grants.server';
 import type { RequestContext } from '@/app-layer/types';
 import {
     PrincipalUnresolvedError,
@@ -745,8 +745,10 @@ async function finaliseApiKeyAuth(
     // The modules the key's workspace holds (Inflect Business P02.2a), and
     // every key of a module it does not hold switched off (P02.2b), as for a
     // session. No query unless the release flag names the workspace.
-    const heldModules = await readHeldModules(apiKey.tenant);
-    const appPermissions = withHeldModules(scopedPermissions, heldModules);
+    // A module held read-only (P12.1b) keeps only its read keys.
+    const moduleAccess = await readModuleAccess(apiKey.tenant);
+    const heldModules = readableModulesOf(moduleAccess);
+    const appPermissions = withHeldModules(scopedPermissions, heldModules, moduleAccess.readOnly);
 
     const ctx: RequestContext = {
         requestId: crypto.randomUUID(),
@@ -779,6 +781,7 @@ async function finaliseApiKeyAuth(
         // or in a job it started sees a module's tasks only while the
         // workspace holds the module.
         heldModules,
+        ...(moduleAccess.readOnly.length > 0 ? { readOnlyModules: moduleAccess.readOnly } : {}),
     };
 
     // ── Narrow an AGENT-BOUND credential to its principal, HERE ──────────

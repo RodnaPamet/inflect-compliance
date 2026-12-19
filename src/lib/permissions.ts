@@ -787,23 +787,42 @@ export function moduleOfPermissionDomain(domain: string): GrantedModuleId | null
  * refuse a module key the request does not hold, and a module's agent tools,
  * each gated by a key of its own module, are neither offered nor run. Never
  * widens anything.
+ *
+ * A module the workspace holds READ-ONLY (`readOnly`, P12.1b: its
+ * organization's commercial term lapsed or is suspended) keeps only its read
+ * keys (`isModuleReadKey`: `view` and `*_view`), so every write of it is
+ * refused while its data stays readable. A module named in `readOnly` but not
+ * in `held` holds nothing.
  */
-export function withHeldModules(set: PermissionSet, held: readonly string[] | null | undefined): PermissionSet {
+export function withHeldModules(
+    set: PermissionSet,
+    held: readonly string[] | null | undefined,
+    readOnly: readonly string[] | null | undefined = [],
+): PermissionSet {
     const holds = held ?? [];
+    const reads = readOnly ?? [];
     const out = { ...set } as unknown as Record<string, Record<string, boolean>>;
     let changed = false;
     for (const domain of Object.keys(out)) {
         const owner = moduleOfPermissionDomain(domain);
-        if (!owner || holds.includes(owner)) continue;
+        if (!owner) continue;
+        const readOnlyHeld = holds.includes(owner) && reads.includes(owner);
+        if (holds.includes(owner) && !readOnlyHeld) continue;
         const actions = out[domain];
         if (!actions || typeof actions !== 'object') continue;
+        const kept = (action: string, granted: boolean) => readOnlyHeld && granted === true && isModuleReadKey(action);
         // Nothing to switch off: keep the caller's object (a role-layered
         // module's domains are all false in every inflect role's set).
-        if (!Object.values(actions).some((granted) => granted === true)) continue;
-        out[domain] = Object.fromEntries(Object.keys(actions).map((a) => [a, false]));
+        if (!Object.entries(actions).some(([a, granted]) => granted === true && !kept(a, granted))) continue;
+        out[domain] = Object.fromEntries(Object.entries(actions).map(([a, granted]) => [a, kept(a, granted)]));
         changed = true;
     }
     return changed ? (out as unknown as PermissionSet) : set;
+}
+
+/** A module key that only reads (`view`, `*_view`): what a read-only module keeps (P12.1b). */
+export function isModuleReadKey(action: string): boolean {
+    return action === 'view' || action.endsWith('_view');
 }
 
 // The two agent read predicates (#3710) live in `agent-inventory-read.ts` so a

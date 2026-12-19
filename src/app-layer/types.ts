@@ -223,6 +223,14 @@ export interface RequestContext {
      */
     heldModules?: readonly GrantedModuleId[];
     /**
+     * The held modules this request may only READ (Inflect Business P12.1b):
+     * the organization's commercial term lapsed or is suspended. A subset of
+     * `heldModules`; their keys are already narrowed to the read keys, and the
+     * API gate refuses any method but GET and HEAD under their roots. Absent
+     * or empty: every held module is held in full.
+     */
+    readOnlyModules?: readonly GrantedModuleId[];
+    /**
      * The person's role in each held, role-layered module (owner decision 802;
      * today PM): what `withModuleRoles` laid the module's keys from, read fresh
      * when the context is built and never from a session claim (D16). A held

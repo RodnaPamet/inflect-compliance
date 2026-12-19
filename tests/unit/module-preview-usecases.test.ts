@@ -35,6 +35,8 @@ jest.mock('@/lib/prisma', () => ({
                 args.where.module.in.map((module) => ({ module })),
             ),
         },
+        // No subscription: a self-hosted deployment holds a granted module in full (P12.1a's term).
+        organizationModuleSubscription: { findMany: jest.fn(async () => []) },
         tenantModuleOptOut: { findMany: jest.fn(async () => []) },
     },
 }));
