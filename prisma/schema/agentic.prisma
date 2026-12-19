@@ -4817,12 +4817,24 @@ model OpenShellSandboxLease {
   /// The credential provider the gateway attached, so a leaked sandbox can be
   /// chased to what it could reach. A NAME, never a secret, which is the
   /// property `attachProvider` holds at the transport.
-  providerName String
+  ///
+  /// NULL only for a CODE sandbox (agent code execution, Step 2): model-written
+  /// code holds no credential, so none is attached. The CHECK
+  /// `OpenShellSandboxLease_code_sandbox_shape` refuses a NULL on any other
+  /// lease, and refuses a provider on a code lease.
+  providerName String?
 
   /// Stable, greppable identity of the work that owns it, e.g.
-  /// `gcp-posture-collect`. Not a foreign key: the owner may be a collection
-  /// rather than a row in this schema, and a FK would force one shape on both.
+  /// `gcp-posture-collect`, or `agent-code-execution` for a run's code sandbox.
+  /// Not a foreign key: the owner may be a collection rather than a row in this
+  /// schema, and a FK would force one shape on both.
   ownerJob String
+
+  /// The run that owns a CODE sandbox, and set exactly then (the same CHECK).
+  /// Not a foreign key, on this table's rule: the row lives as long as the
+  /// sandbox, and a cascade from the run would drop the lease of a sandbox that
+  /// still exists. Unique: one live code sandbox per run.
+  runId String?
 
   openedAt DateTime @default(now())
 
@@ -4833,6 +4845,9 @@ model OpenShellSandboxLease {
   /// claiming one sandbox under either identifier is the double-open this
   /// table's idempotency depends on refusing.
   @@unique([sandboxName])
+  /// One live code sandbox per run; also the session's and the
+  /// reconciliation's lookup by run.
+  @@unique([runId])
   /// The kill switch's read: every live sandbox of one tenant.
   @@index([tenantId, openedAt])
   @@schema("public")

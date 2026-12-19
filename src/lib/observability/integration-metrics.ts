@@ -2525,3 +2525,24 @@ export function recordModuleOutboxDispatch(result: {
         if (count > 0) _moduleOutboxDispatch.add(count, { outcome });
     }
 }
+
+let _codeSandboxReconcile: Counter | undefined;
+
+/**
+ * The code sandbox reconciliation (agent code execution, Step 2): one count
+ * per code-sandbox lease the daily data-lifecycle pass looked at, by outcome.
+ * `LEFT_RUNNING` (its run is still running), `DELETED` (gone and its lease
+ * closed), `DELETE_FAILED` (left for the next pass), `TRANSPORT_ABSENT` (no
+ * gateway identity in this deploy, so nothing could be deleted), and
+ * `READ_TRUNCATED` once per pass that found more leases than it reads.
+ */
+export function recordCodeSandboxReconcile(attrs: { outcome: string }, count = 1): void {
+    if (count <= 0) return;
+    if (!_codeSandboxReconcile) {
+        _codeSandboxReconcile = getMeter().createCounter('agentic.code_execution.sandbox_reconcile', {
+            description: 'Code sandbox leases the daily reconciliation looked at, by outcome',
+            unit: '1',
+        });
+    }
+    _codeSandboxReconcile.add(count, { outcome: attrs.outcome });
+}

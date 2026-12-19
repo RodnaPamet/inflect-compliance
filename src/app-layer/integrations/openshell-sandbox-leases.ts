@@ -39,6 +39,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { DELETION_IS_SETTLED } from '@/lib/agentic/openshell/transport';
 import type { SandboxDecision } from '@/lib/agentic/openshell/sandbox-decisions';
+import { CODE_SANDBOX_OWNER_JOB } from '@/lib/agentic/code-execution/sandbox-ledger';
 
 export interface SandboxLease {
     /** What a RECORD names — this row, a decision row, an execution. */
@@ -52,7 +53,12 @@ export interface SandboxLease {
      * no-ops, answers ALREADY_ABSENT and leaves the container running (#6204).
      */
     readonly sandboxName: string;
-    readonly providerName: string;
+    /**
+     * NULL only on a run's CODE sandbox, which attaches no credential provider
+     * (agent code execution, Step 2; the CHECK
+     * `OpenShellSandboxLease_code_sandbox_shape` holds it).
+     */
+    readonly providerName: string | null;
     readonly ownerJob: string;
     readonly openedAt: Date;
 }
@@ -268,4 +274,75 @@ export async function sweepOpenSandboxLeases(db: PrismaTx, input: {
         }
     }
     return { attempted: leases.length, deleted, failed, coverage: 'running-work-only' };
+}
+
+/*
+    ═══════════════════════════════════════════════════════════════════════
+    A RUN'S CODE SANDBOX — agent code execution, Step 2
+    ═══════════════════════════════════════════════════════════════════════
+
+    The same row, the same rule (it lives exactly as long as the sandbox), with
+    two differences the CHECK `OpenShellSandboxLease_code_sandbox_shape` holds:
+    the owner is `CODE_SANDBOX_OWNER_JOB` and the lease names its RUN, and it
+    names NO provider, because model-written code holds no credential.
+
+    Written here rather than in the session so that this module stays the one
+    that writes the table. The session (`lib/agentic/code-execution/session.ts`)
+    is the only caller of the three functions below that change a row, and the
+    reconciliation (`usecases/code-sandbox-reconcile.ts`) the only other.
+*/
+
+/** A run's code sandbox, as its lease records it. */
+export interface CodeSandboxLease {
+    readonly sandboxId: string;
+    readonly sandboxName: string;
+    readonly openedAt: Date;
+}
+
+/**
+ * Open the lease of a run's code sandbox, once the gateway confirmed the create.
+ *
+ * A plain `create`, not the collector's `upsert`: the lease is unique on the
+ * run, and a second live code sandbox for one run is exactly what that unique
+ * refuses. The session reads (and deletes) an earlier segment's sandbox before
+ * it creates one, so a conflict here is a bug, and it surfaces as one.
+ */
+export async function openCodeSandboxLease(db: PrismaTx, input: {
+    readonly tenantId: string;
+    readonly runId: string;
+    readonly sandboxId: string;
+    readonly sandboxName: string;
+}): Promise<void> {
+    await db.openShellSandboxLease.create({
+        data: {
+            tenantId: input.tenantId,
+            runId: input.runId,
+            sandboxId: input.sandboxId,
+            sandboxName: input.sandboxName,
+            providerName: null,
+            ownerJob: CODE_SANDBOX_OWNER_JOB,
+        },
+    });
+}
+
+/** The run's live code sandbox, or null. One at most: the lease is unique on the run. */
+export async function readCodeSandboxLease(db: PrismaTx, runId: string): Promise<CodeSandboxLease | null> {
+    return db.openShellSandboxLease.findFirst({
+        where: { runId, ownerJob: CODE_SANDBOX_OWNER_JOB },
+        select: { sandboxId: true, sandboxName: true, openedAt: true },
+    });
+}
+
+/**
+ * Close a code sandbox's lease, once its ABSENCE is confirmed.
+ *
+ * The caller decides "confirmed" (a settled outcome, or `awaitDeleted`
+ * resolved after an ACCEPTED or a zero), and calls this only then. Keyed on the
+ * sandbox id and the code owner, so it can never close a collector's lease.
+ */
+export async function closeCodeSandboxLease(db: PrismaTx, input: { readonly sandboxId: string }): Promise<{ readonly closed: boolean }> {
+    const res = await db.openShellSandboxLease.deleteMany({
+        where: { sandboxId: input.sandboxId, ownerJob: CODE_SANDBOX_OWNER_JOB },
+    });
+    return { closed: res.count > 0 };
 }

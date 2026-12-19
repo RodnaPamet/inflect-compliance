@@ -4,9 +4,9 @@ inflect · agentic · agent code execution · design v1 · 2026-12-19
 
 > **Status: living design** — the owner decided on 2026-12-19 that an agent
 > may write code and run it, reversing the agent-runtime half of D-L1-4 and
-> its refusal of model-written code (D-L1-17). Nothing of the capability is
-> built yet. The **Current state** section is true today; the **Roadmap**
-> section is the plan, one pull request per step. This document is the source
+> its refusal of model-written code (D-L1-17). No agent can use the
+> capability yet. The **Current state** section is true today; the **Roadmap**
+> section is the plan, one pull request per step; Steps 0 to 2 are built. This document is the source
 > of truth for intent. If the code contradicts a fact here, the code wins and
 > the pull request that finds it corrects this document. If a step would have
 > to deviate from a decision below, stop and ask the owner.
@@ -85,11 +85,33 @@ table), and the NemoClaw child records the amendment of D-L1-4
   program in the image cannot connect out, write outside `/work` or install a
   package. The pin (`code-runner-image.ts`) is the digest of the first run on
   `main` (`sha256:2ad10967…`, tag `py3.12-20261219-cf9c67a99`), read back from
-  the registry; nothing boots it until Step 2 adds the run's sandbox.
+  the registry.
+- **The run's sandbox exists and nothing reaches it** (Step 2):
+  `src/lib/agentic/code-execution/session.ts` makes one session per run
+  segment. Its first `exec` creates the sandbox (the transport is built from
+  `codeSandboxTransportSpec()`: the code policy and the pinned image), opens
+  its lease under the run lease's fence, and writes `SANDBOX_CREATED` on the
+  run's ledger before anything runs; later calls reuse it; `close()` (run
+  settled or parked) deletes it by name, awaits its absence after an ACCEPTED
+  or a zero, closes the lease only then, and writes `SANDBOX_DELETED` or
+  `SANDBOX_DELETE_FAILED` (`code-execution/sandbox-ledger.ts`, the Managed
+  Agents session step's shape). A new segment deletes an earlier segment's
+  sandbox before it creates its own, and is refused
+  `PREVIOUS_SANDBOX_NOT_DELETED` when it cannot; an unreachable gateway is
+  `SANDBOX_UNREACHABLE`. No engine calls it, and capacity is not in it (Step 3).
 - **One lease row per live sandbox** (`OpenShellSandboxLease`, #4568): opened
   when the gateway confirms a create, closed when a delete settles, read by the
-  kill switch. Its `providerName` is NOT NULL, because every sandbox so far
-  carries a credential provider.
+  kill switch. A code sandbox's lease (owner `agent-code-execution`) names its
+  run (`runId`, unique) and no provider; the CHECK
+  `OpenShellSandboxLease_code_sandbox_shape` refuses a provider-less lease of
+  any other owner, and a run on one.
+- **The daily `data-lifecycle` job reconciles code sandboxes**
+  (`usecases/code-sandbox-reconcile.ts`): a code lease whose run is no longer
+  RUNNING (or is gone) has its sandbox deleted as the session would have,
+  reason `RECONCILED`; at most 200 leases a pass, counted by outcome on
+  `agentic.code_execution.sandbox_reconcile`. It reads and closes code leases
+  only, so a collector's sandbox is never touched, and without a gateway
+  identity it deletes nothing (`TRANSPORT_ABSENT`).
 - **A kill does not yet delete a sandbox.** `KILL_DELETES_SANDBOXES_ACTIVE` is
   `false`; the kill switch enumerates the leases and records
   `transport-absent` with the count it would have reached.
@@ -324,11 +346,23 @@ read whole.
 calls share one sandbox, a settled run leaves no lease and no sandbox, and a
 second run never sees the first one's files.
 
+Built: see Current state. Capacity (below) was left to Step 3: a capacity
+claim has to be taken before the gateway's create and held until the lease
+exists, which is the tool arm's work, and a crash between the gateway's create
+answer and the lease insert leaves a sandbox no lease names (its `inflect.dev/run`
+label names the run), which the reconciliation cannot find.
+
 ### Step 3 — The `run_code` tool
 
 - The tool definition, the arm in the funnel, the input references (D-CX-6),
   the result scan, the artefact store (encrypted), the per-call and per-run
   limits, the brake `CODE_EXECUTION_ACTIVE` (false).
+- The capacity claim (`CODE_SANDBOX_CAPACITY`, 2 deployment-wide and 1 per
+  workspace), and starting a stopped gateway through `gateway-start.ts`, both
+  before the session's create.
+- Building the session's transport from the environment with
+  `codeSandboxTransportSpec()`, and closing the session wherever a run settles
+  or parks.
 
 **Done when** the conformance suite holds, for the tool: an input reference to
 another run is refused; an output carrying a planted secret is flagged before

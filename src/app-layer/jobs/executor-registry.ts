@@ -583,6 +583,19 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             };
         })();
 
+    // Agent code execution, Step 2 — a run's code sandbox whose run is no
+    // longer running, found by its lease and deleted as the run's session
+    // would have. Bounded, metered, never a collector's sandbox; a dry run
+    // sends nothing. Before the tenant purge, which cascades the leases.
+    const codeSandboxes = payload.dryRun
+        ? null
+        : await (async () => {
+            const { reconcileCodeSandboxes, codeSandboxReconcileTransportFromEnv } = await import(
+                '../usecases/code-sandbox-reconcile'
+            );
+            return reconcileCodeSandboxes({ transport: codeSandboxReconcileTransportFromEnv });
+        })();
+
     // Agent 365 Step 5a — Work IQ delegated tokens past their expiry, staged
     // or claimed. Each is useless once expired; it is removed rather than
     // kept, because the owner's rule is that nothing of a member's Microsoft
@@ -631,7 +644,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge,
-            retentionResults, tenantPurge, managedAgentsCleanup, workIqTokensExpired, workIqToolListsExpired,
+            retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
         },
     );
 });

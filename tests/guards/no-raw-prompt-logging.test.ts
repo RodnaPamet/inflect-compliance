@@ -389,6 +389,7 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // readable, only the code worse.
     'src/app-layer/usecases/agent-circuit-breaker.ts — identifier bound elsewhere',
     'src/lib/agentic/circuit-breaker-store.ts — identifier bound elsewhere',
+    'src/lib/agentic/code-execution/session.ts — identifier bound elsewhere',
     // #5854 item 3: the retry pause's audit row names the run (`entityId`) and
     // where the paused segment began, ids and integers. The checkpoint's
     // transcript and results are never in scope at a sink: the store holds
@@ -1017,7 +1018,12 @@ const SINK_FLOOR = 30;
 // TYPES ('thinking', 'text', 'toolCall'). No block, text, argument or input
 // reaches either line; they say whether a run that read nothing was offered
 // tools (run 50290871552: it was, and the model stopped).
-const MEASURED_HOLES = 284;
+// 284 -> 289 on 2026-12-19 (agent code execution, Step 2). Five holes, all
+// `identifier bound elsewhere`, in `code-execution/session.ts`'s leak and
+// warn lines: the run's id, the sandbox's gateway name (a parameter), the
+// deletion's outcome and a closed failure code, and the step's lifecycle. The
+// program, its input and its output reach no sink; nothing runs code yet.
+const MEASURED_HOLES = 289;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field
