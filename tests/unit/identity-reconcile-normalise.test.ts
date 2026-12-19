@@ -350,15 +350,21 @@ describe('every function is total', () => {
             `${'0'.repeat(400)}1`,
         ];
         for (const p of pathological) {
-            const started = process.hrtime.bigint();
-            normaliseName(p);
-            normaliseUsername(p);
-            normaliseEmployeeNumber(p);
-            const ms = Number(process.hrtime.bigint() - started) / 1e6;
+            // The FASTEST of three runs. A garbage-collection pause or a busy
+            // runner lands in one run (310 ms once, in an in-band shard on
+            // 2026-12-19); catastrophic backtracking lands in every run, so
+            // the minimum keeps the detector and drops the noise.
+            const runs = [0, 1, 2].map(() => {
+                const started = process.hrtime.bigint();
+                normaliseName(p);
+                normaliseUsername(p);
+                normaliseEmployeeNumber(p);
+                return Number(process.hrtime.bigint() - started) / 1e6;
+            });
             // A generous ceiling: quadratic backtracking on these shapes takes
             // seconds to minutes, so this separates linear from catastrophic
             // without being a timing assertion in the flaky sense.
-            expect(ms).toBeLessThan(250);
+            expect(Math.min(...runs)).toBeLessThan(250);
         }
     });
 });
