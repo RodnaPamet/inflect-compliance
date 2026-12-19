@@ -1121,7 +1121,7 @@ sub-phases it brings and its rough size.
 | PR | Area | Islestone | Size |
 |---|---|---|---|
 | A1 (built) | Work core model: teams, states, projects, keys, types, items, relations, labels, `PmComment`, watchers, links | 2.1 | L |
-| A2 | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
+| A2 (in three parts) | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
 | A3 | List, board, detail, My Work | 2.3 | L |
 | A4 | The module's settings | decision 55 | M |
 | A5 | Custom fields and saved views | 2.4 | M |
@@ -1199,6 +1199,39 @@ As built (A1):
   engine's `@@map`); the isolation forward-lock, the person-column
   classification, the calendar projection, the retention inventory and the
   audit codes' Bulgarian labels list the new tables and columns.
+
+As built (A2a; A2 lands in three parts: a, the work configuration; b, work
+items, their keys, order and relations under the graph lock; c, comments,
+watchers, links, the Activity and the jobs):
+- **Teams, workflow states, types, labels and projects**, through Islestone's
+  2.2 rules: a new team seeded with its six states, one live default and at
+  least one live Done and one live Cancelled kept, a state's delete moving its
+  items to a named state of the same team, a label's delete detaching it in
+  batches with each item's version increased, prefixes never reused, a project
+  for life with its team, archive, delete and restore. The usecases are
+  `src/app-layer/usecases/pm/` (`team`, `workflow-state`, `work-item-type`,
+  `label`, `project`), each opening its transaction through `runInPmContext`;
+  the repositories `src/app-layer/repositories/pm/`; the pure rules
+  `src/app-layer/domain/pm/` (copied: the fractional index, keys, workflow
+  categories, type icons).
+- **Keys** (the module map, section 5): reads `pm_projects.view`; teams,
+  workflows, types and labels `pm_admin.manage`; projects
+  `pm_projects.create`, `.edit` and `.archive`
+  (`src/app-layer/policies/pm/work-config.ts`). Each route under
+  `/api/t/:slug/pm/` is a literal `requirePermission` of its key; the usecase
+  asks the module gate and the key again (`assertPm`), and a refusal writes
+  `AUTHZ_DENIED`. Visibility is the person's module role
+  (`src/app-layer/policies/pm/project-visibility.ts`): OWNER, ADMIN, MEMBER and
+  VIEWER see every live project, anyone else none until grants arrive.
+- **Notices**: a project's writes record `project` notices and a moved or
+  relabelled item `workItem` and `workItemPart` notices, each resolved before
+  the commit by the repository's own resolver
+  (`src/app-layer/repositories/pm/work-item-notices.ts`).
+- **Departures from Islestone**: a team's and a type's name taken is a 409
+  (`TEAM_NAME_TAKEN`, `TYPE_NAME_TAKEN`) from the usecase, where Islestone
+  left it to the unique index; a workflow state's route refuses a state of
+  another team than the one in its path (404), which Islestone's route did not
+  check.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

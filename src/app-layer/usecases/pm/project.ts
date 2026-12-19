@@ -1,0 +1,180 @@
+/**
+ * The PM module's projects (Islestone module A2; Islestone's `project.ts`,
+ * same licensor; templates, initiatives, due dates, pages and calendar sync
+ * join with their areas).
+ *
+ *   - A project's key prefix is unique in the workspace and never reused:
+ *     every prefix it has had stays in `ProjectKeyPrefix`, so old keys keep
+ *     resolving.
+ *   - A project belongs to one team for life (`PROJECT_TEAM_FIXED`).
+ *   - Deleting a project sets its `deletedAt` and nothing on its items: the
+ *     visibility predicate hides them everywhere, and every write to them is
+ *     a 404. A restore brings every item back as it was.
+ *   - Archiving keeps the items readable but out of the default list, and
+ *     refuses writes with `PROJECT_ARCHIVED` (409).
+ */
+import { logEvent } from '@/app-layer/events/audit';
+import type { RequestContext } from '@/app-layer/types';
+import { isValidKeyPrefix, normaliseKeyPrefix } from '@/app-layer/domain/pm/work-item-key';
+import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { assertCanArchiveProject, assertCanCreateProject, assertCanEditProject, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
+import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
+import type { PrismaTx } from '@/lib/db-context';
+import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { sanitizePlainText } from '@/lib/security/sanitize';
+
+import { ensureDefaultWorkItemTypes } from './work-item-type';
+
+function checkedPrefix(raw: string): string {
+    const prefix = normaliseKeyPrefix(raw);
+    if (!isValidKeyPrefix(prefix)) {
+        throw badRequest('A key prefix is 2 to 10 letters or digits, starting with a letter.', { reason: 'KEY_PREFIX_INVALID' });
+    }
+    return prefix;
+}
+
+async function assertPrefixFree(db: PrismaTx, ctx: RequestContext, prefix: string) {
+    if (await ProjectRepository.prefixTaken(db, ctx, prefix)) {
+        throw new ConflictError(`The key prefix ${prefix} is or was used in this workspace; prefixes are never reused.`, {
+            reason: 'KEY_PREFIX_TAKEN',
+        });
+    }
+}
+
+function checkedName(raw: string): string {
+    const name = sanitizePlainText(raw).trim();
+    if (!name) throw badRequest('A project needs a name.');
+    return name;
+}
+
+export async function listProjects(ctx: RequestContext, opts: { teamId?: string; includeArchived?: boolean } = {}) {
+    await assertCanReadWorkConfig(ctx);
+    return runInPmReadContext(ctx, async (db) => ProjectRepository.list(db, ctx, await visibleProjects(ctx, db), opts));
+}
+
+export async function getProject(ctx: RequestContext, projectId: string) {
+    await assertCanReadWorkConfig(ctx);
+    return runInPmReadContext(ctx, async (db) => {
+        const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
+        if (!project) throw notFound('Project not found');
+        return project;
+    });
+}
+
+export async function createProject(ctx: RequestContext, input: { teamId: string; name: string; keyPrefix: string }) {
+    await assertCanCreateProject(ctx);
+    const name = checkedName(input.name);
+    const keyPrefix = checkedPrefix(input.keyPrefix);
+    return runInPmContext(ctx, async (db) => {
+        if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
+        await assertPrefixFree(db, ctx, keyPrefix);
+        await ensureDefaultWorkItemTypes(db, ctx);
+        const project = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix });
+        await logEvent(db, ctx, {
+            action: 'PROJECT_CREATED',
+            entityType: 'Project',
+            entityId: project.id,
+            details: `Created project ${name} (${keyPrefix})`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created' },
+            metadata: { teamId: input.teamId, keyPrefix },
+        });
+        return project;
+    });
+}
+
+export async function updateProject(ctx: RequestContext, projectId: string, input: { name?: string; keyPrefix?: string; teamId?: string }) {
+    await assertCanEditProject(ctx, projectId);
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const project = await ProjectRepository.getVisible(db, ctx, v, projectId);
+        if (!project) throw notFound('Project not found');
+        if (input.teamId !== undefined && input.teamId !== project.teamId) {
+            throw new ConflictError('A project stays with its team.', { reason: 'PROJECT_TEAM_FIXED' });
+        }
+        const name = input.name !== undefined ? checkedName(input.name) : undefined;
+        let keyPrefix: string | undefined;
+        if (input.keyPrefix !== undefined) {
+            const next = checkedPrefix(input.keyPrefix);
+            if (next !== project.keyPrefix) {
+                await assertPrefixFree(db, ctx, next);
+                keyPrefix = next;
+            }
+        }
+        if ((name === undefined || name === project.name) && keyPrefix === undefined) return project;
+        await ProjectRepository.lock(db, ctx, projectId);
+        await ProjectRepository.update(db, ctx, projectId, { name, keyPrefix, previousPrefix: project.keyPrefix });
+        await logEvent(db, ctx, {
+            action: 'PROJECT_UPDATED',
+            entityType: 'Project',
+            entityId: projectId,
+            details: `Updated project ${project.name}`,
+            detailsJson: {
+                category: 'entity_lifecycle',
+                entityName: 'Project',
+                operation: 'updated',
+                changedFields: [...(name !== undefined && name !== project.name ? ['name'] : []), ...(keyPrefix ? ['keyPrefix'] : [])],
+            },
+            metadata: keyPrefix ? { fromPrefix: project.keyPrefix, toPrefix: keyPrefix } : undefined,
+        });
+        return (await ProjectRepository.getVisible(db, ctx, v, projectId))!;
+    });
+}
+
+export async function setProjectArchived(ctx: RequestContext, projectId: string, archived: boolean) {
+    await assertCanArchiveProject(ctx, projectId);
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const project = await ProjectRepository.getVisible(db, ctx, v, projectId);
+        if (!project) throw notFound('Project not found');
+        if (Boolean(project.archivedAt) === archived) return project;
+        await ProjectRepository.setArchived(db, ctx, projectId, archived ? new Date() : null);
+        await logEvent(db, ctx, {
+            action: archived ? 'PROJECT_ARCHIVED' : 'PROJECT_UNARCHIVED',
+            entityType: 'Project',
+            entityId: projectId,
+            details: `${archived ? 'Archived' : 'Unarchived'} project ${project.name}`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'updated', changedFields: ['archivedAt'] },
+        });
+        return (await ProjectRepository.getVisible(db, ctx, v, projectId))!;
+    });
+}
+
+export async function deleteProject(ctx: RequestContext, projectId: string) {
+    await assertCanArchiveProject(ctx, projectId);
+    return runInPmContext(ctx, async (db) => {
+        const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
+        if (!project) throw notFound('Project not found');
+        await ProjectRepository.softDelete(db, ctx, projectId);
+        await logEvent(db, ctx, {
+            action: 'PROJECT_DELETED',
+            entityType: 'Project',
+            entityId: projectId,
+            details: `Deleted project ${project.name}`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'deleted' },
+        });
+        return { deleted: true };
+    });
+}
+
+export async function restoreProject(ctx: RequestContext, projectId: string) {
+    await assertCanArchiveProject(ctx, projectId);
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const project = await ProjectRepository.getAny(db, ctx, projectId);
+        // A guest restores nothing it could not see once restored.
+        if (!project || !project.deletedAt || (v.kind === 'GRANTED' && !v.projectIds.includes(projectId))) {
+            throw notFound('Deleted project not found');
+        }
+        await ProjectRepository.restore(db, ctx, projectId);
+        await logEvent(db, ctx, {
+            action: 'PROJECT_RESTORED',
+            entityType: 'Project',
+            entityId: projectId,
+            details: `Restored project ${project.name}`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'restored' },
+        });
+        return (await ProjectRepository.getVisible(db, ctx, v, projectId))!;
+    });
+}

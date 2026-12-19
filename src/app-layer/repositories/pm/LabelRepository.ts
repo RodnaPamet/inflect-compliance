@@ -1,0 +1,98 @@
+/**
+ * The PM module's labels (Islestone module A2; Islestone's
+ * `LabelRepository.ts`, same licensor; a label on an item, A2b).
+ *
+ * The "being deleted" mark (`deletionStartedAt`) follows Kaneo's label
+ * deletion lock (pattern only, as Islestone recorded).
+ */
+import type { Prisma } from '@prisma/client';
+
+import type { PrismaTx } from '@/lib/db-context';
+import { recordNotice } from '@/lib/pm/live/collector';
+import type { RequestContext } from '@/app-layer/types';
+import { itemPartNotices } from './work-item-notices';
+
+export const LABEL_LIST_TAKE = 500;
+/** Detach rows per statement when a label is deleted. */
+export const LABEL_DETACH_BATCH = 500;
+
+const labelSelect = {
+    id: true,
+    teamId: true,
+    name: true,
+    color: true,
+    sortKey: true,
+    deletionStartedAt: true,
+} satisfies Prisma.LabelSelect;
+
+export class LabelRepository {
+    static async list(db: PrismaTx, ctx: RequestContext, opts: { teamId?: string } = {}) {
+        return db.label.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                deletionStartedAt: null,
+                ...(opts.teamId ? { OR: [{ teamId: null }, { teamId: opts.teamId }] } : {}),
+            },
+            orderBy: [{ sortKey: 'asc' }, { id: 'asc' }],
+            take: LABEL_LIST_TAKE,
+            select: labelSelect,
+        });
+    }
+
+    static async getById(db: PrismaTx, ctx: RequestContext, id: string) {
+        return db.label.findFirst({ where: { id, tenantId: ctx.tenantId }, select: labelSelect });
+    }
+
+    static async nameTaken(db: PrismaTx, ctx: RequestContext, teamId: string | null, name: string, exceptId?: string) {
+        const row = await db.label.findFirst({
+            where: { tenantId: ctx.tenantId, teamId, name, ...(exceptId ? { id: { not: exceptId } } : {}) },
+            select: { id: true },
+        });
+        return row !== null;
+    }
+
+    static async lastSortKey(db: PrismaTx, ctx: RequestContext): Promise<string | null> {
+        const last = await db.label.findFirst({
+            where: { tenantId: ctx.tenantId },
+            orderBy: [{ sortKey: 'desc' }, { id: 'desc' }],
+            select: { sortKey: true },
+        });
+        return last?.sortKey ?? null;
+    }
+
+    static async create(db: PrismaTx, ctx: RequestContext, data: { teamId: string | null; name: string; color?: string | null; sortKey: string }) {
+        return db.label.create({ data: { tenantId: ctx.tenantId, ...data }, select: labelSelect });
+    }
+
+    static async update(db: PrismaTx, ctx: RequestContext, id: string, data: { name?: string; color?: string | null; sortKey?: string }) {
+        return db.label.updateMany({ where: { id, tenantId: ctx.tenantId, deletionStartedAt: null }, data });
+    }
+
+    static async markDeleting(db: PrismaTx, ctx: RequestContext, id: string) {
+        return db.label.updateMany({
+            where: { id, tenantId: ctx.tenantId, deletionStartedAt: null },
+            data: { deletionStartedAt: new Date() },
+        });
+    }
+
+    /** One batch of the items a label is on, ascending, so a drain locks rows in id order. */
+    static async attachedItemIds(db: PrismaTx, ctx: RequestContext, labelId: string): Promise<string[]> {
+        const rows = await db.workItemLabel.findMany({
+            where: { tenantId: ctx.tenantId, labelId },
+            orderBy: { workItemId: 'asc' },
+            take: LABEL_DETACH_BATCH,
+            select: { workItemId: true },
+        });
+        return rows.map((r) => r.workItemId);
+    }
+
+    static async detachFrom(db: PrismaTx, ctx: RequestContext, labelId: string, workItemIds: readonly string[]) {
+        const result = await db.workItemLabel.deleteMany({ where: { tenantId: ctx.tenantId, labelId, workItemId: { in: [...workItemIds] } } });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('labels', workItemIds));
+        return result;
+    }
+
+    static async delete(db: PrismaTx, ctx: RequestContext, id: string) {
+        return db.label.deleteMany({ where: { id, tenantId: ctx.tenantId } });
+    }
+}
