@@ -163,9 +163,10 @@ export const MAIN_PAGES: readonly string[] = [
     '/issues',
     '/notifications',
     // The Islestone module's home (module map, F1) and its rail's work items
-    // and projects (A3), saved views (A5c4) and cycles (A6c), rail destinations as above.
+    // and projects (A3), saved views (A5c4), cycles (A6c) and forms (A8c), rail destinations as above.
     '/pm',
     '/pm/cycles',
+    '/pm/forms',
     '/pm/projects',
     '/pm/views',
     '/pm/work-items',
@@ -370,6 +371,8 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]',
     // Islestone module A6c: a PM cycle's page opens from the Cycles page.
     '/pm/cycles/[cycleId]',
+    // Islestone module A8c: a PM form's page opens from the Forms page.
+    '/pm/forms/[formId]',
     // Islestone module A7b: a PM project's milestones open from its page, a
     // milestone's page from them.
     '/pm/projects/[projectKey]/milestones',

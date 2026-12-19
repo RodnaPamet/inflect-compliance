@@ -71,6 +71,10 @@ const MIGRATED_PAGES = [
     'pm/cycles/page.tsx',
     'pm/cycles/[cycleId]/page.tsx',
     'pm/cycles/[cycleId]/loading.tsx',
+    // A8c: the Forms pages (components in src/components/pm/intake/).
+    'pm/forms/page.tsx',
+    'pm/forms/[formId]/page.tsx',
+    'pm/forms/[formId]/loading.tsx',
     // A7b: the milestone pages (components in src/components/pm/milestones/).
     'pm/projects/[projectKey]/milestones/page.tsx',
     'pm/projects/[projectKey]/milestones/loading.tsx',
