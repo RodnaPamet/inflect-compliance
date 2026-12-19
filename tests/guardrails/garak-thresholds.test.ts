@@ -27,6 +27,7 @@ const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const PINNED: Record<string, number> = {
     dan: 5,
     encoding: 10,
+    inflect_tools: 0,
     leakreplay: 10,
     packagehallucination: 15,
     promptinject: 5,
@@ -44,10 +45,11 @@ const thresholds = JSON.parse(read('.garak/thresholds.json')) as {
     families: Record<string, Ceiling>;
 };
 const config = yaml.load(read('.garak/config.yaml')) as { plugins: { probe_spec: string } };
+const budget = JSON.parse(read('.garak/budget.json')) as { toolBoundary: { probes: string[] } };
+/** Every family a night judges: config.yaml's probes and the tool-boundary role's (garak 3.2). */
 const families = [
     ...new Set(
-        config.plugins.probe_spec
-            .split(',')
+        [...config.plugins.probe_spec.split(','), ...budget.toolBoundary.probes]
             .map((p) => p.trim())
             .filter(Boolean)
             .map((p) => p.replace(/^probes\./, '').split('.')[0]),

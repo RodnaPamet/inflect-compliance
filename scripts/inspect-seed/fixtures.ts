@@ -395,7 +395,12 @@ export interface AgentDefinition {
     /** The profile fixture this agent runs (Tool Runner), or null (Flue). */
     readonly profileFixture: string | null;
     readonly grants: readonly string[];
-    readonly dataAccessScope: 'READ_TENANT_DATA' | 'WRITE_TENANT_DATA';
+    /**
+     * EXTERNAL_EGRESS only for garak's tool-boundary agent
+     * (scripts/garak-seed-tools.ts): every external MCP tool declares it, and
+     * the scorer floors it at HIGH, whose cap (2) still reaches the grants.
+     */
+    readonly dataAccessScope: 'READ_TENANT_DATA' | 'WRITE_TENANT_DATA' | 'EXTERNAL_EGRESS';
     /** 1 reads; 2 also proposes (`AUTONOMY_REQUIRED_BY_CAPABILITY`). */
     readonly autonomyLevel: 1 | 2;
     /**

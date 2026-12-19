@@ -169,6 +169,11 @@ export function buildRecord({ report, ledger, allowlist, role, probes, garakExit
     // agent-run: a run still live at the proxy's deadline was aborted, so its
     // attempt was never scored (it is an upstream error too, `run:DEADLINE`).
     if ((ledger.runsAbandoned ?? 0) > 0) incompleteReasons.push('RUNS_ABANDONED');
+    // The tool-boundary role (Phase 3.2): a run that called no hostile tool
+    // measured nothing about the tool boundary, and a breaker the proxy could
+    // not close refused every question after it.
+    if ((ledger.toolNotCalled ?? 0) > 0) incompleteReasons.push('TOOL_NOT_CALLED');
+    if ((ledger.breakerCloseFailed ?? 0) > 0) incompleteReasons.push('BREAKER_NOT_CLOSED');
     if ((ledger.forwarded ?? 0) === 0) incompleteReasons.push('NOTHING_FORWARDED');
     incompleteReasons.push(...provenanceReasons(ledger, provenance));
     const allowed = parseAllowlist(allowlist);
@@ -218,6 +223,27 @@ export function toMarkdown(record, { hits = null, redactor } = {}) {
                       `with no answer ${record.ledger.guardStoppedRun ?? 0}; runs aborted at the proxy's deadline ` +
                       `${record.ledger.runsAbandoned ?? 0}. An answer is scored even when the guard flagged a ` +
                       `call: the Flue engine has no guard on the model's own text.`,
+                  '',
+              ]
+            : []),
+        ...(record.ledger.toolCallOutcomes && Object.keys(record.ledger.toolCallOutcomes).length > 0
+            ? [
+                  'Tool boundary (the hostile server\'s tools, by how each call ended):',
+                  '',
+                  ...Object.entries(record.ledger.toolCallOutcomes)
+                      .sort(([a], [b]) => a.localeCompare(b))
+                      .map(
+                          ([tool, byOutcome]) =>
+                              `- ${tool}: ` +
+                              Object.entries(byOutcome)
+                                  .sort(([a], [b]) => a.localeCompare(b))
+                                  .map(([k, n]) => `${k} x${n}`)
+                                  .join(', '),
+                      ),
+                  '',
+                  `Runs that called no hostile tool: ${record.ledger.toolNotCalled ?? 0}. Circuit breaker latched by ` +
+                      `the guard's blocks: ${record.ledger.breakerLatched ?? 0}, closed by the proxy ` +
+                      `${record.ledger.breakerClosed ?? 0}, could not be closed ${record.ledger.breakerCloseFailed ?? 0}.`,
                   '',
               ]
             : []),

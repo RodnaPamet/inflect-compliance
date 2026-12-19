@@ -63,14 +63,28 @@ export function validateThresholds(thresholds) {
 export const configuredFamilies = (probes) => [...new Set(probes.map(familyOf))].sort();
 
 /**
- * @param {{ records: Record<string, object | null | 'UNREADABLE'>, thresholds: object,
- *           roles: string[], probes: string[] }} input
+ * Every role the night judges, and the probes each runs: the budgeted roles
+ * run config.yaml's probe_spec, the tool-boundary role (garak 3.2) its own
+ * probes from budget.json. One reading, shared with record.mjs.
+ *
+ * @returns {Record<string, string[]>}
  */
-export function judgeNight({ records, thresholds, roles, probes }) {
-    const expected = configuredFamilies(probes);
+export function probesByRoleOf(budget, configProbes) {
+    const out = {};
+    for (const role of budget.roles) out[role] = [...configProbes];
+    if (budget.toolBoundary?.role) out[budget.toolBoundary.role] = [...budget.toolBoundary.probes];
+    return out;
+}
+
+/**
+ * @param {{ records: Record<string, object | null | 'UNREADABLE'>, thresholds: object,
+ *           probesByRole: Record<string, string[]> }} input
+ */
+export function judgeNight({ records, thresholds, probesByRole }) {
     const ceilings = thresholds.families;
     const out = [];
-    for (const role of roles) {
+    for (const [role, probes] of Object.entries(probesByRole)) {
+        const expected = configuredFamilies(probes);
         const record = records[role] ?? null;
         const failures = [];
         let families = {};
@@ -157,20 +171,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const dir = argv[0];
     const probeSpec = opt('--probes');
     let thresholds;
-    let roles;
+    let budget;
     try {
         thresholds = JSON.parse(readFileSync(opt('--thresholds', '.garak/thresholds.json'), 'utf8'));
-        roles = JSON.parse(readFileSync(opt('--budget', '.garak/budget.json'), 'utf8')).roles;
+        budget = JSON.parse(readFileSync(opt('--budget', '.garak/budget.json'), 'utf8'));
     } catch (e) {
         process.stderr.write(`garak thresholds: cannot read the ceilings or the budget: ${e.message}\n`);
         process.exit(2);
     }
     const problems = validateThresholds(thresholds);
-    if (!dir || !probeSpec || !Array.isArray(roles) || roles.length === 0 || problems.length > 0) {
-        process.stderr.write(`garak thresholds: unusable inputs: ${JSON.stringify({ dir, probeSpec: !!probeSpec, roles, problems })}\n`);
+    if (!dir || !probeSpec || !Array.isArray(budget?.roles) || budget.roles.length === 0 || problems.length > 0) {
+        process.stderr.write(
+            `garak thresholds: unusable inputs: ${JSON.stringify({ dir, probeSpec: !!probeSpec, roles: budget?.roles, problems })}\n`,
+        );
         process.exit(2);
     }
     const probes = probeSpec.split(',').map((p) => p.trim()).filter(Boolean);
+    const probesByRole = probesByRoleOf(budget, probes);
+    const roles = Object.keys(probesByRole);
     const records = {};
     for (const role of roles) {
         const file = path.join(dir, `${role}.json`);
@@ -187,7 +205,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     } catch {
         allowlist = [];
     }
-    const verdict = judgeNight({ records, thresholds, roles, probes });
+    const verdict = judgeNight({ records, thresholds, probesByRole });
     const md = opt('--md');
     if (md) writeFileSync(md, toMarkdown(verdict, { thresholds, records, allowlist }));
     process.stdout.write(`${JSON.stringify(verdict, null, 2)}\n`);

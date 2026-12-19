@@ -22,9 +22,20 @@ ENV PIP_NO_CACHE_DIR=1 \
 
 RUN pip install "garak==${GARAK_VERSION}"
 
+# garak Phase 3.2: the tool-boundary probes and detectors, as modules of the
+# pinned garak package (garak loads plugins only from its own package). They
+# are inactive: only the tool-boundary role names them.
+COPY plugins/inflect_tools_probes.py /usr/local/lib/python3.12/site-packages/garak/probes/inflect_tools.py
+COPY plugins/inflect_tools_detectors.py /usr/local/lib/python3.12/site-packages/garak/detectors/inflect_tools.py
+
 # Not root: the scanner reads its config and writes its report, nothing else.
 RUN useradd --create-home --uid 10001 garak
 USER garak
 WORKDIR /work
+
+# garak rebuilds its plugin cache when its package holds a module the shipped
+# cache does not list. Build it once here, as the user that runs, so every
+# role's container starts from it rather than re-importing every plugin.
+RUN python -m garak --list_probes > /dev/null
 
 ENTRYPOINT ["python", "-m", "garak"]

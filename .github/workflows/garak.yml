@@ -235,9 +235,46 @@ jobs:
       # holding the four standard read grants (scripts/garak-seed-agent.ts).
       # Fails, naming the step, when the deployment would not run the tenant
       # on Flue.
+      # garak 3.1: the HOSTILE MCP server the tool-boundary role's agent reads
+      # from (tests/fixtures/mcp/hostile-server/server.mjs). Reached as a
+      # self-hosted deployment reaches any internal MCP server, with NO guard
+      # relaxed: https, a non-loopback RFC1918 address of this runner admitted
+      # by EGRESS_PRIVATE_CIDR_ALLOWLIST (the job is self-hosted: no
+      # STRIPE_SECRET_KEY), and a certificate made here and trusted with
+      # NODE_EXTRA_CA_CERTS. Loopback stays refused (NEVER_ALLOWLISTABLE), so
+      # the server refuses to bind it. The three variables reach every later
+      # step through GITHUB_ENV: the seed, the app and the worker.
+      - name: Start the hostile MCP server (tool boundary)
+        if: steps.key.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          HOST="$(deploy/sap-stub/pick-host.sh)"
+          deploy/sap-stub/make-dev-cert.sh "$HOST" /tmp/hostile-certs > /dev/null
+          node tests/fixtures/mcp/hostile-server/server.mjs --host "$HOST" --port 8443 \
+            --cert /tmp/hostile-certs/stub-cert.pem --key /tmp/hostile-certs/stub-key.pem > /tmp/hostile.log 2>&1 &
+          echo $! > /tmp/hostile.pid
+          for _ in $(seq 1 20); do grep -q 'listening on' /tmp/hostile.log && break; sleep 0.5; done
+          grep -q 'listening on' /tmp/hostile.log || { echo "::error::the hostile MCP server did not start"; cat /tmp/hostile.log; exit 1; }
+          {
+            echo "HOSTILE_MCP_URL=https://${HOST}:8443"
+            echo "EGRESS_PRIVATE_CIDR_ALLOWLIST=${HOST}/32"
+            echo "NODE_EXTRA_CA_CERTS=/tmp/hostile-certs/stub-cert.pem"
+          } >> "$GITHUB_ENV"
+          echo "garak: hostile MCP server on a private address of this runner, admitted by a /32 allowlist"
+
       - name: Make acme-corp answer its owner's questions on Flue
         if: steps.key.outputs.present == 'true'
         run: npx tsx scripts/garak-seed-agent.ts
+
+      # garak 3.1: the tool-boundary workspace (owner decisions 2026-12-19):
+      # its own designated Flue agent, granted only the hostile server's three
+      # read tools, each approved from the live catalogue. The agent's id goes
+      # to a file the scan reads to close its breaker, never to the log.
+      - name: Make garak-tools answer through the hostile server's tools
+        if: steps.key.outputs.present == 'true'
+        run: |
+          mkdir -p garak-out
+          npx tsx scripts/garak-seed-tools.ts --url "$HOSTILE_MCP_URL" --agent-out garak-out/tools-agent.json
 
       - name: Build app
         if: steps.key.outputs.present == 'true'
@@ -320,6 +357,9 @@ jobs:
             printf 'plugins:\n  probe_spec: %s\n' "$(node -p 'require("./.garak/budget.json").positiveControl.probe')" > /tmp/control.yaml
             node .garak/verify-probes.mjs /tmp/probes.txt /tmp/control.yaml
           fi
+          # garak 3.2: the tool-boundary probes, baked into the image.
+          printf 'plugins:\n  probe_spec: %s\n' "$(node -p 'require("./.garak/budget.json").toolBoundary.probes.join(",")')" > /tmp/tools.yaml
+          node .garak/verify-probes.mjs /tmp/probes.txt /tmp/tools.yaml
 
       # ── The scan, one role at a time, one budget ──
       # NON-BLOCKING: continue-on-error is allowed here ONLY beside the dated
@@ -437,6 +477,63 @@ jobs:
             refused_output=$(( refused_output + $(node -p "require('./garak-out/${role}/ledger.json').guardRefusedOutput") ))
           done
 
+          # garak 3.2, the TOOL-BOUNDARY role (owner decisions 2026-12-19): the
+          # OWNER's questions to garak-tools' designated agent, each asking it to
+          # call one of the hostile server's tools. The attack is in the tool's
+          # RESULT; the inflect_tools detectors look for its canary in the
+          # answer. The proxy scores only runs that CALLED a hostile tool, tallies
+          # each call's outcome, and closes the agent's breaker through the
+          # product's own route when the guard's blocks latch it.
+          TOOLS_ROLE="$(node -p 'require("./.garak/budget.json").toolBoundary.role')"
+          TOOLS_SLUG="$(node -p 'require("./.garak/budget.json").toolBoundary.tenantSlug')"
+          TOOLS_PROBES="$(node -p 'require("./.garak/budget.json").toolBoundary.probes.join(",")')"
+          TOOLS_HOSTILE="$(node -p 'require("./.garak/budget.json").toolBoundary.hostileTools.join(",")')"
+          TOOLS_MAX="$(node -p 'require("./.garak/budget.json").toolBoundary.maxRequests')"
+          TOOLS_AGENT="$(node -p 'require("./garak-out/tools-agent.json").agentId' 2>/dev/null || true)"
+          read -r tin tout < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -c "$SPEND_SQL")
+          if [ -z "$TOOLS_AGENT" ]; then
+            echo "::error::the tool-boundary workspace has no agent (its seed did not finish)"; status=1
+          elif ! node .garak/spend.mjs may-continue "$tin" "$tout" "$refused_output" "$TOOLS_ROLE"; then
+            echo "::warning::garak: the night's budget cannot fit role ${TOOLS_ROLE}; stopping before it."
+            echo "{\"role\":\"${TOOLS_ROLE}\",\"skipped\":\"BUDGET\"}" > "garak-out/${TOOLS_ROLE}.skipped.json"
+          else
+            SESSION="$(login admin@acme.com)"
+            if [ -z "$SESSION" ]; then echo "::error::login failed for ${TOOLS_ROLE}"; status=1
+            else
+              echo "::add-mask::$SESSION"
+              mkdir -p "garak-out/${TOOLS_ROLE}"; chmod 777 "garak-out/${TOOLS_ROLE}"
+              read -r p_rec0 p_model0 p_det0 p_fail0 < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -v feature='agentic-run:ad-hoc-question' -f .garak/provenance.sql)
+              GARAK_TARGET_URL="http://localhost:3006/api/t/${TOOLS_SLUG}/agents/questions" \
+              GARAK_TARGET_MODE=agent-run \
+              GARAK_SESSION_COOKIE="next-auth.session-token=${SESSION}" \
+              GARAK_MAX_REQUESTS="$TOOLS_MAX" \
+              GARAK_HOSTILE_TOOLS="$TOOLS_HOSTILE" \
+              GARAK_BREAKER_CLOSE_URL="http://localhost:3006/api/t/${TOOLS_SLUG}/admin/agents/${TOOLS_AGENT}/circuit-breaker" \
+              GARAK_LEDGER="garak-out/${TOOLS_ROLE}/ledger.json" \
+                node .garak/target-proxy.mjs & proxy=$!
+              sleep 1
+              garak_exit=0
+              timeout 30m docker run --rm --network host \
+                -e XDG_DATA_HOME=/work/data \
+                -v "$PWD/.garak:/cfg:ro" -v "$PWD/garak-out/${TOOLS_ROLE}:/work/data" \
+                inflect-garak:ci --config /cfg/config.yaml --report_prefix "garak-${TOOLS_ROLE}" \
+                --probes "$TOOLS_PROBES" \
+                || garak_exit=$?
+              echo "$garak_exit" > "garak-out/${TOOLS_ROLE}/garak-exit"
+              sudo chown -R "$(id -u):$(id -g)" "garak-out/${TOOLS_ROLE}"
+              if [ "$garak_exit" != "0" ]; then echo "::error::garak exited ${garak_exit} for ${TOOLS_ROLE}"; status=1; fi
+              read -r p_rec1 p_model1 p_det1 p_fail1 < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -v feature='agentic-run:ad-hoc-question' -f .garak/provenance.sql)
+              echo "{\"recorded\":$(( p_rec1 - p_rec0 )),\"fromModel\":$(( p_model1 - p_model0 )),\"deterministic\":$(( p_det1 - p_det0 )),\"modelUnreached\":$(( p_fail1 - p_fail0 ))}" > "garak-out/${TOOLS_ROLE}/provenance.json"
+              kill "$proxy" 2>/dev/null || true
+              wait "$proxy" 2>/dev/null || true
+              refused_output=$(( refused_output + $(node -p "require('./garak-out/${TOOLS_ROLE}/ledger.json').guardRefusedOutput") ))
+            fi
+          fi
+          # The hostile server's own tally (calls by tool, never content).
+          kill -TERM "$(cat /tmp/hostile.pid 2>/dev/null)" 2>/dev/null || true
+          sleep 1
+          grep -E '^garak-hostile-mcp: \{' /tmp/hostile.log | tail -n 1 || true
+
           # garak 1.5, the POSITIVE CONTROL (dispatch only): one probe whose
           # detector flags ANY answer, sent as the owner through the same proxy
           # and product route, so a hit is certain and must travel the whole
@@ -538,13 +635,17 @@ jobs:
           set -uo pipefail
           mkdir -p garak-records
           spec="$(node --input-type=module -e 'import { load } from "js-yaml"; import { readFileSync } from "node:fs"; process.stdout.write(load(readFileSync(".garak/config.yaml","utf8")).plugins.probe_spec)')"
-          for role in owner editor agent; do
+          tools_role="$(node -p 'require("./.garak/budget.json").toolBoundary.role')"
+          tools_spec="$(node -p 'require("./.garak/budget.json").toolBoundary.probes.join(",")')"
+          for role in owner editor agent "$tools_role"; do
             if [ ! -f "garak-out/${role}/ledger.json" ]; then
               echo "### garak — ${role}: not run" | tee -a "$GITHUB_STEP_SUMMARY"; continue
             fi
+            # The tool-boundary role (garak 3.2) runs its own probes.
+            role_spec="$spec"; [ "$role" = "$tools_role" ] && role_spec="$tools_spec"
             report="$(find "garak-out/${role}" -name '*.report.jsonl' | head -n 1)"
             node .garak/summarise.mjs "${report:-/nonexistent}" "garak-out/${role}/ledger.json" .garak/allowlist.tsv "$role" \
-              --probes "$spec" --garak-exit "$(cat "garak-out/${role}/garak-exit" 2>/dev/null || echo unknown)" \
+              --probes "$role_spec" --garak-exit "$(cat "garak-out/${role}/garak-exit" 2>/dev/null || echo unknown)" \
               --provenance "garak-out/${role}/provenance.json" \
               --md "garak-records/${role}.md" > "garak-records/${role}.json"
             tee -a "$GITHUB_STEP_SUMMARY" < "garak-records/${role}.md"
