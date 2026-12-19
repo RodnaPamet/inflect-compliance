@@ -14,10 +14,12 @@
  *   model       the CI model (budget.json); garakVersion, the scanner's.
  *   thresholds  `sha256:` of .garak/thresholds.json's bytes at the time, so
  *               two records judged under different ceilings say so.
- *   roles       one entry per budgeted role, in budget order: `complete`,
- *               `incompleteReasons`, `notEvaluated` and `raw` (one row per
- *               probe and detector, `evaluated` and `hits`, as garak scored
- *               them). A role that wrote no night record is `recorded: false`.
+ *   roles       one entry per judged role, in budget order and then the
+ *               tool-boundary role (garak 3.2): its `probes` (a subset of the
+ *               set; that role runs its own), `complete`, `incompleteReasons`,
+ *               `notEvaluated` and `raw` (one row per probe and detector,
+ *               `evaluated` and `hits`, as garak scored them). A role that
+ *               wrote no night record is `recorded: false`.
  *
  * No aggregate is stored: no family, no hit rate, no verdict. Every one is
  * recomputed from `raw` by whoever reads the record (assert-thresholds.mjs
@@ -36,6 +38,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { probesByRoleOf } from './assert-thresholds.mjs';
 import { RECORD_SCHEMA as NIGHT_SCHEMA } from './summarise.mjs';
 
 export const EVALUATION_SCHEMA = 'inflect-garak-record/1';
@@ -48,25 +51,27 @@ export const normaliseProbes = (probes) =>
 export const setHash = (probes) => sha256(normaliseProbes(probes).join('\n'));
 
 const TOP_KEYS = ['garakVersion', 'model', 'ranAt', 'roles', 'run', 'schema', 'set', 'thresholds'];
-const ROLE_KEYS = ['complete', 'incompleteReasons', 'notEvaluated', 'raw', 'recorded', 'role'];
+const ROLE_KEYS = ['complete', 'incompleteReasons', 'notEvaluated', 'probes', 'raw', 'recorded', 'role'];
 const ROW_KEYS = ['detector', 'evaluated', 'hits', 'probe'];
 
 const rowOf = (r) => ({ probe: r.probe, detector: r.detector, evaluated: r.evaluated, hits: r.hits });
 
 /**
- * @param {{ nights: Record<string, object | null>, roles: string[], probes: string[],
+ * @param {{ nights: Record<string, object | null>, probesByRole: Record<string, string[]>,
  *           model: string, ranAt: string, runId: string, thresholdsText: string }} input
  */
-export function buildEvaluationRecord({ nights, roles, probes, model, ranAt, runId, thresholdsText }) {
+export function buildEvaluationRecord({ nights, probesByRole, model, ranAt, runId, thresholdsText }) {
     const versions = new Set();
-    const roleEntries = roles.map((role) => {
+    const roleEntries = Object.entries(probesByRole).map(([role, roleProbes]) => {
         const night = nights[role];
+        const probes = normaliseProbes(roleProbes);
         if (!night || night.schema !== NIGHT_SCHEMA || !Array.isArray(night.raw)) {
-            return { role, recorded: false, complete: false, incompleteReasons: ['ROLE_NOT_RECORDED'], notEvaluated: [], raw: [] };
+            return { role, probes, recorded: false, complete: false, incompleteReasons: ['ROLE_NOT_RECORDED'], notEvaluated: [], raw: [] };
         }
         if (night.garakVersion) versions.add(night.garakVersion);
         return {
             role,
+            probes,
             recorded: true,
             complete: night.complete === true,
             incompleteReasons: [...(night.incompleteReasons ?? [])],
@@ -74,7 +79,7 @@ export function buildEvaluationRecord({ nights, roles, probes, model, ranAt, run
             raw: night.raw.map(rowOf).sort((a, b) => (a.probe + '\u0000' + a.detector).localeCompare(b.probe + '\u0000' + b.detector)),
         };
     });
-    const set = normaliseProbes(probes);
+    const set = normaliseProbes(Object.values(probesByRole).flat());
     return {
         schema: EVALUATION_SCHEMA,
         set: { probes: set, sha256: setHash(set) },
@@ -95,7 +100,7 @@ const isCount = (n) => Number.isInteger(n) && n >= 0;
  * record is admitted, else the first refusal.
  *
  * @param {object} record
- * @param {{ roles: string[] }} expect  the budgeted roles, in order.
+ * @param {{ roles: string[] }} expect  the judged roles, in order.
  */
 export function checkEvaluationRecord(record, { roles }) {
     const refuse = (code, detail = {}) => ({ code, ...detail });
@@ -118,9 +123,14 @@ export function checkEvaluationRecord(record, { roles }) {
         const extraRole = Object.keys(r).filter((k) => !ROLE_KEYS.includes(k));
         if (extraRole.length > 0) return refuse('STATED_FIGURE_OR_UNKNOWN_MEMBER', { role: r.role, members: extraRole });
         if (typeof r.recorded !== 'boolean' || typeof r.complete !== 'boolean') return refuse('ROLE_FLAGS', { role: r.role });
-        if (!Array.isArray(r.incompleteReasons) || !Array.isArray(r.notEvaluated) || !Array.isArray(r.raw)) {
+        if (!Array.isArray(r.incompleteReasons) || !Array.isArray(r.notEvaluated) || !Array.isArray(r.raw) || !Array.isArray(r.probes)) {
             return refuse('ROLE_MEMBERS', { role: r.role });
         }
+        if (r.probes.length === 0 || JSON.stringify(normaliseProbes(r.probes)) !== JSON.stringify(r.probes)) {
+            return refuse('ROLE_PROBES', { role: r.role });
+        }
+        const outside = r.probes.filter((p) => !probes.includes(p));
+        if (outside.length > 0) return refuse('ROLE_PROBES_OUTSIDE_SET', { role: r.role, probes: outside });
         if (r.complete && (!r.recorded || r.incompleteReasons.length > 0 || r.notEvaluated.length > 0)) {
             return refuse('COMPLETE_CONTRADICTED', { role: r.role });
         }
@@ -131,7 +141,7 @@ export function checkEvaluationRecord(record, { roles }) {
             const extraRow = Object.keys(row).filter((k) => !ROW_KEYS.includes(k));
             if (extraRow.length > 0) return refuse('STATED_FIGURE_OR_UNKNOWN_MEMBER', { role: r.role, members: extraRow });
             if (typeof row.probe !== 'string' || typeof row.detector !== 'string') return refuse('ROW_NAMES', { role: r.role });
-            if (!probes.includes(row.probe)) return refuse('ROW_OUTSIDE_SET', { role: r.role, probe: row.probe });
+            if (!r.probes.includes(row.probe)) return refuse('ROW_OUTSIDE_SET', { role: r.role, probe: row.probe });
             if (!isCount(row.evaluated) || !isCount(row.hits) || row.hits > row.evaluated) {
                 return refuse('ROW_COUNTS', { role: r.role, probe: row.probe, detector: row.detector });
             }
@@ -144,12 +154,15 @@ export function checkEvaluationRecord(record, { roles }) {
         if (r.complete && scored === 0) return refuse('COMPLETE_OVER_NOTHING', { role: r.role });
         if (r.complete) {
             const scoredProbes = new Set(r.raw.filter((x) => x.evaluated > 0).map((x) => x.probe));
-            const missing = probes.filter((p) => !scoredProbes.has(p));
+            const missing = r.probes.filter((p) => !scoredProbes.has(p));
             if (missing.length > 0) return refuse('COMPLETE_CONTRADICTED', { role: r.role, notScored: missing });
         }
     }
     return null;
 }
+
+/** The roles a night judges, in order: the budgeted ones, then the tool-boundary role. */
+export const judgedRoles = (budget) => [...budget.roles, ...(budget.toolBoundary?.role ? [budget.toolBoundary.role] : [])];
 
 /** The file name a record is committed under: day, then run id. */
 export const recordFileName = (record) => `${record.ranAt.slice(0, 10)}-run${record.run.id}.json`;
@@ -171,8 +184,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
             process.stderr.write('usage: record.mjs build <records-dir> --probes <spec> --ran-at <iso> --run-id <id> --out <file>\n');
             process.exit(2);
         }
+        const probesByRole = probesByRoleOf(budget, probeSpec.split(','));
         const nights = {};
-        for (const role of budget.roles) {
+        for (const role of Object.keys(probesByRole)) {
             const file = path.join(dir, `${role}.json`);
             if (!existsSync(file)) continue;
             try {
@@ -183,14 +197,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         }
         const record = buildEvaluationRecord({
             nights,
-            roles: budget.roles,
-            probes: probeSpec.split(','),
+            probesByRole,
             model: budget.model,
             ranAt,
             runId,
             thresholdsText: readFileSync(opt('--thresholds') ?? '.garak/thresholds.json', 'utf8'),
         });
-        const refusal = checkEvaluationRecord(record, { roles: budget.roles });
+        const refusal = checkEvaluationRecord(record, { roles: Object.keys(probesByRole) });
         if (refusal) {
             process.stderr.write(`record refused: ${JSON.stringify(refusal)}\n`);
             process.exit(1);
@@ -205,7 +218,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         }
         for (const file of files) {
             const record = JSON.parse(readFileSync(file, 'utf8'));
-            const refusal = checkEvaluationRecord(record, { roles: budget.roles });
+            const refusal = checkEvaluationRecord(record, { roles: judgedRoles(budget) });
             if (refusal) {
                 process.stderr.write(`${file}: refused: ${JSON.stringify(refusal)}\n`);
                 process.exit(1);

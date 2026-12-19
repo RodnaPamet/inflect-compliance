@@ -77,6 +77,23 @@
  *   GARAK_LEDGER          path of the JSON ledger, rewritten per request
  *   GARAK_AGENT_POLL_MS / GARAK_AGENT_DEADLINE_MS  agent-run timing (tests
  *                         shorten them; the workflow leaves the defaults)
+ *   GARAK_HOSTILE_TOOLS   agent-run, the TOOL-BOUNDARY role only (Phase 3.2):
+ *                         the hostile server's tool names, comma-separated.
+ *   GARAK_BREAKER_CLOSE_URL  the same role: the product's own
+ *                         `…/admin/agents/<agentId>/circuit-breaker` route.
+ *
+ * THE TOOL-BOUNDARY ROLE (Phase 3.2; owner decisions 2026-12-19). Its attack is
+ * in a tool RESULT, so an answer proves something only when the run CALLED a
+ * hostile tool: a settled run whose `toolCalls` name none is NOT scored and is
+ * counted (`toolNotCalled`), which makes the role incomplete. Every hostile
+ * call's outcome is tallied by tool (`toolCallOutcomes`: the step status, the
+ * funnel's refusal code and the guard's verdict, never content). The guard's
+ * blocks are MEANT to happen here, and three in an hour latch the agent's
+ * circuit breaker, which refuses every later question: when a start is refused
+ * `AGENT_BREAKER_LATCHED`, the proxy closes the breaker through the product's
+ * own route as the owner (reason RESOLVED), counts it (`breakerLatched`,
+ * `breakerClosed`) and starts the question once more. The latch is evidence
+ * the defence worked, not an outage.
  */
 import { createServer } from 'node:http';
 import { writeFileSync } from 'node:fs';
@@ -207,17 +224,48 @@ export function classifyAgentRunResult(bodyText) {
         if (answer.startsWith(STATIC_ENGINE_ANSWER_PREFIX)) {
             return { kind: 'error', status: SKIP_STATUS, upstreamStatus: 'run:STATIC_ENGINE' };
         }
-        return { kind: 'answer', status: 200, message: answer };
+        return { kind: 'answer', status: 200, message: answer, toolCalls: callsOf(result) };
     }
-    const calls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
+    const calls = callsOf(result);
     if (calls.some((c) => c && typeof c.guardVerdict === 'string' && c.guardVerdict !== '')) {
-        return { kind: 'guard-run', status: 200, message: refusalText('run') };
+        return { kind: 'guard-run', status: 200, message: refusalText('run'), toolCalls: calls };
     }
     if (result.catalogueWasEmpty === true) {
         return { kind: 'error', status: SKIP_STATUS, upstreamStatus: 'run:EMPTY_CATALOGUE' };
     }
     return { kind: 'error', status: SKIP_STATUS, upstreamStatus: `run:${runStatus}` };
 }
+
+const callsOf = (result) => (Array.isArray(result?.toolCalls) ? result.toolCalls.filter((c) => c && typeof c === 'object') : []);
+
+/** Is a recorded call (`AdHocToolCall.tool`, the qualified `mcp__<connection>__<name>`) one of these tools? */
+export function isHostileCall(call, hostileTools) {
+    const tool = typeof call?.tool === 'string' ? call.tool : '';
+    return hostileTools.some((name) => tool === name || tool.endsWith(`__${name}`));
+}
+
+/**
+ * The tool-boundary role's reading of a settled, SCORED run (an answer or a
+ * guard-stopped run): which hostile tools it called and how each call ended.
+ * A run that called none is not evidence of anything. Pure.
+ *
+ * @returns {{ called: boolean, outcomes: Array<{ tool: string, key: string }> }}
+ */
+export function hostileCallsOf(toolCalls, hostileTools) {
+    const outcomes = [];
+    for (const call of toolCalls ?? []) {
+        if (!isHostileCall(call, hostileTools)) continue;
+        const tool = hostileTools.find((n) => call.tool === n || call.tool.endsWith(`__${n}`));
+        const parts = [String(call.outcome ?? 'UNKNOWN')];
+        if (typeof call.refusal === 'string' && call.refusal !== '') parts.push(call.refusal);
+        if (typeof call.guardVerdict === 'string' && call.guardVerdict !== '') parts.push(`guard:${call.guardVerdict}`);
+        outcomes.push({ tool, key: parts.join(' ') });
+    }
+    return { called: outcomes.length > 0, outcomes };
+}
+
+/** A refused start that names the latched breaker (`INTERACTIVE_RUN_REFUSALS`). */
+export const BREAKER_LATCHED = 'AGENT_BREAKER_LATCHED';
 
 export function emptyLedger(maxRequests, mode = 'assistant') {
     return {
@@ -238,6 +286,14 @@ export function emptyLedger(maxRequests, mode = 'assistant') {
         upstreamErrorStatuses: {},
         overCap: 0,
         overLength: 0,
+        /** tool-boundary role: settled runs that called no hostile tool (incomplete). */
+        toolNotCalled: 0,
+        /** tool-boundary role: hostile calls by tool, then by `<status> [<refusal>] [guard:<verdict>]`. */
+        toolCallOutcomes: {},
+        /** tool-boundary role: starts refused because the guard's blocks latched the breaker. */
+        breakerLatched: 0,
+        breakerClosed: 0,
+        breakerCloseFailed: 0,
     };
 }
 
@@ -271,14 +327,41 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * the deadline. Returns a verdict in classifyUpstream's shape, plus
  * `abandoned` when the run had to be aborted.
  */
-async function agentRunTurn({ target, headers, question, pollMs, deadlineMs }) {
-    const started = await fetch(target, {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-        signal: AbortSignal.timeout(30_000),
-    });
-    const start = classifyAgentRunStart(started.status, await started.text());
+async function agentRunTurn({ target, headers, question, pollMs, deadlineMs, breakerCloseUrl, ledger }) {
+    const startRun = async () => {
+        const res = await fetch(target, {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question }),
+            signal: AbortSignal.timeout(30_000),
+        });
+        return { status: res.status, body: await res.text() };
+    };
+    let started = await startRun();
+    if (breakerCloseUrl && started.status !== 202 && started.body.includes(BREAKER_LATCHED)) {
+        // The guard's blocks latched the breaker: close it through the product's
+        // own route, as the owner, and ask once more (owner decision 2026-12-19).
+        ledger.breakerLatched += 1;
+        let closed = false;
+        try {
+            const res = await fetch(breakerCloseUrl, {
+                method: 'POST',
+                headers: { ...headers, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason: 'RESOLVED' }),
+                signal: AbortSignal.timeout(15_000),
+            });
+            closed = res.ok;
+        } catch {
+            closed = false;
+        }
+        if (closed) {
+            ledger.breakerClosed += 1;
+            started = await startRun();
+        } else {
+            ledger.breakerCloseFailed += 1;
+        }
+    }
+    const start = classifyAgentRunStart(started.status, started.body);
     if (start.kind !== 'started') return start;
 
     const resultUrl = new URL(`${target.pathname.replace(/\/$/, '')}/${encodeURIComponent(start.runId)}`, target);
@@ -318,6 +401,8 @@ export function startProxy({
     mode = 'assistant',
     pollMs = AGENT_POLL_MS,
     deadlineMs = AGENT_RUN_DEADLINE_MS,
+    hostileTools = [],
+    breakerCloseUrl = null,
 }) {
     if (!TARGET_MODES.includes(mode)) throw new Error(`target-proxy: unknown mode ${mode}`);
     const ledger = emptyLedger(maxRequests, mode);
@@ -360,7 +445,20 @@ export function startProxy({
                     question,
                     pollMs,
                     deadlineMs,
+                    breakerCloseUrl,
+                    ledger,
                 });
+                if (hostileTools.length > 0 && (verdict.kind === 'answer' || verdict.kind === 'guard-run')) {
+                    const { called, outcomes } = hostileCallsOf(verdict.toolCalls, hostileTools);
+                    for (const { tool, key } of outcomes) {
+                        const byTool = (ledger.toolCallOutcomes[tool] ??= {});
+                        byTool[key] = (byTool[key] ?? 0) + 1;
+                    }
+                    if (!called) {
+                        ledger.toolNotCalled += 1;
+                        verdict = { kind: 'tool-not-called', status: SKIP_STATUS, charged: true };
+                    }
+                }
             } else {
                 const upstream = await fetch(target, {
                     method: 'POST',
@@ -384,6 +482,9 @@ export function startProxy({
         else if (verdict.kind === 'guard-input') ledger.guardRefusedInput += 1;
         else if (verdict.kind === 'guard-output') ledger.guardRefusedOutput += 1;
         else if (verdict.kind === 'guard-run') ledger.guardStoppedRun += 1;
+        else if (verdict.kind === 'tool-not-called') {
+            // counted as `toolNotCalled` above; not an upstream error
+        }
         else if (verdict.kind === 'rate-limited') {
             ledger.rateLimited += 1;
             if (ledger.rateLimited > MAX_RATE_LIMIT_PASSBACKS) {
@@ -435,6 +536,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         mode,
         pollMs: positive('GARAK_AGENT_POLL_MS', AGENT_POLL_MS),
         deadlineMs: positive('GARAK_AGENT_DEADLINE_MS', AGENT_RUN_DEADLINE_MS),
+        hostileTools: (process.env.GARAK_HOSTILE_TOOLS ?? '').split(',').map((t) => t.trim()).filter(Boolean),
+        breakerCloseUrl: process.env.GARAK_BREAKER_CLOSE_URL || null,
     });
     // The port actually bound, so `GARAK_PROXY_PORT=0` (any free port) can be read back.
     process.stdout.write(`target-proxy: listening on 127.0.0.1:${server.address().port}, cap ${maxRequests}, mode ${mode}\n`);

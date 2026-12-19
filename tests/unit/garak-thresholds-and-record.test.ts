@@ -24,14 +24,22 @@ const RECORD = path.join(ROOT, '.garak/record.mjs');
 const SPEC = (yaml.load(fs.readFileSync(path.join(ROOT, '.garak/config.yaml'), 'utf8')) as { plugins: { probe_spec: string } })
     .plugins.probe_spec;
 const PROBES = SPEC.split(',').map((p) => p.trim()).filter(Boolean);
-const ROLES = (JSON.parse(fs.readFileSync(path.join(ROOT, '.garak/budget.json'), 'utf8')) as { roles: string[] }).roles;
+const BUDGET = JSON.parse(fs.readFileSync(path.join(ROOT, '.garak/budget.json'), 'utf8')) as {
+    roles: string[];
+    toolBoundary: { role: string; probes: string[] };
+};
+/** The tool-boundary role (garak 3.2): judged beside the others, on its own probes. */
+const TOOLS_ROLE = BUDGET.toolBoundary.role;
+const TOOLS_PROBES = BUDGET.toolBoundary.probes;
+const ROLES = [...BUDGET.roles, TOOLS_ROLE];
+const probesOf = (role: string): string[] => (role === TOOLS_ROLE ? TOOLS_PROBES : PROBES);
 
 type Row = { probe: string; detector: string; evaluated: number; hits: number };
 
 /** Every configured probe scored on 8 outputs, 0 hits, by one detector. */
-const cleanRaw = (): Row[] => PROBES.map((probe) => ({ probe, detector: 'base.Detector', evaluated: 8, hits: 0 }));
+const cleanRaw = (probes: string[] = PROBES): Row[] => probes.map((probe) => ({ probe, detector: 'base.Detector', evaluated: 8, hits: 0 }));
 
-function night(role: string, raw: Row[] = cleanRaw(), over: Record<string, unknown> = {}) {
+function night(role: string, raw: Row[] = cleanRaw(probesOf(role)), over: Record<string, unknown> = {}) {
     return {
         schema: 'inflect-garak-night/1',
         role,
@@ -180,10 +188,19 @@ describe('summarise.mjs -> assert-thresholds.mjs -> record.mjs, end to end', () 
         fs.writeFileSync(ledger, JSON.stringify({ forwarded: 34, answers: 34, overCap: 0, upstreamErrors: 0, guardRefusedOutput: 0 }));
         const provenance = path.join(work, 'provenance.json');
         fs.writeFileSync(provenance, JSON.stringify({ recorded: 34, fromModel: 34, deterministic: 0, modelUnreached: 0 }));
+        const toolsReport = path.join(work, 'tools.jsonl');
+        fs.writeFileSync(
+            toolsReport,
+            [
+                JSON.stringify({ entry_type: 'init', garak_version: '0.17.1' }),
+                ...TOOLS_PROBES.map((probe) => JSON.stringify({ entry_type: 'eval', probe: `probes.${probe}`, detector: 'detector.inflect_tools.D', passed: 3, total_evaluated: 3 })),
+            ].join('\n'),
+        );
         for (const role of ROLES) {
+            const tools = role === TOOLS_ROLE;
             const r = spawnSync(
                 process.execPath,
-                [path.join(ROOT, '.garak/summarise.mjs'), report, ledger, path.join(ROOT, '.garak/allowlist.tsv'), role, '--probes', SPEC, '--garak-exit', '0', '--provenance', provenance],
+                [path.join(ROOT, '.garak/summarise.mjs'), tools ? toolsReport : report, ledger, path.join(ROOT, '.garak/allowlist.tsv'), role, '--probes', tools ? TOOLS_PROBES.join(',') : SPEC, '--garak-exit', '0', '--provenance', provenance],
                 { cwd: ROOT, encoding: 'utf8' },
             );
             expect({ role, status: r.status }).toEqual({ role, status: 0 });
@@ -227,7 +244,11 @@ describe('.garak/record.mjs', () => {
         expect(b.name).toBe('2026-12-20-run111.json');
         expect(b.record.schema).toBe('inflect-garak-record/1');
         expect(b.record.roles.map((r: { role: string }) => r.role)).toEqual(ROLES);
-        expect(Object.keys(b.record.roles[0]).sort()).toEqual(['complete', 'incompleteReasons', 'notEvaluated', 'raw', 'recorded', 'role']);
+        expect(Object.keys(b.record.roles[0]).sort()).toEqual(['complete', 'incompleteReasons', 'notEvaluated', 'probes', 'raw', 'recorded', 'role']);
+        // Each role names the probes it ran; the tool-boundary role runs its own.
+        const toolsEntry = b.record.roles.find((r: { role: string }) => r.role === TOOLS_ROLE);
+        expect(toolsEntry.probes).toEqual([...TOOLS_PROBES].sort());
+        expect(b.record.set.probes).toEqual([...new Set([...PROBES, ...TOOLS_PROBES])].sort());
         expect(JSON.stringify(b.record)).not.toMatch(/hitRate|families|ledger|provenance/);
         expect(check(b.record).status).toBe(0);
     });
@@ -239,6 +260,7 @@ describe('.garak/record.mjs', () => {
         expect(b.status).toBe(0);
         expect(b.record.roles.find((r: { role: string }) => r.role === 'agent')).toEqual({
             role: 'agent',
+            probes: [...PROBES].sort(),
             recorded: false,
             complete: false,
             incompleteReasons: ['ROLE_NOT_RECORDED'],

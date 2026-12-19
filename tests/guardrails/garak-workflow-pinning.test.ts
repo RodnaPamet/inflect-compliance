@@ -371,7 +371,9 @@ describe('garak never aborts on a status it cannot score, and never scores one i
         // upload cannot read the report (EACCES on run 43337664860).
         expect(scan).toContain('sudo chown -R "$(id -u):$(id -g)" "garak-out/${role}"');
         const summarise = steps.find((s) => s.name === 'Summarise per role (record + job summary)');
-        expect(summarise?.run).toContain('--probes "$spec" --garak-exit');
+        expect(summarise?.run).toContain('--probes "$role_spec" --garak-exit');
+        // The tool-boundary role (garak 3.2) is summarised on its OWN probes.
+        expect(summarise?.run).toContain('role_spec="$spec"; [ "$role" = "$tools_role" ] && role_spec="$tools_spec"');
     });
 });
 
@@ -394,8 +396,10 @@ describe('garak proves the model answered, not just that garak scored', () => {
     it("each role's answer provenance is read before and after it, from the decision log, and reaches the record", () => {
         // Read before and after each role, and before and after the positive
         // control (garak 1.5), which is summarised apart.
-        const [roles, control] = scan().split('garak 1.5, the POSITIVE CONTROL');
+        const [beforeControl, control] = scan().split('garak 1.5, the POSITIVE CONTROL');
+        const [roles, tools] = beforeControl.split('garak 3.2, the TOOL-BOUNDARY role');
         expect(roles.split('-f .garak/provenance.sql').length - 1).toBe(2);
+        expect(tools.split('-f .garak/provenance.sql').length - 1).toBe(2);
         expect(control.split('-f .garak/provenance.sql').length - 1).toBe(2);
         expect(scan()).toContain('> "garak-out/${role}/provenance.json"');
         expect(summarise?.run).toContain('--provenance "garak-out/${role}/provenance.json"');
