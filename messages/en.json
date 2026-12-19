@@ -10240,7 +10240,71 @@
         "name": "Process canvas",
         "description": "Map business and IT processes as a diagram, with controls placed on the connections between steps. Turning this off hides the surface; your process data is kept and reappears unchanged if you turn it back on."
       },
-      "breadcrumb": "Modules"
+      "breadcrumb": "Modules",
+      "records": {
+        "title": "Module records",
+        "description": "Take a module's records away as files, one file for each kind of record. This works while the module is in use, read only or suspended, and for the exit window after its plan ends, even when the module's own pages are closed.",
+        "loadFailed": "Whether the module records can be exported could not be read",
+        "retry": "Try again",
+        "closed": "Export closed",
+        "windowClosed": "These records cannot be exported now. They can be exported while the module's plan is in use, read only or suspended, and until its exit window closes.",
+        "nothingYet": "This module has no records to export yet.",
+        "running": "Collecting {kind}: {count, plural, one {# record} other {# records}} so far.",
+        "done": "{kind} saved: {count, plural, one {# record} other {# records}}.",
+        "failedHeading": "The file was not made",
+        "failedBody": "The records could not be read in full, so nothing was saved. Try again.",
+        "tooLarge": "This kind holds more records than this page can collect into one file, so nothing was saved.",
+        "module": {
+          "CRM": "CRM",
+          "ERP": "ERP",
+          "PM": "Islestone"
+        },
+        "kind": {
+          "accounts": "Accounts",
+          "people": "People",
+          "accountPeople": "People at accounts",
+          "leads": "Leads",
+          "deals": "Deals",
+          "quoteRevisions": "Quote revisions"
+        },
+        "phase": {
+          "NOT_GOVERNED": "Not sold by plan",
+          "SELF_HOSTED_DEFAULT": "Self-hosted",
+          "NO_SUBSCRIPTION": "No plan",
+          "TRIAL": "Trial",
+          "TRIAL_GRACE": "Trial grace period",
+          "ACTIVE": "Active plan",
+          "PAST_DUE_GRACE": "Payment grace period",
+          "LAPSED": "Read only",
+          "SUSPENDED": "Suspended",
+          "ENDED_EXIT_WINDOW": "Exit window",
+          "ENDED": "Ended",
+          "UNKNOWN": "State not known"
+        }
+      }
+    },
+    "moduleAgentUsage": {
+      "title": "Agents by module",
+      "description": "Each module's agent tools run on the agent engine this workspace chose, beside every other tool. Counts are for the last {days} days.",
+      "loadFailed": "How agents use the modules could not be read",
+      "retry": "Try again",
+      "withoutToolsHint": "This module offers agents no tools yet.",
+      "toolsOffered": "Agent tools",
+      "agentsGranted": "Agents granted a tool",
+      "atLeast": "at least {count}",
+      "toolCalls": "Tool calls",
+      "proposals": "Proposals",
+      "proposalCounts": "{pending} waiting, {accepted} accepted, {rejected} rejected, {expired} expired",
+      "quarantined": "Held back by the output guard: {count, plural, one {# proposal} other {# proposals}}.",
+      "module": {
+        "CRM": "CRM",
+        "ERP": "ERP",
+        "PM": "Islestone"
+      },
+      "access": {
+        "FULL": "Full use",
+        "READ_ONLY": "Read only"
+      }
     },
     "reviewQuality": {
       "title": "Review quality",
@@ -23964,7 +24028,12 @@
         "openFinance": "Open the finance queue",
         "openMarketing": "Open marketing",
         "openFulfilment": "Open fulfilment",
-        "openReports": "Open reports"
+        "openReports": "Open reports",
+        "firstTitle": "Start with your first lead",
+        "firstBody": "Nothing is in CRM yet. Add a lead by hand, or import your customers from a CSV file.",
+        "firstBodyView": "Nothing is in CRM yet. Leads appear here when a seller adds one or a form receives one.",
+        "firstLead": "Add a lead",
+        "firstImport": "Import customers"
       },
       "leads": {
         "title": "Leads",
