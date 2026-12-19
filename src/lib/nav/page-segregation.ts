@@ -163,8 +163,9 @@ export const MAIN_PAGES: readonly string[] = [
     '/issues',
     '/notifications',
     // The Islestone module's home (module map, F1) and its rail's work items
-    // and projects (A3) and saved views (A5c4), rail destinations as above.
+    // and projects (A3), saved views (A5c4) and cycles (A6c), rail destinations as above.
     '/pm',
+    '/pm/cycles',
     '/pm/projects',
     '/pm/views',
     '/pm/work-items',
@@ -365,6 +366,8 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A3: a PM project's work items open from the module's
     // Projects page, never from the rail.
     '/pm/projects/[projectKey]',
+    // Islestone module A6c: a PM cycle's page opens from the Cycles page.
+    '/pm/cycles/[cycleId]',
     // A PM work item's page, from a list's sheet or another item.
     '/pm/work-items/[workItemKey]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.

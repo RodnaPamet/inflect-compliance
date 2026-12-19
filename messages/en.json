@@ -343,6 +343,7 @@
       "pmWorkItems": "Work items",
       "pmSettings": "Islestone settings",
       "pmTeams": "Teams",
+      "pmCycles": "Cycles",
       "aiFeatures": "AI features"
     },
     "sections": {
@@ -28203,7 +28204,8 @@
         "home": "Home",
         "workItems": "Work items",
         "projects": "Projects",
-        "views": "Views"
+        "views": "Views",
+        "cycles": "Cycles"
       },
       "home": {
         "title": "Islestone",
@@ -28766,6 +28768,90 @@
           "LIST": "List",
           "BOARD": "Board"
         }
+      },
+      "cycles": {
+        "description": "Each team's time-boxed cycles: what is in them, what is done, and what rolls over.",
+        "noTeams": "No teams yet",
+        "noCurrent": "No current cycle yet",
+        "upcoming": "Upcoming",
+        "completed": "Completed",
+        "new": "Cycle",
+        "newFor": "New cycle for {team}",
+        "edit": "Edit cycle",
+        "delete": "Delete cycle",
+        "deleteNamed": "Delete {name}",
+        "deleted": "Cycle deleted. Its work items left it.",
+        "undo": "Undo",
+        "failed": "This could not be saved. Try again.",
+        "numbered": "Cycle {number}",
+        "dates": "{start} to {end}",
+        "subtitle": "{team} · {start} to {end} · {status}",
+        "countsShort": "{completed} of {scope} done",
+        "daysLeft": "Days left: {count}",
+        "progressAria": "{percent}% of the scope is done",
+        "status": {
+          "upcoming": "Upcoming",
+          "current": "Current",
+          "ended": "Ended, closing tonight",
+          "completed": "Completed"
+        },
+        "stats": {
+          "label": "Cycle progress",
+          "scope": "Scope",
+          "started": "Started",
+          "completed": "Completed",
+          "percent": "Done",
+          "daysLeft": "Days left"
+        },
+        "form": {
+          "createTitle": "New cycle",
+          "editTitle": "Edit cycle",
+          "create": "Create cycle",
+          "save": "Save cycle",
+          "name": "Name",
+          "nameHint": "Optional. Without one the cycle is called by its number.",
+          "startsOn": "Starts on",
+          "endsOn": "Ends on",
+          "datesRequired": "A cycle needs a start and an end date.",
+          "saved": "Cycle saved.",
+          "created": "Cycle created."
+        },
+        "schedule": {
+          "open": "Cycle schedule",
+          "openFor": "Cycle schedule for {team}",
+          "title": "Cycle schedule for {team}",
+          "description": "The schedule keeps the next cycles ready. Unfinished work items move on the night after a cycle ends.",
+          "save": "Save schedule",
+          "saved": "Cycle schedule saved.",
+          "enabled": "Make cycles on a schedule",
+          "enabledHint": "Off: the team plans its cycles by hand. Existing cycles stay either way.",
+          "length": "Cycle length",
+          "weeks": "{count, plural, one {# week} other {# weeks}}",
+          "firstStartsOn": "First cycle starts on",
+          "firstStartsOnHint": "Every cycle starts a whole number of lengths after this day.",
+          "upcoming": "Upcoming cycles to keep ready",
+          "upcomingHint": "After the current one.",
+          "rollover": "When a cycle ends",
+          "rolloverHint": "Where its unfinished work items go. Done and cancelled items stay.",
+          "rolloverNext": "Move them to the next cycle",
+          "rolloverNone": "Take them out of cycles"
+        },
+        "burnUp": {
+          "title": "Burn-up",
+          "scope": "Scope",
+          "started": "Started",
+          "completed": "Completed",
+          "date": "Day",
+          "showTable": "Show as table",
+          "showChart": "Show as chart",
+          "truncated": "This cycle has more work items than the chart reads; it counts the first 5,000.",
+          "loading": "Loading the burn-up…",
+          "empty": "The burn-up starts on the cycle's first day.",
+          "aria": "Burn-up: scope {scope}, completed {completed} today",
+          "tooltip": "Scope {scope} · started {started} · completed {completed}",
+          "caption": "Scope, started and completed work items at the end of each day"
+        },
+        "noTeamsDescription": "Cycles belong to a team."
       }
     }
   },

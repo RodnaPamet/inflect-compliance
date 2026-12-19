@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/projects', 'pm/projects/[projectKey]', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
+    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
         'pm/change-notices',
@@ -91,6 +91,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'pm', labelKey: 'pm.nav.home', permission: 'pm.view' },
         { href: 'pm/work-items', labelKey: 'pm.nav.workItems', permission: 'pm_work_items.view' },
         { href: 'pm/projects', labelKey: 'pm.nav.projects', permission: 'pm_projects.view' },
+        { href: 'pm/cycles', labelKey: 'pm.nav.cycles', permission: 'pm_cycles.view' },
         { href: 'pm/views', labelKey: 'pm.nav.views', permission: 'pm_views.view' },
     ],
     // Every key of the module's domains (P4): they come from a person's role

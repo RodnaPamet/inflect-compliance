@@ -177,6 +177,12 @@ export interface CycleData extends ViewCycle {
     counts: CycleCounts;
 }
 
+/** What a cycle page offers this viewer (`cycleAffordances`, asked on the server, A6c). */
+export interface CycleAffordances {
+    manageCycles: boolean;
+    planItems: boolean;
+}
+
 /** One day of a cycle's burn-up (A6b): items in scope, started (or done) and done at the day's end. */
 export interface BurnUpPointData {
     date: string;

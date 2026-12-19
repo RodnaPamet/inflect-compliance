@@ -18,7 +18,7 @@ import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
@@ -53,8 +53,8 @@ const CustomFieldsManager = dynamic(() => import('./fields/CustomFieldsManager')
 const WorkItemBoard = dynamic(() => import('./board/WorkItemBoard').then((m) => m.WorkItemBoard), { ssr: false });
 
 export interface WorkItemsViewProps {
-    /** The view's fixed scope: a project (and its team), or none (every visible item). */
-    scope: { projectId?: string; teamId?: string };
+    /** The view's fixed scope: a project (and its team), a cycle (and its team, A6c), or none (every visible item). */
+    scope: { projectId?: string; teamId?: string; cycleId?: string };
     title: string;
     description?: string;
     /** Per-view key for the remembered columns, layout and swimlanes. */
@@ -65,6 +65,8 @@ export interface WorkItemsViewProps {
     back?: { smart: true };
     /** What the views menu offers (A5c4), asked on the server; absent or `null` shows no menu. */
     savedViews?: SavedViewAffordances | null;
+    /** Above the filters: a cycle's figures and burn-up (A6c). */
+    summary?: ReactNode;
 }
 
 interface DeletedRow extends WorkItemRow {
@@ -172,7 +174,10 @@ function DeletedView({ onBack }: { onBack: () => void }) {
 }
 
 export function WorkItemsView(props: WorkItemsViewProps) {
-    const filterScope = useMemo(() => ({ projectId: props.scope.projectId, teamId: props.scope.teamId }), [props.scope.projectId, props.scope.teamId]);
+    const filterScope = useMemo(
+        () => ({ projectId: props.scope.projectId, teamId: props.scope.teamId, fixedCycle: !!props.scope.cycleId }),
+        [props.scope.projectId, props.scope.teamId, props.scope.cycleId],
+    );
     const { filterCtx, filterDefs } = useWorkItemFilterContext(filterScope, props.serverFilters);
     return (
         <FilterProvider value={filterCtx}>
@@ -181,7 +186,7 @@ export function WorkItemsView(props: WorkItemsViewProps) {
     );
 }
 
-function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs, savedViews }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
+function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs, savedViews, summary }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
     const tBody = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const can = config.affordances;
@@ -263,7 +268,16 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
         setActiveViewId(deepLinked.id);
         applyView(deepLinked);
     }, [deepLinked, appliedDeepLink, applyView]);
-    const filters = useMemo<WorkItemListFilters>(() => ({ ...fromContext, ...(scope.projectId ? { projectId: scope.projectId } : {}), order: sort }), [fromContext, scope.projectId, sort]);
+    const filters = useMemo<WorkItemListFilters>(
+        () => ({
+            ...fromContext,
+            ...(scope.projectId ? { projectId: scope.projectId } : {}),
+            // A6c: a cycle's page reads that cycle's items, its team's.
+            ...(scope.cycleId ? { cycleId: scope.cycleId, ...(scope.teamId ? { teamId: scope.teamId } : {}) } : {}),
+            order: sort,
+        }),
+        [fromContext, scope.projectId, scope.cycleId, scope.teamId, sort],
+    );
     // The board reads one list per column; the list's own read is off while it shows.
     const list = useWorkItemList(filters, { enabled: rememberedKnown && layout === 'list' });
     const baseColumns = useWorkItemColumns();
@@ -337,7 +351,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 onOpenChange={(open) => {
                     if (!open) setCreating(null);
                 }}
-                initial={{ projectId: scope.projectId, stateId: creating?.stateId }}
+                initial={{ projectId: scope.projectId ?? (scope.cycleId ? config.projects.find((p) => !p.archived && p.teamId === scope.teamId)?.id : undefined), stateId: creating?.stateId, cycleId: scope.cycleId }}
                 onCreated={(item) => setSheetId(item.id)}
             />
             <WorkItemSheet workItemId={sheetId} onClose={() => setSheetId(null)} onOpenItem={(r) => setSheetId(r.id)} />
@@ -359,6 +373,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
         return (
             <EntityListPage<WorkItemRow>
                 header={header}
+                kpis={summary}
                 filters={filterBar}
                 body={
                     <WorkItemBoard
@@ -379,6 +394,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     return (
         <EntityListPage<WorkItemRow>
             header={header}
+            kpis={summary}
             filters={filterBar}
             table={{
                 data: list.items,
