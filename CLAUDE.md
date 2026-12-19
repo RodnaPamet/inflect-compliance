@@ -6497,6 +6497,25 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   carries delivered, returned and net per line. `CRM_STOCK_REFRESH_ACTIVE`
   (`order-brake.ts`) stops reading availability and movements; what was
   mirrored stays.
+  The screens (P10.2b) are the order sheet's deliveries panel
+  (`crm/orders/FulfilmentPanel.tsx`) and a page of CRM's admin section,
+  `admin/crm/stock` (`admin.view` and `crm.team_manage`, an
+  `adminNavigation` entry behind the same key). The panel shows ordered,
+  delivered, returned and net per line and every movement read for the
+  order, counted or refused with its reason. "Check stock" and "Read
+  deliveries now" are offered only by the order's `can.checkStock` (a
+  connection in use, reading not paused) and `can.refreshStock` (that, by
+  a person holding `crm.deals_manage`); availability is read only when
+  asked, and a line with no figure says so, never zero. The admin page
+  lists every connection, in use or stopped, and a sheet per connection
+  lists the provider's items with the product each is linked to: an
+  unlinked item offers "Link a product", a linked one only "Unlink", so an
+  item is never offered to a second product. The link dialog reads the
+  chosen product's current link (`links?productId=…`) and names it as the
+  link it replaces; a lost answer is sent again under the same command
+  id, and `CRM_STOCK_LINK_CHANGED` shows the link as the server holds it
+  and asks again under a new one. Unlinking asks first, and every
+  connection change names the version on screen.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
