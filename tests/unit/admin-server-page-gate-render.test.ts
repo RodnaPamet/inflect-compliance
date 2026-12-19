@@ -134,6 +134,8 @@ const reads = {
     listCrmDeliveryNoteTemplates: jest.fn(async (_ctx: unknown) => ({ templates: [] })),
     listCrmAutomationRules: jest.fn(async (_ctx: unknown, _opts?: { includeArchived?: boolean }) => ({ rules: [] })),
     listCrmRuleTemplatesForWorkspace: jest.fn(async (_ctx: unknown) => ({ templates: [] })),
+    agentProfilesOn: jest.fn(async (_slug: string | undefined) => true),
+    getAgentBuilder: jest.fn(async (_ctx: unknown) => ({ tools: [], templates: [], agents: [], truncated: false })),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -217,6 +219,21 @@ jest.mock('@/app-layer/usecases/crm/rule-template-apply', () => ({
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/RuleTemplatesClient', () => ({
     __esModule: true,
     RuleTemplatesClient: function RuleTemplatesClient() {
+        return null;
+    },
+}));
+// The agent builder (P11.3c2b): the profile switch, then the builder's list.
+jest.mock('@/app-layer/usecases/agent-profiles', () => ({
+    __esModule: true,
+    agentProfilesOn: (slug: string | undefined) => reads.agentProfilesOn(slug),
+}));
+jest.mock('@/app-layer/usecases/agent-builder', () => ({
+    __esModule: true,
+    getAgentBuilder: (ctx: unknown) => reads.getAgentBuilder(ctx),
+}));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/agent-builder/AgentBuilderClient', () => ({
+    __esModule: true,
+    AgentBuilderClient: function AgentBuilderClient() {
         return null;
     },
 }));
@@ -341,6 +358,8 @@ import CrmAutomationRulesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/automat
 import { AutomationRulesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/AutomationRulesClient';
 import CrmRuleTemplatesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/page';
 import { RuleTemplatesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/RuleTemplatesClient';
+import AgentBuilderPage from '@/app/t/[tenantSlug]/(app)/admin/agent-builder/page';
+import { AgentBuilderClient } from '@/app/t/[tenantSlug]/(app)/admin/agent-builder/AgentBuilderClient';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -386,6 +405,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm/channels': CrmChannelSettingsPage,
     '/admin/crm/booking-schedules': CrmBookingScheduleSettingsPage,
     '/admin/crm/automation-rules': CrmAutomationRulesPage,
+    '/admin/agent-builder': AgentBuilderPage,
     '/admin/crm/rule-templates': CrmRuleTemplatesPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
@@ -824,6 +844,42 @@ describe('CRM rules — the sales manager key (P11.3a2)', () => {
         expect(reads.listCrmAutomationRules.mock.calls[0][1]).toEqual({ includeArchived: true });
         expect(reads.listCrmPipelines).toHaveBeenCalledTimes(1);
         expect(find(el, AutomationRulesClient)?.props.initial).toEqual({ rules: [] });
+    });
+});
+
+describe('agent builder — the register key, behind the profile switch (P11.3c2b)', () => {
+    test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and nothing is read', async (role) => {
+        expectAdminForbidden(await render('/admin/agent-builder', role));
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('an ADMIN whose custom role withholds admin.agent_registry gets the forbidden page', async () => {
+        const base = getPermissionsForRole('ADMIN');
+        currentCtx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...base, admin: { ...base.admin, agent_registry: false } },
+        });
+        const el = await (AgentBuilderPage as unknown as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({}),
+        });
+        expectAdminForbidden(el);
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('with agent profiles off for the workspace the page is not found, and the builder is not read', async () => {
+        reads.agentProfilesOn.mockResolvedValueOnce(false);
+        await expect(render('/admin/agent-builder', 'OWNER')).rejects.toThrow();
+        expect(reads.agentProfilesOn).toHaveBeenCalledWith('acme');
+        expect(reads.getAgentBuilder).not.toHaveBeenCalled();
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the builder once and gets the page', async (role) => {
+        const el = await render('/admin/agent-builder', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.getAgentBuilder).toHaveBeenCalledTimes(1);
+        expect(find(el, AgentBuilderClient)?.props.initial).toEqual({ tools: [], templates: [], agents: [], truncated: false });
     });
 });
 

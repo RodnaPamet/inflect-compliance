@@ -338,7 +338,8 @@
       "crmDeals": "CRM deals",
       "crmHome": "CRM",
       "crmFinance": "Finance queue",
-      "crmMarketing": "Marketing"
+      "crmMarketing": "Marketing",
+      "aiFeatures": "AI features"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -9931,6 +9932,108 @@
         "description": "Drafts answers to incoming security questionnaires from your existing policies and controls. Every answer can be edited before the questionnaire is returned."
       }
     },
+    "agentBuilder": {
+      "breadcrumb": "Agent builder",
+      "heading": "Agent builder",
+      "intro": "Build agents over the tools of the modules this workspace holds: start from a template or describe the job, choose its tools and how it starts, have another person approve it, assess its risk and switch it on. The full agent register sets up every other agent.",
+      "sectionIntro": "Build agents over the tools of the modules this workspace holds, from a template or a description, each approved by a second person before it runs.",
+      "open": "Open the agent builder",
+      "loadFailed": "Couldn’t load the agent builder.",
+      "loading": "Loading…",
+      "noToolsHint": "This workspace holds no module whose tools the agent builder offers. The full agent register sets up agents over the other tools.",
+      "startHeading": "Start an agent",
+      "describe": "Describe the job",
+      "noTemplatesHint": "No template is offered for the modules this workspace holds. Describe the job instead.",
+      "useTemplate": "Use template",
+      "agentsHeading": "Builder agents",
+      "truncated": "Only the first agents are shown. The full agent register lists them all.",
+      "noAgents": "No agents yet",
+      "noAgentsHint": "Start from a template or describe the job.",
+      "nextStep": {
+        "SET_UP_BEHAVIOUR": "Set up behaviour",
+        "SUBMIT": "Send for review",
+        "AWAIT_APPROVAL": "Waiting for approval",
+        "REVISE": "Revise",
+        "ASSESS_RISK": "Assess risk",
+        "SWITCH_ON": "Ready to switch on",
+        "ON": "On",
+        "SUSPENDED": "Off"
+      },
+      "nextStepBody": {
+        "SET_UP_BEHAVIOUR": "Write what the agent should do and choose its tools. A version runs only once another person approves it.",
+        "SUBMIT": "Its last version was saved but not sent for review. Write a new version to send one.",
+        "AWAIT_APPROVAL": "A person other than the version’s author approves or rejects it.",
+        "REVISE": "Its version was rejected. Read why and write a new version.",
+        "ASSESS_RISK": "A version is in force. Answer the risk questions and score them: an agent needs a risk tier before it is switched on.",
+        "SWITCH_ON": "Approved and risk-assessed. Switch it on so that people and automations can start it.",
+        "ON": "People and automations can start it, within the tools of its version in force.",
+        "SUSPENDED": "Switched off: nobody can start it until it is switched on again."
+      },
+      "built": "Agent built. Its first version waits for another person’s approval.",
+      "cancel": "Cancel",
+      "saveFailed": "Couldn’t save.",
+      "actionFailed": "Couldn’t do that.",
+      "rejectReasonRequired": "Say why the version is rejected.",
+      "form": {
+        "buildTitle": "Build an agent",
+        "buildBody": "Say what it should do and which of this workspace’s module tools it may use. Saving sends its first version for review: a person other than you approves it before it runs.",
+        "reviseTitle": "Write a new version",
+        "reviseBody": "The new version is sent for review. The version in force keeps running until a person other than you approves this one.",
+        "name": "Name",
+        "description": "Description",
+        "descriptionHint": "Optional. Shown in the list of agents.",
+        "instructions": "Instructions",
+        "instructionsHint": "What the agent should do, in plain words. Instructions teach; they never grant a tool.",
+        "tools": "Tools",
+        "toolsHint": "The agent may use only the tools ticked here, and only while the workspace holds their module.",
+        "triggers": "How it starts",
+        "triggersHint": "Who or what may start it.",
+        "buildSave": "Build agent",
+        "reviseSave": "Send for review"
+      },
+      "formError": {
+        "NAME_LENGTH": "Name the agent in 2 to 200 characters.",
+        "INSTRUCTIONS_REQUIRED": "Write what the agent should do.",
+        "INSTRUCTIONS_TOO_LONG": "The instructions are too long.",
+        "TOOLS_REQUIRED": "Choose at least one tool.",
+        "TOOLS_TOO_MANY": "Choose fewer tools.",
+        "TRIGGERS_REQUIRED": "Choose at least one way it starts."
+      },
+      "risk": {
+        "heading": "Risk assessment",
+        "body": "The register’s questions about this agent. Each answer is saved as you choose it; scoring sets the agent’s risk tier.",
+        "tierLabel": "Risk tier",
+        "progress": "{answered} of {total} answered",
+        "score": "Score",
+        "scoreHint": "An unanswered question counts as No."
+      },
+      "sheet": {
+        "nextHeading": "What it needs next",
+        "switchOn": "Switch on",
+        "switchOff": "Switch off",
+        "switchedOn": "{name} is switched on.",
+        "switchedOff": "{name} is switched off.",
+        "behaviourHeading": "Behaviour",
+        "behaviourBody": "The version in force and, beside it, the newest one. A version runs only once a person other than its author approves it.",
+        "revise": "Write a new version",
+        "noVersionsHint": "There is no version yet. Write one to send it for review.",
+        "inForce": "In force",
+        "authorLabel": "Written by",
+        "decidedLabel": "Decided by",
+        "toolsLabel": "Tools",
+        "triggersLabel": "Starts",
+        "instructionsLabel": "Instructions",
+        "rejectionReason": "Rejected: {reason}",
+        "approved": "Version {version} approved.",
+        "rejected": "Version {version} rejected.",
+        "revised": "New version sent for review.",
+        "testRunStarted": "Test run started.",
+        "runHeading": "Test run",
+        "runBody": "A Test run only reads: it is offered no propose tool and changes nothing.",
+        "runUnreadable": "The run couldn’t be read.",
+        "scored": "Risk assessment scored."
+      }
+    },
     "agentEngines": {
       "title": "Agent engines",
       "description": "This setting chooses which engine runs this workspace's agents. The built-in engine runs each workflow's steps exactly as written. A reasoning engine lets a model choose which of the agent's tools to call. On either engine, every call goes through the agent's grants, policy card, autonomy ceiling and kill switch.",
@@ -16034,6 +16137,18 @@
       "adding": "Adding…",
       "added": "ML-DSA-65 half added",
       "addFailed": "The ML-DSA-65 half could not be added."
+    }
+  },
+  "agentTemplates": {
+    "CRM": {
+      "pipelineReview": {
+        "title": "Pipeline review",
+        "description": "Reads the open deals and the pipeline figures, and names the deals that need attention."
+      },
+      "salesBrief": {
+        "title": "Sales brief",
+        "description": "A short brief of the sales figures for a period, each explained by the records behind it."
+      }
     }
   },
   "securityTesting": {

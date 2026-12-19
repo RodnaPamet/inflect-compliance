@@ -193,6 +193,7 @@
     "org-page:tenants": {"owner": "PLATFORM"},
     "page:access-reviews": {"owner": "GRC"},
     "page:admin": {"owner": "PLATFORM", "note": "Admin console; each module adds its own settings section."},
+    "page:admin/agent-builder": {"owner": "PLATFORM", "note": "The lightweight agent builder's page (U25, P11.3c2b), in the admin console's AI section and linked from AI features. See api:admin/agent-builder."},
     "page:admin/agents": {"owner": "GRC"},
     "page:admin/ai-features": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
     "page:admin/api-keys": {"owner": "PLATFORM"},

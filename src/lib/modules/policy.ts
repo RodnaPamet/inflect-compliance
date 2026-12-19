@@ -61,6 +61,7 @@ export const EXPLICIT_PAGE_ROOTS: readonly string[] = [
 
 /** Admin page sections (`/t/[slug]/admin/<section>`) an explicit workspace reaches. */
 export const EXPLICIT_ADMIN_PAGE_ROOTS: readonly string[] = [
+    'agent-builder',
     'ai-features',
     'api-keys',
     'audit-log',
