@@ -23344,7 +23344,8 @@
         "search": "Search",
         "inbox": "Inbox",
         "bookings": "Bookings",
-        "orders": "Orders"
+        "orders": "Orders",
+        "reports": "Reports"
       },
       "common": {
         "unknownMember": "A former member",
@@ -23382,7 +23383,8 @@
         "kpiAccounts": "Accounts",
         "openFinance": "Open the finance queue",
         "openMarketing": "Open marketing",
-        "openFulfilment": "Open fulfilment"
+        "openFulfilment": "Open fulfilment",
+        "openReports": "Open reports"
       },
       "leads": {
         "title": "Leads",
@@ -27138,6 +27140,216 @@
           "exists": "This delivery already has its note. The order is shown again.",
           "issued": "Delivery note {reference} issued.",
           "replayed": "Delivery note {reference} was already issued."
+        }
+      },
+      "reports": {
+        "title": "Sales reports",
+        "description": "Six figures from your deals, tasks, quotes and invoices, each with the records behind it.",
+        "periodLabel": "{from} to {to} ({zone}) · read {time}",
+        "refused": "The period in the address could not be read, so the last 90 days are shown.",
+        "updateFailed": "The figures could not be updated. The ones shown are from the last successful read.",
+        "figures": "Figures",
+        "records": "Records",
+        "latestChange": "Latest change {time}",
+        "noRecords": "No records",
+        "notCash": "Not money received.",
+        "days": "{count, plural, one {# day} other {# days}}",
+        "nobody": "Nobody",
+        "notRead": "Not read",
+        "lateBadge": "Recorded late",
+        "quoteRevision": "{reference}, revision {revision}",
+        "recordsOf": "Records behind {title}",
+        "recordsPlural": "records",
+        "recordsSingular": "record",
+        "recordsEmptyTitle": "No records",
+        "recordsEmptyDesc": "Nothing you can see counts towards this figure for these filters.",
+        "export": "Export CSV",
+        "closeRecords": "Close records",
+        "period": {
+          "last30": "Last 30 days",
+          "last90": "Last 90 days",
+          "last365": "Last 365 days",
+          "custom": "Custom period"
+        },
+        "filters": {
+          "period": "Period",
+          "periodDesc": "Days are counted in your own time zone.",
+          "rangePlaceholder": "Choose the first and last day",
+          "rangeTooLong": "A period is at most {days} days long.",
+          "owner": "Owner",
+          "ownerAny": "Everyone",
+          "ownerMe": "Me",
+          "ownerNone": "Nobody",
+          "pipeline": "Pipeline",
+          "pipelineDesc": "Deal figures read one pipeline, the default one unless you choose another.",
+          "pipelineAny": "Default pipeline",
+          "currency": "Currency",
+          "currencyDesc": "Money is never converted: each currency is its own total.",
+          "currencyAny": "Every currency"
+        },
+        "metric": {
+          "open_value": {
+            "title": "Open value",
+            "help": "The amounts of the open deals in the pipeline, as they are now, per currency."
+          },
+          "closed_win_rate": {
+            "title": "Closed win rate",
+            "help": "Of the deals closed in the period, the share that was won. Deals still open are not counted."
+          },
+          "stage_age": {
+            "title": "Stage age",
+            "help": "How long the open deals have been in their present stage. A deal moved back starts again."
+          },
+          "overdue_tasks": {
+            "title": "Overdue tasks",
+            "help": "Open CRM tasks whose deadline has passed, out of all open CRM tasks."
+          },
+          "accepted_value": {
+            "title": "Accepted value",
+            "help": "The gross of the quotes whose acceptance was recorded in the period, per currency. An acceptance is not a payment."
+          },
+          "outstanding_invoices": {
+            "title": "Outstanding invoices",
+            "help": "What the issued invoices still owe, from the latest balance reading of each. Only what a reading shows as settled counts as received."
+          }
+        },
+        "openValue": {
+          "none": "No open deals"
+        },
+        "winRate": {
+          "notAssessed": "No deal closed in this period",
+          "counts": "{won} won of {closed} closed",
+          "byCurrency": "By currency",
+          "wonValue": "Won value",
+          "noneWon": "Nothing won",
+          "changes": "Reopened: {reopened}. Corrected moves: {corrections}.",
+          "label": "Won of closed",
+          "bar": "Share of closed deals won"
+        },
+        "stageAge": {
+          "none": "No open deals",
+          "median": "Median of {count, plural, one {# open deal} other {# open deals}}",
+          "idle": "{count, plural, one {# deal has} other {# deals have}} not moved for {days} days or more",
+          "byStage": "By stage",
+          "stageEmpty": "No deals",
+          "stage": "median {days, plural, one {# day} other {# days}}",
+          "label": "Median time in stage",
+          "openByStage": "Open deals by stage"
+        },
+        "overdue": {
+          "noneOpen": "No open tasks",
+          "ofOpen": "Of {open, plural, one {# open task} other {# open tasks}} ({share})",
+          "label": "Overdue"
+        },
+        "accepted": {
+          "none": "No acceptance recorded in this period",
+          "late": "{count, plural, one {# acceptance was} other {# acceptances were}} recorded after the customer's date"
+        },
+        "outstanding": {
+          "noneIssued": "No invoice issued",
+          "knownOwed": "Still owed, where a reading shows it",
+          "owed": "Still owed",
+          "noneOwed": "Nothing owed",
+          "received": "Received",
+          "noneReceived": "Nothing received",
+          "counts": "{issued, plural, one {# invoice} other {# invoices}} · {paid} paid · {voided} voided"
+        },
+        "unavailable": {
+          "BALANCE_NOT_OBSERVED": "{count, plural, one {# invoice has} other {# invoices have}} no balance reading yet, so the total owed is not known.",
+          "BALANCE_STALE": "{count, plural, one {# balance reading is} other {# balance readings are}} more than a day old (the oldest from {time}), so the total owed is not known.",
+          "TOO_MANY_RECORDS": "There are too many records to read this figure. Narrow the filters."
+        },
+        "col": {
+          "deal": "Deal",
+          "account": "Account",
+          "stage": "Stage",
+          "amount": "Amount",
+          "owner": "Owner",
+          "closed": "Closed",
+          "inStage": "In stage",
+          "task": "Task",
+          "assignee": "Assignee",
+          "due": "Due",
+          "quote": "Quote",
+          "gross": "Gross",
+          "recorded": "Recorded",
+          "standing": "Standing",
+          "unpaid": "Unpaid",
+          "received": "Received",
+          "reading": "Balance read"
+        },
+        "standing": {
+          "OUTSTANDING": "Owed",
+          "PAID": "Paid",
+          "VOID": "Voided",
+          "NOT_OBSERVED": "Not read yet",
+          "STALE": "Reading out of date"
+        },
+        "listLink": {
+          "DEALS": "Open the deals",
+          "TASKS": "Open the tasks"
+        },
+        "how": {
+          "title": "How this figure is counted",
+          "timeBasis": "Read at",
+          "denominator": "Taken over",
+          "noDenominator": "A total, not a share",
+          "exclusions": "Left out",
+          "freshness": "Freshness",
+          "cash": "Money received",
+          "reopening": "When reopened",
+          "lateEvents": "Late changes",
+          "owner": "Answers for it",
+          "timeBasisValue": {
+            "NOW": "The records as they are now",
+            "CLOSED_IN_PERIOD": "Deals closed within the period",
+            "ACCEPTANCE_RECORDED_IN_PERIOD": "Acceptances recorded within the period",
+            "LATEST_BALANCE_READING": "The latest balance reading of each invoice"
+          },
+          "denominatorValue": {
+            "CLOSED_DEALS": "The deals closed in the period",
+            "OPEN_DEALS": "The open deals",
+            "OPEN_TASKS": "The open tasks"
+          },
+          "exclusion": {
+            "WON_OR_LOST": "Deals won or lost",
+            "OPEN_DEAL": "Deals still open",
+            "CLOSED_OUTSIDE_PERIOD": "Deals closed outside the period",
+            "OTHER_PIPELINE": "Deals in another pipeline",
+            "PRIVATE_RECORD_OF_ANOTHER": "Private records of somebody else",
+            "DONE_OR_CANCELLED": "Tasks done or cancelled",
+            "NOT_YET_DUE": "Tasks not yet due",
+            "DELETED": "Deleted tasks",
+            "NOT_ACCEPTED": "Quotes not accepted",
+            "RECORDED_OUTSIDE_PERIOD": "Acceptances recorded outside the period",
+            "NOT_ISSUED": "Invoices not issued",
+            "VOIDED": "Voided invoices"
+          },
+          "freshnessValue": {
+            "LIVE": "Read from the records when you open the page",
+            "OBSERVED": "As fresh as each balance reading; a reading older than a day makes the total unknown"
+          },
+          "cashValue": {
+            "NEVER": "Never: no part of this figure is money received",
+            "SETTLED_ONLY": "Only what a balance reading shows as settled"
+          },
+          "reopeningValue": {
+            "COUNTED_WHILE_OPEN": "Counted again while it is open",
+            "LEAVES_UNTIL_CLOSED_AGAIN": "Leaves the figure until it is closed again",
+            "AGE_RESTARTS": "Its age starts again",
+            "ACCEPTANCE_IS_FINAL": "An acceptance is final and stays counted",
+            "LATEST_READING_DECIDES": "The latest balance reading decides"
+          },
+          "lateEventsValue": {
+            "READ_NOW": "Read as they are now",
+            "CLOSE_TIME_IS_THE_MOVE": "A deal is closed when it moved, whatever date was typed",
+            "COUNTED_WHEN_RECORDED": "Counted in the period it was recorded, and marked late",
+            "SOURCE_TIME_DECIDES": "The time the book shows decides"
+          },
+          "ownerValue": {
+            "SALES_LEAD": "The sales lead",
+            "FINANCE": "Finance"
+          }
         }
       }
     },

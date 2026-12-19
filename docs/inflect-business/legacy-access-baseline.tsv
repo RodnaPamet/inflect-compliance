@@ -141,6 +141,7 @@ page	crm/marketing/lists/[listId]	-	REFUSE	REFUSE	REFUSE
 page	crm/orders	-	REFUSE	REFUSE	REFUSE
 page	crm/people/[personId]	-	REFUSE	REFUSE	REFUSE
 page	crm/quotes/[quoteId]	-	REFUSE	REFUSE	REFUSE
+page	crm/reports	-	REFUSE	REFUSE	REFUSE
 page	crm/search	-	REFUSE	REFUSE	REFUSE
 page	crm/tasks	-	REFUSE	REFUSE	REFUSE
 page	dashboard	-	ADMIT	ADMIT	ADMIT

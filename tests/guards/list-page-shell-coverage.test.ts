@@ -194,6 +194,9 @@ const EXEMPTIONS: Record<string, string> = {
     // Inflect Business P06.3c — the lines of one CRM quote revision.
     'crm/quotes/QuoteLinesTable.tsx':
         'detail page — DataTable is the inner lines sub-table of one CRM quote revision',
+    // Inflect Business P11.2 — the records behind one CRM sales figure.
+    'crm/reports/MetricRecords.tsx':
+        'dashboard — DataTable is the drill-down sub-table of one CRM sales figure',
 
     // Asset 360° detail page mounts DataTable for the Vulnerabilities
     // sub-tab. Detail page (EntityDetailLayout), not a list page.

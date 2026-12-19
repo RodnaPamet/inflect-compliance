@@ -6664,6 +6664,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   deals they see. Nothing is stored: every figure is rebuilt from source rows
   on each read. An export (at most 10,000 rows, `toCsv`) is audited
   `CRM_METRIC_RECORDS_EXPORTED` with the metric and the row count.
+  The screen (P11.2) is `crm/reports`, a CRM rail destination (MAIN, no
+  back link): six cards from the dictionary (`KPIStat`, a `ProgressBar` for
+  the win rate, a `StatusBreakdown` of open deals by stage, `MoneyTotals`
+  per currency) under one set of URL filters (`period` preset or `from`/`to`,
+  `owner`, `pipeline`, `currency`, and `metric` for the open drill-down).
+  `report-ui.ts` maps that query to the figures, the records and the export
+  paths, so a card drills into its own rows and the CSV is the API's route
+  under the same query, never an export of the screen's own. The period and
+  owner are saved per workspace in the browser as RELATIVE presets and apply
+  only to a visit whose URL names neither. A figure the API marks
+  `UNAVAILABLE` says why instead of drawing a zero, and won and accepted
+  value say they are not money received.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

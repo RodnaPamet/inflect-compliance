@@ -16,6 +16,8 @@ export interface CrmList<T> {
     rows: T[];
     /** The current filters' first page failed and nothing is on screen for them. */
     failed: boolean;
+    /** The current filters' first page is being read and none is on screen for them yet. */
+    loading: boolean;
     hasMore: boolean;
     loadingMore: boolean;
     moreFailed: boolean;
@@ -65,6 +67,7 @@ export function useCrmList<T>(
     return {
         rows,
         failed: Boolean(first.error) && !first.data,
+        loading: first.isLoading,
         hasMore: cursor !== null,
         loadingMore,
         moreFailed,
