@@ -486,6 +486,7 @@ model AutomationRule {
   crmRevisions  CrmAutomationRuleRevision[]
   crmRuns       CrmAutomationRun[]
   crmFirings    CrmAutomationFiring[]
+  crmTemplateApplications CrmRuleTemplateApplication[]
 
   @@unique([tenantId, name])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child

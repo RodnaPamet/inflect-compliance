@@ -55,6 +55,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     adminApis: [],
     adminNavigation: [],
     orgPages: ['pm'],
+    orgApis: [],
     // Islestone's sidebar has groups (D4): an entry names its group's heading
     // (`sectionKey`) and the key that shows it (`permission`).
     navigation: [{ href: 'pm', labelKey: 'pm.nav.home', permission: 'pm.view' }],

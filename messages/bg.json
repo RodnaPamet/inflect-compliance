@@ -18066,6 +18066,16 @@
         "VALUE_RENAMED": "Преименувана стойност",
         "VALUE_RETIRED": "Оттеглена стойност",
         "VALUE_RESTORED": "Възстановена стойност"
+      },
+      "actionCrmRuleTemplateChanged": "Промяна в шаблон за правило за продажби",
+      "crmRuleTemplateChangedSummary": "{change} · версия {version}",
+      "crmRuleTemplateChange": {
+        "created": "Създаден шаблон",
+        "versioned": "Нова версия"
+      },
+      "crmRuleTemplateStatus": {
+        "ACTIVE": "Шаблонът отново е в употреба",
+        "RETIRED": "Шаблонът е изведен от употреба"
       }
     },
     "controls": {
@@ -21191,7 +21201,9 @@
       "CRM_AUTOMATION_RULE_CREATED": "Добавено е правило за неактивни сделки",
       "CRM_AUTOMATION_RULE_REVISED": "Променено е правило за неактивни сделки",
       "CRM_AUTOMATION_RULE_STATUS_CHANGED": "Правило за неактивни сделки е включено или изключено",
-      "CRM_AUTOMATION_RULE_FIRED": "Правило за неактивни сделки създаде задача за проследяване"
+      "CRM_AUTOMATION_RULE_FIRED": "Правило за неактивни сделки създаде задача за проследяване",
+      "CRM_RULE_TEMPLATE_APPLIED": "Приложен е шаблон за правило",
+      "CRM_RULE_TEMPLATE_ROLLED_BACK": "Върнато е прилагане на шаблон за правило"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21631,7 +21643,10 @@
       "work_item_link": "Препратка от работен елемент",
       "crm_automation_rule_revision": "Версия на правило за неактивни сделки",
       "crm_automation_run": "Проверка по правило за неактивни сделки",
-      "crm_automation_firing": "Проследяване на неактивна сделка"
+      "crm_automation_firing": "Проследяване на неактивна сделка",
+      "crm_rule_template": "Шаблон за правило",
+      "crm_rule_template_version": "Версия на шаблон за правило",
+      "crm_rule_template_application": "Прилагане на шаблон за правило"
     }
   },
   "workspaceText": {

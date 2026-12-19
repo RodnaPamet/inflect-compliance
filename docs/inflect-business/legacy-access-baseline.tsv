@@ -420,6 +420,12 @@ api	admin/crm/pipelines/[pipelineId]/stages	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/products	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/products/[productId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/quote-settings	PUT	REFUSE	REFUSE	REFUSE
+api	admin/crm/rule-templates	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/rule-templates/[templateId]/applications	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/rule-templates/[templateId]/apply	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/rule-templates/[templateId]/apply	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/rule-templates/[templateId]/rollback	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/rule-templates/[templateId]/rollback	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/stages/[stageId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/stages/[stageId]/retire	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/stock-connections	GET	REFUSE	REFUSE	REFUSE
@@ -1591,6 +1597,11 @@ org-api	agent-switches	PUT	N/A	ADMIT	REFUSE
 org-api	agent-turn-caps	GET	N/A	ADMIT	REFUSE
 org-api	agent-turn-caps	PUT	N/A	ADMIT	REFUSE
 org-api	audit-log	GET	N/A	ADMIT	ADMIT
+org-api	crm/rule-templates	GET	N/A	REFUSE	REFUSE
+org-api	crm/rule-templates	POST	N/A	REFUSE	REFUSE
+org-api	crm/rule-templates/[templateId]	GET	N/A	REFUSE	REFUSE
+org-api	crm/rule-templates/[templateId]/status	PUT	N/A	REFUSE	REFUSE
+org-api	crm/rule-templates/[templateId]/versions	POST	N/A	REFUSE	REFUSE
 org-api	dashboard/widgets	GET	N/A	ADMIT	REFUSE
 org-api	dashboard/widgets	POST	N/A	ADMIT	REFUSE
 org-api	dashboard/widgets/[widgetId]	PATCH	N/A	ADMIT	REFUSE

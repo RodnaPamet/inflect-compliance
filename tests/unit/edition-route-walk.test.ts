@@ -600,6 +600,8 @@ function orgUrlOf(rel: string): string {
 }
 
 const ORG_URLS = [...orgPages.map(orgUrlOf), ...orgApiRoutes.map(orgUrlOf)];
+/** A granted module's organization page (P01.4) or API (P11.3b). */
+const isOrgModuleUrl = (url: string) => classifyModulePath(url).kind === 'org-module';
 const ORG_ROLES = ['ORG_OWNER', 'ORG_ADMIN', 'ORG_READER'] as const;
 
 function orgTokenFor(role: (typeof ORG_ROLES)[number], firmEdition?: 'AUDIT') {
@@ -614,11 +616,12 @@ async function orgAtEdge(token: object, pathname: string): Promise<EdgeOutcome> 
     const res = await middleware(req(pathname), {} as any);
     const passed = res.headers.get('x-middleware-next') === '1';
     // An organization's module page (P01.4) goes home from the module gate
-    // while no workspace anywhere holds the module.
+    // while no workspace anywhere holds the module; its API (P11.3b) is a 404.
     const refusedByModule =
-        orgModuleOfPathname(pathname) !== null &&
-        res.status === 303 &&
-        new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm';
+        isOrgModuleUrl(pathname) &&
+        (pathname.startsWith('/api/')
+            ? res.status === 404
+            : res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm');
     let refusedByEdition = false;
     if (pathname.startsWith('/api/')) {
         if (res.status === 403) {
@@ -648,9 +651,9 @@ function setModuleAllowlists(crm: string | undefined, erp: string | undefined, p
     else process.env.MODULE_PREVIEW_PM_TENANTS = pm;
 }
 
-/** The console's pages that are not a granted module's (those are 6b's). */
-const ORG_PRODUCT_URLS = ORG_URLS.filter((u) => orgModuleOfPathname(u) === null);
-const ORG_MODULE_URLS = ORG_URLS.filter((u) => orgModuleOfPathname(u) !== null);
+/** The console's pages and APIs that are not a granted module's (those are 6b's). */
+const ORG_PRODUCT_URLS = ORG_URLS.filter((u) => !isOrgModuleUrl(u));
+const ORG_MODULE_URLS = ORG_URLS.filter(isOrgModuleUrl);
 
 describe('6. the organization console of an audit firm', () => {
     it('walks the console on disk', () => {
@@ -696,11 +699,19 @@ describe('6. the organization console of an audit firm', () => {
     });
 });
 
-describe('6b. an organization\'s module pages (Inflect Business P01.4)', () => {
+describe('6b. an organization\'s module pages (Inflect Business P01.4) and APIs (P11.3b)', () => {
     afterEach(() => setModuleAllowlists(undefined, undefined));
 
     it('walks them on disk', () => {
-        expect(ORG_MODULE_URLS.sort()).toEqual(['/org/firm/crm', '/org/firm/erp', '/org/firm/pm']);
+        expect(ORG_MODULE_URLS.sort()).toEqual([
+            '/api/org/firm/crm/rule-templates',
+            '/api/org/firm/crm/rule-templates/templateId-1',
+            '/api/org/firm/crm/rule-templates/templateId-1/status',
+            '/api/org/firm/crm/rule-templates/templateId-1/versions',
+            '/org/firm/crm',
+            '/org/firm/erp',
+            '/org/firm/pm',
+        ]);
     });
 
     it.each(ORG_ROLES)('%s: the module gate sends them home while no workspace holds the module, in either edition', async (role) => {

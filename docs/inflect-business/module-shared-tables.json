@@ -20,6 +20,12 @@
       ],
       "reason": "CRM reads its OWN outbox rows (the row policy shows it no other module's): whether a sync or a push is already waiting, and whether an event was consumed, to report a replay. As a service, the outbox would move with CRM."
     },
+    "Tenant": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "CRM rule templates (P11.3b) are the organization's: a workspace reads which organization it belongs to, so it sees only that organization's templates, and the organization's template view reads its own workspaces' names to show which adopted a version. As a service, CRM would call the identity service's workspace lookup."
+    },
     "TenantMembership": {
       "kinds": [
         "read"
