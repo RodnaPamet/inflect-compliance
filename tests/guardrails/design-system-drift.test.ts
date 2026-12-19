@@ -224,6 +224,13 @@ const MIGRATED_PAGES = [
     'crm/fulfilment/FulfilmentOrderSheet.tsx',
     'crm/fulfilment/IssueDeliveryNoteModal.tsx',
     'crm/fulfilment/filter-defs.ts',
+    // P11.2 — CRM's sales report: its figures, filters and drill-down.
+    'crm/reports/page.tsx',
+    'crm/reports/ReportsClient.tsx',
+    'crm/reports/ReportFilters.tsx',
+    'crm/reports/MetricCards.tsx',
+    'crm/reports/MetricRecords.tsx',
+    'crm/reports/report-ui.ts',
     // P08.2b — CRM's inbox, its conversation sheet, the reply box and its dialogs.
     'crm/inbox/page.tsx',
     'crm/inbox/InboxClient.tsx',

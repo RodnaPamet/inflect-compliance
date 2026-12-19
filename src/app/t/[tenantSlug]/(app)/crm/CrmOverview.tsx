@@ -50,6 +50,9 @@ export function CrmOverview({
                         <Link href={href('crm/accounts')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-accounts">
                             {t('crm.overview.openAccounts')}
                         </Link>
+                        <Link href={href('crm/reports')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-reports">
+                            {t('crm.overview.openReports')}
+                        </Link>
                         {reviewsFinance && (
                             <Link href={href('crm/finance')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-finance">
                                 {t('crm.overview.openFinance')}
