@@ -90,6 +90,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // "cycle and milestone deletes: their items").
     { name: 'counts: milestones', methods: ['WorkItemRepository.countsByMilestone'], indexes: ['WorkItem_tenantId_milestoneId_stateCategory_idx'], maxBuffers: 250, maxBuffers100k: 950 },
     { name: 'milestone delete: its items', methods: ['WorkItemRepository.idsInMilestoneIncludingDeleted'], indexes: ['WorkItem_tenantId_milestoneId_stateCategory_idx'], maxBuffers: 2400, maxBuffers100k: 4400 },
+    // A7c2: "Save as template" reads a project's open top-level items (Islestone's budgets).
+    { name: 'templates: open items of a project', methods: ['WorkItemRepository.openItemsForTemplate'], indexes: ['WorkItem_tenantId_parentId_sortKey_idx|WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 1700, maxBuffers100k: 3400 },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */

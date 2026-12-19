@@ -772,6 +772,38 @@ export class WorkItemRepository {
      * milestone, so the delete clears them all first. Not narrowed by
      * `deletedAt` or visibility, for the reason {@link idsInCycleIncludingDeleted} gives.
      */
+    /**
+     * A project's open, live items for "Save as template" (A7c2): the
+     * top-level ones (`parentIds` null) or the open sub-items of the given
+     * parents, in the project's order. Bounded by the caller's template caps.
+     */
+    static async openItemsForTemplate(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, projectId: string, parentIds: readonly string[] | null, take: number) {
+        return db.workItem.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                projectId,
+                deletedAt: null,
+                stateCategory: { notIn: ['DONE', 'CANCELLED'] },
+                ...(parentIds === null ? { parentId: null } : { parentId: { in: [...parentIds] } }),
+                AND: [projectVisibilityWhere(v, { includeArchived: true })],
+            },
+            orderBy: [{ sortKey: 'asc' }, { id: 'asc' }],
+            take,
+            select: {
+                id: true,
+                parentId: true,
+                title: true,
+                description: true,
+                descriptionJson: true,
+                typeId: true,
+                priority: true,
+                dueDate: true,
+                milestoneId: true,
+                labels: { select: { labelId: true }, orderBy: { labelId: 'asc' } },
+            },
+        });
+    }
+
     static async idsInMilestoneIncludingDeleted(db: PrismaTx, ctx: RequestContext, milestoneId: string, take: number) {
         return db.workItem.findMany({
             where: { tenantId: ctx.tenantId, milestoneId },

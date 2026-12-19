@@ -1178,6 +1178,10 @@ api	pm/projects/[projectId]/custom-fields/[fieldId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options/[optionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options/[optionId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/project-templates	GET	REFUSE	REFUSE	REFUSE
+api	pm/project-templates	POST	REFUSE	REFUSE	REFUSE
+api	pm/project-templates/[templateId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/project-templates/[templateId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/item-templates	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/item-templates	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/item-templates/[templateId]	PATCH	REFUSE	REFUSE	REFUSE

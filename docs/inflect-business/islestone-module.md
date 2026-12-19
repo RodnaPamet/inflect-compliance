@@ -1821,6 +1821,34 @@ As built (A7c1, item templates):
 - **Cut to A7c1**: project templates are A7c2's, the templates manager and
   the create dialog's picker A7c3's.
 
+As built (A7c2, project templates):
+- **Model** (`prisma/schema/pm-planning.prisma`, migration
+  `20261219250000_pm_project_templates`): `ProjectTemplate`, a workspace's: a
+  name unique in it, its content one document encrypted as a whole
+  (`contentVersion` held to 1 by CHECK), `sortKey` in the C collation. Row-level
+  security with the module policy.
+- **The content** (`ProjectTemplateContentSchema`, version 1): custom fields
+  with their live options, milestones with "due in N days", item templates
+  and starter items with sub-items; types and labels named, never referenced;
+  no person. Islestone's field rules, project due date, estimates and
+  checklists join it as optional members with their areas, still version 1.
+- **Usecases** (`usecases/pm/project-template.ts`) and routes: `GET /pm/project-templates`
+  under `pm_projects.create` (names only, unless the viewer manages them:
+  counts and archived ones too), `POST` ("Save as template", from a project,
+  its open items with their open sub-items when asked; at most 256 KB, 409
+  `TEMPLATE_TOO_LARGE`) and `PATCH`/`DELETE /pm/project-templates/:id` under
+  `pm_admin.manage` (Islestone's decision 71: admins configure). The content is
+  not edited in the browser.
+- **A project from a template** (`templateId` on `POST /pm/projects`):
+  applied in the create's transaction, so a failure leaves no project; the
+  fields, milestones dated from today, item templates, and starter items
+  through the one projection and `insertTemplateItemInTx`, each audited with
+  the template. A type or label matched by name, a team's own label first;
+  what matches nothing is named in `fromTemplate.skipped` and the
+  `PROJECT_CREATED` entry. The new project is seen by no one else, so its
+  starter items' parent links take no graph lock.
+- **Plan check**: "templates: open items of a project" at Islestone's budgets.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

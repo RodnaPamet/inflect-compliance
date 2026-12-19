@@ -1,11 +1,19 @@
 /**
  * The ONE projection from a PM item template to a create (Islestone module
- * A7c1), and the template's request schemas. Islestone's
+ * A7c1), the template's request schemas, and (A7c2) a project template's
+ * content document. Islestone's
  * `tests/unit/domain/work-item-template.test.ts`, same licensor, without the
  * goal and the estimate, which arrive with their parts.
  */
 import { templateToCreateInput, type TemplateItemSource, type TemplateUseContext } from '@/app-layer/domain/pm/work-item-template';
-import { CreateWorkItemTemplateSchema, UpdateWorkItemTemplateSchema } from '@/app-layer/schemas/pm/template.schemas';
+import {
+    CreateWorkItemTemplateSchema,
+    ProjectTemplateContentSchema,
+    SaveProjectTemplateSchema,
+    UpdateProjectTemplateSchema,
+    UpdateWorkItemTemplateSchema,
+} from '@/app-layer/schemas/pm/template.schemas';
+import { CreateProjectSchema } from '@/app-layer/schemas/pm/work-config.schemas';
 import { CreateWorkItemSchema } from '@/app-layer/schemas/pm/work-item.schemas';
 
 const TODAY = new Date('2026-11-20T00:00:00.000Z');
@@ -115,5 +123,34 @@ describe('the template schemas', () => {
         expect(CreateWorkItemSchema.safeParse({ projectId: 'p', templateId: 'tpl' }).success).toBe(true);
         expect(CreateWorkItemSchema.safeParse({ projectId: 'p', title: 'x' }).success).toBe(false);
         expect(CreateWorkItemSchema.safeParse({ projectId: 'p', typeId: 't' }).success).toBe(false);
+    });
+});
+
+describe('ProjectTemplateContentSchema (A7c2)', () => {
+    const base = { version: 1, customFields: [], milestones: [{ name: 'Beta', dueInDays: 14 }], itemTemplates: [], items: [] };
+    const item = { title: 'Kick-off', description: null, typeName: 'Task', priority: 'NONE', labelNames: [], dueInDays: null, subItems: [] };
+
+    it('accepts version 1 with a starter item naming a milestone it holds, and a document or a string as a description', () => {
+        expect(ProjectTemplateContentSchema.safeParse({ ...base, items: [{ ...item, milestoneIndex: 0 }] }).success).toBe(true);
+        const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Plan' }] }] };
+        expect(ProjectTemplateContentSchema.safeParse({ ...base, items: [{ ...item, milestoneIndex: null, description: doc }] }).success).toBe(true);
+        expect(ProjectTemplateContentSchema.safeParse({ ...base, items: [{ ...item, milestoneIndex: null, description: 'Plan' }] }).success).toBe(true);
+    });
+
+    it('refuses another version, unknown keys, a milestone the template does not hold and too many sub-items', () => {
+        expect(ProjectTemplateContentSchema.safeParse({ ...base, version: 2 }).success).toBe(false);
+        expect(ProjectTemplateContentSchema.safeParse({ ...base, extra: true }).success).toBe(false);
+        expect(ProjectTemplateContentSchema.safeParse({ ...base, items: [{ ...item, milestoneIndex: 1 }] }).success).toBe(false);
+        const subs = Array.from({ length: 51 }, (_, i) => ({ title: `s${i}` }));
+        expect(ProjectTemplateContentSchema.safeParse({ ...base, items: [{ ...item, milestoneIndex: null, subItems: subs }] }).success).toBe(false);
+        // People are not carried: a starter item has no assignee.
+        expect(ProjectTemplateContentSchema.safeParse({ ...base, items: [{ ...item, milestoneIndex: null, assigneeId: 'u1' }] }).success).toBe(false);
+    });
+
+    it('a project create names a template optionally; a save names a project and a name', () => {
+        expect(CreateProjectSchema.safeParse({ teamId: 't', name: 'P', keyPrefix: 'PRJ', templateId: 'x' }).success).toBe(true);
+        expect(SaveProjectTemplateSchema.safeParse({ fromProjectId: 'p', name: 'Kit', includeItems: true }).success).toBe(true);
+        expect(SaveProjectTemplateSchema.safeParse({ name: 'Kit' }).success).toBe(false);
+        expect(UpdateProjectTemplateSchema.safeParse({}).success).toBe(false);
     });
 });
