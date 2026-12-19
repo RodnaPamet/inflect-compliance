@@ -366,6 +366,27 @@ describe('holding a time', () => {
         expect(await reasonOf(hold(s, ana.id, on(3, 12.25)))).toEqual({ status: 409, reason: 'CRM_BOOKING_SLOT_NOT_OFFERED' });
         expect(await reasonOf(hold(s, ana.id, on(40, 12)))).toEqual({ status: 409, reason: 'CRM_BOOKING_SLOT_NOT_OFFERED' });
     });
+
+    it('refuses every loser of a crowded race by name, never as a deadlock', async () => {
+        // Ten holds at once over five overlapping hour-long starts, three times. Before the host
+        // lock (#6569), losers waiting on each other’s row in the exclusion constraint were aborted
+        // as a deadlock and answered 500.
+        const s = await setup();
+        const people = await Promise.all(Array.from({ length: 10 }, (_, i) => person(i % 2 === 0 ? 'seller' : 'seller2')));
+        for (const day of [5, 6, 7]) {
+            const base = on(day, 8).getTime();
+            const starts = people.map((_, i) => new Date(base + (i % 5) * 30 * MINUTE));
+            const race = await Promise.allSettled(people.map((p, i) => hold(s, p.id, starts[i], i % 2 === 0 ? 'seller' : 'seller2')));
+            const refusals = race.flatMap((r) => (r.status === 'rejected' ? [r.reason as { status?: number; details?: { reason?: string } }] : []));
+            expect(refusals.map((e) => [e.status, e.details?.reason])).toEqual(refusals.map(() => [409, 'CRM_BOOKING_SLOT_TAKEN']));
+            const won = race
+                .flatMap((r, i) => (r.status === 'fulfilled' ? [starts[i].getTime()] : []))
+                .sort((a, b) => a - b);
+            expect(won.length).toBeGreaterThan(0);
+            for (let i = 1; i < won.length; i++) expect(won[i] - won[i - 1]).toBeGreaterThanOrEqual(HOUR);
+        }
+        expect(await prisma.crmBooking.count({ where: { tenantId: T1, scheduleId: s.scheduleId, status: 'HELD' } })).toBeGreaterThanOrEqual(3);
+    });
 });
 
 describe('the customer’s link', () => {

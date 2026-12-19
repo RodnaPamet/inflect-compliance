@@ -75,6 +75,24 @@ export function templateValuesRefusal(values: CrmRuleTemplateValues): CrmTemplat
     return null;
 }
 
+/**
+ * A person's address written into a template's text (P11.H). A template
+ * travels to every workspace of the organization, and the egress rules it is
+ * also checked by look for keys and tokens, never for an address, so an
+ * e-mail address or an international telephone number is looked for here.
+ * Only the rule ids are returned, never the text.
+ */
+const EMAIL_ADDRESS_IN_TEXT = /[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[^\s@<>()[\],;:"'.]{2,}/u;
+const TELEPHONE_NUMBER_IN_TEXT = /\+\d(?:[\s().-]?\d){7,}/u;
+
+export function templatePersonAddressRuleIds(texts: Record<string, string>): string[] {
+    const ruleIds: string[] = [];
+    const values = Object.values(texts);
+    if (values.some((text) => EMAIL_ADDRESS_IN_TEXT.test(text))) ruleIds.push('crm.template.email_address');
+    if (values.some((text) => TELEPHONE_NUMBER_IN_TEXT.test(text))) ruleIds.push('crm.template.telephone_number');
+    return ruleIds;
+}
+
 /** The values' canonical members, in the form a version's hash is made over. */
 export function templateValuesHashInput(values: CrmRuleTemplateValues): Record<string, string | number> {
     return {
