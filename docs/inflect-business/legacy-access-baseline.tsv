@@ -187,8 +187,10 @@ page	pm/cycles	-	REFUSE	REFUSE	REFUSE
 page	pm/cycles/[cycleId]	-	REFUSE	REFUSE	REFUSE
 page	pm/forms	-	REFUSE	REFUSE	REFUSE
 page	pm/forms/[formId]	-	REFUSE	REFUSE	REFUSE
+page	pm/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/projects	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones/[milestoneId]	-	REFUSE	REFUSE	REFUSE
 page	pm/views	-	REFUSE	REFUSE	REFUSE
