@@ -96,6 +96,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
+    'WorkItemRepository.keysOf':
+        "Not a list read: the keys of at most two items by primary key, an intake request's accepted item and merge target (A8).",
     'WorkItemRepository.recurrenceSource':
         "Not a list read: a repeat's source item, one row by primary key, as the nightly job finds it (A7d).",
     'WorkItemRepository.occurrenceExists':

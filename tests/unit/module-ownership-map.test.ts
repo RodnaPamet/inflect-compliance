@@ -206,8 +206,9 @@ describe('owners', () => {
         // jobs (the purge and the sort-key rebalance), A4a its section of the
         // admin console (decision 822), A5a its second schema file (custom
         // fields and saved views), A6a its third (cycles and the transition
-        // record), A6b its cycle rollover job, A7d its repeats job. A later phase that adds one widens this
-        // list in the same diff.
+        // record), A6b its cycle rollover job, A7d its repeats job, A8 its
+        // fifth schema file (intake) and its intake jobs. A later phase that
+        // adds one widens this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-automation-sweep',
             'jobs.crm-campaign-dispatch',
@@ -217,6 +218,8 @@ describe('owners', () => {
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
             'jobs.pm-cycle-rollover',
+            'jobs.pm-intake-purge',
+            'jobs.pm-intake-snooze-wake',
             'jobs.pm-work-item-purge',
             'jobs.pm-work-item-recurrence',
             'jobs.pm-work-item-sortkey-rebalance',
@@ -244,6 +247,7 @@ describe('owners', () => {
             'schemaFiles.crm.prisma',
             'schemaFiles.pm-cycles.prisma',
             'schemaFiles.pm-fields.prisma',
+            'schemaFiles.pm-intake.prisma',
             'schemaFiles.pm-planning.prisma',
             'schemaFiles.pm-work.prisma',
         ]);

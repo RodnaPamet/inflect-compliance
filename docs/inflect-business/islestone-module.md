@@ -1939,6 +1939,41 @@ As built (A7d2, repeats in the browser):
 - Data through `data/use-recurrence.ts`; copy `modules.pm.workItems.repeat.*`
   in both catalogues.
 
+As built (A8a, intake on the server):
+- **The model** (`pm-intake.prisma`, migration `20261219270000_pm_intake`):
+  `ProjectIntake` (one per project: on or off and its notify list),
+  `IntakeNotifyMember` (its people, cascading with the membership),
+  `IntakeForm` (a project's form: a name, its definition, an access, a daily
+  cap, a version; archived, never deleted) and `IntakeRequest` (a request on
+  its own, not a work item: a channel, a status, its title in plain text, and
+  its body, answers, decline explanation and internal remark encrypted and
+  sanitised). Ten CHECKs keep a request's status and its columns in step (an
+  accepted request names its item, a merged one exactly one target, a snoozed
+  one its date, a declined one its reason, a decided one its time, an internal
+  one its requester). `app_user` holds no DELETE on project intake or forms.
+  Each table carries the module visibility policy.
+- **One schema per form**, `lib/pm/intake/form-definition.ts`, copied from
+  Islestone's: the browser's form and the send's body are checked by the
+  same compiled schema. A form that is not open is a 404 whatever the reason.
+- **Keys**: `pm_intake.view`, `.triage` and `.manage`, from the role in the
+  module; accepting also asks `pm_work_items.create`, and sending through a
+  form `pm_projects.view`. Pages read `intakeAffordances` on the server.
+- **Triage** (`usecases/pm/intake-request.ts`): every write locks the
+  request, checks the domain's rule and the version named in `If-Match`, then
+  claims it with one conditional update naming its starting statuses. Accept
+  makes the item through `createWorkItemInTx` in the project's create queue,
+  in the claim's transaction, the requesters watching it; decline, merge (the
+  merged requests repointed to the target), snooze, move, edit and reopen.
+- **Jobs**: `pm-intake-snooze-wake` (a snoozed request back to the queue on
+  its date) and `pm-intake-purge` (decided requests after 90 days, those
+  declined as spam after 7),
+  both nightly jobs of the manifest, so they run at Platform's
+  `module-maintenance-dispatch` (03:25 UTC) rather than Islestone's 08:00.
+- **Built later**: public forms, inbound email, the requester's notices and
+  blocked senders (A9); the intake bells and a recipient list (A12);
+  attachments (A31); automation events (A35). A `PUBLIC` form is refused
+  (409 `PUBLIC_FORMS_CLOSED`).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
