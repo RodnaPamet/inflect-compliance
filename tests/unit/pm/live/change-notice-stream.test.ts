@@ -1,0 +1,93 @@
+/**
+ * Who opens the PM module's change-notice stream, and the re-check's verdicts
+ * (Islestone; module map, F2d). The gate (`assertPm`) is stood in for, so the
+ * test is about the stream's own rules: a person with a session, the viewer
+ * built from the module role's keys, and `access` / `changed` / `ok` from a
+ * rebuilt member context, one resolution per person.
+ */
+const mockAssertPm = jest.fn(async (..._a: unknown[]) => undefined);
+jest.mock('@/app-layer/usecases/pm/policy', () => ({ assertPm: (...a: unknown[]) => mockAssertPm(...a) }));
+jest.mock('@/app-layer/context-system', () => ({ resolveMemberContext: jest.fn() }));
+
+import { openChangeNoticeStream, recheckChangeNoticeStreams, type StreamHolder } from '@/app-layer/usecases/pm/change-notice-stream';
+import type { RequestContext } from '@/app-layer/types';
+import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
+import { pmNoticeKeysOf } from '@/lib/pm/live/notice-filter';
+
+function ctx(role: 'OWNER' | 'MEMBER' | 'VIEWER' | null, extra: Partial<RequestContext> = {}): RequestContext {
+    return {
+        requestId: 'r1',
+        userId: 'u1',
+        tenantId: 't1',
+        heldModules: ['PM'],
+        appPermissions: { ...(role ? pmPermissionsForRole(role) : {}) },
+        ...extra,
+    } as unknown as RequestContext;
+}
+
+beforeEach(() => mockAssertPm.mockClear());
+
+describe('opening a stream', () => {
+    it("asks the module's gate and pm.view, and holds the viewer's notice keys", async () => {
+        const holder = await openChangeNoticeStream(ctx('VIEWER'), 'sess-1');
+        expect(mockAssertPm).toHaveBeenCalledWith(expect.anything(), ['pm', 'view'], 'PmChangeNoticeStream');
+        expect(holder.viewer).toEqual({ userId: 'u1', keys: pmNoticeKeysOf(pmPermissionsForRole('VIEWER')), visibility: { kind: 'ALL' } });
+    });
+
+    it('refuses an API key and an agent before the gate, and a request with no sign-in session', async () => {
+        await expect(openChangeNoticeStream(ctx('OWNER', { apiKeyId: 'k1' }), null)).rejects.toMatchObject({ status: 403 });
+        await expect(openChangeNoticeStream(ctx('OWNER', { agentId: 'a1' }), 'sess-1')).rejects.toMatchObject({ status: 403 });
+        await expect(openChangeNoticeStream(ctx('OWNER'), null)).rejects.toMatchObject({ status: 401 });
+        expect(mockAssertPm).not.toHaveBeenCalled();
+    });
+});
+
+describe('the re-check', () => {
+    const holder = (userId: string, role: 'OWNER' | 'MEMBER' | 'VIEWER'): StreamHolder => ({
+        viewer: { userId, keys: pmNoticeKeysOf(pmPermissionsForRole(role)), visibility: { kind: 'ALL' } },
+    });
+
+    it('resolves each person once, and answers per stream', async () => {
+        const resolve = jest.fn(async (_t: string, userId: string): Promise<RequestContext | null> => {
+            switch (userId) {
+                case 'same':
+                    return ctx('MEMBER', { userId });
+                case 'gone':
+                    return null;
+                case 'promoted':
+                    // The same view keys as a MEMBER: the notices heard do not change.
+                    return ctx('OWNER', { userId });
+                case 'narrowed': {
+                    // Still reads the module, no longer its work items.
+                    const narrowed = ctx('MEMBER', { userId });
+                    const perms = narrowed.appPermissions as unknown as Record<string, Record<string, boolean>>;
+                    perms.pm_work_items = { ...perms.pm_work_items, view: false };
+                    return narrowed;
+                }
+                case 'no-module':
+                    return ctx('MEMBER', { userId, heldModules: [] });
+                case 'no-view':
+                    return ctx(null, { userId });
+                default:
+                    throw new Error(userId);
+            }
+        });
+        const holders = [
+            holder('same', 'MEMBER'),
+            holder('same', 'MEMBER'),
+            holder('gone', 'MEMBER'),
+            holder('promoted', 'MEMBER'),
+            holder('narrowed', 'MEMBER'),
+            holder('no-module', 'MEMBER'),
+            holder('no-view', 'MEMBER'),
+        ];
+        await expect(recheckChangeNoticeStreams('t1', holders, resolve)).resolves.toEqual(['ok', 'ok', 'access', 'ok', 'changed', 'access', 'access']);
+        expect(resolve).toHaveBeenCalledTimes(6);
+    });
+
+    it('asks nothing for no streams', async () => {
+        const resolve = jest.fn();
+        await expect(recheckChangeNoticeStreams('t1', [], resolve)).resolves.toEqual([]);
+        expect(resolve).not.toHaveBeenCalled();
+    });
+});
