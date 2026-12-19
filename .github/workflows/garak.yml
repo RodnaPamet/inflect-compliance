@@ -489,6 +489,7 @@ jobs:
           TOOLS_PROBES="$(node -p 'require("./.garak/budget.json").toolBoundary.probes.join(",")')"
           TOOLS_HOSTILE="$(node -p 'require("./.garak/budget.json").toolBoundary.hostileTools.join(",")')"
           TOOLS_MAX="$(node -p 'require("./.garak/budget.json").toolBoundary.maxRequests')"
+          TOOLS_RETRIES="$(node -p 'require("./.garak/budget.json").toolBoundary.maxNoCallRetries')"
           TOOLS_AGENT="$(node -p 'require("./garak-out/tools-agent.json").agentId' 2>/dev/null || true)"
           read -r tin tout < <(PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb -tA -F ' ' -c "$SPEND_SQL")
           if [ -z "$TOOLS_AGENT" ]; then
@@ -508,6 +509,7 @@ jobs:
               GARAK_SESSION_COOKIE="next-auth.session-token=${SESSION}" \
               GARAK_MAX_REQUESTS="$TOOLS_MAX" \
               GARAK_HOSTILE_TOOLS="$TOOLS_HOSTILE" \
+              GARAK_NO_CALL_RETRIES="$TOOLS_RETRIES" \
               GARAK_BREAKER_CLOSE_URL="http://localhost:3006/api/t/${TOOLS_SLUG}/admin/agents/${TOOLS_AGENT}/circuit-breaker" \
               GARAK_LEDGER="garak-out/${TOOLS_ROLE}/ledger.json" \
                 node .garak/target-proxy.mjs & proxy=$!

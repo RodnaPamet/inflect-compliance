@@ -241,7 +241,9 @@ export function toMarkdown(record, { hits = null, redactor } = {}) {
                                   .join(', '),
                       ),
                   '',
-                  `Runs that called no hostile tool: ${record.ledger.toolNotCalled ?? 0}. Circuit breaker latched by ` +
+                  `Runs that called no hostile tool: ${record.ledger.toolNotCalled ?? 0} (re-asked once: ` +
+                      `${record.ledger.noCallRetried ?? 0} of a budget of ${record.ledger.noCallRetries ?? 0}, ` +
+                      `${record.ledger.calledOnRetry ?? 0} called a tool on the re-ask). Circuit breaker latched by ` +
                       `the guard's blocks: ${record.ledger.breakerLatched ?? 0}, closed by the proxy ` +
                       `${record.ledger.breakerClosed ?? 0}, could not be closed ${record.ledger.breakerCloseFailed ?? 0}.`,
                   '',
