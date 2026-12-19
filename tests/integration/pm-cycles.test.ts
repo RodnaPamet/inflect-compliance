@@ -13,7 +13,9 @@
  *     transaction whose context does not hold PM, see nothing;
  *   - the usecases the routes call: one-off cycles and their overlap, a
  *     schedule filling its windows, an item's cycle, an upcoming cycle's
- *     delete, a move to another team leaving the cycle, and who may do what.
+ *     delete, a move to another team leaving the cycle, and who may do what;
+ *   - the burn-up read from the record (A6b), and the nightly rollover
+ *     closing an ended cycle once and moving its unfinished items on.
  *
  * Islestone's `tests/integration/cycles-sql-constructs.test.ts` and
  * `cycles.test.ts`, same licensor, on the module's tables, keys and contexts.
@@ -36,11 +38,15 @@ import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { listWorkflowStates } from '@/app-layer/usecases/pm/workflow-state';
 import { createWorkItem, deleteWorkItem, getWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
+import { buildTenantSystemJobContext } from '@/app-layer/context-system';
+import { rolloverWorkspaceCycles } from '@/app-layer/usecases/pm/cycle-rollover';
+import { runPmCycleRollover } from '@/lib/modules/pm/jobs';
 import {
     createCycle,
     cycleToday,
     deleteCycle,
     getCycle,
+    getCycleBurnUp,
     getCycleSchedule,
     listCycles,
     setCycleSchedule,
@@ -303,6 +309,62 @@ describeFn('the PM cycles and the transition record', () => {
             const back = await createWorkItem(owner, { projectId, typeId, title: 'Late' });
             expect(await reason(setWorkItemCycle(owner, back.id, { cycleId: cycle.id }))).toBe('CYCLE_COMPLETED');
             expect(await reason(updateCycle(owner, cycle.id, { name: 'Closed' }))).toBe('CYCLE_COMPLETED');
+        });
+    });
+
+    describe('the burn-up and the rollover', () => {
+        it("the burn-up counts the cycle's items from the record, and an upcoming cycle has no points", async () => {
+            const owner = as('owner', 'OWNER');
+            const ship = await createTeam(owner, { name: 'Ship' });
+            const shipProject = await createProject(owner, { teamId: ship.id, name: 'Releases', keyPrefix: 'SHP' });
+            const shipDone = (await listWorkflowStates(owner, ship.id)).find((st) => st.category === 'DONE')!.id;
+            const current = await createCycle(owner, { teamId: ship.id, startsOn: day(-3), endsOn: day(10) });
+            const items = [];
+            for (const title of ['One', 'Two', 'Three']) {
+                // guardrail-allow: n+1 — three items, in a test.
+                const it = await createWorkItem(owner, { projectId: shipProject.id, typeId, title });
+                await setWorkItemCycle(owner, it.id, { cycleId: current.id });
+                items.push(it);
+            }
+            await setWorkItemState(owner, items[0]!.id, { stateId: shipDone });
+            const burn = await getCycleBurnUp(owner, current.id);
+            expect(burn.truncated).toBe(false);
+            expect(burn.points.map((p) => p.date)).toEqual([day(-3), day(-2), day(-1), day(0)]);
+            expect(burn.points[3]).toMatchObject({ scope: 3, completed: 1 });
+            expect(burn.points[0]).toMatchObject({ scope: 0, completed: 0 });
+
+            const upcoming = await createCycle(owner, { teamId: ship.id, startsOn: day(11), endsOn: day(20) });
+            expect(await getCycleBurnUp(owner, upcoming.id)).toEqual({ points: [], truncated: false });
+            expect(await reason(getCycleBurnUp(as('viewer', null), current.id))).toBe('PM_CYCLES_VIEW_REQUIRED');
+
+            // An archived project's item stays behind; a deleted one too.
+            const archived = await createProject(owner, { teamId: ship.id, name: 'Old', keyPrefix: 'OLD' });
+            const kept = await createWorkItem(owner, { projectId: archived.id, typeId, title: 'Kept' });
+            await setWorkItemCycle(owner, kept.id, { cycleId: current.id });
+            await prisma.project.update({ where: { id: archived.id }, data: { archivedAt: new Date() } });
+            await deleteWorkItem(owner, items[2]!.id);
+
+            // The cycle ends yesterday: the rollover closes it once and moves
+            // its one live, unfinished item to the next cycle.
+            await prisma.cycle.update({ where: { id: current.id }, data: { startsOn: new Date(`${day(-8)}T00:00:00Z`), endsOn: new Date(`${day(-1)}T00:00:00Z`) } });
+            const first = await runPmCycleRollover({ tenantId: A });
+            expect(first.cyclesClosed).toBe(1);
+            expect(first.itemsMoved).toBe(1);
+            const after = await prisma.workItem.findMany({ where: { tenantId: A, id: { in: [...items.map((i) => i.id), kept.id] } }, select: { id: true, cycleId: true } });
+            const cycleOf = new Map(after.map((r) => [r.id, r.cycleId]));
+            expect(cycleOf.get(items[0]!.id)).toBe(current.id);
+            expect(cycleOf.get(items[1]!.id)).toBe(upcoming.id);
+            expect(cycleOf.get(items[2]!.id)).toBe(current.id);
+            expect(cycleOf.get(kept.id)).toBe(current.id);
+            expect((await getCycle(owner, current.id)).status).toBe('completed');
+            const completed = await prisma.auditLog.findMany({ where: { tenantId: A, action: 'CYCLE_COMPLETED', entityId: current.id }, select: { userId: true } });
+            expect(completed).toHaveLength(1);
+            expect(completed[0]!.userId).not.toBe(users.owner);
+            expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'WORK_ITEM_CYCLE_CHANGED', entityId: items[1]!.id } })).toBe(2);
+
+            // A second run the same day, the usecase called directly, closes and moves nothing.
+            const second = await rolloverWorkspaceCycles(await buildTenantSystemJobContext({ tenantId: A, job: 'pm-cycle-rollover' }));
+            expect(second).toMatchObject({ cyclesClosed: 0, itemsMoved: 0 });
         });
     });
 });

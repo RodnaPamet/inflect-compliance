@@ -32,6 +32,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
@@ -120,7 +121,14 @@ const RUNNERS: Record<string, Runner> = {
         await WorkItemRepository.cycleIdsInUse(db, c, w.cycleIds);
         return WorkItemRepository.countsByCycle(db, c, await visibleProjects(c, db), w.cycleIds);
     },
-    "cycle delete: its items": (db, c) => WorkItemRepository.idsInCycleIncludingDeleted(db, c, w.cycleId, 5_001),
+    "cycle delete: its items": async (db, c) => {
+        await WorkItemRepository.rolloverCandidates(db, c, w.cycleId, 500);
+        return WorkItemRepository.idsInCycleIncludingDeleted(db, c, w.cycleId, 5_001);
+    },
+    "cycles: the burn-up's items and rows": async (db, c) => {
+        const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, c, w.cycleId);
+        return WorkItemTransitionRepository.transitionsOf(db, c, ids.slice(0, 5_000), new Date());
+    },
     'job: the purge sweep': (db, c) => WorkItemRepository.purgeableIds(db, c, new Date(Date.now() - 30 * 86_400_000), 500),
     'job: a purged project': (db, c) => WorkItemRepository.projectItemIds(db, c, w.projectId, 500),
     'job: the sort-key rebalance': async (db, c) => {

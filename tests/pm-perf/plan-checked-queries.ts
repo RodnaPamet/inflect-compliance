@@ -82,7 +82,10 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'deletion: a deletion group', methods: ['WorkItemRepository.idsOfDeletion'], indexes: ['WorkItem_tenantId_deletionId_idx'], maxBuffers: 100, maxBuffers100k: 100 },
     // A6a, Islestone's budgets ("counts: cycles"; its cycle and milestone deletes' entry, cut to the cycle's).
     { name: 'counts: cycles', methods: ['WorkItemRepository.countsByCycle', 'WorkItemRepository.cycleIdsInUse'], indexes: ['WorkItem_tenantId_cycleId_stateCategory_idx'], maxBuffers: 1100, maxBuffers100k: 1800 },
-    { name: 'cycle delete: its items', methods: ['WorkItemRepository.idsInCycleIncludingDeleted'], indexes: ['WorkItem_tenantId_cycleId_stateCategory_idx'], maxBuffers: 2400, maxBuffers100k: 4400 },
+    // A6b, Islestone's budgets: the rollover's page reads beside the delete's
+    // (its "cycle and milestone deletes: their items"), and the burn-up's two reads.
+    { name: "cycles: the burn-up's items and rows", methods: ['WorkItemTransitionRepository.itemIdsEverInCycle', 'WorkItemTransitionRepository.transitionsOf'], indexes: ['WorkItemTransition_tenantId_cycleId_workItemId_idx', 'WorkItemTransition_tenantId_workItemId_at_idx|WorkItemTransition_tenantId_cycleId_workItemId_idx'], maxBuffers: 4500, maxBuffers100k: 45000 },
+    { name: 'cycle delete: its items', methods: ['WorkItemRepository.idsInCycleIncludingDeleted', 'WorkItemRepository.rolloverCandidates'], indexes: ['WorkItem_tenantId_cycleId_stateCategory_idx'], maxBuffers: 2400, maxBuffers100k: 4400 },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */

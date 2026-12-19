@@ -776,6 +776,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     CycleSchedule:
         "repositories/pm/CycleRepository.ts lists the workspace's schedules (equality on tenantId, take 500), one per team, "
         + 'served by [tenantId, teamId] (A6a).',
+    WorkItemTransition:
+        "repositories/pm/WorkItemTransitionRepository.ts reads the items ever in a cycle (equality on tenantId and cycleId, "
+        + 'DISTINCT workItemId, take 5,001), served by [tenantId, cycleId, workItemId], and those items\' rows (equality on '
+        + 'tenantId, workItemId IN, at <= now, take 100,000), served by [tenantId, workItemId, at] (A6b).',
     CrmQuoteDocumentLink:
         'usecases/crm/quote-documents.ts reads one revision\'s customer links newest first (equality on tenantId ' +
         'and revisionId, ORDER BY createdAt DESC, take 100), served by [tenantId, revisionId, createdAt]; a ' +

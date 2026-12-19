@@ -23,6 +23,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/change-notices',
         'pm/cycles',
         'pm/cycles/[cycleId]',
+        'pm/cycles/[cycleId]/burn-up',
         'pm/labels',
         'pm/labels/[labelId]',
         'pm/members',
@@ -98,8 +99,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance'],
-    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance'],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover'],
     search: [],
     taskPage: null,
 };
