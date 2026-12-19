@@ -29912,6 +29912,36 @@
           "remark": "Internal remark",
           "actions": "Triage"
         }
+      },
+      "emails": {
+        "intake": {
+          "aForm": "a form",
+          "greeting": "Hello,",
+          "confirm": {
+            "subject": "Confirm your email address for {form}",
+            "heading": "Confirm your email address",
+            "line": "You sent a request through the form \"{form}\" (reference {reference}) and asked to be emailed about it.",
+            "ignore": "Confirm this address to get updates. If you did not send it, ignore this email: nothing more will be sent.",
+            "button": "Confirm my address"
+          },
+          "accepted": {
+            "subject": "Request {reference} accepted",
+            "heading": "Your request was accepted",
+            "line": "Your request {reference}, sent through the form \"{form}\", was accepted and will be worked on."
+          },
+          "declined": {
+            "subject": "Request {reference} declined",
+            "heading": "Your request was declined",
+            "line": "Your request {reference}, sent through the form \"{form}\", was declined.",
+            "reason": "Reason: {reason}.",
+            "noReason": "Not given"
+          },
+          "merged": {
+            "subject": "Request {reference} is being handled with another",
+            "heading": "Your request is being handled with another",
+            "line": "Your request {reference}, sent through the form \"{form}\", is being handled together with an existing request."
+          }
+        }
       }
     }
   },
