@@ -8,10 +8,12 @@
  * is `ProjectCreateDialog`, shared with the Projects page.
  *
  * Islestone module A4b: Islestone's `ProjectsSettings.tsx`, same licensor,
- * cut to A2's project (no due date, initiative, custom fields, rates or
- * templates yet).
+ * cut to A2's project (no due date, initiative, rates or templates yet). A5c
+ * adds each project's custom fields (`CustomFieldsManager`, offered on
+ * `manageCustomFields`).
  */
 import { Plus } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
@@ -30,6 +32,9 @@ import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordan
 import { SettingsFormModal } from './SettingsFormModal';
 import { TypedConfirmModal } from './TypedConfirmModal';
 
+// Loaded when a person who may define fields opens them (A5c).
+const CustomFieldsManager = dynamic(() => import('@/components/pm/work-items/fields/CustomFieldsManager').then((m) => m.CustomFieldsManager), { ssr: false });
+
 export function ProjectsSettings({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.settings');
     const toast = useToast();
@@ -40,6 +45,7 @@ export function ProjectsSettings({ affordances, back }: { affordances: PmSetting
     const [creating, setCreating] = useState(false);
     const [renaming, setRenaming] = useState<SettingsProject | null>(null);
     const [archiving, setArchiving] = useState<SettingsProject | null>(null);
+    const [fieldsOf, setFieldsOf] = useState<SettingsProject | null>(null);
     const [name, setName] = useState('');
     const teamName = useMemo(() => new Map((teams ?? []).map((x) => [x.id, x.name])), [teams]);
 
@@ -53,7 +59,7 @@ export function ProjectsSettings({ affordances, back }: { affordances: PmSetting
                 toast.error(refusalText(err, t('common.failed')));
             }
         };
-        const showActions = affordances.editProject || affordances.archiveProject;
+        const showActions = affordances.editProject || affordances.archiveProject || affordances.manageCustomFields;
         return createColumns<SettingsProject>([
             {
                 id: 'name',
@@ -86,6 +92,15 @@ export function ProjectsSettings({ affordances, back }: { affordances: PmSetting
                                                   setName(project.name);
                                                   setRenaming(project);
                                               }}
+                                          />
+                                      )}
+                                      {affordances.manageCustomFields && !project.archivedAt && (
+                                          <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              text={t('projects.fields')}
+                                              aria-label={t('projects.fieldsNamed', { name: project.name })}
+                                              onClick={() => setFieldsOf(project)}
                                           />
                                       )}
                                       {affordances.archiveProject &&
@@ -192,6 +207,9 @@ export function ProjectsSettings({ affordances, back }: { affordances: PmSetting
                 confirmLabel={t('projects.archiveConfirm')}
                 onConfirm={archive}
             />
+            {fieldsOf && (
+                <CustomFieldsManager projectId={fieldsOf.id} projectName={fieldsOf.name} open onOpenChange={(open) => !open && setFieldsOf(null)} />
+            )}
         </EntityListPage>
     );
 }

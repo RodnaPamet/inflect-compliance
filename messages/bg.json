@@ -28469,6 +28469,54 @@
             }
           },
           "settings": "Настройки"
+        },
+        "customFields": {
+          "manage": "Полета",
+          "title": "Полета на {project}",
+          "description": "Полетата, които проектът води за работните си елементи. Архивирайте поле, за да го скриете; стойностите му се пазят.",
+          "listHeading": "Полета",
+          "loading": "Полетата се зареждат…",
+          "empty": "Проектът още няма полета.",
+          "createHeading": "Ново поле",
+          "name": "Име",
+          "typeLabel": "Тип",
+          "optionsLabel": "Опции",
+          "optionsHint": "По една опция на ред.",
+          "notEncrypted": "Стойностите от тип текст и URL не са шифровани, за да могат да се филтрират и сортират. Пазете чувствителния текст в описанието.",
+          "create": "Добавяне на поле",
+          "done": "Готово",
+          "fieldName": "Име на {name}",
+          "archived": "Архивирано",
+          "archive": "Архивиране",
+          "unarchive": "Разархивиране",
+          "archiveField": "Архивиране на {name}",
+          "unarchiveField": "Разархивиране на {name}",
+          "moveUp": "Нагоре",
+          "moveDown": "Надолу",
+          "moveUpField": "Преместване на {name} нагоре",
+          "moveDownField": "Преместване на {name} надолу",
+          "optionsOf": "Опции на {name}",
+          "archiveOption": "Архивиране на {name}",
+          "unarchiveOption": "Разархивиране на {name}",
+          "remove": "Премахване",
+          "removeOption": "Премахване на {name}",
+          "newOptionFor": "Нова опция за {name}",
+          "addOption": "Добавяне на опция",
+          "optionDeleted": "Опцията {name} е премахната",
+          "undo": "Отмяна",
+          "failed": "Промяната не е запазена.",
+          "noValue": "Без стойност",
+          "urlPlaceholder": "https://",
+          "type": {
+            "TEXT": "Текст",
+            "NUMBER": "Число",
+            "SELECT": "Избор",
+            "MULTI_SELECT": "Множествен избор",
+            "DATE": "Дата",
+            "PERSON": "Човек",
+            "URL": "URL",
+            "CHECKBOX": "Отметка"
+          }
         }
       },
       "settings": {
@@ -28641,7 +28689,9 @@
           "archivedToast": "Проектът {name} е архивиран",
           "unarchivedToast": "Проектът {name} е върнат от архива",
           "resource": "проект",
-          "resourcePlural": "проекта"
+          "resourcePlural": "проекта",
+          "fields": "Полета",
+          "fieldsNamed": "Полета на {name}"
         }
       }
     }

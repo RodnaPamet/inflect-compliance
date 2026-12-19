@@ -1537,6 +1537,28 @@ As built (A5b, the list's sorts and field filters):
 - **Cut to A5b**: the list's sort and filter controls, the columns, the
   lanes and the client cache's ordering of the new sorts are A5c's.
 
+As built (A5c1, the field manager and the values on the detail):
+- **The field manager** (`src/components/pm/work-items/fields/CustomFieldsManager.tsx`,
+  loaded on demand) on a project's page and on each live project of the
+  module's settings → Projects, offered on `manageCustomFields`
+  (`pm_projects.edit`, asked on the server in `workItemAffordances`): create a
+  field and a select's options, rename, reorder, archive and restore, add and
+  archive options, and remove an unused option through the undo toast. Closing
+  it on a project's page refreshes the page, so its configuration carries the
+  new fields.
+- **The view configuration** of a project's page carries that project's live
+  fields (`getPmWorkItemViewConfig(ctx, { projectKeyPrefix })`); a page across
+  projects carries none.
+- **The detail** (page and sheet) shows the item's project's live fields,
+  read from the API wherever it opens (`useProjectCustomFields`), each through
+  `CustomFieldInput` by type, and writes one value with `If-Match`
+  (`useWorkItemMutations().setCustomField`), optimistic and rolled back on a
+  refusal. A row from a list across projects carries no values and never
+  clears a detail's.
+- **Cut to A5c1**: the list's sort control, the field columns, filters and
+  lanes and the saved-views menu and page are A5c2's; the per-type field rules
+  are A10's.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

@@ -18,7 +18,7 @@ export default async function PmProjectPage({
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { tenantSlug, projectKey } = await params;
-    const { config, affordances } = await pmWorkItemPageContext(tenantSlug);
+    const { config, affordances } = await pmWorkItemPageContext(tenantSlug, { projectKeyPrefix: projectKey });
     const project = config.projects.find((p) => p.keyPrefix === projectKey.toUpperCase());
     if (!project) notFound();
     return (

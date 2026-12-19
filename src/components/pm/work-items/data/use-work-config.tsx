@@ -24,8 +24,8 @@ export interface WorkConfigIndex extends WorkItemViewConfig {
     affordances: WorkItemAffordances;
 }
 
-const EMPTY: WorkItemViewConfig = { projects: [], teams: [], states: [], types: [], labels: [] };
-const NOTHING: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+const EMPTY: WorkItemViewConfig = { projects: [], teams: [], states: [], types: [], labels: [], customFields: [] };
+const NOTHING: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
 
 export function indexConfig(config: WorkItemViewConfig, affordances: WorkItemAffordances = NOTHING): WorkConfigIndex {
     const byTeam = new Map<string, ViewState[]>();

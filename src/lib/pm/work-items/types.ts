@@ -12,6 +12,7 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ItemTextDocument } from '@/lib/pm/item-text';
+import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 
 export type { WorkflowStateCategory, WorkItemPriority };
 
@@ -38,6 +39,8 @@ export interface WorkItemRow {
     dueDate: string | null;
     version: number;
     labelIds: string[];
+    /** The custom-field values by field id (A5b): on the detail and a one-project list's rows; absent where the read carries none. */
+    customFields?: Record<string, CustomFieldValueData>;
     createdAt: string;
     updatedAt: string;
 }
@@ -90,6 +93,24 @@ export interface ViewLabel {
     color: string | null;
 }
 
+export interface ViewCustomFieldOption {
+    id: string;
+    name: string;
+    color: string | null;
+    archived: boolean;
+}
+
+/** A project's custom field as the views render it (A5c). */
+export interface ViewCustomField {
+    id: string;
+    projectId: string;
+    name: string;
+    type: CustomFieldType;
+    archived: boolean;
+    /** In option order, archived ones included (they stay on the items that hold them). */
+    options: ViewCustomFieldOption[];
+}
+
 /** What every work-item view renders with: small sets, read once on the server. */
 export interface WorkItemViewConfig {
     projects: ViewProject[];
@@ -98,6 +119,8 @@ export interface WorkItemViewConfig {
     states: ViewState[];
     types: ViewType[];
     labels: ViewLabel[];
+    /** The page's project's live custom fields (A5c); none on a page across projects. */
+    customFields: ViewCustomField[];
 }
 
 /** A member a picker offers (`GET /pm/members`). */
@@ -115,6 +138,8 @@ export interface WorkItemAffordances {
     assign: boolean;
     comment: boolean;
     delete: boolean;
+    /** Define the project's custom fields (`pm_projects.edit`, A5c). */
+    manageCustomFields: boolean;
 }
 
 /** One comment (`GET /pm/work-items/:id/comments`), with what the reader may do with it. */

@@ -41,6 +41,7 @@ import {
     updateCustomField,
     updateCustomFieldOption,
 } from '@/app-layer/usecases/pm/custom-field';
+import { getPmWorkItemViewConfig, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
 import { createSavedView, deleteSavedView, getSavedView, listSavedViews, updateSavedView } from '@/app-layer/usecases/pm/saved-view';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -236,6 +237,17 @@ describeFn('the PM custom fields and saved views', () => {
             expect((await listCustomFields(owner, otherProjectId, { includeArchived: true })).map((f) => f.name)).toEqual(['Second', 'First (old)']);
             const restored = await updateCustomField(owner, otherProjectId, first.id, { archived: false });
             expect(restored.archived).toBe(false);
+        });
+
+        it("a project's page carries its live fields in the view configuration; another page carries none (A5c)", async () => {
+            const owner = as('owner', 'OWNER');
+            const page = await getPmWorkItemViewConfig(owner, { projectKeyPrefix: 'mob' });
+            expect(page.customFields.length).toBeGreaterThan(0);
+            expect(page.customFields.every((f) => f.projectId === otherProjectId)).toBe(true);
+            expect((await getPmWorkItemViewConfig(owner)).customFields).toEqual([]);
+            expect((await getPmWorkItemViewConfig(owner, { projectKeyPrefix: 'NOPE' })).customFields).toEqual([]);
+            expect(workItemAffordances(owner).manageCustomFields).toBe(true);
+            expect(workItemAffordances(as('viewer', 'VIEWER', A, 'READER')).manageCustomFields).toBe(false);
         });
     });
 

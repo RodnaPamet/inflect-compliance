@@ -8,6 +8,8 @@
  *      comment: Edit and Delete only where it says so.
  *   4. A reader without the edit key gets disabled pickers and no title
  *      editor; one without the delete key gets no Delete.
+ *   5. The item's project's live custom fields show with their values, and a
+ *      change is a PUT of the one value naming the version read (A5c).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -82,9 +84,10 @@ const CONFIG: WorkItemViewConfig = {
     ],
     types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
     labels: [],
+    customFields: [],
 };
-const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true };
-const READER: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
+const READER: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
 
 const ITEM: WorkItemDetailData = {
     id: 'w-1',
@@ -114,10 +117,17 @@ const ITEM: WorkItemDetailData = {
     parent: null,
     labels: [],
     counts: { subItems: 0, comments: 2, watchers: 1 },
+    customFields: { 'f-customer': 'Acme' },
 };
+
+const FIELDS = [
+    { id: 'f-customer', projectId: 'p-web', name: 'Customer', type: 'TEXT', sortKey: 'a0', archived: false, options: [] },
+    { id: 'f-old', projectId: 'p-web', name: 'Old field', type: 'TEXT', sortKey: 'a1', archived: true, options: [] },
+];
 
 function renderSheet(affordances: WorkItemAffordances = ALL) {
     mockReads['/pm/work-items/w-1'] = ITEM;
+    mockReads['/pm/projects/p-web/custom-fields'] = FIELDS;
     mockReads['/pm/members'] = [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }];
     mockReads['/pm/work-items/w-1/watchers'] = [{ userId: 'u-ana', createdAt: '2026-12-18T10:00:00.000Z' }];
     mockReads['/pm/work-items/w-1/comments'] = {
@@ -187,5 +197,27 @@ describe('the PM work-item detail', () => {
         expect(document.getElementById('pm-delete-w-1')).toBeNull();
         expect(document.getElementById('pm-edit-description-w-1')).toBeNull();
         expect((document.getElementById('pm-state-w-1') as HTMLButtonElement | null)?.disabled).toBe(true);
+    });
+
+    it("shows the project's live fields with their values, and saves a change as one PUT naming the version read", async () => {
+        renderSheet();
+        const input = document.getElementById('pm-cf-f-customer-w-1') as HTMLInputElement;
+        expect(input.value).toBe('Acme');
+        expect(document.getElementById('pm-cf-f-old-w-1')).toBeNull();
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, customFields: { 'f-customer': 'Globex' }, version: 5 }) });
+        fireEvent.change(input, { target: { value: 'Globex' } });
+        await act(async () => {
+            fireEvent.blur(input);
+        });
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/pm/work-items/w-1/custom-fields/f-customer');
+        expect(init.method).toBe('PUT');
+        expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
+        expect(JSON.parse(init.body as string)).toEqual({ value: 'Globex' });
+    });
+
+    it("gives a reader the project's fields read-only", () => {
+        renderSheet(READER);
+        expect((document.getElementById('pm-cf-f-customer-w-1') as HTMLInputElement).disabled).toBe(true);
     });
 });
