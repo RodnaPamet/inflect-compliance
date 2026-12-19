@@ -599,6 +599,8 @@ export async function buildMcpInvocation(
         // on, resolution enumerates this array and never the live registry, so a
         // tool that becomes offered after this line runs is not loadable by this
         // invocation — no detection required. See `loadable-tools.ts`.
+        // A module's tools are in the catalogue too (P11.3c); the registry
+        // still resolves one only where the workspace holds the module.
         // This build's catalogue PLUS the external tools this agent holds
         // approved grants for. Both are snapshots taken here; see
         // `external-tools.ts` for why an external catalogue in particular must

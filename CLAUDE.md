@@ -5260,6 +5260,20 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   a held module (`moduleReadToolsFor`), and each names a key of its own module.
   Never give a module key to a legacy domain or a legacy key to a module
   domain: the mask reads the domain name, nothing else.
+  CRM's first tools (P11.3c) are `crm_get_sales_metrics`,
+  `crm_list_sales_metric_records` and `crm_list_deals`: each the read a seller
+  makes on a CRM screen, through that screen's usecase (so a private account is
+  its owner's alone, an agent's key included), under `crm.view` and the key
+  scope `crm:read`, with strict arguments. Their names are copied, by module,
+  into the leaf catalogue (`MCP_MODULE_READ_TOOL_NAMES` in
+  `src/lib/mcp/tool-catalogue.ts`, held equal to each module's list by
+  `mcp-tools-use-shared-authz`), so a tool can be granted to an agent and
+  named on its policy card. They are NOT in `MCP_READ_TOOL_NAMES`, which the
+  auditor's remit reads. `grantAgentTool` refuses a module's tool where the
+  workspace does not hold the module (400 `MODULE_NOT_HELD`), and the Tools
+  tab offers one only where it does; a grant row left after a module goes
+  still resolves nothing, because the registry offers the tool only for a
+  held module.
 - **A module's background work follows the module** (P02.3; contract D16).
   A job named `crm-…` / `erp-…` runs only for a workspace that holds the module
   WHEN IT RUNS: the executor registry asks `readModuleJobAdmission` first and

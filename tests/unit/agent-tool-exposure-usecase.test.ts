@@ -40,7 +40,7 @@ import {
 } from '@/app-layer/usecases/agent-tool-exposure';
 import { runInTenantContext } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import { MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { externalToolName } from '@/lib/mcp/external-tool-name';
 import { a2aSendToolName } from '@/lib/agentic/a2a/send-tool';
 import { ceilingForRiskTier, DENY_CEILING } from '@/lib/agentic/autonomy-ceiling';
@@ -50,6 +50,14 @@ const mockRunInTx = runInTenantContext as jest.MockedFunction<any>;
 const mockLogEvent = logEvent as jest.MockedFunction<any>;
 
 const ctx = makeRequestContext('ADMIN', { tenantId: 'tenant-1', userId: 'user-1' });
+/** A workspace holding every module, so every module's tools are grantable (P11.3c). */
+const ctxHoldingEveryModule = makeRequestContext('ADMIN', {
+    tenantId: 'tenant-1',
+    userId: 'user-1',
+    heldModules: ['CRM', 'ERP', 'PM'],
+});
+/** The legacy product's tools: what a workspace holding no module is offered. */
+const LEGACY_TOOL_NAMES = MCP_TOOL_NAMES.filter((n) => moduleOfMcpTool(n) === null);
 
 interface DbOptions {
     /** The agent the tenant-scoped lookup resolves, or null for "not ours". */
@@ -187,7 +195,7 @@ describe('grantAgentTool', () => {
         // a real tool, which is the same defect pointing the other way.
         for (const toolName of MCP_TOOL_NAMES) {
             const { upserts } = makeDb();
-            await expect(grantAgentTool(ctx, 'agent-1', { toolName })).resolves.toMatchObject({
+            await expect(grantAgentTool(ctxHoldingEveryModule, 'agent-1', { toolName })).resolves.toMatchObject({
                 toolName,
             });
             expect(upserts[0].create.toolName).toBe(toolName);
@@ -378,7 +386,7 @@ describe('listAgentTools', () => {
         makeDb();
         const out = await listAgentTools(ctx, 'agent-1');
         expect(out.granted.map((g: any) => g.toolName)).toEqual(['list_risks']);
-        expect(out.available).toEqual(MCP_TOOL_NAMES);
+        expect(out.available).toEqual(LEGACY_TOOL_NAMES);
     });
 
     /**
@@ -507,7 +515,7 @@ describe('external tools', () => {
     it('offers pinned external tools as available, alongside the built-in catalogue', async () => {
         makeDb({ externalPins: [EXT] });
         const res: any = await listAgentTools(ctx, 'agent-1');
-        expect(res.available).toEqual([...MCP_TOOL_NAMES, EXT]);
+        expect(res.available).toEqual([...LEGACY_TOOL_NAMES, EXT]);
         // And the rung a UI compares against is present for it, not just for ours.
         expect(res.requiredAutonomy[EXT]).toBeGreaterThan(0);
     });
@@ -515,7 +523,7 @@ describe('external tools', () => {
     it('does not offer an external tool that has no pin', async () => {
         makeDb({ externalPins: [] });
         const res: any = await listAgentTools(ctx, 'agent-1');
-        expect(res.available).toEqual([...MCP_TOOL_NAMES]);
+        expect(res.available).toEqual([...LEGACY_TOOL_NAMES]);
     });
 });
 
@@ -539,13 +547,13 @@ describe('A2A sends (#3679)', () => {
     it('offers the send of a connection whose peer is pinned', async () => {
         makeDb({ a2aConnections: [{ id: 'cmconnpeer', peerId: 'peerpinned1' }], pinnedPeerIds: ['peerpinned1'] });
         const res: any = await listAgentTools(ctx, 'agent-1');
-        expect(res.available).toEqual([...MCP_TOOL_NAMES, SEND]);
+        expect(res.available).toEqual([...LEGACY_TOOL_NAMES, SEND]);
     });
 
     it('does not offer the send of a connection whose peer has no pin', async () => {
         makeDb({ a2aConnections: [{ id: 'cmconnpeer', peerId: 'peerunpinned' }], pinnedPeerIds: [] });
         const res: any = await listAgentTools(ctx, 'agent-1');
-        expect(res.available).toEqual([...MCP_TOOL_NAMES]);
+        expect(res.available).toEqual([...LEGACY_TOOL_NAMES]);
     });
 
     it('refuses to grant a send whose peer has no pin, even with a manifest pin on the name', async () => {
@@ -571,5 +579,41 @@ describe('A2A sends (#3679)', () => {
         });
         await expect(grantAgentTool(ctx, 'agent-1', { toolName: SEND })).resolves.toMatchObject({ toolName: SEND });
         expect(upserts[0].create.toolName).toBe(SEND);
+    });
+});
+
+describe("a module's tools (Inflect Business P11.3c)", () => {
+    it('are offered only where the workspace holds the module', async () => {
+        makeDb();
+        const without = await listAgentTools(ctx, 'agent-1');
+        expect(without.available).not.toContain('crm_list_deals');
+        expect(without.available).not.toContain('crm_get_sales_metrics');
+
+        makeDb();
+        const holdingCrm = makeRequestContext('ADMIN', { tenantId: 'tenant-1', userId: 'user-1', heldModules: ['CRM'] });
+        const withCrm = await listAgentTools(holdingCrm, 'agent-1');
+        expect(withCrm.available).toEqual(expect.arrayContaining(['crm_get_sales_metrics', 'crm_list_sales_metric_records', 'crm_list_deals']));
+        expect(withCrm.requiredAutonomy.crm_list_deals).toBe(withCrm.requiredAutonomy.list_risks);
+    });
+
+    it('are refused a grant where the module is not held, before the agent is read', async () => {
+        const { db, upserts } = makeDb();
+        const holdingErp = makeRequestContext('ADMIN', { tenantId: 'tenant-1', userId: 'user-1', heldModules: ['ERP'] });
+        await expect(grantAgentTool(holdingErp, 'agent-1', { toolName: 'crm_list_deals' })).rejects.toMatchObject({
+            message: expect.stringContaining('does not hold'),
+            details: { reason: 'MODULE_NOT_HELD' },
+        });
+        expect(upserts).toEqual([]);
+        expect(db.registeredAgent.findFirst).not.toHaveBeenCalled();
+        expect(mockLogEvent).not.toHaveBeenCalled();
+    });
+
+    it('are granted, as read tools, where it is held', async () => {
+        const { upserts } = makeDb();
+        const holdingCrm = makeRequestContext('ADMIN', { tenantId: 'tenant-1', userId: 'user-1', heldModules: ['CRM'] });
+        await expect(grantAgentTool(holdingCrm, 'agent-1', { toolName: 'crm_get_sales_metrics' })).resolves.toMatchObject({
+            toolName: 'crm_get_sales_metrics',
+        });
+        expect(upserts[0].create.toolName).toBe('crm_get_sales_metrics');
     });
 });

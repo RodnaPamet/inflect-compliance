@@ -42,7 +42,7 @@ import { badRequest, notFound } from '@/lib/errors/types';
 import { EXTERNAL_TOOL_PREFIX, isExternalToolName } from '@/lib/mcp/external-tool-name';
 import { a2aSendConnectionId, a2aSendToolName } from '@/lib/agentic/a2a/send-tool';
 import { A2A_PEER_PROVIDER_ID } from '@/app-layer/integrations/providers/a2a-peer-provider';
-import { isKnownMcpTool, mcpToolCapabilityClass, MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { isKnownMcpTool, mcpToolCapabilityClass, moduleOfMcpTool, MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { baseDataScopeForTool } from '@/lib/mcp/tool-data-scope';
 import {
     AUTONOMY_REQUIRED_BY_CAPABILITY,
@@ -191,7 +191,10 @@ export async function listAgentTools(ctx: RequestContext, agentId: string) {
         // every assembly and every send; this is only what may be granted.
         const a2aSends = await grantableA2aSendTools(db, ctx);
         const available = [
-            ...MCP_TOOL_NAMES,
+            // A module's tools only where the workspace holds the module
+            // (P11.3c): the offer never includes them elsewhere, and neither
+            // does the grant (`grantAgentTool`).
+            ...MCP_TOOL_NAMES.filter((n) => moduleToolHeld(ctx, n)),
             ...externalPins.map((p) => p.toolName).filter((n) => a2aSendConnectionId(n) === null),
             ...a2aSends,
         ];
@@ -399,9 +402,27 @@ function assertGrantWithinDeclaredDataScope(
     );
 }
 
+/**
+ * Whether a tool is either the legacy product's or one of a module this
+ * workspace holds (Inflect Business P11.3c). A module tool where the module is
+ * not held is never offered (`moduleReadToolsFor`) and its key is switched off
+ * (`withHeldModules`), so a grant of it would be authority nobody can reach.
+ */
+function moduleToolHeld(ctx: RequestContext, toolName: string): boolean {
+    const moduleId = moduleOfMcpTool(toolName);
+    return moduleId === null || (ctx.heldModules ?? []).includes(moduleId);
+}
+
 export async function grantAgentTool(ctx: RequestContext, agentId: string, input: unknown) {
     assertAgentGovernanceWrite(ctx, 'agent_tool_exposure');
     const { toolName } = AgentToolGrantSchema.parse(input);
+    if (!moduleToolHeld(ctx, toolName)) {
+        const moduleId = moduleOfMcpTool(toolName);
+        throw badRequest(
+            `"${toolName}" is a tool of the ${moduleId} module, which this workspace does not hold. A module's tools are granted only where the module is.`,
+            { reason: 'MODULE_NOT_HELD' },
+        );
+    }
 
     return runInTenantContext(ctx, async (db) => {
         // ── WHAT IS GRANTABLE ───────────────────────────────────────────────

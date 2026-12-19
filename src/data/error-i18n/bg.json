@@ -1,4 +1,5 @@
 {
+  "\"{0}\" is a tool of the {1} module, which this workspace does not hold. A module's tools are granted only where the module is.": "„{0}“ е инструмент на модула {1}, който това работно пространство няма. Инструментите на един модул се дават само там, където е модулът.",
   "\"{0}\" is declared read-only, so it has no prior state to capture": "„{0}“ е обявен само за четене, така че няма предишно състояние за запис",
   "\"{0}\" is not a tool of this connection": "„{0}“ не е инструмент на тази връзка",
   "A CREATE proposal must not name a targetEntityId": "Предложение за създаване не може да посочва targetEntityId",

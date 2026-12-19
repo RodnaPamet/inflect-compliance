@@ -37,7 +37,7 @@ import { Linter } from 'eslint';
 import { repoFiles, repoRelative, REPO_ROOT } from '../helpers/repo-files';
 import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
-import { MCP_READ_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_MODULE_READ_TOOL_NAMES, MCP_READ_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { PERMISSION_SCHEMA } from '@/lib/permissions';
 
 // `require`, not `import`: under ts-jest's CommonJS output an ESM default
@@ -238,5 +238,18 @@ describe('the grantable tool catalogue matches the registries', () => {
 
     it('and exactly the propose tools', () => {
         expect([...MCP_PROPOSE_TOOL_NAMES].sort()).toEqual(PROPOSE_TOOLS.map((t) => t.name).sort());
+    });
+
+    it("and, module by module, exactly each module's declared tools (P11.3c)", () => {
+        // A module tool missing here is ungrantable everywhere; one listed
+        // under the wrong module is grantable where its module is not held.
+        expect(Object.keys(MCP_MODULE_READ_TOOL_NAMES).sort()).toEqual(Object.keys(MODULE_READ_TOOLS).sort());
+        const declared = Object.fromEntries(
+            Object.entries(MODULE_READ_TOOLS).map(([id, tools]) => [id, tools.map((t) => t.name).sort()]),
+        );
+        const listed = Object.fromEntries(
+            Object.entries(MCP_MODULE_READ_TOOL_NAMES).map(([id, names]) => [id, [...names].sort()]),
+        );
+        expect(listed).toEqual(declared);
     });
 });

@@ -3,8 +3,10 @@
  * (Inflect Business P02.2b; U25).
  *
  * The registry joins each module's declared tools to the built-in set only for
- * a context whose `heldModules` names the module. No module ships a tool yet,
- * so the two lists are replaced here with one fixture each.
+ * a context whose `heldModules` names the module. The rule is about the join,
+ * not about any module's tools (CRM's own are read in
+ * `tests/unit/crm/agent-tools.test.ts`), so the two lists are replaced here
+ * with one fixture each.
  */
 jest.mock('@/lib/modules/crm/agent-tools', () => ({
     CRM_AGENT_TOOLS: [{ name: 'fixture_list_deals', authorize: { keys: ['crm.fixture_view'] } }],
