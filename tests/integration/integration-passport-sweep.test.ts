@@ -51,7 +51,7 @@ import {
 import { SCHEDULED_JOBS } from '@/app-layer/jobs/schedules';
 import { JOB_DEFAULTS } from '@/app-layer/jobs/types';
 import { ISO27001_FAMILY_URN } from '@/app-layer/domain/framework-representation';
-import { ARTEFACT_KIND_PASSPORTS, ARTEFACT_KIND_RECEIPTS } from '@/lib/agentic/evidence-artefact';
+import { ARTEFACT_KIND_PASSPORTS, ARTEFACT_KIND_RECEIPTS, weeklyPeriod } from '@/lib/agentic/evidence-artefact';
 import { EXTERNAL_MAX_MODE } from '@/lib/integrations/external-write-ladder';
 import { extractPassportBundle } from '@/lib/agentic/integration-passport';
 import { OWNER_ROLE_FALLBACK } from '@/lib/agentic/integration-passport-drift';
@@ -852,5 +852,121 @@ describe('the passport view', () => {
         expect(moved.changes.map((c) => c.code)).toEqual(['WRITE_RUNG_WIDENED']);
         // A preview: nothing was written.
         expect(eventRefs(await findingsOf(A), '2026-W42')).toEqual([]);
+    });
+});
+
+describe('the passport view, in its other states', () => {
+    const CONN_NEW = 'cmpassportconnnewxxxxxxx';
+
+    it('before any sweep has emitted, says nothing was emitted and previews no change', async () => {
+        const view = await getIntegrationPassportView(ownerCtx(A), CONN_A);
+
+        expect(view.current.connectionId).toBe(CONN_A);
+        expect(view.lastEmitted).toBeNull();
+        expect(view.changes).toEqual([]);
+        expect(view.owner).toBeNull();
+    });
+
+    it('names the accountable owner for display, and leaves them out of the passport', async () => {
+        await setIntegrationConnectionOwner(ownerCtx(A), CONN_A, users.namedOwner);
+
+        const view = await getIntegrationPassportView(ownerCtx(A), CONN_A);
+
+        expect(view.owner).toMatchObject({ userId: users.namedOwner, email: `named-owner@${A}.test` });
+        expect(JSON.stringify(view.current)).not.toContain(`named-owner@${A}.test`);
+    });
+
+    it('a connection the last emission did not hold is its own baseline: not "unchanged since", and no drift', async () => {
+        await sweep(A, W41);
+        await connection(A, CONN_NEW, 'newcomer');
+
+        const view = await getIntegrationPassportView(ownerCtx(A), CONN_NEW);
+
+        expect(view.current.connectionId).toBe(CONN_NEW);
+        expect(view.lastEmitted).toMatchObject({ periodLabel: '2026-W41', verified: true, reason: null, unchangedSince: false });
+        expect(view.changes).toEqual([]);
+    });
+
+    it('a withdrawn emission is reported unverifiable, with its reason, and nothing is previewed against it', async () => {
+        await sweep(A, W41);
+        await prisma.controlRequirementLink.deleteMany({ where: { tenantId: A } });
+        expect(await withdrawStaleAgenticEvidence(actorCtx(A))).toHaveLength(1);
+        await setExternalWriteMode(ownerCtx(A), CONN_A, 'DRY_RUN', EXTERNAL_MAX_MODE);
+
+        const view = await getIntegrationPassportView(ownerCtx(A), CONN_A);
+
+        expect(view.lastEmitted).toEqual({ periodLabel: '2026-W41', verified: false, reason: 'WITHDRAWN', unchangedSince: false });
+        expect(view.changes).toEqual([]);
+    });
+
+    it('an emission whose evidence was deleted cannot be compared against: the view and the sweep both say so', async () => {
+        await sweep(A, W41);
+        const [w41] = await passportArtefacts(A);
+        await prisma.evidence.update({ where: { id: w41.evidenceId }, data: { deletedAt: new Date() } });
+
+        const view = await getIntegrationPassportView(ownerCtx(A), CONN_A);
+        expect(view.lastEmitted).toMatchObject({ verified: false, reason: 'EVIDENCE_MISSING' });
+
+        const r = await sweep(A, W42);
+        expect(r.outcome).toBe('PRIOR_UNVERIFIABLE');
+        expect((await findingsOf(A)).get('tenant:PRIOR_UNVERIFIABLE:2026-W41')).toMatchObject({ severity: 'HIGH' });
+    });
+});
+
+describe('a connection whose stored values say less than they should', () => {
+    const CONN_ODD = 'cmpassportconnoddxxxxxxx';
+
+    it.each([
+        ['an array', ['not', 'a', 'record']],
+        ['null', null],
+        ['a string', 'just-a-string'],
+    ])('a secret that decrypts to %s is grant kind "invalid", never a guess', async (_label, value) => {
+        await connection(A, CONN_ODD, 'odd', { secretEncrypted: encryptField(JSON.stringify(value)) });
+
+        const view = await getIntegrationPassportView(ownerCtx(A), CONN_ODD);
+
+        expect(view.current.grantKind).toBe('invalid');
+    });
+
+    it('a connection with no URL has no origin and no digest, rather than a digest of nothing', async () => {
+        await connection(A, CONN_ODD, 'odd', { configJson: { tenantId: 'entra-tenant', clientId: 'entra-client', scope: SCOPE } });
+
+        const view = await getIntegrationPassportView(ownerCtx(A), CONN_ODD);
+
+        expect(view.current.endpoint).toEqual({ origin: null, urlDigest: null });
+    });
+});
+
+describe('a tenant with nothing to pass', () => {
+    it('a sweep with no connection and no prior writes nothing and says so', async () => {
+        await prisma.integrationConnection.deleteMany({ where: { tenantId: BARE } });
+
+        const r = await sweep(BARE, W41);
+
+        expect(r).toMatchObject({ outcome: 'NO_CONNECTIONS', periodLabel: '2026-W41', connections: 0, artefacts: [] });
+        expect(await findingsOf(BARE)).toEqual(new Map());
+    });
+
+    it('a sweep given no date passes the current ISO week', async () => {
+        await prisma.integrationConnection.deleteMany({ where: { tenantId: BARE } });
+
+        const r = await runIntegrationPassportSweep(actorCtx(BARE), { actorUserId: users[BARE] });
+
+        expect(r.periodLabel).toBe(weeklyPeriod(new Date()).label);
+    });
+});
+
+describe('naming a connection\'s owner refuses', () => {
+    it('anybody but an admin', async () => {
+        const editor = makeRequestContext('EDITOR', { tenantId: A, tenantSlug: A, userId: users.namedOwner });
+        await expect(setIntegrationConnectionOwner(editor, CONN_A, users.namedOwner)).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('a blank owner id, which is neither a person nor a clear', async () => {
+        await expect(setIntegrationConnectionOwner(ownerCtx(A), CONN_A, '   ')).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('a connection that is not an external agent connection of this tenant', async () => {
+        await expect(setIntegrationConnectionOwner(ownerCtx(A), CONN_B, users.namedOwner)).rejects.toMatchObject({ status: 404 });
     });
 });

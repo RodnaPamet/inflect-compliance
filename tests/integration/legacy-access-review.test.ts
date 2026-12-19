@@ -283,6 +283,111 @@ describe('a created campaign', () => {
         expect((d.snapshotJson as Record<string, unknown>).findings).not.toContain('MOVER_SUSPECT');
     });
 
+    it('a department or manager change since THIS application’s last closed campaign is MOVER_SUSPECT', async () => {
+        const prior = await prisma.accessReview.create({
+            data: {
+                tenantId: T, name: 'last quarter', scope: 'LEGACY_APP', status: 'CLOSED',
+                reviewerUserId: reviewerId, createdByUserId: reviewerId,
+            },
+        });
+        await prisma.accessReviewConnectedDecision.createMany({
+            data: [
+                // Jane sat in Sales when last certified; she is in Finance now.
+                { tenantId: T, accessReviewId: prior.id, subjectRef: `${connectionId}:jsmith`,
+                    snapshotJson: { accountKey: 'jsmith', department: 'Sales', managerRef: 'mgr-1' } },
+                // A recorded subject whose snapshot names no account is no prior record of anybody.
+                { tenantId: T, accessReviewId: prior.id, subjectRef: `${connectionId}:keyless`,
+                    snapshotJson: { department: 'Sales' } },
+            ],
+        });
+        await seedHappyPath();
+
+        const r = await create();
+
+        const d = await prisma.accessReviewConnectedDecision.findFirstOrThrow({
+            where: { tenantId: T, accessReviewId: r.accessReviewId },
+        });
+        expect((d.snapshotJson as Record<string, unknown>).findings).toContain('MOVER_SUSPECT');
+        expect(r.findingCounts.MOVER_SUSPECT).toBe(1);
+    });
+
+    it('a prior record that carried no department or manager is a first sighting of those, not a move', async () => {
+        const prior = await prisma.accessReview.create({
+            data: {
+                tenantId: T, name: 'last quarter', scope: 'LEGACY_APP', status: 'CLOSED',
+                reviewerUserId: reviewerId, createdByUserId: reviewerId,
+            },
+        });
+        await prisma.accessReviewConnectedDecision.create({
+            data: {
+                tenantId: T, accessReviewId: prior.id, subjectRef: `${connectionId}:jsmith`,
+                snapshotJson: { accountKey: 'jsmith', department: 42, managerRef: ['not', 'a', 'ref'] },
+            },
+        });
+        await seedHappyPath();
+
+        const r = await create();
+
+        expect(r.findingCounts.MOVER_SUSPECT).toBeUndefined();
+    });
+
+    it('an account the latest run left unresolved is frozen UNMATCHED, with HR recorded as nobody', async () => {
+        const snap = await seedHappyPath();
+        await prisma.legacyAccount.create({
+            data: {
+                tenantId: T, snapshotId: snap.id, accountKey: 'zz-batch',
+                displayName: 'Nightly batch', status: 'ACTIVE', accountType: 'SERVICE',
+                isPrivileged: false, entitlements: [],
+            },
+        });
+
+        const r = await create();
+
+        expect(r.subjectCount).toBe(2);
+        const d = await prisma.accessReviewConnectedDecision.findFirstOrThrow({
+            where: { tenantId: T, accessReviewId: r.accessReviewId, subjectRef: `${connectionId}:zz-batch` },
+        });
+        const s = d.snapshotJson as Record<string, unknown>;
+        expect(s.resolution).toMatchObject({ outcome: 'UNMATCHED', method: 'NO_CANDIDATES', employeeId: null });
+        expect(s.hr).toBeNull();
+        expect(s.classification).toBeNull();
+        expect(s.lastLoginAt).toBeNull();
+        expect(s.findings).toContain('ORPHAN');
+    });
+
+    it('freezes the manager from HR, a reviewer’s standing classification, and the campaign’s own dates', async () => {
+        const manager = await prisma.employee.create({
+            data: { tenantId: T, fullName: 'Mona Manager', workEmail: 'mona@lar.test', status: 'ACTIVE' },
+        });
+        await prisma.employee.update({ where: { id: employeeId }, data: { managerEmployeeId: manager.id } });
+        await prisma.legacyIdentityAlias.create({
+            data: {
+                tenantId: T, connectionId, accountKey: 'jsmith', classification: 'EMPLOYEE', employeeId,
+                method: 'CONFIRMED_ALIAS', confirmedAt: new Date(), signalsJson: [], ownerUserId: reviewerId,
+            },
+        });
+        await seedHappyPath();
+        const dueAt = new Date('2027-01-31T00:00:00.000Z');
+
+        const r = await create({
+            description: '<b>Quarterly</b> recertification',
+            periodStartAt: new Date('2026-10-01T00:00:00.000Z'),
+            periodEndAt: new Date('2026-12-31T00:00:00.000Z'),
+            dueAt,
+        });
+
+        const d = await prisma.accessReviewConnectedDecision.findFirstOrThrow({
+            where: { tenantId: T, accessReviewId: r.accessReviewId },
+        });
+        const s = d.snapshotJson as Record<string, unknown>;
+        expect(s.hr).toMatchObject({ managerName: 'Mona Manager', managerEmail: 'mona@lar.test' });
+        expect(s.classification).toEqual({ kind: 'EMPLOYEE', method: 'CONFIRMED_ALIAS', ownerUserId: reviewerId });
+        const review = await prisma.accessReview.findUniqueOrThrow({ where: { id: r.accessReviewId } });
+        expect(review.dueAt?.toISOString()).toBe(dueAt.toISOString());
+        expect(review.periodStartAt?.toISOString()).toBe('2026-10-01T00:00:00.000Z');
+        expect(review.periodEndAt?.toISOString()).toBe('2026-12-31T00:00:00.000Z');
+    });
+
     it('reports the finding counts to the creator', async () => {
         await seedHappyPath();
         const r = await create();
