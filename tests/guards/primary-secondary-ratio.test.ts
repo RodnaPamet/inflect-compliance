@@ -701,7 +701,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // header action), and "Save" in the template dialog (a new template or a new
 // version). "Roll back", "New version", "Retire" and "Restore" are secondary,
 // and "Roll back" acts on the plan the sheet shows above it.
-const MAX_PRIMARY_COUNT = 231;
+// 2026-12-19 — Inflect Business P11.3c2b agent builder (U25): 231 -> 232.
+// One primary is earned: "Build agent" (or "Save version") in the behaviour
+// dialog, its one commit. The page's template and "Describe the job"
+// triggers, the agent sheet's "Switch on", "Switch off", "Write a new
+// version", "Approve", "Reject" and "Test run", and the risk section's
+// answers are secondary; rejecting ends in the dialog's destructive button.
+const MAX_PRIMARY_COUNT = 232;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

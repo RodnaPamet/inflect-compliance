@@ -214,6 +214,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/external-write-policy/[connectionId]',
     '/admin/identity-write-policy',
     '/admin/ai-features',
+    // P11.3c2b: the agent builder, reached from AI features (U25).
+    '/admin/agent-builder',
     '/admin/modules',
     '/admin/integrations',
     '/admin/integrations/sharepoint-health',

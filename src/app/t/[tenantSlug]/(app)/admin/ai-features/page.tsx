@@ -21,6 +21,9 @@
  * - The "Agent engines" section renders for every admin (owner decision
  *   2026-10-25, #4139). It reads `GET /admin/agent-driver`, which is
  *   `admin.view`, and it decides for itself whether to offer the control.
+ * - "Agent builder" (Inflect Business P11.3c2b) sits behind
+ *   `admin.agent_registry`, the key of every builder route, and renders
+ *   nothing where the builder page would not open.
  * - "Agents hosted by Inflect" (Step 6b) sits behind `admin.tenant_lifecycle`,
  *   the key of its endpoint, and renders nothing while the deployment does
  *   not offer hosting.
@@ -36,6 +39,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { AiFeaturesClient } from './AiFeaturesClient';
 import { AiResidencySection } from './AiResidencySection';
+import { AgentBuilderSection } from './AgentBuilderSection';
 import { AgentEnginesSection } from './AgentEnginesSection';
 import { AgentOversightSection } from './AgentOversightSection';
 import { Agent365TelemetrySection } from './Agent365TelemetrySection';
@@ -88,6 +92,16 @@ export default function AiFeaturesPage() {
             <ManagedAgentsSwitchSection />
 
             <AgentEnginesSection />
+
+            {/*
+                The agent builder (Inflect Business P11.3c2b; U25): a link to
+                its page for a holder of the register key every builder route
+                takes. No fallback sentence: the section renders nothing where
+                the page would not open.
+            */}
+            <RequirePermission resource="admin" action="agent_registry">
+                <AgentBuilderSection />
+            </RequirePermission>
 
             <RequirePermission
                 resource="admin"

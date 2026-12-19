@@ -96,6 +96,9 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     // The page makes no admin API call, so AUDITOR is admitted beside the
     // edge's admin roles.
     '/admin/audit-log': { keys: [], tier: 'canAudit', roles: ['OWNER', 'ADMIN', 'AUDITOR'] },
+    // The agent builder (Inflect Business P11.3c2b; U25): every builder route
+    // takes `admin.agent_registry`, and the page reads the builder's list.
+    '/admin/agent-builder': { keys: ['admin.view', 'admin.agent_registry'] },
     // BillingAccount + BillingEvent; `/billing/events` is `admin.manage`.
     '/admin/billing': { keys: ['admin.view', 'admin.manage'] },
     // `GET /devices` is `personnel.view`.

@@ -51,6 +51,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.a2aPeers',
     'parentLabels.agent',
     'parentLabels.agentRuns',
+    'parentLabels.aiFeatures',
     'parentLabels.aiSystems',
     'parentLabels.auditCycle',
     'parentLabels.auditCycles',
@@ -218,6 +219,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/external-write-policy/[connectionId]': { href: '/agents/external-tools', labelKey: 'parentLabels.externalTools' },
     '/admin/identity-write-policy': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
     '/admin/ai-features': { href: '/admin', labelKey: 'sections.admin' },
+    // P11.3c2b: the agent builder is reached from the AI features page, the
+    // admin console's AI section (U25), so Back returns there.
+    '/admin/agent-builder': { href: '/admin/ai-features', labelKey: 'parentLabels.aiFeatures' },
     '/admin/modules': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations/sharepoint-health': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },

@@ -10,6 +10,7 @@ surface	key	method	ungrouped	compliance	audit-firm
 page	access-reviews	-	ADMIT	ADMIT	REFUSE
 page	access-reviews/[reviewId]	-	ADMIT	ADMIT	REFUSE
 page	admin	-	ADMIT	ADMIT	ADMIT
+page	admin/agent-builder	-	ADMIT	ADMIT	REFUSE
 page	admin/agents	-	ADMIT	ADMIT	REFUSE
 page	admin/agents/[agentId]	-	ADMIT	ADMIT	REFUSE
 page	admin/agents/review-quality	-	ADMIT	ADMIT	REFUSE

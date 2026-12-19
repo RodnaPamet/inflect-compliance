@@ -140,6 +140,11 @@ const AGENTIC_ROUTES: readonly string[] = [
     // The same agent's flow editor (Phases 3 and 4). Linked from the canvas
     // view above ("Edit the flow"), inside the same module-gated segment.
     '/processes/agents/[agentId]/flow',
+    // P11.3c2b (Inflect Business, U25) — the lightweight agent builder, a page
+    // of the admin console's AI section. Linked from the AI features page's
+    // "Agent builder" section, shown to a holder of `admin.agent_registry`
+    // while the agent profile switch is on.
+    '/admin/agent-builder',
 ] as const;
 
 /**
@@ -347,7 +352,7 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/agents/[agentId]/profile/flow-layout/route.ts',
     // P11.3c (Inflect Business, U25) — the lightweight agent builder: a sibling
     // of admin/agents over the register's own usecases, for module workspaces.
-    // API-only until its page lands in P11.3c2b, which links them.
+    // Its page, /admin/agent-builder (P11.3c2b), calls each of them.
     't/[tenantSlug]/admin/agent-builder/route.ts',
     't/[tenantSlug]/admin/agent-builder/agents/route.ts',
     't/[tenantSlug]/admin/agent-builder/agents/[agentId]/route.ts',
