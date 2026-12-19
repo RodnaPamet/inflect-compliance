@@ -1045,6 +1045,8 @@ export interface JobPayloadMap {
     /** Islestone module A6b: close a workspace's ended PM cycles and move their unfinished items on. */
     'pm-cycle-rollover': { tenantId: string };
     'pm-work-item-recurrence': { tenantId: string };
+    'pm-intake-snooze-wake': { tenantId: string };
+    'pm-intake-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2214,6 +2216,22 @@ export const JOB_DEFAULTS: Record<JobName, {
         // Retried: each occurrence is claimed on its stamped date by a
         // conditional update in the copy's own transaction, backed by the
         // occurrence unique, so a retry makes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-intake-snooze-wake': {
+        // Retried: each request wakes by a conditional update (still snoozed,
+        // still due), so a retry wakes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-intake-purge': {
+        // Retried: each batch deletes only rows decided before the window, so
+        // a retry deletes only what is left.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

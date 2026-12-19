@@ -848,6 +848,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     PmComment: ['body', 'bodyJson'],
     // A7c: an item template's description, the same pair as an item's.
     WorkItemTemplate: ['description', 'descriptionJson'],
+    // PM A8 — an intake request's text, answers, decline explanation and internal remark.
+    IntakeRequest: ['requestBody', 'answersJson', 'declineExplanation', 'internalRemark'],
     // A7c2: a project template's content, one document encrypted as a whole.
     ProjectTemplate: ['contentJson'],
 } as const;
