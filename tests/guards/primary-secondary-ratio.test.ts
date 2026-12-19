@@ -681,7 +681,15 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // order sheet's "Check stock" and "Read deliveries now", the stock page's
 // "Connection", "Link a product", "Unlink", "Rename", "Stop using" and "Use
 // again" are secondary, and unlinking ends in a destructive button.
-const MAX_PRIMARY_COUNT = 225;
+// 2026-12-19 — Inflect Business P10.3b CRM fulfilment and delivery-note
+// screens: 225 -> 227, two genuinely-earned primaries, each the LAST action
+// of its dialog: "Issue delivery note" in the issue dialog and "Save" in the
+// template definition dialog (adding a template or a version). The order
+// sheet's "Issue delivery note" trigger, "Preview", the templates page's
+// "Template", the sheet's "New version", "Rename" and "Archive" are
+// secondary; renaming reuses the shared name dialog and archiving the shared
+// confirm dialog.
+const MAX_PRIMARY_COUNT = 227;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

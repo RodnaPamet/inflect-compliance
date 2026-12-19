@@ -24,13 +24,14 @@ describe('moduleAdminSections', () => {
                     { href: 'admin/crm/quote-settings', labelKey: 'crm.settings.quoteSettings.navLabel', permission: 'crm.team_manage' },
                     { href: 'admin/crm/order-settings', labelKey: 'crm.settings.orderSettings.navLabel', permission: 'crm.team_manage' },
                     { href: 'admin/crm/stock', labelKey: 'crm.settings.stock.navLabel', permission: 'crm.team_manage' },
+                    { href: 'admin/crm/delivery-notes', labelKey: 'crm.settings.deliveryNotes.navLabel', permission: 'crm.team_manage' },
                     { href: 'admin/crm/channels', labelKey: 'crm.settings.channels.navLabel', permission: 'crm.team_manage' },
                     { href: 'admin/crm/booking-schedules', labelKey: 'crm.settings.bookingSchedules.navLabel', permission: 'crm.team_manage' },
                 ],
             },
         ]);
         // Each entry asks its own key, so a later section behind another key is read as written.
-        expect(keys).toEqual(['crm.team_manage', 'crm.team_manage', 'crm.team_manage', 'crm.team_manage', 'crm.team_manage', 'crm.finance_review', 'crm.team_manage', 'crm.team_manage']);
+        expect(keys).toEqual(['crm.team_manage', 'crm.team_manage', 'crm.team_manage', 'crm.team_manage', 'crm.team_manage', 'crm.team_manage', 'crm.finance_review', 'crm.team_manage', 'crm.team_manage']);
     });
 
     it('offers the accounting connections to a holder of crm.finance_review alone (P07.2b)', () => {

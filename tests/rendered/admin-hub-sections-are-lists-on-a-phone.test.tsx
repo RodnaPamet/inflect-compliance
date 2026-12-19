@@ -152,6 +152,7 @@ describe("the admin hub and a module's section of the console (P04.2c, U24)", ()
             '/t/acme/admin/crm/quote-settings',
             '/t/acme/admin/crm/order-settings',
             '/t/acme/admin/crm/stock',
+            '/t/acme/admin/crm/delivery-notes',
             '/t/acme/admin/crm/accounting',
             '/t/acme/admin/crm/channels',
             '/t/acme/admin/crm/booking-schedules',

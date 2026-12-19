@@ -233,6 +233,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/crm/booking-schedules': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/crm/order-settings': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/crm/stock': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/crm/delivery-notes': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },
@@ -318,6 +319,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // P06.3d: the finance queue is reached from the CRM home.
     '/crm/finance': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/finance/accounting': { href: '/crm/finance', labelKey: 'parentLabels.crmFinance' },
+    // P10.3b: fulfilment is reached from the CRM home.
+    '/crm/fulfilment': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     // P09.1b: marketing is reached from the CRM home, a list from marketing.
     '/crm/marketing': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/marketing/lists/[listId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },

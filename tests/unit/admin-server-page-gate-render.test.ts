@@ -131,6 +131,7 @@ const reads = {
     listCrmChannelConnections: jest.fn(async (_ctx: unknown, _opts?: { includeRevoked?: boolean }) => ({ connections: [], truncated: false })),
     listCrmBookingSchedules: jest.fn(async (_ctx: unknown, _opts?: { includeInactive?: boolean }) => ({ items: [] })),
     listCrmStockConnections: jest.fn(async () => ({ connections: [] })),
+    listCrmDeliveryNoteTemplates: jest.fn(async (_ctx: unknown) => ({ templates: [] })),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -189,6 +190,11 @@ jest.mock('@/app-layer/usecases/crm/quote-settings', () => ({
 jest.mock('@/app-layer/usecases/crm/stock-connections', () => ({
     __esModule: true,
     listCrmStockConnections: () => reads.listCrmStockConnections(),
+}));
+// The delivery-note templates (P10.3b).
+jest.mock('@/app-layer/usecases/crm/delivery-note-templates', () => ({
+    __esModule: true,
+    listCrmDeliveryNoteTemplates: (ctx: unknown) => reads.listCrmDeliveryNoteTemplates(ctx),
 }));
 jest.mock('@/app-layer/usecases/crm/orders', () => ({
     __esModule: true,
@@ -290,12 +296,20 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/stock/StockConnectionsClient', (
         return null;
     },
 }));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/delivery-notes/DeliveryNoteTemplatesClient', () => ({
+    __esModule: true,
+    DeliveryNoteTemplatesClient: function DeliveryNoteTemplatesClient() {
+        return null;
+    },
+}));
 import CrmPipelineSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/page';
 import CrmProductSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/products/page';
 import CrmQuoteSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/page';
 import CrmOrderSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/page';
 import { OrderSettingsClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/OrderSettingsClient';
 import CrmStockSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/stock/page';
+import CrmDeliveryNoteSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/delivery-notes/page';
+import { DeliveryNoteTemplatesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/delivery-notes/DeliveryNoteTemplatesClient';
 import CrmAccountingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/accounting/page';
 import CrmChannelSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/channels/page';
 import CrmBookingScheduleSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/page';
@@ -339,6 +353,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm/quote-settings': CrmQuoteSettingsPage,
     '/admin/crm/order-settings': CrmOrderSettingsPage,
     '/admin/crm/stock': CrmStockSettingsPage,
+    '/admin/crm/delivery-notes': CrmDeliveryNoteSettingsPage,
     '/admin/crm/accounting': CrmAccountingSettingsPage,
     '/admin/crm/channels': CrmChannelSettingsPage,
     '/admin/crm/booking-schedules': CrmBookingScheduleSettingsPage,
@@ -719,6 +734,35 @@ describe('CRM booking schedules — the sales manager key (P08.3c)', () => {
         expect(reads.listCrmBookingSchedules).toHaveBeenCalledTimes(1);
         expect(reads.listCrmBookingSchedules.mock.calls[0][1]).toEqual({ includeInactive: true });
         expect(reads.listCrmChannelConnections.mock.calls[0][1]).toEqual({ includeRevoked: false });
+    });
+});
+
+describe('CRM delivery-note templates — the sales manager key (P10.3b)', () => {
+    test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and nothing is read', async (role) => {
+        expectAdminForbidden(await render('/admin/crm/delivery-notes', role));
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('an ADMIN whose custom role withholds crm.team_manage gets the forbidden page', async () => {
+        const base = getPermissionsForRole('ADMIN');
+        currentCtx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...base, crm: { ...base.crm, team_manage: false } },
+        });
+        const el = await (CrmDeliveryNoteSettingsPage as unknown as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({}),
+        });
+        expectAdminForbidden(el);
+        expect(reads.listCrmDeliveryNoteTemplates).not.toHaveBeenCalled();
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the templates once and gets the page', async (role) => {
+        const el = await render('/admin/crm/delivery-notes', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.listCrmDeliveryNoteTemplates).toHaveBeenCalledTimes(1);
+        expect(find(el, DeliveryNoteTemplatesClient)?.props.initial).toEqual({ templates: [] });
     });
 });
 
