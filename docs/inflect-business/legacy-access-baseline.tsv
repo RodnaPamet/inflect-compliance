@@ -24,6 +24,7 @@ page	admin/crm/channels	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/order-settings	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/products	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/quote-settings	-	REFUSE	REFUSE	REFUSE
+page	admin/crm/stock	-	REFUSE	REFUSE	REFUSE
 page	admin/devices	-	ADMIT	ADMIT	REFUSE
 page	admin/dsar-requests	-	ADMIT	ADMIT	ADMIT
 page	admin/entra	-	ADMIT	ADMIT	ADMIT
@@ -395,6 +396,12 @@ api	admin/crm/channels/[connectionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]/check	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]/revoke	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]/sync	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates/[templateId]	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates/[templateId]	PATCH	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates/[templateId]/preview	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/delivery-note-templates/[templateId]/versions	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/order-settings	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/order-settings	PUT	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines	POST	REFUSE	REFUSE	REFUSE
@@ -720,6 +727,7 @@ api	client/requests/[requestId]/comments	GET	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/comments	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/files	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/items/[itemId]	DELETE	REFUSE	REFUSE	ADMIT
+api	client/requests/[requestId]/items/[itemId]/description	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/items/[itemId]/download	GET	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/links	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/recall	POST	REFUSE	REFUSE	ADMIT
@@ -813,6 +821,8 @@ api	crm/deals	POST	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]	PATCH	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]/moves	POST	REFUSE	REFUSE	REFUSE
+api	crm/delivery-note-templates	GET	REFUSE	REFUSE	REFUSE
+api	crm/delivery-notes/[noteId]/document	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/accounting	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/accounting/[connectionId]/links	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/accounting/[connectionId]/links	POST	REFUSE	REFUSE	REFUSE
@@ -841,6 +851,10 @@ api	crm/forms	POST	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]/status	POST	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]/versions	POST	REFUSE	REFUSE	REFUSE
+api	crm/fulfilment/movements/[movementId]/delivery-note-preview	POST	REFUSE	REFUSE	REFUSE
+api	crm/fulfilment/movements/[movementId]/delivery-notes	POST	REFUSE	REFUSE	REFUSE
+api	crm/fulfilment/orders	GET	REFUSE	REFUSE	REFUSE
+api	crm/fulfilment/orders/[orderId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/identifiers/[identifierId]/verify	POST	REFUSE	REFUSE	REFUSE
 api	crm/imports	GET	REFUSE	REFUSE	REFUSE
 api	crm/imports	POST	REFUSE	REFUSE	REFUSE
@@ -1076,6 +1090,7 @@ api	personnel/[employeeId]/manager	PUT	ADMIT	ADMIT	REFUSE
 api	pm/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	pm/[probe]	POST	REFUSE	REFUSE	REFUSE
 api	pm/access	GET	REFUSE	REFUSE	REFUSE
+api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
 api	policies	GET	ADMIT	ADMIT	REFUSE
 api	policies	POST	ADMIT	ADMIT	REFUSE
 api	policies/[id]	GET	ADMIT	ADMIT	REFUSE

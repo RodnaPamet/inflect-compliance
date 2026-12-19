@@ -164,6 +164,7 @@ model FileRecord {
   auditEvidenceRequestTemplates   AuditEvidenceRequestTemplate[]
   // Inflect Business P06.3a — a quote revision's frozen PDF.
   crmQuoteDocuments               CrmQuoteDocument[]
+  crmDeliveryNotes                CrmDeliveryNote[]
 
   /// Composite parent key for tenant-carrying child foreign keys.
   /// Postgres runs FK checks as the table owner, which bypasses RLS, so a

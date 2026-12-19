@@ -91,6 +91,8 @@ import { restrictionsOf, type RequestRestrictions } from '@/lib/audit-evidence-r
 /** At most this many requests in one list; one more says it was cut. */
 export const CLIENT_REQUEST_READ_CAP = 500;
 export const CLIENT_ITEM_TITLE_MAX = 200;
+/** What the client says an item is (4Um, decision 152). */
+export const CLIENT_ITEM_DESCRIPTION_MAX = 500;
 export const CLIENT_LINK_URL_MAX = 2048;
 
 // ─── Shapes ─────────────────────────────────────────────────────────
@@ -124,6 +126,7 @@ const itemSelect = {
     id: true,
     kind: true,
     title: true,
+    itemDescription: true,
     webAddress: true,
     addedByUserId: true,
     createdAt: true,
@@ -150,6 +153,10 @@ export interface ClientRequestItemView {
     /** An auditor's acceptance put it into the register. */
     accepted: boolean;
     canRemove: boolean;
+    /** What its adder says it is (4Um); shown with its name even when its file is not offered. */
+    description: string | null;
+    /** Its adder, while it could still be removed (decision 153). */
+    canEditDescription: boolean;
     /**
      * FILE only: whether this person may download it. False for a colleague's
      * upload while the firm keeps the request's files to their uploaders
@@ -382,6 +389,11 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             canRemove:
                 viewer !== null &&
                 clientItemRemovalRefusal(viewer, facts, { addedByUserId: i.addedByUserId, promoted: i.promotedAt !== null }) === null,
+            description: i.itemDescription,
+            // The same rule as removing it (decision 153).
+            canEditDescription:
+                viewer !== null &&
+                clientItemRemovalRefusal(viewer, facts, { addedByUserId: i.addedByUserId, promoted: i.promotedAt !== null }) === null,
             canDownload:
                 i.kind === 'FILE' &&
                 viewer !== null &&
@@ -412,6 +424,21 @@ function cleanItemTitle(raw: string | null | undefined, fallback: string): strin
     const title = (sanitizePlainText(raw ?? '').trim() || sanitizePlainText(fallback).trim()).slice(0, CLIENT_ITEM_TITLE_MAX);
     if (!title) throw badRequest('Give the item a title.', { reason: 'CLIENT_ITEM_TITLE_REQUIRED' });
     return title;
+}
+
+/**
+ * What a client says an item is (4Um): sanitised plain text, at most 500
+ * characters, refused rather than cut. Blank is no description.
+ */
+export function cleanClientItemDescription(raw: string | null | undefined): string | null {
+    const text = sanitizePlainText(raw ?? '').trim();
+    if (!text) return null;
+    if (text.length > CLIENT_ITEM_DESCRIPTION_MAX) {
+        throw badRequest(`A description can be at most ${CLIENT_ITEM_DESCRIPTION_MAX} characters.`, {
+            reason: 'CLIENT_ITEM_DESCRIPTION_TOO_LONG',
+        });
+    }
+    return text;
 }
 
 /**
@@ -479,8 +506,9 @@ export async function uploadClientRequestFile(
     ctx: RequestContext,
     requestId: string,
     file: File,
-    input: { title?: string | null },
+    input: { title?: string | null; description?: string | null },
 ): Promise<ClientRequestItemView> {
+    const description = cleanClientItemDescription(input.description);
     await runInTenantContext(ctx, async (db) => {
         const row = await loadVisibleRequest(db, ctx, requestId);
         await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
@@ -502,6 +530,7 @@ export async function uploadClientRequestFile(
                     kind: 'FILE',
                     fileRecordId: record.fileRecordId,
                     title,
+                    itemDescription: description,
                     addedByUserId: ctx.userId,
                 },
                 select: { id: true },
@@ -520,16 +549,25 @@ export async function uploadClientRequestFile(
 export async function addClientRequestLink(
     ctx: RequestContext,
     requestId: string,
-    input: { url: string; title?: string | null },
+    input: { url: string; title?: string | null; description?: string | null },
 ): Promise<ClientRequestItemView> {
     const url = cleanClientLinkUrl(input.url);
+    const description = cleanClientItemDescription(input.description);
     const title = cleanItemTitle(input.title, new URL(url).hostname);
     const itemId = await runInTenantContext(ctx, async (db) => {
         const row = await loadVisibleRequest(db, ctx, requestId);
         await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
         assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
         const item = await db.auditEvidenceRequestClientItem.create({
-            data: { tenantId: ctx.tenantId, requestId, kind: 'LINK', webAddress: url, title, addedByUserId: ctx.userId },
+            data: {
+                tenantId: ctx.tenantId,
+                requestId,
+                kind: 'LINK',
+                webAddress: url,
+                title,
+                itemDescription: description,
+                addedByUserId: ctx.userId,
+            },
             select: { id: true },
         });
         await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'LINK');
@@ -543,6 +581,66 @@ async function itemOf(ctx: RequestContext, requestId: string, itemId: string): P
     const item = view.items.find((i) => i.id === itemId);
     if (!item) throw notFound('Item not found');
     return item;
+}
+
+/**
+ * Change what an item's adder says it is (4Um, decision 153), while it could
+ * still be removed: theirs, the request Open or Returned and asked of them,
+ * the item not in the register. The write is conditional on that, so an
+ * acceptance that lands first wins, and the trigger refuses it after one.
+ */
+export async function describeClientRequestItem(
+    ctx: RequestContext,
+    requestId: string,
+    itemId: string,
+    input: { description?: string | null },
+): Promise<ClientRequestItemView> {
+    const description = cleanClientItemDescription(input.description);
+    await runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        const facts = factsOf(row);
+        await assertClientMay(ctx, requestId, facts, 'READ');
+        const item = await db.auditEvidenceRequestClientItem.findFirst({
+            where: { id: itemId, tenantId: ctx.tenantId, requestId },
+            select: { id: true, kind: true, addedByUserId: true, promotedAt: true, itemDescription: true },
+        });
+        if (!item) throw notFound('Item not found');
+        await assertClientMayRemoveItem(
+            ctx,
+            requestId,
+            facts,
+            { addedByUserId: item.addedByUserId, promoted: item.promotedAt !== null },
+            'DESCRIBE',
+        );
+        if (item.itemDescription === description) return;
+        const changed = await db.auditEvidenceRequestClientItem.updateMany({
+            where: { id: item.id, tenantId: ctx.tenantId, promotedAt: null, addedByUserId: ctx.userId },
+            data: { itemDescription: description },
+        });
+        if (changed.count !== 1) {
+            throw new ConflictError('This item changed while you were editing it. Reload the request and try again.', {
+                reason: 'CLIENT_ITEM_CHANGED',
+            });
+        }
+        await logEvent(db, ctx, {
+            action: 'EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED',
+            entityType: 'AuditEvidenceRequest',
+            entityId: row.id,
+            details: `Description of a client ${item.kind === 'FILE' ? 'file' : 'link'} on ${evidenceRequestLabel(row.number)} ${description ? 'changed' : 'cleared'}`,
+            detailsJson: {
+                category: 'relationship',
+                event: 'evidence_request_client_item_described',
+                sourceEntity: 'AuditEvidenceRequest',
+                sourceId: row.id,
+                targetEntity: 'AuditEvidenceRequestClientItem',
+                targetId: item.id,
+                relation: 'answers',
+                kind: item.kind,
+                described: description !== null,
+            },
+        });
+    });
+    return itemOf(ctx, requestId, itemId);
 }
 
 /**

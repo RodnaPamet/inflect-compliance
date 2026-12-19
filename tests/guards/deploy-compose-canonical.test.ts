@@ -490,10 +490,13 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
         'deploy/docker-compose.legacy-mcp-proving.yml',
     ] as const;
 
-    /** 16 GB host minus 1.5 GB for the kernel, Docker and the page cache. */
-    const MEMORY_BUDGET_MIB = 14848;
+    /**
+     * 32 GB host (`e2-highmem-4` since 2026-12-19, C2) minus 1.5 GB for the
+     * kernel, Docker and the page cache. It was 14,848 on the 16 GB host.
+     */
+    const MEMORY_BUDGET_MIB = 31232;
     /** The VM's vCPU count: a cap above it is no cap at all. */
-    const HOST_CPUS = 2;
+    const HOST_CPUS = 4;
     /**
      * Batch-shaped, or CPU-bound like the reranker (one core for about 4 s a
      * search): capped at one core so the request path keeps the other.

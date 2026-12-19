@@ -15,6 +15,8 @@ type Params = { tenantSlug: string; requestId: string };
 const LinkSchema = z.object({
     url: z.string().min(1).max(4096),
     title: z.string().max(500).optional().nullable(),
+    // Infleqt Audit 4Um: what the link is; the usecase holds it to 500 characters.
+    description: z.string().max(2000).optional().nullable(),
 }).strict();
 
 export const POST = withApiErrorHandling(async (req: NextRequest, { params }: { params: Promise<Params> }) => {

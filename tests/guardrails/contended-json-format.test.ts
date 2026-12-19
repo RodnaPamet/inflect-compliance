@@ -206,7 +206,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // moving the lagging lockfile entries, after
         // `override-freshness.yml:freshness` ('f' < 'u') and before
         // `parse-fidelity.yml` ('o' < 'pa'). One mid-file insert, +5/-0.
-        keyOrderSha: '4f634ea92834acbb0c342f10d3859f82ff0785a62ca0ceb28b696e0ad7d2da7c',
+        // Updated 2026-12-18 for the PM module's perf run (F3):
+        // `pm-perf.yml:plans`, the nightly plan checks, after
+        // `parse-fidelity.yml:docling` ('pa' < 'pm') and before
+        // `postgres-pgvector-image.yml` ('pm' < 'po'). One mid-file insert,
+        // +5/-0.
+        keyOrderSha: 'e2dc2e22614860e60792e43c7d993bd2644485c9c19366e4d7d323f2f701ecd3',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
@@ -399,7 +404,14 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // and before `docs/inflect-business/journeys.md` ('a' < 'i' < 'j'),
         // +3/-0 against main; the previous digest matched main's file before
         // the insert.
-        keyOrderSha: '474b0f10d9ba53ce8c72091237f19803dc47dc2e95c3e5d8b120e906cfb7a33a',
+        //
+        // Moved 2026-12-19 by one sorted ADDITION,
+        // docs/agent-code-execution-design.md (D-L1-17, agent code
+        // execution), after `docs/adr/0004-interactive-agent-runs.md` and
+        // before `docs/agent-harness-contract.md` ('agent-c' < 'agent-h'),
+        // +3/-0 against main; the previous digest matched main's file before
+        // the insert.
+        keyOrderSha: '4d01e403b04a5d38462551abbd54d9906cf4341fd6d8f53c58ec453d6c9ca117',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

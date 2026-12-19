@@ -38,7 +38,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, internal, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { singleLineText } from '@/lib/crm/invoice-reference';
-import { CRM_ORDER_CREATION_ACTIVE } from '@/lib/crm/order-brake';
+import { CRM_ORDER_CREATION_ACTIVE, CRM_STOCK_REFRESH_ACTIVE } from '@/lib/crm/order-brake';
 import { assertCrm, assertMayWorkDeal, holdsCrmKey, isRecordId, mayWorkDeal, recordDenial, visibleDealWhere } from './policy';
 import { appendTimeline, staleVersion } from './records';
 import { CRM_COMMAND_KEY, readVisibleDeal, type CrmDealRow } from './deals';
@@ -47,6 +47,7 @@ import { quoteReference } from './quote-views';
 import { quoteText, utcToday } from './quote-values';
 import { sha256Of } from './invoice-intents';
 import { readOrderFulfilmentInTx, type CrmOrderFulfilment } from './stock-fulfilment';
+import { readOrderDeliveryNotesInTx, type CrmDeliveryNoteView } from './delivery-note-views';
 import {
     CRM_CONFIRMED_ORDER_STATUSES,
     CRM_LIVE_ORDER_STATUSES,
@@ -166,12 +167,21 @@ export interface CrmSalesOrderDetail {
     intent: CrmSalesOrderIntentRef | null;
     /** What the stock provider delivered and took back on it (P10.2). */
     fulfilment: CrmOrderFulfilment;
+    /** The delivery notes issued for its deliveries (P10.3), oldest first. */
+    deliveryNotes: CrmDeliveryNoteView[];
     /** What the caller may do with it now, as the commands decide it. */
     can: {
         confirm: boolean;
         cancel: boolean;
         /** Offer it to finance: confirmed, not offered yet, and the caller may work the deal. */
         offer: boolean;
+        /** Ask the stock system what is available for the lines: a connection in use, reading not paused. */
+        checkStock: boolean;
+        /**
+         * Read the stock system's deliveries and returns now: as `checkStock`,
+         * by a person who works deals (the read is the workspace's, not this order's).
+         */
+        refreshStock: boolean;
     };
 }
 
@@ -413,7 +423,7 @@ async function lockRevision(db: PrismaTx, tenantId: string, revisionId: string):
 // ─── Detail ─────────────────────────────────────────────────────────────────
 
 async function detailInTx(db: PrismaTx, ctx: RequestContext, order: SalesOrderRow): Promise<CrmSalesOrderDetail> {
-    const [lines, events, intent, deal, orderPolicy] = await Promise.all([
+    const [lines, events, intent, deal, orderPolicy, stockConnection] = await Promise.all([
         db.crmSalesOrderLine.findMany({
             where: { tenantId: ctx.tenantId, orderId: order.id },
             orderBy: { position: 'asc' },
@@ -435,10 +445,13 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, order: SalesOrderRo
             select: { ownerUserId: true, stage: { select: { kind: true } }, account: { select: { visibility: true } } },
         }),
         readOrderPolicyInTx(db, ctx.tenantId),
+        db.crmStockConnection.findFirst({ where: { tenantId: ctx.tenantId, disabledAt: null }, select: { id: true } }),
     ]);
     const works = deal !== null && holdsCrmKey(ctx, 'deals_manage') && mayWorkDeal(ctx, deal);
     const confirmed = (CRM_CONFIRMED_ORDER_STATUSES as readonly string[]).includes(order.status);
     const fulfilment = await readOrderFulfilmentInTx(db, ctx.tenantId, order.id, lines);
+    const deliveryNotes = await readOrderDeliveryNotesInTx(db, ctx.tenantId, order.id);
+    const stockReadable = stockConnection !== null && CRM_STOCK_REFRESH_ACTIVE;
     return {
         order: toOrderView(order),
         lines: lines.map((l) => ({ ...l })),
@@ -446,11 +459,14 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, order: SalesOrderRo
         orderPolicy,
         intent: intent ? { id: intent.id, status: intent.status, version: intent.version, offeredAt: intent.offeredAt } : null,
         fulfilment,
+        deliveryNotes,
         can: {
             confirm: works && order.status === 'DRAFT',
             cancel: works && intent === null && (order.status === 'DRAFT' || order.status === 'CONFIRMED'),
             offer: works && confirmed && intent === null
                 && deal?.account.visibility === 'TEAM' && deal?.stage.kind !== 'LOST',
+            checkStock: stockReadable,
+            refreshStock: stockReadable && holdsCrmKey(ctx, 'deals_manage') && !ctx.apiKeyId && !!ctx.userId,
         },
     };
 }

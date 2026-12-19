@@ -120,6 +120,11 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/stock-connections/[connectionId]/route.ts',
     'admin/crm/stock-connections/[connectionId]/items/route.ts',
     'admin/crm/stock-connections/[connectionId]/links/route.ts',
+    // CRM's delivery-note templates (P10.3), the same section and key.
+    'admin/crm/delivery-note-templates/route.ts',
+    'admin/crm/delivery-note-templates/[templateId]/route.ts',
+    'admin/crm/delivery-note-templates/[templateId]/versions/route.ts',
+    'admin/crm/delivery-note-templates/[templateId]/preview/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

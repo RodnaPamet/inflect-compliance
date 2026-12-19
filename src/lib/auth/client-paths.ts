@@ -24,6 +24,8 @@ export const CLIENT_WRITE_TEMPLATES: ReadonlyArray<{ method: 'POST' | 'DELETE'; 
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/files' },
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/links' },
     { method: 'DELETE', template: '/api/t/[slug]/client/requests/*/items/*' },
+    // Infleqt Audit 4Um: the adder changes an item's description (decision 153).
+    { method: 'POST', template: '/api/t/[slug]/client/requests/*/items/*/description' },
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/submit' },
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/recall' },
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/comments' },

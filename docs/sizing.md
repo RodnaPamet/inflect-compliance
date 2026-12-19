@@ -71,11 +71,13 @@ Four more things share the machine:
 
 ## The machine type
 
-The VM was an `e2-highmem-2` (2 vCPUs, 16 GB) when that was recorded on
-2026-10-12, in
-[`docs/legacy-access-recertification-design.md`](legacy-access-recertification-design.md).
+The VM is an `e2-highmem-4` (4 vCPUs, 32 GB) since 2026-12-19, resized from
+an `e2-highmem-2` (2 vCPUs, 16 GB) by the owner's decision that day (capacity
+budget C2, [the note](implementation-notes/2026-12-19-vm-resize-e2-highmem-4.md)).
 Nothing in this repository sets the machine type. Check the current one in the
-Compute Engine console before planning.
+Compute Engine console before planning. The memory limits together stay under
+30.5 GB (host memory minus 1.5 GB), which
+`tests/guards/deploy-compose-canonical.test.ts` holds.
 
 Changing the machine type needs the VM stopped, which stops
 the whole stack rather than restarting `app`, so it needs a service window. The

@@ -147,7 +147,7 @@ driver would have to reproduce:
 | Tools reach the funnel and nothing else | `flueToolsFor` → `offerToolSet` → `runGuardedTool` → `runReadTool` / `runProposeTool`. The core is in `engine-tools/` and is shared by every engine; `flue/tools-adapter.ts` supplies only Flue's tool shape |
 | AI Guard on the model's arguments (egress) and on tool results (untrusted input) | `runGuardedTool`, steps 1 and 3 |
 | The advertised tool set is the grant ∩ card ∩ scope ∩ autonomy ceiling | `offerToolSet` (`engine-tools/offer-tools.ts`) |
-| Sandboxes, bash, file write/edit and channels are refused | `flue/refused-capabilities.ts` + `tests/guards/flue-refused-capabilities.test.ts` |
+| Flue's sandboxes, bash, file tools and channels are refused; since D-L1-17 (2026-12-19) code may run, but only through Inflect's `run_code` tool, so Flue's sandbox family is banned as a second door ([`agent-code-execution-design.md`](./agent-code-execution-design.md)) | `flue/refused-capabilities.ts` + `tests/guards/flue-refused-capabilities.test.ts` |
 | Runtime-supplied tools are reported, not hidden | `flue/runtime-tools.ts` (`task`, `activate_skill`) |
 | Kill switch asked per turn, not only at start | before boot in `flue/execute.ts`, then before every model call: the interceptor in `flue/telemetry.ts` awaits the run binding's `beforeModelCall` (#4196) |
 | Run caps (wall clock, tool calls, tokens) charged per tool call, and checked again before every model call | `createRunBudget` in `execute.ts`; `beforeModelCall` refuses the next model call once a cap has latched (#4196) |

@@ -1077,8 +1077,8 @@ new tenant-membership creation path).
   list, excluded by the two job actor pickers that exclude the External
   auditor, and never moved into a firm role (members page, campaign MODIFY:
   409 `CLIENT_MEMBERSHIP_STAYS_CLIENT`). It reaches only `/t/:slug/client/**`,
-  GET `/api/t/:slug/client/**`, the seven writes in `CLIENT_WRITE_TEMPLATES`
-  (3b; exact method and template, never cross-site) and MFA, held three times: the edge
+  GET `/api/t/:slug/client/**`, the writes in `CLIENT_WRITE_TEMPLATES`
+  (3b; exact method and template, never cross-site; ten since 4Um) and MFA, held three times: the edge
   (`checkClientAccess` / `clientRefusalSlug`, `src/lib/auth/client-paths.ts`),
   `getTenantCtx` / `getLegacyCtx` (`CLIENT_SCOPE`), and the `(app)` layout
   (`appFrameRefusalHome` sends each confined role to its own home). The
@@ -1133,7 +1133,7 @@ new tenant-membership creation path).
   and a sign-out, and one navigation link, Requests (3b).
   **Its requests** (3b, #6237; owner decisions 61-66):
   `usecases/client-evidence-requests.ts`, each act behind `getClientCtx` and the
-  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown), with My Day beside it (4Ud, #6447: `usecases/evidence-request-my-day.ts`, the auditor's `getMyDay` and the client's `getClientMyDay`; late, due today and the next seven days in the person's own zone, working days from `src/lib/working-days.ts`, Bulgarian holidays included); the firm keeps notes on a request (4Ue, #6448: `AuditEvidenceRequestNote`, one writer `usecases/evidence-request-notes.ts`, fieldwork only, each note its author's to edit or delete, `noteText` encrypted, never selected by a client read); the firm attaches template files for the client to download (4Uf, #6449: `AuditEvidenceRequestTemplate`, one writer `usecases/evidence-request-templates.ts`, changed under the request's own edit rule, its record shared only by copy-forward and deleted with its last holder, a download writing no audit row but still the egress ledger); the firm names three request fields once for all its clients (4Ug, #6450: `AuditFirmRequestField` / `…Value`, organization rows, one writer `usecases/firm-request-fields.ts` for the firm's owners and admins, read by a workspace only through `lib/audit-evidence-requests/firm-fields.ts`; a request's `firmFieldValue1Id`..`3Id` hold a live value of its own firm's field in that slot, held by a SECURITY DEFINER trigger; values retire, never delete; clients read them); the firm tags its requests (4Uh, #6451: `AuditEvidenceRequestTag`, one writer `usecases/evidence-request-tags.ts`, created by typing and offered from the tags the workspace's own requests carry, one per request by its lower-case key, put on and taken off by fieldwork at any status, copied forward always, never selected by a client read); each side of a request has a primary (4Ui, #6452: `isPrimary` on the requester and requestee rows, exactly one while the side has anybody, held by the database alone (partial unique index, a row added to an empty side becomes it, deleting it promotes the next by `createdAt`, a move checked at commit); a writer only moves it, through the request's edit (`primaryRequesterId` / `primaryRequesteeId`), firm only; a label and an order, never a recipient rule; the client sees both); a draft may carry a release date (4Uj, #6453: `releaseOn` and three companion columns on the request, set together, a draft's only, cleared by trigger whenever a request leaves draft; set by somebody who could open it now, in the form, on the page or for many drafts of one audit (`POST …/evidence-requests/release`), taken off by whoever may edit it; the hourly `evidence-request-release` job opens it from 08:00 that day in `NOTIFICATIONS_TZ` through `openEvidenceRequests` AS ITS SCHEDULER, re-read by `resolveMemberContextWithReason`, one act per audit, scheduler and email choice, and `release.dueOn` refuses a draft somebody changed meanwhile; a release that cannot be done clears the date, keeps `releaseFailedOn` / `releaseFailure` from a closed list and bells the requesters and the scheduler, never retried; copy-forward never copies it); each firm person may switch one request's bell (4Uk, #6454: `AuditEvidenceRequestBell`, one writer `usecases/evidence-request-bells.ts`, GET/PUT `…/evidence-requests/:id/bell`; no row is DEFAULT, today's rules; ON hears every step and comment of that request whatever decision 69's general switch says; OFF hears nothing from it, due reminders and a failed release included; read by every bell writer of a request through `notifications/evidence-request-bells.ts`, and counted only while its person is an ACTIVE firm member holding `audits.view`; a Client holds none, so one asked is always told; never copied forward); the firm restricts one request on the client (4Ul, #6455: three columns, `restrictClientVisibility` / `…Downloads` / `…Colleagues`, all off by default; `src/lib/audit-evidence-requests/restrictions.ts`; read by the 2b rule set as `ClientRequestFacts.restrictions`: with visibility only the client users asked see it, `clientEvidenceRequestWhere` included, so a manager not asked loses it everywhere; with downloads a Client downloads only its own uploads (`assertClientMayDownloadItem`, a colleague's file offered by name only, `canDownload`), the firm's templates and the firm's side untouched; with colleagues no Client adds colleagues (`CLIENT_REQUEST_COLLEAGUES_LOCKED`); set by whoever may edit the request at any status before acceptance (`restrictionRefusal`, a submitted request included), in the form, on create and edit, and `PUT …/evidence-requests/:id/restrictions`, audit edition only, each change audited `EVIDENCE_REQUEST_RESTRICTIONS_CHANGED` with before and after; copied forward; a Client sees which apply and changes none); the request page is the shared `RequestPageBody` (4Ub, #6445: facts column, folding description, Documents / Discussion / History tabs, the next step in the header via `ActionCluster`), and a client's read carries the requesters and a `history` built by `requestHistory` (`src/lib/audit-evidence-requests/history.ts`) from the same stamps the auditor's tab reads, never the drafting; an
+  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown), with My Day beside it (4Ud, #6447: `usecases/evidence-request-my-day.ts`, the auditor's `getMyDay` and the client's `getClientMyDay`; late, due today and the next seven days in the person's own zone, working days from `src/lib/working-days.ts`, Bulgarian holidays included); the firm keeps notes on a request (4Ue, #6448: `AuditEvidenceRequestNote`, one writer `usecases/evidence-request-notes.ts`, fieldwork only, each note its author's to edit or delete, `noteText` encrypted, never selected by a client read); the firm attaches template files for the client to download (4Uf, #6449: `AuditEvidenceRequestTemplate`, one writer `usecases/evidence-request-templates.ts`, changed under the request's own edit rule, its record shared only by copy-forward and deleted with its last holder, a download writing no audit row but still the egress ledger); the firm names three request fields once for all its clients (4Ug, #6450: `AuditFirmRequestField` / `…Value`, organization rows, one writer `usecases/firm-request-fields.ts` for the firm's owners and admins, read by a workspace only through `lib/audit-evidence-requests/firm-fields.ts`; a request's `firmFieldValue1Id`..`3Id` hold a live value of its own firm's field in that slot, held by a SECURITY DEFINER trigger; values retire, never delete; clients read them); the firm tags its requests (4Uh, #6451: `AuditEvidenceRequestTag`, one writer `usecases/evidence-request-tags.ts`, created by typing and offered from the tags the workspace's own requests carry, one per request by its lower-case key, put on and taken off by fieldwork at any status, copied forward always, never selected by a client read); each side of a request has a primary (4Ui, #6452: `isPrimary` on the requester and requestee rows, exactly one while the side has anybody, held by the database alone (partial unique index, a row added to an empty side becomes it, deleting it promotes the next by `createdAt`, a move checked at commit); a writer only moves it, through the request's edit (`primaryRequesterId` / `primaryRequesteeId`), firm only; a label and an order, never a recipient rule; the client sees both); a draft may carry a release date (4Uj, #6453: `releaseOn` and three companion columns on the request, set together, a draft's only, cleared by trigger whenever a request leaves draft; set by somebody who could open it now, in the form, on the page or for many drafts of one audit (`POST …/evidence-requests/release`), taken off by whoever may edit it; the hourly `evidence-request-release` job opens it from 08:00 that day in `NOTIFICATIONS_TZ` through `openEvidenceRequests` AS ITS SCHEDULER, re-read by `resolveMemberContextWithReason`, one act per audit, scheduler and email choice, and `release.dueOn` refuses a draft somebody changed meanwhile; a release that cannot be done clears the date, keeps `releaseFailedOn` / `releaseFailure` from a closed list and bells the requesters and the scheduler, never retried; copy-forward never copies it); each firm person may switch one request's bell (4Uk, #6454: `AuditEvidenceRequestBell`, one writer `usecases/evidence-request-bells.ts`, GET/PUT `…/evidence-requests/:id/bell`; no row is DEFAULT, today's rules; ON hears every step and comment of that request whatever decision 69's general switch says; OFF hears nothing from it, due reminders and a failed release included; read by every bell writer of a request through `notifications/evidence-request-bells.ts`, and counted only while its person is an ACTIVE firm member holding `audits.view`; a Client holds none, so one asked is always told; never copied forward); the firm restricts one request on the client (4Ul, #6455: three columns, `restrictClientVisibility` / `…Downloads` / `…Colleagues`, all off by default; `src/lib/audit-evidence-requests/restrictions.ts`; read by the 2b rule set as `ClientRequestFacts.restrictions`: with visibility only the client users asked see it, `clientEvidenceRequestWhere` included, so a manager not asked loses it everywhere; with downloads a Client downloads only its own uploads (`assertClientMayDownloadItem`, a colleague's file offered by name only, `canDownload`), the firm's templates and the firm's side untouched; with colleagues no Client adds colleagues (`CLIENT_REQUEST_COLLEAGUES_LOCKED`); set by whoever may edit the request at any status before acceptance (`restrictionRefusal`, a submitted request included), in the form, on create and edit, and `PUT …/evidence-requests/:id/restrictions`, audit edition only, each change audited `EVIDENCE_REQUEST_RESTRICTIONS_CHANGED` with before and after; copied forward; a Client sees which apply and changes none); each item a client adds carries a description (4Um, #6456: `itemDescription`, encrypted, at most 500 characters, refused rather than cut; given with the upload or link and changed only by its adder under `clientItemRemovalRefusal`'s rule, `describeClientRequestItem`, POST `…/client/requests/:id/items/:itemId/description`, the tenth write template, audited `EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED` without the text; shown on both sides, a name-only file included; acceptance copies it into the Evidence row's description before the provenance sentence, and the freeze trigger then admits only a re-wrap); the request page is the shared `RequestPageBody` (4Ub, #6445: facts column, folding description, Documents / Discussion / History tabs, the next step in the header via `ActionCluster`), and a client's read carries the requesters and a `history` built by `requestHistory` (`src/lib/audit-evidence-requests/history.ts`) from the same stamps the auditor's tab reads, never the drafting; an
   item is an upload or a web link (`AuditEvidenceRequestClientItem`, `webAddress`
   encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
   until an acceptance promotes each into the register (`promoteClientItemsInTx`
@@ -3740,6 +3740,27 @@ tenant-wide admin key (see the Epic 1 "Role model" paragraph for its
 - **It is the enum's LAST value.** Three job actor pickers order
   `TenantMembership.role` ascending to find the most senior member; an AI_ADMIN
   must never sort ahead of ADMIN. The migration is a plain `ADD VALUE`.
+
+### Agent code execution
+
+An agent may write a Python program and run it over its own run's tool
+results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
+(owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
+its refusal of model-written code). **`docs/agent-code-execution-design.md` is
+the source of truth for intent**; nothing of it is built yet. Three rules bind
+every step:
+
+- **One door.** Code runs only through Inflect's engine-neutral `run_code`
+  tool, called through `runGuardedTool` like every tool. Flue's sandbox family
+  stays banned by import in `flue/refused-capabilities.ts` as a second door; do
+  not lift an entry to give an engine code execution.
+- **No network for the program**, ever: not the package registry, not
+  Inflect's MCP endpoint. Data reaches it only by Inflect copying in results
+  this run's own tools returned, and leaves only by Inflect reading its output
+  back, bounded and scanned.
+- **The runtime is Inflect's engines.** NemoClaw's runtime and its privacy
+  router stay not adopted; the kill switch, caps, decision log and residency
+  apply to a code run unchanged.
 
 ### Microsoft Agent 365
 
@@ -6497,6 +6518,76 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   carries delivered, returned and net per line. `CRM_STOCK_REFRESH_ACTIVE`
   (`order-brake.ts`) stops reading availability and movements; what was
   mirrored stays.
+  The screens (P10.2b) are the order sheet's deliveries panel
+  (`crm/orders/FulfilmentPanel.tsx`) and a page of CRM's admin section,
+  `admin/crm/stock` (`admin.view` and `crm.team_manage`, an
+  `adminNavigation` entry behind the same key). The panel shows ordered,
+  delivered, returned and net per line and every movement read for the
+  order, counted or refused with its reason. "Check stock" and "Read
+  deliveries now" are offered only by the order's `can.checkStock` (a
+  connection in use, reading not paused) and `can.refreshStock` (that, by
+  a person holding `crm.deals_manage`); availability is read only when
+  asked, and a line with no figure says so, never zero. The admin page
+  lists every connection, in use or stopped, and a sheet per connection
+  lists the provider's items with the product each is linked to: an
+  unlinked item offers "Link a product", a linked one only "Unlink", so an
+  item is never offered to a second product. The link dialog reads the
+  chosen product's current link (`links?productId=…`) and names it as the
+  link it replaces; a lost answer is sent again under the same command
+  id, and `CRM_STOCK_LINK_CHANGED` shows the link as the server holds it
+  and asks again under a new one. Unlinking asks first, and every
+  connection change names the version on screen.
+- **CRM's fulfilment and delivery notes** (P10.3a, `crm-orders.prisma`
+  `CrmDeliveryNoteTemplate` / `CrmDeliveryNoteTemplateVersion` /
+  `CrmDeliveryNote`, `src/lib/crm/delivery-note/`,
+  `usecases/crm/delivery-note{s,-templates,-views}.ts`, routes
+  `admin/crm/delivery-note-templates…`, `crm/delivery-note-templates`,
+  `crm/fulfilment/…` and `crm/delivery-notes/[noteId]/document`).
+  `crm.fulfilment` is the warehouse's key (OWNER and ADMIN by default, a
+  person, never a key; `assertCrmFulfilment`): it reads CONFIRMED,
+  PARTIALLY_FULFILLED and FULFILLED orders WITHOUT a price (number,
+  references, the buyer's name and billing address, lines' labels, units
+  and quantities, the deliveries and returns read, the notes issued) and
+  issues delivery notes, and a role holding it without `crm.view` reads
+  nothing else of CRM, no quote, deal, campaign, mail or private note.
+  Fulfilment keeps reading an order whose account was made private. CRM's
+  tables bind their rows to the modules whose `view` key the person
+  holds, so a fulfilment transaction is OPENED with
+  `crmFulfilmentDbContext(ctx)` (`policy.ts`), which binds CRM for a
+  fulfilment worker and is the first argument of `runInTenantContext`
+  and nothing else (`tests/unit/crm/fulfilment-binding.test.ts` reads
+  every use): never hand it to a policy or a usecase, its `crm.view` is
+  the binding's. A sales manager (`crm.team_manage`) keeps TEMPLATES: a
+  label (unique per workspace by its folded key) and numbered versions,
+  each a closed definition (`fields.ts`: at most ten controlled fields of
+  kind TEXT, NUMBER, DATE or CHOICE with both languages' labels and their
+  bounds, a closing line per language, whether lines show warehouse and
+  lot), written once and hashed; a change is a new version, retiring is
+  final, and every change names the template's version (triggers
+  `crm_delivery_note_template_guard` / `…_version_guard`). A template
+  previews as a DRAFT over a made-up delivery and stores nothing. A NOTE
+  is issued for ONE APPLIED delivery read onto a confirmed order (a
+  return is 409 `CRM_DELIVERY_NOTE_NOT_A_DELIVERY`; one note per movement,
+  unique), from the template's LATEST version the person read (409
+  `CRM_DELIVERY_TEMPLATE_CHANGED` / `…_RETIRED`), in English or
+  Bulgarian, with only the fields the version takes, each checked by
+  kind, and an address (typed, else the buyer's billing address). It is
+  numbered per workspace (`DN-0001`), rendered and stored OUTSIDE the
+  transaction, then committed under the workspace's note lock with a
+  `FileRecord`, the bytes' SHA-256, the content hash and an
+  `ORDER_DELIVERY_NOTE_ISSUED` fact on the account timeline; a command id
+  replays the first answer (409 `CRM_DELIVERY_NOTE_COMMAND_REUSED`
+  otherwise). Its delivery date is the movement's own, apart from the
+  order's, the confirmation's and any payment's dates. The address and
+  field values are encrypted; a note and a version are written once and
+  `app_user` has no DELETE (trigger `crm_delivery_note_guard` also admits
+  a note only for an APPLIED delivery of its own order). Every read of the
+  PDF checks the bytes against the note and its file record (409
+  `CRM_DELIVERY_NOTE_ALTERED`); fulfilment reads any note, anybody else
+  under `crm.view` where they see the order, which carries its notes.
+  Nothing here writes to a stock system, sends anything or posts stock.
+  Notes purge with the workspace: U21's statutory period after a tenant's
+  deletion is not held yet.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

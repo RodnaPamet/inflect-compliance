@@ -1,0 +1,101 @@
+# ─────────────────────────────────────────────────────────────────────
+#  PM module perf — Islestone module map, F3 (owner decision 830)
+#
+#  The PM module's plan checks, nightly: the scale seed's 10k shape into a
+#  fresh Postgres (`scripts/pm-seed-scale/seed.ts`, verified on every run),
+#  then `npm run test:pm-perf`, which runs every query in
+#  `tests/pm-perf/plan-checked-queries.ts` through its real repository method
+#  as `app_user` under row-level security and judges its captured plans: no
+#  sequential scan of a guarded table, the indexes it names, the buffer
+#  budget. Decision 830 chose nightly, not every pull request: the seed is the
+#  slow part, and each feature area's own pull request carries the guard that
+#  every new read of a guarded table is listed
+#  (`tests/guards/pm-plan-checked-queries-coverage.test.ts`).
+#
+#  No continue-on-error: a red night is a finding to fix (Islestone's
+#  `docs/performance.md`, "Findings"), never a budget to raise by hand.
+#
+#  `workflow_dispatch` runs it off schedule, at another shape if asked.
+# ─────────────────────────────────────────────────────────────────────
+name: PM perf
+
+on:
+  # 02:50 UTC — a free slot. Taken: 02:30 integration-stress, 03:30
+  # load-test, 04:00 dast.
+  schedule:
+    - cron: '50 2 * * *'
+  workflow_dispatch:
+    inputs:
+      shape:
+        description: 'The seed shape (mini, 10k or 100k)'
+        required: false
+        default: '10k'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pm-perf-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plans:
+    name: PM plan checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    services:
+      postgres:
+        image: ghcr.io/rodnapamet/postgres-pgvector:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: ci_testdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci -d ci_testdb"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      # The seed writes through the app's client (DATABASE_URL); the plan
+      # checks connect directly (DIRECT_DATABASE_URL) with auto_explain.
+      DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
+      DIRECT_DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
+      DATA_ENCRYPTION_KEY: pm-perf-encryption-key-32-chars-minimum
+      SKIP_ENV_VALIDATION: '1'
+      PM_PERF_SHAPE: ${{ github.event.inputs.shape || '10k' }}
+      # The app reads a seeded workspace only while the preview flag names it (U19).
+      MODULE_PREVIEW_PM_TENANTS: pm-perf-${{ github.event.inputs.shape || '10k' }},pm-perf-${{ github.event.inputs.shape || '10k' }}-sib
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node + Prisma client
+        uses: ./.github/actions/setup-node-prisma
+        with:
+          node-version: '24'
+
+      # RLS migrations reference these roles; `migrate deploy` aborts without them.
+      - name: Create PostgreSQL roles for RLS
+        run: |
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb <<'SQL'
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_user') THEN CREATE ROLE app_user NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'postgres') THEN CREATE ROLE postgres NOLOGIN; END IF;
+          END $$;
+          GRANT app_user TO ci;
+          GRANT app_user TO postgres;
+          SQL
+
+      - name: Apply schema
+        run: ./node_modules/.bin/prisma migrate deploy
+
+      - name: Seed the shape
+        run: npm run seed:pm-scale -- --shape "$PM_PERF_SHAPE"
+
+      # No continue-on-error. This is the gate.
+      - name: Run the PM plan checks
+        run: npm run test:pm-perf

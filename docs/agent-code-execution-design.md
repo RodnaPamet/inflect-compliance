@@ -1,0 +1,373 @@
+inflect · agentic · agent code execution · design v1 · 2026-12-19
+
+# Agent code execution — model-written code in Inflect's own sandbox
+
+> **Status: living design** — the owner decided on 2026-12-19 that an agent
+> may write code and run it, reversing the agent-runtime half of D-L1-4 and
+> its refusal of model-written code (D-L1-17). Nothing of the capability is
+> built yet. The **Current state** section is true today; the **Roadmap**
+> section is the plan, one pull request per step. This document is the source
+> of truth for intent. If the code contradicts a fact here, the code wins and
+> the pull request that finds it corrects this document. If a step would have
+> to deviate from a decision below, stop and ask the owner.
+
+## What this is
+
+An agent on one of Inflect's own engines may write a Python program and run it
+over data its own tools returned, in a sandbox on Inflect's OpenShell gateway.
+The sandbox has no network. The program's printed output and the files it
+writes come back to the agent as a tool result. The data never leaves
+Inflect's GCP project to be computed on.
+
+It is the self-hosted counterpart of the container a Claude Managed Agents
+session runs code in. The difference is where the code runs (Inflect's
+gateway, not Anthropic's container) and who enforces the limits (Inflect's
+funnel, not the provider).
+
+Typical uses: summarising a large tool result (a register export, a scan's
+findings, a month of receipts) with pandas instead of reading it token by
+token; computing a figure exactly instead of estimating it; drawing a chart
+for a report.
+
+## Owner decisions (2026-12-19)
+
+| Id | Decision | Effect |
+| --- | --- | --- |
+| D-CX-1 | Reverse D-L1-4's agent-runtime half and its refusal of model-written code. **The runtime is Inflect's own engines**, starting with the Tool Runner; NVIDIA's NemoClaw/OpenClaw runtime is still not adopted, and the privacy router stays declined | The agent loop stays in Inflect. Every tool call, the code tool included, goes through `runGuardedTool`; the kill switch, the caps, the decision log and the residency decision apply unchanged. Only the program runs in the sandbox |
+| D-CX-2 | **Model-written code has no network.** Not the package registry, not Inflect's MCP endpoint, nothing | The sandbox policy carries zero network endpoints. Data reaches the program only by Inflect copying it in; results leave only by Inflect reading them out. Libraries come from a pinned image, never from `pip install` at run time |
+| D-CX-3 | **One door.** Code runs only through Inflect's engine-neutral `run_code` tool on the OpenShell gateway | Flue's own sandbox exports (`useSandbox`, `bash`, the sandbox filesystem tools and the rest of the family) stay banned by import in `flue/refused-capabilities.ts`. The reason changes from "refused" to "a second door": every engine gets the same limits, ledger and evidence |
+| D-CX-4 | **The gateway stays on demand**, started by the first code call that needs it and stopped by its idle timer; **its monthly cap rises from 5 to 25 USD** | About 300 hours of runtime a month at the e2-standard-2 rate after the disk. The cap is raised by the operator in the step that turns the capability on (Step 6), not before, so the budget never sits wider than the work that needs it |
+
+The master roadmap records these as D-L1-17
+([`ai-architecture-roadmap.md`](./ai-architecture-roadmap.md), decisions
+table), and the NemoClaw child records the amendment of D-L1-4
+([`ai-architecture/nemoclaw.md`](./ai-architecture/nemoclaw.md)).
+
+### Decisions still owed, with the proposed default
+
+| Id | Question | Proposed default | Needed before |
+| --- | --- | --- | --- |
+| D-CX-5 | Flip `KILL_DELETES_SANDBOXES_ACTIVE` (`openshell/kill-deletes-sandboxes.ts`), so a kill deletes the agent's live sandboxes | Flip it. A code run whose sandbox survives a kill would break the rule that a kill reaches every engine | Step 6 |
+| D-CX-6 | What data may be copied into the sandbox | Only results this run's own tools returned, by reference to the ledger. A file a person attaches to a run is a later decision | Step 3 |
+| D-CX-7 | Which billing plans include the capability (SaaS mode; self-hosted resolves to ENTERPRISE) | None until the owner names one, as for hosted Managed Agents (`PLAN_FEATURES`) | Step 6 |
+
+## Current state (true today)
+
+- **No Inflect agent writes or runs code.** Every engine reaches tools only
+  through `runGuardedTool`; the offered tools are the MCP read tools, the
+  `propose_*` tools, external tools on the write ladder, and the
+  engine-supplied `activate_skill`, `delegate` and `checkpoint`.
+- **Flue's sandbox family is banned by import**
+  (`src/lib/agentic/flue/refused-capabilities.ts`, held by
+  `tests/guards/flue-refused-capabilities.test.ts`). Since D-L1-17 the ban's
+  reason is that it would be a second door (D-CX-3), not that code execution is
+  refused.
+- **The Managed Agents engine sends custom tools only.** Its agent body
+  carries no toolset, so Anthropic's own code execution is never offered
+  (`managedAgentsRequestRefusal`, an allowlist).
+- **OpenShell confines Inflect's own collector binaries**
+  (`src/lib/agentic/openshell/`). The transport has six calls: create, exec,
+  delete, await deletion, attach a provider, await its readiness. Exec takes a
+  command, arguments and environment; it does not yet pass stdin, although the
+  pinned 0.1.10 protocol carries `ExecSandboxRequest.stdin` and
+  `execution_timeout`.
+- **One lease row per live sandbox** (`OpenShellSandboxLease`, #4568): opened
+  when the gateway confirms a create, closed when a delete settles, read by the
+  kill switch. Its `providerName` is NOT NULL, because every sandbox so far
+  carries a credential provider.
+- **A kill does not yet delete a sandbox.** `KILL_DELETES_SANDBOXES_ACTIVE` is
+  `false`; the kill switch enumerates the leases and records
+  `transport-absent` with the count it would have reached.
+- **The gateway VM** (`openshell-gateway`, e2-standard-2, europe-west1-b,
+  internal 10.132.0.28) is stopped by default, started by the worker on
+  demand (`src/lib/sandbox-runtime/gateway-start.ts`), stopped by its idle
+  timer after about 20 minutes and by a nightly schedule, under a 5 USD/month
+  budget. A cold boot takes about 45 seconds.
+- **The collector image pattern exists**: a Dockerfile, a workflow that
+  smoke-tests the image the way the sandbox runs it, a Trivy gate at
+  CRITICAL,HIGH, and a pin by digest in code
+  (`openshell/collector-image.ts`). The code image follows it.
+
+## Design
+
+### Shape
+
+```mermaid
+flowchart LR
+  ENG["Engine<br/>Tool Runner first"] --> OFFER["offerToolSet<br/>grant ∩ profile ∩ scope"]
+  OFFER --> GUARD["runGuardedTool<br/>guard, ledger, caps, kill"]
+  GUARD --> ARM["run_code arm<br/>stage inputs, exec, read outputs"]
+  ARM --> SBX["Per-run sandbox<br/>OpenShell gateway VM<br/>no network"]
+  SBX --> ARM
+  ARM --> SCAN["Result scan<br/>secrets, injection"]
+  SCAN --> ENG
+  ARM --> ART["Run artefacts<br/>encrypted files"]
+```
+
+### The tool
+
+`run_code` is an engine-neutral tool, offered through `offerToolSet` and
+called through `runGuardedTool` like every other tool (G3: the engine decides
+what to try, the funnel decides what is permitted). Its input:
+
+| Field | Meaning |
+| --- | --- |
+| `language` | `python`, the only value |
+| `code` | The program, at most 64 KiB |
+| `inputs` | Up to 10 references to earlier tool results of THIS run, by the step that recorded them. Each is copied in as `/work/in/<name>.json` |
+
+Its result: the exit code (or the signal), stdout and stderr (each capped at
+64 KiB, with a `truncated` flag), and the files the program left in
+`/work/out` (at most 10 files and 5 MiB in total), each named with its size
+and SHA-256.
+
+It writes nothing outside the sandbox and reaches no network, so on the
+external write ladder it is a read: it needs no proposal and no approval. Its
+result is untrusted input, scanned for secrets and injection exactly as a
+read tool's result is, because the program read tenant data and a model wrote
+it.
+
+### Data in (D-CX-2, D-CX-6)
+
+Nothing enters the sandbox except:
+
+1. the program text, and
+2. the results named in `inputs`, read from this run's own ledger as they were
+   recorded after the guard.
+
+So the program sees only what the funnel had already released to this run.
+It cannot reach the database, Inflect's API, the object store or another run.
+Inflect copies both in on stdin (a bounded tar stream unpacked by a fixed
+entrypoint in the image), which needs `stdin` added to the transport's exec
+call (Step 1).
+
+### Data out
+
+- **stdout and stderr** return to the model as the tool result, after the scan.
+- **Files** in `/work/out` are read back by a second bounded exec, stored
+  encrypted as artefacts of the run (Epic B manifest), and shown on the run
+  page. A chart or a CSV never becomes Evidence by itself: attaching one goes
+  through the existing evidence proposal, which a person approves.
+- **Nothing else.** No network, no shared volume, no log line carrying output.
+
+### The sandbox
+
+- **One sandbox per run**, created on the run's first `run_code` call and
+  reused by its later calls, so a program can build on the previous one's
+  files, as in a notebook. It is never shared between runs, agents or tenants.
+- **Deleted when the run settles or parks**, and the deletion is awaited
+  (`awaitDeleted`), not assumed. The ledger records `SANDBOX_CREATED` before
+  the first exec and `SANDBOX_DELETED` or `SANDBOX_DELETE_FAILED` after,
+  following the Managed Agents session steps.
+- **A lease row** (`OpenShellSandboxLease`) lives exactly as long as the
+  sandbox, so the kill switch and the reconciliation find it. A code sandbox
+  attaches no credential provider, so `providerName` becomes nullable with a
+  CHECK that only a code sandbox may omit it (Step 2).
+- **A retried segment never reuses its sandbox.** The worker deletes it and the
+  continuation starts a new one. A `run_code` call in flight at the crash is
+  answered `TOOL_CALL_OUTCOME_UNKNOWN` by the existing checkpoint rule, and is
+  never run twice.
+- **Orphans are reaped**: the daily `data-lifecycle` pass deletes any code
+  sandbox whose run has ended, by its lease.
+
+### The policy and the image
+
+- **Network**: zero endpoints, under `NETWORK_ENFORCEMENT_MODE_ENFORCE`
+  (D-CX-2). `openshell-prover` must show no egress path before the policy
+  ships.
+- **Filesystem**: read-only root; `/work` is the one writable directory;
+  Landlock as a hard requirement.
+- **Process**: a fixed non-root uid; per call a 60-second deadline (the
+  protocol's `execution_timeout` and Inflect's own abort signal); per run a
+  15-minute sandbox lifetime; resources sized for the e2-standard-2 gateway
+  (1 vCPU, 2 GiB memory).
+- **Image**: `deploy/code-runner/Dockerfile`, Python 3.12 with a fixed set of
+  analysis libraries (pandas, NumPy, SciPy, Matplotlib, openpyxl; the list is
+  settled in Step 1). Built by a workflow that runs it the way the sandbox
+  will, gated by Trivy at CRITICAL,HIGH and pinned by digest in code. No
+  package manager runs at run time.
+
+### Who may use it: four keys and a brake
+
+1. **The deployment**: `AGENT_CODE_EXECUTION`, read in three states like the
+   Managed Agents switch (unset leaves it to each workspace; `1` on for every
+   workspace; anything else a veto).
+2. **The workspace**: an OWNER turns it on (`TenantSecuritySettings`, default
+   off, one writer, a person only, audited).
+3. **The agent**: a `run_code` grant on the register, under the register key.
+4. **The profile**: the approved version names `run_code` among its tools,
+   four-eyes as every version is.
+5. **The brake**: `CODE_EXECUTION_ACTIVE`, a source constant read by the tool's
+   arm, false until Step 6 flips it in a commit of its own.
+
+A refusal at any of them is named (`CODE_EXECUTION_OFF`,
+`CODE_EXECUTION_NOT_GRANTED`, …) and never silently drops the tool.
+
+### Capacity and the gateway
+
+- **Capacity**: at most 2 code sandboxes at once across the deployment and 1
+  per workspace. A call over either is refused by name
+  (`CODE_SANDBOX_CAPACITY`), never queued, as hosted Managed Agents capacity is.
+- **Start**: a run's first `run_code` call starts the gateway through the
+  existing `gateway-start.ts` when it is stopped, which can take about 45
+  seconds. The wait counts against the run's wall clock, so a profile that
+  uses code needs a wall clock sized for it.
+- **Unreachable fails closed**: an unreachable gateway is a refused call
+  (`SANDBOX_UNREACHABLE`), never a local execution. The executor has no local
+  arm and gains none.
+
+### The kill switch
+
+A kill aborts the exec in flight, deletes the run's sandbox and awaits its
+absence. That needs `KILL_DELETES_SANDBOXES_ACTIVE` true (D-CX-5), so the flip
+is a precondition of Step 6, made in its own commit naming the decision. The
+kill drill then exercises a real deletion in production, which is the
+evidence `H4.kill_switch_drilled` has been waiting for.
+
+### Residency and sub-processors (G1, G2)
+
+- **No new sub-processor.** The gateway VM is in the same GCP project and
+  region as the rest of the deployment, which the Google Cloud row of
+  `docs/sub-processors.md` already covers.
+- **The model still decides nothing about routing.** The program's output
+  reaches the model as a tool result, and the external-AI business-data gate
+  (#5364) already judges a run whose offered tools return business data. A
+  `LOCAL_ONLY` workspace keeps its route; executing code is internal either
+  way.
+- **The DPIA gains a section** (Step 7): a new processing operation over
+  tenant data, inside the deployment.
+
+### Engines
+
+1. **Tool Runner** first: agent profiles run only there, and it offers the
+   tool beside its resolved set through the same builder.
+2. **Managed Agents**: `run_code` as one more custom tool, whose call the
+   engine already routes through `runGuardedTool`. This is what makes the
+   gateway a self-hosted alternative to Anthropic's container for code:
+   the program runs in Inflect's project. Anthropic's own code execution
+   stays outside the allowlist.
+3. **Flue**: through its tool builder in `engine-tools/`, never through
+   `useSandbox` (D-CX-3).
+
+`RUNS_CODE` is a `Record<AgentDriver, boolean>` beside `RUNS_SUBAGENTS`, so a
+new engine must be classified, and admission refuses a profile naming
+`run_code` on an engine whose entry is false.
+
+### Threats, and the control for each
+
+| Threat | Control |
+| --- | --- |
+| A prompt-injected run writes hostile code | No network, so nothing can be sent anywhere; the sandbox holds only this run's own results; the output is scanned before the model reads it; nothing the program does writes tenant data |
+| One tenant's program reads another's data | One sandbox per run, never reused; deletion awaited and recorded; at most one code sandbox per workspace at a time |
+| Escape from the sandbox to the gateway VM | The gateway is a separate VM from the application, so an escape reaches no encryption key, database or Redis. Hardening (Step H) narrows the VM further: a VPC firewall leaving it nothing to reach inside the network, the gateway's CA key moved off the VM, and a service account with no scopes |
+| Resource exhaustion | Per-call deadline, per-run lifetime, memory and CPU limits, deployment and workspace capacity |
+| Supply chain in the libraries | One image, pinned by digest, Trivy-gated, rebuilt on a schedule; no installs at run time |
+| A program's output carries a secret or an instruction | The guard's secret and injection scan, and the review latch, exactly as for a read result |
+| A sandbox outlives its run or a kill | Lease rows, awaited deletion, the kill switch's sweep (D-CX-5), the daily reaper |
+
+## Roadmap (future direction)
+
+One pull request per step. Each step's "done when" is the test that fails if
+the behaviour regresses.
+
+### Step 0 — Record the decisions (this document)
+
+D-L1-17 in the master roadmap; D-L1-4 amended in the NemoClaw child; the
+SWE-bench child told its premise changed; `refused-capabilities.ts` and its
+guard carrying the new reason; this design. **Done when** the decisions are on
+`main` and no document says model-written code is refused.
+
+### Step 1 — The sandbox substrate
+
+- `stdin` and `execution_timeout` on the transport's exec call, through the
+  gRPC transport and the fake.
+- The code policy (`openshell/code-policy.ts`): zero endpoints, ENFORCE,
+  Landlock, read-only root, `/work`, the uid; and its prover translation.
+- The image (`deploy/code-runner/`), its workflow, and the pin
+  (`openshell/code-runner-image.ts`).
+- The bounded staging and read-back (`openshell/code-staging.ts`): a tar in,
+  files out, every size capped before it is read.
+
+**Done when** the image workflow proves, in the image the sandbox boots, that
+a program cannot open a socket, cannot write outside `/work` and cannot install
+a package; and a unit test proves an over-cap output is cut and flagged, never
+read whole.
+
+### Step 2 — The run's sandbox
+
+- The per-run session (`src/lib/agentic/code-execution/session.ts`): create on
+  first use, lease, reuse, delete and await at settle, the ledger steps.
+- `OpenShellSandboxLease.providerName` nullable, with a CHECK that only a code
+  sandbox omits it.
+- The reconciliation in `data-lifecycle`.
+
+**Done when** an integration test against the fake gateway shows a run's two
+calls share one sandbox, a settled run leaves no lease and no sandbox, and a
+second run never sees the first one's files.
+
+### Step 3 — The `run_code` tool
+
+- The tool definition, the arm in the funnel, the input references (D-CX-6),
+  the result scan, the artefact store (encrypted), the per-call and per-run
+  limits, the brake `CODE_EXECUTION_ACTIVE` (false).
+
+**Done when** the conformance suite holds, for the tool: an input reference to
+another run is refused; an output carrying a planted secret is flagged before
+the model reads it; an unreachable gateway is a refused call with nothing run
+locally.
+
+### Step 4 — The keys
+
+- The deployment switch, the workspace OWNER switch (one writer, a person,
+  audited), the register grant, the profile version's tool list, `RUNS_CODE`
+  and its admission refusal, the Behaviour tab offering the tool as the server
+  decides.
+
+**Done when** each refusal is named and tested, and the census of the switch's
+writers has exactly one entry.
+
+### Step 5 — The run page
+
+- The program, its output and its files on the run's timeline; charts shown
+  inline; "Attach as evidence" through the existing proposal.
+
+**Done when** a rendered test shows a run's code, output and chart, and the
+attach action opens a proposal rather than writing Evidence.
+
+### Step 6 — Turn it on for the Tool Runner
+
+- D-CX-5 decided and `KILL_DELETES_SANDBOXES_ACTIVE` flipped, in its own commit.
+- The brake flipped, in its own commit, so reverting it is the rollback.
+- The gateway budget raised to 25 USD (D-CX-4) by the operator, recorded in
+  `deploy/openshell/README.md`.
+- Capacity constants; the E2E against the faux gateway.
+
+**Done when** a kill during a code call deletes the sandbox and the run settles
+ABORTED, a second workspace's call is refused at capacity, and the kill drill
+records a real deletion.
+
+### Step 7 — The other engines, and the evidence
+
+- `run_code` for Managed Agents (a custom tool) and Flue (the tool builder).
+- The DPIA section; a data-analysis skill with its evaluation record; the
+  governance pack's inventory naming which agents hold the grant.
+
+**Done when** the driver conformance suite's code scenarios pass for every
+engine whose `RUNS_CODE` entry is true.
+
+### Step H — Hardening
+
+- A VPC firewall rule leaving the gateway VM no destination inside the network
+  but the image registry path it pulls from.
+- The gateway's CA key off the VM: certificates signed offline, only the
+  certificate and the server key on the host.
+- The gateway's service account with no scopes.
+- A two-tenant test running code at once, and a tabletop of an escape.
+
+## Evals
+
+- A capability set for the data-analysis skill: questions whose exact answers
+  are computed from fixture data, scored from raw answers (G11).
+- SWE-bench stays declined (D-EV-5); its premise changed with D-L1-17, and
+  reopening it is a separate decision
+  ([`ai-architecture/swe-bench.md`](./ai-architecture/swe-bench.md)).

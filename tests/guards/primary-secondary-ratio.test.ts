@@ -675,7 +675,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-18 — Infleqt Audit 4Ul request restrictions: 222 -> 223. One
 // primary is earned: "Save" in the restrictions dialog on the firm's request
 // page, its one commit. "Change", which only opens it, and "Cancel" are ghost.
-const MAX_PRIMARY_COUNT = 223;
+// 2026-12-19 — Inflect Business P10.2b CRM stock screens: 223 -> 225, two
+// genuinely-earned primaries, each the LAST action of its dialog: "Add" in
+// the add-a-stock-system dialog and "Link" in the link-a-product dialog. The
+// order sheet's "Check stock" and "Read deliveries now", the stock page's
+// "Connection", "Link a product", "Unlink", "Rename", "Stop using" and "Use
+// again" are secondary, and unlinking ends in a destructive button.
+const MAX_PRIMARY_COUNT = 225;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -42,12 +42,12 @@ import {
 } from '@/app-layer/usecases/crm/records';
 import type { PrismaTx } from '@/lib/db-context';
 
-type CrmBag = Record<'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review' | 'campaigns_manage' | 'campaigns_approve', boolean>;
+type CrmBag = Record<'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review' | 'campaigns_manage' | 'campaigns_approve' | 'fulfilment', boolean>;
 
 function ctxWith(crm: Partial<CrmBag>, userId = 'u-seller'): RequestContext {
     const base = makeRequestContext('EDITOR', { userId, tenantId: 't-1' });
     const full: CrmBag = {
-        view: false, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false,
+        view: false, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false,
         ...crm,
     };
     return { ...base, appPermissions: { ...base.appPermissions, crm: full } } as RequestContext;

@@ -10,7 +10,9 @@ inflect · ai architecture · swe-bench · roadmap v1 · 2026-10-29
 > (§ Updating the master). The **Current state** section is true today (re-verified
 > 2026-11-11 at main 3.365.0, `8733323f`). The **Roadmap** section records the
 > decision, because the benchmark measures a capability this product does not
-> have and has decided not to have. This is a child of
+> have. **Its premise moved on 2026-12-19:** the owner reversed the refusal of
+> model-written code (D-L1-17), in a form SWE-bench still does not measure (Fit,
+> below), so D-EV-5 stands. This is a child of
 > [`docs/ai-architecture-roadmap.md`](../ai-architecture-roadmap.md). If the
 > code contradicts a fact here, the code wins and the pull request that finds
 > it corrects this document.
@@ -35,7 +37,7 @@ flowchart LR
   P0(["Phase 0 · decided 2026-11-11<br/>D-EV-5"]):::done
   DEC["Declined<br/>no agent writes or runs code"]:::done
   PH["Placeholder<br/>tied to the sandbox refusal<br/>not chosen"]:::declined
-  REF["Sandbox refusal<br/>flue/refused-capabilities.ts"]:::done
+  REF["Sandbox refusal<br/>reversed 2026-12-19, D-L1-17<br/>run_code, no network"]:::done
   INS["inspect.md<br/>the agentic evals that apply"]:::ext
   P0 --> DEC
   P0 -.-> PH
@@ -56,20 +58,23 @@ flowchart LR
   editing a repository and passing its tests.** It is a coding-agent
   benchmark; it needs an agent that reads code, edits files and runs a test
   suite in a sandbox.
-- **No Inflect agent writes code, edits files or runs anything.** The engines
-  reach tools only through `runGuardedTool`; the offered tools are the MCP
-  read tools and the `propose_*` tools (`src/lib/mcp/tools/`); every write is
-  a proposal a human approves. Flue's `useSandbox`, the bash tool and the
-  sandbox filesystem tools are refused by import
-  (`flue/refused-capabilities.ts`, 23 exports: 16 sandbox and shell, 5
-  filesystem, 2 channel; held by `tests/guards/flue-refused-capabilities.test.ts`). The one sandbox in the
-  product — OpenShell, `src/lib/agentic/openshell/` — confines Inflect's *own*
-  collector binaries (Powerpipe), not model-written code.
+- **No Inflect agent writes code, edits files or runs anything yet.** The
+  engines reach tools only through `runGuardedTool`; the offered tools are the
+  MCP read tools and the `propose_*` tools (`src/lib/mcp/tools/`); every write
+  is a proposal a human approves. The owner decided on 2026-12-19 that an agent
+  may run code (D-L1-17), through Inflect's `run_code` tool, with no network
+  (`docs/agent-code-execution-design.md`); none of it is built. Flue's
+  `useSandbox`, the bash tool and the sandbox filesystem tools stay banned by
+  import as a second door (`flue/refused-capabilities.ts`, 23 exports: 16
+  sandbox and shell, 5 filesystem, 2 channel; held by
+  `tests/guards/flue-refused-capabilities.test.ts`). The one sandbox in the
+  product today — OpenShell, `src/lib/agentic/openshell/` — confines Inflect's
+  *own* collector binaries (Powerpipe).
 - **The harness scanner reads customers' code and never executes it**
   (Step 3b: "code can show a control is missing, never that one works").
 
-So the capability SWE-bench evaluates is doubly absent: not built, and refused
-in code.
+So the capability SWE-bench evaluates is absent: not built, and not what was
+decided either (Fit, below).
 
 ## Fit, and what is deliberately not adopted
 
@@ -83,14 +88,19 @@ The nearest things that *are* relevant are already covered elsewhere:
   with the agentic IAM roadmap (`docs/agentic-iam-roadmap.md`), not with a
   coding benchmark.
 
-**The one path that would make SWE-bench relevant** is a product decision to
-let a model write and run code — a reversal of the sandbox refusal, which the
-Flue roadmap's risk section called "the largest new attack surface available".
-If that reversal is ever made, it is made in `refused-capabilities.ts` with a
-written reason, through the OpenShell confinement, and SWE-bench-style tasks
-would then be a *capability* eval run through Inspect (`inspect_evals` carries
-an implementation). That is three decisions away and none of them is this
-roadmap's to take.
+**The path this paragraph named was taken on 2026-12-19, and does not reach
+SWE-bench.** It said the one thing that would make SWE-bench relevant is a
+decision to let a model write and run code, made in `refused-capabilities.ts`
+with a written reason and through the OpenShell confinement. The owner made
+it (D-L1-17): the reason in that file now says Flue's sandbox is a second door,
+and code runs through `run_code` in OpenShell. But what was decided is an
+analysis program over the run's own tool results, with no network and no
+repository: SWE-bench scores an agent that edits a codebase and runs its test
+suite, which still has no surface here. So D-EV-5 stands. A capability eval for
+what was decided belongs to the design's own Evals section (a data-analysis
+set, scored from raw answers), and SWE-bench-style tasks through Inspect
+(`inspect_evals` carries an implementation) would need a further decision to
+let an agent work on a codebase. None of that is this roadmap's to take.
 
 ## Roadmap (future direction)
 
@@ -101,8 +111,9 @@ change by the coordinating session; the owner's initials go in the master's
 decision table, which this change does not edit):
 **declined — no capability to measure.** SWE-bench scores an agent that edits
 a repository and runs its tests. No Inflect agent writes or executes code, and
-that is a decision held in code (`flue/refused-capabilities.ts` and its guard),
-not a gap waiting to be filled. A placeholder tied to the refusal was the other
+that was a decision held in code (`flue/refused-capabilities.ts` and its guard),
+not a gap waiting to be filled. (Reversed for analysis programs on 2026-12-19,
+D-L1-17; see Fit.) A placeholder tied to the refusal was the other
 option; it was not taken, because a box that cannot start until three other
 decisions reverse reads as an unstarted task, which is what this document
 exists to prevent. The reasoning, and the three decisions that would have to
@@ -139,7 +150,7 @@ Constraints: no code. Do not propose enabling code execution.
 Done when: D-EV-5 is initialled and the master's status board row reads accordingly.
 ```
 
-**Hardening.** None to add — the refusal already has its guard
+**Hardening.** None to add — the one-door ban has its guard
 (`tests/guards/flue-refused-capabilities.test.ts`). This document exists so
 that nobody reads the diagram's box as an unstarted task.
 
@@ -157,6 +168,7 @@ MADE — the master carries it; confirmed and recorded here 2026-11-15
 - **Decisions for the owner**, D-EV-5: "**decided 2026-11-11** (owner):
   declined", in place of the default-if-undecided text.
 
-Once both read so, tick 0.2 and the roadmap is complete. Nothing further unless
-the sandbox refusal is reversed, which reopens this document from its Fit
-section.
+Once both read so, tick 0.2 and the roadmap is complete. The sandbox refusal
+was reversed on 2026-12-19 (D-L1-17), which reopened this document from its Fit
+section as it said it would; the re-read found D-EV-5 still holds, and the
+master's D-EV-5 row says so.

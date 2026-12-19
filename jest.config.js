@@ -290,6 +290,10 @@ const nodeProject = {
         // `/tests/`, and adding a third project means satisfying that for a
         // suite whose coverage is meaningless.
         ...(process.env.JEST_STRESS === '1' ? [] : ['<rootDir>/tests/stress/']),
+        // The PM module's perf run reads the seeded database, never a worker
+        // database: its own config, `jest.pm-perf.config.js` (Islestone module
+        // map, F3).
+        '<rootDir>/tests/pm-perf/',
     ],
     // Companion to the `.claude/` entry above. `testPathIgnorePatterns`
     // stops Jest RUNNING the worktree copies; the haste map crawls

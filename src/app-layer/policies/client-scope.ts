@@ -116,12 +116,16 @@ export async function assertClientMay(
  * 64): the request's own rule for adding first, then the item's. Removing
  * somebody else's item is a refusal about WHO, and is recorded; an item in the
  * register is a refusal about WHEN, and is not.
+ *
+ * Changing an item's description (`act: 'DESCRIBE'`, 4Um, decision 153) is
+ * held to the same rule: its adder, while the item could still be removed.
  */
 export async function assertClientMayRemoveItem(
     ctx: RequestContext,
     requestId: string,
     facts: ClientRequestFacts,
     item: ClientItemFacts,
+    act: 'REMOVE' | 'DESCRIBE' = 'REMOVE',
 ): Promise<void> {
     if (!ctx.client) throw await clientRefusalError(ctx, requestId, 'LINK', CLIENT_REFUSAL.NOT_VISIBLE);
     const refusal = clientItemRemovalRefusal({ userId: ctx.userId, level: ctx.client.level }, facts, item);
@@ -130,8 +134,16 @@ export async function assertClientMayRemoveItem(
             return;
         case CLIENT_ITEM_REFUSAL.NOT_YOURS:
             await recordDenial(ctx, requestId, 'LINK', refusal);
+            if (act === 'DESCRIBE') {
+                throw forbidden('Only the person who added an item can change its description.', { reason: refusal });
+            }
             throw forbidden('Only the person who added an item can remove it.', { reason: refusal });
         case CLIENT_ITEM_REFUSAL.PROMOTED:
+            if (act === 'DESCRIBE') {
+                throw new ConflictError('This item was accepted into the evidence register and its description can no longer be changed.', {
+                    reason: refusal,
+                });
+            }
             throw new ConflictError('This item was accepted into the evidence register and can no longer be removed.', {
                 reason: refusal,
             });

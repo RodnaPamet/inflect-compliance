@@ -25,7 +25,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { assertActiveMember } from './records';
 
-export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review' | 'campaigns_manage' | 'campaigns_approve';
+export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review' | 'campaigns_manage' | 'campaigns_approve' | 'fulfilment';
 
 /** Record a refusal of a CRM act as an `AUTHZ_DENIED` row; never fails the caller. */
 export async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
@@ -450,4 +450,48 @@ export async function resolveRecordOwner(
         await assertActiveMember(db, ctx, owner);
     }
     return owner;
+}
+
+/**
+ * Whether the caller works fulfilment (P10.3): a person holding
+ * `crm.fulfilment`. It reads confirmed orders as a warehouse sees them
+ * (lines without prices, deliveries, delivery notes) and issues delivery
+ * notes. A key never does: handing goods over is a person's act.
+ */
+export function isCrmFulfilmentWorker(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'fulfilment');
+}
+
+/** Refuse a fulfilment act to anybody but a fulfilment worker, recorded. */
+export async function assertCrmFulfilment(ctx: RequestContext, entityType: string, entityId = '-'): Promise<void> {
+    await crmGate(ctx);
+    if (isCrmFulfilmentWorker(ctx)) return;
+    if (ctx.apiKeyId || !ctx.userId) {
+        await recordDenial(ctx, entityType, entityId, 'CRM_FULFILMENT_NEEDS_A_PERSON');
+        throw forbidden('Fulfilment is worked by a person, not a key.', { reason: 'CRM_FULFILMENT_NEEDS_A_PERSON' });
+    }
+    await recordDenial(ctx, entityType, entityId, 'CRM_FULFILMENT_REQUIRED');
+    throw forbidden('You do not have permission to do this in CRM.', { reason: 'CRM_FULFILMENT_REQUIRED' });
+}
+
+/**
+ * The context a fulfilment worker's transaction is OPENED with (P10.3), and
+ * nothing else. CRM's tables keep their rows behind the RESTRICTIVE
+ * `module_visibility` policy, which reads the modules whose `view` key the
+ * person holds (`modulesReadableBy`, bound by `runInTenantContext`), so a
+ * warehouse role holding `crm.fulfilment` without `crm.view` would read no
+ * order at all. For a fulfilment worker in a workspace holding CRM it answers
+ * a copy whose `crm.view` is set, so that binding names CRM; for anybody else
+ * it answers `ctx` itself. The copy is the BINDING's: it is the first argument
+ * of `runInTenantContext` and goes nowhere else (a unit test reads every use),
+ * and every read inside is the fulfilment usecase's own, narrowed by its
+ * selects to what a warehouse sees. Never hand it to a policy, a usecase or an
+ * audit writer: its `crm.view` is not the person's. It binds no task: the
+ * fulfilment usecases read no task row.
+ */
+export function crmFulfilmentDbContext(ctx: RequestContext): RequestContext {
+    if (!isCrmFulfilmentWorker(ctx) || holdsCrmKey(ctx, 'view')) return ctx;
+    if (!(ctx.heldModules ?? []).includes('CRM')) return ctx;
+    const crm = { ...ctx.appPermissions.crm, view: true };
+    return { ...ctx, appPermissions: { ...ctx.appPermissions, crm } };
 }

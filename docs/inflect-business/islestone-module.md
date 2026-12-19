@@ -952,8 +952,8 @@ P9 and P10 are needed only by A12 and Phase 6 respectively, and may land later.
 | PR | Scope | Size | Depends on |
 |---|---|---|---|
 | F1 (built) | Skeleton: `src/lib/modules/pm/` (manifest with sections, `agent-tools.ts` empty, `jobs.ts` empty), the home page and access probe, the rail, the schema file convention, the module copy namespace | S | P3, P6 |
-| F2 (parts a to c built) | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
-| F3 | The module's perf project: the scale seed's skeleton and the plan-check harness for `pm` tables (decision 830) | M | F2 |
+| F2 (built) | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
+| F3 (built) | The module's perf project: the scale seed's skeleton and the plan-check harness for `pm` tables (decision 830) | M | F2 |
 
 As built (F1):
 - **The skeleton.** `PM_MANIFEST` names its home (`pm`), its access route
@@ -1058,6 +1058,62 @@ As built (F2c):
 - **The metric.** `pm.live.notices` by kind and outcome.
 - Tests: `tests/unit/pm/live/collector.test.ts`,
   `tests/unit/pm/db-context.test.ts`.
+
+As built (F2d):
+- **The stream.** `GET /api/t/:slug/pm/change-notices` (Server-Sent Events,
+  Node, never cached): `openChangeNoticeStream`
+  (`src/app-layer/usecases/pm/change-notice-stream.ts`) asks the module's gate,
+  `pm.view`, a person (an API key or an agent is a 403 `NOT_A_PERSON`) and a
+  sign-in session; the caps (10 a person, 500 a workspace, 2,000 a process,
+  `src/lib/pm/live/open-notice-streams.ts`) answer 429 `STREAM_CAP`.
+- **The hub.** `src/app-layer/usecases/pm/change-notice-hub.ts`: one Redis
+  subscriber per process on `pm:notices:*`
+  (`src/lib/pm/live/notice-subscriber.ts`), each notice filtered per stream by
+  `noticeReaches` (`src/lib/pm/live/notice-filter.ts`: the module keys of each
+  kind's domain and the project's visibility; a person's own `access` and bell
+  notices), an `access` notice ending its person's streams, `resync-all` after
+  a resubscribe.
+- **The re-check and renewal.** Every minute each workspace's streamed people
+  are resolved again (`resolveMemberContext`, once a person): gone, without
+  `pm.view` or in a workspace no longer holding PM ends with `access`, other
+  keys with `changed`. A stream renews after 15 minutes, so a revoked sign-in
+  session is refused by the route at the reconnect (Islestone re-checked the
+  session every minute; here that read would need the security library).
+- **Shutdown.** Platform's shutdown gains stage 3e, which calls the closers
+  modules register (`src/lib/observability/stream-shutdown-registry.ts`); the
+  module registers its streams' closer when its stream module loads.
+- The module's manifest lists the route; its access-baseline row refuses every
+  legacy profile.
+- Tests: `tests/unit/pm/live/` (`change-notice-hub`, `change-notice-stream`,
+  `open-notice-streams`, `sse-response-teardown`),
+  `tests/unit/observability/stream-shutdown-registry.test.ts`.
+
+As built (F3):
+- **The perf run.** `jest.pm-perf.config.js` (`npm run test:pm-perf`, in band):
+  a config of its own, not a project of `jest.config.js` (whose `node` project
+  ignores `tests/pm-perf/`), because it reads the seeded database through
+  DIRECT_DATABASE_URL with `auto_explain` loaded (`tests/pm-perf/plan-env.ts`),
+  never a per-worker test database. Nightly in `.github/workflows/pm-perf.yml`
+  (10k; any shape by dispatch), no `continue-on-error`.
+- **The plan checks.** `tests/pm-perf/plan-capture.ts` (Islestone's pure half:
+  the notice parser, sequential scans of the module's guarded tables, the
+  indexes used, buffers, index conditions), `tests/pm-perf/plan-checked-queries.ts`
+  (`PM_PLAN_CHECKED_QUERIES`, empty until A1 and A2, with Islestone's types and
+  budget rule) and `tests/pm-perf/plans.test.ts` (each query through its real
+  repository method as `app_user` in `runInPmReadContext`, as the heavy
+  workspace's owner; before them, the seed's shape verified and a captured plan
+  of a statement under row-level security, so a run that measured nothing
+  fails). `tests/guards/pm-plan-checked-queries-coverage.test.ts` holds every
+  module repository read of a guarded table to the list or an exemption with a
+  reason, on every pull request.
+- **The scale seed's skeleton.** `scripts/pm-seed-scale/` (`npm run
+  seed:pm-scale -- --shape mini|10k|100k`, `--verify-only`): the organization
+  `pm-perf-org` holding PM (the platform operator's grant path), the heavy
+  workspace and its sibling (`createTenantWithOwner`, so each has its data
+  key) and their members, their inflect roles mapped to the module roles the
+  shape spreads (decision 817's defaults; no module role row is written
+  outside its one writer). Idempotent, verified on every run. Each feature
+  area adds its rows and its verification.
 
 **Feature areas, in Islestone's build order.** Each row names the Islestone
 sub-phases it brings and its rough size.

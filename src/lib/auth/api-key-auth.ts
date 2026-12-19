@@ -209,6 +209,7 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // Nor is `campaigns_manage` (P09): a marketer prepares and reviews an
     // audience in person, and the marketing usecases refuse a key. Nor is
     // `campaigns_approve` (P09.2): approving a campaign is a person's act.
+    // Nor is `fulfilment` (P10.3): issuing a delivery note is a person's act.
     crm:        { read: ['view'], write: ['leads_manage', 'accounts_manage', 'deals_manage'], admin: ['team_manage', 'import', 'forms_manage'] },
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —

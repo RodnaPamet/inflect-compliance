@@ -50,6 +50,15 @@ import {
     ORDER_STATUS_VARIANT,
 } from '@/app/t/[tenantSlug]/(app)/crm/orders/order-ui';
 import { ORDER_POLICY_VALUES } from '@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/order-settings-ui';
+import { CrmStockProvider } from '@prisma/client';
+import { CRM_STOCK_LABEL_MAX, CRM_STOCK_READ_OUTCOMES } from '@/app-layer/usecases/crm/stock-connections';
+import { CRM_STOCK_LINE_STATES } from '@/lib/crm/stock/availability';
+import { CRM_STOCK_REFUSAL_REASONS } from '@/lib/crm/stock/movements';
+import { STOCK_LINE_STATE_VARIANT } from '@/lib/crm/stock/screens';
+import { STOCK_REFRESH_OUTCOME_VALUES } from '@/app/t/[tenantSlug]/(app)/crm/orders/order-ui';
+import { STOCK_LABEL_MAX, STOCK_PROVIDER_VALUES } from '@/app/t/[tenantSlug]/(app)/admin/crm/stock/stock-settings-ui';
+import enMessages from '../../../messages/en.json';
+import bgMessages from '../../../messages/bg.json';
 import { CRM_BOOKING_CANCEL_REASONS, CRM_BOOKING_OUTCOMES } from '@/app-layer/usecases/crm/bookings';
 import { CRM_BOOKING_SCHEDULE_LABEL_MAX, CRM_BOOKING_SCHEDULE_NUMBERS } from '@/app-layer/usecases/crm/booking-schedules';
 import { CRM_BOOKING_STATUS_VALUES } from '@/app-layer/schemas/crm/booking.schemas';
@@ -240,5 +249,19 @@ describe("the CRM screens' value lists are the server's", () => {
         expect([...ORDER_POLICY_VALUES].sort()).toEqual(Object.values(CrmOrderPolicy).sort());
         expect(ORDER_REFERENCE_MAX).toBe(CRM_ORDER_REFERENCE_MAX);
         expect(ORDER_NOTE_MAX).toBe(CRM_ORDER_NOTE_MAX);
+    });
+
+    it('stock providers, the label limit, line states, refresh outcomes and movement refusals (P10.2b)', () => {
+        expect([...STOCK_PROVIDER_VALUES].sort()).toEqual(Object.values(CrmStockProvider).sort());
+        expect(STOCK_LABEL_MAX).toBe(CRM_STOCK_LABEL_MAX);
+        expect(Object.keys(STOCK_LINE_STATE_VARIANT).sort()).toEqual([...CRM_STOCK_LINE_STATES].sort());
+        expect([...STOCK_REFRESH_OUTCOME_VALUES]).toEqual([...CRM_STOCK_READ_OUTCOMES, 'NO_CONNECTION', 'CONNECTION_STOPPED']);
+        // Every refusal the mirror records is worded on the order sheet, in both languages.
+        for (const catalogue of [enMessages, bgMessages]) {
+            const refusals = catalogue.modules.crm.orders.fulfilment.refusal as Record<string, string>;
+            expect(Object.keys(refusals).sort()).toEqual([...CRM_STOCK_REFUSAL_REASONS].sort());
+            const outcomes = catalogue.modules.crm.orders.fulfilment.refresh.outcome as Record<string, string>;
+            expect(Object.keys(outcomes).sort()).toEqual([...STOCK_REFRESH_OUTCOME_VALUES].sort());
+        }
     });
 });

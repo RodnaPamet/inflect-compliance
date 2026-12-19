@@ -7,7 +7,12 @@ inflect · ai architecture · nemoclaw · roadmap v1 · 2026-10-29
 > Presidio (the companion markdown does not name it; it names OpenShell under
 > Layer 5). **Phase 0's work is done and D-L1-4 is decided (by the owner,
 > 2026-11-11): reference-only; the agent runtime and the routed-inference
-> layer are declined.** The master's decision table and status board do not
+> layer are declined.** **Amended 2026-12-19 by D-L1-17 (owner):** an agent
+> may now write and run code, and its agent runtime is reversed in the form of
+> Inflect's own engines running that code in our OpenShell gateway
+> ([`agent-code-execution-design.md`](../agent-code-execution-design.md)).
+> NemoClaw's own runtime is still not adopted, and the privacy router stays
+> declined. The master's decision table and status board do not
 > record it; that edit is made — the master carries it (§ Updating the master). The mapping found two policy tightenings worth taking,
 > so the roadmap completes at Phase 1. The **Current state** section is true
 > today (re-verified 2026-11-11 at main 3.365.0, `8733323f`). The **Roadmap**
@@ -25,7 +30,7 @@ inflect · ai architecture · nemoclaw · roadmap v1 · 2026-10-29
 | Wave | 3 (decision); the OpenShell work it rests on proceeds under its own plan (#3924) independently of this document |
 | Depends on | nothing new |
 | Unblocks | nothing on the critical path |
-| Owner decisions | **D-L1-4** decided 2026-11-11: the policy-template half as reference only; the agent-runtime and router halves declined |
+| Owner decisions | **D-L1-4** decided 2026-11-11: the policy-template half as reference only; the agent-runtime and router halves declined. **D-L1-17** (2026-12-19) reverses the runtime half and the code refusal in Inflect's own form; NemoClaw's runtime and the router stay not adopted |
 | Complete at | Phase 1 — Phase 0 (2026-11-11) found two tightenings worth taking |
 
 ## At a glance
@@ -36,12 +41,14 @@ Green: decided or on `main`. Blue: a phase not yet on `main`; it turns green (`d
 flowchart LR
   OS["OpenShell, already integrated<br/>executor, policies, kill drill"]:::done
   P0(["Phase 0 · decided 2026-11-11<br/>components mapped<br/>policy diffed<br/>D-L1-4"]):::done
-  RTM["Agent runtime<br/>a third engine outside the funnel"]:::declined
+  RTM["NemoClaw's agent runtime<br/>a third engine outside the funnel"]:::declined
+  CX["Code execution on Inflect's engines<br/>run_code, no network<br/>D-L1-17, 2026-12-19"]:::todo
   PRV["Routed inference<br/>duplicates model-selection"]:::declined
   P1["Phase 1 · take the tightenings<br/>binaries per rule<br/>L7 rule on the Vertex residual<br/>re-run the drill"]:::todo
   OS -.-> P0
   P0 -->|reference only| P1
   P0 -.->|declined| RTM
+  P0 -->|reversed in our form| CX
   P0 -.->|declined| PRV
 
   classDef done fill:#d1fae5,stroke:#047857,color:#064e3b
@@ -99,9 +106,14 @@ for Inflect's own tools.** `src/lib/agentic/openshell/`:
   already treats it.
 
 **What is confined and what is not.** OpenShell confines *Inflect's own
-binaries* (collectors). It does not run model-written code: `useSandbox`, the
-bash tool and the sandbox filesystem tools remain refused by import in
-`flue/refused-capabilities.ts` (23 exports), and that refusal is tested.
+binaries* (collectors). It does not yet run model-written code: the owner
+decided on 2026-12-19 that it will (D-L1-17), through one door, Inflect's
+`run_code` tool, with no network
+([`agent-code-execution-design.md`](../agent-code-execution-design.md)), and
+none of that is built. Flue's `useSandbox`, the bash tool and the sandbox
+filesystem tools stay banned by import in `flue/refused-capabilities.ts`
+(23 exports), now as a second door rather than a refusal of code, and that
+ban is tested.
 
 **Residency routing is the application's** — `model-selection.ts` and the
 socket re-checks decide which route a tenant's text may take.
@@ -123,7 +135,7 @@ tighten; nothing is imported as a dependency.
 
 **Not adopted (D-L1-4, 2026-11-11), with the reason.**
 
-- *The agent runtime.* A third reasoning engine, outside the funnel (G3),
+- *NemoClaw's agent runtime.* A third reasoning engine, outside the funnel (G3),
   the residency decision (G1), the guard sandwich (G4), the decision log,
   the kill switch and the caps. Same verdict as the Langflow runtime
   ([`langflow.md`](./langflow.md)); same argument in `turn-provider.ts`
@@ -132,10 +144,13 @@ tighten; nothing is imported as a dependency.
   `model-selection.ts` + `RESIDENCY_SELECT` + the socket re-checks, which are
   per-tenant, tested, and pinned by the residency guard. A second router is
   a second answer to "where may this tenant's text go".
-- *Model-written code in the sandbox.* The sandbox exists; the capability is
-  refused, and the refusal is a decision with its own guard, not an oversight
-  a stack install should reverse ([`swe-bench.md`](./swe-bench.md) says the
-  same from the eval side).
+- *Model-written code in the sandbox* — **reversed 2026-12-19 (D-L1-17).**
+  Declined on 2026-11-11 as a decision with its own guard, not an oversight a
+  stack install should reverse. The owner has now taken that decision the
+  other way, on Inflect's terms: the program runs through Inflect's `run_code`
+  tool on Inflect's engines, with no network, one sandbox per run, and every
+  call through the funnel. Nothing from NemoClaw is installed for it
+  ([`agent-code-execution-design.md`](../agent-code-execution-design.md)).
 - *NIM-packaged Nemotron inside the stack.* De-NIM (blueprint §3). Model
   usage is through LLM API keys by default, and a local model route is
   optional Layer 5 work ([`modal-inference.md`](./modal-inference.md)).
