@@ -57,7 +57,11 @@ const ORIGIN = 'https://inflect.test';
 const A = 'peer-invite-a';
 const B = 'peer-invite-b';
 const C = 'peer-invite-c';
-const TENANTS = [A, B, C];
+/** Holds no A2A signing key: it can neither invite nor accept. */
+const D = 'peer-invite-d';
+/** Accepts only in the failure tests, so no other test's connection stands in its way. */
+const E = 'peer-invite-e';
+const TENANTS = [A, B, C, D, E];
 const NEEDS_INPUT_WF = 'peer-invite-needs-input';
 
 interface World {
@@ -144,7 +148,7 @@ async function seed(t: string): Promise<void> {
         },
     });
     world[t] = { ownerUserId: user.id, vendorId: vendor.id, agentId: agent.id };
-    await rotateTenantA2aSigningKey(ownerCtx(t));
+    if (t !== D) await rotateTenantA2aSigningKey(ownerCtx(t));
 }
 
 const grant = (t: string) => ({
@@ -421,5 +425,159 @@ describe('5. isolation', () => {
         await expect(asTenant(null, (tx) => tx.peerInvitation.count())).resolves.toBe(0);
         await expect(asTenant(A, (tx) => tx.peerInvitation.deleteMany({ where: { id: aIds[0] } }))).rejects.toThrow();
         await expect(revokePeerInvitation(ownerCtx(B), aIds[0])).rejects.toThrow(/No pending invitation/);
+    });
+});
+
+describe('6. what is refused before anything is written', () => {
+    /** Another implementation's card: A's real card with Inflect's signing block taken off. */
+    const STRANGER = 'https://elsewhere.test/api/a2a/stranger/agent-card.json';
+    const strangerFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url !== STRANGER) return fetchImpl(input, init);
+        const card = (await getTenantA2aAgentCard({ tenantSlug: A, requestId: 'test' })) as unknown as Record<string, unknown>;
+        const { ['x-inflect']: _signingBlock, ...stranger } = card;
+        return new Response(JSON.stringify(stranger), { status: 200 });
+    }) as unknown as typeof fetch;
+    const codeAt = (cardUrl: string) => `${cardUrl}#${mintPeerInvitationCode().code}`;
+
+    const acceptBy = (by: string, invitation: string, extra: Record<string, unknown> = {}, opts = seam) =>
+        acceptPeerInvitation(ownerCtx(by), { invitation, reviewedCardHash: 'f'.repeat(64), name: 'A', ...grant(by), ...extra }, opts);
+
+    afterEach(() => {
+        mockA2aOrigin = ORIGIN;
+    });
+
+    it('an invitation naming an unknown workflow, an unusable agent or a supplier this workspace lacks', async () => {
+        await expect(createPeerInvitation(ownerCtx(A), { ...grant(A), workflowKeys: ['no-such-workflow'] })).rejects.toMatchObject({
+            details: { reason: 'WORKFLOW_UNKNOWN' },
+        });
+        await expect(createPeerInvitation(ownerCtx(A), { ...grant(A), receivingAgentId: world[B].agentId })).rejects.toMatchObject({
+            details: { reason: 'AGENT_NOT_USABLE' },
+        });
+        await expect(createPeerInvitation(ownerCtx(A), { ...grant(A), vendorId: world[B].vendorId })).rejects.toThrow(
+            /selected supplier does not exist/,
+        );
+    });
+
+    it('a deployment with no public address, and a workspace with no signing key, neither invite nor accept', async () => {
+        const code = await invite(A);
+
+        await expect(createPeerInvitation(ownerCtx(D), grant(D))).rejects.toMatchObject({ details: { reason: 'NO_SIGNING_KEY' } });
+        await expect(acceptBy(D, code)).rejects.toMatchObject({ details: { reason: 'NO_SIGNING_KEY' } });
+
+        mockA2aOrigin = null;
+        await expect(createPeerInvitation(ownerCtx(A), grant(A))).rejects.toMatchObject({ details: { reason: 'NO_PUBLIC_ORIGIN' } });
+        await expect(acceptBy(B, code)).rejects.toMatchObject({ details: { reason: 'NO_PUBLIC_ORIGIN' } });
+    });
+
+    it('a workspace previewing or accepting its own invitation, a malformed code, or a blank name', async () => {
+        const code = await invite(A);
+        await expect(previewPeerInvitation(ownerCtx(A), { invitation: code }, seam)).rejects.toMatchObject({
+            details: { reason: 'INVITATION_TO_SELF' },
+        });
+        await expect(acceptBy(A, code)).rejects.toMatchObject({ details: { reason: 'INVITATION_TO_SELF' } });
+        await expect(acceptBy(E, 'not a code')).rejects.toMatchObject({ details: { reason: 'INVITATION_MALFORMED' } });
+        await expect(acceptBy(E, code, { name: '   ' })).rejects.toThrow(/A peer needs a name/);
+    });
+
+    it("a card that cannot be read, or names no key it was signed with, is never previewed", async () => {
+        await expect(previewPeerInvitation(ownerCtx(B), { invitation: codeAt(inflectA2aIdentity(ORIGIN, 'nobody')) }, seam)).rejects.toMatchObject({
+            details: { reason: 'CARD_UNREADABLE' },
+        });
+        await expect(
+            previewPeerInvitation(ownerCtx(B), { invitation: codeAt(STRANGER) }, { fetchImpl: strangerFetch }),
+        ).rejects.toMatchObject({ details: { reason: 'CARD_NAMES_NO_KEY' } });
+    });
+
+    it('an inviter that cannot be reached, or answers with no token, leaves nothing issued in the accepting workspace', async () => {
+        const unreachable = (async () => {
+            throw new Error('connection refused');
+        }) as unknown as typeof fetch;
+        const answers: Array<[string, Response]> = [
+            ['not JSON', new Response('not json', { status: 200 })],
+            ['JSON without a token', new Response(JSON.stringify({ v: PEER_INVITATION_ACCEPT_VERSION }), { status: 200 })],
+            ['an empty body', new Response(null, { status: 200 })],
+            ['an answer past the cap', new Response(JSON.stringify({ token: 'x'.repeat(10_000) }), { status: 200 })],
+        ];
+
+        const first = await invite(A);
+        const preview = await previewPeerInvitation(ownerCtx(E), { invitation: first }, seam);
+        await expect(
+            acceptPeerInvitation(
+                ownerCtx(E),
+                { invitation: first, reviewedCardHash: preview.cardHash, name: 'From A', ...grant(E) },
+                { fetchImpl, postImpl: unreachable },
+            ),
+        ).rejects.toMatchObject({ details: { reason: 'INVITER_UNREACHABLE' } });
+        expect(await prisma.peerAgentInboundCredential.count({ where: { tenantId: E, revokedAt: null } })).toBe(0);
+
+        const outcomes: Array<[string, unknown, number]> = [];
+        for (const [label, answer] of answers) {
+            const code = await invite(A);
+            const refusal = await acceptPeerInvitation(
+                ownerCtx(E),
+                { invitation: code, reviewedCardHash: preview.cardHash, name: 'From A', ...grant(E) },
+                { fetchImpl, postImpl: (async () => answer) as unknown as typeof fetch },
+            ).then(
+                () => 'ACCEPTED',
+                (err: { details?: { reason?: string } }) => err.details?.reason,
+            );
+            outcomes.push([label, refusal, await prisma.peerAgentInboundCredential.count({ where: { tenantId: E, revokedAt: null } })]);
+        }
+        expect(outcomes).toEqual(answers.map(([label]) => [label, 'INVITER_REFUSED', 0]));
+    });
+
+    it('listing or revoking invitations takes the register key, and a revocation is a person\'s', async () => {
+        const reader = makeRequestContext('READER', { tenantId: A, tenantSlug: A, userId: world[A].ownerUserId });
+        const created = await createPeerInvitation(ownerCtx(A), grant(A));
+
+        await expect(listPeerInvitations(reader)).rejects.toThrow(/requires admin.agent_registry/);
+        await expect(revokePeerInvitation(reader, created.invitation.id)).rejects.toThrow(/requires admin.agent_registry/);
+        await expect(revokePeerInvitation(ownerCtx(A, { apiKeyId: 'key_1' }), created.invitation.id)).rejects.toThrow(
+            /revoked by a person, not by an API key/,
+        );
+        expect((await prisma.peerInvitation.findUniqueOrThrow({ where: { id: created.invitation.id } })).status).toBe('PENDING');
+    });
+
+    describe('at the inviting side', () => {
+        async function signed(code: string, signer: string, cardUrl: string) {
+            const key = await resolveTenantA2aSigningKey(ownerCtx(signer));
+            const body = JSON.stringify({
+                v: peerInvitationAcceptVersionFor(key!),
+                code,
+                cardUrl,
+                token: `iflp_${'x'.repeat(40)}`,
+                issuedAt: new Date().toISOString(),
+            });
+            return { body, signature: signPeerInvitationAcceptance(body, key!) };
+        }
+
+        it('a body of the wrong shape, or a workspace that does not exist, is refused before any lookup', async () => {
+            expect(
+                await acceptPeerInvitationAtInviter({ tenantSlug: A, body: '{"v":1}', signature: null, requestId: 't' }, { fetchImpl }),
+            ).toMatchObject({ ok: false, status: 400, reason: 'BODY_MALFORMED' });
+            const code = (await invite(A)).split('#')[1];
+            const { body, signature } = await signed(code, B, inflectA2aIdentity(ORIGIN, B));
+            expect(
+                await acceptPeerInvitationAtInviter({ tenantSlug: 'peer-invite-nobody', body, signature, requestId: 't' }, { fetchImpl }),
+            ).toMatchObject({ ok: false, status: 404, reason: 'TENANT_UNKNOWN' });
+        });
+
+        it("an acceptor whose card cannot be read, or names no key, is refused and the invitation stays pending", async () => {
+            const code = (await invite(A)).split('#')[1];
+            const unread = await signed(code, B, inflectA2aIdentity(ORIGIN, 'nobody'));
+            expect(
+                await acceptPeerInvitationAtInviter({ tenantSlug: A, ...unread, requestId: 't' }, { fetchImpl }),
+            ).toMatchObject({ ok: false, status: 403, reason: 'ACCEPTOR_CARD_UNREADABLE' });
+
+            const keyless = await signed(code, B, STRANGER);
+            expect(
+                await acceptPeerInvitationAtInviter({ tenantSlug: A, ...keyless, requestId: 't' }, { fetchImpl: strangerFetch }),
+            ).toMatchObject({ ok: false, status: 403, reason: 'ACCEPTOR_CARD_NAMES_NO_KEY' });
+
+            expect(
+                (await prisma.peerInvitation.findFirstOrThrow({ where: { tenantId: A, codeHash: hashPeerInvitationCode(code) } })).status,
+            ).toBe('PENDING');
+        });
     });
 });
