@@ -63,9 +63,11 @@ import { readDeploymentSwitch, resolveAgentSwitch, slugIsAllowlisted } from '@/l
 import {
     isProfileRunKey,
     parseProfileRunKey,
+    profileNamesNoReadTool,
     profileRunKey,
     runsProfiles,
 } from '@/lib/agentic/agent-profile';
+import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 
 const PROFILE_ROUTES = repoFiles({ under: 'src/app/api/t/[tenantSlug]/admin/agents/[agentId]/profile', extensions: ['.ts'] })
     .filter((f) => path.basename(f) === 'route.ts')
@@ -196,5 +198,16 @@ describe('3. the run key and the flag', () => {
         expect(['1', 'true', ' TRUE '].map(readDeploymentSwitch)).toEqual(['ON', 'ON', 'ON']);
         expect(['', '  ', undefined, null].map(readDeploymentSwitch)).toEqual(['UNSET', 'UNSET', 'UNSET', 'UNSET']);
         expect(['0', 'false', 'yes', 'on'].map(readDeploymentSwitch)).toEqual(['OFF', 'OFF', 'OFF', 'OFF']);
+    });
+});
+
+describe('a version that names no read tool (#5374, P11.3c3)', () => {
+    it("reads a module's propose tool as a propose tool, so a Test run of it alone is refused", () => {
+        const moduleProposes = [...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM];
+        expect(moduleProposes.length).toBeGreaterThan(0);
+        expect(profileNamesNoReadTool(moduleProposes)).toBe(true);
+        expect(profileNamesNoReadTool([...moduleProposes, MCP_PROPOSE_TOOL_NAMES[0]])).toBe(true);
+        expect(profileNamesNoReadTool([...moduleProposes, MCP_MODULE_READ_TOOL_NAMES.CRM[0]])).toBe(false);
+        expect(profileNamesNoReadTool([])).toBe(true);
     });
 });

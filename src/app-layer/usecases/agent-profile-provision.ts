@@ -39,8 +39,8 @@ import { resolveManagedAgentsWorkspace, type WorkspaceResolutionRefusal } from '
 import { isManagedAgentsWorkspaceMismatch, logWorkspaceHeaderTally } from '@/lib/agentic/managed-agents/workspace-header';
 import { managedAgentsClientFor, type ManagedAgentsClientRefusal } from '@/lib/agentic/tool-runner/client';
 import { runInTenantContext } from '@/lib/db-context';
-import { READ_TOOLS } from '@/lib/mcp/tools/registry';
-import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
+import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
+import { MODULE_PROPOSE_TOOLS, PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
 import { logger } from '@/lib/observability/logger';
 
 export type ProvisionApprovedOutcome =
@@ -59,12 +59,21 @@ export type ProvisionApprovedOutcome =
               | 'PROVIDER_ERROR';
       };
 
-/** Inflect's own tool catalogue, by the fields provisioning reads. */
+/**
+ * Inflect's own tool catalogue, by the fields provisioning reads: the legacy
+ * product's tools and every module's (Inflect Business P11.3c3), so an agent
+ * the builder made over a module's tools is expressible on this engine too. A
+ * version names only tools its agent is granted, and a module's tool is
+ * granted only where the workspace holds the module, so listing every module
+ * here offers nothing: it only lets a granted tool be described.
+ */
 function catalogue(): Array<{ name: string; description: string; inputSchema: unknown }> {
     return [
-        ...READ_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
-        ...PROPOSE_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
-    ];
+        ...READ_TOOLS,
+        ...Object.values(MODULE_READ_TOOLS).flat(),
+        ...PROPOSE_TOOLS,
+        ...Object.values(MODULE_PROPOSE_TOOLS).flat(),
+    ].map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
 }
 
 export async function provisionApprovedProfileVersion(

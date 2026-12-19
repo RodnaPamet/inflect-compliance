@@ -51,6 +51,7 @@ import {
     saveBuilderAgentRiskAnswer,
     setBuilderAgentStatus,
 } from '@/app-layer/usecases/agent-builder';
+import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 
 const assessmentFixture = require('../../prisma/fixtures/agent-risk-assessment.json') as {
     domains: Array<{ id: number; code: string; name: string; description: string; sortOrder: number }>;
@@ -217,7 +218,14 @@ afterAll(async () => {
 describe('the agent builder in a CRM-only workspace', () => {
     it('offers CRM’s tools and templates, and shows no agent of the full register', async () => {
         const page = await getAgentBuilder(await ctxOf(T1, user.owner));
-        expect(page.tools.map((t) => t.module)).toEqual(['CRM', 'CRM', 'CRM']);
+        expect(page.tools.every((t) => t.module === 'CRM')).toBe(true);
+        expect(page.tools.filter((t) => t.capability === 'read').map((t) => t.name)).toEqual([
+            ...MCP_MODULE_READ_TOOL_NAMES.CRM,
+        ]);
+        // P11.3c3b: the module's propose tools, now their brake is released.
+        expect(page.tools.filter((t) => t.capability === 'propose').map((t) => t.name)).toEqual([
+            ...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM,
+        ]);
         expect(page.templates.map((t) => t.key)).toEqual(['CRM:pipelineReview', 'CRM:salesBrief']);
         expect(page.agents.map((a) => a.id)).not.toContain(state.legacyAgentId);
     });
@@ -280,6 +288,34 @@ describe('the agent builder in a CRM-only workspace', () => {
         await setBuilderAgentStatus(admin, state.agentId, 'ACTIVE');
         const page = await getAgentBuilder(admin);
         expect(page.agents.find((a) => a.id === state.agentId)?.nextStep).toBe('ON');
+    });
+
+    it('builds an agent that proposes: it is granted the propose tool and derives autonomy 2', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        const built = await buildAgent(
+            owner,
+            buildInput({
+                name: `Proposer ${SUITE}`,
+                behaviour: {
+                    instructions: INSTRUCTIONS,
+                    toolNames: ['crm_list_deals', 'crm_propose_task'],
+                    allowedTriggers: ['ASK', 'TEST_RUN'],
+                },
+            }),
+        );
+        const agent = await prisma.registeredAgent.findUniqueOrThrow({
+            where: { id: built.agentId },
+            select: { autonomyLevel: true, dataAccessScope: true },
+        });
+        expect(agent.autonomyLevel).toBe(2);
+        const grants = await prisma.registeredAgentTool.findMany({
+            where: { tenantId: T1, agentId: built.agentId },
+            select: { toolName: true },
+            orderBy: { toolName: 'asc' },
+        });
+        expect(grants.map((g) => g.toolName)).toEqual(['crm_list_deals', 'crm_propose_task']);
+        const view = await getBuilderAgent(owner, built.agentId);
+        expect(view.agent.id).toBe(built.agentId);
     });
 
     it('an agent holding a legacy tool is the full register’s: a 404 here, and nothing changes', async () => {

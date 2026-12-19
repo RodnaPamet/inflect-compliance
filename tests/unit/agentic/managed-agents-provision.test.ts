@@ -29,6 +29,7 @@ jest.mock('@/lib/agentic/agent-driver-policy', () => ({
 }));
 
 const versionQueries: unknown[] = [];
+const mockVersion = { toolNames: ['list_risks'] as string[] };
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_ctx: unknown, fn: (db: unknown) => unknown) =>
         fn({
@@ -36,7 +37,7 @@ jest.mock('@/lib/db-context', () => ({
             agentProfileVersion: {
                 findFirst: async (q: unknown) => {
                     versionQueries.push(q);
-                    return { id: 'pv-1', profileId: 'profile-1', status: 'APPROVED', toolNames: ['list_risks'], skillRefs: [], modelTier: 'deep' };
+                    return { id: 'pv-1', profileId: 'profile-1', status: 'APPROVED', toolNames: mockVersion.toolNames, skillRefs: [], modelTier: 'deep' };
                 },
             },
         }),
@@ -63,6 +64,7 @@ import { provisionApprovedProfileVersion } from '@/app-layer/usecases/agent-prof
 import { logEvent } from '@/app-layer/events/audit';
 import { MANAGED_AGENTS_PREAMBLE, systemHashOf } from '@/lib/agentic/managed-agents/definition';
 import { ManagedAgentsFaux } from '../../helpers/managed-agents-faux';
+import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 
 const sdk = jest.requireMock('@anthropic-ai/sdk') as { default: jest.Mock };
 const ctx = { requestId: 'r', userId: 'u', tenantId: 't1', tenantSlug: 't1', role: 'ADMIN' } as unknown as RequestContext;
@@ -73,6 +75,7 @@ beforeEach(() => {
     provisions.length = 0;
     versionQueries.length = 0;
     mockGate.inForce = false;
+    mockVersion.toolNames = ['list_risks'];
     faux = new ManagedAgentsFaux();
     faux.install();
 });
@@ -99,6 +102,15 @@ describe('provisionApprovedProfileVersion', () => {
         // The version read selects no instructions: they cannot reach the agent.
         expect(JSON.stringify(versionQueries)).not.toMatch(/instructions/);
         expect(logEvent).toHaveBeenCalledTimes(1);
+    });
+
+    it("expresses a module's tools, read and propose, as the agent's custom tools (P11.3c3)", async () => {
+        mockGate.inForce = true;
+        const names = [...MCP_MODULE_READ_TOOL_NAMES.CRM, ...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM];
+        mockVersion.toolNames = names;
+        await expect(provisionApprovedProfileVersion(ctx, 'pv-1')).resolves.toEqual({ provisioned: true, created: true });
+        const tools = faux.agentWrites[0].body.tools as Array<{ type: string; name: string }>;
+        for (const name of names) expect(tools).toContainEqual(expect.objectContaining({ type: 'custom', name }));
     });
 
     it('never throws into the approval: a provider error is an outcome', async () => {

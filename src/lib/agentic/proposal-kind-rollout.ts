@@ -27,14 +27,17 @@ export const PROCESS_MAP_PROPOSALS_IMPLEMENTED: boolean = true;
 
 /**
  * The brake on the MODULE proposal kind (Inflect Business P11.3c3; U25), on
- * the same two-deploy pattern: deploy 1 adds the value and the columns and
- * teaches every reader, and writes none. While it is false
- * `createAgentProposal` refuses the kind, `approveAgentProposal` refuses it
- * before any signature and before the claim, no module propose tool is offered
- * (`proposeToolReleased`), and the review surfaces withhold Approve on a row a
- * newer container wrote. Deploy 2 flips it in a commit of its own.
+ * the same two-deploy pattern: deploy 1 added the value and the columns and
+ * taught every reader, and wrote none. Deploy 2 released it, in a commit of
+ * its own: a held module's propose tools are offered (to runs and to the
+ * agent builder), `createAgentProposal` writes the kind and
+ * `approveAgentProposal` approves it. Setting it back to false is a one-line,
+ * reviewed diff: proposing and approving are refused again (approval before
+ * any signature and before the claim), no module propose tool is offered
+ * (`proposeToolReleased`, `builderToolsFor`), and the review surfaces withhold
+ * Approve, while every reader keeps reading the rows.
  */
-export const MODULE_PROPOSALS_IMPLEMENTED: boolean = false;
+export const MODULE_PROPOSALS_IMPLEMENTED: boolean = true;
 
 /**
  * The diff a row of a kind this release does not approve is shown with, or

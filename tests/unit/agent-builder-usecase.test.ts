@@ -18,6 +18,20 @@
  * checks) are the integration test's, in a CRM-only workspace.
  */
 
+/**
+ * The MODULE proposal brake (P11.3c3), read through a getter so a test can
+ * hold either side. `Object.defineProperty`, never a getter beside `...actual`
+ * in one literal: ts-jest compiles that to `Object.assign`, which reads the
+ * getter once.
+ */
+let mockModuleProposals = false;
+jest.mock('@/lib/agentic/proposal-kind-rollout', () =>
+    Object.defineProperty({ ...jest.requireActual('@/lib/agentic/proposal-kind-rollout') }, 'MODULE_PROPOSALS_IMPLEMENTED', {
+        enumerable: true,
+        get: () => mockModuleProposals,
+    }),
+);
+
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(),
 }));
@@ -74,7 +88,7 @@ import { activateRegisteredAgent, registerAgentInTx } from '@/app-layer/usecases
 import { grantAgentTool } from '@/app-layer/usecases/agent-tool-exposure';
 import { runInTenantContext } from '@/lib/db-context';
 import { scanSkillText } from '@/lib/agentic/flue/skills/text-scan';
-import { MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { moduleAgentTemplates, agentTemplatesFor, agentTemplateFor } from '@/lib/modules/agent-templates';
 import { makeRequestContext } from '../helpers/make-context';
 
@@ -141,6 +155,7 @@ function withDb(opts: Db) {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockModuleProposals = false;
     (registerAgentInTx as jest.Mock).mockResolvedValue({ id: 'agent-1', status: 'DRAFT', aiActRiskTier: 'MINIMAL' });
     (createAgentProfile as jest.Mock).mockResolvedValue({ version: 1, instructionsHash: 'h1' });
     (createAgentProfileVersion as jest.Mock).mockResolvedValue({ version: 2, instructionsHash: 'h2' });
@@ -152,7 +167,21 @@ describe('what the builder offers', () => {
         expect(builderToolsFor(null)).toEqual([]);
         expect(builderToolsFor(['CRM']).map((t) => t.name)).toEqual(CRM_TOOLS);
         expect(builderToolsFor(['CRM']).every((t) => t.module === 'CRM')).toBe(true);
+        expect(builderToolsFor(['CRM']).every((t) => t.capability === 'read')).toBe(true);
         expect(builderToolsFor(['ERP'])).toEqual([]);
+    });
+
+    it("offers a module's propose tools only once the MODULE proposal brake is released", () => {
+        expect(MCP_MODULE_PROPOSE_TOOL_NAMES.CRM.length).toBeGreaterThan(0);
+        mockModuleProposals = false;
+        expect(builderToolsFor(['CRM']).map((t) => t.name)).toEqual(CRM_TOOLS);
+        mockModuleProposals = true;
+        const offered = builderToolsFor(['CRM']);
+        expect(offered.map((t) => t.name)).toEqual([...CRM_TOOLS, ...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM]);
+        expect(offered.filter((t) => t.capability === 'propose').map((t) => t.name)).toEqual([
+            ...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM,
+        ]);
+        expect(builderToolsFor([])).toEqual([]);
     });
 
     it('offers templates only of a held module, by their key', () => {
@@ -246,6 +275,10 @@ describe('what the builder derives', () => {
     it('a read tool needs autonomy 1 and reaches the tenant data', () => {
         expect(autonomyForTools(CRM_TOOLS)).toBe(1);
         expect(dataScopeForTools(CRM_TOOLS)).toBe('READ_TENANT_DATA');
+    });
+
+    it('a propose tool needs autonomy 2', () => {
+        expect(autonomyForTools([...CRM_TOOLS, ...MCP_MODULE_PROPOSE_TOOL_NAMES.CRM])).toBe(2);
     });
 });
 
