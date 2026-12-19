@@ -150,6 +150,12 @@ function buildFakeEvent(
                 event: name,
                 data: { fromStatus: 'OPEN', toStatus: 'RESOLVED' },
             };
+        case 'CRM_DEAL_IDLE':
+            return {
+                ...base,
+                event: name,
+                data: { automationRuleId: 'r', revision: 1, dealId: 'd', idleSince: '2026-12-12T00:00:00.000Z' },
+            };
     }
 }
 
