@@ -206,13 +206,19 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // moving the lagging lockfile entries, after
         // `override-freshness.yml:freshness` ('f' < 'u') and before
         // `parse-fidelity.yml` ('o' < 'pa'). One mid-file insert, +5/-0.
+        // Updated 2026-12-18 for the PM module's perf run (F3):
+        // `pm-perf.yml:plans`, the nightly plan checks, after
+        // `parse-fidelity.yml:docling` ('pa' < 'pm') and before
+        // `postgres-pgvector-image.yml` ('pm' < 'po'). One mid-file insert,
+        // +5/-0.
         // Updated 2026-12-19 for the code sandbox's image (agent code
         // execution, D-L1-17): `ci.yml:code-runner-image` before
         // `ci.yml:codeql` ('code-' < 'codeq', '-' sorting before 'q'), and
         // `code-runner-image.yml:build-scan-push` after the `ci.yml:` block and
         // before `collector-image.yml` ('cod' < 'col'). Two mid-file inserts,
         // +10/-0, no existing key moved.
-        keyOrderSha: '41a99ae738077b6c00f2bb6bf698a21a330bf099b36c6b8f8b77c791b18dde36',
+        // Both inserts above, merged: the hash is over the file holding all three.
+        keyOrderSha: 'ed7a150d10035b3a0770ec0605c213c7fa21d2deb854b3710e2d2c8bba0c52b3',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

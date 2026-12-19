@@ -1,0 +1,134 @@
+/**
+ * The PM module's scale seed (Islestone; module map, F3; Islestone's owner
+ * decisions 168 and 830).
+ *
+ *   npx tsx scripts/pm-seed-scale/seed.ts --shape 10k
+ *   npx tsx scripts/pm-seed-scale/seed.ts --shape 10k --verify-only
+ *
+ * Seeds the skeleton of a shape (`./shapes.ts`) into DATABASE_URL: the
+ * organization `pm-perf-org` holding PM (through the platform operator's grant
+ * path, `setOrganizationModuleGrantAsPlatform`), the heavy workspace and its
+ * sibling (through `createTenantWithOwner`, the production path, so each has
+ * its data key), and their members, whose inflect roles map to the module
+ * roles the shape spreads (decision 817's defaults, so no module role row is
+ * written outside its one writer). Idempotent: a re-run creates nothing that
+ * exists. Every run ends by verifying what the shape promises, and fails when
+ * it does not hold; `--verify-only` only verifies.
+ *
+ * The app reads a seeded workspace only while `MODULE_PREVIEW_PM_TENANTS`
+ * names it (U19); the perf run sets it.
+ *
+ * Each feature area adds its rows beside its tables (A1 the projects and work
+ * items, A2 the activity, …) and extends `verify` with them.
+ */
+import { randomUUID } from 'node:crypto';
+
+import type { Role } from '@prisma/client';
+
+import { createTenantWithOwner } from '@/app-layer/usecases/tenant-lifecycle';
+import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
+import { runWithAuditContext } from '@/lib/audit-context';
+import { prisma } from '@/lib/prisma';
+import { hashForLookup } from '@/lib/security/encryption';
+
+import { memberEmail, moduleRoleOf, PM_PERF_ORG_SLUG, shapeOf, siblingSlug, type Shape } from './shapes';
+
+/** The inflect role whose default module role (decision 817) is `moduleRoleOf(i)`. */
+export function inflectRoleOf(i: number): Role {
+    switch (moduleRoleOf(i)) {
+        case 'OWNER':
+            return 'OWNER';
+        case 'ADMIN':
+            return 'ADMIN';
+        case 'MEMBER':
+            return 'EDITOR';
+        case 'VIEWER':
+            return 'READER';
+    }
+}
+
+async function ensureOrganization(): Promise<string> {
+    const existing = await prisma.organization.findUnique({ where: { slug: PM_PERF_ORG_SLUG }, select: { id: true } });
+    const id = existing?.id ?? (await prisma.organization.create({ data: { name: 'PM perf', slug: PM_PERF_ORG_SLUG }, select: { id: true } })).id;
+    await setOrganizationModuleGrantAsPlatform({ organizationSlug: PM_PERF_ORG_SLUG, module: 'PM', granted: true, requestId: `pm-seed-${randomUUID()}` });
+    return id;
+}
+
+async function ensureWorkspace(slug: string, members: number, organizationId: string): Promise<string> {
+    let tenant = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
+    if (!tenant) {
+        const created = await createTenantWithOwner({ name: slug, slug, ownerEmail: memberEmail(slug, 0), requestId: `pm-seed-${randomUUID()}` });
+        tenant = { id: created.tenant.id };
+    }
+    const tenantId = tenant.id;
+    await prisma.tenant.update({ where: { id: tenantId }, data: { organizationId } });
+    // The owning client writes the members; the audit context names the
+    // workspace, so the row-security tripwire knows whose rows they are.
+    await runWithAuditContext({ tenantId, source: 'seed' }, () => addMembers(tenantId, slug, members));
+    return tenantId;
+}
+
+async function addMembers(tenantId: string, slug: string, members: number): Promise<void> {
+    for (let i = 1; i < members; i++) {
+        const email = memberEmail(slug, i);
+        const emailHash = hashForLookup(email);
+        // guardrail-allow: n+1 — a seed writes its members one by one, once.
+        const user = await prisma.user.upsert({ where: { emailHash }, update: {}, create: { email, emailHash, name: `PM perf ${i}` }, select: { id: true } });
+        await prisma.tenantMembership.upsert({
+            where: { tenantId_userId: { tenantId, userId: user.id } },
+            update: {},
+            create: { tenantId, userId: user.id, role: inflectRoleOf(i), status: 'ACTIVE' },
+        });
+    }
+}
+
+/** What the shape promises, as problems (none when it holds). */
+export async function verifyShape(shape: Shape): Promise<string[]> {
+    const problems: string[] = [];
+    const org = await prisma.organization.findUnique({ where: { slug: PM_PERF_ORG_SLUG }, select: { id: true } });
+    if (!org) return [`no organization ${PM_PERF_ORG_SLUG}`];
+    const grant = await prisma.organizationModuleGrant.findFirst({ where: { organizationId: org.id, module: 'PM' }, select: { id: true } });
+    if (!grant) problems.push(`${PM_PERF_ORG_SLUG} does not hold PM`);
+    for (const [slug, members] of [
+        [shape.slug, shape.members],
+        [siblingSlug(shape), shape.siblingMembers],
+    ] as const) {
+        const tenant = await prisma.tenant.findUnique({ where: { slug }, select: { id: true, organizationId: true, encryptedDek: true } });
+        if (!tenant) {
+            problems.push(`no workspace ${slug}`);
+            continue;
+        }
+        if (tenant.organizationId !== org.id) problems.push(`${slug} is not in ${PM_PERF_ORG_SLUG}`);
+        if (!tenant.encryptedDek) problems.push(`${slug} has no data key`);
+        const active = await prisma.tenantMembership.count({ where: { tenantId: tenant.id, status: 'ACTIVE' } });
+        if (active !== members) problems.push(`${slug} has ${active} active members, the shape ${members}`);
+    }
+    return problems;
+}
+
+async function main(): Promise<void> {
+    const args = process.argv.slice(2);
+    const at = args.indexOf('--shape');
+    const shape = shapeOf(at >= 0 ? (args[at + 1] ?? '') : 'mini');
+    if (!args.includes('--verify-only')) {
+        const organizationId = await ensureOrganization();
+        await ensureWorkspace(shape.slug, shape.members, organizationId);
+        await ensureWorkspace(siblingSlug(shape), shape.siblingMembers, organizationId);
+    }
+    const problems = await verifyShape(shape);
+    if (problems.length > 0) {
+        console.error(`pm-seed-scale: ${shape.name} does not hold:\n  ${problems.join('\n  ')}`);
+        process.exitCode = 1;
+        return;
+    }
+    console.log(`pm-seed-scale: ${shape.name} holds (${shape.slug}, ${siblingSlug(shape)})`);
+}
+
+if (require.main === module) {
+    main()
+        .catch((err: unknown) => {
+            console.error(err);
+            process.exitCode = 1;
+        })
+        .finally(() => void prisma.$disconnect());
+}
