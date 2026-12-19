@@ -191,6 +191,7 @@
     "org-page:evidence": {"owner": "GRC"},
     "org-page:initiatives": {"owner": "GRC"},
     "org-page:members": {"owner": "PLATFORM"},
+    "org-page:modules": {"owner": "PLATFORM", "note": "The organization's modules and plans (P12.3a): each offer's plan and the owner's trial, each module's term, each workspace's module switches. One console for every module (U24)."},
     "org-page:pm": {"owner": "PM", "note": "The organization's PM page (F1): its workspaces using PM."},
     "org-page:risks": {"owner": "GRC"},
     "org-page:settings": {"owner": "PLATFORM"},
