@@ -205,6 +205,10 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'admin/crm/products',
         'admin/crm/products/[productId]',
         'admin/crm/quote-settings',
+        'admin/crm/rule-templates',
+        'admin/crm/rule-templates/[templateId]/applications',
+        'admin/crm/rule-templates/[templateId]/apply',
+        'admin/crm/rule-templates/[templateId]/rollback',
         'admin/crm/stages/[stageId]',
         'admin/crm/stages/[stageId]/retire',
         'admin/crm/stock-connections',
@@ -225,6 +229,14 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/crm/automation-rules', labelKey: 'crm.settings.automation.navLabel', permission: 'crm.team_manage' },
     ],
     orgPages: ['crm'],
+    // Rule templates (P11.3b): the organization's shared rule configuration,
+    // which each workspace applies and rolls back in its own admin section.
+    orgApis: [
+        'crm/rule-templates',
+        'crm/rule-templates/[templateId]',
+        'crm/rule-templates/[templateId]/status',
+        'crm/rule-templates/[templateId]/versions',
+    ],
     navigation: [
         { href: 'crm', labelKey: 'crm.nav.home' },
         { href: 'crm/leads', labelKey: 'crm.nav.leads' },

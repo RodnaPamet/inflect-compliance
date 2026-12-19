@@ -78,11 +78,18 @@ export interface GrantedModuleManifest {
     readonly adminNavigation: readonly ModuleAdminNavItem[];
     /**
      * Its organization pages (P01.4): page templates on disk under the root,
-     * relative to `/org/[orgSlug]/`. Pages only; an organization API under the
-     * root is refused for everybody. The root itself is one of them: the
+     * relative to `/org/[orgSlug]/`. The root itself is one of them: the
      * organization console's module switcher opens it there.
      */
     readonly orgPages: readonly string[];
+    /**
+     * Its organization API routes (P11.3b): templates on disk under the root,
+     * relative to `/api/org/[orgSlug]/`. Behind the module gate like its
+     * organization pages: a 404 where the organization does not hold the
+     * module. Configuration an organization shares with its workspaces
+     * (CRM's rule templates), never a workspace's records.
+     */
+    readonly orgApis: readonly string[];
     /** Its rail, in order. Every entry is one of its own pages. */
     readonly navigation: readonly ModuleNavItem[];
     /** Its permission keys (P02 introduces them). */

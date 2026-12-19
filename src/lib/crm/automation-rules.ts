@@ -76,9 +76,22 @@ export function crmRuleName(label: string): string {
     return `${CRM_RULE_NAME_PREFIX}${label}`;
 }
 
-/** The label a CRM rule's name carries. */
+/**
+ * The name an archived CRM rule carries. `AutomationRule` keeps a name unique
+ * per workspace whatever the rule's state, so archiving renames the rule by its
+ * id and the label is free again for a new rule (a template applied after a
+ * rollback archived its rule, P11.3b).
+ */
+export function crmArchivedRuleName(label: string, ruleId: string): string {
+    return `CRM (archived ${ruleId}): ${label}`;
+}
+
+const CRM_RULE_NAME_HEAD = /^CRM(?: \(archived [^)]+\))?: /;
+
+/** The label a CRM rule's name carries, live or archived. */
 export function crmRuleLabel(name: string): string {
-    return name.startsWith(CRM_RULE_NAME_PREFIX) ? name.slice(CRM_RULE_NAME_PREFIX.length) : name;
+    const head = CRM_RULE_NAME_HEAD.exec(name);
+    return head ? name.slice(head[0].length) : name;
 }
 
 /**

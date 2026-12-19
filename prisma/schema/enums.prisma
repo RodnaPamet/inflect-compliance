@@ -186,6 +186,10 @@ enum OrgAuditAction {
   /// retired or restored a value on its list (Infleqt Audit 4Ug). The kind of
   /// change, the slot and the ids are in detailsJson; no label.
   ORG_REQUEST_FIELDS_CHANGED
+  /// An organization administrator made, versioned, retired or restored one
+  /// of the organization's CRM rule templates (Inflect Business P11.3b).
+  /// Carries the template's id, the version and the values' hash; no text.
+  ORG_CRM_RULE_TEMPLATE_CHANGED
 
   @@schema("public")
 }

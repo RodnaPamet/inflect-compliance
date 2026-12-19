@@ -16,6 +16,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     adminApis: [],
     adminNavigation: [],
     orgPages: ['erp'],
+    orgApis: [],
     navigation: [
         { href: 'erp', labelKey: 'erp.nav.home' },
         { href: 'erp/accounting', labelKey: 'erp.nav.accounting' },

@@ -6736,6 +6736,43 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and follow-ups. A new rule starts paused and is turned on from its sheet; a
   change sends only what differs with the revision on screen; a rule whose
   author lost the standing says it follows up nothing.
+- **An organization's CRM rule templates** (P11.3b, `crm-automation.prisma`
+  `CrmRuleTemplate` / `CrmRuleTemplateVersion` / `CrmRuleTemplateApplication`,
+  pure merge in `src/lib/crm/rule-templates.ts`,
+  `usecases/crm/rule-template{s,-apply}.ts`). A template is CONFIGURATION
+  only (the rule's label, numbers and follow-up title; never a record, a
+  person, a pipeline or a credential; text refused with the egress scanner's
+  secret rules, `CRM_RULE_TEMPLATE_SECRET`), kept by the ORGANIZATION (no
+  `tenantId`) and changed only by a new numbered version, written once
+  (trigger). The organization's administrators write it at
+  `/api/org/:slug/crm/rule-templates…` (`canManageModules`; reading takes
+  `canViewPortfolio`), refused `MODULE_NOT_HELD` unless the organization
+  holds CRM, each change one `ORG_CRM_RULE_TEMPLATE_CHANGED` row carrying ids,
+  numbers and the values' hash, never the text. Those routes are CRM's
+  (`org-api:crm`, the manifest's `orgApis`): the module gate classifies an
+  organization API under a module root as `org-module` with `api: true`, and
+  the edge answers it 404 while no workspace holds the module, as it sends
+  the organization's module pages home. Each WORKSPACE previews, applies and
+  rolls back in its own admin section (`admin/crm/rule-templates…`, a
+  person holding `crm.team_manage`), reading only its own organization's
+  templates and its own rules, so nothing is copied between workspaces. Its
+  acts on one template are a numbered history (the trigger
+  `crm_rule_template_application_guard` holds the sequence, the
+  organization and the rule's module); the latest act names the linked rule
+  and the template values it last set (its BASELINE). The merge is three
+  ways, per field: a field still at its baseline takes the template's value,
+  any other is a LOCAL OVERRIDE and stays, reported as kept. The first apply
+  makes a new PAUSED rule (the manager its author); the version applied last
+  again writes nothing (`application: null`); a rollback undoes the latest
+  act by the same merge, back to the act before it, or, undoing the act
+  that made the rule, archives the rule where the workspace never changed it
+  and otherwise only ends the link (`UNLINKED`), so a rollback never deletes
+  or overwrites what a workspace wrote. An archived CRM rule is renamed
+  `CRM (archived <id>): <label>`, because `AutomationRule` names are unique
+  per workspace and a later apply makes the rule again. Each act names the
+  latest act read (409 `CRM_STALE_VERSION`) and a command id (replayed), and
+  takes turns under an advisory lock, then the rule's row lock. A retired
+  template is applied nowhere new and still rolls back where it is linked.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

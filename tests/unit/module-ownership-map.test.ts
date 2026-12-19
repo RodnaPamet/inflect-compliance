@@ -200,7 +200,7 @@ describe('owners', () => {
         // opens at, beside the link's public route. P09.2a2 adds campaign
         // dispatch and the opt-out push; P09.3a the sink's event reader; P10.1a
         // the orders' schema file; P11.3a the automation schema file and the
-        // idle-deal sweep. PM (Islestone, P2)
+        // idle-deal sweep; P11.3b the organization's rule-template API. PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route, A1 its first schema file (the work core). A later phase
         // that adds one widens this list in the same diff.
@@ -219,6 +219,7 @@ describe('owners', () => {
             'routes.flat:crm-booking',
             'routes.flat:crm-intake',
             'routes.flat:crm-quote-document',
+            'routes.org-api:crm',
             'routes.org-page:crm',
             'routes.org-page:erp',
             'routes.org-page:pm',
@@ -285,16 +286,17 @@ describe('the reserved roots are their modules\' and sit behind the module gate 
         expect(reached).toEqual([]);
     });
 
-    it('the organization console holds a reserved root only as its module\'s registered pages (P01.4)', () => {
+    it('the organization console holds a reserved root only as its module\'s registered pages and APIs (P01.4, P11.3b)', () => {
         // The module gate holds workspace paths and, since P01.4, each
-        // module's organization pages (judged by the organization's own
-        // answer). An organization API under `crm` or `erp`, or a page its
-        // manifest does not name, sits outside it.
+        // module's organization pages and, since P11.3b, its organization
+        // APIs (judged by the organization's own answer). A route its
+        // manifest does not name sits outside it.
         const reserved = map.reservedRoots as Readonly<Record<string, Module>>;
         const under = population.filter((r) => r.surface.startsWith('org-') && r.key.split('/')[0] in reserved);
-        expect(under.filter((r) => r.surface !== 'org-page').map((r) => r.rel)).toEqual([]);
-        const registered = Object.values(GRANTED_MODULE_MANIFESTS).flatMap((m) => m.orgPages);
-        expect(under.map((r) => r.template).sort()).toEqual([...registered].sort());
+        const pages = Object.values(GRANTED_MODULE_MANIFESTS).flatMap((m) => m.orgPages);
+        const apis = Object.values(GRANTED_MODULE_MANIFESTS).flatMap((m) => m.orgApis);
+        expect(under.filter((r) => r.surface === 'org-page').map((r) => r.template).sort()).toEqual([...pages].sort());
+        expect([...new Set(under.filter((r) => r.surface === 'org-api').map((r) => r.template))].sort()).toEqual([...apis].sort());
     });
 
     it('no edition allowlist names a reserved root', () => {

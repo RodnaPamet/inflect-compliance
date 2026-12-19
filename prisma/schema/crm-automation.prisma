@@ -105,3 +105,121 @@ model CrmAutomationFiring {
   @@index([tenantId, dealId])
   @@schema("public")
 }
+
+// ─── Rule templates (Inflect Business P11.3b) ─────────────────────────────
+//
+// An organization's rule TEMPLATES are configuration packages: the rule's
+// name, its numbers and the follow-up's title, never a record, a person, a
+// pipeline or a credential. The organization's administrators write them (the
+// organization console); each workspace previews one against its own rule and
+// applies it to itself, in its own context, and can roll the application back.
+// A template and its versions are the organization's and carry no workspace;
+// an application is the workspace's own record.
+
+/// An organization's rule template. Changed by a new version, retired and
+/// restored, never deleted by the application.
+model CrmRuleTemplate {
+  id              String   @id @default(cuid())
+  organizationId  String
+  /// The template's own name in the organization's list (1..80).
+  label           String
+  /// ACTIVE or RETIRED (CHECK). A retired template is applied nowhere new; a
+  /// workspace that applied it can still roll it back.
+  status          String   @default("ACTIVE")
+  /// The newest version's number; a new version follows it by one (trigger).
+  latestVersion   Int      @default(1)
+  /// The command that made it, so a retried request answers the same template.
+  createCommandId String
+  createdByUserId String
+  updatedByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  versions     CrmRuleTemplateVersion[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, createCommandId])
+  @@index([organizationId, status])
+  @@schema("public")
+}
+
+/// One version of a template's configuration. Written once.
+model CrmRuleTemplateVersion {
+  id              String   @id @default(cuid())
+  organizationId  String
+  templateId      String
+  version         Int
+  /// What the rule does. Only `IDLE_DEAL_FOLLOW_UP` today (CHECK).
+  ruleKind        String
+  /// The rule's name in a workspace that applies it (1..80).
+  ruleLabel       String
+  idleDays        Int
+  cooldownDays    Int
+  dailyLimit      Int
+  taskTitle       String
+  taskDueInDays   Int
+  /// SHA-256 of the canonical values (lowercase hex).
+  valuesHash      String
+  /// The command that wrote it, so a retried request answers the same version.
+  commandId       String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  template     CrmRuleTemplate              @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade)
+  applications CrmRuleTemplateApplication[]
+
+  @@unique([templateId, version])
+  @@unique([templateId, commandId])
+  @@index([organizationId, templateId])
+  @@schema("public")
+}
+
+/// One application of a template to a workspace, or the rollback of one.
+/// The latest application for a template says which rule it is linked to and
+/// the template values the next merge compares with (`baselineJson`).
+/// Written once.
+model CrmRuleTemplateApplication {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  templateId            String
+  /// This workspace's acts on the template, numbered from 1 (trigger), so
+  /// the latest is a number, never a clock, and two acts at once collide.
+  sequence              Int
+  /// The version an APPLY applied; for a ROLLBACK, the version in force
+  /// after it (the undone application's, when the link ended).
+  templateVersion       Int
+  /// APPLY or ROLLBACK (CHECK).
+  kind                  String
+  /// CREATED, UPDATED, UNCHANGED, REVERTED, ARCHIVED or UNLINKED (CHECK).
+  outcome               String
+  automationRuleId      String
+  /// The rule's revision before, and after (equal when its configuration did not change).
+  fromRuleRevision      Int?
+  toRuleRevision        Int
+  /// The template values this application left the rule's merge at; null
+  /// once the link ended (ARCHIVED, UNLINKED).
+  baselineJson          Json?
+  /// The application this one replaced, so a rollback steps back one at a time.
+  previousApplicationId String?
+  /// The application a ROLLBACK undid.
+  undoesApplicationId   String?
+  /// The fields the merge changed on the rule, and the fields the workspace kept.
+  changedJson           Json
+  keptLocalJson         Json
+  /// The command that wrote it, so a retried request answers the same application.
+  commandId             String
+  actorUserId           String
+  createdAt             DateTime @default(now())
+
+  tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule    AutomationRule         @relation(fields: [automationRuleId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  version CrmRuleTemplateVersion @relation(fields: [templateId, templateVersion], references: [templateId, version], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, templateId, sequence])
+  @@index([tenantId, automationRuleId])
+  @@index([templateId, templateVersion])
+  @@schema("public")
+}

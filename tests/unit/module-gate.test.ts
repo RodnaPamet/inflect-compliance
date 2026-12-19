@@ -128,8 +128,8 @@ describe('1. which paths need a grant', () => {
         expect(classifyModulePath(p).kind).toBe('unreadable');
     });
 
-    it.each(['/api/crm', '/api/erp/journals', '/api/org/acme-org/crm', '/api/org/acme-org/erp/x', '/api/%63rm'])(
-        '%s is a module root outside the workspace tree, refused for everybody',
+    it.each(['/api/crm', '/api/erp/journals', '/api/%63rm', '/api/CRM/x'])(
+        '%s is a module root outside the workspace and organization trees, refused for everybody',
         (p) => {
             expect(classifyModulePath(p).kind).toBe('stray');
             expect(moduleGateRefusal(p, () => true, () => true)).not.toBeNull();
@@ -143,6 +143,18 @@ describe('1. which paths need a grant', () => {
         ['/org/acme-org/%63rm', 'CRM'],
     ])('%s is an organization’s %s page (P01.4), never an API', (p, module) => {
         expect(classifyModulePath(p)).toEqual({ kind: 'org-module', module, orgSlug: 'acme-org', api: false });
+    });
+
+    it.each([
+        ['/api/org/acme-org/crm', 'CRM'],
+        ['/api/org/acme-org/erp/x', 'ERP'],
+        ['/api/org/acme-org/crm/rule-templates/t1', 'CRM'],
+        ['/api/org/acme-org/%63rm', 'CRM'],
+    ])('%s is an organization’s %s API (P11.3b), judged as its pages are', (p, module) => {
+        expect(classifyModulePath(p)).toEqual({ kind: 'org-module', module, orgSlug: 'acme-org', api: true });
+        expect(moduleGateRefusal(p, () => true, () => true)).toBeNull();
+        // The workspaces' answer never admits it: only the organization's does.
+        expect(moduleGateRefusal(p, () => true)).toEqual(expect.objectContaining({ kind: 'org-module', api: true }));
     });
 
     it('admits an organization’s module page only on the organization’s own answer, asked of its own module', () => {
@@ -296,9 +308,21 @@ describe('3. the real edge middleware', () => {
         expect(await res.json()).toEqual({ error: 'not_in_edition' });
     });
 
-    it('refuses a module root outside the workspace tree even to a granted workspace', async () => {
+    it('refuses a module root outside the workspace and organization trees even to a granted workspace', async () => {
         setAllowlists('acme', 'acme');
         expect((await atEdge('/api/crm/accounts')).status).toBe(404);
+        expect((await atEdge('/api/erp/journals')).status).toBe(404);
+    });
+
+    it('answers an organization’s module API 404 while no workspace anywhere holds the module (P11.3b)', async () => {
+        setAllowlists(undefined, undefined);
+        for (const p of ['/api/org/acme-org/crm/rule-templates', '/api/org/acme-org/erp']) {
+            const res = await atEdge(p);
+            expect({ p, status: res.status }).toEqual({ p, status: 404 });
+        }
+        // Once a workspace holds it, the route's own organization gate decides.
+        setAllowlists('acme', undefined);
+        expect((await atEdge('/api/org/acme-org/crm/rule-templates')).status).toBe(200);
         expect((await atEdge('/api/org/acme-org/erp')).status).toBe(404);
     });
 

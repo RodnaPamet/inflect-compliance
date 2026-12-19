@@ -283,6 +283,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmAutomationRuleRevision: 'tests/integration/crm-automation-rules.test.ts',
     CrmAutomationRun: 'tests/integration/crm-automation-rules.test.ts',
     CrmAutomationFiring: 'tests/integration/crm-automation-rules.test.ts',
+    CrmRuleTemplateApplication: 'tests/integration/crm-rule-templates.test.ts',
     // P07.1 — another workspace holding CRM previews, hands off, downloads,
     // links and reviews nothing of A's.
     CrmInvoiceHandoffBatch: 'tests/integration/crm-invoice-handoffs.test.ts',

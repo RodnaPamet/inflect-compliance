@@ -166,6 +166,7 @@
     "org-api:agent-switches": {"owner": "PLATFORM", "note": "The engine choice and its switches flow from organization to workspace (U26). See page:agent-runs."},
     "org-api:agent-turn-caps": {"owner": "PLATFORM", "note": "See org-api:agent-switches."},
     "org-api:audit-log": {"owner": "PLATFORM"},
+    "org-api:crm": {"owner": "CRM", "note": "The organization's CRM rule templates (P11.3b): configuration its workspaces apply and roll back in their own admin section. Behind the module gate like org-page:crm."},
     "org-api:dashboard": {"owner": "GRC"},
     "org-api:eval-nightlies": {"owner": "PLATFORM"},
     "org-api:initiatives": {"owner": "GRC"},

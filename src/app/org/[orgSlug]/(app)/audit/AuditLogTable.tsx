@@ -46,6 +46,7 @@ export const ORG_AUDIT_ACTIONS = [
     'ORG_MODULE_WORKSPACE_OPTED_IN',
     'ORG_MODULE_POLICY_EXPLICIT',
     'ORG_REQUEST_FIELDS_CHANGED',
+    'ORG_CRM_RULE_TEMPLATE_CHANGED',
 ] as const;
 
 export type OrgAuditActionValue = (typeof ORG_AUDIT_ACTIONS)[number];
@@ -102,6 +103,7 @@ const ACTION_LABEL_KEY: Record<OrgAuditActionValue, string> = {
     ORG_MODULE_WORKSPACE_OPTED_IN: 'audit.actionModuleWorkspaceOptedIn',
     ORG_MODULE_POLICY_EXPLICIT: 'audit.actionModulePolicyExplicit',
     ORG_REQUEST_FIELDS_CHANGED: 'audit.actionRequestFieldsChanged',
+    ORG_CRM_RULE_TEMPLATE_CHANGED: 'audit.actionCrmRuleTemplateChanged',
 };
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
@@ -131,6 +133,7 @@ const ACTION_VARIANT: Record<OrgAuditActionValue, 'success' | 'error' | 'info' |
     ORG_MODULE_WORKSPACE_OPTED_IN: 'info',
     ORG_MODULE_POLICY_EXPLICIT: 'warning',
     ORG_REQUEST_FIELDS_CHANGED: 'info',
+    ORG_CRM_RULE_TEMPLATE_CHANGED: 'info',
 };
 
 function isKnownAction(action: string): action is OrgAuditActionValue {
@@ -355,10 +358,33 @@ export function summarize(t: OrgTranslate, row: AuditRow, roles: RoleWords = pag
             const slot = typeof d.slot === 'number' ? d.slot : '—';
             return t('audit.requestFieldsChangedSummary', { change: word(t, REQUEST_FIELD_CHANGE_LABEL_KEY, change), slot });
         }
+        case 'ORG_CRM_RULE_TEMPLATE_CHANGED': {
+            // What changed and the version; the row carries no template text (P11.3b).
+            const event = typeof d.event === 'string' ? d.event : '';
+            if (event === 'crm_rule_template_status_changed') {
+                return word(t, CRM_RULE_TEMPLATE_STATUS_LABEL_KEY, d.toStatus);
+            }
+            return t('audit.crmRuleTemplateChangedSummary', {
+                change: word(t, CRM_RULE_TEMPLATE_CHANGE_LABEL_KEY, event),
+                version: typeof d.version === 'number' ? d.version : '—',
+            });
+        }
         default:
             return '';
     }
 }
+
+/** The changes to an organization's CRM rule template (P11.3b), as words. */
+const CRM_RULE_TEMPLATE_CHANGE_LABEL_KEY: Record<string, string> = {
+    crm_rule_template_created: 'audit.crmRuleTemplateChange.created',
+    crm_rule_template_versioned: 'audit.crmRuleTemplateChange.versioned',
+};
+
+/** A CRM rule template's status after a change (P11.3b), as words. */
+const CRM_RULE_TEMPLATE_STATUS_LABEL_KEY: Record<string, string> = {
+    ACTIVE: 'audit.crmRuleTemplateStatus.ACTIVE',
+    RETIRED: 'audit.crmRuleTemplateStatus.RETIRED',
+};
 
 /** The kinds of change to a firm's request fields (4Ug), as words. */
 const REQUEST_FIELD_CHANGE_LABEL_KEY: Record<string, string> = {
