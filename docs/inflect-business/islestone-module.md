@@ -1555,9 +1555,30 @@ As built (A5c1, the field manager and the values on the detail):
   (`useWorkItemMutations().setCustomField`), optimistic and rolled back on a
   refusal. A row from a list across projects carries no values and never
   clears a detail's.
-- **Cut to A5c1**: the list's sort control, the field columns, filters and
-  lanes and the saved-views menu and page are A5c2's; the per-type field rules
-  are A10's.
+- **Cut to A5c1**: the list's sort control, the field columns and filters are
+  A5c2's; the field lanes and the saved-views menu and page are A5c3's; the
+  per-type field rules are A10's.
+
+As built (A5c2, the list's sort control and the field columns and filters):
+- **The sort control** beside the layout toggle (list layout only): the named
+  orders of `LIST_SORTS` and, on a project's page, each live sortable field
+  (`cf:<id>`), sent as the list's `order`. It is remembered per view in local
+  storage (`inflect:pm:work-items:sort:<view>`); a remembered field sort whose
+  field is gone falls back to the manual order. The page reads no rows until
+  the remembered layout and sort are known, so a view never reads a list in an
+  order it will not show.
+- **Field columns**: one per live field on a project's page (`cf:<id>`),
+  hidden until the person turns it on in the columns gear, the value read
+  through `customFieldText`; a URL value is a link.
+- **Field filters**: one per live field, kept in the address as `cf.<id>` and
+  sent to the server as the list's `cf.<id>` condition
+  (`customFieldFilterParam`); the client never decides a field condition, so a
+  changed row in a filtered list is the server's to place (`rowBelongs`
+  answers unknown).
+- **Placement**: the cache places a changed row itself only in the manual
+  order and in recently changed first (`clientOrdered`); in any other order a
+  row keeps its place until the list is read again. A write's answer carries no
+  field values, so the cache keeps the values the row was read with.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

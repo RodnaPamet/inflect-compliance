@@ -15,6 +15,7 @@
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SWRConfig } from 'swr';
+import userEvent from '@testing-library/user-event';
 
 jest.mock('next-intl', () => {
     const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
@@ -116,14 +117,18 @@ function item(over: Partial<WorkItemRow>): WorkItemRow {
     };
 }
 
-function renderList(opts: { search?: string; affordances?: WorkItemAffordances } = {}) {
+const FIELDS: WorkItemViewConfig['customFields'] = [
+    { id: 'cf-stage', projectId: 'p-web', name: 'Stage', type: 'SELECT', archived: false, options: [{ id: 'o-draft', name: 'Draft', archived: false, color: null }, { id: 'o-live', name: 'Live', archived: false, color: null }] },
+];
+
+function renderList(opts: { search?: string; affordances?: WorkItemAffordances; fields?: WorkItemViewConfig['customFields']; projectId?: string } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm/work-items${mockSearch ? `?${mockSearch}` : ''}`);
     const serverFilters = Object.fromEntries(new URLSearchParams(mockSearch));
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={CONFIG} affordances={opts.affordances ?? ALL}>
-                <WorkItemsView scope={{}} title="Work items" viewKey="test" serverFilters={serverFilters} />
+            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? [] }} affordances={opts.affordances ?? ALL}>
+                <WorkItemsView scope={opts.projectId ? { projectId: opts.projectId } : {}} title="Work items" viewKey="test" serverFilters={serverFilters} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -157,6 +162,48 @@ describe('the PM work-item list', () => {
         renderList({ search: 'stateCategory=STARTED' });
         await table().findByText('Fix the footer');
         expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?stateCategory=STARTED&order=manual&limit=50');
+    });
+
+    it('sends the chosen sort to the server and remembers it for the view (A5c2)', async () => {
+        window.localStorage.clear();
+        const { unmount } = renderList();
+        await table().findByText('Fix the footer');
+        await userEvent.click(screen.getByRole('combobox', { name: 'Sort by' }));
+        await userEvent.click(await screen.findByRole('option', { name: 'Priority' }));
+        await waitFor(() => expect(mockApiGet.mock.calls.at(-1)![0]).toBe('/api/t/acme/pm/work-items?order=priority&limit=50'));
+        unmount();
+        mockApiGet.mockClear();
+        renderList();
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?order=priority&limit=50');
+        window.localStorage.clear();
+    });
+
+    it("offers a project's sortable field as a sort, read with its value rows (A5c2)", async () => {
+        window.localStorage.clear();
+        renderList({ fields: FIELDS, projectId: 'p-web' });
+        await table().findByText('Fix the footer');
+        await userEvent.click(screen.getByRole('combobox', { name: 'Sort by' }));
+        await userEvent.click(await screen.findByRole('option', { name: 'Stage' }));
+        await waitFor(() => expect(mockApiGet.mock.calls.at(-1)![0]).toBe('/api/t/acme/pm/work-items?projectId=p-web&order=cf%3Acf-stage&limit=50'));
+        window.localStorage.clear();
+    });
+
+    it('shows a field column the person turned on, with each row\'s value (A5c2)', async () => {
+        window.localStorage.clear();
+        window.localStorage.setItem('inflect:pm:col-vis:work-items:test', JSON.stringify(['key', 'title', 'cf:cf-stage']));
+        mockApiGet.mockResolvedValue({ items: [item({ customFields: { 'cf-stage': 'o-live' } }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', sortKey: 'a1' })], pageInfo: { hasNextPage: false } });
+        renderList({ fields: FIELDS, projectId: 'p-web' });
+        await table().findByText('Fix the footer');
+        expect(await table().findByText('Live')).toBeInTheDocument();
+        expect(table().getByRole('columnheader', { name: /Stage/ })).toBeInTheDocument();
+        window.localStorage.clear();
+    });
+
+    it('reads a field condition from the address as cf.<id> (A5c2)', async () => {
+        renderList({ fields: FIELDS, projectId: 'p-web', search: 'cf.cf-stage=o-live' });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toContain('cf.cf-stage=any%3Ao-live');
     });
 
     it('offers the create trigger and the Deleted view only from the server affordances', async () => {
