@@ -103,6 +103,7 @@ import {
     commercialTermsOf,
     isCommerciallyGoverned,
     type CommercialAccess,
+    type CommercialPhase,
 } from '@/lib/billing/module-plans';
 import {
     GRANTED_MODULES,
@@ -175,6 +176,18 @@ export function readableModulesOf(access: WorkspaceModuleAccess): GrantedModuleI
 }
 
 /**
+ * The organization's subscriptions, the columns a commercial term reads: the
+ * ONE read of the table in this file (one row per offer at most).
+ */
+function readOrganizationSubscriptions(organizationId: string) {
+    return prisma.organizationModuleSubscription.findMany({
+        where: { organizationId },
+        select: { offer: true, status: true, seats: true, trialEndsAt: true, graceEndsAt: true, endedAt: true, exportUntil: true },
+        take: MODULE_OFFERS.length,
+    });
+}
+
+/**
  * The organization's commercial access to each of `modules` now (P12.1b): one
  * bounded read of its subscriptions, and none when no module is commercially
  * governed (PM is not). The deployment's billing mode decides an organization
@@ -189,11 +202,7 @@ async function commercialAccessOf(
     );
     const governed = modules.filter(isCommerciallyGoverned);
     if (governed.length === 0) return access;
-    const subscriptions = await prisma.organizationModuleSubscription.findMany({
-        where: { organizationId },
-        select: { offer: true, status: true, seats: true, trialEndsAt: true, graceEndsAt: true, endedAt: true, exportUntil: true },
-        take: MODULE_OFFERS.length,
-    });
+    const subscriptions = await readOrganizationSubscriptions(organizationId);
     for (const term of commercialTermsOf(subscriptions, new Date(), getBillingMode(), governed)) {
         access.set(term.module, { access: term.access, seats: term.access === 'FULL' ? term.seats : null });
     }
@@ -347,6 +356,51 @@ export async function readModuleSeatTerms(
         seats: null,
     };
     return { granted: true, access: term.access, seats: term.seats };
+}
+
+/** Why a workspace's owner may not export a module's records now (P12.2a). */
+export type ModuleExportRefusal =
+    | 'MODULE_EXPORT_NOT_OFFERED'
+    | 'MODULE_EXPORT_NOT_RELEASED'
+    | 'MODULE_EXPORT_NOT_GRANTED'
+    | 'MODULE_EXPORT_WINDOW_CLOSED';
+
+export type ModuleExportStanding =
+    | { readonly open: true; readonly phase: CommercialPhase }
+    | { readonly open: false; readonly reason: ModuleExportRefusal };
+
+/**
+ * Whether a workspace's owner may export a module's records now (P12.2a).
+ *
+ * Open while the module is released for the workspace, the organization's
+ * grant stands, and its commercial term is FULL, READ_ONLY, or ENDED inside
+ * the exit window (`exportOpen`). A revoked grant closes it at once: the
+ * export follows a commercial end, never a withdrawal. A workspace's own
+ * opt-out does not close it: the records are the workspace's, and switching a
+ * module off is not giving them up. A module not sold by the module (PM) has
+ * no export here.
+ */
+export async function readModuleExportStanding(
+    tenantId: string,
+    moduleId: GrantedModuleId,
+): Promise<ModuleExportStanding> {
+    if (!isCommerciallyGoverned(moduleId)) return { open: false, reason: 'MODULE_EXPORT_NOT_OFFERED' };
+    const tenant = await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { slug: true, organizationId: true, deletedAt: true },
+    });
+    if (!tenant || tenant.deletedAt) return { open: false, reason: 'MODULE_EXPORT_NOT_GRANTED' };
+    if (!moduleFlagAdmits(moduleId, tenant.slug)) return { open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' };
+    if (!tenant.organizationId) return { open: false, reason: 'MODULE_EXPORT_NOT_GRANTED' };
+    const grant = await prisma.organizationModuleGrant.findFirst({
+        where: { organizationId: tenant.organizationId, revokedAt: null, module: moduleId },
+        select: { id: true },
+    });
+    if (!grant) return { open: false, reason: 'MODULE_EXPORT_NOT_GRANTED' };
+    const subscriptions = await readOrganizationSubscriptions(tenant.organizationId);
+    const [term] = commercialTermsOf(subscriptions, new Date(), getBillingMode(), [moduleId]);
+    if (term && (term.access !== 'NONE' || term.exportOpen)) return { open: true, phase: term.phase };
+    return { open: false, reason: 'MODULE_EXPORT_WINDOW_CLOSED' };
 }
 
 /**

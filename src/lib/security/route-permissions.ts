@@ -1180,6 +1180,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'a job: it moves the workspace\'s data to a sub-processor.',
     },
 
+    // ── A module's records, exported by the workspace owner (P12.2a) ──
+    {
+        path: new RegExp(`^${T}\\/admin\\/module-exports(\\/.*)?$`),
+        permission: 'admin.tenant_lifecycle',
+        note:
+            'The owner export of a module\'s records (Inflect Business P12.2a), ' +
+            'open while the organization\'s right to the module stands or its ' +
+            'exit window is open, also after the module\'s own routes stop. ' +
+            'OWNER-only, and the usecase also refuses an API key, an agent and ' +
+            'a job: it hands every record of the module to one person.',
+    },
+
     // ── The Managed Agents switch, the workspace's half (#5964) ────
     // Method-scoped, as agent-driver is: every admin READS whether the engine
     // is on and who decided; only an OWNER changes it. First match wins, so

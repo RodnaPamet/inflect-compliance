@@ -21156,6 +21156,7 @@
       "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Неуспешно одобрение на запис в Work IQ с влизане в Microsoft",
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Промяна на достъпа на член до заплати и банкови данни",
       "MEMBER_MODULE_ROLE_CHANGED": "Промяна на ролята на член в модул",
+      "MODULE_RECORDS_EXPORTED": "Изнесени записи на модул",
       "CRM_ACCOUNT_CREATED": "Създаден клиент",
       "CRM_ACCOUNT_UPDATED": "Променен клиент",
       "CRM_CONSENT_WITHDRAWN": "Оттеглено съгласие за контакт",

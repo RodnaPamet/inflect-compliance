@@ -6968,6 +6968,34 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `ORG_MODULE_SEAT_CHANGED` with the person by id.
   `tests/guards/module-seat-single-seam.test.ts` holds the writer, the lock
   before every seat-adding write and the one access reader.
+- **A workspace owner exports a module's records after its term, through the
+  Platform, and only through the module's exporter** (P12.2a,
+  `usecases/module-owner-export.ts`, `src/lib/modules/exports.ts`, route
+  `admin/module-exports/[moduleId]`). The export is open while the
+  organization's right to the module stands in any form (FULL or READ_ONLY)
+  or its exit window is open (`commercialTermsOf`'s `exportOpen`), for a live
+  grant and a released module. `readModuleExportStanding` in
+  `module-grants.server.ts` decides, and it ignores a workspace opt-out, so an
+  owner may recover what the workspace wrote before it switched the module
+  off. A revoked grant closes it at once: a window never restores a withdrawn
+  grant. It is a Platform route (`admin.tenant_lifecycle`; a person only, so
+  an API key, an agent or a job is refused with an `AUTHZ_DENIED` row), so it
+  answers while the module's own routes refuse. It reads in ONE read-only
+  transaction whose context alone holds the module, read-only
+  (`exportReadContext`, unexported), so the module's row policies admit that
+  read and nothing else, and the person's own context never gains the module.
+  Module code is reached only through the module's declared exporter,
+  `src/lib/modules/<m>/exports.ts` (a SEAM from the registry), whose
+  `readPage` loads the module's own usecase per page. CRM's contract is
+  `inflect-crm-export/1`: accounts, people, account-person links, leads, deals
+  and quote revisions, 200 a page by id, each record the owner may see (a
+  seller's private record stays the seller's), amounts as decimal text.
+  Timelines, notes, mail, bookings, documents and consent history are not in
+  `/1`; a later version adds them. Every page is audited
+  `MODULE_RECORDS_EXPORTED` with counts, never rows. ERP has no exporter yet
+  (409 `MODULE_EXPORT_NOTHING_TO_EXPORT`), PM is not governed. Nothing is
+  purged when a window closes. `tests/guards/module-owner-export-single-seam.test.ts`
+  holds the seam.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

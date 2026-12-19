@@ -1,0 +1,211 @@
+/**
+ * A workspace owner's export of a module's records (Inflect Business P12.2a).
+ *
+ * ═══ WHY ═══
+ *
+ * When the organization's commercial right to a module lapses (read-only),
+ * is suspended, or ends, the people who used it lose its routes. The
+ * workspace's owner can still take the records away, here, during the term
+ * and for the exit window after an end (`exportUntil`), without the module's
+ * own routes reopening. The release gate: "A permitted owner can recover data
+ * without reopening disabled module routes."
+ *
+ * ═══ WHO ═══
+ *
+ * A person holding `admin.tenant_lifecycle` (the workspace's OWNER), never an
+ * API key, an agent or a job (403 `MODULE_EXPORT_NEEDS_A_PERSON`, with an
+ * `AUTHZ_DENIED` row). The route asks the key first.
+ *
+ * ═══ WHEN ═══
+ *
+ * `readModuleExportStanding`: the module is released for the workspace, the
+ * organization's grant stands, and its term is FULL, READ_ONLY, or ENDED
+ * inside the exit window. A revoked grant closes it at once. Asked again on
+ * every page, so a window that closes mid-export closes the next page (409
+ * `MODULE_EXPORT_CLOSED`, naming the reason).
+ *
+ * ═══ HOW, AND THE ONE EXCEPTION IT MAKES ═══
+ *
+ * The records are read by the module's own exporter (the registry in
+ * `src/lib/modules/exports.ts`); this file names no module table. A module's
+ * rows are behind its RESTRICTIVE `module_visibility` policy, which admits
+ * only a transaction whose context holds the module, and an ended module is
+ * held by nobody. So this file, and nothing else, builds a context that holds
+ * the module to READ, for one transaction that the database itself makes READ
+ * ONLY (`runInTenantReadContext`), and hands the exporter only that
+ * transaction and the exporter's scope (who is exporting). The context never
+ * leaves this file; no key, route, job or tool sees the module held.
+ * `tests/guards/module-owner-export-single-seam.test.ts` holds that.
+ *
+ * ═══ AUDITED ═══
+ *
+ * Every page read writes one `MODULE_RECORDS_EXPORTED` row naming the module,
+ * the contract, the kind, how many rows and whether more follow; never a
+ * record's content.
+ */
+import type { RequestContext } from '@/app-layer/types';
+import type { PermissionSet } from '@/lib/permissions';
+import { runInTenantReadContext } from '@/lib/db-context';
+import { ConflictError, badRequest, forbidden, notFound } from '@/lib/errors/types';
+import { appendAuditEntry } from '@/lib/audit';
+import { GRANTED_MODULES, GRANTED_MODULE_ROOTS, MODULE_TASK_READ_KEY, type GrantedModuleId } from '@/lib/modules/gate';
+import { moduleExporter } from '@/lib/modules/exports';
+import type { ModuleExporter } from '@/lib/modules/export-types';
+import { readModuleExportStanding, type ModuleExportRefusal } from '@/lib/server/module-grants.server';
+import type { CommercialPhase } from '@/lib/billing/module-plans';
+import { logEvent } from '../events/audit';
+
+/** Rows in one page of an export. */
+export const MODULE_EXPORT_PAGE_SIZE = 200;
+
+export const MODULE_EXPORT_NEEDS_A_PERSON = 'MODULE_EXPORT_NEEDS_A_PERSON';
+export const MODULE_EXPORT_CLOSED = 'MODULE_EXPORT_CLOSED';
+export const MODULE_EXPORT_NOTHING_TO_EXPORT = 'MODULE_EXPORT_NOTHING_TO_EXPORT';
+
+export type ModuleExportStatus =
+    | {
+          readonly module: GrantedModuleId;
+          readonly open: true;
+          readonly phase: CommercialPhase;
+          readonly contract: string | null;
+          readonly kinds: readonly string[];
+      }
+    | { readonly module: GrantedModuleId; readonly open: false; readonly reason: ModuleExportRefusal };
+
+export interface ModuleExportPageResult {
+    readonly contract: string;
+    readonly module: GrantedModuleId;
+    readonly kind: string;
+    readonly phase: CommercialPhase;
+    readonly exportedAt: string;
+    readonly rows: readonly Record<string, unknown>[];
+    readonly nextCursor: string | null;
+}
+
+/** The module named in the path, or a 404 for a name that is no module. */
+export function parseExportModule(value: string): GrantedModuleId {
+    const upper = value.toUpperCase();
+    const found = GRANTED_MODULES.find((m) => m === upper);
+    if (!found) throw notFound('Not Found');
+    return found;
+}
+
+async function assertExportingPerson(ctx: RequestContext, moduleId: GrantedModuleId): Promise<void> {
+    if (ctx.appPermissions?.admin?.tenant_lifecycle !== true) {
+        throw forbidden('Only the workspace’s owner can export a module’s records.', { reason: 'MODULE_EXPORT_NEEDS_OWNER' });
+    }
+    const isPerson = !ctx.apiKeyId && !ctx.agentId && (ctx.actorType === undefined || ctx.actorType === 'USER');
+    if (isPerson) return;
+    await appendAuditEntry({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        actorType: ctx.actorType ?? 'USER',
+        entity: 'Tenant',
+        entityId: ctx.tenantId,
+        action: 'AUTHZ_DENIED',
+        requestId: ctx.requestId,
+        detailsJson: { category: 'access', event: 'authz_denied', reason: MODULE_EXPORT_NEEDS_A_PERSON, module: moduleId },
+        metadataJson: { role: ctx.role, reason: MODULE_EXPORT_NEEDS_A_PERSON },
+    }).catch(() => undefined);
+    throw forbidden('A module’s records are exported by a person, not a key, agent or job.', {
+        reason: MODULE_EXPORT_NEEDS_A_PERSON,
+    });
+}
+
+/**
+ * The context the exporter's one transaction runs under: the caller's own,
+ * holding `moduleId` to READ and nothing else more. Never returned.
+ */
+function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId): RequestContext {
+    const root = (Object.keys(GRANTED_MODULE_ROOTS) as Array<keyof typeof GRANTED_MODULE_ROOTS>).find(
+        (r) => GRANTED_MODULE_ROOTS[r] === moduleId,
+    );
+    const readKey = MODULE_TASK_READ_KEY[moduleId];
+    let appPermissions = ctx.appPermissions;
+    if (root && readKey) {
+        const current = (ctx.appPermissions as unknown as Record<string, Record<string, boolean> | undefined>)[root] ?? {};
+        appPermissions = { ...ctx.appPermissions, [root]: { ...current, [readKey]: true } } as unknown as PermissionSet;
+    }
+    return { ...ctx, heldModules: [moduleId], readOnlyModules: [moduleId], appPermissions };
+}
+
+/** Whether the owner may export `moduleId` now, and what an export holds. */
+export async function readModuleExportStatus(ctx: RequestContext, moduleIdValue: string): Promise<ModuleExportStatus> {
+    const moduleId = parseExportModule(moduleIdValue);
+    await assertExportingPerson(ctx, moduleId);
+    const standing = await readModuleExportStanding(ctx.tenantId, moduleId);
+    if (!standing.open) return { module: moduleId, open: false, reason: standing.reason };
+    const exporter = moduleExporter(moduleId);
+    return {
+        module: moduleId,
+        open: true,
+        phase: standing.phase,
+        contract: exporter?.contract ?? null,
+        kinds: exporter?.kinds ?? [],
+    };
+}
+
+function assertCursor(cursor: string | null): void {
+    if (cursor !== null && (cursor.length === 0 || cursor.length > 64)) {
+        throw badRequest('The cursor is not one this export gave.', { reason: 'MODULE_EXPORT_BAD_CURSOR' });
+    }
+}
+
+/** One page of one kind of the module's records, as the owner may see them. */
+export async function exportModuleRecordsPage(
+    ctx: RequestContext,
+    moduleIdValue: string,
+    kind: string,
+    cursor: string | null,
+): Promise<ModuleExportPageResult> {
+    const moduleId = parseExportModule(moduleIdValue);
+    await assertExportingPerson(ctx, moduleId);
+    assertCursor(cursor);
+    const exporter: ModuleExporter | null = moduleExporter(moduleId);
+    if (!exporter) {
+        throw new ConflictError('This module has no records to export.', { reason: MODULE_EXPORT_NOTHING_TO_EXPORT });
+    }
+    if (!exporter.kinds.includes(kind)) {
+        throw badRequest('Name one of the kinds this export holds.', { reason: 'MODULE_EXPORT_UNKNOWN_KIND', kinds: exporter.kinds });
+    }
+    const standing = await readModuleExportStanding(ctx.tenantId, moduleId);
+    if (!standing.open) {
+        throw new ConflictError('This module’s records cannot be exported now.', {
+            reason: MODULE_EXPORT_CLOSED,
+            standing: standing.reason,
+        });
+    }
+
+    // The audit row is written on its own connection (`appendAuditEntry`), so
+    // the READ ONLY transaction does not stop it; it names the page, never a row.
+    const page = await runInTenantReadContext(exportReadContext(ctx, moduleId), async (db) => {
+        const read = await exporter.readPage(db, { tenantId: ctx.tenantId, userId: ctx.userId }, kind, cursor, MODULE_EXPORT_PAGE_SIZE);
+        await logEvent(db, ctx, {
+            action: 'MODULE_RECORDS_EXPORTED',
+            entityType: 'Tenant',
+            entityId: ctx.tenantId,
+            details: 'Module records exported',
+            detailsJson: {
+                category: 'data_lifecycle',
+                event: 'module_records_exported',
+                module: moduleId,
+                contract: exporter.contract,
+                kind,
+                rows: read.rows.length,
+                more: read.nextCursor !== null,
+                phase: standing.phase,
+            },
+        });
+        return read;
+    });
+
+    return {
+        contract: exporter.contract,
+        module: moduleId,
+        kind,
+        phase: standing.phase,
+        exportedAt: new Date().toISOString(),
+        rows: page.rows,
+        nextCursor: page.nextCursor,
+    };
+}
