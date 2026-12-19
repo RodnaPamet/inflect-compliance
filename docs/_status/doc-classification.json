@@ -341,6 +341,9 @@
         "docs/inflect-business/ownership-map.md": {
             "class": "authoritative"
         },
+        "docs/inflect-business/sales-metrics.md": {
+            "class": "authoritative"
+        },
         "docs/infleqt-audit-roadmap.md": {
             "class": "living"
         },
