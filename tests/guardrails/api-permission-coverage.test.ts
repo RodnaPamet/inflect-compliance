@@ -477,6 +477,10 @@ const EXCLUDED_ROUTES: ReadonlyArray<{ relPath: string; reason: string }> = [
         reason: 'Platform-admin-key-gated: the platform operator puts an organization with no workspace in explicit module mode (Inflect Business P02.1b, decision D2), one-way; the organization has no path to its own mode.',
     },
     {
+        relPath: 'api/admin/organizations/[slug]/module-subscriptions/route.ts',
+        reason: 'Platform-admin-key-gated: an organization\'s commercial right to a module offer is recorded from billing events the platform operator sends (Inflect Business P12.1a); the organization has no path to its own subscription, and paid checkout is off (U07).',
+    },
+    {
         relPath: 'api/admin/diagnostics/route.ts',
         reason: 'Platform-admin-key-gated: process/runtime diagnostics — server-wide, with no tenant dimension, so tenant-scope does not apply.',
     },
