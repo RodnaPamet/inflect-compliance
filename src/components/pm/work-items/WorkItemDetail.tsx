@@ -38,6 +38,7 @@ import { useProjectCustomFields } from './data/use-custom-fields';
 import { CustomFieldInput } from './fields/CustomFieldInput';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
+import { RepeatControl } from './detail/RepeatControl';
 import { SubItemsPanel } from './detail/SubItemsPanel';
 import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
 
@@ -189,6 +190,9 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             </PropertyRow>
             <PropertyRow label={t('fields.startDate')} htmlFor={`pm-start-${item.id}`}>
                 <DatePicker id={`pm-start-${item.id}`} value={parseYMD(item.startDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { startDate: toYMD(d) })} />
+            </PropertyRow>
+            <PropertyRow label={t('fields.repeat')}>
+                <RepeatControl itemId={item.id} hasDueDate={item.dueDate !== null} />
             </PropertyRow>
             {projectFields
                 .filter((f) => !f.archived && f.projectId === item.projectId)

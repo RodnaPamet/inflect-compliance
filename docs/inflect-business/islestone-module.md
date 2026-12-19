@@ -1915,6 +1915,18 @@ As built (A7d1, repeats):
   mark (A7d2). Islestone's goal, estimate, waiting on and field-set copies
   arrive with those areas.
 
+As built (A7d2, repeats in the browser):
+- **The detail's Repeat row** (`detail/RepeatControl.tsx`): the rule in one
+  line, its next copy or why it is on hold, and for a viewer the read's
+  `viewer` admits, set or change it (one PUT with what the dialog states),
+  put it on hold or resume it (resuming makes them its owner), and stop it
+  through the undo toast. An item with no due date says it needs one. A copy
+  names its date and links to the item where the repeat was set.
+- **The series mark** beside a list row's title: "Repeats" on the item a
+  repeat is set on, "In a series" on each copy.
+- Data through `data/use-recurrence.ts`; copy `modules.pm.workItems.repeat.*`
+  in both catalogues.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
