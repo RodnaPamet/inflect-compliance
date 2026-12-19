@@ -721,7 +721,11 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // One primary is earned: "Start trial" in the trial dialog, its one commit.
 // The plan row's "Start trial" trigger is secondary, and switching a module
 // off ends in the shared confirm dialog's confirm button.
-const MAX_PRIMARY_COUNT = 235;
+// 2026-12-19 — Inflect Business P12.3a2 organization module seats: 235 -> 236.
+// One primary is earned: "Give seat" in the seat dialog, its one commit. The
+// module's "Seat" trigger and each seat's "Release" are secondary or ghost,
+// and releasing ends in the shared confirm dialog's confirm button.
+const MAX_PRIMARY_COUNT = 236;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

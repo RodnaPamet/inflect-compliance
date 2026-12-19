@@ -3,11 +3,13 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
 import { getOrgCtx } from '@/app-layer/context';
+import { listOrganizationModuleSeats } from '@/app-layer/usecases/module-seats';
 import { readModulePlansForOrganization } from '@/app-layer/usecases/module-subscriptions';
 import { getOrgModuleSettings } from '@/app-layer/usecases/org-module-grants';
 import { Heading } from '@/components/ui/typography';
 import { OrgForbiddenPage } from '../_components/OrgForbiddenPage';
 import { ModulePlansSection } from './ModulePlansSection';
+import { ModuleSeatsSection } from './ModuleSeatsSection';
 import { WorkspaceModuleSwitches } from './WorkspaceModuleSwitches';
 
 /**
@@ -22,11 +24,14 @@ import { WorkspaceModuleSwitches } from './WorkspaceModuleSwitches';
  *   Now         each granted module's commercial term: full use, read only or
  *               closed, and why (the term is eligibility only; a workspace's
  *               switch still decides).
+ *   Seats       each seat-sold module's named seats (P12.3a2): who holds one,
+ *               which invitation holds one, and giving or releasing one
+ *               (`/api/org/:slug/module-seats`, the seats' one writer).
  *   Workspaces  each live workspace's module switches
  *               (`PUT /api/org/:slug/modules`, the one writer of an opt-out).
  *
- * Gated on `canManageModules` (an organization owner or admin), as both
- * reads and both writes are; anybody else is told who manages it. An
+ * Gated on `canManageModules` (an organization owner or admin), as every
+ * read and write it uses is; anybody else is told who manages it. An
  * audit-edition organization never reaches it: the org edition rule is an
  * allowlist that does not name it. Non-members collapse to `notFound()`
  * through `getOrgCtx`, as the rest of the org tree does.
@@ -52,9 +57,10 @@ export default async function OrgModulesPage({ params }: PageProps) {
         return <OrgForbiddenPage orgSlug={orgSlug} message={t('forbiddenMessage')} />;
     }
 
-    const [settings, plans] = await Promise.all([
+    const [settings, plans, seats] = await Promise.all([
         getOrgModuleSettings(ctx),
         readModulePlansForOrganization(ctx),
+        listOrganizationModuleSeats(ctx),
     ]);
 
     return (
@@ -64,6 +70,7 @@ export default async function OrgModulesPage({ params }: PageProps) {
                 <p className="mt-1 text-sm text-content-muted">{t('intro')}</p>
             </div>
             <ModulePlansSection plans={JSON.parse(JSON.stringify(plans))} />
+            <ModuleSeatsSection seats={JSON.parse(JSON.stringify(seats))} />
             <WorkspaceModuleSwitches initial={JSON.parse(JSON.stringify(settings))} />
         </div>
     );

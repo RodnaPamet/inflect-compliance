@@ -13,7 +13,9 @@
  *      workspace opted out. Switching off asks first, naming the module and
  *      the workspace, and cancelling sends nothing; switching on saves at once;
  *      a refused save shows the server's sentence under that workspace.
- *   4. The page refuses a member who cannot manage modules, before any read.
+ *   4. The page refuses a member who cannot manage modules, before any read,
+ *      and otherwise renders the plans, the seats (org-module-seats.test.tsx)
+ *      and the switches.
  */
 import * as React from 'react';
 import { render, screen, within, cleanup } from '@testing-library/react';
@@ -77,6 +79,10 @@ jest.mock('@/app-layer/usecases/org-module-grants', () => ({
 const mockReadPlans = jest.fn();
 jest.mock('@/app-layer/usecases/module-subscriptions', () => ({
     readModulePlansForOrganization: (...a: unknown[]) => mockReadPlans(...a),
+}));
+const mockListSeats = jest.fn();
+jest.mock('@/app-layer/usecases/module-seats', () => ({
+    listOrganizationModuleSeats: (...a: unknown[]) => mockListSeats(...a),
 }));
 jest.mock('next-intl/server', () => ({
     getTranslations: async () => (key: string) => key,
@@ -354,6 +360,7 @@ describe('the page', () => {
     afterEach(() => {
         mockGetOrgModuleSettings.mockReset();
         mockReadPlans.mockReset();
+        mockListSeats.mockReset();
         mockCtx.permissions.canManageModules = true;
     });
 
@@ -363,14 +370,22 @@ describe('the page', () => {
         expect(screen.getByTestId('org-forbidden')).toHaveTextContent('forbiddenMessage');
         expect(mockGetOrgModuleSettings).not.toHaveBeenCalled();
         expect(mockReadPlans).not.toHaveBeenCalled();
+        expect(mockListSeats).not.toHaveBeenCalled();
     });
 
-    it('renders the plans and the workspace switches for an owner or admin', async () => {
+    it('renders the plans, the seats and the workspace switches for an owner or admin', async () => {
         mockGetOrgModuleSettings.mockResolvedValue(settings());
         mockReadPlans.mockResolvedValue(plans());
+        mockListSeats.mockResolvedValue({
+            modules: [{ module: 'CRM', granted: true, access: 'FULL', seats: 3, claimed: 0, reserved: 0 }],
+            seats: [],
+            truncated: false,
+            canManage: true,
+        });
         render(await OrgModulesPage({ params: Promise.resolve({ orgSlug: 'acme' }) }));
         expect(screen.getByTestId('org-modules-page')).toBeInTheDocument();
         expect(screen.getByTestId('org-module-plans')).toBeInTheDocument();
+        expect(screen.getByTestId('org-module-seats')).toBeInTheDocument();
         expect(screen.getByTestId('org-module-switches')).toBeInTheDocument();
     });
 });
