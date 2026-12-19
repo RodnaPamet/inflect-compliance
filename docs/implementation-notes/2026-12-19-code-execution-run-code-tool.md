@@ -37,7 +37,7 @@ and the register grants it, which is Step 4.
 | `src/lib/mcp/authorize.ts`, `src/lib/mcp/tools/registry.ts` | `codeExecution` on the invocation; the tool joins the read surface |
 | `src/lib/agentic/engine-tools/offer-tools.ts` | Every offered call goes through `aroundCall` when the binding is present |
 | `src/lib/agentic/tool-runner/execute.ts` | Builds the binding per segment, closes it at settle or park |
-| `prisma/migrations/20261219210000_code_execution_run_code/` | The artefact table, the claim column, the two SECURITY DEFINER functions |
+| `prisma/migrations/20261219230000_code_execution_run_code/` | The artefact table, the claim column, the two SECURITY DEFINER functions |
 | `tests/helpers/fake-openshell-gateway.ts` | The image's `code-runner run` / `collect` verbs |
 
 ## Decisions
