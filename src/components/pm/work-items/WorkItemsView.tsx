@@ -54,7 +54,7 @@ const WorkItemBoard = dynamic(() => import('./board/WorkItemBoard').then((m) => 
 
 export interface WorkItemsViewProps {
     /** The view's fixed scope: a project (and its team), a cycle (and its team, A6c), or none (every visible item). */
-    scope: { projectId?: string; teamId?: string; cycleId?: string };
+    scope: { projectId?: string; teamId?: string; cycleId?: string; milestoneId?: string };
     title: string;
     description?: string;
     /** Per-view key for the remembered columns, layout and swimlanes. */
@@ -67,6 +67,8 @@ export interface WorkItemsViewProps {
     savedViews?: SavedViewAffordances | null;
     /** Above the filters: a cycle's figures and burn-up (A6c). */
     summary?: ReactNode;
+    /** Links in the header beside the views menu (a project's milestones, A7b). */
+    links?: ReactNode;
 }
 
 interface DeletedRow extends WorkItemRow {
@@ -175,8 +177,8 @@ function DeletedView({ onBack }: { onBack: () => void }) {
 
 export function WorkItemsView(props: WorkItemsViewProps) {
     const filterScope = useMemo(
-        () => ({ projectId: props.scope.projectId, teamId: props.scope.teamId, fixedCycle: !!props.scope.cycleId }),
-        [props.scope.projectId, props.scope.teamId, props.scope.cycleId],
+        () => ({ projectId: props.scope.projectId, teamId: props.scope.teamId, fixedCycle: !!props.scope.cycleId, fixedMilestone: !!props.scope.milestoneId }),
+        [props.scope.projectId, props.scope.teamId, props.scope.cycleId, props.scope.milestoneId],
     );
     const { filterCtx, filterDefs } = useWorkItemFilterContext(filterScope, props.serverFilters);
     return (
@@ -186,7 +188,7 @@ export function WorkItemsView(props: WorkItemsViewProps) {
     );
 }
 
-function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs, savedViews, summary }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
+function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs, savedViews, summary, links }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
     const tBody = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const can = config.affordances;
@@ -274,9 +276,11 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
             ...(scope.projectId ? { projectId: scope.projectId } : {}),
             // A6c: a cycle's page reads that cycle's items, its team's.
             ...(scope.cycleId ? { cycleId: scope.cycleId, ...(scope.teamId ? { teamId: scope.teamId } : {}) } : {}),
+            // A7b: a milestone's page reads that milestone's items, its project's.
+            ...(scope.milestoneId ? { milestoneId: scope.milestoneId } : {}),
             order: sort,
         }),
-        [fromContext, scope.projectId, scope.cycleId, scope.teamId, sort],
+        [fromContext, scope.projectId, scope.cycleId, scope.milestoneId, scope.teamId, sort],
     );
     // The board reads one list per column; the list's own read is off while it shows.
     const list = useWorkItemList(filters, { enabled: rememberedKnown && layout === 'list' });
@@ -298,6 +302,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const createButton = can.create ? <Button id="pm-new-work-item-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={tBody('list.create')} onClick={() => setCreating({})} /> : null;
     const actions = (
         <div className="flex flex-wrap items-center gap-tight">
+            {links}
             {savedViews && (
                 <SavedViewsMenu
                     projectId={scope.projectId ?? null}
@@ -351,7 +356,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 onOpenChange={(open) => {
                     if (!open) setCreating(null);
                 }}
-                initial={{ projectId: scope.projectId ?? (scope.cycleId ? config.projects.find((p) => !p.archived && p.teamId === scope.teamId)?.id : undefined), stateId: creating?.stateId, cycleId: scope.cycleId }}
+                initial={{ projectId: scope.projectId ?? (scope.cycleId ? config.projects.find((p) => !p.archived && p.teamId === scope.teamId)?.id : undefined), stateId: creating?.stateId, cycleId: scope.cycleId, milestoneId: scope.milestoneId }}
                 onCreated={(item) => setSheetId(item.id)}
             />
             <WorkItemSheet workItemId={sheetId} onClose={() => setSheetId(null)} onOpenItem={(r) => setSheetId(r.id)} />

@@ -71,6 +71,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2Gap',
     'parentLabels.nis2External',
     'parentLabels.pmCycles',
+    'parentLabels.pmMilestones',
+    'parentLabels.pmProject',
     'parentLabels.pmProjects',
     'parentLabels.pmSettings',
     'parentLabels.pmTeams',
@@ -332,6 +334,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/pm/work-items/[workItemKey]': { href: '/pm/work-items', labelKey: 'parentLabels.pmWorkItems' },
     // A6c: a cycle is reached from the Cycles page.
     '/pm/cycles/[cycleId]': { href: '/pm/cycles', labelKey: 'parentLabels.pmCycles' },
+    // A7b: a project's milestones are reached from its page, a milestone from them.
+    '/pm/projects/[projectKey]/milestones': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    '/pm/projects/[projectKey]/milestones/[milestoneId]': { href: '/pm/projects/[projectKey]/milestones', labelKey: 'parentLabels.pmMilestones' },
     // P06.3c: a quote belongs to a deal and is reached from the deal sheet.
     '/crm/quotes/[quoteId]': { href: '/crm/deals', labelKey: 'parentLabels.crmDeals' },
     // P06.3d: the finance queue is reached from the CRM home.

@@ -1772,6 +1772,25 @@ As built (A7b1, an item's milestone in the views):
   only on a board of one project (`laneMovableInScope`), since a milestone is
   one project's.
 
+As built (A7b2, the milestone pages):
+- **A project's milestones** (`/pm/projects/[projectKey]/milestones`, linked
+  from the project page's header for a reader of milestones;
+  `MilestonesView`): each in the project's order with its due date, its
+  progress (done of scope) and a "late" or "complete" mark, linking to its
+  page. A reader the server offers `manageMilestones`, on a project that is
+  not archived, gets "Milestone" (a new one), Move up and down (one PATCH
+  naming the neighbour), Edit and Delete through the undo toast.
+- **A milestone's page** (`/pm/projects/[projectKey]/milestones/[milestoneId]`;
+  `MilestoneView`): the shared list and board scoped to the project and the
+  milestone (`WorkItemsView` with `scope.milestoneId`, so the list reads
+  `milestoneId`, offers no milestone filter, and a new item counts towards
+  it), with its due date, scope, done and share done above, and Edit and
+  Delete for `manageMilestones`. An unknown or invisible milestone is a 404.
+- **The server reads** (`src/lib/pm/server/milestone-pages.server.ts`): the
+  project by its key from the view configuration, then its milestones or the
+  one milestone, and the affordances. Islestone's milestone forecast is not
+  ported: forecasting lands with its own area.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

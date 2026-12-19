@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
+import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilestonesLink';
+import { mayReadMilestones } from '@/app-layer/policies/pm/milestone';
 import { pmWorkItemPageContext, serverFiltersOf } from '@/lib/pm/server/work-item-pages.server';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +20,7 @@ export default async function PmProjectPage({
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { tenantSlug, projectKey } = await params;
-    const { config, affordances, savedViews } = await pmWorkItemPageContext(tenantSlug, { projectKeyPrefix: projectKey });
+    const { ctx, config, affordances, savedViews } = await pmWorkItemPageContext(tenantSlug, { projectKeyPrefix: projectKey });
     const project = config.projects.find((p) => p.keyPrefix === projectKey.toUpperCase());
     if (!project) notFound();
     return (
@@ -30,6 +32,7 @@ export default async function PmProjectPage({
                 viewKey={`project:${project.id}`}
                 back={{ smart: true }}
                 savedViews={savedViews}
+                links={mayReadMilestones(ctx) ? <ProjectMilestonesLink keyPrefix={project.keyPrefix} /> : undefined}
                 serverFilters={serverFiltersOf(await searchParams)}
             />
         </WorkConfigProvider>
