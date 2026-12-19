@@ -71,6 +71,7 @@ import {
     calendarNotFresh,
     effectiveBookingStatus,
     isBookingOverlapRefusal,
+    lockHostBookingsInTx,
     isBookingTriggerRefusal,
     issueBookingLinkInTx,
     revokeUnusedBookingLinksInTx,
@@ -455,6 +456,8 @@ async function rescheduleInTx(
         return { kind: 'NOT_FRESH', freshness: busy?.freshness ?? null, refreshRequested: busy?.refreshRequested ?? false };
     }
     if (overlapsTaken(busy.intervals.map((b) => ({ from: b.startsAt, to: b.endsAt })), slot)) throw slotTaken();
+    // The host's booking writes wait their turn before the link's claim (#6567).
+    await lockHostBookingsInTx(db, ctx.tenantId, schedule.hostUserId);
     const claim = await claimOrReplay(db, ctx, link, now);
     if (claim === 'REFUSED') throw linkClosed();
     if (claim !== 'CLAIMED') return claim;

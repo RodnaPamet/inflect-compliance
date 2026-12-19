@@ -194,6 +194,18 @@ async function readVisibleBooking(db: PrismaTx, ctx: RequestContext, bookingId: 
     });
 }
 
+/**
+ * Serialise the writes that insert a booking of one host (#6567). Two
+ * concurrent inserts into an exclusion constraint can deadlock (each finds
+ * the other's row in progress and waits for it), so without this a race of
+ * overlapping holds ends in a deadlock, not `CrmBooking_host_no_overlap`'s
+ * refusal. Taken before the lapsed-hold expiry and the insert; the
+ * constraint stays the authority.
+ */
+export async function lockHostBookingsInTx(db: PrismaTx, tenantId: string, hostUserId: string): Promise<void> {
+    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `crm-booking-host:${tenantId}:${hostUserId}`);
+}
+
 /** Whether an error is the database refusing two bookings of one host at once. */
 export function isBookingOverlapRefusal(err: unknown): boolean {
     return dbErrorText(err).includes('CrmBooking_host_no_overlap') || dbErrorCode(err) === '23P01';
@@ -376,6 +388,7 @@ export async function holdCrmBooking(ctx: RequestContext, input: CrmBookingHoldI
             }
             if (overlapsTaken(busy.intervals.map((b) => ({ from: b.startsAt, to: b.endsAt })), slot)) return { kind: 'BUSY' };
 
+            await lockHostBookingsInTx(db, ctx.tenantId, schedule.hostUserId);
             // A lapsed hold of this host in the way no longer takes its time.
             await db.crmBooking.updateMany({
                 where: {
