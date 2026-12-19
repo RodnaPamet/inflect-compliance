@@ -38,8 +38,9 @@ import { parseStockQuantity } from '@/lib/crm/stock/quantity';
 import type { StockBalance } from '@/lib/crm/stock/contract';
 import { sqlCodeOf } from '../../helpers/source-blocks';
 
+/** The newest migration that (re)defines the movement's CHECK: P10.H widened its reasons. */
 const MIGRATION = sqlCodeOf(readFileSync(
-    join(process.cwd(), 'prisma/migrations/20261219120100_crm_stock_fulfilment/migration.sql'),
+    join(process.cwd(), 'prisma/migrations/20261219160000_crm_stock_duplicate_source/migration.sql'),
     'utf8',
 ));
 
@@ -63,7 +64,7 @@ function movement(kind: 'DELIVERY' | 'RETURN', quantity: string, over: { sourceI
     return read.movement;
 }
 
-const none = { totals: new Map<number, LineTotals>(), deliveryReferences: new Set<string>() };
+const none = { totals: new Map<number, LineTotals>(), deliveryReferences: new Set<string>(), sourceIds: new Set<string>() };
 
 describe('reading a movement', () => {
     it('reads a movement in the documented shape, quantities as exact text', () => {
@@ -178,6 +179,23 @@ describe('what a movement does to its order', () => {
             .toEqual({ state: 'REJECTED', reason: 'DUPLICATE_DELIVERY_REFERENCE' });
         expect(planStockMovement(movement('RETURN', '1', { deliveryReference: 'DN 1' }), order('PARTIALLY_FULFILLED'), [LINK], prior))
             .toMatchObject({ state: 'APPLIED' });
+    });
+
+    it('refuses a movement its order already counted under the same source id, of the same kind, whatever its delivery reference', () => {
+        // The read adapter switched with events pending: the second connection
+        // reads the first one's movement again, under its own source id.
+        const counted = { ...none, totals: new Map([[1, { delivered: BigInt(2000000), returned: BigInt(0) }]]), sourceIds: new Set(['DELIVERY:SRC-1']) };
+        for (const deliveryReference of [null, 'DN-OTHER']) {
+            expect(planStockMovement(movement('DELIVERY', '1', { sourceId: 'SRC-1', deliveryReference }), order('PARTIALLY_FULFILLED'), [LINK], counted))
+                .toEqual({ state: 'REJECTED', reason: 'DUPLICATE_SOURCE_ID' });
+        }
+        // A delivery reference already counted is named first, as it always was.
+        const both = { ...counted, deliveryReferences: new Set(['DELIVERY:DN 1']) };
+        expect(planStockMovement(movement('DELIVERY', '1', { sourceId: 'SRC-1', deliveryReference: 'DN 1' }), order('PARTIALLY_FULFILLED'), [LINK], both))
+            .toEqual({ state: 'REJECTED', reason: 'DUPLICATE_DELIVERY_REFERENCE' });
+        // Another source id, or a return under a delivery's id, still counts.
+        expect(planStockMovement(movement('DELIVERY', '1', { sourceId: 'SRC-2' }), order('PARTIALLY_FULFILLED'), [LINK], counted)).toMatchObject({ state: 'APPLIED' });
+        expect(planStockMovement(movement('RETURN', '1', { sourceId: 'SRC-1' }), order('PARTIALLY_FULFILLED'), [LINK], counted)).toMatchObject({ state: 'APPLIED' });
     });
 
     it('waits only for the lines somebody tracks: a service line does not hold fulfilment back', () => {

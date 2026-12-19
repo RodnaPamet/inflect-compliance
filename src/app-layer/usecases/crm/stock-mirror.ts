@@ -21,7 +21,11 @@
  * A movement is kept once per connection and source id (unique). Read again
  * with the same content it is REPLAYED (nothing written); read again with
  * other content it is SOURCE_CHANGED: the first reading stands and an audit
- * row says so. A movement that is not in the documented shape is kept
+ * row says so. Read through ANOTHER connection (the read adapter switched
+ * with events pending), a movement its order already counted under the same
+ * kind and source id is refused DUPLICATE_SOURCE_ID, and one under a
+ * delivery reference already counted DUPLICATE_DELIVERY_REFERENCE, so the
+ * same delivery never counts twice (P10.H). A movement that is not in the documented shape is kept
  * REFUSED as UNREADABLE when it has a usable source id; one without a usable
  * source id stops the read (`UNREADABLE_SOURCE`) and the cursor stays, so it
  * is never skipped. A readable movement is planned by the pure
@@ -215,7 +219,7 @@ async function planWrite(
     order: MirrorOrder | null,
 ): Promise<ReadableWrite> {
     if (!order) {
-        const plan = planStockMovement(movement, null, [], { totals: new Map(), deliveryReferences: new Set() });
+        const plan = planStockMovement(movement, null, [], { totals: new Map(), deliveryReferences: new Set(), sourceIds: new Set() });
         return { movement, state: 'REJECTED', reason: plan.state === 'REJECTED' ? plan.reason : 'UNKNOWN_ORDER' };
     }
     const lines = await db.crmSalesOrderLine.findMany({
@@ -226,7 +230,7 @@ async function planWrite(
     });
     const productIds = [...new Set(lines.map((l) => l.productId).filter((p): p is string => p !== null))];
     const itemIds = [...new Set(movement.lines.map((l) => l.externalItemId))];
-    const [links, totals, priorReferences] = await Promise.all([
+    const [links, totals, priorReferences, sameSource] = await Promise.all([
         db.crmStockItemLink.findMany({
             where: {
                 tenantId: ctx.tenantId,
@@ -243,10 +247,17 @@ async function planWrite(
             take: 1000,
             select: { kind: true, deliveryReference: true },
         }),
+        // The same movement read through another connection (P10.H): asked
+        // exactly, by its source id, so no cap on the order's history can hide it.
+        db.crmStockMovement.findFirst({
+            where: { tenantId: ctx.tenantId, orderId: order.id, state: 'APPLIED', kind: movement.kind, sourceId: movement.sourceId },
+            select: { kind: true, sourceId: true },
+        }),
     ]);
     const prior = {
         totals,
         deliveryReferences: new Set(priorReferences.map((m) => `${m.kind}:${foldDeliveryReference(m.deliveryReference ?? '')}`)),
+        sourceIds: new Set(sameSource ? [`${sameSource.kind}:${sameSource.sourceId}`] : []),
     };
     const plan = planStockMovement(movement, { status: order.status, lines }, links satisfies PlanLink[], prior);
     return plan.state === 'APPLIED'

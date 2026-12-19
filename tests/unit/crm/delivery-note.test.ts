@@ -19,7 +19,7 @@ import {
     storedFields,
     type DeliveryTemplateDefinition,
 } from '@/lib/crm/delivery-note/fields';
-import { canonicalDeliveryNoteContent, deliveryNoteRef, type DeliveryNoteContent } from '@/lib/crm/delivery-note/content';
+import { canonicalDeliveryNoteContent, deliveryDayOf, deliveryNoteRef, type DeliveryNoteContent } from '@/lib/crm/delivery-note/content';
 import { buildDeliveryNoteDocumentModel, renderDeliveryNoteDocument, type DeliveryNoteDocumentInput } from '@/lib/crm/delivery-note/render';
 import { sampleDeliveryNoteContent } from '@/lib/crm/delivery-note/sample';
 import { formatDay } from '@/lib/crm/quote-document/format';
@@ -179,6 +179,15 @@ describe('the values filled into a template', () => {
 });
 
 describe('a delivery note’s content', () => {
+    it('dates a delivery by its day in Bulgaria, summer and winter, never by its UTC day (НАП)', () => {
+        // 01:30 in Sofia, in winter (UTC+2) and in summer (UTC+3), is the day before in UTC.
+        expect(deliveryDayOf(new Date('2026-11-04T23:30:00Z'))).toBe('2026-11-05');
+        expect(deliveryDayOf(new Date('2026-07-14T22:30:00Z'))).toBe('2026-07-15');
+        // A delivery in the day is the same day either way.
+        expect(deliveryDayOf(new Date('2026-11-04T10:00:00Z'))).toBe('2026-11-04');
+        expect(deliveryDayOf(new Date('2026-11-04T21:59:59Z'))).toBe('2026-11-04');
+    });
+
     it('hashes the same whatever order its lines came in', () => {
         const a = content();
         const b = content({ lines: [...a.lines].reverse() });

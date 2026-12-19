@@ -35,6 +35,7 @@ export const CRM_STOCK_REFUSAL_REASONS = [
     'OVER_DELIVERY',
     'OVER_RETURN',
     'DUPLICATE_DELIVERY_REFERENCE',
+    'DUPLICATE_SOURCE_ID',
 ] as const;
 export type CrmStockRefusalReason = (typeof CRM_STOCK_REFUSAL_REASONS)[number];
 
@@ -188,6 +189,15 @@ export interface PlanPrior {
     totals: ReadonlyMap<number, LineTotals>;
     /** `<kind>:<folded delivery reference>` of every movement already applied to the order. */
     deliveryReferences: ReadonlySet<string>;
+    /**
+     * `<kind>:<source id>` of a movement already applied to the order under
+     * this movement's source id, through ANY connection (P10.H). The same
+     * connection never reads one twice (its source ids are unique), but a
+     * second connection to the same stock system does when the read adapter
+     * is switched with events pending: the movement is the same one, so it
+     * counts once whatever its delivery reference says.
+     */
+    sourceIds: ReadonlySet<string>;
 }
 
 export type StockMovementPlan =
@@ -263,6 +273,7 @@ export function planStockMovement(
         && prior.deliveryReferences.has(`${movement.kind}:${foldDeliveryReference(movement.deliveryReference)}`)) {
         return refuse('DUPLICATE_DELIVERY_REFERENCE');
     }
+    if (prior.sourceIds.has(`${movement.kind}:${movement.sourceId}`)) return refuse('DUPLICATE_SOURCE_ID');
 
     const totals = new Map<number, LineTotals>();
     for (const [position, t] of prior.totals) totals.set(position, { ...t });

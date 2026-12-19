@@ -44,6 +44,7 @@ import { getBlockedReason, isDownloadAllowed } from '@/lib/storage/av-scan';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import {
     canonicalDeliveryNoteContent,
+    deliveryDayOf,
     deliveryNoteRef,
     type DeliveryNoteContent,
     type DeliveryNoteLine,
@@ -51,7 +52,7 @@ import {
 } from '@/lib/crm/delivery-note/content';
 import { DELIVERY_ADDRESS_MAX, DELIVERY_NOTE_LAYOUT, oneLine, parseFieldValues, canonicalFieldValues } from '@/lib/crm/delivery-note/fields';
 import { renderDeliveryNoteDocument } from '@/lib/crm/delivery-note/render';
-import { utcDayOf, type QuoteDocumentLocale } from '@/lib/crm/quote-document/format';
+import type { QuoteDocumentLocale } from '@/lib/crm/quote-document/format';
 import { assertCrm, assertCrmFulfilment, crmFulfilmentDbContext, isCrmFulfilmentWorker, isRecordId } from './policy';
 import { CRM_COMMAND_KEY } from './deals';
 import { CRM_CONFIRMED_ORDER_STATUSES, salesOrderReference } from './order-policy';
@@ -395,7 +396,7 @@ async function planNoteInTx(db: PrismaTx, ctx: RequestContext, movementId: strin
         customerReference: order.customerReference,
         shopReference: order.shopReference,
         deliveryReference: movement.deliveryReference,
-        deliveredOn: utcDayOf(movement.occurredAt),
+        deliveredOn: deliveryDayOf(movement.occurredAt),
         seller: partyOfSeller(sellerOf(order.revision.sellerJson)),
         buyer: partyOfBuyer(buyer),
         deliverToAddress,
