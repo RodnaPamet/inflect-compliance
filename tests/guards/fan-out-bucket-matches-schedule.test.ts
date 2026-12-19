@@ -75,6 +75,8 @@ const DISPATCHERS: ReadonlyArray<{ schedule: string; file: string }> = [
     // no-ops: nothing errors, the schedule reports complete, and a terminated
     // employee's account stays enabled ~18h longer than the cadence promises.
     { schedule: 'identity-leaver-dispatch', file: 'identity-leaver.ts' },
+    // Inflect Business P11.3a. Four-hourly cron, four-hourly bucket.
+    { schedule: 'module-automation-sweep-dispatch', file: 'module-automation-sweep-dispatch.ts' },
 ];
 
 /**

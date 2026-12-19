@@ -460,6 +460,15 @@ model AutomationRule {
   /// draw sub-flow-call relationships between maps. No FK — the group node
   /// lives in a ProcessMap, not a constrainable table.
   subFlowGroupId         String?
+  /// The module this rule belongs to (Inflect Business P11.3a), or NULL for
+  /// the legacy product's rules. Set at creation and never changed (trigger).
+  /// A module's rule is written only by its module: the generic rule surface
+  /// neither lists nor changes one, and its trigger, action and chain columns
+  /// are frozen (trigger), so only its name, status and counters move. The
+  /// row policy `module_visibility` hides it, and its executions, from a
+  /// transaction that does not hold the module, and every read through the
+  /// owning client names this column.
+  sourceModule           GrantedModule?
   createdByUserId        String?
   updatedByUserId        String?
   createdAt              DateTime              @default(now())
@@ -474,6 +483,9 @@ model AutomationRule {
   prevRules     AutomationRule[]      @relation("RuleChain")
   elseRule      AutomationRule?       @relation("RuleElseChain", fields: [elseRuleId, tenantId], references: [id, tenantId])
   elsePrevRules AutomationRule[]      @relation("RuleElseChain")
+  crmRevisions  CrmAutomationRuleRevision[]
+  crmRuns       CrmAutomationRun[]
+  crmFirings    CrmAutomationFiring[]
 
   @@unique([tenantId, name])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
@@ -490,6 +502,7 @@ model AutomationRule {
   @@index([nextRuleId])
   @@index([elseRuleId])
   @@index([tenantId, subFlowGroupId])
+  @@index([tenantId, sourceModule, status])
   @@schema("public")
 }
 

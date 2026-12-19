@@ -235,6 +235,7 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/channels',
     // P08.3c: its booking schedules.
     '/admin/crm/booking-schedules',
+    '/admin/crm/automation-rules',
     // P10.1b: its order policy.
     '/admin/crm/order-settings',
     // P10.2b: its stock system.

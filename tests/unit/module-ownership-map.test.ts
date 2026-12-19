@@ -199,11 +199,13 @@ describe('owners', () => {
         // the reply sender, and P08.3d the page a customer's booking link
         // opens at, beside the link's public route. P09.2a2 adds campaign
         // dispatch and the opt-out push; P09.3a the sink's event reader; P10.1a
-        // the orders' schema file. PM (Islestone, P2)
+        // the orders' schema file; P11.3a the automation schema file and the
+        // idle-deal sweep. PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route, A1 its first schema file (the work core). A later phase
         // that adds one widens this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
+            'jobs.crm-automation-sweep',
             'jobs.crm-campaign-dispatch',
             'jobs.crm-channel-sync',
             'jobs.crm-deal-stage-changed',
@@ -225,6 +227,7 @@ describe('owners', () => {
             'routes.page:erp',
             'routes.page:pm',
             'routes.public:crm-booking',
+            'schemaFiles.crm-automation.prisma',
             'schemaFiles.crm-channels.prisma',
             'schemaFiles.crm-marketing.prisma',
             'schemaFiles.crm-orders.prisma',

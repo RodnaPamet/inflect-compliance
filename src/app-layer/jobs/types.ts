@@ -1041,6 +1041,10 @@ export interface JobPayloadMap {
     'crm-marketing-optout-push': ModuleEventJobPayload;
     /** Inflect Business P09.3a: CRM records what the marketing sink reported about its messages. */
     'crm-marketing-sink-events': ModuleEventJobPayload;
+    /** Inflect Business P11.3a: CRM sweeps one workspace's enabled rules. */
+    'crm-automation-sweep': CrmAutomationSweepPayload;
+    /** Inflect Business P11.3a: enqueue each module's automation sweep per workspace. */
+    'module-automation-sweep-dispatch': ModuleAutomationSweepDispatchPayload;
     'sync-pull': SyncPullPayload;
     'compliance-snapshot': ComplianceSnapshotPayload;
     'sla-monitor': SlaMonitorPayload;
@@ -1476,6 +1480,17 @@ export interface CalendarPushTenantPayload {
 }
 
 export interface IdentitySyncDispatchPayload {
+    // no fields — cron-triggered global fan-out
+    _?: never;
+}
+
+/** crm-automation-sweep — sweep one workspace's enabled CRM rules (Inflect Business P11.3a). */
+export interface CrmAutomationSweepPayload {
+    tenantId: string;
+}
+
+/** module-automation-sweep-dispatch — enqueue each module's sweep per workspace with an enabled rule. */
+export interface ModuleAutomationSweepDispatchPayload {
     // no fields — cron-triggered global fan-out
     _?: never;
 }
@@ -2215,6 +2230,22 @@ export const JOB_DEFAULTS: Record<JobName, {
         backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 100,
         removeOnFail: 500,
+    },
+    'crm-automation-sweep': {
+        // Retried: a sweep only emits events, and each firing is unique by
+        // rule, deal and idle period, so a second sweep creates nothing twice.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'module-automation-sweep-dispatch': {
+        // One attempt: a failed fan-out is picked up by the next four-hour
+        // run, and each sweep it enqueues is deduped per bucket.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 50,
+        removeOnFail: 100,
     },
     'sync-pull': {
         attempts: 3,

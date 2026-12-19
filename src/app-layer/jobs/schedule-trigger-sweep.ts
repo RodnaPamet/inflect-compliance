@@ -153,7 +153,8 @@ export async function runScheduleTriggerSweep(
         const startMs = performance.now();
 
         const rules = await prisma.automationRule.findMany({
-            where: { triggerEvent: 'SCHEDULE', status: 'ENABLED', deletedAt: null },
+            // A module's rule carries no schedule (CHECK `AutomationRule_module_rule_shape`).
+            where: { triggerEvent: 'SCHEDULE', status: 'ENABLED', deletedAt: null, sourceModule: null },
             select: { id: true, tenantId: true, scheduleConfigJson: true },
             take: 2000,
         });

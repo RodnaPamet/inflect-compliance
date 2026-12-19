@@ -86,7 +86,10 @@ describe('Executor Registry — tenantId propagation audit', () => {
             // a global fan-out that reads { id, tenantId, provider } across
             // tenants and enqueues a per-(tenant, provider) identity-joiner-pass,
             // which IS tenant-scoped and is not exempt.
-            if (['health-check', 'sync-pull', 'schedule-trigger-sweep', 'sharepoint-delta-sync-dispatch', 'sharepoint-subscription-renew', 'risk-appetite-monitor', 'risk-snapshot', 'report-delivery', 'dau-mau-aggregator', 'onboarding-abandonment-sweep', 'nvd-cve-sync', 'compliance-posture-summary-dispatch', 'identity-sync-dispatch', 'hris-sync-dispatch', 'cloud-posture-collect-dispatch', 'identity-leaver-dispatch', 'identity-joiner-dispatch', 'calendar-push-dispatch'].includes(jobName)) continue;
+            // module-automation-sweep-dispatch (P11.3a) is a global fan-out:
+            // it reads { tenantId, sourceModule } off enabled module rules
+            // and enqueues a per-tenant module sweep carrying the tenantId.
+            if (['module-automation-sweep-dispatch', 'health-check', 'sync-pull', 'schedule-trigger-sweep', 'sharepoint-delta-sync-dispatch', 'sharepoint-subscription-renew', 'risk-appetite-monitor', 'risk-snapshot', 'report-delivery', 'dau-mau-aggregator', 'onboarding-abandonment-sweep', 'nvd-cve-sync', 'compliance-posture-summary-dispatch', 'identity-sync-dispatch', 'hris-sync-dispatch', 'cloud-posture-collect-dispatch', 'identity-leaver-dispatch', 'identity-joiner-dispatch', 'calendar-push-dispatch'].includes(jobName)) continue;
 
             // If the parameter is named _payload, it means tenantId is being ignored
             if (paramName.startsWith('_')) {

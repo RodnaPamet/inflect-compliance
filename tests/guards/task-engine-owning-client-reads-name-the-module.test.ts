@@ -21,53 +21,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { repoFiles, repoRelative } from '../helpers/repo-files';
-import { allCallExpressionsOf, codeOf } from '../helpers/source-blocks';
+import { owningClientReadsNamingNoModule } from '../helpers/owning-client-module-reads';
 
 const ROOT = path.resolve(__dirname, '../..');
-const CLIENTS = ['prisma', 'prismaRead'];
 const DELEGATES = ['task', 'taskLink', 'taskComment', 'taskWatcher', 'taskReminder'];
-const READS = ['findMany', 'findFirst', 'findFirstOrThrow', 'findUnique', 'findUniqueOrThrow', 'count', 'groupBy', 'aggregate'];
 
 const files = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
     .filter((rel) => !rel.startsWith('src/app-layer/repositories/'));
 
-/**
- * The receivers that are the owning client in this file: the client's own
- * names, and every parameter typed `PrismaClient` or a local alias admitting
- * it (a job handed the global client by its dispatcher, as the task-due
- * reminder and the automation executor are). A tenant
- * transaction is typed otherwise (`PrismaTx`, `TenantDb`), so it is not one.
- */
-function owningClientsOf(code: string): string[] {
-    // A local alias that admits the client (`type Db = PrismaClient | …`) is
-    // the client too: the automation executor is handed the global client
-    // under one.
-    const aliases = [...code.matchAll(/\btype\s+([A-Za-z_$][\w$]*)\s*=\s*[^;]*\bPrismaClient\b(?!\s*\[)/g)]
-        .filter((m) => !/\bPick\s*</.test(m[0]))
-        .map((m) => m[1]);
-    const types = ['PrismaClient', ...aliases].join('|');
-    const params = [...code.matchAll(new RegExp(`\\b([A-Za-z_$][\\w$]*)\\??\\s*:\\s*(?:${types})\\b`, 'g'))].map(
-        (m) => m[1],
-    );
-    return [...new Set([...CLIENTS, ...params])];
-}
-
 function offenders(rel: string, src: string): string[] {
-    const code = codeOf(src);
-    const found: string[] = [];
-    for (const client of owningClientsOf(code)) {
-        for (const delegate of DELEGATES) {
-            for (const read of READS) {
-                const callee = `${client}.${delegate}.${read}`;
-                if (!code.includes(`${callee}(`)) continue;
-                for (const call of allCallExpressionsOf(code, callee)) {
-                    if (!/\bsourceModule\b/.test(call)) found.push(`${rel}: ${callee}(…)`);
-                }
-            }
-        }
-    }
-    return found;
+    return owningClientReadsNamingNoModule(rel, src, DELEGATES);
 }
 
 describe('task-engine reads through the owning client name the module', () => {

@@ -54,17 +54,19 @@ export async function getAutomationAnalytics(
     const since = new Date(Date.now() - windowDays * 86_400_000);
 
     return runInTenantContext(ctx, async (db) => {
+        // The legacy product's rules only: a module's rule (P11.3a) is
+        // reported on its module's own surface.
         const [totalRules, enabledRules, rules, rows] = await Promise.all([
-            db.automationRule.count({ where: { tenantId: ctx.tenantId, deletedAt: null } }),
+            db.automationRule.count({ where: { tenantId: ctx.tenantId, deletedAt: null, sourceModule: null } }),
             db.automationRule.count({
-                where: { tenantId: ctx.tenantId, deletedAt: null, status: 'ENABLED' },
+                where: { tenantId: ctx.tenantId, deletedAt: null, status: 'ENABLED', sourceModule: null },
             }),
             db.automationRule.findMany({
-                where: { tenantId: ctx.tenantId },
+                where: { tenantId: ctx.tenantId, sourceModule: null },
                 select: { id: true, name: true },
             }),
             db.automationExecution.findMany({
-                where: { tenantId: ctx.tenantId, createdAt: { gte: since } },
+                where: { tenantId: ctx.tenantId, createdAt: { gte: since }, rule: { sourceModule: null } },
                 select: {
                     ruleId: true,
                     status: true,

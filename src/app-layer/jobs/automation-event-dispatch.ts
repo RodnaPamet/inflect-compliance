@@ -40,6 +40,7 @@ import type {
 import type { AutomationTriggerFilter } from '../automation/types';
 import type { AutomationEventDispatchPayload } from './types';
 import { readRulesWithTenantDek } from '../automation/tenant-dek-read';
+import { moduleEventRuleId, moduleOfAutomationEvent } from '../automation/events';
 
 export interface AutomationEventDispatchResult {
     tenantId: string;
@@ -99,6 +100,22 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 /**
+ * The rule-id term of the dispatcher's read. A manual re-trigger names one
+ * rule; a module's event names one rule (`moduleEventRuleId`). When both
+ * name a rule they must agree, and a module's event naming none fires
+ * nothing: `{ in: [] }`, never "every rule".
+ */
+export function ruleIdRestriction(
+    targetRuleId: string | undefined,
+    moduleRuleId: string | null | undefined,
+): { id?: string | { in: string[] } } {
+    if (moduleRuleId === undefined) return targetRuleId ? { id: targetRuleId } : {};
+    if (moduleRuleId === null) return { id: { in: [] } };
+    if (targetRuleId && targetRuleId !== moduleRuleId) return { id: { in: [] } };
+    return { id: moduleRuleId };
+}
+
+/**
  * Main entry point — called by the BullMQ executor for
  * 'automation-event-dispatch'.
  */
@@ -128,7 +145,9 @@ export async function runAutomationEventDispatch(
             }
 
             // 1. Load matching enabled rules. Epic 6 — a manual re-trigger
-            //    targets ONE rule via payload.targetRuleId.
+            //    targets ONE rule via payload.targetRuleId. A module's event
+            //    (P11.3a) names the one rule it may fire.
+            const ruleIdWhere = ruleIdRestriction(payload.targetRuleId, moduleEventRuleId(event));
             const rules = await readRulesWithTenantDek(event.tenantId, () =>
                 prisma.automationRule.findMany({
                     where: {
@@ -136,7 +155,12 @@ export async function runAutomationEventDispatch(
                         triggerEvent: event.event,
                         status: 'ENABLED',
                         deletedAt: null,
-                        ...(payload.targetRuleId ? { id: payload.targetRuleId } : {}),
+                        // A module's event (P11.3a) loads only that module's
+                        // rules, and every other event only the legacy
+                        // product's: a module's rule never fires for a legacy
+                        // event, nor a legacy rule for a module's.
+                        sourceModule: moduleOfAutomationEvent(event.event),
+                        ...ruleIdWhere,
                     },
                     orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
                 }),

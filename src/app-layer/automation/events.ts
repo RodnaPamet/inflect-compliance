@@ -12,6 +12,7 @@
  * the automation layer can plug into the same event stream without a
  * translation table.
  */
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 export const AUTOMATION_EVENTS = {
     // ─── Risk lifecycle ───
@@ -80,4 +81,43 @@ export function isKnownAutomationEvent(
     value: string
 ): value is AutomationEventName {
     return (AUTOMATION_EVENT_NAMES as readonly string[]).includes(value);
+}
+
+/**
+ * Events a MODULE emits for its own rules (Inflect Business P11.3a), each with
+ * the module that owns it. Kept out of `AUTOMATION_EVENTS` on purpose: the
+ * generic builder never offers one, the generic rule surface refuses a rule
+ * naming one (`MODULE_EVENT_OWN_RULES`), and the event dispatcher loads, for
+ * one of these, only the rules whose `sourceModule` is its module. A module's
+ * rule is written by that module's own usecases, on the same `AutomationRule`
+ * table, and fires through the same dispatcher and executor.
+ */
+export const MODULE_AUTOMATION_EVENTS = {
+    /** A CRM deal has not changed for a rule's idle period (P11.3a). */
+    CRM_DEAL_IDLE: 'CRM',
+} as const satisfies Record<string, GrantedModuleId>;
+
+export type ModuleAutomationEventName = keyof typeof MODULE_AUTOMATION_EVENTS;
+
+/** The module that owns an event, or null for the legacy product's events. */
+export function moduleOfAutomationEvent(event: string): GrantedModuleId | null {
+    return Object.prototype.hasOwnProperty.call(MODULE_AUTOMATION_EVENTS, event)
+        ? MODULE_AUTOMATION_EVENTS[event as ModuleAutomationEventName]
+        : null;
+}
+
+/**
+ * The ONE rule a module's event may fire (P11.3a). A module's event is
+ * emitted by the module's own sweep for one named rule, and names it in its
+ * data as `automationRuleId`: the dispatcher loads that rule and no other, so
+ * one rule's sweep never fires a sibling rule of the same module. Returns
+ * `undefined` for a legacy event (no restriction), and `null` for a module's
+ * event that names no rule, which fires nothing.
+ */
+export function moduleEventRuleId(event: { event: string; data?: unknown }): string | null | undefined {
+    if (moduleOfAutomationEvent(event.event) === null) return undefined;
+    const data = event.data;
+    if (!data || typeof data !== 'object') return null;
+    const ruleId = (data as Record<string, unknown>).automationRuleId;
+    return typeof ruleId === 'string' && ruleId.length > 0 ? ruleId : null;
 }

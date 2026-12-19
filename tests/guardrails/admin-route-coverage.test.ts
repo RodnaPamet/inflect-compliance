@@ -125,6 +125,11 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/delivery-note-templates/[templateId]/route.ts',
     'admin/crm/delivery-note-templates/[templateId]/versions/route.ts',
     'admin/crm/delivery-note-templates/[templateId]/preview/route.ts',
+    // CRM's idle-deal rules (P11.3a), the same section and key, a person's.
+    'admin/crm/automation-rules/route.ts',
+    'admin/crm/automation-rules/[ruleId]/route.ts',
+    'admin/crm/automation-rules/[ruleId]/status/route.ts',
+    'admin/crm/automation-rules/preview/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

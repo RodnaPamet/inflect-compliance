@@ -2,6 +2,14 @@ import { Prisma } from '@prisma/client';
 import { PrismaTx } from '@/lib/db-context';
 import { RequestContext } from '../types';
 import { badRequest } from '@/lib/errors/types';
+import { moduleOfAutomationEvent } from './events';
+
+/** A module's own event (P11.3a) is refused on every generic write path. */
+function refuseModuleEvent(triggerEvent: string | undefined): void {
+    if (triggerEvent !== undefined && moduleOfAutomationEvent(triggerEvent) !== null) {
+        throw badRequest("MODULE_EVENT_OWN_RULES: this event is a module's own; only that module's rules subscribe to it");
+    }
+}
 import type {
     AutomationRuleListFilters,
     CreateAutomationRuleInput,
@@ -20,6 +28,12 @@ import type {
  *
  * Every query filters by `ctx.tenantId`. The Postgres RLS policy
  * enforces the same invariant as belt-and-braces.
+ *
+ * This is the GENERIC rule surface, and it reaches the legacy product's rules
+ * only (`sourceModule: null` in every query, P11.3a). A module's rule is
+ * written by its module's own usecases: here it is neither listed, read,
+ * changed, toggled, archived nor a chain target, and the database freezes its
+ * trigger, action and chain columns whatever writes it.
  */
 export class AutomationRuleRepository {
     static async list(
@@ -36,7 +50,7 @@ export class AutomationRuleRepository {
 
     static async getById(db: PrismaTx, ctx: RequestContext, id: string) {
         return db.automationRule.findFirst({
-            where: { id, tenantId: ctx.tenantId },
+            where: { id, tenantId: ctx.tenantId, sourceModule: null },
         });
     }
 
@@ -57,6 +71,7 @@ export class AutomationRuleRepository {
                 triggerEvent: event,
                 status: 'ENABLED',
                 deletedAt: null,
+                sourceModule: null,
             },
             orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
         });
@@ -67,6 +82,7 @@ export class AutomationRuleRepository {
         ctx: RequestContext,
         input: CreateAutomationRuleInput
     ) {
+        refuseModuleEvent(input.triggerEvent);
         // Verify chain link targets belong to THIS tenant before writing them.
         //
         // `create` writes `nextRuleId`/`elseRuleId` as RAW FK SCALARS, and
@@ -89,7 +105,7 @@ export class AutomationRuleRepository {
             // ONE query for both fields — a per-field lookup would be an N+1
             // (and the query-shape ratchet rightly rejects reads inside loops).
             const found = await db.automationRule.findMany({
-                where: { id: { in: linkIds }, tenantId: ctx.tenantId },
+                where: { id: { in: linkIds }, tenantId: ctx.tenantId, sourceModule: null },
                 select: { id: true },
             });
             const ok = new Set(found.map((r: { id: string }) => r.id));
@@ -139,8 +155,9 @@ export class AutomationRuleRepository {
         id: string,
         input: UpdateAutomationRuleInput
     ) {
+        refuseModuleEvent(input.triggerEvent);
         const existing = await db.automationRule.findFirst({
-            where: { id, tenantId: ctx.tenantId },
+            where: { id, tenantId: ctx.tenantId, sourceModule: null },
         });
         if (!existing) return null;
 
@@ -199,7 +216,7 @@ export class AutomationRuleRepository {
 
     static async archive(db: PrismaTx, ctx: RequestContext, id: string) {
         const existing = await db.automationRule.findFirst({
-            where: { id, tenantId: ctx.tenantId, deletedAt: null },
+            where: { id, tenantId: ctx.tenantId, deletedAt: null, sourceModule: null },
         });
         if (!existing) return null;
 
@@ -227,7 +244,7 @@ export class AutomationRuleRepository {
         status: 'ENABLED' | 'DISABLED',
     ) {
         const existing = await db.automationRule.findFirst({
-            where: { id, tenantId: ctx.tenantId },
+            where: { id, tenantId: ctx.tenantId, sourceModule: null },
         });
         if (!existing || existing.status === 'ARCHIVED' || existing.deletedAt) {
             return null;
@@ -259,6 +276,7 @@ export class AutomationRuleRepository {
     ): Prisma.AutomationRuleWhereInput {
         const where: Prisma.AutomationRuleWhereInput = {
             tenantId: ctx.tenantId,
+            sourceModule: null,
         };
         if (!filters.includeDeleted) where.deletedAt = null;
         if (filters.status) where.status = filters.status;

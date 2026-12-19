@@ -47,14 +47,14 @@ describe('list', () => {
         const arg = call<{ where: Record<string, unknown>; orderBy: unknown }>(
             db.automationRule.findMany,
         );
-        expect(arg.where).toEqual({ tenantId: 't-1', deletedAt: null });
+        expect(arg.where).toEqual({ tenantId: 't-1', deletedAt: null, sourceModule: null });
         expect(arg.orderBy).toEqual([{ priority: 'desc' }, { createdAt: 'desc' }]);
     });
 
     it('includes soft-deleted rows on request', async () => {
         await AutomationRuleRepository.list(db as never, ctx, { includeDeleted: true });
         expect(call<{ where: Record<string, unknown> }>(db.automationRule.findMany).where)
-            .toEqual({ tenantId: 't-1' });
+            .toEqual({ tenantId: 't-1', sourceModule: null });
     });
 
     it('applies each optional filter', async () => {
@@ -67,6 +67,7 @@ describe('list', () => {
             .toEqual({
                 tenantId: 't-1',
                 deletedAt: null,
+                sourceModule: null,
                 status: 'ENABLED',
                 triggerEvent: 'risk.created',
                 actionType: 'WEBHOOK',
@@ -77,9 +78,11 @@ describe('list', () => {
 describe('getById / findEnabledForEvent', () => {
     it('reads a single rule scoped to the tenant', async () => {
         await AutomationRuleRepository.getById(db as never, ctx, 'r-9');
+        // A module's rule (P11.3a) is its module's: the generic surface never reads one.
         expect(call<{ where: unknown }>(db.automationRule.findFirst).where).toEqual({
             id: 'r-9',
             tenantId: 't-1',
+            sourceModule: null,
         });
     });
 
@@ -96,6 +99,7 @@ describe('getById / findEnabledForEvent', () => {
             triggerEvent: 'risk.created',
             status: 'ENABLED',
             deletedAt: null,
+            sourceModule: null,
         });
         // Ties break oldest-first so rule order is stable across dispatches.
         expect(arg.orderBy).toEqual([{ priority: 'desc' }, { createdAt: 'asc' }]);
@@ -334,6 +338,7 @@ describe('archive', () => {
             id: 'r-1',
             tenantId: 't-1',
             deletedAt: null,
+            sourceModule: null,
         });
     });
 

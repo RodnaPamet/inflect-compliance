@@ -689,7 +689,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Template", the sheet's "New version", "Rename" and "Archive" are
 // secondary; renaming reuses the shared name dialog and archiving the shared
 // confirm dialog.
-const MAX_PRIMARY_COUNT = 227;
+// 2026-12-19 — Inflect Business P11.3a2 CRM rules page: 227 -> 228. One
+// primary is earned: "Save" (or "Add rule") in the rule dialog, its one
+// commit. The list's "Rule" trigger, "Preview", and the rule sheet's "Edit",
+// "Turn on", "Pause" and "Archive" are secondary, and archiving ends in the
+// shared confirm dialog's destructive button.
+const MAX_PRIMARY_COUNT = 228;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -132,6 +132,7 @@ const reads = {
     listCrmBookingSchedules: jest.fn(async (_ctx: unknown, _opts?: { includeInactive?: boolean }) => ({ items: [] })),
     listCrmStockConnections: jest.fn(async () => ({ connections: [] })),
     listCrmDeliveryNoteTemplates: jest.fn(async (_ctx: unknown) => ({ templates: [] })),
+    listCrmAutomationRules: jest.fn(async (_ctx: unknown, _opts?: { includeArchived?: boolean }) => ({ rules: [] })),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -195,6 +196,17 @@ jest.mock('@/app-layer/usecases/crm/stock-connections', () => ({
 jest.mock('@/app-layer/usecases/crm/delivery-note-templates', () => ({
     __esModule: true,
     listCrmDeliveryNoteTemplates: (ctx: unknown) => reads.listCrmDeliveryNoteTemplates(ctx),
+}));
+// The idle-deal rules (P11.3a2).
+jest.mock('@/app-layer/usecases/crm/automation-rules', () => ({
+    __esModule: true,
+    listCrmAutomationRules: (ctx: unknown, opts?: { includeArchived?: boolean }) => reads.listCrmAutomationRules(ctx, opts),
+}));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/AutomationRulesClient', () => ({
+    __esModule: true,
+    AutomationRulesClient: function AutomationRulesClient() {
+        return null;
+    },
 }));
 jest.mock('@/app-layer/usecases/crm/orders', () => ({
     __esModule: true,
@@ -313,6 +325,8 @@ import { DeliveryNoteTemplatesClient } from '@/app/t/[tenantSlug]/(app)/admin/cr
 import CrmAccountingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/accounting/page';
 import CrmChannelSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/channels/page';
 import CrmBookingScheduleSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/page';
+import CrmAutomationRulesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/page';
+import { AutomationRulesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/AutomationRulesClient';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -357,6 +371,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm/accounting': CrmAccountingSettingsPage,
     '/admin/crm/channels': CrmChannelSettingsPage,
     '/admin/crm/booking-schedules': CrmBookingScheduleSettingsPage,
+    '/admin/crm/automation-rules': CrmAutomationRulesPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
     '/admin/dsar-requests': DsarPage,
@@ -763,6 +778,37 @@ describe('CRM delivery-note templates — the sales manager key (P10.3b)', () =>
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.listCrmDeliveryNoteTemplates).toHaveBeenCalledTimes(1);
         expect(find(el, DeliveryNoteTemplatesClient)?.props.initial).toEqual({ templates: [] });
+    });
+});
+
+describe('CRM rules — the sales manager key (P11.3a2)', () => {
+    test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and nothing is read', async (role) => {
+        expectAdminForbidden(await render('/admin/crm/automation-rules', role));
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('an ADMIN whose custom role withholds crm.team_manage gets the forbidden page', async () => {
+        const base = getPermissionsForRole('ADMIN');
+        currentCtx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...base, crm: { ...base.crm, team_manage: false } },
+        });
+        const el = await (CrmAutomationRulesPage as unknown as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({}),
+        });
+        expectAdminForbidden(el);
+        expect(reads.listCrmAutomationRules).not.toHaveBeenCalled();
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads every rule, archived ones too, and the pipelines', async (role) => {
+        const el = await render('/admin/crm/automation-rules', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.listCrmAutomationRules).toHaveBeenCalledTimes(1);
+        expect(reads.listCrmAutomationRules.mock.calls[0][1]).toEqual({ includeArchived: true });
+        expect(reads.listCrmPipelines).toHaveBeenCalledTimes(1);
+        expect(find(el, AutomationRulesClient)?.props.initial).toEqual({ rules: [] });
     });
 });
 

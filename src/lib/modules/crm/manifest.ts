@@ -178,11 +178,15 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     ],
     // Pipeline stage settings (P04.2b), the product catalogue and the quote
     // settings (P06.1): the sales manager's, `crm.team_manage`.
-    adminPages: ['admin/crm', 'admin/crm/accounting', 'admin/crm/booking-schedules', 'admin/crm/channels', 'admin/crm/delivery-notes', 'admin/crm/order-settings', 'admin/crm/products', 'admin/crm/quote-settings', 'admin/crm/stock'],
+    adminPages: ['admin/crm', 'admin/crm/accounting', 'admin/crm/automation-rules', 'admin/crm/booking-schedules', 'admin/crm/channels', 'admin/crm/delivery-notes', 'admin/crm/order-settings', 'admin/crm/products', 'admin/crm/quote-settings', 'admin/crm/stock'],
     adminApis: [
         'admin/crm/accounting-connections',
         'admin/crm/accounting-connections/[connectionId]',
         'admin/crm/accounting-connections/[connectionId]/capability-check',
+        'admin/crm/automation-rules',
+        'admin/crm/automation-rules/[ruleId]',
+        'admin/crm/automation-rules/[ruleId]/status',
+        'admin/crm/automation-rules/preview',
         'admin/crm/booking-schedules',
         'admin/crm/booking-schedules/[scheduleId]',
         'admin/crm/channels',
@@ -218,6 +222,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/crm/accounting', labelKey: 'crm.settings.accounting.navLabel', permission: 'crm.finance_review' },
         { href: 'admin/crm/channels', labelKey: 'crm.settings.channels.navLabel', permission: 'crm.team_manage' },
         { href: 'admin/crm/booking-schedules', labelKey: 'crm.settings.bookingSchedules.navLabel', permission: 'crm.team_manage' },
+        { href: 'admin/crm/automation-rules', labelKey: 'crm.settings.automation.navLabel', permission: 'crm.team_manage' },
     ],
     orgPages: ['crm'],
     navigation: [
@@ -233,7 +238,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'crm/search', labelKey: 'crm.nav.search' },
     ],
     permissions: ['crm.view', 'crm.leads_manage', 'crm.accounts_manage', 'crm.team_manage', 'crm.import', 'crm.forms_manage', 'crm.deals_manage', 'crm.quotes_approve', 'crm.finance_review', 'crm.mail_review', 'crm.campaigns_manage', 'crm.campaigns_approve', 'crm.fulfilment'],
-    jobs: ['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send', 'crm-campaign-dispatch', 'crm-marketing-optout-push', 'crm-marketing-sink-events'],
+    jobs: ['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send', 'crm-campaign-dispatch', 'crm-marketing-optout-push', 'crm-marketing-sink-events', 'crm-automation-sweep'],
     search: [],
     taskPage: 'crm/tasks',
 };

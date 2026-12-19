@@ -1158,8 +1158,16 @@ describe('CRM not held', () => {
             expect({ table, n: rows[0].n }).toEqual({ table, n: 0 });
         }
 
-        // P10 adds no job; CRM's jobs run for no workspace without CRM, and for none a payload does not name.
-        expect(CRM_MANIFEST.jobs).toEqual(['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send', 'crm-campaign-dispatch', 'crm-marketing-optout-push', 'crm-marketing-sink-events']);
+        // P10 adds no job (P11.3a adds the idle-deal sweep); CRM's jobs run for no workspace without CRM, and for none a payload does not name.
+        expect(CRM_MANIFEST.jobs).toEqual([
+            'crm-deal-stage-changed',
+            'crm-channel-sync',
+            'crm-mail-reply-send',
+            'crm-campaign-dispatch',
+            'crm-marketing-optout-push',
+            'crm-marketing-sink-events',
+            'crm-automation-sweep',
+        ]);
         expect(await readModuleJobAdmission('CRM', { tenantId: LEGACY })).toEqual({ admitted: false, reason: 'MODULE_NOT_HELD' });
         for (const jobName of CRM_MANIFEST.jobs) {
             const payload = { outboxEventId: id, entityType: 'CrmSalesOrder', entityId: id, policyRevision: MODULE_POLICY_REVISION };

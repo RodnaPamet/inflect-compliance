@@ -174,9 +174,13 @@ describe('an executor that computes a refusal must report one', () => {
             // 72 since `evidence-request-release` (Infleqt Audit 4Uj), which
             // refuses nothing: a draft that could not be released is the job
             // working, recorded on the draft and counted in `failed`.
-            callSites: 72,
+            // 74 since `crm-automation-sweep` and
+            // `module-automation-sweep-dispatch` (P11.3a), which refuse
+            // nothing: a rule whose author no longer stands is recorded as
+            // its run's outcome, and a fan-out failure is counted.
+            callSites: 74,
             carryingASignal: 15,
-            withoutASignal: 57,
+            withoutASignal: 59,
         });
     });
 

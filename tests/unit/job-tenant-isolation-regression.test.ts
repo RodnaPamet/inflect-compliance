@@ -341,6 +341,11 @@ describe('Executor Registry — structural tenant-scope guards', () => {
     const EXEMPT_JOBS = [
     // Cross-tenant fan-out: it DISCOVERS tenants and enqueues a child per
     // tenant. The child (calendar-push-tenant) carries tenantId and is not exempt.
+    // module-automation-sweep-dispatch (Inflect Business P11.3a) is the same
+    // class: it reads { tenantId, sourceModule } off enabled module rules
+    // across tenants and enqueues a per-tenant module sweep, which carries
+    // the tenantId and IS tenant-scoped.
+    'module-automation-sweep-dispatch',
     'calendar-push-dispatch','health-check', 'sync-pull', 'schedule-trigger-sweep', 'sharepoint-delta-sync-dispatch', 'sharepoint-subscription-renew', 'risk-appetite-monitor', 'risk-snapshot', 'report-delivery', 'dau-mau-aggregator', 'onboarding-abandonment-sweep', 'nvd-cve-sync', 'compliance-posture-summary-dispatch', 'identity-sync-dispatch', 'hris-sync-dispatch', 'cloud-posture-collect-dispatch', 'identity-leaver-dispatch',
     // identity-joiner-dispatch (#2687) is the leaver dispatcher's twin and the
     // read is the same narrow one: { id, tenantId, provider } for enabled
@@ -420,6 +425,8 @@ describe('Payload Type Contract — tenantId field audit', () => {
     // CompliancePostureDispatchPayload (daily fan-out cron) has no single
     // tenantId — it enqueues per-tenant CompliancePostureSummaryPayload jobs.
     const EXEMPT_PAYLOADS = [
+    // The module rule sweep fan-out (P11.3a); its child CrmAutomationSweepPayload carries a tenant.
+    'ModuleAutomationSweepDispatchPayload',
     'CalendarPushDispatchPayload','HealthCheckPayload', 'SyncPullPayload', 'ScheduleTriggerSweepPayload', 'SharePointDeltaSyncDispatchPayload', 'SharePointSubscriptionRenewPayload', 'RiskAppetiteMonitorPayload', 'RiskSnapshotPayload', 'ReportDeliveryPayload', 'DauMauAggregatorPayload', 'OnboardingAbandonmentPayload', 'NvdCveSyncPayload', 'CompliancePostureDispatchPayload', 'IdentitySyncDispatchPayload', 'HrisSyncDispatchPayload', 'CloudPostureCollectDispatchPayload', 'IdentityLeaverDispatchPayload',
     // The cross-tenant joiner fan-out (#2687). The tenant is what it DISCOVERS;
     // its child IdentityJoinerPassPayload carries one and is not exempt.

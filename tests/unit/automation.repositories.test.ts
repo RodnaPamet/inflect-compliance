@@ -111,7 +111,7 @@ describe('AutomationRuleRepository — tenant scoping + query shape', () => {
         await AutomationRuleRepository.getById(db, makeCtx(), 'rule-42');
 
         expect(automationRule.findFirst).toHaveBeenCalledWith({
-            where: { id: 'rule-42', tenantId: 'tenant-xyz' },
+            where: { id: 'rule-42', tenantId: 'tenant-xyz', sourceModule: null },
         });
     });
 
@@ -129,6 +129,7 @@ describe('AutomationRuleRepository — tenant scoping + query shape', () => {
             triggerEvent: 'RISK_STATUS_CHANGED',
             status: 'ENABLED',
             deletedAt: null,
+            sourceModule: null,
         });
         expect(call.orderBy).toEqual([
             { priority: 'desc' },

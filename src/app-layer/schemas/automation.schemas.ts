@@ -8,8 +8,21 @@
  */
 import { z } from 'zod';
 import { AutomationActionType, AutomationRuleStatus } from '@prisma/client';
+import { moduleOfAutomationEvent } from '@/app-layer/automation/events';
 
 const Name = z.string().min(1, 'Name is required').max(200).transform((s) => s.trim());
+
+/**
+ * A trigger event of the generic rule builder. A module's own event (P11.3a,
+ * `MODULE_AUTOMATION_EVENTS`) is refused: only that module's rules subscribe
+ * to it, written by the module's own usecases.
+ */
+const TriggerEvent = z
+    .string()
+    .min(1, 'Trigger event is required')
+    .refine((event) => moduleOfAutomationEvent(event) === null, {
+        message: "MODULE_EVENT_OWN_RULES: this event is a module's own; only that module's rules subscribe to it",
+    });
 const OptionalDescription = z
     .union([z.string().max(2000).transform((s) => s.trim()), z.null()])
     .optional();
@@ -174,7 +187,7 @@ export const CreateAutomationRuleSchema = z
     .object({
         name: Name,
         description: OptionalDescription,
-        triggerEvent: z.string().min(1, 'Trigger event is required'),
+        triggerEvent: TriggerEvent,
         triggerFilter: TriggerFilter,
         actionType: z.nativeEnum(AutomationActionType),
         actionConfig: z.record(z.string(), z.unknown()),
@@ -199,7 +212,7 @@ export const UpdateAutomationRuleSchema = z
     .object({
         name: Name.optional(),
         description: OptionalDescription,
-        triggerEvent: z.string().min(1).optional(),
+        triggerEvent: TriggerEvent.optional(),
         triggerFilter: TriggerFilter,
         actionType: z.nativeEnum(AutomationActionType).optional(),
         actionConfig: z.record(z.string(), z.unknown()).optional(),

@@ -137,6 +137,8 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     // takes `crm.team_manage`, held by a person and never a key.
     '/admin/crm/channels': { keys: ['admin.view', 'crm.team_manage'] },
     '/admin/crm/booking-schedules': { keys: ['admin.view', 'crm.team_manage'] },
+    // CRM's idle-deal rules (P11.3a2): every rule route takes `crm.team_manage`, a person only.
+    '/admin/crm/automation-rules': { keys: ['admin.view', 'crm.team_manage'] },
     // `listAgentCredentials` asserts `canAdmin`.
     '/admin/mcp': { keys: ['admin.view'], tier: 'canAdmin' },
     // The legacy reconciliation queue (#5695, owner decisions 2026-11-15: the

@@ -19,6 +19,7 @@ page	admin/audit-log	-	ADMIT	ADMIT	ADMIT
 page	admin/billing	-	ADMIT	ADMIT	REFUSE
 page	admin/crm	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/accounting	-	REFUSE	REFUSE	REFUSE
+page	admin/crm/automation-rules	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/booking-schedules	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/channels	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/delivery-notes	-	REFUSE	REFUSE	REFUSE
@@ -388,6 +389,12 @@ api	admin/crm/accounting-connections	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/accounting-connections/[connectionId]	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/accounting-connections/[connectionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/accounting-connections/[connectionId]/capability-check	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/automation-rules	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/automation-rules	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/automation-rules/[ruleId]	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/automation-rules/[ruleId]	PATCH	REFUSE	REFUSE	REFUSE
+api	admin/crm/automation-rules/[ruleId]/status	PUT	REFUSE	REFUSE	REFUSE
+api	admin/crm/automation-rules/preview	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/booking-schedules	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/booking-schedules	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/booking-schedules/[scheduleId]	GET	REFUSE	REFUSE	REFUSE

@@ -934,6 +934,17 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     CrmStockFixtureMovement:
         'usecases/crm/stock-connections.ts reads the synthetic provider\'s feed in order (equality on tenantId and ' +
         'connectionId, seq after the cursor, ORDER BY seq, take 50), served by the unique [tenantId, connectionId, seq].',
+    CrmAutomationRuleRevision:
+        'usecases/crm/automation-rules.ts reads one rule\'s revisions newest first (equality on tenantId and ' +
+        'automationRuleId, ORDER BY revision DESC, take 50) and usecases/crm/automation-sweep.ts the revisions of ' +
+        'at most 21 rules, served by the unique [tenantId, automationRuleId, revision].',
+    CrmAutomationRun:
+        'usecases/crm/automation-rules.ts reads one rule\'s sweeps newest first (equality on tenantId and ' +
+        'automationRuleId, ORDER BY startedAt DESC, take 20), served by [tenantId, automationRuleId, startedAt].',
+    CrmAutomationFiring:
+        'usecases/crm/automation-rules.ts reads one rule\'s follow-ups newest first (equality on tenantId and ' +
+        'automationRuleId, ORDER BY createdAt DESC, take 50), served by [tenantId, automationRuleId, createdAt]; a ' +
+        'page of deals\' periods by the unique [tenantId, automationRuleId, dealId, idleSince].',
     CrmDeliveryNoteTemplate:
         'usecases/crm/delivery-note-templates.ts lists a workspace\'s templates, every one or the live ones (equality ' +
         'on tenantId, ORDER BY templateLabelKey, id, take 50, at most 50 exist), served by the unique [tenantId, ' +
