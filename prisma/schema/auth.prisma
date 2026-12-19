@@ -539,6 +539,11 @@ model Tenant {
   pmMilestones          Milestone[]
   // A7d: repeats.
   pmWorkItemRecurrences WorkItemRecurrence[]
+  // A8: intake.
+  pmProjectIntakes       ProjectIntake[]
+  pmIntakeNotifyMembers  IntakeNotifyMember[]
+  pmIntakeForms          IntakeForm[]
+  pmIntakeRequests       IntakeRequest[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1219,6 +1224,8 @@ model TenantMembership {
   pmAssignedWorkItems WorkItem[]         @relation("PmWorkItemAssignee")
   pmWatchedWorkItems  WorkItemWatcher[]  @relation("PmWorkItemWatcherMember")
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
+  // A8: the PM projects whose intake notify list names this member.
+  pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child

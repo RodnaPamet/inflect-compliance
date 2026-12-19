@@ -394,6 +394,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ProjectTemplate: 'tests/integration/pm-project-templates.test.ts',
     // PM A7d — a work item's repeat.
     WorkItemRecurrence: 'tests/integration/pm-repeats.test.ts',
+    // PM A8 — a project's intake, its notify list, forms and requests.
+    ProjectIntake: 'tests/integration/pm-intake.test.ts',
+    IntakeNotifyMember: 'tests/integration/pm-intake.test.ts',
+    IntakeForm: 'tests/integration/pm-intake.test.ts',
+    IntakeRequest: 'tests/integration/pm-intake.test.ts',
 };
 
 /**
