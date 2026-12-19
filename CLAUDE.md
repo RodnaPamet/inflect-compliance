@@ -3747,8 +3747,17 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**. Only Step 1's substrate is built, and no
-agent can reach it: the transport's exec takes a bounded stdin, a gateway-side
+the source of truth for intent**. Steps 1 and 2 are built, and no agent can
+reach either. Step 2 is the run's sandbox (`code-execution/session.ts`): one
+sandbox per run segment, created on first use and reused, its lease (owner
+`agent-code-execution`, naming the run, no provider; CHECK
+`OpenShellSandboxLease_code_sandbox_shape`) and `SANDBOX_CREATED` written
+before the first exec, deleted and awaited at settle or park, and a new
+segment deletes an earlier one's before it creates its own; the daily
+`data-lifecycle` pass deletes a code sandbox whose run is no longer RUNNING
+(`usecases/code-sandbox-reconcile.ts`). Read an earlier segment's lease only
+under the run lease's fence, or a worker that lost the run deletes its
+successor's sandbox. Step 1 is the substrate: the transport's exec takes a bounded stdin, a gateway-side
 timeout and a per-stream output limit; the code policy
 (`openshell/code-policy.ts`) carries no network rule, by TYPE (an empty
 tuple); `openshell/code-staging.ts` caps what goes in and comes back before
