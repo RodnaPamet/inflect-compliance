@@ -35,9 +35,8 @@ import {
     storedFields,
     type DeliveryTemplateDefinition,
 } from '@/lib/crm/delivery-note/fields';
-import { canonicalDeliveryNoteContent, type DeliveryNoteParty, type DeliveryNoteTemplateContent } from '@/lib/crm/delivery-note/content';
+import { canonicalDeliveryNoteContent, deliveryDayOf, type DeliveryNoteParty, type DeliveryNoteTemplateContent } from '@/lib/crm/delivery-note/content';
 import { renderDeliveryNoteDocument } from '@/lib/crm/delivery-note/render';
-import { utcDayOf } from '@/lib/crm/quote-document/format';
 import { sampleDeliveryNoteContent } from '@/lib/crm/delivery-note/sample';
 import { assertCrmStockManager, crmFulfilmentDbContext, crmGate, isCrmFulfilmentWorker, isCrmStockManager, isRecordId, recordDenial } from './policy';
 import { staleVersion, isUniqueViolation } from './records';
@@ -526,7 +525,7 @@ export async function previewCrmDeliveryNoteTemplate(
         const v = await readTemplateVersion(db, ctx.tenantId, templateId, versionInput ?? t.latestVersion);
         return { template: t, version: v, seller: await sellerForPreview(db, ctx.tenantId) };
     });
-    const content = sampleDeliveryNoteContent(templateContentOf(template.templateLabel, version), locale, utcDayOf(new Date()), seller);
+    const content = sampleDeliveryNoteContent(templateContentOf(template.templateLabel, version), locale, deliveryDayOf(new Date()), seller);
     const bytes = await renderDeliveryNoteDocument({
         content,
         contentHash: sha256Hex(canonicalDeliveryNoteContent(content)),

@@ -27024,7 +27024,8 @@
             "AMBIGUOUS_LINE": "The item is on more than one line of the order, so no line could be chosen.",
             "OVER_DELIVERY": "It would deliver more than was ordered.",
             "OVER_RETURN": "It would return more than was delivered.",
-            "DUPLICATE_DELIVERY_REFERENCE": "Another movement already carries that delivery reference."
+            "DUPLICATE_DELIVERY_REFERENCE": "Another movement already carries that delivery reference.",
+            "DUPLICATE_SOURCE_ID": "The same movement was already counted, read through another stock connection."
           }
         }
       },

@@ -17,7 +17,21 @@
  *
  * Pure and client-safe.
  */
+import { localDateOf } from '@/lib/tasks/deadline';
 import { DELIVERY_NOTE_LAYOUT, type DeliveryFieldDefinition } from './fields';
+
+/**
+ * The zone a delivery note's day is read in (P10.H, the НАП check): the day
+ * the goods left, in Bulgaria. A delivery at 01:30 in Sofia is 23:30 the day
+ * before in UTC, and the note names the day the customer and the revenue
+ * agency would.
+ */
+export const DELIVERY_NOTE_TIME_ZONE = 'Europe/Sofia';
+
+/** The calendar day a delivery happened on in Bulgaria, `YYYY-MM-DD` (never its UTC day). */
+export function deliveryDayOf(occurredAt: Date): string {
+    return localDateOf(occurredAt, DELIVERY_NOTE_TIME_ZONE);
+}
 
 export type DeliveryNoteLocale = 'en' | 'bg';
 
@@ -60,7 +74,7 @@ export interface DeliveryNoteContent {
     shopReference: string | null;
     /** The provider's own delivery reference, when it gave one. */
     deliveryReference: string | null;
-    /** The delivery's UTC calendar day, `YYYY-MM-DD`. */
+    /** The delivery's calendar day in Bulgaria (`deliveryDayOf`), `YYYY-MM-DD`. */
     deliveredOn: string;
     seller: DeliveryNoteParty;
     buyer: DeliveryNoteParty;

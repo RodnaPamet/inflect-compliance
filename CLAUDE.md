@@ -6511,7 +6511,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   movement or REJECTS it with a reason (unknown order or item, cancelled or
   unconfirmed order, a unit that differs, an item not on the order, a
   delivery reference already used, delivering more than ordered, returning
-  more than delivered), never trimming it; the trigger
+  more than delivered), never trimming it. A movement the order already
+  counted under the same kind and source id through ANOTHER connection (the
+  read adapter switched with events pending) is `DUPLICATE_SOURCE_ID`
+  (P10.H: before it, such a movement with no delivery reference, or another
+  one, counted twice and could be issued a second delivery note); the trigger
   `crm_stock_movement_line_guard` holds the same limits. Each movement is
   written in its own transaction under the connection's refresh lock, the
   order's revision lock (the one cancelling takes), the order's row and its
@@ -6584,7 +6588,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `ORDER_DELIVERY_NOTE_ISSUED` fact on the account timeline; a command id
   replays the first answer (409 `CRM_DELIVERY_NOTE_COMMAND_REUSED`
   otherwise). Its delivery date is the movement's own, apart from the
-  order's, the confirmation's and any payment's dates. The address and
+  order's, the confirmation's and any payment's dates, printed as its
+  calendar day in Bulgaria (`deliveryDayOf`, Europe/Sofia; P10.H: a
+  delivery at 01:30 in Sofia is not the day before). The address and
   field values are encrypted; a note and a version are written once and
   `app_user` has no DELETE (trigger `crm_delivery_note_guard` also admits
   a note only for an APPLIED delivery of its own order). Every read of the
