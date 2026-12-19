@@ -126,7 +126,7 @@ describe('encryptFieldForModel', () => {
         const deps = makeDeps({ batches: [[]] });
         await encryptFieldForModel(deps, 'Risk', 'treatmentNotes', DEFAULTS);
         expect(deps.queryCalls[0].sql).toContain("NOT LIKE 'v1:%'");
-        expect(deps.queryCalls[0].sql).toContain(`FROM "Risk"`);
+        expect(deps.queryCalls[0].sql).toContain(`FROM "public"."Risk"`);
         expect(deps.queryCalls[0].sql).toContain(`"treatmentNotes"`);
     });
 

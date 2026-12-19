@@ -112,6 +112,11 @@ const SEAMS = [
         target: 'src/lib/modules/{m}/jobs',
         reason: "P04.1 (D16): the one job runner imports each module's declared jobs and runs a `crm-…` / `erp-…` / `pm-…` job only while the workspace holds the module (readModuleJobAdmission). The dependency points from the runner to the module, never back.",
     },
+    {
+        importer: 'src/app-layer/usecases/member-removal-hooks',
+        target: 'src/lib/modules/{m}/member-removal',
+        reason: "P8: Platform's member removal runs each module's declared hook in its own transaction, so a key from a module table to the membership does not refuse the delete. The dependency points from the removal to the module, never back.",
+    },
 ];
 
 /**
@@ -126,6 +131,7 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/execute', reason: 'executeInTenant / executeInLegacy: context plus tenant binding.' },
     { path: 'src/app-layer/request-context-kind', reason: 'Which kind of principal a context carries.' },
     { path: 'src/app-layer/policies/common', reason: 'assertCanRead / assertCanWrite / assertCanAdmin, the shared policy floor.' },
+    { path: 'src/app-layer/usecases/member-removal-hooks', reason: "The member-removal hook's interface a module implements (P8). Its registry imports the module's declared hook through a SEAM." },
     { path: 'src/app-layer/events/audit', reason: 'logEvent, the one writer of the hash-chained audit trail.' },
     { path: 'src/app-layer/events/webhook-headers', reason: 'The canonical outbound webhook headers (Epic E.2).' },
     { path: 'src/app-layer/automation/', reason: 'The automation event backbone, owned by Platform.' },

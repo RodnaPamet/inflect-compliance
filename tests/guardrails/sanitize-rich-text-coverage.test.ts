@@ -246,6 +246,12 @@ const RICH_TEXT_COVERAGE: Readonly<
     // helper leads.ts (the enquiry) and timeline.ts (a note) store them through.
     CrmLead: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
     CrmTimelineEvent: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
+    // The PM module (Islestone; module map, A1): every stored document passes the
+    // module's one door, `sanitizeItemTextDocument`, which runs each text node
+    // through sanitizePlainText and each link through sanitizeUrlText (F2b). A2's
+    // writers call it; their files join here with them.
+    WorkItem: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
+    PmComment: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
     // P04 — a stage change's note (why a closed deal was reopened, or a move
     // corrected) goes through the same `crmText` helper in records.ts.
     CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },

@@ -240,6 +240,11 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'VendorAssessmentTemplate.name': 'An assessment template name.',
     'VendorEvidenceBundle.name': 'An evidence bundle name.',
     'Nis2GapDomain.name': 'A NIS2 gap domain name (localised JSON).',
+    'Team.name': "A PM module team's name.",
+    'WorkflowState.name': "A PM module workflow state's name.",
+    'Project.name': "A PM module project's name.",
+    'WorkItemType.name': "A PM module work item type's name.",
+    'Label.name': "A PM module label's name.",
 
     // ─── Files ───
     'Evidence.fileName': 'An uploaded file name.',

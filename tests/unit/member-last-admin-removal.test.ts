@@ -24,6 +24,13 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
 }));
 
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
+// The PM module's member-removal hook (Islestone module A1) runs its own SQL
+// against the module's tables; it is proved against a real database in
+// tests/integration/pm-work-core.test.ts. Here it is a no-op, so this suite
+// reads only the membership rule it is about.
+jest.mock('@/lib/modules/pm/member-removal', () => ({
+    pmMemberRemovalHook: { beforeMembershipLock: jest.fn(), afterMembershipLock: jest.fn() },
+}));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/audit', () =>
     strictMock('@/lib/audit', jest.requireActual('@/lib/audit'), {

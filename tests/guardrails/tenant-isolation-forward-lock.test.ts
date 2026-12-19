@@ -343,6 +343,23 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // P05.3 — a task reminder: another workspace holding the same module
     // reads none, settles none and writes none for a task it does not hold.
     TaskReminder: 'tests/integration/task-reminders.test.ts',
+    // PM A1 — the PM module's work core: a workspace holding PM sees only its
+    // own rows of every table, a context that does not hold PM sees none, and
+    // a write into another workspace, or without PM, is refused.
+    Team: 'tests/integration/pm-work-core.test.ts',
+    WorkflowState: 'tests/integration/pm-work-core.test.ts',
+    Project: 'tests/integration/pm-work-core.test.ts',
+    ProjectKeyPrefix: 'tests/integration/pm-work-core.test.ts',
+    ProjectKeySequence: 'tests/integration/pm-work-core.test.ts',
+    WorkItemType: 'tests/integration/pm-work-core.test.ts',
+    WorkItem: 'tests/integration/pm-work-core.test.ts',
+    WorkItemKeyAlias: 'tests/integration/pm-work-core.test.ts',
+    WorkItemRelation: 'tests/integration/pm-work-core.test.ts',
+    Label: 'tests/integration/pm-work-core.test.ts',
+    WorkItemLabel: 'tests/integration/pm-work-core.test.ts',
+    PmComment: 'tests/integration/pm-work-core.test.ts',
+    WorkItemWatcher: 'tests/integration/pm-work-core.test.ts',
+    WorkItemLink: 'tests/integration/pm-work-core.test.ts',
 };
 
 /**

@@ -201,8 +201,8 @@ describe('owners', () => {
         // dispatch and the opt-out push; P09.3a the sink's event reader; P10.1a
         // the orders' schema file. PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
-        // API route. A later phase that adds one widens this list in the same
-        // diff.
+        // API route, A1 its first schema file (the work core). A later phase
+        // that adds one widens this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-campaign-dispatch',
             'jobs.crm-channel-sync',
@@ -229,6 +229,7 @@ describe('owners', () => {
             'schemaFiles.crm-marketing.prisma',
             'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
+            'schemaFiles.pm-work.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });
         for (const [root, owner] of Object.entries(map.reservedRoots)) {

@@ -20716,6 +20716,7 @@
       "MEMBER_INVITE_REVOKED": "Member invite revoked",
       "MEMBER_LINE_OF_DEFENCE_CHANGED": "Member line of defence changed",
       "MEMBER_REMOVED": "Member removed",
+      "WORK_ITEMS_UNASSIGNED_ON_MEMBER_REMOVAL": "Work items unassigned on member removal",
       "MEMBER_ROLE_CHANGED": "Member role changed",
       "MFA_CHALLENGE_FAILED": "MFA challenge failed",
       "MFA_CHALLENGE_PASSED": "MFA challenge passed",
@@ -21578,7 +21579,21 @@
       "crm_stock_fixture_movement": "CRM synthetic stock movement",
       "crm_delivery_note_template": "CRM delivery-note template",
       "crm_delivery_note_template_version": "CRM delivery-note template version",
-      "crm_delivery_note": "CRM delivery note"
+      "crm_delivery_note": "CRM delivery note",
+      "team": "Team",
+      "workflow_state": "Workflow state",
+      "project": "Project",
+      "project_key_prefix": "Project key prefix",
+      "project_key_sequence": "Project key sequence",
+      "work_item_type": "Work item type",
+      "work_item": "Work item",
+      "work_item_key_alias": "Work item key alias",
+      "work_item_relation": "Work item relation",
+      "label": "Label",
+      "work_item_label": "Work item label",
+      "pm_comment": "Work item comment",
+      "work_item_watcher": "Work item watcher",
+      "work_item_link": "Work item link"
     }
   },
   "workspaceText": {

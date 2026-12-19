@@ -582,8 +582,8 @@ describe('runKeyRotation — the PII columns (#5070)', () => {
 
         await runKeyRotation({ tenantId: 'tenant-A', initiatedByUserId: 'admin' });
 
-        expect(selected.filter((sql) => sql.includes('FROM "User"'))).toHaveLength(0);
-        expect(selected.filter((sql) => sql.includes('FROM "Account"'))).toHaveLength(0);
+        expect(selected.filter((sql) => sql.includes('FROM "public"."User"'))).toHaveLength(0);
+        expect(selected.filter((sql) => sql.includes('FROM "public"."Account"'))).toHaveLength(0);
     });
 });
 
@@ -597,9 +597,9 @@ describe('rotateGlobalPiiColumns — the half a per-tenant job cannot do (#5070)
 
         await rotateGlobalPiiColumns();
 
-        expect(selected.filter((sql) => sql.includes('FROM "User"')).length)
+        expect(selected.filter((sql) => sql.includes('FROM "public"."User"')).length)
             .toBeGreaterThan(0);
-        expect(selected.filter((sql) => sql.includes('FROM "Account"')).length)
+        expect(selected.filter((sql) => sql.includes('FROM "public"."Account"')).length)
             .toBeGreaterThan(0);
         // The discriminator: a tenant predicate here would return nothing on a
         // table that has no such column, and the sweep would report a clean

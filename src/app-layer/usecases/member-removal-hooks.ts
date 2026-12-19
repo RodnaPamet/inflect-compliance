@@ -32,6 +32,7 @@
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '../types';
+import { pmMemberRemovalHook } from '@/lib/modules/pm/member-removal';
 
 /** The membership being removed. */
 export interface RemovedMember {
@@ -49,13 +50,13 @@ export interface MemberRemovalHook {
 
 /**
  * Each granted module's hook, or `null` where none of its tables names a
- * member. PM's arrives with the first module table that names one (its
- * `clearRowsNamingMember`, with Islestone's lock order).
+ * member. PM's arrived with its work core (A1): `pm."WorkItem"`'s assignee,
+ * cleared with Islestone's lock order.
  */
 export const MEMBER_REMOVAL_HOOKS: Readonly<Record<GrantedModuleId, MemberRemovalHook | null>> = {
     CRM: null,
     ERP: null,
-    PM: null,
+    PM: pmMemberRemovalHook,
 };
 
 /** The registered hooks, in the gate's order. */

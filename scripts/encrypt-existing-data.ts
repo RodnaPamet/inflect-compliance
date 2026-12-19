@@ -94,6 +94,7 @@ const {
 const {
     ENCRYPTED_FIELDS,
 } = require('../src/lib/security/encrypted-fields') as typeof import('../src/lib/security/encrypted-fields');
+const { modelTable } = require('../src/lib/db/model-table') as typeof import('../src/lib/db/model-table');
 
 
 import { PrismaClient } from '@prisma/client';
@@ -278,7 +279,7 @@ export async function encryptFieldForModel(
     // happened to it.
     const selectSql = `
         SELECT id, "${field}" AS value
-        FROM "${model}"
+        FROM ${modelTable(model)}
         WHERE "${field}" IS NOT NULL
           AND "${field}" <> ''
           AND "${field}" NOT LIKE 'v1:%'
@@ -365,7 +366,7 @@ export async function encryptFieldForModel(
 
             try {
                 await deps.prisma.$executeRawUnsafe(
-                    `UPDATE "${model}" SET "${field}" = $1 WHERE id = $2`,
+                    `UPDATE ${modelTable(model)} SET "${field}" = $1 WHERE id = $2`,
                     ciphertext,
                     row.id,
                 );
@@ -460,7 +461,7 @@ export async function backfillParallelColumn(
     // (#5243): a dry run writes nothing, so the head of the table never moved.
     const selectSql = `
         SELECT id, "${target.plaintextColumn}" AS value
-        FROM "${target.model}"
+        FROM ${modelTable(target.model)}
         WHERE "${target.plaintextColumn}" IS NOT NULL
           AND "${target.plaintextColumn}" <> ''
           AND "${target.encryptedColumn}" IS NULL
@@ -553,7 +554,7 @@ export async function backfillParallelColumn(
             try {
                 if (target.hashColumn) {
                     await deps.prisma.$executeRawUnsafe(
-                        `UPDATE "${target.model}" ` +
+                        `UPDATE ${modelTable(target.model)} ` +
                             `SET "${target.encryptedColumn}" = $1, "${target.hashColumn}" = $2 ` +
                             `WHERE id = $3`,
                         ciphertext,
@@ -562,7 +563,7 @@ export async function backfillParallelColumn(
                     );
                 } else {
                     await deps.prisma.$executeRawUnsafe(
-                        `UPDATE "${target.model}" ` +
+                        `UPDATE ${modelTable(target.model)} ` +
                             `SET "${target.encryptedColumn}" = $1 ` +
                             `WHERE id = $2`,
                         ciphertext,

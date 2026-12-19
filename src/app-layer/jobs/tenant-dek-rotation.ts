@@ -59,6 +59,7 @@
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { modelTable } from '@/lib/db/model-table';
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import {
@@ -174,7 +175,7 @@ async function modelHasTenantIdColumn(model: string): Promise<boolean> {
     if (cached !== undefined) return cached;
     try {
         await prisma.$queryRawUnsafe(
-            `SELECT "tenantId" FROM "${model}" LIMIT 0`,
+            `SELECT "tenantId" FROM ${modelTable(model)} LIMIT 0`,
         );
         _modelHasTenantIdCache.set(model, true);
         return true;
@@ -253,7 +254,7 @@ async function sweepV2Field(
         const sql = lastId === null
             ? `
                 SELECT id, "${field}" AS value
-                FROM "${model}"
+                FROM ${modelTable(model)}
                 WHERE "tenantId" = $1
                   AND "${field}" IS NOT NULL
                   AND "${field}" LIKE 'v2:%'
@@ -262,7 +263,7 @@ async function sweepV2Field(
             `
             : `
                 SELECT id, "${field}" AS value
-                FROM "${model}"
+                FROM ${modelTable(model)}
                 WHERE "tenantId" = $1
                   AND "${field}" IS NOT NULL
                   AND "${field}" LIKE 'v2:%'
@@ -346,7 +347,7 @@ async function sweepV2Field(
                 // landed after the SELECT is not reverted to the old
                 // plaintext (#5109).
                 const updated = await prisma.$executeRawUnsafe(
-                    `UPDATE "${model}" SET "${field}" = $1 WHERE id = $2 AND "${field}" = $3`,
+                    `UPDATE ${modelTable(model)} SET "${field}" = $1 WHERE id = $2 AND "${field}" = $3`,
                     fresh,
                     row.id,
                     row.value,
@@ -359,7 +360,7 @@ async function sweepV2Field(
                     // cleared); otherwise keep the previous DEK.
                     const current = await prisma.$queryRawUnsafe<
                         Array<{ value: string | null }>
-                    >(`SELECT "${field}" AS value FROM "${model}" WHERE id = $1`, row.id);
+                    >(`SELECT "${field}" AS value FROM ${modelTable(model)} WHERE id = $1`, row.id);
                     const value = current[0]?.value ?? null;
                     if (value === null || !value.startsWith('v2:') || readsUnder(newDek, value)) {
                         out.skipped++;

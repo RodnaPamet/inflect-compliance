@@ -20716,6 +20716,7 @@
       "MEMBER_INVITE_REVOKED": "Отмяна на покана",
       "MEMBER_LINE_OF_DEFENCE_CHANGED": "Промяна на линията на защита на член",
       "MEMBER_REMOVED": "Премахване на член",
+      "WORK_ITEMS_UNASSIGNED_ON_MEMBER_REMOVAL": "Работни елементи без изпълнител при премахване на член",
       "MEMBER_ROLE_CHANGED": "Промяна на ролята на член",
       "MFA_CHALLENGE_FAILED": "Неуспешна MFA проверка",
       "MFA_CHALLENGE_PASSED": "Успешна MFA проверка",
@@ -21578,7 +21579,21 @@
       "crm_stock_fixture_movement": "Пробно складово движение",
       "crm_delivery_note_template": "Шаблон за стокова разписка",
       "crm_delivery_note_template_version": "Версия на шаблон за стокова разписка",
-      "crm_delivery_note": "Стокова разписка"
+      "crm_delivery_note": "Стокова разписка",
+      "team": "Екип",
+      "workflow_state": "Състояние на работния процес",
+      "project": "Проект",
+      "project_key_prefix": "Префикс на ключ на проект",
+      "project_key_sequence": "Брояч на ключове на проект",
+      "work_item_type": "Тип работен елемент",
+      "work_item": "Работен елемент",
+      "work_item_key_alias": "Предишен ключ на работен елемент",
+      "work_item_relation": "Връзка между работни елементи",
+      "label": "Етикет",
+      "work_item_label": "Етикет на работен елемент",
+      "pm_comment": "Коментар към работен елемент",
+      "work_item_watcher": "Наблюдател на работен елемент",
+      "work_item_link": "Препратка от работен елемент"
     }
   },
   "workspaceText": {
