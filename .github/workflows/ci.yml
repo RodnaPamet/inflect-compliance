@@ -2852,7 +2852,14 @@ jobs:
   codeql:
     name: "CodeQL SAST"
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 30, not 15 (2026-12-19). The analysis took 11-14 minutes on every PR
+    # that night and hit 15 on #6551. A timed-out job uploads an error
+    # analysis, GitHub's CodeQL check then reads neutral, and the SAST gate
+    # in the Security job (scripts/sast-alert-gate.mjs) drops the PR from
+    # the merge queue: a cancellation counts as a failed scan, never a
+    # pass. The limit only bounds a hung analysis, and the gate's strictness
+    # is unchanged.
+    timeout-minutes: 30
     # CodeQL's `analyze` step uploads SARIF to GitHub code scanning,
     # which requires code scanning to be ENABLED for the repository
     # (needs GitHub Advanced Security on a private repo). Gate the whole
