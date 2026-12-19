@@ -46,6 +46,7 @@ import { revisionWithQuoteSelect, viewOf, type RevisionWithQuote } from './quote
 import { quoteReference } from './quote-views';
 import { quoteText, utcToday } from './quote-values';
 import { sha256Of } from './invoice-intents';
+import { readOrderFulfilmentInTx, type CrmOrderFulfilment } from './stock-fulfilment';
 import {
     CRM_CONFIRMED_ORDER_STATUSES,
     CRM_LIVE_ORDER_STATUSES,
@@ -141,6 +142,8 @@ export interface CrmSalesOrderEventView {
     occurredAt: Date | null;
     reasonCode: CrmOrderCancelReason | null;
     note: string | null;
+    /** The stock movement behind a FULFILMENT step (P10.2). */
+    movementId: string | null;
     actorUserId: string;
     createdAt: Date;
 }
@@ -161,6 +164,8 @@ export interface CrmSalesOrderDetail {
     orderPolicy: CrmOrderPolicy;
     /** The revision's invoice intent, whichever path made it, or null. */
     intent: CrmSalesOrderIntentRef | null;
+    /** What the stock provider delivered and took back on it (P10.2). */
+    fulfilment: CrmOrderFulfilment;
     /** What the caller may do with it now, as the commands decide it. */
     can: {
         confirm: boolean;
@@ -291,6 +296,7 @@ const eventSelect = {
     occurredAt: true,
     reasonCode: true,
     orderNote: true,
+    movementId: true,
     actorUserId: true,
     commandId: true,
     commandFingerprint: true,
@@ -354,6 +360,7 @@ function toEventView(row: EventRow): CrmSalesOrderEventView {
         occurredAt: row.occurredAt,
         reasonCode: cancelReasonOf(row.reasonCode),
         note: row.orderNote,
+        movementId: row.movementId,
         actorUserId: row.actorUserId,
         createdAt: row.createdAt,
     };
@@ -431,12 +438,14 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, order: SalesOrderRo
     ]);
     const works = deal !== null && holdsCrmKey(ctx, 'deals_manage') && mayWorkDeal(ctx, deal);
     const confirmed = (CRM_CONFIRMED_ORDER_STATUSES as readonly string[]).includes(order.status);
+    const fulfilment = await readOrderFulfilmentInTx(db, ctx.tenantId, order.id, lines);
     return {
         order: toOrderView(order),
         lines: lines.map((l) => ({ ...l })),
         events: events.map(toEventView),
         orderPolicy,
         intent: intent ? { id: intent.id, status: intent.status, version: intent.version, offeredAt: intent.offeredAt } : null,
+        fulfilment,
         can: {
             confirm: works && order.status === 'DRAFT',
             cancel: works && intent === null && (order.status === 'DRAFT' || order.status === 'CONFIRMED'),

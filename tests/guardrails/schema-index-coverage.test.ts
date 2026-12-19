@@ -853,6 +853,26 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/orders.ts reads one order\'s history in order (equality on tenantId and orderId, ORDER BY ' +
         'toVersion, take 200), served by the unique [tenantId, orderId, toVersion]; a replayed command is read by ' +
         'the unique [tenantId, commandId].',
+    CrmStockConnection:
+        'usecases/crm/stock-connections.ts lists a workspace\'s stock connections (equality on tenantId, ORDER BY ' +
+        'connectionLabel, take 20, at most 20 exist), served by [tenantId, createdAt] and the unique [tenantId, ' +
+        'connectionLabelKey]; the one in use is read by the partial unique one-in-use index.',
+    CrmStockItemLink:
+        'usecases/crm/stock-links.ts lists a connection\'s effective links (equality on tenantId, connectionId and ' +
+        'state, ORDER BY linkedAt DESC, id DESC, take 101) and reads the links of a page of items or an order\'s ' +
+        'products (take 200), served by [tenantId, connectionId, state] and [tenantId, productId]; a replay by the ' +
+        'unique [tenantId, commandId].',
+    CrmStockMovement:
+        'usecases/crm/stock-fulfilment.ts and stock-mirror.ts read one order\'s movements (equality on tenantId and ' +
+        'orderId, ORDER BY readAt DESC, take 51, or its applied delivery references, take 1000), served by ' +
+        '[tenantId, orderId, readAt]; a source id by the unique [tenantId, connectionId, sourceId].',
+    CrmStockFixtureBalance:
+        'usecases/crm/stock-connections.ts reads the synthetic provider\'s balances of a page of items (equality on ' +
+        'tenantId, connectionId and externalItemId, take at most 5000), served by [tenantId, connectionId, ' +
+        'externalItemId].',
+    CrmStockFixtureMovement:
+        'usecases/crm/stock-connections.ts reads the synthetic provider\'s feed in order (equality on tenantId and ' +
+        'connectionId, seq after the cursor, ORDER BY seq, take 50), served by the unique [tenantId, connectionId, seq].',
     CrmQuotePresentation:
         'usecases/crm/quote-presentations.ts reads one revision\'s presentation log newest first (equality on ' +
         'tenantId and revisionId, ORDER BY presentedAt DESC, take 200), served by [tenantId, revisionId, ' +

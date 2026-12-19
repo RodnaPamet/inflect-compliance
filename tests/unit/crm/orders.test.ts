@@ -105,7 +105,7 @@ describe('the closed vocabularies', () => {
         const policies = Object.values(CrmOrderPolicy).sort();
         expect([...CRM_ORDER_POLICY_VALUES].sort()).toEqual(policies);
         expect([...CRM_ORDER_POLICIES].sort()).toEqual(policies);
-        expect(Object.values(CrmSalesOrderEventKind).sort()).toEqual(['CANCELLED', 'CONFIRMED', 'CREATED']);
+        expect(Object.values(CrmSalesOrderEventKind).sort()).toEqual(['CANCELLED', 'CONFIRMED', 'CREATED', 'FULFILMENT']);
     });
 
     it('the status groups are the subsets the database and the usecases read', () => {
