@@ -12,12 +12,24 @@
  * clean: the layout performs the redirect. The refusal is the same as the
  * edge's for a page: back to the workspace's dashboard, naming nothing of the
  * module.
+ *
+ * The layout passes the signed-in person (P12.1c): a module the organization
+ * buys by the seat opens only to a person holding a seat for it. The layout
+ * reads the session, so this file stays free of Next-only imports.
  */
 import { editionHome } from '@/lib/edition/edition';
 import { tenantSlugMayReadModule } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from './gate';
 
-/** Where a module page sends a workspace that does not hold `module`, or `null` to render it. */
-export async function modulePageRefusalTarget(module: GrantedModuleId, tenantSlug: string): Promise<string | null> {
-    return (await tenantSlugMayReadModule(tenantSlug, module)) ? null : editionHome(tenantSlug);
+/**
+ * Where a module page sends a workspace that does not hold `module`, or a
+ * person there without a seat for it, or `null` to render it.
+ */
+export async function modulePageRefusalTarget(
+    module: GrantedModuleId,
+    tenantSlug: string,
+    userId?: string | null,
+): Promise<string | null> {
+    const person = userId ? { userId } : undefined;
+    return (await tenantSlugMayReadModule(tenantSlug, module, person)) ? null : editionHome(tenantSlug);
 }

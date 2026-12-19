@@ -45,6 +45,13 @@ import type { PrismaTx } from '@/lib/db-context';
 import { assertCustomRoleCarriageInTx } from './custom-roles';
 import { recordInviteSent, recordInviteRedeemed } from '@/lib/observability/business-metrics';
 import type { InviteRefusal } from '@/lib/invite-refusals';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import {
+    claimInviteSeatsInTx,
+    planInviteSeats,
+    releaseInviteReservationsInTx,
+    reserveInviteSeatsInTx,
+} from './module-seats';
 
 // ─── Constants ──────────────────────────────────────────────────────
 
@@ -84,12 +91,19 @@ export interface CreateInviteResult {
  *     ADMIN membership may carry such a custom role (owner decision,
  *     2026-10-30).
  *   - Upserts on (tenantId, email) unique key, refreshing token + expiry.
+ *   - `seatModules` (P12.1c, owner decision 2026-12-19: a named seat per
+ *     person per module) reserves one seat of each module named for the
+ *     invitee, in the invitation's transaction, until it expires: 409
+ *     `MODULE_SEATS_EXHAUSTED` when a module's seats are all taken, 409
+ *     `MODULE_SEAT_NOT_OFFERED` when the module is not sold by the seat or
+ *     not held in full here. A new invitation to the same address releases
+ *     the reservations of the one it replaces first.
  *
  * @returns invite row + relative URL (caller prepends origin for email).
  */
 export async function createInviteToken(
     ctx: RequestContext,
-    input: { email: string; role: Role },
+    input: { email: string; role: Role; seatModules?: readonly GrantedModuleId[] },
 ): Promise<CreateInviteResult> {
     assertCanManageMembers(ctx);
 
@@ -112,6 +126,13 @@ export async function createInviteToken(
     const normalizedEmail = input.email.toLowerCase().trim();
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+
+    // The seats asked for are checked before the transaction (whether each
+    // module is sold by the seat and held in full here); they are counted
+    // and reserved inside it, under the organization's seat lock.
+    const seatPlan = input.seatModules?.length
+        ? await planInviteSeats(await readInviteSeatTenant(ctx.tenantId), input.seatModules)
+        : null;
 
     const invite = await runInTenantContext(ctx, async (db) => {
         // Guard: reject if there's already an ACTIVE membership for this email.
@@ -168,6 +189,8 @@ export async function createInviteToken(
             // A grant left on a revoked or expired External auditor invitation
             // must never ride along with the row this invite reuses.
             await db.externalAuditorGrant.deleteMany({ where: { tenantId: ctx.tenantId, inviteId: prior.id } });
+            // Nor a seat the invitation it replaces still reserves (P12.1c).
+            await releaseInviteReservationsInTx(db, prior.id, 'INVITE_REPLACED');
         }
 
         // Upsert — the @@unique([tenantId, email]) index handles dedup.
@@ -199,6 +222,8 @@ export async function createInviteToken(
             },
         });
 
+        const seatModules = seatPlan ? await reserveInviteSeatsInTx(db, seatPlan, inv) : [];
+
         await logEvent(db, ctx, {
             action: 'MEMBER_INVITED',
             entityType: 'TenantInvite',
@@ -217,6 +242,7 @@ export async function createInviteToken(
                     inviteId: inv.id,
                     role: input.role,
                     expiresAt: expiresAt.toISOString(),
+                    ...(seatModules.length > 0 ? { seatModules } : {}),
                 },
                 summary: `Invited as ${input.role}`,
             },
@@ -227,6 +253,16 @@ export async function createInviteToken(
 
     recordInviteSent();
     return { invite, url: `/invite/${invite.token}` };
+}
+
+/** The inviting workspace's facts a seat plan needs. */
+async function readInviteSeatTenant(tenantId: string): Promise<{ id: string; slug: string; organizationId: string | null }> {
+    const tenant = await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { id: true, slug: true, organizationId: true },
+    });
+    if (!tenant) throw notFound('Workspace not found');
+    return tenant;
 }
 
 // ─── Client invitations (Infleqt Audit 2c, #6233) ─────────────────────
@@ -324,6 +360,9 @@ export async function writeClientInviteInTx(
         // A grant left on a closed External auditor invitation never rides
         // along with the row this one reuses.
         await db.externalAuditorGrant.deleteMany({ where: { tenantId: ctx.tenantId, inviteId: prior.id } });
+        // Nor a module seat the reused row's earlier invitation reserves
+        // (P12.1c): this role takes no seat.
+        await releaseInviteReservationsInTx(db, prior.id, 'INVITE_REPLACED');
     }
 
     const token = randomBytes(32).toString('base64url');
@@ -455,6 +494,9 @@ export async function writeExternalAuditorInviteInTx(
     if (prior) {
         // The re-issued invitation gets the grant the caller writes next.
         await db.externalAuditorGrant.deleteMany({ where: { tenantId: ctx.tenantId, inviteId: prior.id } });
+        // Nor a module seat the reused row's earlier invitation reserves
+        // (P12.1c): this role takes no seat.
+        await releaseInviteReservationsInTx(db, prior.id, 'INVITE_REPLACED');
     }
 
     const token = randomBytes(32).toString('base64url');
@@ -510,6 +552,7 @@ export async function revokePendingInviteInTx(
         where: { id: inviteId, tenantId, acceptedAt: null, revokedAt: null },
         data: { revokedAt: now },
     });
+    if (count === 1) await releaseInviteReservationsInTx(db, inviteId, 'INVITE_REVOKED');
     return count === 1;
 }
 
@@ -543,6 +586,8 @@ export async function revokeInvite(
             where: { id: input.inviteId },
             data: { revokedAt: new Date() },
         });
+        // A seat the invitation reserves goes back with it (P12.1c).
+        const seatsReleased = await releaseInviteReservationsInTx(db, revoked.id, 'INVITE_REVOKED');
 
         await logEvent(db, ctx, {
             action: 'MEMBER_INVITE_REVOKED',
@@ -555,7 +600,11 @@ export async function revokeInvite(
                 entityName: 'TenantInvite',
                 operation: 'deleted',
                 summary: 'Revoked invite',
-                after: { inviteId: revoked.id, role: revoked.role },
+                after: {
+                    inviteId: revoked.id,
+                    role: revoked.role,
+                    ...(seatsReleased > 0 ? { seatsReleased } : {}),
+                },
             },
         });
     });
@@ -927,6 +976,14 @@ async function finalizeInviteRedemption(
                 select: { slug: true },
             });
             if (!tenant) throw internal('Invariant: tenant disappeared mid-redemption');
+            // The seats the invitation reserved still go to the person it was
+            // for (P12.1c): the role stands, the seat is what was offered. A
+            // confined member reaches no module and takes none; its
+            // reservation lapses an hour after the invitation's acceptance.
+            const seatsClaimed =
+                current.role === EXTERNAL_AUDITOR || current.role === CLIENT
+                    ? []
+                    : await claimInviteSeatsInTx(tx, { inviteId: invite.id, userId });
             return {
                 membershipId: current.id,
                 tenantId: invite.tenantId,
@@ -935,6 +992,7 @@ async function finalizeInviteRedemption(
                 slug: tenant.slug,
                 alreadyActive: true,
                 grantId: null,
+                seatsClaimed,
             };
         }
 
@@ -1017,7 +1075,14 @@ async function finalizeInviteRedemption(
         });
         if (!tenant) throw internal('Invariant: tenant disappeared mid-redemption');
 
+        // The seats the invitation reserved become the person's, now their
+        // membership stands (P12.1c). A confined role's invitation reserves
+        // none, and claims none.
+        const seatsClaimed =
+            externalAuditor || client ? [] : await claimInviteSeatsInTx(tx, { inviteId: invite.id, userId });
+
         return {
+            seatsClaimed,
             grantId,
             membershipId: membership.id,
             tenantId: invite.tenantId,
@@ -1043,6 +1108,7 @@ async function finalizeInviteRedemption(
                 status: 'ACTIVE',
                 role: txResult.role,
                 ...(txResult.grantId ? { externalAuditorGrantId: txResult.grantId } : {}),
+                ...(txResult.seatsClaimed.length > 0 ? { seatsClaimed: txResult.seatsClaimed } : {}),
             },
             summary: txResult.alreadyActive
                 ? `Invite consumed; already an active ${txResult.role}, role unchanged (invite was for ${invite.role})`

@@ -168,9 +168,11 @@ export async function resolveTenantContext(
     // each role-layered module's keys from the member's role in it (owner
     // decision 802); the restricted keys an OWNER granted (U20). Then every key
     // of a module the workspace does not hold is switched off (P02.2b), and
-    // every key but the read keys of a module it holds read-only (P12.1b).
+    // every key but the read keys of a module it holds read-only (P12.1b),
+    // and every key of a module bought by the seat this person holds no seat
+    // for (P12.1c).
     const effectiveRole = membershipInflectRole(membership);
-    const moduleAccess = await readModuleAccess(tenant);
+    const moduleAccess = await readModuleAccess(tenant, { userId });
     const heldModules = readableModulesOf(moduleAccess);
     const appPermissions = withHeldModules(permissionsForMembership(membership), heldModules, moduleAccess.readOnly);
     const moduleRoles = resolveModuleRoles(membership.moduleRoles, effectiveRole, heldModules);

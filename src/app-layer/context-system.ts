@@ -448,13 +448,17 @@ export async function resolveMemberContextWithReason(input: {
     const effectiveRole = membership.customRole?.baseRole ?? membership.role;
     const suffix = input.discriminator ? `-${input.discriminator}` : '';
     // A request's rule (P02.2b, P02.3): the modules the workspace holds NOW,
-    // and every key of a module it does not hold switched off.
+    // and every key of a module it does not hold switched off. A module
+    // bought by the seat counts only while this member holds a seat (P12.1c).
     const heldModules = membership.tenant
-        ? await readHeldModules({
-              id: input.tenantId,
-              slug: membership.tenant.slug,
-              organizationId: membership.tenant.organizationId,
-          })
+        ? await readHeldModules(
+              {
+                  id: input.tenantId,
+                  slug: membership.tenant.slug,
+                  organizationId: membership.tenant.organizationId,
+              },
+              { userId: input.userId },
+          )
         : [];
     return {
         ok: true,
@@ -682,13 +686,17 @@ export async function resolveInitiatorContext(input: {
         },
     });
     if (!membership) return null;
-    // The modules the workspace holds when the job runs (P02.3).
+    // The modules the workspace holds when the job runs (P02.3), and of a
+    // module bought by the seat, only while the initiator holds one (P12.1c).
     const heldModules = membership.tenant
-        ? await readHeldModules({
-              id: input.tenantId,
-              slug: membership.tenant.slug,
-              organizationId: membership.tenant.organizationId,
-          })
+        ? await readHeldModules(
+              {
+                  id: input.tenantId,
+                  slug: membership.tenant.slug,
+                  organizationId: membership.tenant.organizationId,
+              },
+              { userId: input.userId },
+          )
         : [];
     return {
         requestId: input.requestId,

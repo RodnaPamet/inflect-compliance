@@ -195,6 +195,11 @@ enum OrgAuditAction {
   /// `usecases/module-subscriptions.ts`, the subscription table's only writer.
   /// Carries the offer, the kind, the provider, both statuses and the version.
   ORG_MODULE_SUBSCRIPTION_CHANGED
+  /// An organization owner or admin assigned or released a person's named
+  /// module seat (Inflect Business P12.1c). Written by
+  /// `usecases/module-seats.ts`, the seat table's only writer. Carries the
+  /// seat's id, the module, the act and the person by id only.
+  ORG_MODULE_SEAT_CHANGED
 
   @@schema("public")
 }
@@ -3164,6 +3169,18 @@ enum ModuleBillingEventOutcome {
   IGNORED
   STALE
   REFUSED
+
+  @@schema("public")
+}
+
+/// Where one named module seat stands (Inflect Business P12.1c; owner decision
+/// 2026-12-19: a named seat per person per module, per organization).
+/// RESERVED: held for a pending invitation; CLAIMED: the person's own;
+/// RELEASED: final, freeing the seat. A seat only moves forward.
+enum ModuleSeatState {
+  RESERVED
+  CLAIMED
+  RELEASED
 
   @@schema("public")
 }

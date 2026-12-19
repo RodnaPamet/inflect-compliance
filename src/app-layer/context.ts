@@ -205,8 +205,9 @@ export async function getTenantCtx(
     await assertNotClient(ctx.membership.role, ctx.tenant.slug, req);
     // A CRM or ERP path the workspace does not hold (Inflect Business P01.1,
     // P02.1: flag, organization grant, no opt-out), asked BEFORE the edition:
-    // the Compliance edition admits every path.
-    await assertModuleAdmitsRequest(ctx.tenant, req);
+    // the Compliance edition admits every path. A module bought by the seat
+    // is refused to a person who holds none (P12.1c).
+    await assertModuleAdmitsRequest(ctx.tenant, req, { userId: session.userId });
     // The workspace's product edition (Infleqt Audit 0b): an API request for a
     // path outside it is refused here, the authority behind the edge's claim.
     await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
@@ -420,7 +421,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     // those APIs are tenant-scoped.
     refuseExternalAuditorOutright(ctx.membership.role);
     refuseClientOutright(ctx.membership.role);
-    await assertModuleAdmitsRequest(ctx.tenant, req);
+    await assertModuleAdmitsRequest(ctx.tenant, req, { userId: session.userId });
     await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
 
     // Enrich the observability context with tenant and user info
@@ -621,7 +622,7 @@ async function tryApiKeyAuth(req: NextRequest): Promise<RequestContext | null> {
     await assertApiKeyMayReachPath(result.ctx, { method: req.method, path: req.nextUrl.pathname });
     // A CRM or ERP path the key's workspace does not hold (P01.1), before the
     // edition, as for a session.
-    await assertModuleAdmitsRequest(result.apiKey.tenant, req);
+    await assertModuleAdmitsRequest(result.apiKey.tenant, req, { userId: result.apiKey.createdById });
     // The workspace's product edition (Infleqt Audit 0b): a key is refused a
     // path outside it as a session is, read from the organization the key's
     // own workspace row names.

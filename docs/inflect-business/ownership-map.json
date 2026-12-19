@@ -174,6 +174,7 @@
     "org-api:invites": {"owner": "PLATFORM"},
     "org-api:maturity": {"owner": "GRC"},
     "org-api:members": {"owner": "PLATFORM"},
+    "org-api:module-seats": {"owner": "PLATFORM", "note": "The organization's named module seats (P12.1c): which person holds a seat of a module, read and assigned by the organization's admins like org-api:modules."},
     "org-api:modules": {"owner": "PLATFORM", "note": "The organization's module grants and per-workspace switches (P02.1, D14); granting is the platform operator's, under flat:admin."},
     "org-api:portfolio": {"owner": "GRC"},
     "org-api:request-fields": {"owner": "AUDIT", "note": "An audit firm's three request fields (Infleqt Audit 4Ug); firm-request-fields refuses elsewhere."},

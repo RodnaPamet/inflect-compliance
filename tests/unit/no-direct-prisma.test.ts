@@ -205,6 +205,13 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // (platform key, no org or tenant context), audited via
         // ORG_MODULE_SUBSCRIPTION_CHANGED.
         'module-subscriptions.ts',
+        // Inflect Business P12.1c — an organization's named module seats (the
+        // org-scoped OrganizationModuleSeat, no tenantId and no RLS). The
+        // organization console's reads and writes run on the org admin's
+        // context (canManageModules); an invitation's reservation and claim
+        // run in the invitation's own transaction. Audited via
+        // ORG_MODULE_SEAT_CHANGED and the invitation's rows.
+        'module-seats.ts',
         // Owner decision 2026-11-27 — the LLM evaluation nightlies' switches,
         // rows of the PLATFORM-level EvalNightlySwitch table (no tenantId, no
         // RLS, like PlatformAgentKillSwitch). Read by the org settings card

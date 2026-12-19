@@ -114,6 +114,50 @@ model ModuleBillingEvent {
   @@schema("public")
 }
 
+/// One named seat of one module in one organization (Inflect Business
+/// P12.1c; owner decision 2026-12-19: a named seat per person per module). A
+/// person uses a module whose covering subscription limits its seats only
+/// while holding a CLAIMED seat in the organization; a member without one
+/// keeps every other part of the product. An invitation may RESERVE a seat for
+/// the person it invites, which the redemption turns into their CLAIMED seat.
+///
+/// Every write that can add a live seat first asks the migration's SECURITY
+/// DEFINER `organization_module_seat_count`, which takes one advisory lock per
+/// organization and module for the rest of the transaction, so only one of two
+/// invitations racing for the last seat takes it. That count also releases a
+/// seat whose holder no longer has an ACTIVE membership in a live workspace of
+/// the organization, and a reservation whose invitation closed. Written only by
+/// `usecases/module-seats.ts` (and that count's sweep); read for access only by
+/// `src/lib/server/module-grants.server.ts`. A seat only moves forward
+/// (trigger), and is never deleted by the app.
+model OrganizationModuleSeat {
+  id             String          @id @default(cuid())
+  organizationId String
+  module         GrantedModule
+  state          ModuleSeatState
+  /// The person whose seat it is; set when CLAIMED, never moved.
+  userId         String?
+  /// The invitation a RESERVED seat waits on (no key: an invitation belongs
+  /// to a workspace, and its own lifecycle never moves a seat).
+  inviteId       String?
+  /// When the reservation lapses: the invitation's expiry.
+  reservedUntil  DateTime?
+  claimedAt      DateTime?
+  releasedAt     DateTime?
+  /// Why a seat was released: INVITE_CLOSED, INVITE_REVOKED, INVITE_REPLACED,
+  /// HOLDER_LEFT, RELEASED_BY_ADMIN or ALREADY_SEATED (a CHECK holds the list).
+  releaseCode    String?
+  createdAt      DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?        @relation("OrganizationModuleSeatHolder", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, module, state])
+  @@index([userId])
+  @@index([inviteId])
+  @@schema("public")
+}
+
 /// One event a module recorded about one of its records (Inflect Business
 /// P02.3b): the transactional outbox. Written in the SAME transaction as the
 /// change it reports and that change's audit row, so an event exists exactly

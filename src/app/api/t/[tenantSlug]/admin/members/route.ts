@@ -6,13 +6,20 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { z } from 'zod';
 import { jsonResponse } from '@/lib/api-response';
 import { ASSIGNABLE_TENANT_ROLES } from '@/lib/roles';
+import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { createInvitePostHandler } from '../_lib/create-invite-handler';
+
+/** The granted modules, as the body names them. */
+const MODULE_VALUES = GRANTED_MODULES as readonly [GrantedModuleId, ...GrantedModuleId[]];
 
 const InviteMemberSchema = z.object({
     email: z.string().email('Valid email required'),
     // The writers' list: nobody is invited straight into AI_ADMIN (#3699). An
     // OWNER promotes an existing member on the members page instead.
     role: z.enum(ASSIGNABLE_TENANT_ROLES),
+    // A seat of each module named is reserved for the invitee (P12.1c): only
+    // a module sold by the seat and held in full here; refused otherwise.
+    seatModules: z.array(z.enum(MODULE_VALUES)).max(MODULE_VALUES.length).optional(),
 });
 
 export const GET = withApiErrorHandling(

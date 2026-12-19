@@ -6930,6 +6930,44 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   fill the oldest-first claim) and never replayed when a payment restores the
   term. Never widen an acting reader to read-only: a lapsed term must stop
   work, not merely hide buttons.
+- **A module bought by the seat is a PERSON's only with a seat that ranks
+  within the count** (P12.1c; owner decision 2026-12-19, a named seat per
+  person per module). `OrganizationModuleSeat` is an organization's: RESERVED
+  for a pending invitation, CLAIMED by the person who redeems it or is given
+  it, RELEASED for good (trigger `organization_module_seat_forward_only`; one
+  live seat per person per module and one reservation per invitation per
+  module, partial uniques; no DELETE for `app_user`). ONE writer,
+  `usecases/module-seats.ts`, and every write that can add a live seat first
+  asks the SECURITY DEFINER `organization_module_seat_count`, which takes the
+  per-organization, per-module advisory lock for the rest of the transaction,
+  releases a seat whose holder is no longer an ACTIVE, non-confined member of
+  a live workspace of the organization (`HOLDER_LEFT`) and a reservation whose
+  invitation closed (`INVITE_CLOSED`), then counts; for `app_user` it refuses
+  unless `app.tenant_id` is a live workspace of that organization. The count
+  is `commercialTermsOf`'s `seats` (the sum over the deciding FULL
+  subscriptions; `null`, unlimited, needs no seat, nor does self-hosting with
+  no subscription or a read-only module). The ONE access reader is
+  `module-grants.server.ts`: given a person (`readModuleAccess(tenant,
+  person)`), a module whose seats are finite moves from `full` to `unseated`
+  unless they hold a CLAIMED seat ranked (claimedAt, then id, counting only
+  seats whose holder still keeps one, `seatHolderMembership`) within the
+  count, so a lowered count takes the module from the latest seats first and
+  gives it back when raised, with no sweep. A person is named by a session,
+  an API key (its creator's seat), a member's or initiator's job, a rule's
+  actor, the navigation and the module layouts; a workspace-only question (a
+  job's own context, a public link, the organization's console) is the
+  workspace's. Unseated: the API gate refuses the module's paths 403
+  `MODULE_SEAT_REQUIRED`, its keys are off, its pages go to the edition home;
+  GRC and Audit are untouched. An invitation may ask `seatModules` (CRM, ERP;
+  `MODULE_SEATS_EXHAUSTED` refuses it whole, writing no invitation); a
+  re-invitation releases the old reservation (`INVITE_REPLACED`), a
+  revocation releases it (`INVITE_REVOKED`), redemption claims it, or
+  releases it `ALREADY_SEATED`, and a confined role never takes one. The
+  organization's owner or admin lists, assigns and releases seats at
+  `/api/org/:slug/module-seats` (`canManageModules`), audited
+  `ORG_MODULE_SEAT_CHANGED` with the person by id.
+  `tests/guards/module-seat-single-seam.test.ts` holds the writer, the lock
+  before every seat-adding write and the one access reader.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
