@@ -41,3 +41,19 @@ export async function runPmWorkItemRecurrence(payload: { tenantId: string }): Pr
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-work-item-recurrence' });
     return repeatWorkspaceItems(ctx);
 }
+
+/** Wake one workspace's snoozed intake requests whose day has come (`pm-intake-snooze-wake`, A8). */
+export async function runPmIntakeSnoozeWake(payload: { tenantId: string }): Promise<{ woken: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { wakeSnoozedRequests } = await import('@/app-layer/usecases/pm/intake-jobs');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-intake-snooze-wake' });
+    return wakeSnoozedRequests(ctx);
+}
+
+/** Purge one workspace's intake requests decided past the window (`pm-intake-purge`, A8). */
+export async function runPmIntakePurge(payload: { tenantId: string }): Promise<{ purged: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeDecidedRequests } = await import('@/app-layer/usecases/pm/intake-jobs');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-intake-purge' });
+    return purgeDecidedRequests(ctx);
+}

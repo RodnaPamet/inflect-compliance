@@ -772,11 +772,18 @@ export class WorkItemRepository {
     }
 
     /**
-     * Every item that names a milestone, deleted ones and those in hidden
-     * projects included: the foreign key refuses a plain delete of a named
-     * milestone, so the delete clears them all first. Not narrowed by
-     * `deletedAt` or visibility, for the reason {@link idsInCycleIncludingDeleted} gives.
+     * The keys of a few items by id (A8: an intake request's accepted item
+     * and merge target), live and visible, read without a lock.
      */
+    static async keysOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            take: ids.length,
+            select: { id: true, number: true, project: { select: { keyPrefix: true } } },
+        });
+    }
+
     /**
      * A repeat's source as the job finds it (A7d): visible to the rule's
      * owner, deleted or not (a deleted source holds the rule,
@@ -834,6 +841,12 @@ export class WorkItemRepository {
         });
     }
 
+    /**
+     * Every item that names a milestone, deleted ones and those in hidden
+     * projects included: the foreign key refuses a plain delete of a named
+     * milestone, so the delete clears them all first. Not narrowed by
+     * `deletedAt` or visibility, for the reason {@link idsInCycleIncludingDeleted} gives.
+     */
     static async idsInMilestoneIncludingDeleted(db: PrismaTx, ctx: RequestContext, milestoneId: string, take: number) {
         return db.workItem.findMany({
             where: { tenantId: ctx.tenantId, milestoneId },
