@@ -94,6 +94,7 @@ export const PM_SETTINGS_PAGES = {
     labels: '/admin/pm/labels',
     projects: '/admin/pm/projects',
     projectTemplates: '/admin/pm/project-templates',
+    intake: '/admin/pm/intake',
 } as const;
 
 export const useTeams = () => useTenantSWR<SettingsTeam[]>(SETTINGS_PATHS.teams);

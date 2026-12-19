@@ -372,6 +372,7 @@ import PmTypesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/work-item-t
 import PmLabelsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/labels/page';
 import PmProjectsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/projects/page';
 import PmProjectTemplatesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/project-templates/page';
+import PmIntakeSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/intake/page';
 import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
@@ -433,6 +434,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/labels': PmLabelsSettingsPage,
     '/admin/pm/projects': PmProjectsSettingsPage,
     '/admin/pm/project-templates': PmProjectTemplatesSettingsPage,
+    '/admin/pm/intake': PmIntakeSettingsPage,
     '/admin/privacy': PrivacyPage,
     '/admin/rbac': RbacPage,
     '/admin/risk-matrix': RiskMatrixPage,
@@ -650,7 +652,7 @@ describe('audit log — paged, so an entry older than one page can be reached', 
 });
 
 describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
-    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates'] as const;
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake'] as const;
     /** A built-in membership holding `moduleRole` in the PM module. */
     const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
         makeRequestContext(role, {
@@ -671,7 +673,9 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
         async (route, role) => {
             const el = await renderAs(route, withPmRole(role, 'ADMIN'));
             expect(el.type).not.toBe(ForbiddenPage);
-            if (route === '/admin/pm/project-templates') {
+            if (route === '/admin/pm/intake') {
+                expect(el.props.affordances).toEqual({ view: true, triage: true, createItems: true, manage: true });
+            } else if (route === '/admin/pm/project-templates') {
                 expect(el.props.templates).toEqual({ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true });
             } else {
                 expect(el.props.affordances).toEqual({ manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true, manageCustomFields: true });
