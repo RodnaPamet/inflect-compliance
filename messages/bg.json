@@ -21702,6 +21702,10 @@
       "CYCLE_CREATED": "Създаден цикъл",
       "CYCLE_UPDATED": "Променен цикъл",
       "CYCLE_DELETED": "Изтрит цикъл",
+      "MILESTONE_CREATED": "Създаден етап",
+      "MILESTONE_UPDATED": "Променен етап",
+      "MILESTONE_DELETED": "Изтрит етап",
+      "WORK_ITEM_MILESTONE_CHANGED": "Променен етап на работна задача",
       "EVIDENCE_REQUESTS_EXPORTED": "Експорт на искания за доказателства като електронна таблица",
       "EVIDENCE_REQUEST_RELATED": "Свързване на искания за доказателства",
       "EVIDENCE_REQUEST_UNRELATED": "Премахване на връзка между искания за доказателства",
@@ -22162,6 +22166,7 @@
       "cycle": "Цикъл",
       "cycle_schedule": "График на циклите",
       "work_item_transition": "Преход на работен елемент",
+      "milestone": "Етап",
       "audit_evidence_request_relation": "Свързани искания за доказателства"
     }
   },

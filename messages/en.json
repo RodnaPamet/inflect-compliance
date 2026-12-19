@@ -21702,6 +21702,10 @@
       "CYCLE_CREATED": "Cycle created",
       "CYCLE_UPDATED": "Cycle changed",
       "CYCLE_DELETED": "Cycle deleted",
+      "MILESTONE_CREATED": "Milestone created",
+      "MILESTONE_UPDATED": "Milestone updated",
+      "MILESTONE_DELETED": "Milestone deleted",
+      "WORK_ITEM_MILESTONE_CHANGED": "Work item's milestone changed",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
       "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
@@ -22162,6 +22166,7 @@
       "cycle": "Cycle",
       "cycle_schedule": "Cycle schedule",
       "work_item_transition": "Work item transition",
+      "milestone": "Milestone",
       "audit_evidence_request_relation": "Related evidence requests"
     }
   },

@@ -535,6 +535,8 @@ model Tenant {
   pmCycleSchedules      CycleSchedule[]
   pmCycles              Cycle[]
   pmWorkItemTransitions WorkItemTransition[]
+  // A7a: milestones.
+  pmMilestones          Milestone[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").

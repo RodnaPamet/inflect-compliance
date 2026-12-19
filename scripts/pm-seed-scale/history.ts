@@ -13,7 +13,7 @@
  *     goes to review (about 60 % of done items, a quarter of those sent back
  *     once), is reopened once (about 8 % of done items), moves from another
  *     project (about 3 %), and ends on its CURRENT picture: its project,
- *     team, state, cycle and deletion exactly as the item row holds them
+ *     team, state, cycle, milestone and deletion exactly as the item row holds them
  *     (`verifyHistory` checks every item's last row against its row);
  *   - closings follow a non-stationary year: growth across the year, a slow
  *     quarter, and a holiday dip in late December; open items were created
@@ -23,8 +23,8 @@
  *
  * Deterministic for a given run: one stream per item, named by its key.
  * Islestone's `scripts/seed-scale/history.ts` (same licensor), cut to the
- * columns the module's record holds today (no milestone, waiting on or
- * estimate: those join when their areas land, with their trigger columns).
+ * columns the module's record holds today (no waiting on or estimate: those
+ * join when their areas land, with their trigger columns).
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
@@ -45,6 +45,7 @@ interface ItemRow {
     stateId: string;
     stateCategory: WorkflowStateCategory;
     cycleId: string | null;
+    milestoneId: string | null;
     deletedAt: Date | null;
 }
 
@@ -54,6 +55,7 @@ interface Picture {
     stateId: string;
     stateCategory: WorkflowStateCategory;
     cycleId: string | null;
+    milestoneId: string | null;
     deleted: boolean;
 }
 
@@ -102,6 +104,7 @@ export function itemHistory(
         stateId: item.stateId,
         stateCategory: item.stateCategory,
         cycleId: item.cycleId,
+        milestoneId: item.milestoneId,
         deleted: item.deletedAt !== null,
     };
     const closed = item.stateCategory === 'DONE' || item.stateCategory === 'CANCELLED';
@@ -129,12 +132,14 @@ export function itemHistory(
         stateCategory: item.stateCategory === 'BACKLOG' || rng.chance(0.3) ? 'BACKLOG' : 'UNSTARTED',
         stateId: '',
         cycleId: null,
+        // A milestone is its project's: an item moved in joins it on the move.
+        milestoneId: moved ? null : final.milestoneId,
         deleted: false,
     };
     start.stateId = (moved ? ctx.statesOf(moved.teamId) : states)[start.stateCategory as 'BACKLOG' | 'UNSTARTED'] ?? final.stateId;
 
     const events: Array<{ at: number; patch: Partial<Picture> }> = [];
-    if (moved) events.push({ at: at(0.03 + 0.03 * rng.next()), patch: { projectId: final.projectId, teamId: final.teamId, stateId: states[start.stateCategory as 'BACKLOG' | 'UNSTARTED'] ?? final.stateId } });
+    if (moved) events.push({ at: at(0.03 + 0.03 * rng.next()), patch: { projectId: final.projectId, teamId: final.teamId, milestoneId: final.milestoneId, stateId: states[start.stateCategory as 'BACKLOG' | 'UNSTARTED'] ?? final.stateId } });
     // Triage: out of the backlog before any work.
     if (start.stateCategory === 'BACKLOG' && item.stateCategory !== 'BACKLOG' && states.UNSTARTED) events.push({ at: at(0.1 + 0.05 * rng.next()), patch: { stateCategory: 'UNSTARTED', stateId: states.UNSTARTED } });
     if (final.cycleId) events.push({ at: at(0.2 + 0.1 * rng.next()), patch: { cycleId: final.cycleId } });
@@ -183,7 +188,7 @@ export function itemHistory(
 /** Replace a workspace's record with its back-dated history, ending at `anchor`; returns the rows written. */
 export async function seedHistory(tenantId: string, slug: string, anchor: Date): Promise<number> {
     const items = await prisma.$queryRaw<ItemRow[]>`
-        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."deletedAt"
+        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."milestoneId", w."deletedAt"
           FROM "pm"."WorkItem" w JOIN "pm"."Project" p ON p."id" = w."projectId"
          WHERE w."tenantId" = ${tenantId}
          ORDER BY p."keyPrefix", w."number"`;
@@ -238,6 +243,7 @@ export async function verifyHistory(tenantId: string, slug: string, count: numbe
          WHERE w."tenantId" = ${tenantId}
            AND (l."id" IS NULL OR l."projectId" <> w."projectId" OR l."teamId" <> w."teamId" OR l."stateId" <> w."stateId"
                 OR l."stateCategory" <> w."stateCategory" OR l."cycleId" IS DISTINCT FROM w."cycleId"
+                OR l."milestoneId" IS DISTINCT FROM w."milestoneId"
                 OR l."deleted" <> (w."deletedAt" IS NOT NULL))`;
     if (lastRowMismatches > 0) problems.push(`${slug} has ${lastRowMismatches} items whose last transition is not their picture`);
     const chainMismatches = await n`

@@ -108,6 +108,8 @@ model Project {
   /// A5a: the project's custom fields and its saved views.
   customFields CustomField[]
   savedViews   SavedView[]
+  /// A7a: the project's milestones.
+  milestones   Milestone[]
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
@@ -235,6 +237,12 @@ model WorkItem {
   /// clears its items first. A move to another team clears it in the same
   /// `UPDATE`.
   cycleId         String?
+  /// A7a: the milestone of the item's own project it is aimed at, by the
+  /// composite FK to `Milestone(id, projectId, tenantId)`, NO ACTION: a
+  /// workspace's or project's cascade passes, a plain delete of a named
+  /// milestone is refused (the usecase clears its items first). A move to
+  /// another project clears it in the same `UPDATE`.
+  milestoneId     String?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
@@ -243,6 +251,7 @@ model WorkItem {
   assignee  TenantMembership? @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
   createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
   cycle     Cycle?            @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
+  milestone Milestone?        @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   subItems  WorkItem[]        @relation("PmWorkItemParent")
 
@@ -277,6 +286,8 @@ model WorkItem {
   @@index([tenantId, typeId])
   /// A6: a cycle's counts and the burn-up's scope.
   @@index([tenantId, cycleId, stateCategory])
+  /// A7a: a milestone's progress and its delete's items.
+  @@index([tenantId, milestoneId, stateCategory])
   /// Deleting or merging a state finds its items across projects.
   @@index([tenantId, stateId])
   @@index([tenantId, deletionId])

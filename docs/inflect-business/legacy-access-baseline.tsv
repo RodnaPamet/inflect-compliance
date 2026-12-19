@@ -1176,6 +1176,11 @@ api	pm/projects/[projectId]/custom-fields/[fieldId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options/[optionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]/options/[optionId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/milestones	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/milestones	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/milestones/[milestoneId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/milestones/[milestoneId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/milestones/[milestoneId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/restore	POST	REFUSE	REFUSE	REFUSE
 api	pm/teams	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams	POST	REFUSE	REFUSE	REFUSE
@@ -1215,6 +1220,7 @@ api	pm/work-items/[workItemId]/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/links	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/links	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/links/[linkId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/milestone	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/relations	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/relations	POST	REFUSE	REFUSE	REFUSE

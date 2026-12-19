@@ -69,6 +69,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
 import { resolveListCustomFields } from './list-custom-fields';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
+import { assertMilestoneOfProject } from './milestone';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
@@ -345,6 +346,8 @@ export interface CreateWorkItemInput {
     labelIds?: string[];
     /** A cycle of the project's team that is not completed (A6c). */
     cycleId?: string | null;
+    /** A milestone of the item's own project (A7a). */
+    milestoneId?: string | null;
     startDate?: string | null;
     dueDate?: string | null;
     position?: { afterId?: string; beforeId?: string };
@@ -385,6 +388,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (labelIds.length > 0) await assertLabelsUsable(db, ctx, labelIds, project.teamId);
     if (input.parentId) await assertParentAllowed(db, ctx, v, input.parentId, { projectId: project.id, subtreeHeight: 0 });
     if (input.cycleId) await assertCycleTakesItems(db, ctx, input.cycleId, project.teamId);
+    if (input.milestoneId) await assertMilestoneOfProject(db, ctx, input.milestoneId, project.id);
 
     // The number first: its row lock serialises creates in the project, so
     // the append below reads a settled last key.
@@ -418,6 +422,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         completedAt: effects.completedAt ?? null,
         cancelledAt: effects.cancelledAt ?? null,
         cycleId: input.cycleId ?? null,
+        milestoneId: input.milestoneId ?? null,
     });
     if (labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, labelIds);
     const key = formatKey(project.keyPrefix, number);
@@ -427,7 +432,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         entityId: row.id,
         details: `Created work item ${key}: ${title}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
-        metadata: { typeId: type.id, priority: row.priority, projectId: project.id, parentId: row.parentId, cycleId: row.cycleId },
+        metadata: { typeId: type.id, priority: row.priority, projectId: project.id, parentId: row.parentId, cycleId: row.cycleId, milestoneId: row.milestoneId },
     });
     return toWorkItemDto(labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row);
 }
