@@ -130,6 +130,7 @@ const reads = {
     listCrmAccountingConnections: jest.fn(async (_ctx: unknown, _opts?: { includeDisabled?: boolean }) => ({ connections: [] })),
     listCrmChannelConnections: jest.fn(async (_ctx: unknown, _opts?: { includeRevoked?: boolean }) => ({ connections: [], truncated: false })),
     listCrmBookingSchedules: jest.fn(async (_ctx: unknown, _opts?: { includeInactive?: boolean }) => ({ items: [] })),
+    listCrmStockConnections: jest.fn(async () => ({ connections: [] })),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -185,6 +186,10 @@ jest.mock('@/app-layer/usecases/crm/quote-settings', () => ({
     getCrmQuoteSettings: () => reads.getCrmQuoteSettings(),
 }));
 // The order policy (P10.1b).
+jest.mock('@/app-layer/usecases/crm/stock-connections', () => ({
+    __esModule: true,
+    listCrmStockConnections: () => reads.listCrmStockConnections(),
+}));
 jest.mock('@/app-layer/usecases/crm/orders', () => ({
     __esModule: true,
     getCrmOrderSettings: () => reads.getCrmOrderSettings(),
@@ -279,11 +284,18 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/OrderSettingsClie
         return null;
     },
 }));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/stock/StockConnectionsClient', () => ({
+    __esModule: true,
+    StockConnectionsClient: function StockConnectionsClient() {
+        return null;
+    },
+}));
 import CrmPipelineSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/page';
 import CrmProductSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/products/page';
 import CrmQuoteSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/page';
 import CrmOrderSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/page';
 import { OrderSettingsClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/OrderSettingsClient';
+import CrmStockSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/stock/page';
 import CrmAccountingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/accounting/page';
 import CrmChannelSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/channels/page';
 import CrmBookingScheduleSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/page';
@@ -326,6 +338,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm/products': CrmProductSettingsPage,
     '/admin/crm/quote-settings': CrmQuoteSettingsPage,
     '/admin/crm/order-settings': CrmOrderSettingsPage,
+    '/admin/crm/stock': CrmStockSettingsPage,
     '/admin/crm/accounting': CrmAccountingSettingsPage,
     '/admin/crm/channels': CrmChannelSettingsPage,
     '/admin/crm/booking-schedules': CrmBookingScheduleSettingsPage,
@@ -580,7 +593,7 @@ describe('CRM pipeline stages — the sales manager key (P04.2c)', () => {
 });
 
 describe('CRM products and quote settings — the sales manager key (P06.3d)', () => {
-    const CRM_SETTINGS_PAGES = ['/admin/crm/products', '/admin/crm/quote-settings', '/admin/crm/order-settings'] as const;
+    const CRM_SETTINGS_PAGES = ['/admin/crm/products', '/admin/crm/quote-settings', '/admin/crm/order-settings', '/admin/crm/stock'] as const;
 
     test.each(CRM_SETTINGS_PAGES.flatMap((route) => ['EDITOR', 'AUDITOR', 'AI_ADMIN'].map((role) => [route, role])))(
         '%s: a %s gets the forbidden page and nothing is read',
@@ -612,6 +625,12 @@ describe('CRM products and quote settings — the sales manager key (P06.3d)', (
         const client = find(el, OrderSettingsClient);
         expect(client?.props.initial).toEqual({ orderPolicy: 'DIRECT', version: 1, updatedAt: '2026-12-01T00:00:00.000Z', openOrders: 2 });
         expect(client?.props.ordersHref).toBe('/t/acme/crm/orders');
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the stock connections once and gets the page', async (role) => {
+        const el = await render('/admin/crm/stock', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.listCrmStockConnections).toHaveBeenCalledTimes(1);
     });
 });
 

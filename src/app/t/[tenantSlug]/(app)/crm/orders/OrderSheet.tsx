@@ -4,7 +4,8 @@
  * One sales order beside the list (Inflect Business P10.1b): the accepted
  * revision it orders (its lines and totals, copied when it was opened), the
  * customer's and the shop's references, the customer's confirmation, its
- * place in finance, and its history.
+ * place in finance, its deliveries and returns as the stock system reported
+ * them (P10.2b), and its history.
  *
  * Confirming, cancelling and handing it to finance are offered as the server
  * decides them (`can`); each names the version on screen, and the order is
@@ -31,6 +32,7 @@ import { useCrmHref, useCrmT } from '../_shared/use-crm-ui';
 import { formatQuoteMinor } from '../quotes/quote-ui';
 import { CancelOrderModal } from './CancelOrderModal';
 import { ConfirmOrderModal } from './ConfirmOrderModal';
+import { FulfilmentPanel } from './FulfilmentPanel';
 import { ORDER_STATUS_VARIANT, orderEventDetailKey, type OrderDetailWire } from './order-ui';
 
 type Dialog = 'confirm' | 'cancel';
@@ -218,6 +220,14 @@ export function OrderSheet({
                                     <dd className="text-right font-semibold tabular-nums">{formatQuoteMinor(order.grossMinor, order.currency, locale)}</dd>
                                 </dl>
                             </section>
+
+                            <FulfilmentPanel
+                                detail={data}
+                                onRead={() => {
+                                    void mutate();
+                                    onChanged();
+                                }}
+                            />
 
                             <section aria-labelledby="crm-order-history-title" className="space-y-default">
                                 <Heading level={3} id="crm-order-history-title">

@@ -202,7 +202,7 @@ function detail(over: Partial<OrderDetailWire> = {}, orderOver: Partial<OrderWir
             movements: [],
             truncated: false,
         },
-        can: { confirm: false, cancel: false, offer: false },
+        can: { confirm: false, cancel: false, offer: false, checkStock: false, refreshStock: false },
         ...over,
     };
 }
@@ -291,7 +291,7 @@ describe('the order sheet', () => {
     });
 
     it('records the customer’s confirmation with the version on screen, asking for the channel first', async () => {
-        const { onChanged } = renderSheet(detail({ can: { confirm: true, cancel: true, offer: false } }, { version: 3 }));
+        const { onChanged } = renderSheet(detail({ can: { confirm: true, cancel: true, offer: false, checkStock: false, refreshStock: false } }, { version: 3 }));
         fireEvent.click(document.getElementById('crm-order-confirm')!);
         fireEvent.click(document.getElementById('crm-order-confirm-submit')!);
         expect(document.getElementById('crm-order-confirm-error')!.textContent).toBe('Choose how the customer confirmed.');
@@ -315,7 +315,7 @@ describe('the order sheet', () => {
     });
 
     it('cancels with a reason, asking for a note when the reason is OTHER', async () => {
-        renderSheet(detail({ can: { confirm: true, cancel: true, offer: false } }, { version: 2 }));
+        renderSheet(detail({ can: { confirm: true, cancel: true, offer: false, checkStock: false, refreshStock: false } }, { version: 2 }));
         fireEvent.click(document.getElementById('crm-order-cancel')!);
         fireEvent.change(screen.getByTestId('crm-order-cancel-reason'), { target: { value: 'OTHER' } });
         fireEvent.click(document.getElementById('crm-order-cancel-submit')!);
@@ -335,7 +335,7 @@ describe('the order sheet', () => {
     });
 
     it('reads the order again after a stale refusal and says so', async () => {
-        renderSheet(detail({ can: { confirm: true, cancel: true, offer: false } }));
+        renderSheet(detail({ can: { confirm: true, cancel: true, offer: false, checkStock: false, refreshStock: false } }));
         fireEvent.click(document.getElementById('crm-order-cancel')!);
         fireEvent.change(screen.getByTestId('crm-order-cancel-reason'), { target: { value: 'DUPLICATE' } });
         answers.push(async () => jsonResponse(409, STALE));
@@ -347,7 +347,7 @@ describe('the order sheet', () => {
 
     it('hands a confirmed order to finance by its id', async () => {
         const { onChanged } = renderSheet(
-            detail({ can: { confirm: false, cancel: false, offer: true } }, { status: 'CONFIRMED', confirmedAt: AT, confirmationChannel: 'PHONE', version: 2 }),
+            detail({ can: { confirm: false, cancel: false, offer: true, checkStock: false, refreshStock: false } }, { status: 'CONFIRMED', confirmedAt: AT, confirmationChannel: 'PHONE', version: 2 }),
         );
         expect(document.getElementById('crm-order-sheet-confirmation')!.textContent).toContain('By phone');
         answers.push(async () => jsonResponse(200, { rows: [{ outcome: 'CREATED', exclusion: null }] }));

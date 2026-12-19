@@ -38,7 +38,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, internal, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { singleLineText } from '@/lib/crm/invoice-reference';
-import { CRM_ORDER_CREATION_ACTIVE } from '@/lib/crm/order-brake';
+import { CRM_ORDER_CREATION_ACTIVE, CRM_STOCK_REFRESH_ACTIVE } from '@/lib/crm/order-brake';
 import { assertCrm, assertMayWorkDeal, holdsCrmKey, isRecordId, mayWorkDeal, recordDenial, visibleDealWhere } from './policy';
 import { appendTimeline, staleVersion } from './records';
 import { CRM_COMMAND_KEY, readVisibleDeal, type CrmDealRow } from './deals';
@@ -172,6 +172,13 @@ export interface CrmSalesOrderDetail {
         cancel: boolean;
         /** Offer it to finance: confirmed, not offered yet, and the caller may work the deal. */
         offer: boolean;
+        /** Ask the stock system what is available for the lines: a connection in use, reading not paused. */
+        checkStock: boolean;
+        /**
+         * Read the stock system's deliveries and returns now: as `checkStock`,
+         * by a person who works deals (the read is the workspace's, not this order's).
+         */
+        refreshStock: boolean;
     };
 }
 
@@ -413,7 +420,7 @@ async function lockRevision(db: PrismaTx, tenantId: string, revisionId: string):
 // ─── Detail ─────────────────────────────────────────────────────────────────
 
 async function detailInTx(db: PrismaTx, ctx: RequestContext, order: SalesOrderRow): Promise<CrmSalesOrderDetail> {
-    const [lines, events, intent, deal, orderPolicy] = await Promise.all([
+    const [lines, events, intent, deal, orderPolicy, stockConnection] = await Promise.all([
         db.crmSalesOrderLine.findMany({
             where: { tenantId: ctx.tenantId, orderId: order.id },
             orderBy: { position: 'asc' },
@@ -435,10 +442,12 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, order: SalesOrderRo
             select: { ownerUserId: true, stage: { select: { kind: true } }, account: { select: { visibility: true } } },
         }),
         readOrderPolicyInTx(db, ctx.tenantId),
+        db.crmStockConnection.findFirst({ where: { tenantId: ctx.tenantId, disabledAt: null }, select: { id: true } }),
     ]);
     const works = deal !== null && holdsCrmKey(ctx, 'deals_manage') && mayWorkDeal(ctx, deal);
     const confirmed = (CRM_CONFIRMED_ORDER_STATUSES as readonly string[]).includes(order.status);
     const fulfilment = await readOrderFulfilmentInTx(db, ctx.tenantId, order.id, lines);
+    const stockReadable = stockConnection !== null && CRM_STOCK_REFRESH_ACTIVE;
     return {
         order: toOrderView(order),
         lines: lines.map((l) => ({ ...l })),
@@ -451,6 +460,8 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, order: SalesOrderRo
             cancel: works && intent === null && (order.status === 'DRAFT' || order.status === 'CONFIRMED'),
             offer: works && confirmed && intent === null
                 && deal?.account.visibility === 'TEAM' && deal?.stage.kind !== 'LOST',
+            checkStock: stockReadable,
+            refreshStock: stockReadable && holdsCrmKey(ctx, 'deals_manage') && !ctx.apiKeyId && !!ctx.userId,
         },
     };
 }

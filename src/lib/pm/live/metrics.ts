@@ -1,12 +1,12 @@
 /**
  * The PM module's change-notice metric (Islestone; module map, F2):
- * `pm.live.notices`, counted by kind and outcome (`published`, `coalesced`,
+ * `pm.live.notices`, counted by kind and outcome (`published`, `written` to a stream, `coalesced`,
  * `dropped`, `unbound`, `failed`). No workspace or person id is an
  * attribute. Server-only.
  */
 import { metrics } from '@opentelemetry/api';
 
-export type NoticeOutcome = 'published' | 'coalesced' | 'dropped' | 'unbound' | 'failed';
+export type NoticeOutcome = 'published' | 'written' | 'coalesced' | 'dropped' | 'unbound' | 'failed';
 
 let counter: ReturnType<ReturnType<typeof metrics.getMeter>['createCounter']> | undefined;
 

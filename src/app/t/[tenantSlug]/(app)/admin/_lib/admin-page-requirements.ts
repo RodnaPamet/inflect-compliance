@@ -124,6 +124,9 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     '/admin/crm/quote-settings': { keys: ['admin.view', 'crm.team_manage'] },
     // The order policy (P10.1b): the settings route takes `crm.team_manage`.
     '/admin/crm/order-settings': { keys: ['admin.view', 'crm.team_manage'] },
+    // The stock system (P10.2b): every stock connection route takes
+    // `crm.team_manage`, held by a person and never a key.
+    '/admin/crm/stock': { keys: ['admin.view', 'crm.team_manage'] },
     // The accounting connections (P07.2b): every connection route takes
     // `crm.finance_review`, finance's key, held by a person and never a key.
     '/admin/crm/accounting': { keys: ['admin.view', 'crm.finance_review'] },

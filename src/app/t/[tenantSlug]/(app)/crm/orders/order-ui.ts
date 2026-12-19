@@ -111,3 +111,70 @@ export function orderEventDetailKey(event: Pick<OrderEventWire, 'kind' | 'channe
     if (event.kind === 'CANCELLED' && event.reasonCode) return `crm.orders.cancelReason.${event.reasonCode}`;
     return null;
 }
+
+// ─── Fulfilment (P10.2b) ────────────────────────────────────────────────────
+
+type AvailabilityLineLike = {
+    state: 'FRESH' | 'STALE' | 'UNAVAILABLE' | 'NOT_LINKED' | 'UNIT_MISMATCH';
+    sufficient: boolean | null;
+    available: string | null;
+    quantity: string;
+    unitLabel: string;
+    unitCode: string | null;
+    productId: string | null;
+};
+
+/** The badge of a line's availability: only a fresh figure says whether there is enough. */
+export function availabilityStateKey(line: Pick<AvailabilityLineLike, 'state' | 'sufficient'>): string {
+    if (line.state === 'FRESH') return line.sufficient ? 'crm.orders.fulfilment.check.state.ENOUGH' : 'crm.orders.fulfilment.check.state.SHORT';
+    return `crm.orders.fulfilment.check.state.${line.state}`;
+}
+
+/**
+ * The sentence under a line's badge, with its values; `when` (the figure's
+ * time) is filled in by the screen. A line with no figure never shows zero.
+ */
+export function availabilityDetail(line: AvailabilityLineLike): { key: string; values: Record<string, string> } | null {
+    switch (line.state) {
+        case 'FRESH':
+            return {
+                key: 'crm.orders.fulfilment.check.detail.FRESH',
+                values: { available: line.available ?? '', quantity: line.quantity, unit: line.unitLabel },
+            };
+        case 'STALE':
+            return { key: 'crm.orders.fulfilment.check.detail.STALE', values: { available: line.available ?? '', unit: line.unitLabel } };
+        case 'UNAVAILABLE':
+            return { key: 'crm.orders.fulfilment.check.detail.UNAVAILABLE', values: {} };
+        case 'NOT_LINKED':
+            return {
+                key: line.productId ? 'crm.orders.fulfilment.check.detail.NOT_LINKED' : 'crm.orders.fulfilment.check.detail.NO_PRODUCT',
+                values: {},
+            };
+        case 'UNIT_MISMATCH':
+            return { key: 'crm.orders.fulfilment.check.detail.UNIT_MISMATCH', values: { unitCode: line.unitCode ?? '', unit: line.unitLabel } };
+        default:
+            return null;
+    }
+}
+
+/** A movement's kind; one the stock system sent in no readable shape has none. */
+export function movementKindKey(kind: 'DELIVERY' | 'RETURN' | null): string {
+    return `crm.orders.fulfilment.movements.kind.${kind ?? 'UNREADABLE'}`;
+}
+
+/** How a read of the stock system's deliveries can end; a unit test holds them to the server's. */
+export const STOCK_REFRESH_OUTCOME_VALUES = [
+    'CAUGHT_UP',
+    'MORE_TO_READ',
+    'PROVIDER_FAILED',
+    'UNREADABLE_SOURCE',
+    'CURSOR_MOVED',
+    'NO_CONNECTION',
+    'CONNECTION_STOPPED',
+] as const;
+
+/** How a read of the stock system's deliveries ended, as a sentence; one not known reads as no answer. */
+export function refreshOutcomeKey(outcome: string): string {
+    const known: readonly string[] = STOCK_REFRESH_OUTCOME_VALUES;
+    return `crm.orders.fulfilment.refresh.outcome.${known.includes(outcome) ? outcome : 'PROVIDER_FAILED'}`;
+}

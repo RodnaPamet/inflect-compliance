@@ -21149,7 +21149,8 @@
       "CRM_STOCK_LINK_REMOVED": "CRM product unlinked from its stock item",
       "CRM_STOCK_MOVEMENT_APPLIED": "CRM delivery or return counted on a sales order",
       "CRM_STOCK_MOVEMENT_REJECTED": "CRM delivery or return refused",
-      "CRM_STOCK_MOVEMENT_SOURCE_CHANGED": "CRM stock movement sent again with other content"
+      "CRM_STOCK_MOVEMENT_SOURCE_CHANGED": "CRM stock movement sent again with other content",
+      "EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED": "Client changed an item's description on a request"
     },
     "entity": {
       "access_review": "Access review",
@@ -23180,7 +23181,12 @@
       "visibility": "Only the people this request is asked of see it.",
       "downloads": "You can download only the files you added and the auditors' templates.",
       "colleagues": "Only the audit firm changes who this request is asked of."
-    }
+    },
+    "itemDescriptionLabel": "Description (optional)",
+    "itemDescriptionHint": "What this is, for the auditors. Up to {max} characters ({left} left).",
+    "describeTitle": "Description of {title}",
+    "describeSave": "Save description",
+    "describeFailed": "The description could not be saved."
   },
   "clientDashboard": {
     "figuresAria": "Requests in open audits",
@@ -23212,7 +23218,9 @@
     "waitingForCheck": "Waiting for its safety check",
     "waitingForCheckHint": "It can be opened once the virus check has cleared it.",
     "flagged": "Flagged as unsafe",
-    "downloadRestricted": "Only its uploader can download it"
+    "downloadRestricted": "Only its uploader can download it",
+    "editDescription": "Edit description",
+    "addDescription": "Add description"
   },
   "requestTemplates": {
     "heading": "Templates",
@@ -24314,6 +24322,78 @@
           "stale": "Someone changed the order policy while you were working. The latest policy is shown now: make your change again.",
           "reviewStale": "The open orders changed since you reviewed them. Review them again, then save.",
           "lastSaved": "Last saved {when}"
+        },
+        "stock": {
+          "navLabel": "Stock system",
+          "breadcrumb": "Stock system",
+          "heading": "Stock system",
+          "intro": "Name the stock system orders are delivered from and link each product to its item there. CRM reads availability, deliveries and returns from it.",
+          "readOnlyNote": "CRM never writes to the stock system. Delivering, returning and reserving happen there; one connection is in use at a time.",
+          "add": "Connection",
+          "emptyTitle": "No stock system yet",
+          "emptyDesc": "Add the synthetic stock system to try linking products and reading deliveries.",
+          "providerName": {
+            "SYNTHETIC": "Synthetic stock system"
+          },
+          "providerHint": {
+            "SYNTHETIC": "Answers inside Inflect with made-up items, balances and deliveries. Use it to rehearse."
+          },
+          "counts": "{links, plural, one {# product} other {# products}} linked · {applied, plural, one {# movement} other {# movements}} counted · {rejected} refused",
+          "lastRead": "Last read {when}: {outcome}",
+          "neverRead": "Deliveries not read yet.",
+          "inUse": "In use",
+          "stopped": "Not in use",
+          "added": "{name} added.",
+          "loading": "Loading…",
+          "stale": "It was changed meanwhile and is shown as it is now. Make the change again.",
+          "resumeHeld": "Another connection is in use. Stop it first to use this one again.",
+          "itemsHeading": "Items",
+          "itemsBody": "The stock system’s items, with the product linked to each. A product is linked to one item, and an item to one product.",
+          "itemsSearch": "Search items…",
+          "itemsSearchGo": "Search",
+          "itemsFailed": "The stock system’s items could not be read.",
+          "noItemsHint": "The stock system lists no item for this search.",
+          "itemLine": "Item {item}, counted in {unit}",
+          "itemLinkedTo": "Linked to {product}",
+          "itemNotLinked": "Not linked to a product",
+          "itemsFirst": "First page",
+          "itemsNext": "More items",
+          "linkProduct": "Link a product",
+          "unlink": "Unlink",
+          "linked": "{product} is linked to item {item}.",
+          "unlinked": "{product} is no longer linked.",
+          "unchanged": "That link was already in place.",
+          "rename": "Rename",
+          "renameTitle": "Rename the connection",
+          "renameBody": "The name shown to the people who use it.",
+          "renamed": "Renamed to {name}.",
+          "labelField": "Name",
+          "stopUsing": "Stop using",
+          "useAgain": "Use again",
+          "usedAgain": "The connection is in use again.",
+          "stoppedNotice": "The connection is no longer used. Its links and the movements already read are kept.",
+          "needProvider": "Choose a stock system.",
+          "addTitle": "Add a stock system",
+          "addBody": "One connection is in use at a time. It holds no credential.",
+          "providerLabel": "Stock system",
+          "addSave": "Add",
+          "unlinkTitle": "Unlink this product?",
+          "unlinkBody": "{product} will no longer be linked to item {item}. Deliveries and returns already counted stay on their orders.",
+          "unlinkConfirm": "Unlink product",
+          "link": {
+            "title": "Link a product",
+            "body": "Item {item}, counted in {unit}. Choose the CRM product it is.",
+            "product": "Product",
+            "productPlaceholder": "Choose a product",
+            "productSearch": "Search products…",
+            "needProduct": "Choose a product.",
+            "currentUnread": "The product’s current link could not be read. Try again.",
+            "alreadyLinked": "This product is already linked to this item.",
+            "replaces": "This product is linked to item {item} now. Linking replaces that link.",
+            "changed": "The link was changed meanwhile and is shown as it is now. Make the change again.",
+            "itemTaken": "Another product is linked to this item. Unlink it first.",
+            "save": "Link"
+          }
         }
       },
       "deals": {
@@ -26784,7 +26864,78 @@
           "confirm": "Open order",
           "failed": "The order could not be opened. Try again."
         },
-        "stale": "Someone changed the order meanwhile. It is reloaded: make your change again."
+        "stale": "Someone changed the order meanwhile. It is reloaded: make your change again.",
+        "fulfilment": {
+          "title": "Deliveries and returns",
+          "intro": "What the stock system reported for this order. Delivering, returning and reserving happen in the stock system; CRM only reads them.",
+          "check": {
+            "action": "Check stock",
+            "failed": "The stock system could not be read now. Nothing is shown as available.",
+            "readFrom": "Asked {name} at {when}.",
+            "connectionMissingHint": "No stock system is in use, so no line can be checked.",
+            "state": {
+              "ENOUGH": "Enough",
+              "SHORT": "Not enough",
+              "STALE": "Out of date",
+              "UNAVAILABLE": "No answer",
+              "NOT_LINKED": "Not linked",
+              "UNIT_MISMATCH": "Other unit"
+            },
+            "detail": {
+              "FRESH": "{available} {unit} available for {quantity} {unit} ordered, as of {when}.",
+              "STALE": "{available} {unit} as of {when}. This figure is too old to promise stock.",
+              "UNAVAILABLE": "The stock system gave no figure for this item. That is not the same as none in stock.",
+              "NOT_LINKED": "This product is not linked to an item of the stock system.",
+              "NO_PRODUCT": "This line names no product, so the stock system cannot be asked.",
+              "UNIT_MISMATCH": "The stock system counts this item in {unitCode}, not {unit}, so no figure is compared."
+            }
+          },
+          "refresh": {
+            "action": "Read deliveries now",
+            "failed": "The deliveries could not be read.",
+            "counts": "Counted: {applied}. Refused: {rejected}. Already read: {replayed}.",
+            "outcome": {
+              "CAUGHT_UP": "Every new delivery and return was read.",
+              "MORE_TO_READ": "Some were read; more are waiting for the next read.",
+              "PROVIDER_FAILED": "The stock system did not answer.",
+              "UNREADABLE_SOURCE": "The stock system sent a page that could not be read. Nothing after it was counted.",
+              "CURSOR_MOVED": "Another read ran at the same time. Read again.",
+              "NO_CONNECTION": "No stock system is in use.",
+              "CONNECTION_STOPPED": "The stock system was stopped while it was being read."
+            }
+          },
+          "lineFigures": "Ordered {ordered} {unit} · delivered {delivered} · returned {returned} · net {net}",
+          "movements": {
+            "title": "Movements read",
+            "noneHint": "No delivery or return has been read for this order yet.",
+            "kind": {
+              "DELIVERY": "Delivery",
+              "RETURN": "Return",
+              "UNREADABLE": "Unreadable movement"
+            },
+            "state": {
+              "APPLIED": "Counted",
+              "REJECTED": "Refused"
+            },
+            "when": "Happened {happened} · read {read} · source {source}",
+            "line": "{quantity} {unit} of item {item} from {warehouse}",
+            "lineWithLot": "{quantity} {unit} of item {item} from {warehouse}, lot {lot}",
+            "truncated": "Only the newest movements are shown."
+          },
+          "refusal": {
+            "UNREADABLE": "The stock system’s record could not be read.",
+            "UNKNOWN_ORDER": "It names an order CRM does not know.",
+            "ORDER_NOT_CONFIRMED": "The order was not confirmed.",
+            "ORDER_CANCELLED": "The order was cancelled.",
+            "UNKNOWN_ITEM": "It names an item no product is linked to.",
+            "UNIT_MISMATCH": "It counts the item in a unit other than the order line’s.",
+            "ITEM_NOT_ON_ORDER": "The item is not on this order.",
+            "AMBIGUOUS_LINE": "The item is on more than one line of the order, so no line could be chosen.",
+            "OVER_DELIVERY": "It would deliver more than was ordered.",
+            "OVER_RETURN": "It would return more than was delivered.",
+            "DUPLICATE_DELIVERY_REFERENCE": "Another movement already carries that delivery reference."
+          }
+        }
       }
     },
     "erp": {

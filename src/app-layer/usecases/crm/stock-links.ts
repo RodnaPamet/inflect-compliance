@@ -92,21 +92,28 @@ function providerUnanswered(failure: StockFailure): ConflictError {
     return new ConflictError('The stock system did not answer about that item.', { reason: 'CRM_STOCK_PROVIDER_UNANSWERED', code: failure });
 }
 
-/** The effective links of a connection, a page at a time, newest first. */
+/**
+ * The effective links of a connection, a page at a time, newest first; or,
+ * with `productId`, that product's effective link (none, or one), which a
+ * change then names as the link it replaces.
+ */
 export async function listCrmStockLinks(
     ctx: RequestContext,
     connectionId: string,
-    input: { cursor?: string | null; limit?: number | null } = {},
+    input: { cursor?: string | null; limit?: number | null; productId?: string | null } = {},
 ): Promise<{ links: CrmStockLinkView[]; nextCursor: string | null }> {
     await assertCrmStockManager(ctx, 'CrmStockConnection', connectionId);
     const limit = Math.max(1, Math.min(input.limit ?? 50, CRM_STOCK_LINK_PAGE_MAX));
     if (input.cursor && !isRecordId(input.cursor)) {
         throw badRequest('That is not a page cursor.', { reason: 'CRM_CURSOR_INVALID', field: 'cursor' });
     }
+    if (input.productId && !isRecordId(input.productId)) {
+        throw badRequest('That is not a product id.', { reason: 'CRM_PRODUCT_ID_INVALID', field: 'productId' });
+    }
     return runInTenantContext(ctx, async (db) => {
         await readStockConnection(db, ctx, connectionId);
         const rows = await db.crmStockItemLink.findMany({
-            where: { tenantId: ctx.tenantId, connectionId, state: 'EFFECTIVE' },
+            where: { tenantId: ctx.tenantId, connectionId, state: 'EFFECTIVE', ...(input.productId ? { productId: input.productId } : {}) },
             orderBy: [{ linkedAt: 'desc' }, { id: 'desc' }],
             ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
             take: limit + 1,

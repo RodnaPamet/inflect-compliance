@@ -53,6 +53,7 @@ import {
 const KNOWN_KINDS: ReadonlySet<string> = new Set<FileKind>(['pdf', 'word', 'excel', 'csv', 'text', 'json', 'zip', 'image']);
 import { ClientCommentThread } from './ClientCommentThread';
 import { AddColleagues } from './AddColleagues';
+import { DescribeItemDialog, ItemDescriptionField } from './ItemDescription';
 import { REQUEST_RESTRICTIONS } from '@/lib/audit-evidence-requests/restrictions';
 
 export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: string; requestId: string }) {
@@ -69,6 +70,8 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
     const [failure, setFailure] = useState<{ body: unknown } | null>(null);
     const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
     const [submitOpen, setSubmitOpen] = useState(false);
+    /** The item whose description is being changed (4Um). */
+    const [describing, setDescribing] = useState<RequestItem | null>(null);
 
     const load = useCallback(async () => {
         setFailure(null);
@@ -293,6 +296,7 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                                                 idPrefix="client-request-items"
                                                 downloadHref={(item) => `${base}/items/${encodeURIComponent(item.id)}/download`}
                                                 onRemove={removeItem}
+                                                onEditDescription={setDescribing}
                                             />
                                             {r.actions.LINK && <AddItems onAct={act} limits={r.uploadLimits} />}
                                         </section>
@@ -327,6 +331,14 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                             },
                         ]}
                     />
+                    {describing && (
+                        <DescribeItemDialog
+                            key={describing.id}
+                            item={describing}
+                            onClose={() => setDescribing(null)}
+                            onAct={act}
+                        />
+                    )}
                     {r.actions.SUBMIT && (
                         <SubmitDialog
                             open={submitOpen}
@@ -370,9 +382,11 @@ function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
                 : tItems('uploadRefused.infected');
     const [file, setFile] = useState<File | null>(null);
     const [fileTitle, setFileTitle] = useState('');
+    const [fileDescription, setFileDescription] = useState('');
     const [pickerKey, setPickerKey] = useState(0);
     const [url, setUrl] = useState('');
     const [linkTitle, setLinkTitle] = useState('');
+    const [linkDescription, setLinkDescription] = useState('');
     const [busy, setBusy] = useState<'file' | 'link' | null>(null);
 
     const upload = async () => {
@@ -387,6 +401,7 @@ function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
         const form = new FormData();
         form.set('file', file);
         if (fileTitle.trim()) form.set('title', fileTitle.trim());
+        if (fileDescription.trim()) form.set('description', fileDescription.trim());
         const kept = await onAct('/files', { method: 'POST', body: form }, tItems('uploadFailed'), (body) => {
             const why = uploadRefusalOf(body);
             if (why) setRefusal(why);
@@ -395,6 +410,7 @@ function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
         if (kept) {
             setFile(null);
             setFileTitle('');
+            setFileDescription('');
             setPickerKey((k) => k + 1);
         }
         setBusy(null);
@@ -408,13 +424,18 @@ function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
             {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ url: url.trim(), title: linkTitle.trim() || null }),
+                body: JSON.stringify({
+                    url: url.trim(),
+                    title: linkTitle.trim() || null,
+                    description: linkDescription.trim() || null,
+                }),
             },
             tItems('linkFailed'),
         );
         if (ok) {
             setUrl('');
             setLinkTitle('');
+            setLinkDescription('');
         }
         setBusy(null);
     };
@@ -448,6 +469,7 @@ function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
                 <FormField label={tItems('itemTitleLabel')} description={tItems('itemTitleHint')}>
                     <Input id="client-request-file-title" value={fileTitle} maxLength={200} onChange={(e) => setFileTitle(e.target.value)} />
                 </FormField>
+                <ItemDescriptionField id="client-request-file-description" value={fileDescription} onChange={setFileDescription} />
                 <Button type="submit" variant="secondary" icon={<Plus />} loading={busy === 'file'} disabled={!file || busy !== null} id="client-request-upload-submit">
                     {tItems('upload')}
                 </Button>
@@ -473,6 +495,7 @@ function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
                 <FormField label={tItems('itemTitleLabel')} description={tItems('itemTitleHint')}>
                     <Input id="client-request-link-title" value={linkTitle} maxLength={200} onChange={(e) => setLinkTitle(e.target.value)} />
                 </FormField>
+                <ItemDescriptionField id="client-request-link-description" value={linkDescription} onChange={setLinkDescription} />
                 <Button type="submit" variant="secondary" icon={<Plus />} loading={busy === 'link'} disabled={!url.trim() || busy !== null} id="client-request-link-submit">
                     {tItems('addLink')}
                 </Button>
