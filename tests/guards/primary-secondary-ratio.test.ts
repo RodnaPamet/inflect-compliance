@@ -712,7 +712,11 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // one commit (the dialog's last action, as modal-action-order requires). The
 // code step's "Attach as evidence" trigger and the file links are secondary,
 // and the dialog's cancel is ghost.
-const MAX_PRIMARY_COUNT = 233;
+// 2026-12-19 — Inflect Business P12.3a organization modules page: 233 -> 234.
+// One primary is earned: "Start trial" in the trial dialog, its one commit.
+// The plan row's "Start trial" trigger is secondary, and switching a module
+// off ends in the shared confirm dialog's confirm button.
+const MAX_PRIMARY_COUNT = 234;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -137,6 +137,14 @@ describe('Epic O-4 — org shell structural contract', () => {
         expect(src).toMatch(/canManageMembers/);
     });
 
+    it('Modules and plans is in the Manage group, gated by canManageModules, with a page behind it (P12.3a)', () => {
+        const src = read(NAV_PATH);
+        expect(src).toMatch(/href:\s*orgHref\('\/modules'\),\s*label:\s*t\('nav\.modules'\),\s*icon:\s*Cube,\s*requiresManageModules:\s*true,\s*\}/);
+        expect(src).toMatch(/item\.requiresManageModules && !perms\.canManageModules/);
+        expect(enOrg('nav.modules')).toBe('Modules and plans');
+        expect(fs.existsSync(path.join(ROOT, 'src/app/org/[orgSlug]/(app)/modules/page.tsx'))).toBe(true);
+    });
+
     it('Settings is in the Manage group, for every member, with a page behind it (#4557, #4850)', () => {
         const src = read(NAV_PATH);
         // Removed earlier while it had no org page to open; restored with the
