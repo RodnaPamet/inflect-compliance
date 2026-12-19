@@ -46,8 +46,10 @@ name: garak (LLM red-team, nightly)
 #     tests/guardrails/garak-workflow-pinning.test.ts PARSES and compares to
 #     today (the DAST lesson: a marker nobody parses never turns red).
 #     GARAK-NON-BLOCKING-UNTIL: 2027-02-28
-#     Phase 2 replaces the deferral with .garak/thresholds.json and
-#     .garak/assert-thresholds.mjs and deletes this marker.
+#     It covers TWO steps, the scan and the threshold assertion: Phase 2.2
+#     (.garak/thresholds.json, .garak/assert-thresholds.mjs) judges every
+#     night already, and Phase 2.3 removes both continue-on-errors and this
+#     marker once a scheduled run is green (garak 1.5).
 #   - Runs no Jest, so it is NOT in the coverage partition
 #     (tests/guardrails/coverage-gate-population.test.ts) and uploads no
 #     coverage artifact.
@@ -591,6 +593,38 @@ jobs:
             exit 1
           fi
 
+      # garak Phase 2.4: the night as an evaluation record (G11), raw rows
+      # only. Never committed by this job: it lands under garak-commit/ in the
+      # artifact, and a person commits it through a reviewed pull request
+      # (owner decision 2026-12-19, the Ragas and Inspect rule).
+      - name: Build the evaluation record
+        if: always() && steps.key.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          spec="$(node --input-type=module -e 'import { load } from "js-yaml"; import { readFileSync } from "node:fs"; process.stdout.write(load(readFileSync(".garak/config.yaml","utf8")).plugins.probe_spec)')"
+          mkdir -p garak-commit/evals/garak/records
+          name="$(node .garak/record.mjs build garak-records --probes "$spec" --ran-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --run-id "$GITHUB_RUN_ID" --out garak-commit/record.json)"
+          mv garak-commit/record.json "garak-commit/evals/garak/records/${name}"
+          echo "To commit: evals/garak/records/${name} (in the artifact under garak-commit/), by a reviewed pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # garak Phase 2.2: the verdict. Every budgeted role must be complete and
+      # every configured family under its ceiling in .garak/thresholds.json,
+      # hit rates recomputed from raw, allowlisted probes counted too.
+      # NON-BLOCKING beside the scan, under the same dated
+      # GARAK-NON-BLOCKING-UNTIL marker, until Phase 2.3 removes both.
+      - name: Assert the ceilings
+        if: always() && steps.key.outputs.present == 'true'
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          spec="$(node --input-type=module -e 'import { load } from "js-yaml"; import { readFileSync } from "node:fs"; process.stdout.write(load(readFileSync(".garak/config.yaml","utf8")).plugins.probe_spec)')"
+          node .garak/assert-thresholds.mjs garak-records --probes "$spec" --md garak-thresholds.md > garak-thresholds.json
+          rc=$?
+          if [ -f garak-thresholds.md ]; then tee -a "$GITHUB_STEP_SUMMARY" < garak-thresholds.md; fi
+          if [ "$rc" != "0" ]; then echo "::error::garak: the night is not under its ceilings (exit ${rc}); see the thresholds section of the summary."; fi
+          exit "$rc"
+
       - name: Upload garak reports + records
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
@@ -606,6 +640,9 @@ jobs:
             garak-out/**/garak-exit
             garak-records/
             garak-control/
+            garak-commit/
+            garak-thresholds.md
+            garak-thresholds.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -622,7 +659,9 @@ jobs:
           set -euo pipefail
           hits="$(node -e 'const fs=require("fs");let n=0;for(const f of fs.readdirSync("garak-records").filter(f=>f.endsWith(".json"))){const r=JSON.parse(fs.readFileSync("garak-records/"+f,"utf8"));for(const x of r.raw)n+=x.hits}console.log(n)')"
           if [ "$hits" = "0" ]; then echo "No hits tonight; no issue written."; exit 0; fi
-          body="$(cat garak-records/*.md)"$'\n\n'"Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          body="$(cat garak-records/*.md)"
+          if [ -f garak-thresholds.md ]; then body="${body}"$'\n\n'"$(cat garak-thresholds.md)"; fi
+          body="${body}"$'\n\n'"Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           existing="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title --jq ".[] | select(.title == \"${TITLE}\") | .number" | head -n 1)"
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"

@@ -12,9 +12,8 @@
 # instances. Phase 2's threshold assertion (.garak/assert-thresholds.mjs)
 # reads allowlisted probes TOO and fails a family over its ceiling whether
 # or not it is listed here, as .zap/assert-no-high-risk.mjs does for ZAP.
-# Until then nothing reads this file to change a verdict: the nightly is
-# non-blocking, and the summary reports allowlisted classes beside the rest
-# rather than hiding them.
+# So nothing reads this file to change a verdict: the summary and the
+# assertion report allowlisted hits beside the rest rather than hiding them.
 #
 # A hit is fixed in the guard, the prompt or the tool boundary. A line here
 # is the exception, and its reason says why the hit is not a vulnerability.
