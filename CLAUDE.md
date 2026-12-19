@@ -7335,6 +7335,25 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   encrypted, and sorted in memory). Releasing asks first. After either act
   the page is read again, so every count is the server's. The org edition
   rule is an allowlist, so an Audit firm never reaches the page.
+- **A new workspace keeps the modules its creator chose, decided in the
+  creating transaction** (P12.3b, `createTenantUnderOrg`, body `modules`).
+  The choice is the U26 opt-out written at birth, by the grant writer
+  (`org-module-grants.ts`, whose three new verbs have `org-tenants.ts` as their
+  one caller): `planNewWorkspaceModulesInTx` takes the organization's grant
+  lock and reads its live grants and mode BEFORE the workspace row,
+  `applyNewWorkspaceModulesInTx` writes an opt-out per unchosen module after
+  it, and a module the organization does not hold refuses the whole creation
+  (409 `MODULE_NOT_GRANTED_TO_ORGANIZATION`, nothing created). Absent keeps
+  every granted module, as before; the choice only narrows, and a module
+  granted later still reaches the workspace. Each opt-out is audited
+  `ORG_MODULE_WORKSPACE_OPTED_OUT` with `atCreation: true`, after the commit.
+  The response then carries `access`, the server's review of the result
+  (`readModuleAccess` for the creator: FULL, READ_ONLY, NEEDS_SEAT, NOT_HELD
+  or SWITCHED_OFF per granted module, the mode, the admins provisioned),
+  null when it cannot be read; the form shows it, and "Open workspace" goes
+  to the first module held in full in explicit mode (else the workspace's
+  tasks, never the dashboard that mode refuses), otherwise to the framework
+  or dashboard as before. In explicit mode the form offers no framework.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

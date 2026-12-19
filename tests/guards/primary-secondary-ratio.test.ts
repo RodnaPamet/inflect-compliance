@@ -725,7 +725,11 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // One primary is earned: "Give seat" in the seat dialog, its one commit. The
 // module's "Seat" trigger and each seat's "Release" are secondary or ghost,
 // and releasing ends in the shared confirm dialog's confirm button.
-const MAX_PRIMARY_COUNT = 236;
+// 2026-12-19 — Inflect Business P12.3b new workspace review: 236 -> 237. One
+// primary is earned: "Open workspace" on the review shown after a workspace
+// is created by module, its one way on. The form it replaces on screen keeps
+// its own "Create workspace"; the two are never shown together.
+const MAX_PRIMARY_COUNT = 237;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -59,6 +59,15 @@
  * organization's last grant leaves it explicit, reaching the Platform alone,
  * never the whole Compliance product.
  *
+ * ═══ A NEW WORKSPACE'S MODULES (P12.3b) ═══
+ *
+ * An organization admin creating a workspace chooses which of the
+ * organization's granted modules it keeps. The choice is the per-workspace
+ * opt-out written in the creating transaction (`planNewWorkspaceModulesInTx`
+ * before the workspace row, `applyNewWorkspaceModulesInTx` after it), under
+ * the grant lock; it only narrows, and a module the organization does not
+ * hold is refused with nothing created. `org-tenants.ts` is its one caller.
+ *
  * `tests/guards/module-grant-single-seam.test.ts` holds this file as the only
  * writer of both tables and of the mode, and
  * `src/lib/server/module-grants.server.ts` as their only reader for access.
@@ -455,4 +464,103 @@ export async function setWorkspaceModuleOptOut(
         });
     }
     return { tenantSlug: tenant.slug, module: input.module, optedOut: input.optedOut, changed };
+}
+
+// ─── 3. A new workspace's module choice (P12.3b) ───
+
+/** The refusal code for choosing, for a new workspace, a module its organization does not hold. */
+export const MODULE_NOT_GRANTED_TO_ORGANIZATION = 'MODULE_NOT_GRANTED_TO_ORGANIZATION' as const;
+
+/**
+ * What a new workspace will hold of its organization's modules: decided in the
+ * creating transaction, under the organization's grant lock, before the
+ * workspace exists.
+ */
+export interface NewWorkspaceModulePlan {
+    /** The organization's module policy (P02.1b): EXPLICIT reaches no GRC or Audit. */
+    readonly mode: ModulePolicyMode;
+    /** The modules the organization holds a live grant for, in registry order. */
+    readonly granted: GrantedModuleId[];
+    /** The granted modules the new workspace keeps. */
+    readonly kept: GrantedModuleId[];
+    /** The granted modules switched off for it as it is created. */
+    readonly optedOut: GrantedModuleId[];
+}
+
+/**
+ * Decide a new workspace's modules (P12.3b), inside the transaction that
+ * creates it, before it is created. `chosen` is the organization admin's
+ * explicit selection; `null` keeps every granted module, which is what a
+ * workspace created without a choice has always held. A chosen module the
+ * organization does not hold now is refused (409,
+ * `MODULE_NOT_GRANTED_TO_ORGANIZATION`) and the whole creation rolls back:
+ * the choice only narrows, as the per-workspace switch does. The grant lock is
+ * the platform operator's own, so a grant or a withdrawal at the same moment
+ * is decided either wholly before or wholly after this choice.
+ *
+ * A module granted to the organization LATER reaches this workspace, as it
+ * reaches every workspace that has not switched it off: the choice records
+ * what the person was offered, not a standing refusal of what comes next.
+ */
+export async function planNewWorkspaceModulesInTx(
+    tx: Prisma.TransactionClient,
+    input: { organizationId: string; chosen: readonly GrantedModuleId[] | null },
+): Promise<NewWorkspaceModulePlan> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org-module-grant:${input.organizationId}`}))`;
+    const [org, grants] = await Promise.all([
+        tx.organization.findUnique({ where: { id: input.organizationId }, select: { modulePolicy: true } }),
+        tx.organizationModuleGrant.findMany({
+            where: { organizationId: input.organizationId, revokedAt: null },
+            select: { module: true },
+            take: GRANTED_MODULES.length,
+        }),
+    ]);
+    const granted = GRANTED_MODULES.filter((m) => grants.some((g) => g.module === m));
+    const chosen = input.chosen === null ? granted : GRANTED_MODULES.filter((m) => input.chosen?.includes(m));
+    const notGranted = chosen.filter((m) => !granted.includes(m));
+    if (notGranted.length > 0) {
+        throw new ConflictError(`This organization does not hold the ${notGranted.join(', ')} module.`, {
+            reason: MODULE_NOT_GRANTED_TO_ORGANIZATION,
+            modules: notGranted,
+        });
+    }
+    return {
+        // An organization that cannot be read is treated in the narrower mode.
+        mode: org ? coerceModulePolicy(org.modulePolicy) : 'EXPLICIT',
+        granted,
+        kept: chosen,
+        optedOut: granted.filter((m) => !chosen.includes(m)),
+    };
+}
+
+/** Switch the plan's unchosen modules off for the workspace just created, in the same transaction. */
+export async function applyNewWorkspaceModulesInTx(
+    tx: Prisma.TransactionClient,
+    input: { tenantId: string; plan: NewWorkspaceModulePlan },
+): Promise<void> {
+    if (input.plan.optedOut.length === 0) return;
+    await tx.tenantModuleOptOut.createMany({
+        data: input.plan.optedOut.map((m): { tenantId: string; module: GrantedModule } => ({ tenantId: input.tenantId, module: m })),
+    });
+}
+
+/**
+ * One `ORG_MODULE_WORKSPACE_OPTED_OUT` row per module switched off at
+ * creation, after the creation commits, as the per-workspace switch writes
+ * its own (`atCreation` tells them apart).
+ */
+export async function auditNewWorkspaceModuleChoice(
+    ctx: OrgContext,
+    input: { tenantId: string; tenantSlug: string; plan: NewWorkspaceModulePlan },
+): Promise<void> {
+    for (const m of input.plan.optedOut) {
+        await audit({
+            organizationId: ctx.organizationId,
+            actorUserId: ctx.userId,
+            actorType: 'USER',
+            action: 'ORG_MODULE_WORKSPACE_OPTED_OUT',
+            detailsJson: { module: m, tenantId: input.tenantId, tenantSlug: input.tenantSlug, atCreation: true },
+            requestId: ctx.requestId,
+        });
+    }
 }
