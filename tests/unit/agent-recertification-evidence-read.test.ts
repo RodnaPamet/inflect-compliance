@@ -395,20 +395,22 @@ describe('a page of two agents', () => {
             expect(a2.harness).toEqual({ level: null, previousLevel: null, drift: 'NOT_SCANNED', lastSeenAt: null });
 
             // Spending: unreviewed when DECLARED or a suspension nobody reviewed.
-            expect(a1.spendingAuthority.map((e) => [e.rail, e.unreviewed, e.expiredAtWindowEnd, e.expiresDuringCampaign]))
+            expect(a1.spendingAuthority).toBeDefined();
+            const spend = a1.spendingAuthority ?? [];
+            expect(spend.map((e) => [e.rail, e.unreviewed, e.expiredAtWindowEnd, e.expiresDuringCampaign]))
                 .toEqual([
                     ['AGENT_PAY_TOKEN', true, true, false],
                     ['AP4M', true, false, false],
                     ['OTHER', false, false, true],
                 ]);
-            expect(a1.spendingAuthority[0]).toMatchObject({
+            expect(spend[0]).toMatchObject({
                 perTransactionLimitMinor: '5000', periodBudgetMinor: '100000',
                 merchantDomainCount: 0, merchantScopeUnrestricted: true, reviewedAt: null,
             });
-            expect(a1.spendingAuthority[1]).toMatchObject({
+            expect(spend[1]).toMatchObject({
                 merchantScopeUnrestricted: false, suspensionRequestedAt: inWindow(4).toISOString(),
             });
-            expect(a1.spendingAuthority[2].withdrawnAt).toBe(inWindow(1).toISOString());
+            expect(spend[2].withdrawnAt).toBe(inWindow(1).toISOString());
             expect(a2.spendingAuthority).toEqual([]);
         } finally {
             jest.useRealTimers();
@@ -423,7 +425,7 @@ describe('a page of two agents', () => {
         db.accessReview.findFirst.mockResolvedValue(review({ dueAt: afterWindow(10) }));
         try {
             const out = await readAgentRecertificationEvidence(admin, 'ar-1');
-            expect(out.subjects[0].spendingAuthority[2]).toMatchObject({ rail: 'OTHER', expiresDuringCampaign: true });
+            expect((out.subjects[0].spendingAuthority ?? [])[2]).toMatchObject({ rail: 'OTHER', expiresDuringCampaign: true });
         } finally {
             jest.useRealTimers();
         }
