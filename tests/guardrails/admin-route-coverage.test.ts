@@ -114,6 +114,12 @@ const ADMIN_ONLY_ROUTES = [
     // CRM's booking schedules (P08.3b), the same section and key.
     'admin/crm/booking-schedules/route.ts',
     'admin/crm/booking-schedules/[scheduleId]/route.ts',
+    // CRM's stock connections and item links (P10.2), the same section and
+    // key; the provider is read-only and holds no credential.
+    'admin/crm/stock-connections/route.ts',
+    'admin/crm/stock-connections/[connectionId]/route.ts',
+    'admin/crm/stock-connections/[connectionId]/items/route.ts',
+    'admin/crm/stock-connections/[connectionId]/links/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

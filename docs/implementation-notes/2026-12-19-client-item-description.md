@@ -26,7 +26,7 @@ its name and description (decision 155).
 
 | File | Role |
 | --- | --- |
-| `prisma/migrations/20261219120000_audit_evidence_request_client_item_description/` | The column, and the freeze trigger that admits a description change only before promotion, plus a re-wrap after |
+| `prisma/migrations/20261219130000_audit_evidence_request_client_item_description/` | The column, and the freeze trigger that admits a description change only before promotion, plus a re-wrap after |
 | `src/lib/security/encrypted-fields.ts` | `itemDescription` added to the item's manifest entry |
 | `src/app-layer/usecases/client-evidence-requests.ts` | `cleanClientItemDescription`, description on add, `describeClientRequestItem`, item view fields |
 | `src/app-layer/policies/client-scope.ts` | `assertClientMayRemoveItem` takes an `act`, so a description change is refused in its own words |

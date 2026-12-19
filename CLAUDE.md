@@ -6449,6 +6449,54 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `admin/crm/order-settings` (`admin.view` and `crm.team_manage`): the
   change is saved only once the person ticks that they reviewed the open
   orders shown, and either refusal reads the settings again.
+- **CRM's stock mirror** (P10.2, `crm-orders.prisma` `CrmStockConnection` /
+  `CrmStockItemLink` / `CrmStockMovement` / `CrmStockMovementLine`,
+  `src/lib/crm/stock/`, `usecases/crm/stock-{connections,links,availability,mirror,fulfilment}.ts`,
+  routes `admin/crm/stock-connections…`, `crm/orders/[orderId]/availability`
+  and `crm/stock-refresh`). CRM READS stock and writes none: no
+  reservation, movement, adjustment or valuation reaches a stock system,
+  and nothing here posts stock or cost. One connection is in use per
+  workspace (partial unique), managed by a PERSON holding
+  `crm.team_manage` (`assertCrmStockManager`); it holds no credential. The
+  only provider is `SYNTHETIC`, in process over CRM's fixture tables
+  (`CrmStockFixtureBalance` / `CrmStockFixtureMovement`, read-only to
+  `app_user`): each real stock system is a new sub-processor, and ERP's own
+  stock becomes a read-only provider only at P25, both added at
+  `stockAdapterFor` (`resolve.ts`), the one seam. A product is linked to
+  one provider item, checked against the provider first and recording the
+  provider's unit and the product's unit label; a link is EFFECTIVE or
+  RETIRED, never rewritten (trigger), one effective per product and per
+  item, and every change names the link it replaces (409
+  `CRM_STOCK_LINK_CHANGED`) and a command id. Availability is read per
+  order line in ONE batched provider call, with the provider's own source
+  time: FRESH within `CRM_STOCK_FRESH_MS` (15 min, at most 5 min of future
+  skew), STALE keeps its figures and never says there is enough
+  (`sufficient: null`), UNAVAILABLE carries no figure (a failed batch makes
+  every linked line UNAVAILABLE), zero is a FRESH answer, and a line whose
+  unit differs is UNIT_MISMATCH, never converted. Deliveries and returns
+  are MIRRORED from the provider by a person who works deals
+  (`refreshCrmStockMovements`, `crm.deals_manage`, never a key), inline, at
+  most 10 pages of 50; each movement is kept once per connection and
+  provider source id (unique) with a hash of its content: the same content
+  again is REPLAYED, other content is SOURCE_CHANGED (the first reading
+  stands, audited), and one with no usable source id stops the read with
+  the cursor left where it was. The pure `planStockMovement` applies a
+  movement or REJECTS it with a reason (unknown order or item, cancelled or
+  unconfirmed order, a unit that differs, an item not on the order, a
+  delivery reference already used, delivering more than ordered, returning
+  more than delivered), never trimming it; the trigger
+  `crm_stock_movement_line_guard` holds the same limits. Each movement is
+  written in its own transaction under the connection's refresh lock, the
+  order's revision lock (the one cancelling takes), the order's row and its
+  stock lock, so a delivery and a cancellation never both win; the order's
+  status follows the net quantities (CONFIRMED, PARTIALLY_FULFILLED,
+  FULFILLED) with a FULFILMENT event, and the timeline gets
+  ORDER_DELIVERED / ORDER_RETURNED. The cursor moves only after a whole
+  page, by a conditional update (`CURSOR_MOVED` when another read moved it);
+  an expired cursor is read again from the start once. The order read
+  carries delivered, returned and net per line. `CRM_STOCK_REFRESH_ACTIVE`
+  (`order-brake.ts`) stops reading availability and movements; what was
+  mirrored stays.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

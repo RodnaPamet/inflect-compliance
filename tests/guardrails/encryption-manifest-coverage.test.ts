@@ -158,6 +158,13 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CrmSalesOrderEvent.reasonCode':
         'The cancel reason a sales order step recorded (Inflect Business P10.1a): the same closed list, pinned by ' +
         'the event CHECK, never free text; the step\'s note is the encrypted orderNote.',
+    'CrmStockItemLink.retireReasonCode':
+        'Why a product\'s link to a stock-system item was retired (Inflect Business P10.2): a code from a closed ' +
+        'list (REPLACED, UNLINKED) that a CHECK pins, never free text, read by the partial unique on unlink commands.',
+    'CrmStockMovement.reasonCode':
+        'Why a delivery or return read from the stock system was refused (Inflect Business P10.2): a code from a ' +
+        'closed list (UNKNOWN_ORDER, OVER_DELIVERY, UNIT_MISMATCH, …) that a CHECK pins to the REJECTED state, ' +
+        'never free text; the movement carries no note.',
     'CrmInvoiceHandoffBatch.contentHash':
         'The SHA-256 of a handoff\'s rows (Inflect Business P07.1): an identifier, never the content, CHECKed to ' +
         'lowercase hex; plaintext so the stored rows can be re-hashed and compared with it.',
