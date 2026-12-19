@@ -163,9 +163,10 @@ export const MAIN_PAGES: readonly string[] = [
     '/issues',
     '/notifications',
     // The Islestone module's home (module map, F1) and its rail's work items
-    // and projects (A3), rail destinations as above.
+    // and projects (A3) and saved views (A5c4), rail destinations as above.
     '/pm',
     '/pm/projects',
+    '/pm/views',
     '/pm/work-items',
     '/policies',
     '/processes',

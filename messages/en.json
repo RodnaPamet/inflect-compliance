@@ -28193,7 +28193,8 @@
       "nav": {
         "home": "Home",
         "workItems": "Work items",
-        "projects": "Projects"
+        "projects": "Projects",
+        "views": "Views"
       },
       "home": {
         "title": "Islestone",
@@ -28705,6 +28706,46 @@
           "resourcePlural": "projects",
           "fields": "Fields",
           "fieldsNamed": "Fields of {name}"
+        }
+      },
+      "views": {
+        "menu": "Views",
+        "none": "No saved views yet",
+        "save": "Save view",
+        "update": "Update view",
+        "rename": "Rename",
+        "delete": "Delete",
+        "deleteView": "Delete the view {name}",
+        "sharedName": "{name} (shared)",
+        "saveTitle": "Save this view",
+        "renameTitle": "Rename the view",
+        "name": "Name",
+        "nameRequired": "A view needs a name.",
+        "shareWithEveryone": "Share with everyone who can see this page",
+        "cancel": "Cancel",
+        "saveSubmit": "Save view",
+        "saveChanges": "Save changes",
+        "deleted": "Deleted the view {name}",
+        "undo": "Undo",
+        "failed": "The view could not be saved.",
+        "description": "Your personal views and the views shared with you. Open one to apply it.",
+        "truncated": "The first 200 views are shown.",
+        "loadFailed": "The views could not be loaded.",
+        "empty": "No saved views yet. Save one from the Work items page or a project.",
+        "resource": "view",
+        "resourcePlural": "views",
+        "scopeWorkspace": "Work items",
+        "shared": "Shared",
+        "personal": "Personal",
+        "col": {
+          "name": "Name",
+          "scope": "Page",
+          "layout": "Layout",
+          "visibility": "Visibility"
+        },
+        "layout": {
+          "LIST": "List",
+          "BOARD": "Board"
         }
       }
     }

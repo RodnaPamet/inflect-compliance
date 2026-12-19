@@ -13,6 +13,7 @@ import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
+import type { PmSavedViewConfig } from '@/lib/pm/work-items/saved-view';
 
 export type { WorkflowStateCategory, WorkItemPriority };
 
@@ -140,6 +141,32 @@ export interface WorkItemAffordances {
     delete: boolean;
     /** Define the project's custom fields (`pm_projects.edit`, A5c). */
     manageCustomFields: boolean;
+}
+
+/**
+ * What the views menu offers this viewer (`savedViewAffordances`, asked on
+ * the server, A5c4); `null` on a page for a reader without `pm_views.view`.
+ */
+export interface SavedViewAffordances {
+    savePersonal: boolean;
+    saveShared: boolean;
+    /** A module Admin deletes someone else's shared view. */
+    moderate: boolean;
+}
+
+/** One saved view as the API answers it (`toSavedViewDto`, A5a). */
+export interface SavedViewData {
+    id: string;
+    name: string;
+    visibility: 'PERSONAL' | 'SHARED';
+    projectId: string | null;
+    project: { keyPrefix: string; name: string } | null;
+    layout: 'LIST' | 'BOARD';
+    config: PmSavedViewConfig;
+    createdByUserId: string;
+    mine: boolean;
+    createdAt: string;
+    updatedAt: string;
 }
 
 /** One comment (`GET /pm/work-items/:id/comments`), with what the reader may do with it. */
