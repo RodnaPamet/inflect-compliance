@@ -198,6 +198,10 @@ model WorkItem {
   /// Denormalised; held by the composite FK to `WorkflowState`.
   stateCategory   WorkflowStateCategory
   priority        WorkItemPriority      @default(NONE)
+  /// The "urgent first" sort's rank (URGENT 1 … NONE 5), written ONLY by the
+  /// trigger `work_item_priority_rank` (Islestone's 2.4; A5b): Postgres orders
+  /// the enum by declaration, which sorts NONE first.
+  priorityRank    Int                   @default(5)
   /// The one accountable person (Islestone's ADR 0003): a member, FK to
   /// `TenantMembership(tenantId, userId)`, ON DELETE RESTRICT; the module's
   /// member-removal hook clears it first.
@@ -254,6 +258,10 @@ model WorkItem {
   @@index([tenantId, parentId, sortKey])
   @@index([tenantId, createdByUserId, createdAt])
   @@index([tenantId, projectId, updatedAt, id])
+  /// The list sorts by created, due date and priority (A5b).
+  @@index([tenantId, projectId, createdAt, id])
+  @@index([tenantId, projectId, dueDate, id])
+  @@index([tenantId, projectId, priorityRank, id])
   @@index([tenantId, sortKey, id])
   @@index([tenantId, assigneeId, sortKey, id])
   @@index([tenantId, dueDate, id])

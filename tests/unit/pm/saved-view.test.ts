@@ -34,7 +34,7 @@ describe('the saved-view configuration', () => {
     it('refuses an unknown filter, order, lane or member', () => {
         expect(PmSavedViewConfigSchema.safeParse({ filters: { cycleId: ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ filters: { 'cf.a b': ['x'] } }).success).toBe(false);
-        expect(PmSavedViewConfigSchema.safeParse({ sort: 'due' }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ sort: 'title' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'cycle' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ timeline: { zoom: 'week' } }).success).toBe(false);
     });

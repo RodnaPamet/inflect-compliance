@@ -63,7 +63,7 @@ export function customFieldsOf(values: readonly CustomFieldValueRow[] | undefine
 
 /** The list and response shape of a work item. */
 export function toWorkItemDto(row: WorkItemListRow) {
-    const { project, labels, startDate, dueDate, ...all } = row;
+    const { project, labels, startDate, dueDate, customFieldValues, ...all } = row;
     // A row read with its description never carries the stored text out here:
     // the detail read answers the description as a document.
     const { description: _text, descriptionJson: _json, ...rest } = all as typeof all & { description?: unknown; descriptionJson?: unknown };
@@ -73,6 +73,8 @@ export function toWorkItemDto(row: WorkItemListRow) {
         ...rest,
         key: formatKey(project.keyPrefix, row.number),
         labelIds: labels.map((l) => l.labelId),
+        /** The row's custom-field values by field id, when the list read them (a one-project list, A5b). */
+        ...(customFieldValues ? { customFields: customFieldsOf(customFieldValues) } : {}),
         startDate: dateOnly(startDate),
         dueDate: dateOnly(dueDate),
     };
