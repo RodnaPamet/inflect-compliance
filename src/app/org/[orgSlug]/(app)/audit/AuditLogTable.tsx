@@ -47,6 +47,7 @@ export const ORG_AUDIT_ACTIONS = [
     'ORG_MODULE_POLICY_EXPLICIT',
     'ORG_REQUEST_FIELDS_CHANGED',
     'ORG_CRM_RULE_TEMPLATE_CHANGED',
+    'ORG_MODULE_SUBSCRIPTION_CHANGED',
 ] as const;
 
 export type OrgAuditActionValue = (typeof ORG_AUDIT_ACTIONS)[number];
@@ -104,6 +105,7 @@ const ACTION_LABEL_KEY: Record<OrgAuditActionValue, string> = {
     ORG_MODULE_POLICY_EXPLICIT: 'audit.actionModulePolicyExplicit',
     ORG_REQUEST_FIELDS_CHANGED: 'audit.actionRequestFieldsChanged',
     ORG_CRM_RULE_TEMPLATE_CHANGED: 'audit.actionCrmRuleTemplateChanged',
+    ORG_MODULE_SUBSCRIPTION_CHANGED: 'audit.actionModuleSubscriptionChanged',
 };
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
@@ -134,6 +136,7 @@ const ACTION_VARIANT: Record<OrgAuditActionValue, 'success' | 'error' | 'info' |
     ORG_MODULE_POLICY_EXPLICIT: 'warning',
     ORG_REQUEST_FIELDS_CHANGED: 'info',
     ORG_CRM_RULE_TEMPLATE_CHANGED: 'info',
+    ORG_MODULE_SUBSCRIPTION_CHANGED: 'info',
 };
 
 function isKnownAction(action: string): action is OrgAuditActionValue {
@@ -369,10 +372,33 @@ export function summarize(t: OrgTranslate, row: AuditRow, roles: RoleWords = pag
                 version: typeof d.version === 'number' ? d.version : '—',
             });
         }
+        case 'ORG_MODULE_SUBSCRIPTION_CHANGED':
+            // The offer and the status it moved between (P12.1a); the row names no price.
+            return t('audit.moduleSubscriptionChangedSummary', {
+                offer: word(t, MODULE_OFFER_LABEL_KEY, d.offer),
+                from: word(t, MODULE_SUBSCRIPTION_STATUS_LABEL_KEY, d.from),
+                to: word(t, MODULE_SUBSCRIPTION_STATUS_LABEL_KEY, d.to),
+            });
         default:
             return '';
     }
 }
+
+/** A module offer (P12.1a), as words. */
+const MODULE_OFFER_LABEL_KEY: Record<string, string> = {
+    CRM: 'audit.moduleCrm',
+    ERP: 'audit.moduleErp',
+    BUSINESS: 'audit.moduleBusiness',
+};
+
+/** A module subscription's status (P12.1a), as words. */
+const MODULE_SUBSCRIPTION_STATUS_LABEL_KEY: Record<string, string> = {
+    TRIALING: 'audit.moduleSubscriptionStatus.TRIALING',
+    ACTIVE: 'audit.moduleSubscriptionStatus.ACTIVE',
+    PAST_DUE: 'audit.moduleSubscriptionStatus.PAST_DUE',
+    SUSPENDED: 'audit.moduleSubscriptionStatus.SUSPENDED',
+    ENDED: 'audit.moduleSubscriptionStatus.ENDED',
+};
 
 /** The changes to an organization's CRM rule template (P11.3b), as words. */
 const CRM_RULE_TEMPLATE_CHANGE_LABEL_KEY: Record<string, string> = {

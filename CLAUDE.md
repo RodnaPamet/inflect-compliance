@@ -6874,6 +6874,40 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (one route surface never imports another's), and every outcome badge is
   keyed on the server's `CrmTemplateApplicationOutcome`, so a new outcome
   fails tsc.
+- **Commercial rights are an organization's, per offer, and grant nothing**
+  (P12.1a, `prisma/schema/modules.prisma` `OrganizationModuleSubscription` /
+  `ModuleBillingEvent`, `src/lib/billing/module-plans.ts`,
+  `src/lib/billing/module-subscription-transitions.ts`,
+  `usecases/module-subscriptions.ts`). CRM and ERP are sold apart or
+  together as Inflect Business (`OFFER_MODULES`); PM is not governed by them,
+  and GRC and Audit keep the workspace plans of `entitlements.ts`. A
+  module's commercial term (`commercialTermsOf`: FULL, READ_ONLY or NONE) is
+  the best of the subscriptions covering it: hosted, none is NONE;
+  self-hosted, none is FULL. Trial and a failed payment keep full use until
+  their grace ends, then read only; a suspension reads only; an ended
+  subscription is NONE, with export open until its exit window closes; a
+  status or offer this build does not know is NONE. The term is eligibility
+  only: it never grants a module, never switches one on for a workspace and
+  never restores a withdrawn grant (the reader intersects it, from P12.1b).
+  ONE writer, `recordModuleBillingEvent`, reached only by the platform
+  operator's route (`admin/organizations/[slug]/module-subscriptions`,
+  platform key, `SANDBOX` / `OPERATOR` events; no `STRIPE` caller while U07
+  is open). Under the organization's advisory lock it logs every event with
+  its outcome beside the subscription it moved: the same provider and id
+  again replays the first outcome, the same id with other content is 409
+  `MODULE_BILLING_EVENT_ID_REUSED`, an event no later than the
+  subscription's `lastEventAt` is STALE (so an upgrade replayed after a
+  downgrade never returns), and every APPLIED or IGNORED event moves
+  `lastEventAt` (trigger `organization_module_subscription_forward_only`:
+  version plus one, a later event, offer and organization frozen). The log
+  is written once (trigger); `app_user` deletes from neither table. It keeps
+  what the planner read, `seatsStated` included (a stated NULL count is
+  unlimited, an unstated one keeps the subscription's), so folding it
+  through `planModuleBillingEvent` in received order gives the stored
+  subscriptions again.
+  `MODULE_PLAN_CHANGES_ACTIVE` (`module-plan-brake.ts`) refuses every event
+  before it is recorded, so a redelivery applies once released.
+  `tests/guards/module-subscription-single-seam.test.ts` holds the writer.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

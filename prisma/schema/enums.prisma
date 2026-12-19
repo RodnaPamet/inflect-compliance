@@ -190,6 +190,11 @@ enum OrgAuditAction {
   /// of the organization's CRM rule templates (Inflect Business P11.3b).
   /// Carries the template's id, the version and the values' hash; no text.
   ORG_CRM_RULE_TEMPLATE_CHANGED
+  /// A module billing event moved the organization's commercial right to a
+  /// module offer (Inflect Business P12). Written by
+  /// `usecases/module-subscriptions.ts`, the subscription table's only writer.
+  /// Carries the offer, the kind, the provider, both statuses and the version.
+  ORG_MODULE_SUBSCRIPTION_CHANGED
 
   @@schema("public")
 }
@@ -3089,6 +3094,76 @@ enum GrantedModule {
 enum ModulePolicyMode {
   LEGACY
   EXPLICIT
+
+  @@schema("public")
+}
+
+/// A commercial offer of the Inflect Business modules (P12): CRM alone, ERP
+/// alone, or both together as Inflect Business. An offer is a commercial right
+/// (evidence E31) and never an activation: the organization's module grant
+/// still decides whether its workspaces hold a module.
+enum ModuleOffer {
+  CRM
+  ERP
+  BUSINESS
+
+  @@schema("public")
+}
+
+/// Where an organization's right to one offer stands (P12). TRIALING and
+/// ACTIVE give full use; a lapsed trial or a PAST_DUE period gives full use
+/// until its grace ends, then reading only; SUSPENDED is reading only; ENDED
+/// gives nothing but the owner's export until the exit window closes.
+enum ModuleSubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  ENDED
+
+  @@schema("public")
+}
+
+/// Who reported a module billing event (P12). SANDBOX: a configurable test
+/// plan; OPERATOR: a right the platform operator gives (internal workspaces,
+/// U19); STRIPE: the paid checkout, which stays off until U07 is answered;
+/// LIFECYCLE: the platform's own schedule ending a subscription left
+/// read-only too long (P12.2c), declared now so that every container's client
+/// knows it before any row carries it.
+enum ModuleBillingProvider {
+  SANDBOX
+  OPERATOR
+  STRIPE
+  LIFECYCLE
+
+  @@schema("public")
+}
+
+/// What a module billing event reports (P12). PAYMENT_UNCERTAIN, a payment
+/// whose result the provider could not confirm, is declared here ahead of its
+/// writer (P12.2b) so that every container reads it before any row carries it.
+enum ModuleBillingEventKind {
+  TRIAL_STARTED
+  ACTIVATED
+  PAYMENT_FAILED
+  PAYMENT_SUCCEEDED
+  PAYMENT_UNCERTAIN
+  SEATS_CHANGED
+  SUSPENDED
+  ENDED
+
+  @@schema("public")
+}
+
+/// What the one writer did with a module billing event (P12). APPLIED moved
+/// the subscription; IGNORED changed nothing because the event does not apply
+/// to its state; STALE is no newer than the last event applied; REFUSED names
+/// why in `outcomeCode`.
+enum ModuleBillingEventOutcome {
+  APPLIED
+  IGNORED
+  STALE
+  REFUSED
 
   @@schema("public")
 }
