@@ -39,6 +39,12 @@ export interface WorkItemRow {
     cycleId: string | null;
     /** The milestone the item is aimed at (A7b), one of its own project's, or none. */
     milestoneId: string | null;
+    /** The repeat this item is an occurrence of (A7d), or none; absent on a row built before A7d. */
+    recurrenceId?: string | null;
+    /** The occurrence's date, when the item is one (A7d). */
+    occurrenceOn?: string | null;
+    /** The item has a repeat set on it (A7d). */
+    repeats?: boolean;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;
@@ -347,4 +353,35 @@ export type ActivityEntry =
 export interface ActivityPage {
     items: ActivityEntry[];
     pageInfo: { nextCursor?: string; hasNextPage: boolean };
+}
+
+/** How often a repeat comes round (A7d). */
+export type RecurrenceFrequencyName = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+/** Why a repeat is on hold (A7d). */
+export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER';
+
+/** A repeat as `GET /pm/work-items/:id/recurrence` returns it (A7d). */
+export interface RecurrenceData {
+    id: string;
+    frequency: RecurrenceFrequencyName;
+    interval: number;
+    /** Weekly only: 0 (Sunday) to 6 (Saturday), sorted. */
+    weekdays: number[];
+    firstOn: string;
+    endsOn: string | null;
+    maxOccurrences: number | null;
+    leadDays: number;
+    nextOccurrenceOn: string | null;
+    occurrenceCount: number;
+    ownerUserId: string;
+    heldAt: string | null;
+    heldReason: RecurrenceHoldName | null;
+}
+
+/** An item's place in a series: the repeat set on it, and the series it is an occurrence of (A7d). */
+export interface WorkItemSeriesData {
+    rule: RecurrenceData | null;
+    occurrenceOf: { id: string; key: string; occurrenceOn: string | null } | null;
+    /** Whether the viewer may set, change or stop the repeat (asked on the server). */
+    viewer: { set: boolean; stop: boolean };
 }

@@ -1879,6 +1879,46 @@ As built (A7c3b, project templates in the browser):
   Projects page), shown while the workspace has a live template; what the
   template named and the workspace no longer holds is told after the create.
 
+As built (A7d1, repeats):
+- **The model** (`pm-planning.prisma`, migration `20261219260000_pm_repeats`):
+  `WorkItemRecurrence`, one per item (CHECKs: interval 1..99, lead days
+  0..30, max occurrences 2..1000, weekdays on a weekly rule only, the end after
+  the first date, a hold with its reason); `WorkItem.recurrenceId` and
+  `occurrenceOn`, an occurrence's date beside its rule by CHECK, one item per
+  rule and date by a partial unique, and the rule link
+  `ON DELETE SET NULL ("recurrenceId")`, so stopping a repeat keeps its items.
+  The hold enum is `RecurrenceHold`, never "Pause".
+- **One date module**, `domain/pm/recurrence.ts`, copied from Islestone's with
+  its property tests (date-only, the month-end clamp from the first date, only
+  the latest missed occurrence).
+- **Setting a repeat** (`usecases/pm/recurrence.ts`; `GET`/`PUT`/`DELETE
+  /pm/work-items/:id/recurrence`): on an item with a due date (409
+  `RECURRENCE_NEEDS_DUE_DATE`), under `pm_work_items.create` and `.edit`;
+  stopping under `.edit`. Whoever sets or resumes a running repeat is its
+  owner; a hold keeps the owner. The request stamps the next date (after the
+  first, not before today plus the lead days) and never makes an occurrence.
+  The read answers the viewer's `set` and `stop`, asked on the server. Audited
+  `RECURRENCE_SET`, `_UPDATED`, `_HELD`, `_RESUMED`, `_REMOVED`, `_ENDED`.
+- **The job** `pm-work-item-recurrence`, a nightly job of the manifest, so
+  Platform's `module-maintenance-dispatch` enqueues it once a day for every
+  live workspace holding PM (`usecases/pm/recurrence-run.ts`): each due rule's
+  owner is re-resolved (`resolveMemberContext`) and the copy made AS them,
+  inside the workspace's graph queue, through `createWorkItemInTx` (its new
+  `CreateInTxOptions`: the occurrence, the projected sub-items, the audit
+  metadata) in the transaction that claims the stamped date; the source is
+  projected through `templateToCreateInput`, its start date kept at its
+  distance from the due date. An owner gone is `OWNER_NOT_ACTIVE`, without the
+  create key or the project `OWNER_NOT_PERMITTED`, a deleted source
+  `SOURCE_DELETED`, an archived project `PROJECT_ARCHIVED`, each written as the
+  workspace system user naming the owner; never a copy as the system user.
+- **Rows** carry `recurrenceId`, `occurrenceOn` and `repeats` for the series
+  mark (A7d2). Islestone's goal, estimate, waiting on and field-set copies
+  arrive with those areas.
+- **The tenant purge**: an item and its repeat reference each other, so
+  `deletionOrder` (`tenant-purge.ts`) now breaks a cycle at a table on it that
+  the others let go, never at a table the cycle references (it took
+  `TenantMembership`, which an assigned item holds).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

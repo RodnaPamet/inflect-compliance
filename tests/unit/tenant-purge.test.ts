@@ -57,6 +57,30 @@ describe('deletionOrder — children before parents', () => {
         expect([...order].sort()).toEqual(['X', 'Y']);
     });
 
+    /**
+     * What a cycle references waits behind it without being on it. Going by
+     * name over everything still waiting took `Account` first here, whose rows
+     * `Item` still names.
+     */
+    it('takes a table on the cycle out of turn, never one the cycle references', () => {
+        const order = deletionOrder([
+            { table: 'Account', dependsOn: new Set() },
+            { table: 'Batch', dependsOn: new Set(['Account']) },
+            { table: 'Item', dependsOn: new Set(['Account', 'Batch', 'Repeat']) },
+            { table: 'Repeat', dependsOn: new Set(['Item']) },
+        ]);
+        expect(order).toEqual(['Item', 'Batch', 'Repeat', 'Account']);
+    });
+
+    it('takes the table of a cycle the others let go before one they hold', () => {
+        const order = deletionOrder([
+            // An item names its marked answer by a refusing key; an answer goes with its item.
+            { table: 'Answer', dependsOn: new Set(['Item']), holds: new Set() },
+            { table: 'Item', dependsOn: new Set(['Answer']), holds: new Set(['Answer']) },
+        ]);
+        expect(order).toEqual(['Item', 'Answer']);
+    });
+
     it('does not hang on a self-reference', () => {
         const order = deletionOrder([{ table: 'Node', dependsOn: new Set(['Node']) }]);
         expect(order).toEqual(['Node']);

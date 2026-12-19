@@ -63,6 +63,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/[workItemId]/links',
         'pm/work-items/[workItemId]/links/[linkId]',
         'pm/work-items/[workItemId]/milestone',
+        'pm/work-items/[workItemId]/recurrence',
         'pm/work-items/[workItemId]/move',
         'pm/work-items/[workItemId]/relations',
         'pm/work-items/[workItemId]/relations/[relationId]',
@@ -108,8 +109,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover'],
-    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover'],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence'],
     search: [],
     taskPage: null,
 };

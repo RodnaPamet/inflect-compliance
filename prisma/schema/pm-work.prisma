@@ -247,6 +247,13 @@ model WorkItem {
   /// milestone is refused (the usecase clears its items first). A move to
   /// another project clears it in the same `UPDATE`.
   milestoneId     String?
+  /// A7d: the repeat this item is an occurrence of, by the composite FK to
+  /// `WorkItemRecurrence(id, tenantId)`, `ON DELETE SET NULL ("recurrenceId")`
+  /// in SQL: stopping a repeat keeps its items.
+  recurrenceId    String?
+  /// A7d: the occurrence's date; set exactly while `recurrenceId` is (a
+  /// CHECK, and one item per rule and date by a partial unique).
+  occurrenceOn    DateTime?             @db.Date
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
@@ -258,6 +265,9 @@ model WorkItem {
   milestone Milestone?        @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   subItems  WorkItem[]        @relation("PmWorkItemParent")
+  recurrence  WorkItemRecurrence? @relation("PmRecurrenceOccurrences", fields: [recurrenceId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  /// A7d: the repeat set on this item.
+  repeat      WorkItemRecurrence? @relation("PmRecurrenceSource")
 
   relationsFrom     WorkItemRelation[] @relation("PmWorkItemRelationFrom")
   relationsTo       WorkItemRelation[] @relation("PmWorkItemRelationTo")
@@ -292,6 +302,8 @@ model WorkItem {
   @@index([tenantId, cycleId, stateCategory])
   /// A7a: a milestone's progress and its delete's items.
   @@index([tenantId, milestoneId, stateCategory])
+  /// A7d: a rule's occurrences (the series mark, the job's check).
+  @@index([tenantId, recurrenceId])
   /// Deleting or merging a state finds its items across projects.
   @@index([tenantId, stateId])
   @@index([tenantId, deletionId])

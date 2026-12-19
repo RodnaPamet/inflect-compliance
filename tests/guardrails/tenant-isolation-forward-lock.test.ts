@@ -392,6 +392,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     WorkItemTemplateLabel: 'tests/integration/pm-item-templates.test.ts',
     // PM A7c2 — a workspace's project templates.
     ProjectTemplate: 'tests/integration/pm-project-templates.test.ts',
+    // PM A7d — a work item's repeat.
+    WorkItemRecurrence: 'tests/integration/pm-repeats.test.ts',
 };
 
 /**

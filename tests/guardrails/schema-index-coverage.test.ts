@@ -773,6 +773,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/CycleRepository.ts lists a team's or the workspace's cycles (equality on tenantId and teamId, ORDER BY "
         + "startsOn, id, take 500), served by [tenantId, teamId, startsOn]; the rollover's open cycles by [tenantId, completedAt, "
         + 'endsOn]; a team makes a cycle a fortnight (A6a).',
+    WorkItemRecurrence:
+        "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
+        + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',
     ProjectTemplate:
         "repositories/pm/ProjectTemplateRepository.ts lists a workspace's project templates (equality on tenantId, ORDER BY "
         + 'sortKey, id, take 200), served by [tenantId, sortKey]; a workspace holds a handful (A7c2).',

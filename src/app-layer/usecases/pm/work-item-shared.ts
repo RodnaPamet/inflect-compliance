@@ -63,7 +63,7 @@ export function customFieldsOf(values: readonly CustomFieldValueRow[] | undefine
 
 /** The list and response shape of a work item. */
 export function toWorkItemDto(row: WorkItemListRow) {
-    const { project, labels, startDate, dueDate, customFieldValues, ...all } = row;
+    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, ...all } = row;
     // A row read with its description never carries the stored text out here:
     // the detail read answers the description as a document.
     const { description: _text, descriptionJson: _json, ...rest } = all as typeof all & { description?: unknown; descriptionJson?: unknown };
@@ -77,6 +77,10 @@ export function toWorkItemDto(row: WorkItemListRow) {
         ...(customFieldValues ? { customFields: customFieldsOf(customFieldValues) } : {}),
         startDate: dateOnly(startDate),
         dueDate: dateOnly(dueDate),
+        /** The date of the occurrence this item is, when it is one (A7d). */
+        occurrenceOn: dateOnly(occurrenceOn),
+        /** The item has a repeat set on it (A7d). */
+        repeats: repeat !== null,
     };
 }
 

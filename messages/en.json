@@ -21719,6 +21719,12 @@
       "PROJECT_TEMPLATE_ARCHIVED": "Project template archived",
       "PROJECT_TEMPLATE_RESTORED": "Project template restored",
       "PROJECT_TEMPLATE_DELETED": "Project template deleted",
+      "RECURRENCE_SET": "Repeat set",
+      "RECURRENCE_UPDATED": "Repeat changed",
+      "RECURRENCE_HELD": "Repeat put on hold",
+      "RECURRENCE_RESUMED": "Repeat resumed",
+      "RECURRENCE_REMOVED": "Repeat stopped",
+      "RECURRENCE_ENDED": "Repeat ended",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
       "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
@@ -22183,6 +22189,7 @@
       "work_item_template": "Item template",
       "work_item_template_label": "Item template label",
       "project_template": "Project template",
+      "work_item_recurrence": "Repeat",
       "audit_evidence_request_relation": "Related evidence requests"
     }
   },

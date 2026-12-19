@@ -206,7 +206,7 @@ describe('owners', () => {
         // jobs (the purge and the sort-key rebalance), A4a its section of the
         // admin console (decision 822), A5a its second schema file (custom
         // fields and saved views), A6a its third (cycles and the transition
-        // record), A6b its cycle rollover job. A later phase that adds one widens this
+        // record), A6b its cycle rollover job, A7d its repeats job. A later phase that adds one widens this
         // list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-automation-sweep',
@@ -218,6 +218,7 @@ describe('owners', () => {
             'jobs.crm-marketing-sink-events',
             'jobs.pm-cycle-rollover',
             'jobs.pm-work-item-purge',
+            'jobs.pm-work-item-recurrence',
             'jobs.pm-work-item-sortkey-rebalance',
             'routes.api:admin/crm',
             'routes.api:crm',

@@ -7,6 +7,7 @@
  * system user, which holds the module's system role.
  */
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
+import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
 
 /** Purge one workspace's items and projects deleted past the window (`pm-work-item-purge`). */
@@ -31,4 +32,12 @@ export async function runPmCycleRollover(payload: { tenantId: string }): Promise
     const { rolloverWorkspaceCycles } = await import('@/app-layer/usecases/pm/cycle-rollover');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-cycle-rollover' });
     return rolloverWorkspaceCycles(ctx);
+}
+
+/** Make one workspace's repeats' due occurrences, each as its rule's owner (`pm-work-item-recurrence`, A7d). */
+export async function runPmWorkItemRecurrence(payload: { tenantId: string }): Promise<RecurrenceRunResult> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { repeatWorkspaceItems } = await import('@/app-layer/usecases/pm/recurrence-run');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-work-item-recurrence' });
+    return repeatWorkspaceItems(ctx);
 }

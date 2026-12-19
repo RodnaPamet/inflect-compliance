@@ -191,9 +191,13 @@ describe('an executor that computes a refusal must report one', () => {
             // 78 since `pm-cycle-rollover` (Islestone module A6b), which
             // refuses nothing: a cycle another run closed first is not closed
             // again, and a failure throws.
-            callSites: 79,
+            // 79 since `pm-work-item-recurrence` (Islestone module A7d), which
+            // refuses nothing: a held rule is the job working, counted in
+            // `held` and audited, and a copy that cannot be made is logged and
+            // counted in `failed`.
+            callSites: 80,
             carryingASignal: 15,
-            withoutASignal: 64,
+            withoutASignal: 65,
         });
     });
 
