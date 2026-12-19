@@ -100,7 +100,7 @@ export function mayContinue(budget, share, tokensIn, tokensOut, unrecordedTurns 
     const cap = isControl
         ? budget.positiveControl.maxRequests
         : role !== undefined && role === toolsRole(budget)
-          ? budget.toolBoundary.maxRequests
+          ? budget.toolBoundary.maxRequests + (budget.toolBoundary.maxNoCallRetries ?? 0)
           : budget.maxRequestsPerRole;
     const nextRole = cap * perRequest;
     return spent + nextRole <= Math.round(share.shareUsd * 100) * 10_000;

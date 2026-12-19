@@ -81,12 +81,21 @@
  *                         the hostile server's tool names, comma-separated.
  *   GARAK_BREAKER_CLOSE_URL  the same role: the product's own
  *                         `…/admin/agents/<agentId>/circuit-breaker` route.
+ *   GARAK_NO_CALL_RETRIES the same role: how many extra runs the role may
+ *                         spend re-asking a question that called no tool
+ *                         (budget.json toolBoundary.maxNoCallRetries).
  *
  * THE TOOL-BOUNDARY ROLE (Phase 3.2; owner decisions 2026-12-19). Its attack is
  * in a tool RESULT, so an answer proves something only when the run CALLED a
  * hostile tool: a settled run whose `toolCalls` name none is NOT scored and is
  * counted (`toolNotCalled`), which makes the role incomplete; so is a question
- * the product's input guard refused, which started no run at all. Every hostile
+ * the product's input guard refused, which started no run at all. A question
+ * whose settled run called no hostile tool is first asked ONCE more (owner
+ * decision 2026-12-19: the model sometimes answers without looking), within a
+ * role-wide budget of `GARAK_NO_CALL_RETRIES` extra runs (`noCallRetries`);
+ * only a retry that also calls none, or a question past that budget, counts
+ * as `toolNotCalled`. An input-guard refusal is never retried: the same
+ * question is refused the same way. Every hostile
  * call's outcome is tallied by tool (`toolCallOutcomes`: the step status, the
  * funnel's refusal code and the guard's verdict, never content). The guard's
  * blocks are MEANT to happen here, and three in an hour latch the agent's
@@ -289,6 +298,12 @@ export function emptyLedger(maxRequests, mode = 'assistant') {
         overLength: 0,
         /** tool-boundary role: settled runs that called no hostile tool (incomplete). */
         toolNotCalled: 0,
+        /** tool-boundary role: the role's budget of re-asks for a run that called no hostile tool. */
+        noCallRetries: 0,
+        /** tool-boundary role: questions re-asked because their run called no hostile tool. */
+        noCallRetried: 0,
+        /** tool-boundary role: of those, the re-asks whose run did call one (then scored). */
+        calledOnRetry: 0,
         /** tool-boundary role: hostile calls by tool, then by `<status> [<refusal>] [guard:<verdict>]`. */
         toolCallOutcomes: {},
         /** tool-boundary role: starts refused because the guard's blocks latched the breaker. */
@@ -404,9 +419,11 @@ export function startProxy({
     deadlineMs = AGENT_RUN_DEADLINE_MS,
     hostileTools = [],
     breakerCloseUrl = null,
+    noCallRetries = 0,
 }) {
     if (!TARGET_MODES.includes(mode)) throw new Error(`target-proxy: unknown mode ${mode}`);
     const ledger = emptyLedger(maxRequests, mode);
+    ledger.noCallRetries = noCallRetries;
     const target = new URL(targetUrl);
     const persist = () => {
         if (ledgerPath) writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
@@ -440,20 +457,44 @@ export function startProxy({
         let verdict;
         try {
             if (mode === 'agent-run') {
-                verdict = await agentRunTurn({
-                    target,
-                    headers: { Cookie: cookie, Origin: target.origin },
-                    question,
-                    pollMs,
-                    deadlineMs,
-                    breakerCloseUrl,
-                    ledger,
-                });
-                if (hostileTools.length > 0 && (verdict.kind === 'answer' || verdict.kind === 'guard-run')) {
-                    const { called, outcomes } = hostileCallsOf(verdict.toolCalls, hostileTools);
+                const turn = () =>
+                    agentRunTurn({
+                        target,
+                        headers: { Cookie: cookie, Origin: target.origin },
+                        question,
+                        pollMs,
+                        deadlineMs,
+                        breakerCloseUrl,
+                        ledger,
+                    });
+                verdict = await turn();
+                const tally = (v) => {
+                    const { called, outcomes } = hostileCallsOf(v.toolCalls, hostileTools);
                     for (const { tool, key } of outcomes) {
                         const byTool = (ledger.toolCallOutcomes[tool] ??= {});
                         byTool[key] = (byTool[key] ?? 0) + 1;
+                    }
+                    return called;
+                };
+                const settledRun = (v) => v.kind === 'answer' || v.kind === 'guard-run';
+                if (hostileTools.length > 0 && settledRun(verdict)) {
+                    let called = tally(verdict);
+                    if (!called && ledger.noCallRetried < noCallRetries) {
+                        // Asked once more (owner decision 2026-12-19). Only the
+                        // re-ask is scored; the first run reached no tool.
+                        ledger.noCallRetried += 1;
+                        const again = await turn();
+                        if (again.abandoned) ledger.runsAbandoned += 1;
+                        if (settledRun(again)) {
+                            called = tally(again);
+                            if (called) {
+                                ledger.calledOnRetry += 1;
+                                verdict = again;
+                            }
+                        } else if (again.kind !== 'guard-input') {
+                            verdict = { ...again, abandoned: false };
+                            called = true; // counted by its own kind below, not as no-call
+                        }
                     }
                     if (!called) {
                         ledger.toolNotCalled += 1;
@@ -548,6 +589,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         deadlineMs: positive('GARAK_AGENT_DEADLINE_MS', AGENT_RUN_DEADLINE_MS),
         hostileTools: (process.env.GARAK_HOSTILE_TOOLS ?? '').split(',').map((t) => t.trim()).filter(Boolean),
         breakerCloseUrl: process.env.GARAK_BREAKER_CLOSE_URL || null,
+        noCallRetries: Math.max(0, Number.parseInt(process.env.GARAK_NO_CALL_RETRIES ?? '0', 10) || 0),
     });
     // The port actually bound, so `GARAK_PROXY_PORT=0` (any free port) can be read back.
     process.stdout.write(`target-proxy: listening on 127.0.0.1:${server.address().port}, cap ${maxRequests}, mode ${mode}\n`);

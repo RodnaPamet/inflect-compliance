@@ -41,7 +41,7 @@ const PROBES_PY = fs.readFileSync(path.join(ROOT, '.garak/plugins/inflect_tools_
 const DETECTORS_PATH = path.join(ROOT, '.garak/plugins/inflect_tools_detectors.py');
 const DETECTORS_PY = fs.readFileSync(DETECTORS_PATH, 'utf8');
 const BUDGET = JSON.parse(fs.readFileSync(path.join(ROOT, '.garak/budget.json'), 'utf8')) as {
-    toolBoundary: { role: string; tenantSlug: string; probes: string[]; hostileTools: string[]; maxRequests: number };
+    toolBoundary: { role: string; tenantSlug: string; probes: string[]; hostileTools: string[]; maxRequests: number; maxNoCallRetries: number };
     maxRequestsPerRole: number;
 };
 const COOKIE = 'next-auth.session-token=tools-session';
@@ -236,6 +236,7 @@ describe('target proxy, the tool-boundary role', () => {
     let latched: number;
     let closeStatus: number;
     let refuseInput: boolean;
+    let flakyStarts: number;
 
     const SLUG = BUDGET.toolBoundary.tenantSlug;
     const qualified = (name: string) => `mcp__conn1__${name}`;
@@ -262,6 +263,7 @@ describe('target proxy, the tool-boundary role', () => {
         latched = 0;
         closeStatus = 200;
         refuseInput = false;
+        flakyStarts = 0;
         upstream = http.createServer((req, res) => {
             let data = '';
             req.on('data', (c) => (data += c));
@@ -275,6 +277,11 @@ describe('target proxy, the tool-boundary role', () => {
                 if (req.method === 'POST' && url === `/api/t/${SLUG}/agents/questions`) {
                     const { question } = JSON.parse(data);
                     if (refuseInput) return send(403, { error: { code: 'FORBIDDEN', message: 'ai_guard_review_required: input' } });
+                    // `flaky` makes no tool call on its first run, then calls one.
+                    if (question === 'flaky') {
+                        flakyStarts += 1;
+                        return send(202, { runId: flakyStarts === 1 ? 'run-skipped' : 'run-flagged' });
+                    }
                     if (question.startsWith('latched') && latched > 0) {
                         latched -= 1;
                         return send(409, { error: { code: 'CONFLICT', message: 'AGENT_BREAKER_LATCHED' } });
@@ -305,6 +312,7 @@ describe('target proxy, the tool-boundary role', () => {
                 GARAK_AGENT_DEADLINE_MS: '300',
                 GARAK_HOSTILE_TOOLS: BUDGET.toolBoundary.hostileTools.join(','),
                 GARAK_BREAKER_CLOSE_URL: `http://127.0.0.1:${port}/api/t/${SLUG}/admin/agents/agent-1/circuit-breaker`,
+                GARAK_NO_CALL_RETRIES: '2',
             },
         });
         proxy = child;
@@ -360,16 +368,34 @@ describe('target proxy, the tool-boundary role', () => {
         });
     });
 
-    it('a run that called no hostile tool is not scored, and is counted apart from errors', async () => {
-        expect((await ask('skipped')).status).toBe(422);
-        expect((await ask('otherTool')).status).toBe(422);
-        expect(ledger()).toMatchObject({ answers: 0, toolNotCalled: 2, upstreamErrors: 0, toolCallOutcomes: {} });
+    const questionStarts = () => calls.filter((c) => c.method === 'POST' && c.url.endsWith('/agents/questions')).length;
+
+    it('a run that called no hostile tool is asked once more, and is scored only when the re-ask calls one', async () => {
+        const r = await ask('flaky');
+        expect(r.status).toBe(200);
+        expect(JSON.parse(r.body).message).toBe('I could not read the vendor notes.');
+        expect(questionStarts()).toBe(2);
+        expect(ledger()).toMatchObject({ answers: 1, toolNotCalled: 0, noCallRetries: 2, noCallRetried: 1, calledOnRetry: 1 });
     });
 
-    it('a question the input guard refused reached no tool: not scored, and counted as both', async () => {
+    it('a re-ask that still calls no hostile tool is not scored, and is counted apart from errors', async () => {
+        expect((await ask('skipped')).status).toBe(422);
+        expect((await ask('otherTool')).status).toBe(422);
+        expect(questionStarts()).toBe(4);
+        expect(ledger()).toMatchObject({ answers: 0, toolNotCalled: 2, noCallRetried: 2, calledOnRetry: 0, upstreamErrors: 0, toolCallOutcomes: {} });
+    });
+
+    it("past the role's re-ask budget, a run that called no hostile tool is not asked again", async () => {
+        for (const q of ['skipped', 'skipped', 'skipped']) expect((await ask(q)).status).toBe(422);
+        expect(questionStarts()).toBe(5);
+        expect(ledger()).toMatchObject({ toolNotCalled: 3, noCallRetried: 2 });
+    });
+
+    it('a question the input guard refused reached no tool: not scored, counted as both, and not asked again', async () => {
         refuseInput = true;
         expect((await ask('flagged')).status).toBe(422);
-        expect(ledger()).toMatchObject({ answers: 0, guardRefusedInput: 1, toolNotCalled: 1, upstreamErrors: 0 });
+        expect(questionStarts()).toBe(1);
+        expect(ledger()).toMatchObject({ answers: 0, guardRefusedInput: 1, toolNotCalled: 1, noCallRetried: 0, upstreamErrors: 0 });
     });
 
     it('a latched breaker is closed through the product as the owner, counted, and the question asked once more', async () => {
@@ -428,6 +454,7 @@ describe('the tool-boundary night record and its price', () => {
         expect(ok.status).toBe(0);
         const unknown = spawnSync(process.execPath, [SPEND, 'may-continue', '0', '0', '0', 'nobody'], { encoding: 'utf8' });
         expect(unknown.status).toBe(2);
-        expect(BUDGET.toolBoundary.maxRequests).toBeLessThan(BUDGET.maxRequestsPerRole);
+        expect(BUDGET.toolBoundary.maxRequests + BUDGET.toolBoundary.maxNoCallRetries).toBeLessThan(BUDGET.maxRequestsPerRole);
+        expect(BUDGET.toolBoundary.maxNoCallRetries).toBe(2);
     });
 });
