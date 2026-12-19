@@ -73,7 +73,7 @@ jest.mock('@/components/ui/tooltip', () => ({
 
 import { axe } from 'jest-axe';
 
-import { stateColumns } from '@/components/pm/work-items/board/board-model';
+import { stateColumns, type LaneBy } from '@/components/pm/work-items/board/board-model';
 import { WorkItemBoard } from '@/components/pm/work-items/board/WorkItemBoard';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
@@ -130,11 +130,23 @@ function answerColumns(rows: WorkItemRow[]) {
     });
 }
 
-function renderBoard(opts: { affordances?: WorkItemAffordances; laneBy?: 'none' | 'priority' } = {}) {
+const STAGE: WorkItemViewConfig['customFields'][number] = {
+    id: 'cf-stage',
+    projectId: 'p-web',
+    name: 'Stage',
+    type: 'SELECT',
+    archived: false,
+    options: [
+        { id: 'o-draft', name: 'Draft', archived: false, color: null },
+        { id: 'o-live', name: 'Live', archived: false, color: null },
+    ],
+};
+
+function renderBoard(opts: { affordances?: WorkItemAffordances; laneBy?: LaneBy; fields?: WorkItemViewConfig['customFields'] } = {}) {
     const can = opts.affordances ?? ALL;
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={CONFIG} affordances={can}>
+            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? CONFIG.customFields }} affordances={can}>
                 <WorkItemBoard
                     scope={{ projectId: 'p-web' }}
                     columns={stateColumns(CONFIG.states)}
@@ -215,6 +227,29 @@ describe('the PM board', () => {
         await screen.findByText('Fix the footer');
         expect(screen.getByRole('heading', { name: 'High' })).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'No priority' })).toBeInTheDocument();
+    });
+
+    it("groups the cards by a field's options, and a move across lanes writes the field (A5c3)", async () => {
+        answerColumns([item({ customFields: { 'cf-stage': 'o-live' } }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1' })]);
+        renderBoard({ laneBy: 'cf:cf-stage', fields: [STAGE] });
+        await screen.findByText('Fix the footer');
+        expect(screen.getByRole('heading', { name: 'Live' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'No value' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Draft' })).toBeNull();
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).toHaveTextContent('Lane No value.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/custom-fields/cf-stage'))).toBe(true));
+        const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/custom-fields/cf-stage'))! as [string, RequestInit];
+        expect(put[0]).toBe('/api/t/acme/pm/work-items/w-1/custom-fields/cf-stage');
+        expect(put[1].method).toBe('PUT');
+        expect(JSON.parse(put[1].body as string)).toEqual({ value: null });
     });
 
     it('has no axe violations', async () => {

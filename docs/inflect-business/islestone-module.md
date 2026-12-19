@@ -1556,7 +1556,7 @@ As built (A5c1, the field manager and the values on the detail):
   refusal. A row from a list across projects carries no values and never
   clears a detail's.
 - **Cut to A5c1**: the list's sort control, the field columns and filters are
-  A5c2's; the field lanes and the saved-views menu and page are A5c3's; the
+  A5c2's; the field lanes are A5c3's, the saved-views menu and page A5c4's; the
   per-type field rules are A10's.
 
 As built (A5c2, the list's sort control and the field columns and filters):
@@ -1579,6 +1579,21 @@ As built (A5c2, the list's sort control and the field columns and filters):
   order and in recently changed first (`clientOrdered`); in any other order a
   row keeps its place until the list is read again. A write's answer carries no
   field values, so the cache keeps the values the row was read with.
+
+As built (A5c3, the board's field lanes):
+- **Field lanes**: on a project's page the board's swimlanes also offer each
+  live laneable field (`cf:<id>`: a select, a multi-select, a person, a
+  checkbox; `isLaneableField`), headed by option names, a member's name or
+  "Checked", with the "No value" lane last. A multi-select's row sits in the
+  lane of its first option in option order (`customFieldLaneKey`). A stored
+  lane naming a field that is gone, archived or not laneable reads as no
+  lanes (`laneByOf`).
+- **Moves**: a drop or a keyboard move across a select's, a person's or a
+  checkbox's lanes sets the value through the field write (`PUT
+  /pm/work-items/:id/custom-fields/:fieldId`, `If-Match`), for a person who
+  edits work items; a multi-select's lanes are fixed, as labels' are.
+- **Saved views** store a field lane (`laneBy` `cf:<id>`).
+- **Cut to A5c3**: the saved-views menu and the Views page are A5c4's.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

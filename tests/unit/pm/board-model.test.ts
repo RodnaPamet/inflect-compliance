@@ -10,6 +10,8 @@ import { keysBetween, SORT_KEY_DIGITS } from '@/app-layer/domain/pm/fractional-i
 import {
     bySortKey,
     categoryColumns,
+    isLaneableField,
+    isMovableFieldLane,
     laneKeyOf,
     LANE_BY_VALUES,
     MOVABLE_LANES,
@@ -95,6 +97,45 @@ describe('lanes', () => {
         expect(laneByOf('assignee')).toBe('assignee');
         expect(laneByOf('cycle')).toBe('none');
         expect(laneByOf(null)).toBe('none');
+    });
+
+    it("groups by a laneable field: a select's option, a multi-select's first option, a person, a checkbox (A5c3)", () => {
+        const options = [
+            { id: 'o1', name: 'One', archived: false, color: null },
+            { id: 'o2', name: 'Two', archived: false, color: null },
+        ];
+        const fields = new Map([
+            ['fs', { type: 'SELECT' as const, options }],
+            ['fm', { type: 'MULTI_SELECT' as const, options }],
+            ['fp', { type: 'PERSON' as const, options: [] }],
+            ['fc', { type: 'CHECKBOX' as const, options: [] }],
+        ]);
+        const fctx = { ...ctx, fields };
+        const r = row('a', { customFields: { fs: 'o2', fm: ['o2', 'o1'], fp: 'u1', fc: true } });
+        expect(laneKeyOf(r, 'cf:fs', fctx)).toBe('o2');
+        expect(laneKeyOf(r, 'cf:fm', fctx)).toBe('o1');
+        expect(laneKeyOf(r, 'cf:fp', fctx)).toBe('u1');
+        expect(laneKeyOf(r, 'cf:fc', fctx)).toBe('checked');
+        expect(laneKeyOf(row('b'), 'cf:fs', fctx)).toBe('');
+        // A field the page does not carry puts every row in the "no value" lane.
+        expect(laneKeyOf(r, 'cf:gone', fctx)).toBe('');
+        expect(lanesOf([r, row('b')], 'cf:fs', fctx, ['o1', 'o2'])).toEqual(['o2', '']);
+    });
+
+    it("a drop sets a field lane's value but a multi-select's, and only laneable live fields are lanes (A5c3)", () => {
+        expect(['SELECT', 'MULTI_SELECT', 'PERSON', 'CHECKBOX'].every(isLaneableField)).toBe(true);
+        expect(['TEXT', 'NUMBER', 'DATE', 'URL'].some(isLaneableField)).toBe(false);
+        expect(isMovableFieldLane('MULTI_SELECT')).toBe(false);
+        expect(['SELECT', 'PERSON', 'CHECKBOX'].every(isMovableFieldLane)).toBe(true);
+        const fields = [
+            { id: 'fs', type: 'SELECT' as const, archived: false },
+            { id: 'ft', type: 'TEXT' as const, archived: false },
+            { id: 'fa', type: 'SELECT' as const, archived: true },
+        ];
+        expect(laneByOf('cf:fs', fields)).toBe('cf:fs');
+        expect(laneByOf('cf:ft', fields)).toBe('none');
+        expect(laneByOf('cf:fa', fields)).toBe('none');
+        expect(laneByOf('cf:fs')).toBe('none');
     });
 
     it('puts a row with several labels in the lane of its first label in the workspace order', () => {

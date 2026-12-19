@@ -32,7 +32,7 @@ import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/cus
 import { LIST_SORTS } from '@/lib/pm/work-items/list-sorts';
 import { WORKFLOW_STATE_CATEGORIES, type WorkItemRow, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
-import { LANE_BY_VALUES, categoryColumns, laneByOf, stateColumns } from './board/board-model';
+import { LANE_BY_VALUES, categoryColumns, isLaneableField, laneByOf, stateColumns } from './board/board-model';
 import type { WorkItemListFilters } from './data/list-filters';
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItemList } from './data/use-work-item-list';
@@ -208,7 +208,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
           ? storedSort
           : 'manual';
     const layout = storedLayout === 'board' ? 'board' : 'list';
-    const laneBy = laneByOf(storedLaneBy);
+    const laneBy = laneByOf(storedLaneBy, config.customFields);
     const columnChoices = useWorkItemColumnChoices();
     const columnsGear = useColumnsDropdown({ storageKey: `inflect:pm:col-vis:work-items:${viewKey}`, columns: columnChoices });
     const fromContext = useListFiltersFromContext();
@@ -219,7 +219,11 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const baseColumns = useWorkItemColumns();
     const columns = useMemo(() => columnsGear.orderColumns(baseColumns), [columnsGear, baseColumns]);
     const boardColumns = useMemo(() => (scope.teamId ? stateColumns(config.statesOfTeam(scope.teamId)) : categoryColumns()), [scope.teamId, config]);
-    const laneOptions: ComboboxOption[] = LANE_BY_VALUES.map((v) => ({ value: v, label: tBody(`lanes.${v}`) }));
+    const laneOptions: ComboboxOption[] = [
+        ...LANE_BY_VALUES.map((v) => ({ value: v, label: tBody(`lanes.${v}`) })),
+        // A5c3: a project's page groups by each live laneable field too.
+        ...config.customFields.filter((f) => !f.archived && isLaneableField(f.type)).map((f) => ({ value: `cf:${f.id}`, label: tBody('lanes.field', { field: f.name }) })),
+    ];
     const sortOptions: ComboboxOption[] = [
         ...LIST_SORTS.map((v) => ({ value: v, label: tBody(`sort.${v}`) })),
         ...sortableFields.map((f) => ({ value: `cf:${f.id}`, label: f.name })),

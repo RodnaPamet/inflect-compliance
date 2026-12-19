@@ -29,6 +29,7 @@ describe('the saved-view configuration', () => {
         expect(PmSavedViewConfigSchema.parse({})).toEqual({ filters: {}, sort: 'manual', laneBy: 'none' });
         const parsed = PmSavedViewConfigSchema.parse({ filters: { priority: ['HIGH'], 'cf.abc123': ['set'] }, sort: 'updated', laneBy: 'assignee' });
         expect(parsed.filters).toEqual({ priority: ['HIGH'], 'cf.abc123': ['set'] });
+        expect(PmSavedViewConfigSchema.parse({ laneBy: 'cf:abc123' }).laneBy).toBe('cf:abc123');
     });
 
     it('refuses an unknown filter, order, lane or member', () => {
@@ -36,6 +37,7 @@ describe('the saved-view configuration', () => {
         expect(PmSavedViewConfigSchema.safeParse({ filters: { 'cf.a b': ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ sort: 'title' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'cycle' }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'cf:a b' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ timeline: { zoom: 'week' } }).success).toBe(false);
     });
 

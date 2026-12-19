@@ -25,8 +25,10 @@ export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId
 /** The named list orders a view stores (the list route's `order`); a field's `cf:<fieldId>` is accepted too. */
 export const VIEW_ORDERS = LIST_SORTS;
 
-/** The board's lanes a view stores (`LANE_BY_VALUES`, `board/board-model.ts`). */
+/** The board's lanes a view stores (`LANE_BY_VALUES`, `board/board-model.ts`); a field's `cf:<fieldId>` too (A5c3). */
 export const VIEW_LANES = ['none', 'assignee', 'priority', 'type', 'label', 'project'] as const;
+
+const FIELD_LANE = /^cf:[A-Za-z0-9_-]{1,64}$/;
 
 /** The layouts accepted until the timeline (A15) and the calendar (A17) arrive. */
 export const SAVED_VIEW_LAYOUTS = ['LIST', 'BOARD'] as const;
@@ -54,7 +56,11 @@ export const PmSavedViewConfigSchema = z
             .default('manual'),
         direction: z.enum(['asc', 'desc']).optional(),
         /** The board's swimlanes. */
-        laneBy: z.enum(VIEW_LANES).default('none'),
+        laneBy: z
+            .string()
+            .max(70)
+            .refine((l) => (VIEW_LANES as readonly string[]).includes(l) || FIELD_LANE.test(l), 'Unknown swimlanes.')
+            .default('none'),
         /** The list's visible column ids, in order. */
         columns: z.array(z.string().min(1).max(70)).max(60).optional(),
     })
