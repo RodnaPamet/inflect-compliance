@@ -3753,8 +3753,8 @@ timeout and a per-stream output limit; the code policy
 (`openshell/code-policy.ts`) carries no network rule, by TYPE (an empty
 tuple); `openshell/code-staging.ts` caps what goes in and comes back before
 reading it; the image is `deploy/code-runner/`, published by
-`code-runner-image.yml`, and its pin (`code-runner-image.ts`) stays unusable
-until a digest from `main` is set. Three rules bind every step:
+`code-runner-image.yml`, and its pin (`code-runner-image.ts`) is the digest
+of the image that workflow scanned on `main`, read back from the registry. Three rules bind every step:
 
 - **One door.** Code runs only through Inflect's engine-neutral `run_code`
   tool, called through `runGuardedTool` like every tool. Flue's sandbox family

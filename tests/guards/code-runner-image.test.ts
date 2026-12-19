@@ -235,15 +235,21 @@ describe('the smoke test runs the image the way the sandbox does', () => {
 });
 
 describe('the pin', () => {
-    it('is NOT set yet, so no code sandbox can boot an image nobody scanned', () => {
+    it('is a digest of the image the publish workflow scanned on main, and boots by that digest', () => {
         /*
-            The digest exists only after `code-runner-image.yml` has run on
-            `main`. Until a pull request pins it, the value is `null` and its
-            TYPE is `null`, so `codeRunnerSandboxTemplate(PINNED_CODE_RUNNER_IMAGE)`
-            does not compile. The pull request that sets the digest changes
-            this assertion in the same diff.
+            The pin is set from the first `code-runner-image.yml` run on
+            `main` (run 50437800138), read back from the registry. Moving it
+            changes these two literals in the same diff, which is the point:
+            a different image is a reviewed change, never a tag drifting.
         */
-        expect(PINNED_CODE_RUNNER_IMAGE).toBeNull();
+        expect(PINNED_CODE_RUNNER_IMAGE).toEqual({
+            digest: 'sha256:2ad1096754a87bfeac88486eea0230a9bce754e9301a16a90eeeb50af62d9de0',
+            tag: 'py3.12-20261219-cf9c67a99',
+        });
+        expect(codeRunnerSandboxTemplate(PINNED_CODE_RUNNER_IMAGE)).toEqual({
+            image: `${CODE_RUNNER_IMAGE_REPO}@${PINNED_CODE_RUNNER_IMAGE.digest}`,
+            environment: {},
+        });
     });
 
     it('a template is built only from a sha256 digest, and sends it by digest', () => {
