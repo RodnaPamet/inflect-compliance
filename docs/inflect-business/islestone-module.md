@@ -1696,6 +1696,26 @@ As built (A6c1, an item's cycle in the views):
 - **Cut to A6c1**: the Cycles pages and a cycle's page are A6c2's; board
   lanes by cycle are A6c3's.
 
+As built (A6c2, the Cycles pages):
+- **Cycles** (`/pm/cycles`, in the module's rail behind `pm_cycles.view`;
+  `CyclesView`): one section per team, its current cycle with scope, started,
+  completed, days left and a progress bar, then its upcoming and completed
+  cycles, each linking to its page. A reader the server offers
+  `manageCycles` gets the team's cycle schedule, "New cycle" and Delete on an
+  upcoming cycle, through the undo toast.
+- **A cycle's page** (`/pm/cycles/[cycleId]`; `CycleView`): the shared list
+  and board scoped to the cycle and its team (`WorkItemsView` with
+  `scope.cycleId`, so the list reads `cycleId` and `teamId`, offers no cycle
+  filter, and a new item joins the cycle), with the cycle's figures and its
+  burn-up above (`summary`, the list page's KPI slot): the chart from the
+  shared chart platform and the same points as a table. Edit and, while
+  upcoming, Delete for `manageCycles`. An unknown or invisible cycle is a 404.
+- **The server reads** (`src/lib/pm/server/cycle-pages.server.ts`): the cycles
+  or one cycle first, so a refusal is the 404 before anything else is read;
+  then the view configuration and the affordances.
+- Islestone's measure switch (points and hours) and the cycle's forecast are
+  not ported: estimates and forecasting land with their own areas.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

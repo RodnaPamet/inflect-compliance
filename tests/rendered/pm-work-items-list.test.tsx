@@ -123,14 +123,14 @@ const FIELDS: WorkItemViewConfig['customFields'] = [
     { id: 'cf-stage', projectId: 'p-web', name: 'Stage', type: 'SELECT', archived: false, options: [{ id: 'o-draft', name: 'Draft', archived: false, color: null }, { id: 'o-live', name: 'Live', archived: false, color: null }] },
 ];
 
-function renderList(opts: { search?: string; affordances?: WorkItemAffordances; fields?: WorkItemViewConfig['customFields']; projectId?: string } = {}) {
+function renderList(opts: { search?: string; affordances?: WorkItemAffordances; fields?: WorkItemViewConfig['customFields']; projectId?: string; scope?: { teamId?: string; cycleId?: string }; summary?: React.ReactNode; cycles?: WorkItemViewConfig['cycles'] } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm/work-items${mockSearch ? `?${mockSearch}` : ''}`);
     const serverFilters = Object.fromEntries(new URLSearchParams(mockSearch));
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? [] }} affordances={opts.affordances ?? ALL}>
-                <WorkItemsView scope={opts.projectId ? { projectId: opts.projectId } : {}} title="Work items" viewKey="test" serverFilters={serverFilters} />
+            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? [], cycles: opts.cycles ?? [] }} affordances={opts.affordances ?? ALL}>
+                <WorkItemsView scope={opts.scope ?? (opts.projectId ? { projectId: opts.projectId } : {})} title="Work items" viewKey="test" serverFilters={serverFilters} summary={opts.summary} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -200,6 +200,21 @@ describe('the PM work-item list', () => {
         expect(await table().findByText('Live')).toBeInTheDocument();
         expect(table().getByRole('columnheader', { name: /Stage/ })).toBeInTheDocument();
         window.localStorage.clear();
+    });
+
+    it("a cycle's page reads that cycle's items of its team, shows its summary and offers no cycle filter (A6c2)", async () => {
+        const cycles = [{ id: 'cy-1', teamId: 't-core', number: 3, name: null, startsOn: '2026-12-14', endsOn: '2026-12-27', status: 'current' as const }];
+        renderList({ scope: { teamId: 't-core', cycleId: 'cy-1' }, summary: <p>Cycle figures</p>, cycles });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?teamId=t-core&cycleId=cy-1&order=manual&limit=50');
+        expect(screen.getByText('Cycle figures')).toBeInTheDocument();
+    });
+
+    it("reads the cycle filter from the address as the list's cycleId (A6c1)", async () => {
+        const cycles = [{ id: 'cy-1', teamId: 't-core', number: 3, name: null, startsOn: '2026-12-14', endsOn: '2026-12-27', status: 'current' as const }];
+        renderList({ search: 'cycleId=current,none', cycles });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?cycleId=current%2Cnone&order=manual&limit=50');
     });
 
     it('reads a field condition from the address as cf.<id> (A5c2)', async () => {

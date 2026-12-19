@@ -249,6 +249,10 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // connection. The project's own record page arrives with the module's
       // settings.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/page.tsx",
+      // Islestone module A6c: one PM cycle's work items, the same LIST on
+      // EntityListPage with the cycle's figures above, under [cycleId] only
+      // because the cycle is in the path.
+      "src/app/t/[tenantSlug]/(app)/pm/cycles/[cycleId]/page.tsx",
       // A PM work item's page renders WorkItemDetail, the module's component
       // (src/components/pm, the map's placement) that mounts
       // EntityDetailLayout and is listed as adopted above; the route file
