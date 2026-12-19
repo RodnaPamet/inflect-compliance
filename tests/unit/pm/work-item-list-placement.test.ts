@@ -23,6 +23,7 @@ function row(id: string, sortKey: string, over: Partial<WorkItemRow> = {}): Work
         assigneeId: null,
         createdByUserId: 'u',
         parentId: null,
+        cycleId: null,
         sortKey,
         startDate: null,
         dueDate: null,
@@ -50,6 +51,12 @@ describe('the PM list filters', () => {
         expect(rowBelongs({ labelId: 'l1,l2' }, row('a', 'a0', { labelIds: ['l2'] }))).toBe('yes');
         expect(rowBelongs({ q: 'footer' }, row('a', 'a0'))).toBe('unknown');
         expect(rowBelongs({ watching: 'me' }, row('a', 'a0'))).toBe('unknown');
+        // A6c: a cycle the row is or is not in decides; `current` is the server's.
+        expect(rowBelongs({ cycleId: 'none' }, row('a', 'a0'))).toBe('yes');
+        expect(rowBelongs({ cycleId: 'cy-1' }, row('a', 'a0', { cycleId: 'cy-1' }))).toBe('yes');
+        expect(rowBelongs({ cycleId: 'cy-2,none' }, row('a', 'a0', { cycleId: 'cy-1' }))).toBe('no');
+        expect(rowBelongs({ cycleId: 'current' }, row('a', 'a0', { cycleId: 'cy-1' }))).toBe('unknown');
+        expect(listQueryString({ cycleId: 'current,none', projectId: 'p' })).toBe('projectId=p&cycleId=current%2Cnone');
         // A facet that fails decides, whatever the client cannot tell.
         expect(rowBelongs({ q: 'footer', stateCategory: 'DONE' }, row('a', 'a0'))).toBe('no');
     });

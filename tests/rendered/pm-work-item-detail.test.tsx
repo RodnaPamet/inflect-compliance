@@ -13,6 +13,7 @@
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 
 jest.mock('next-intl', () => {
@@ -85,6 +86,7 @@ const CONFIG: WorkItemViewConfig = {
     types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
     labels: [],
     customFields: [],
+    cycles: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
 const READER: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
@@ -103,6 +105,7 @@ const ITEM: WorkItemDetailData = {
     assigneeId: 'u-ana',
     createdByUserId: 'u-ana',
     parentId: null,
+    cycleId: null,
     sortKey: 'a0',
     startDate: null,
     dueDate: null,
@@ -125,7 +128,7 @@ const FIELDS = [
     { id: 'f-old', projectId: 'p-web', name: 'Old field', type: 'TEXT', sortKey: 'a1', archived: true, options: [] },
 ];
 
-function renderSheet(affordances: WorkItemAffordances = ALL) {
+function renderSheet(affordances: WorkItemAffordances = ALL, config: WorkItemViewConfig = CONFIG) {
     mockReads['/pm/work-items/w-1'] = ITEM;
     mockReads['/pm/projects/p-web/custom-fields'] = FIELDS;
     mockReads['/pm/members'] = [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }];
@@ -139,7 +142,7 @@ function renderSheet(affordances: WorkItemAffordances = ALL) {
     };
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={CONFIG} affordances={affordances}>
+            <WorkConfigProvider config={config} affordances={affordances}>
                 <WorkItemDetail workItemId="w-1" variant="sheet" />
             </WorkConfigProvider>
         </SWRConfig>,
@@ -214,6 +217,30 @@ describe('the PM work-item detail', () => {
         expect(init.method).toBe('PUT');
         expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
         expect(JSON.parse(init.body as string)).toEqual({ value: 'Globex' });
+    });
+
+    it("puts the item in a cycle of its own team, naming the version read, and offers no other team's or completed cycle (A6c)", async () => {
+        renderSheet(ALL, {
+            ...CONFIG,
+            cycles: [
+                { id: 'cy-old', teamId: 't-core', number: 2, name: null, startsOn: '2026-11-30', endsOn: '2026-12-13', status: 'completed' },
+                { id: 'cy-now', teamId: 't-core', number: 3, name: null, startsOn: '2026-12-14', endsOn: '2026-12-27', status: 'current' },
+                { id: 'cy-next', teamId: 't-core', number: 4, name: 'Launch', startsOn: '2026-12-28', endsOn: '2027-01-10', status: 'upcoming' },
+                { id: 'cy-ops', teamId: 't-ops', number: 1, name: 'Ops one', startsOn: '2026-12-14', endsOn: '2026-12-27', status: 'current' },
+            ],
+        });
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, cycleId: 'cy-now', version: 5 }) });
+        await userEvent.click(screen.getByRole('combobox', { name: 'Cycle' }));
+        expect(await screen.findByRole('option', { name: 'Launch' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'Ops one' })).toBeNull();
+        expect(screen.queryByRole('option', { name: 'Cycle 2' })).toBeNull();
+        await userEvent.click(screen.getByRole('option', { name: 'Cycle 3 (current)' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/pm/work-items/w-1/cycle');
+        expect(init.method).toBe('PUT');
+        expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
+        expect(JSON.parse(init.body as string)).toEqual({ cycleId: 'cy-now' });
     });
 
     it("gives a reader the project's fields read-only", () => {

@@ -7,7 +7,7 @@
  * loaded rows: with cursor pages the loaded rows are a subset, and an option
  * list built from them would shrink as pages load.
  */
-import { CalendarDays, CircleDot, Flag, Folder, ListChecks, Shapes, Tag, UserCheck } from 'lucide-react';
+import { CalendarDays, CircleDot, Flag, Folder, ListChecks, Repeat, Shapes, Tag, UserCheck } from 'lucide-react';
 
 import { createFilterDefs, type FilterDefInput } from '@/components/ui/filter';
 import { customFieldFilterKey, NO_VALUE } from '@/lib/pm/work-items/custom-fields';
@@ -17,7 +17,7 @@ import type { WorkConfigIndex } from './data/use-work-config';
 import { PRIORITY_ORDER } from './presentation';
 
 /** Every key the list reads from the URL. */
-export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'due'] as const;
+export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'due'] as const;
 export type WorkItemFilterKey = (typeof WORK_ITEM_FILTER_KEYS)[number];
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -29,6 +29,8 @@ export interface FilterScope {
     teamId?: string;
     /** The view fixes the assignee (My Work): no assignee facet. */
     fixedAssignee?: boolean;
+    /** The view is one cycle's (A6c): no cycle facet. */
+    fixedCycle?: boolean;
 }
 
 export function workItemFilterDefsInput(config: WorkConfigIndex, members: readonly Member[], scope: FilterScope, t: Translate): Record<string, FilterDefInput> {
@@ -71,6 +73,25 @@ export function workItemFilterDefsInput(config: WorkConfigIndex, members: readon
     }
     if (!scope.projectId) {
         defs.projectId = { label: t('filters.project'), icon: Folder, multiple: true, options: config.projects.map((p) => ({ value: p.id, label: p.name })) };
+    }
+    // A6c: the current cycle, no cycle, or the scope's cycles that take items
+    // (every team's on a workspace-wide page), from the configuration.
+    if (!scope.fixedCycle && config.cycles.length > 0) {
+        const teamName = new Map(config.teams.map((x) => [x.id, x.name]));
+        const cycles = config.cycles.filter((c) => c.status !== 'completed' && (!scope.teamId || c.teamId === scope.teamId));
+        defs.cycleId = {
+            label: t('filters.cycle'),
+            icon: Repeat,
+            multiple: true,
+            options: [
+                { value: 'current', label: t('filters.currentCycle') },
+                { value: 'none', label: t('filters.noCycle') },
+                ...cycles.map((c) => {
+                    const name = c.name?.trim() || t('cycle.numbered', { number: c.number });
+                    return { value: c.id, label: scope.teamId ? name : `${name} · ${teamName.get(c.teamId) ?? ''}` };
+                }),
+            ],
+        };
     }
     defs.due = {
         label: t('filters.due'),

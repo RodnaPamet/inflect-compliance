@@ -28,7 +28,7 @@ import type { WorkItemDetailData, WorkItemPriority } from '@/lib/pm/work-items/t
 
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
-import { AssigneePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+import { AssigneePicker, CyclePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
 
 export interface NewWorkItemInitial {
     projectId?: string;
@@ -36,6 +36,8 @@ export interface NewWorkItemInitial {
     parentId?: string;
     /** Shown above the form when a parent is preset. */
     parentKey?: string;
+    /** The cycle a new item joins (a cycle's page, A6c), when it is the project's team's. */
+    cycleId?: string;
 }
 
 interface FormState {
@@ -48,6 +50,7 @@ interface FormState {
     assigneeId: string | null;
     labelIds: string[];
     dueDate: string | null;
+    cycleId: string | null;
 }
 
 export function NewWorkItemModal({
@@ -83,6 +86,7 @@ export function NewWorkItemModal({
             assigneeId: null,
             labelIds: [],
             dueDate: null,
+            cycleId: initial?.cycleId && config.cycleById.get(initial.cycleId)?.teamId === teamId ? initial.cycleId : null,
         };
     }, [config, initial, liveProjects]);
 
@@ -122,6 +126,8 @@ export function NewWorkItemModal({
                 const label = config.labelById.get(id);
                 return !!label && (label.teamId === null || label.teamId === team);
             }),
+            // A cycle belongs to a team: another team's project clears it.
+            cycleId: f.cycleId && config.cycleById.get(f.cycleId)?.teamId === team ? f.cycleId : null,
         }));
     };
 
@@ -143,6 +149,7 @@ export function NewWorkItemModal({
             ...(form.assigneeId ? { assigneeId: form.assigneeId } : {}),
             ...(form.labelIds.length ? { labelIds: form.labelIds } : {}),
             ...(form.dueDate ? { dueDate: form.dueDate } : {}),
+            ...(form.cycleId ? { cycleId: form.cycleId } : {}),
             ...(initial?.parentId ? { parentId: initial.parentId } : {}),
         });
         setSubmitting(false);
@@ -208,6 +215,11 @@ export function NewWorkItemModal({
                                 <FormField label={t('fields.labels')}>
                                     <LabelsPicker id="pm-work-item-labels-input" teamId={teamId} value={form.labelIds} onChange={(v) => set('labelIds', v)} />
                                 </FormField>
+                                {config.openCyclesOfTeam(teamId).length > 0 && (
+                                    <FormField label={t('fields.cycle')}>
+                                        <CyclePicker id="pm-work-item-cycle-input" teamId={teamId} value={form.cycleId} onChange={(v) => set('cycleId', v)} />
+                                    </FormField>
+                                )}
                                 <FormField label={t('fields.dueDate')}>
                                     <DatePicker id="pm-work-item-due-input" value={parseYMD(form.dueDate)} onChange={(d) => set('dueDate', toYMD(d))} clearable />
                                 </FormField>

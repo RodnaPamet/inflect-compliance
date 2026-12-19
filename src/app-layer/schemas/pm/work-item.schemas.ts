@@ -41,6 +41,8 @@ export const CreateWorkItemSchema = z
         assigneeId: Id.nullish(),
         parentId: Id.nullish(),
         labelIds: z.array(Id).max(50).optional(),
+        /** A cycle of the project's team that takes items (A6c). */
+        cycleId: Id.nullish(),
         startDate: DateOnly.nullish(),
         dueDate: DateOnly.nullish(),
         position: PositionSchema.optional(),
@@ -73,6 +75,8 @@ export const WorkItemQuerySchema = z
         labelId: z.string().max(2000).optional(),
         parentId: z.string().max(2000).optional(),
         assigneeId: z.string().max(2000).optional(),
+        /** Cycle ids, `none` and `current` (the cycles current today), comma-joined (A6c). */
+        cycleId: z.string().max(2000).optional(),
         createdById: z.string().max(2000).optional(),
         /** Only `me`: the caller's watched items, resolved from the request context. */
         watching: z.enum(['me']).optional(),

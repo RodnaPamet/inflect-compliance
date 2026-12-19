@@ -68,6 +68,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
 import { resolveListCustomFields } from './list-custom-fields';
+import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
@@ -201,6 +202,18 @@ async function keyHitFor(db: PrismaTx, ctx: RequestContext, q: string | undefine
 }
 
 /**
+ * The cycle filter (A6c; Islestone's 2.5a): ids and `none` as given; `current`
+ * becomes the ids of the cycles current today (each team's), beside any ids
+ * given. An empty result matches nothing.
+ */
+async function resolveCycleFilter(db: PrismaTx, ctx: RequestContext, raw: string): Promise<string> {
+    const members = raw.split(',').map((m) => m.trim()).filter(Boolean);
+    if (!members.includes('current')) return members.join(',');
+    const current = await currentCycleIdsInTx(db, ctx);
+    return [...members.filter((m) => m !== 'current'), ...current].join(',');
+}
+
+/**
  * The live list, one cursor page (A5b; Islestone's 2.4 sorts): a named sort
  * over the item's own columns, or `cf:<fieldId>`, a custom field's value
  * (empty values last). `cf.<fieldId>` conditions filter by a field.
@@ -218,6 +231,7 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
         const keyHit = await keyHitFor(db, ctx, filters.q);
         const { conditions, sortField } = await resolveListCustomFields(db, ctx, rawConditions ?? {}, sortFieldId);
         const listFilters: WorkItemFilters = { ...filters, customFields: conditions };
+        if (filters.cycleId) listFilters.cycleId = await resolveCycleFilter(db, ctx, filters.cycleId);
         if (sortField) {
             const direction = dir ?? 'asc';
             const valueKind = CUSTOM_FIELD_TYPE_SPECS[sortField.type].column === 'dateValue' ? 'date' : 'string';
@@ -329,6 +343,8 @@ export interface CreateWorkItemInput {
     assigneeId?: string | null;
     parentId?: string | null;
     labelIds?: string[];
+    /** A cycle of the project's team that is not completed (A6c). */
+    cycleId?: string | null;
     startDate?: string | null;
     dueDate?: string | null;
     position?: { afterId?: string; beforeId?: string };
@@ -368,6 +384,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const labelIds = uniqueIds(input.labelIds ?? []);
     if (labelIds.length > 0) await assertLabelsUsable(db, ctx, labelIds, project.teamId);
     if (input.parentId) await assertParentAllowed(db, ctx, v, input.parentId, { projectId: project.id, subtreeHeight: 0 });
+    if (input.cycleId) await assertCycleTakesItems(db, ctx, input.cycleId, project.teamId);
 
     // The number first: its row lock serialises creates in the project, so
     // the append below reads a settled last key.
@@ -400,6 +417,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         startedAt: effects.startedAt ?? null,
         completedAt: effects.completedAt ?? null,
         cancelledAt: effects.cancelledAt ?? null,
+        cycleId: input.cycleId ?? null,
     });
     if (labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, labelIds);
     const key = formatKey(project.keyPrefix, number);
@@ -409,7 +427,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         entityId: row.id,
         details: `Created work item ${key}: ${title}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
-        metadata: { typeId: type.id, priority: row.priority, projectId: project.id, parentId: row.parentId },
+        metadata: { typeId: type.id, priority: row.priority, projectId: project.id, parentId: row.parentId, cycleId: row.cycleId },
     });
     return toWorkItemDto(labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row);
 }

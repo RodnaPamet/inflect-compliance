@@ -128,6 +128,12 @@ export async function viewCyclesInTx(db: PrismaTx, ctx: RequestContext): Promise
     return (await CycleRepository.list(db, ctx)).map((c) => toViewCycle(c, on));
 }
 
+/** The ids of the cycles current today, each team's (the list filter's `current`, A6c). */
+export async function currentCycleIdsInTx(db: PrismaTx, ctx: RequestContext): Promise<string[]> {
+    const on = cycleToday();
+    return (await CycleRepository.list(db, ctx)).filter((c) => cycleStatus(c, on) === 'current').map((c) => c.id);
+}
+
 // ─── Reads ────────────────────────────────────────────────────────────────
 
 export async function listCycles(ctx: RequestContext, query: { teamId?: string; status?: CycleStatus } = {}): Promise<CycleData[]> {

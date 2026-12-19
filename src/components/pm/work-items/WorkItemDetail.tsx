@@ -39,7 +39,7 @@ import { CustomFieldInput } from './fields/CustomFieldInput';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
 import { SubItemsPanel } from './detail/SubItemsPanel';
-import { AssigneePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+import { AssigneePicker, CyclePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
 
 export type DetailTab = 'overview' | 'sub-items' | 'links' | 'comments' | 'activity';
 const TABS: readonly DetailTab[] = ['overview', 'sub-items', 'links', 'comments', 'activity'];
@@ -174,6 +174,11 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             <PropertyRow label={t('fields.labels')} htmlFor={`pm-labels-${item.id}`}>
                 <LabelsPicker id={`pm-labels-${item.id}`} teamId={item.teamId} value={item.labelIds} disabled={!mayEdit} onChange={changeLabels} />
             </PropertyRow>
+            {(config.openCyclesOfTeam(item.teamId).length > 0 || item.cycleId) && (
+                <PropertyRow label={t('fields.cycle')} htmlFor={`pm-cycle-${item.id}`}>
+                    <CyclePicker id={`pm-cycle-${item.id}`} label={t('fields.cycle')} teamId={item.teamId} value={item.cycleId} disabled={!mayEdit} onChange={(cycleId) => void mutations.setCycle(row, cycleId)} />
+                </PropertyRow>
+            )}
             <PropertyRow label={t('fields.dueDate')} htmlFor={`pm-due-${item.id}`}>
                 <DatePicker id={`pm-due-${item.id}`} value={parseYMD(item.dueDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { dueDate: toYMD(d) })} />
             </PropertyRow>

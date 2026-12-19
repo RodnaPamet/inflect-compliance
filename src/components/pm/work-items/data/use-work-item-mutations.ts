@@ -50,6 +50,7 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         assigneeId: item.assigneeId,
         createdByUserId: item.createdByUserId,
         parentId: item.parentId,
+        cycleId: item.cycleId ?? null,
         sortKey: item.sortKey,
         startDate: item.startDate,
         dueDate: item.dueDate,
@@ -204,6 +205,11 @@ export function useWorkItemMutations() {
             /** Assign or clear (`If-Match`). */
             assign(item: WorkItemRow, assigneeId: string | null) {
                 return write(item, { assigneeId }, (version) => pmSend<WorkItemDetailData>('POST', url(`/${item.id}/assign`), { assigneeId }, { ifMatch: version }));
+            },
+
+            /** Put the item in a cycle of its team, or take it out (A6c; `PUT`, `If-Match`). */
+            setCycle(item: WorkItemRow, cycleId: string | null) {
+                return write(item, { cycleId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/cycle`), { cycleId }, { ifMatch: version }));
             },
 
             /**

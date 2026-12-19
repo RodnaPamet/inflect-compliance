@@ -66,6 +66,8 @@ export interface WorkItemFilters {
     parentId?: string;
     /** A member's user id, or `none` for unassigned. */
     assigneeId?: string;
+    /** Cycle ids and `none` (no cycle), comma-joined (A6c); the usecase resolves `current` first. */
+    cycleId?: string;
     /** The creator's user id (comma-joinable). */
     createdById?: string;
     /** `me`: the items the CALLER watches, read from the request context. */
@@ -321,6 +323,15 @@ export class WorkItemRepository {
         if (filters.assigneeId === 'none') and.push({ assigneeId: null });
         else if (filters.assigneeId) and.push({ assigneeId: parseIdListFilter(filters.assigneeId) });
         if (filters.createdById) and.push({ createdByUserId: parseIdListFilter(filters.createdById) });
+        if (filters.cycleId !== undefined) {
+            // An empty value (`current` with no current cycle) matches nothing.
+            const members = [...new Set(filters.cycleId.split(',').map((m) => m.trim()).filter(Boolean))];
+            const none = members.includes('none');
+            const ids = members.filter((m) => m !== 'none');
+            if (none && ids.length > 0) and.push({ OR: [{ cycleId: null }, { cycleId: { in: ids } }] });
+            else if (none) and.push({ cycleId: null });
+            else and.push({ cycleId: { in: ids } });
+        }
         if (filters.watching !== undefined) {
             if (filters.watching !== 'me') throw badRequest('Invalid watching filter. Must be: me.');
             and.push({ watchers: { some: { tenantId: ctx.tenantId, userId: ctx.userId } } });
@@ -866,6 +877,8 @@ export class WorkItemRepository {
             startedAt: Date | null;
             completedAt: Date | null;
             cancelledAt: Date | null;
+            /** A6c: the cycle the new item joins. */
+            cycleId?: string | null;
         },
     ) {
         const row = await db.workItem.create({

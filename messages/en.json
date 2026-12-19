@@ -28313,7 +28313,10 @@
           "project": "Project",
           "due": "Due",
           "overdue": "Overdue",
-          "next7d": "Due in the next 7 days"
+          "next7d": "Due in the next 7 days",
+          "cycle": "Cycle",
+          "currentCycle": "Current cycle",
+          "noCycle": "No cycle"
         },
         "col": {
           "key": "Key",
@@ -28324,7 +28327,8 @@
           "dueDate": "Due",
           "created": "Created",
           "updated": "Updated",
-          "type": "Type"
+          "type": "Type",
+          "cycle": "Cycle"
         },
         "bulk": {
           "setState": "Set state",
@@ -28376,7 +28380,8 @@
           "assignee": "Assignee",
           "labels": "Labels",
           "dueDate": "Due date",
-          "startDate": "Start date"
+          "startDate": "Start date",
+          "cycle": "Cycle"
         },
         "projects": {
           "title": "Projects",
@@ -28540,6 +28545,11 @@
           "due": "Due date",
           "priority": "Priority",
           "key": "Key"
+        },
+        "cycle": {
+          "numbered": "Cycle {number}",
+          "currentLabel": "{name} (current)",
+          "none": "No cycle"
         }
       },
       "settings": {

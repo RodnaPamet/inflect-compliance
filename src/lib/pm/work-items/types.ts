@@ -35,6 +35,8 @@ export interface WorkItemRow {
     assigneeId: string | null;
     createdByUserId: string;
     parentId: string | null;
+    /** The cycle the item is planned in (A6c), a cycle of its own team, or none. */
+    cycleId: string | null;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;
@@ -122,6 +124,8 @@ export interface WorkItemViewConfig {
     labels: ViewLabel[];
     /** The page's project's live custom fields (A5c); none on a page across projects. */
     customFields: ViewCustomField[];
+    /** Every team's cycles (A6c), newest first; none for a reader without `pm_cycles.view`. */
+    cycles: ViewCycle[];
 }
 
 /** A member a picker offers (`GET /pm/members`). */
