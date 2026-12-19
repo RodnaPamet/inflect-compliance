@@ -372,6 +372,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CustomFieldOption: 'tests/integration/pm-custom-fields.test.ts',
     CustomFieldValue: 'tests/integration/pm-custom-fields.test.ts',
     SavedView: 'tests/integration/pm-custom-fields.test.ts',
+    // PM A6a — cycles, schedules and the transition record: another workspace
+    // sees none of a workspace's rows, a context without PM none.
+    CycleSchedule: 'tests/integration/pm-cycles.test.ts',
+    Cycle: 'tests/integration/pm-cycles.test.ts',
+    WorkItemTransition: 'tests/integration/pm-cycles.test.ts',
 };
 
 /**

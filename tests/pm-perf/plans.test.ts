@@ -60,6 +60,9 @@ interface PerfWorld {
     /** `projectId`'s Stage field (a select, A5b) and its first option. */
     selectFieldId: string;
     optionId: string;
+    /** The big project's team's cycles (A6a): an open one with items, and all of them. */
+    cycleId: string;
+    cycleIds: string[];
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -113,6 +116,11 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemRepository.prevSortKeyBefore(db, c, w.projectId, { sortKey: last ?? row!.sortKey, id: row!.id });
     },
     'deletion: a deletion group': (db, c) => WorkItemRepository.idsOfDeletion(db, c, w.deletionId),
+    'counts: cycles': async (db, c) => {
+        await WorkItemRepository.cycleIdsInUse(db, c, w.cycleIds);
+        return WorkItemRepository.countsByCycle(db, c, await visibleProjects(c, db), w.cycleIds);
+    },
+    "cycle delete: its items": (db, c) => WorkItemRepository.idsInCycleIncludingDeleted(db, c, w.cycleId, 5_001),
     'job: the purge sweep': (db, c) => WorkItemRepository.purgeableIds(db, c, new Date(Date.now() - 30 * 86_400_000), 500),
     'job: a purged project': (db, c) => WorkItemRepository.projectItemIds(db, c, w.projectId, 500),
     'job: the sort-key rebalance': async (db, c) => {
@@ -135,6 +143,7 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         where: { tenantId, projectId: small.id, name: 'Stage' },
         select: { id: true, options: { select: { id: true }, orderBy: { sortKey: 'asc' }, take: 1 } },
     });
+    const cycles = await prisma.cycle.findMany({ where: { tenantId, teamId: big.teamId }, orderBy: { number: 'asc' }, select: { id: true, completedAt: true }, take: 50 });
     return {
         projectId: small.id,
         bigProjectId: big.id,
@@ -146,6 +155,8 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         deletionId: deleted.deletionId!,
         selectFieldId: stage.id,
         optionId: stage.options[0]!.id,
+        cycleId: cycles.find((x) => x.completedAt === null)!.id,
+        cycleIds: cycles.map((x) => x.id),
     };
 }
 

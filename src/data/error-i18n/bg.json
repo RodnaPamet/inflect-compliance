@@ -2009,5 +2009,18 @@
   "{0}: the reviewer must be an active member of this workspace.": "{0}: проверяващият трябва да е активен член на това работно пространство.",
   "{0}its team has no live {1} state.": "{0}екипът му няма активно състояние от категория {1}.",
   "{0}{1} tasks must have a control, or a link to a control or asset.": "Задачите от тип {0}{1} трябва да имат контрол или връзка към контрол или актив.",
-  "{0}{1} tasks must have a control, or a link to a control or framework requirement.": "Задачите от тип {0}{1} трябва да имат контрол или връзка към контрол или изискване на рамка."
+  "{0}{1} tasks must have a control, or a link to a control or framework requirement.": "Задачите от тип {0}{1} трябва да имат контрол или връзка към контрол или изискване на рамка.",
+  "A completed cycle cannot be changed.": "Завършен цикъл не може да бъде променян.",
+  "A cycle cannot end before today.": "Цикълът не може да завършва преди днес.",
+  "A cycle ends on or after the day it starts.": "Цикълът завършва в деня, в който започва, или след него.",
+  "A cycle lasts at most {0} days.": "Цикълът трае най-много {0} дни.",
+  "A cycle that has started keeps its start date.": "Започнал цикъл запазва началната си дата.",
+  "A new cycle must end today or later.": "Новият цикъл трябва да завършва днес или по-късно.",
+  "An upcoming cycle cannot start in the past.": "Предстоящ цикъл не може да започва в миналото.",
+  "Cycle not found": "Цикълът не е намерен",
+  "Only an upcoming cycle can be deleted.": "Може да се изтрие само предстоящ цикъл.",
+  "These dates overlap {0} ({1} to {2}).": "Тези дати се застъпват с {0} (от {1} до {2}).",
+  "This cycle holds too many work items to delete in one step. Move some to another cycle first.": "Този цикъл съдържа твърде много работни елементи, за да бъде изтрит наведнъж. Първо преместете част от тях в друг цикъл.",
+  "{0} belongs to another team.": "{0} принадлежи на друг екип.",
+  "{0} is completed and takes no work items.": "{0} е завършен и не приема работни елементи."
 }

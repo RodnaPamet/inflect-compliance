@@ -21227,7 +21227,12 @@
       "SAVED_VIEW_CREATED": "View saved",
       "SAVED_VIEW_UPDATED": "View changed",
       "SAVED_VIEW_DELETED": "View deleted",
-      "SAVED_VIEW_MODERATED": "Shared view removed by an admin"
+      "SAVED_VIEW_MODERATED": "Shared view removed by an admin",
+      "CYCLE_SCHEDULE_SET": "Cycle schedule saved",
+      "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
+      "CYCLE_CREATED": "Cycle created",
+      "CYCLE_UPDATED": "Cycle changed",
+      "CYCLE_DELETED": "Cycle deleted"
     },
     "entity": {
       "access_review": "Access review",
@@ -21674,7 +21679,10 @@
       "custom_field": "Field",
       "custom_field_option": "Field option",
       "custom_field_value": "Field value",
-      "saved_view": "View"
+      "saved_view": "View",
+      "cycle": "Cycle",
+      "cycle_schedule": "Cycle schedule",
+      "work_item_transition": "Work item transition"
     }
   },
   "workspaceText": {

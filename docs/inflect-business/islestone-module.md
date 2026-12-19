@@ -1612,6 +1612,41 @@ As built (A5c4, the saved-views menu and the Views page):
   `?view=<id>`, which applies it once it has loaded. A caller without the key
   gets the page's 404.
 
+As built (A6a, cycles, schedules and the transition record):
+- **Model** (`prisma/schema/pm-cycles.prisma`, migration
+  `20261219220000_pm_cycles_and_transitions`): `Cycle` (a team's, numbered,
+  an optional name, inclusive dates, `fromSchedule`, closed once by
+  `completedAt`; the exclusion constraint `Cycle_no_overlap` keeps a team's
+  cycles apart), `CycleSchedule` (one per team: length, first start, upcoming
+  count, where unfinished items go) and `WorkItem.cycleId`, a composite key to
+  a cycle of the item's own team, RESTRICT. Row-level security with the
+  module policy on all three.
+- **The transition record** (`WorkItemTransition`): written ONLY by the
+  SECURITY DEFINER trigger `pm.work_item_transition_record`, one row on every
+  insert and on every change of state, cycle, project or deletion, each the
+  item's picture after the change and the category before it
+  (`fromStateCategory`, NULL on the insert row; Islestone's decision 310 taken
+  at once). `app_user` holds SELECT alone. No key to the item: the rows
+  outlive its purge. The record starts at the migration; the partial indexes
+  `WorkItemTransition_completions` and `_creations` serve the later reads.
+- **Usecases** (`usecases/pm/cycle.ts`) and routes: `GET`/`POST /pm/cycles`,
+  `GET`/`PATCH`/`DELETE /pm/cycles/:id`, `GET`/`PUT
+  /pm/teams/:id/cycle-schedule` under `pm_cycles.view` / `.manage`, and `PUT
+  /pm/work-items/:id/cycle` under `pm_work_items.edit` (a single-field
+  versioned write; another team's cycle a 400, a completed one 409
+  `CYCLE_COMPLETED`). A one-off cycle ends today or later, lasts at most 112
+  days and overlaps none of its team (409 `CYCLE_OVERLAP`), under the team's
+  cycle lock; only an upcoming cycle is deleted, its items taken out first;
+  saving an enabled schedule replaces its own empty upcoming cycles and fills
+  the current window and the upcoming ones. Status is derived, "today" the
+  date in `NOTIFICATIONS_TZ` through the clock seam. A move to another team
+  clears the cycle in the same `UPDATE`.
+- **Seed and plan checks**: twelve fortnightly cycles a team, half closed,
+  and about a third of the items in one; "counts: cycles" and "cycle delete:
+  its items" at Islestone's budgets.
+- **Cut to A6a**: the burn-up and the nightly rollover are A6b's; the Cycles
+  pages and an item's cycle in the views are A6c's.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

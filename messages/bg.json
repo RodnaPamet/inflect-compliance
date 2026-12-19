@@ -21227,7 +21227,12 @@
       "SAVED_VIEW_CREATED": "Запазен изглед",
       "SAVED_VIEW_UPDATED": "Променен изглед",
       "SAVED_VIEW_DELETED": "Изтрит изглед",
-      "SAVED_VIEW_MODERATED": "Споделен изглед, премахнат от администратор"
+      "SAVED_VIEW_MODERATED": "Споделен изглед, премахнат от администратор",
+      "CYCLE_SCHEDULE_SET": "Запазен график на циклите",
+      "WORK_ITEM_CYCLE_CHANGED": "Променен цикъл на работен елемент",
+      "CYCLE_CREATED": "Създаден цикъл",
+      "CYCLE_UPDATED": "Променен цикъл",
+      "CYCLE_DELETED": "Изтрит цикъл"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21674,7 +21679,10 @@
       "custom_field": "Поле",
       "custom_field_option": "Опция на поле",
       "custom_field_value": "Стойност на поле",
-      "saved_view": "Изглед"
+      "saved_view": "Изглед",
+      "cycle": "Цикъл",
+      "cycle_schedule": "График на циклите",
+      "work_item_transition": "Преход на работен елемент"
     }
   },
   "workspaceText": {
