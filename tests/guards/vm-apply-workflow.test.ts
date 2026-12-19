@@ -161,7 +161,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -502,7 +502,12 @@ describe('the scripts it runs print shape, never content', () => {
     it('remote.sh calls docker only to list, inspect named fields, remove containers and unused images, and run compose', () => {
         const remote = code(REMOTE_SH);
         const verbs = [...new Set(remote.flatMap((l) => l.match(/\bdocker\s+[a-z]+/g) ?? []).map((c) => c.split(/\s+/)[1]))];
-        expect(verbs.sort()).toEqual(['buildx', 'compose', 'image', 'images', 'inspect', 'ps', 'rm', 'system', 'volume']);
+        expect(verbs.sort()).toEqual(['buildx', 'compose', 'exec', 'image', 'images', 'inspect', 'ps', 'rm', 'system', 'volume']);
+        // audit-entity-index (decision 846): one psql in the postgres container,
+        // fed SQL on stdin; the SQL is a literal of this file (held below).
+        expect(remote.filter((l) => /\bdocker\s+exec\b/.test(l)).map((l) => l.trim())).toEqual([
+            `printf '%s;\\n' "SET statement_timeout = 0" "$1" | docker exec -i "$pg" sh -c 'psql -X -q -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`,
+        ]);
         // The Postgres refresh asks the registry for one digest, and nothing
         // else of buildx.
         expect(remote.filter((l) => /\bdocker\s+buildx\b/.test(l)).map((l) => l.trim())).toEqual([
@@ -526,6 +531,19 @@ describe('the scripts it runs print shape, never content', () => {
         expect(remote.filter((l) => /\bdocker\s+inspect\b/.test(l) && !/docker inspect -f '\{\{\.[A-Za-z.]+\}\}'/.test(l))).toEqual([]);
         expect([...new Set(inspected)].sort()).toEqual(['.HostConfig.Memory', '.HostConfig.NanoCpus', '.Image', '.Name', '.RepoDigests', '.State.Health.Status', '.State.Status']);
         expect(remote.filter((l) => /\bdocker\s+(volume\s+ls|ps)\b/.test(l) && !/--format '\{\{\.Name\}\}'|-aq\b/.test(l))).toEqual([]);
+    });
+
+    it('audit_psql runs only the audit-entity-index statements, each a literal (decision 846)', () => {
+        const calls = code(REMOTE_SH).filter((l) => /\baudit_psql\s/.test(l) && !/^\s*audit_psql\(\)/.test(l)).map((l) => l.trim());
+        const statements = calls.map((l) => /audit_psql "([^"$]+)"|audit_psql '([^'$]+)'/.exec(l)).map((m) => (m ? (m[1] ?? m[2]) : null));
+        expect(statements.filter((sql) => sql === null)).toEqual([]);
+        // Reads the index's state and the table's estimate; the writes build and drop that one index, CONCURRENTLY.
+        expect(statements.filter((sql) => !/^SELECT /.test(sql!)).sort()).toEqual([
+            'CREATE INDEX CONCURRENTLY IF NOT EXISTS "AuditLog_tenantId_entityId_createdAt_idx" ON "AuditLog" ("tenantId", "entityId", "createdAt")',
+            'DROP INDEX CONCURRENTLY IF EXISTS "AuditLog_tenantId_entityId_createdAt_idx"',
+        ]);
+        const pre = code(REMOTE_SH).join('\n').split(/^audit-entity-index-preflight\)\s*$/m)[1]!.split(/^\s*;;\s*$/m)[0]!;
+        expect(pre).not.toMatch(/CREATE|DROP/);
     });
 
     it('vm.sh touches nothing on the VM but its own stage directory', () => {
