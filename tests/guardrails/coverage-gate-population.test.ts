@@ -191,6 +191,12 @@ const EXCLUDED_FROM_JEST: Record<string, string> = {
         '.github/workflows/integration-stress.yml against its own database. It ' +
         'measures throughput rather than behaviour, so instrumenting it would ' +
         'add a zero-filled artifact that lowers the merged percentages.',
+    'tests/pm-perf':
+        "The PM module's plan checks (Islestone module map, F3), run by their own " +
+        'config, `jest.pm-perf.config.js` (`npm run test:pm-perf`), against the ' +
+        'database `scripts/pm-seed-scale/seed.ts` seeded, nightly in ' +
+        '.github/workflows/pm-perf.yml. They judge query plans, not behaviour, so ' +
+        'instrumenting them would add a zero-filled artifact.',
 };
 
 describe('the coverage gate measures the whole suite', () => {

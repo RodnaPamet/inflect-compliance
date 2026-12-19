@@ -206,7 +206,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // moving the lagging lockfile entries, after
         // `override-freshness.yml:freshness` ('f' < 'u') and before
         // `parse-fidelity.yml` ('o' < 'pa'). One mid-file insert, +5/-0.
-        keyOrderSha: '4f634ea92834acbb0c342f10d3859f82ff0785a62ca0ceb28b696e0ad7d2da7c',
+        // Updated 2026-12-18 for the PM module's perf run (F3):
+        // `pm-perf.yml:plans`, the nightly plan checks, after
+        // `parse-fidelity.yml:docling` ('pa' < 'pm') and before
+        // `postgres-pgvector-image.yml` ('pm' < 'po'). One mid-file insert,
+        // +5/-0.
+        keyOrderSha: 'e2dc2e22614860e60792e43c7d993bd2644485c9c19366e4d7d323f2f701ecd3',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
