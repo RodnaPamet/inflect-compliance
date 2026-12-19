@@ -112,6 +112,11 @@ model Project {
   milestones   Milestone[]
   /// A7c: the project's item templates.
   itemTemplates WorkItemTemplate[]
+  /// A8: the project's intake, its notify list, forms and requests.
+  intake              ProjectIntake?
+  intakeNotifyMembers IntakeNotifyMember[]
+  intakeForms         IntakeForm[]
+  intakeRequests      IntakeRequest[]
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
