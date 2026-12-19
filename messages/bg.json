@@ -18207,6 +18207,16 @@
       "crmRuleTemplateStatus": {
         "ACTIVE": "Шаблонът отново е в употреба",
         "RETIRED": "Шаблонът е изведен от употреба"
+      },
+      "actionModuleSubscriptionChanged": "Променен абонамент за модул",
+      "moduleSubscriptionChangedSummary": "{offer}: {from} → {to}",
+      "moduleBusiness": "Бизнес пакет (CRM и ERP)",
+      "moduleSubscriptionStatus": {
+        "TRIALING": "Пробен период",
+        "ACTIVE": "Активен",
+        "PAST_DUE": "Просрочено плащане",
+        "SUSPENDED": "Спрян",
+        "ENDED": "Прекратен"
       }
     },
     "controls": {
@@ -21679,6 +21689,8 @@
       "organization_module_grant": "Модул, предоставен на организация",
       "tenant_module_opt_out": "Модул, изключен за работно пространство",
       "tenant_module_role": "Роля на член в модул",
+      "organization_module_subscription": "Абонамент на организация за модул",
+      "module_billing_event": "Събитие по плащането за модул",
       "crm_account": "Клиент",
       "crm_person": "Контакт",
       "crm_account_person": "Контакт на клиент",

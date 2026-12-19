@@ -39,6 +39,81 @@ model TenantModuleOptOut {
   @@schema("public")
 }
 
+/// One organization's commercial right to one module offer (Inflect Business
+/// P12; U26: rights are the organization's, and its workspaces inherit them).
+/// A right is not an activation (evidence E31): a workspace holds a module
+/// only while the organization's module grant, the workspace's opt-out and the
+/// release flag also admit it, and nothing here ever writes a grant. Read for
+/// access only through `src/lib/server/module-grants.server.ts`; written only
+/// by `usecases/module-subscriptions.ts`, one billing event at a time.
+///
+/// Never deleted: ENDED keeps the row, its exit window and its history. A
+/// trigger holds the version chain and refuses an update whose `lastEventAt`
+/// is not later than the stored one, so a replayed older event can never
+/// write the right back, whatever writes it.
+model OrganizationModuleSubscription {
+  id             String                   @id @default(cuid())
+  organizationId String
+  offer          ModuleOffer
+  status         ModuleSubscriptionStatus
+  /// Who reported the event that last moved it.
+  provider       ModuleBillingProvider
+  /// People who may use the offer's modules at once; NULL is unlimited.
+  seats          Int?
+  trialEndsAt    DateTime?
+  /// When full use ends for a lapsed trial or an unpaid period; reading only after.
+  graceEndsAt    DateTime?
+  endedAt        DateTime?
+  /// The owner's exit window: the module's data may be exported until then.
+  exportUntil    DateTime?
+  /// When the newest applied event happened. An event no later is stale.
+  lastEventAt    DateTime
+  version        Int                      @default(1)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, offer])
+  @@schema("public")
+}
+
+/// Every module billing event the writer was handed (P12), once per provider
+/// and event id: the log the effective rights are compared with. A delivery of
+/// the same event again finds its row and changes nothing; the same id with
+/// other facts is refused. Identifiers and terms only, no payload and no
+/// person. Written once: no update, no delete for `app_user`.
+model ModuleBillingEvent {
+  id                  String                    @id @default(cuid())
+  organizationId      String
+  provider            ModuleBillingProvider
+  providerEventId     String
+  offer               ModuleOffer
+  kind                ModuleBillingEventKind
+  occurredAt          DateTime
+  seats               Int?
+  /// Whether the event stated its seats. NULL seats then mean unlimited;
+  /// without it they mean "keep the seats the subscription has", so the log
+  /// can be folded through the planner again exactly as it was applied.
+  seatsStated         Boolean
+  trialDays           Int?
+  graceDays           Int?
+  exitWindowDays      Int?
+  /// SHA-256 of the facts above, so a reused id with other facts is refused.
+  fingerprint         String
+  outcome             ModuleBillingEventOutcome
+  outcomeCode         String?
+  /// The subscription's version after this event; NULL when nothing moved.
+  subscriptionVersion Int?
+  receivedAt          DateTime                  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerEventId])
+  @@index([organizationId, receivedAt])
+  @@schema("public")
+}
+
 /// One event a module recorded about one of its records (Inflect Business
 /// P02.3b): the transactional outbox. Written in the SAME transaction as the
 /// change it reports and that change's audit row, so an event exists exactly

@@ -607,6 +607,10 @@ model Organization {
   evalNightlySwitchesChanged   EvalNightlySwitch[]
   /// The modules granted to this organization (Inflect Business P02, U26).
   moduleGrants                 OrganizationModuleGrant[]
+  /// The organization's commercial rights to module offers (Inflect Business P12).
+  moduleSubscriptions          OrganizationModuleSubscription[]
+  /// Every module billing event handed to the writer for it (P12).
+  moduleBillingEvents          ModuleBillingEvent[]
   /// The organization's CRM rule templates (Inflect Business P11.3b).
   crmRuleTemplates             CrmRuleTemplate[]
 

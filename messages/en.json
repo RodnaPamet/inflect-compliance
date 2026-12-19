@@ -18207,6 +18207,16 @@
       "crmRuleTemplateStatus": {
         "ACTIVE": "Template back in use",
         "RETIRED": "Template retired"
+      },
+      "actionModuleSubscriptionChanged": "Module subscription changed",
+      "moduleSubscriptionChangedSummary": "{offer}: {from} → {to}",
+      "moduleBusiness": "Inflect Business (CRM and ERP)",
+      "moduleSubscriptionStatus": {
+        "TRIALING": "Trial",
+        "ACTIVE": "Active",
+        "PAST_DUE": "Payment overdue",
+        "SUSPENDED": "Suspended",
+        "ENDED": "Ended"
       }
     },
     "controls": {
@@ -21679,6 +21689,8 @@
       "organization_module_grant": "Organization module grant",
       "tenant_module_opt_out": "Tenant module opt-out",
       "tenant_module_role": "Member module role",
+      "organization_module_subscription": "Organization module subscription",
+      "module_billing_event": "Module billing event",
       "crm_account": "CRM account",
       "crm_person": "CRM contact",
       "crm_account_person": "CRM account contact",
