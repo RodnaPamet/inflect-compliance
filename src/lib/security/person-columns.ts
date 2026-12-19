@@ -147,6 +147,10 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
  * names, not that it is "fine".
  */
 export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
+    // ─── Agent code execution (Step 3) ───
+    'AgentRunCodeArtefact.codeFileName':
+        'The name a run_code program gave a file in /work/out, one path segment under the read-back name rule: a file name, not a person. Encrypted all the same, because the program chose it.',
+
     // ─── Workspace configuration (owner decision 2, 2026-11-25) ───
     'TenantNotificationSettings.defaultFromName':
         'The workspace sender identity: configuration, like an organisation name. Who changed it to what is the question its audit row answers.',

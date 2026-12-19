@@ -6,7 +6,7 @@ inflect · agentic · agent code execution · design v1 · 2026-12-19
 > may write code and run it, reversing the agent-runtime half of D-L1-4 and
 > its refusal of model-written code (D-L1-17). No agent can use the
 > capability yet. The **Current state** section is true today; the **Roadmap**
-> section is the plan, one pull request per step; Steps 0 to 2 are built. This document is the source
+> section is the plan, one pull request per step; Steps 0 to 3 are built. This document is the source
 > of truth for intent. If the code contradicts a fact here, the code wins and
 > the pull request that finds it corrects this document. If a step would have
 > to deviate from a decision below, stop and ask the owner.
@@ -37,6 +37,7 @@ for a report.
 | D-CX-2 | **Model-written code has no network.** Not the package registry, not Inflect's MCP endpoint, nothing | The sandbox policy carries zero network endpoints. Data reaches the program only by Inflect copying it in; results leave only by Inflect reading them out. Libraries come from a pinned image, never from `pip install` at run time |
 | D-CX-3 | **One door.** Code runs only through Inflect's engine-neutral `run_code` tool on the OpenShell gateway | Flue's own sandbox exports (`useSandbox`, `bash`, the sandbox filesystem tools and the rest of the family) stay banned by import in `flue/refused-capabilities.ts`. The reason changes from "refused" to "a second door": every engine gets the same limits, ledger and evidence |
 | D-CX-4 | **The gateway stays on demand**, started by the first code call that needs it and stopped by its idle timer; **its monthly cap rises from 5 to 25 USD** | About 300 hours of runtime a month at the e2-standard-2 rate after the disk. The cap is raised by the operator in the step that turns the capability on (Step 6), not before, so the budget never sits wider than the work that needs it |
+| D-CX-6 | **Only this run's own results go in.** The only data Inflect copies into the sandbox is the program text and results THIS run's own tools returned, named by reference to the run's ledger and copied as the guard let them through (decided with the proposed default). A file a person attaches to a run stays a later decision | `run_code`'s `inputs` name earlier tool calls of the run by the id the model holds for them; each is checked against the run's ledger (a DONE `TOOL_CALL` of that tool, guard verdict CLEAN) before anything is staged (Step 3) |
 
 The master roadmap records these as D-L1-17
 ([`ai-architecture-roadmap.md`](./ai-architecture-roadmap.md), decisions
@@ -48,7 +49,6 @@ table), and the NemoClaw child records the amendment of D-L1-4
 | Id | Question | Proposed default | Needed before |
 | --- | --- | --- | --- |
 | D-CX-5 | Flip `KILL_DELETES_SANDBOXES_ACTIVE` (`openshell/kill-deletes-sandboxes.ts`), so a kill deletes the agent's live sandboxes | Flip it. A code run whose sandbox survives a kill would break the rule that a kill reaches every engine | Step 6 |
-| D-CX-6 | What data may be copied into the sandbox | Only results this run's own tools returned, by reference to the ledger. A file a person attaches to a run is a later decision | Step 3 |
 | D-CX-7 | Which billing plans include the capability (SaaS mode; self-hosted resolves to ENTERPRISE) | None until the owner names one, as for hosted Managed Agents (`PLAN_FEATURES`) | Step 6 |
 
 ## Current state (true today)
@@ -98,7 +98,56 @@ table), and the NemoClaw child records the amendment of D-L1-4
   Agents session step's shape). A new segment deletes an earlier segment's
   sandbox before it creates its own, and is refused
   `PREVIOUS_SANDBOX_NOT_DELETED` when it cannot; an unreachable gateway is
-  `SANDBOX_UNREACHABLE`. No engine calls it, and capacity is not in it (Step 3).
+  `SANDBOX_UNREACHABLE`. Only the `run_code` arm calls it (Step 3); the
+  capacity claim and the gateway start run in its `beforeCreate` hook.
+- **The `run_code` tool exists, and refuses every call** (Step 3,
+  `src/lib/agentic/code-execution/run-code-tool.ts`). Its brake
+  `CODE_EXECUTION_ACTIVE` (`code-execution/brake.ts`) is a plain `false` that
+  nothing in `src/` writes (`tests/guards/code-execution-brake.test.ts`), and
+  the arm reads it first: `CODE_EXECUTION_OFF`, with nothing staged, claimed,
+  started or created. The tool is engine-neutral: an invocation carrying the
+  run's binding (`McpInvocation.codeExecution`) has it appended to its read
+  surface, and every call is `offerToolSet` → `runGuardedTool` → `runReadTool`
+  → the arm, so its arguments are egress-scanned and its result (exit status,
+  stdout and stderr each cut at 64 KiB with a `truncated` flag, the file list)
+  is scanned for secrets and injection as a read result is. It is offered to
+  nobody: it is loadable only where the invocation's manifest lists it and the
+  register grants it, which nothing in production does until Step 4.
+- **Inputs are this run's own results only** (D-CX-6). The offer keeps the text
+  each guarded call RETURNED (`aroundCall`, in memory, one segment); an input
+  names the call by the model's `toolUseId`, and is honoured only when this
+  segment kept it (`INPUT_NOT_THIS_RUN` otherwise: another run's, another
+  tenant's and an unknown id read alike), the run's ledger holds a DONE
+  `TOOL_CALL` of that tool at that step (`INPUT_NOT_A_TOOL_RESULT`), and the
+  step's guard verdict is CLEAN (`INPUT_FLAGGED_BY_GUARD`). Each is copied in as
+  `/work/in/<name>.json` holding `{ "tool", "text" }`; one refused reference
+  refuses the call before anything is staged.
+- **Capacity is claimed before the create** (`code-execution/capacity.ts`): the
+  SECURITY DEFINER `code_sandbox_claim_slot` counts, across tenants under one
+  advisory lock, each run holding a live code lease or RUNNING with a claim
+  (`WorkflowRun.codeSandboxClaimedAt`) younger than 180 seconds: at most 2
+  deployment-wide and 1 per workspace, over either `CODE_SANDBOX_CAPACITY`,
+  never queued. Then a stopped gateway is started (`gateway-start.ts`); one
+  that does not become ready is `SANDBOX_UNREACHABLE` and the claim is
+  released (`code_sandbox_release_slot`). A run with no lease token is
+  `RUN_NOT_HELD`.
+- **Limits**: per call 60 seconds (the gateway's `execution_timeout`, and
+  Inflect's abort five seconds behind it, `CODE_CALL_TIMED_OUT`), never past
+  the sandbox's remaining lifetime; per run 15 minutes from the sandbox's
+  create, after which the sandbox is deleted (`LIFETIME_EXCEEDED`) and every
+  later call of the segment is `CODE_SANDBOX_LIFETIME_EXCEEDED`.
+- **Files come back encrypted** (`AgentRunCodeArtefact`, Epic B
+  `codeFileName` / `codeFileContent`, RLS, written once, cascading from the
+  run): the bounded `code-runner collect` read-back, at most 10 files and
+  5 MiB, a file the run already holds unchanged not stored twice. Never
+  Evidence by itself. The one writer is
+  `app-layer/integrations/code-execution-artefacts.ts`.
+- **The Tool Runner binds it and closes it**: every Tool Runner segment builds
+  the binding (transport from `codeSandboxTransportFromEnv()`, which is the
+  refusing stub without a gateway identity; start from
+  `startCodeGatewayFromEnv()`) and closes it when the segment settles
+  (`RUN_SETTLED`) or parks (`RUN_PARKED`); a no-op, reading nothing, when the
+  segment made no sandbox. Managed Agents and Flue carry no binding (Step 7).
 - **One lease row per live sandbox** (`OpenShellSandboxLease`, #4568): opened
   when the gateway confirms a create, closed when a delete settles, read by the
   kill switch. A code sandbox's lease (owner `agent-code-execution`) names its
@@ -169,8 +218,11 @@ it.
 Nothing enters the sandbox except:
 
 1. the program text, and
-2. the results named in `inputs`, read from this run's own ledger as they were
-   recorded after the guard.
+2. the results named in `inputs`: the text an earlier guarded call of this run
+   returned, as the guard let it through, kept by the run's offer and checked
+   against the run's ledger (a completed call of that tool whose verdict is
+   CLEAN). The ledger records no result text, so the text is held in memory
+   for the segment; a retried segment cannot name an earlier segment's result.
 
 So the program sees only what the funnel had already released to this run.
 It cannot reach the database, Inflect's API, the object store or another run.
@@ -368,6 +420,14 @@ label names the run), which the reconciliation cannot find.
 another run is refused; an output carrying a planted secret is flagged before
 the model reads it; an unreachable gateway is a refused call with nothing run
 locally.
+
+Built: see Current state. The tool-level conformance scenarios are
+`tests/integration/code-execution-run-code.test.ts`, run through the real
+offer, guard and gate with an identity tool builder; the per-engine code
+scenarios of the driver conformance suite are Step 7's, for every engine whose
+`RUNS_CODE` entry is true. Two choices of Step 3 to revisit in Step 4: the
+tool's resource scope is the capability gate's own (`mcp:read`), and its rung
+is the read class's.
 
 ### Step 4 — The keys
 

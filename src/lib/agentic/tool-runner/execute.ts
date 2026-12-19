@@ -110,6 +110,8 @@
  * never written to the step ledger: it reaches only the decision row's bounded,
  * sanitised summary.
  */
+import { openCodeExecutionRun, type CodeExecutionRun } from '@/lib/agentic/code-execution/run-code-tool';
+import { codeSandboxTransportFromEnv, startCodeGatewayFromEnv } from '@/lib/agentic/code-execution/from-env';
 import { createHash, randomUUID } from 'crypto';
 
 import type Anthropic from '@anthropic-ai/sdk';
@@ -1085,6 +1087,34 @@ export async function executeToolRunnerRun(
      */
     route: { readonly providerId: string; readonly externalAiAcknowledgement: ExternalAiAcknowledgement },
 ): Promise<RunDriverOutcome> {
+    // THE RUN'S CODE SANDBOX CLOSES WHEREVER THE SEGMENT SETTLES OR PARKS
+    // (agent code execution, Step 3). A no-op when the segment made no sandbox,
+    // which is every segment while the brake is on and Step 4 offers the tool
+    // to nobody. A segment that THROWS (a retry, a lost lease) leaves it: the
+    // next segment deletes it before it creates its own, and the daily
+    // reconciliation takes it once the run stops running.
+    let codeRun: CodeExecutionRun | null = null;
+    const outcome = await executeToolRunnerSegment(ctx, runId, def, fromSeq, runStartMs, client, route, (r) => {
+        codeRun = r;
+    });
+    const opened = codeRun as CodeExecutionRun | null;
+    if (opened) await opened.close(CODE_SANDBOX_PARKED_STATUSES.has(outcome.status) ? 'RUN_PARKED' : 'RUN_SETTLED');
+    return outcome;
+}
+
+/** The statuses a segment ends in that a person continues: its code sandbox closes as parked. */
+const CODE_SANDBOX_PARKED_STATUSES: ReadonlySet<string> = new Set(['AWAITING_APPROVAL', 'PAUSED']);
+
+async function executeToolRunnerSegment(
+    ctx: RequestContext,
+    runId: string,
+    def: WorkflowDefinition,
+    fromSeq: number,
+    runStartMs: number,
+    client: Anthropic,
+    route: { readonly providerId: string; readonly externalAiAcknowledgement: ExternalAiAcknowledgement },
+    onCodeRun: (run: CodeExecutionRun) => void,
+): Promise<RunDriverOutcome> {
     // ── The kill switch, before anything is read or sent ────────────────────
     const kill = await resolveKillState(ctx.tenantId, ctx.agentId ?? null);
     if (kill) {
@@ -1171,7 +1201,23 @@ export async function executeToolRunnerRun(
         : continuation
           ? Math.min(runStartMs, Date.now() - continuation.elapsedMs)
           : runStartMs;
-    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
+    // The run's code execution binding rides the invocation (Step 3). The tool
+    // is LOADABLE only where the manifest lists it and the register grants it,
+    // which nothing does until Step 4; the binding also keeps each result the
+    // guard let through for a later program (D-CX-6). `seq` is the engine's
+    // own counter, declared below and read only when a sandbox step is written.
+    const codeRun = openCodeExecutionRun({
+        ctx,
+        runId,
+        nextSeq: () => seq++,
+        transport: codeSandboxTransportFromEnv,
+        startGateway: startCodeGatewayFromEnv,
+    });
+    onCodeRun(codeRun);
+    const invocation = {
+        ...(await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId })),
+        codeExecution: codeRun.binding,
+    };
     const caps = resolveRunCaps(invocation.policyCard?.inForce.value ?? null);
     const budget = createRunBudget({
         caps,
