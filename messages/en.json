@@ -27948,7 +27948,8 @@
           "priority": "By priority",
           "type": "By type",
           "label": "By label",
-          "project": "By project"
+          "project": "By project",
+          "field": "By {field}"
         },
         "myWork": {
           "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
