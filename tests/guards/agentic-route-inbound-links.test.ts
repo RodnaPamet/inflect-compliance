@@ -345,6 +345,19 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // Canvas 3.2 (2026-12-10) — where the flow's boxes sit. The editor calls it
     // after a move; a route the editor reaches for, not a destination.
     't/[tenantSlug]/admin/agents/[agentId]/profile/flow-layout/route.ts',
+    // P11.3c (Inflect Business, U25) — the lightweight agent builder: a sibling
+    // of admin/agents over the register's own usecases, for module workspaces.
+    // API-only until its page lands in P11.3c2b, which links them.
+    't/[tenantSlug]/admin/agent-builder/route.ts',
+    't/[tenantSlug]/admin/agent-builder/agents/route.ts',
+    't/[tenantSlug]/admin/agent-builder/agents/[agentId]/route.ts',
+    't/[tenantSlug]/admin/agent-builder/agents/[agentId]/behaviour/route.ts',
+    't/[tenantSlug]/admin/agent-builder/agents/[agentId]/versions/[version]/approve/route.ts',
+    't/[tenantSlug]/admin/agent-builder/agents/[agentId]/versions/[version]/reject/route.ts',
+    't/[tenantSlug]/admin/agent-builder/agents/[agentId]/versions/[version]/test-run/route.ts',
+    't/[tenantSlug]/admin/agent-builder/agents/[agentId]/risk-assessment/route.ts',
+    't/[tenantSlug]/admin/agent-builder/agents/[agentId]/risk-assessment/complete/route.ts',
+    't/[tenantSlug]/admin/agent-builder/agents/[agentId]/status/route.ts',
     't/[tenantSlug]/admin/agents/kill-switch/route.ts',
     // #3670 — the owner-orphan pass's mode and its recorded passes. API-only
     // until a page renders them, like the ownership transfer it hands its

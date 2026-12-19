@@ -82,6 +82,7 @@ import {
     RegisterAgentSchema,
     THIRD_PARTY_VENDOR_MESSAGE,
     UpdateRegisteredAgentSchema,
+    type RegisterAgentInput,
 } from '../schemas/agent-registry.schemas';
 import type { RequestContext } from '../types';
 import { SYSTEM_PRINCIPAL } from '../context-system';
@@ -1515,97 +1516,106 @@ export async function registerAgent(ctx: RequestContext, input: unknown) {
     assertAgentGovernanceWrite(ctx, 'agent_registry');
     const parsed = RegisterAgentSchema.parse(input);
 
-    return runInTenantContext(ctx, async (db) => {
-        // Validate the two caller-supplied ids BEFORE writing anything. Both
-        // are cheap reads, and doing them first means a rejected registration
-        // leaves no half-authored register entry behind even if the transaction
-        // semantics were ever to change under us.
-        await assertAgentOwner(db, ctx, parsed.ownerUserId);
-        if (parsed.vendorId) await assertVendorInTenant(db, ctx, parsed.vendorId);
-        // An AUDITOR is refused here, before the AI-system entry is authored,
-        // for the same reason (#3675). The write recipe asks again under the
-        // same lock, so this is the early answer, not the only one.
-        const isAuditor = parsed.isAuditor === true;
-        if (isAuditor) {
-            await assertAuditorIndependentInTx(db, ctx, {
-                ownerUserId: parsed.ownerUserId,
-                agentId: null,
-            });
-        }
+    return runInTenantContext(ctx, (db) => registerAgentInTx(db, ctx, parsed));
+}
 
-        const { created: aiSystem, classification, obligationsLinked } =
-            await authorAiSystemEntry(db, ctx, {
-                name: parsed.name,
-                purpose: parsed.purpose ?? null,
-                useContext: parsed.useContext ?? null,
-                provider: parsed.provider ?? null,
-                deploymentRole: parsed.deploymentRole,
-                ownerUserId: parsed.ownerUserId,
-                classification: parsed.classification,
-            });
-
-        const agent = await insertRegisteredAgentInTx(db, ctx, {
-            aiSystemId: aiSystem.id,
-            name: parsed.name,
-            description: parsed.description,
-            autonomyLevel: parsed.autonomyLevel,
-            dataAccessScope: parsed.dataAccessScope,
-            reversibility: parsed.reversibility,
-            provenance: parsed.provenance,
-            modelRef: parsed.modelRef,
+/**
+ * The registration itself, in the caller's transaction: the agent builder
+ * (Inflect Business P11.3c) registers under its own lock, in the same
+ * transaction as its name check. The caller has asked
+ * `assertAgentGovernanceWrite(ctx, 'agent_registry')` and parsed the input
+ * with `RegisterAgentSchema`.
+ */
+export async function registerAgentInTx(db: PrismaTx, ctx: RequestContext, parsed: RegisterAgentInput) {
+    // Validate the two caller-supplied ids BEFORE writing anything. Both
+    // are cheap reads, and doing them first means a rejected registration
+    // leaves no half-authored register entry behind even if the transaction
+    // semantics were ever to change under us.
+    await assertAgentOwner(db, ctx, parsed.ownerUserId);
+    if (parsed.vendorId) await assertVendorInTenant(db, ctx, parsed.vendorId);
+    // An AUDITOR is refused here, before the AI-system entry is authored,
+    // for the same reason (#3675). The write recipe asks again under the
+    // same lock, so this is the early answer, not the only one.
+    const isAuditor = parsed.isAuditor === true;
+    if (isAuditor) {
+        await assertAuditorIndependentInTx(db, ctx, {
             ownerUserId: parsed.ownerUserId,
-            vendorId: parsed.vendorId,
-            isAuditor,
+            agentId: null,
+        });
+    }
+
+    const { created: aiSystem, classification, obligationsLinked } =
+        await authorAiSystemEntry(db, ctx, {
+            name: parsed.name,
+            purpose: parsed.purpose ?? null,
+            useContext: parsed.useContext ?? null,
+            provider: parsed.provider ?? null,
+            deploymentRole: parsed.deploymentRole,
+            ownerUserId: parsed.ownerUserId,
+            classification: parsed.classification,
         });
 
-        await logEvent(db, ctx, {
-            action: 'AGENT_REGISTERED',
-            entityType: 'RegisteredAgent',
-            entityId: agent.id,
-            detailsJson: {
-                category: 'entity_lifecycle',
-                entityName: 'RegisteredAgent',
-                operation: 'create',
-                summary:
-                    `Registered ${isAuditor ? 'auditor ' : ''}agent "${parsed.name}" — autonomy ${parsed.autonomyLevel}, ` +
-                    `${parsed.dataAccessScope}, ${parsed.reversibility}; ` +
-                    `AI Act ${classification.tier} (${classification.clauseId})`,
-                after: {
-                    autonomyLevel: parsed.autonomyLevel,
-                    dataAccessScope: parsed.dataAccessScope,
-                    reversibility: parsed.reversibility,
-                    provenance: parsed.provenance,
-                    status: agent.status,
-                    // Recorded explicitly so the trail shows the agent arrived
-                    // UNSCORED rather than leaving the reader to infer it. The
-                    // AI-Act tier beside it is a DIFFERENT taxonomy —
-                    // regulatory classification, not operational authority.
-                    riskTier: agent.riskTier,
-                    aiSystemId: aiSystem.id,
-                    aiActRiskTier: classification.tier,
-                    aiActClauseId: classification.clauseId,
-                    obligationsLinked,
-                    isAuditor: parsed.isAuditor === true,
-                },
-            },
-        });
-
-        return {
-            id: agent.id,
-            status: agent.status,
-            riskTier: agent.riskTier,
-            isAuditor,
-            // Findings raised against auditors this registration broke (an
-            // audited agent registered to an auditor's owner). Empty for an
-            // auditor, which was refused instead if it was not independent.
-            independenceFindingIds: agent.independenceFindingIds,
-            aiSystemId: aiSystem.id,
-            aiActRiskTier: classification.tier,
-            aiActClauseId: classification.clauseId,
-            aiActRationale: classification.rationale,
-            obligationsLinked,
-        };
+    const agent = await insertRegisteredAgentInTx(db, ctx, {
+        aiSystemId: aiSystem.id,
+        name: parsed.name,
+        description: parsed.description,
+        autonomyLevel: parsed.autonomyLevel,
+        dataAccessScope: parsed.dataAccessScope,
+        reversibility: parsed.reversibility,
+        provenance: parsed.provenance,
+        modelRef: parsed.modelRef,
+        ownerUserId: parsed.ownerUserId,
+        vendorId: parsed.vendorId,
+        isAuditor,
     });
+
+    await logEvent(db, ctx, {
+        action: 'AGENT_REGISTERED',
+        entityType: 'RegisteredAgent',
+        entityId: agent.id,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'RegisteredAgent',
+            operation: 'create',
+            summary:
+                `Registered ${isAuditor ? 'auditor ' : ''}agent "${parsed.name}" — autonomy ${parsed.autonomyLevel}, ` +
+                `${parsed.dataAccessScope}, ${parsed.reversibility}; ` +
+                `AI Act ${classification.tier} (${classification.clauseId})`,
+            after: {
+                autonomyLevel: parsed.autonomyLevel,
+                dataAccessScope: parsed.dataAccessScope,
+                reversibility: parsed.reversibility,
+                provenance: parsed.provenance,
+                status: agent.status,
+                // Recorded explicitly so the trail shows the agent arrived
+                // UNSCORED rather than leaving the reader to infer it. The
+                // AI-Act tier beside it is a DIFFERENT taxonomy —
+                // regulatory classification, not operational authority.
+                riskTier: agent.riskTier,
+                aiSystemId: aiSystem.id,
+                aiActRiskTier: classification.tier,
+                aiActClauseId: classification.clauseId,
+                obligationsLinked,
+                isAuditor: parsed.isAuditor === true,
+            },
+        },
+    });
+
+    return {
+        id: agent.id,
+        status: agent.status,
+        riskTier: agent.riskTier,
+        isAuditor,
+        // Findings raised against auditors this registration broke (an
+        // audited agent registered to an auditor's owner). Empty for an
+        // auditor, which was refused instead if it was not independent.
+        independenceFindingIds: agent.independenceFindingIds,
+        aiSystemId: aiSystem.id,
+        aiActRiskTier: classification.tier,
+        aiActClauseId: classification.clauseId,
+        aiActRationale: classification.rationale,
+        obligationsLinked,
+    };
 }
 
 /** The two REVERSIBLE moves. RETIRED is not one — it has its own act above. */

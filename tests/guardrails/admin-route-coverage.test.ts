@@ -45,6 +45,18 @@ const ADMIN_ONLY_ROUTES = [
     'admin/a2a/host-consumers/route.ts',
     'admin/a2a/host-consumers/[hostConsumerId]/route.ts',
     'admin/a2a/host-consumers/[hostConsumerId]/kill/route.ts',
+    // The lightweight agent builder (Inflect Business P11.3c; U25): every
+    // route takes the register key, as the register's own routes do.
+    'admin/agent-builder/route.ts',
+    'admin/agent-builder/agents/route.ts',
+    'admin/agent-builder/agents/[agentId]/route.ts',
+    'admin/agent-builder/agents/[agentId]/behaviour/route.ts',
+    'admin/agent-builder/agents/[agentId]/versions/[version]/approve/route.ts',
+    'admin/agent-builder/agents/[agentId]/versions/[version]/reject/route.ts',
+    'admin/agent-builder/agents/[agentId]/versions/[version]/test-run/route.ts',
+    'admin/agent-builder/agents/[agentId]/risk-assessment/route.ts',
+    'admin/agent-builder/agents/[agentId]/risk-assessment/complete/route.ts',
+    'admin/agent-builder/agents/[agentId]/status/route.ts',
     // The four AI switches (#3914). `admin.tenant_lifecycle`, the OWNER key,
     // because a customer may have undertaken that no model processes their
     // data and the control honouring that cannot sit where day-to-day

@@ -127,6 +127,11 @@ const SEAMS = [
         target: 'src/lib/modules/{m}/automation-actions',
         reason: "P11.3a: a module's rule is an AutomationRule tagged with its module, fired by the one event dispatcher and executor; the executor imports each module's declared rule actions and runs one only while the workspace holds the module (readModuleJobAdmission). The dependency points from the platform's executor to the module, never back.",
     },
+    {
+        importer: 'src/lib/modules/agent-templates',
+        target: 'src/lib/modules/{m}/agent-templates',
+        reason: "P11.3c (U25): the one agent template registry imports each module's declared agent templates, read only by the platform's lightweight agent builder, which offers a module's templates only where the workspace holds the module. Data only, kept out of the manifests the browser reads; the dependency points from the platform to the module, never back.",
+    },
 ];
 
 /**

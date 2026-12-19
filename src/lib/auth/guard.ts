@@ -630,6 +630,13 @@ export const AI_ADMIN_ADMIN_PATH_PREFIXES: readonly string[] = [
     // the word "host-consumers" would become an agent id nobody could ever
     // use. A separate `admin/a2a` subtree keeps the paths unambiguous.
     '/api/t/[slug]/admin/a2a',
+    // The lightweight agent builder (Inflect Business P11.3c; U25). Not an
+    // expansion either: every route takes `admin.agent_registry`, which an
+    // AI_ADMIN already holds, over the register's own usecases (register,
+    // profile versions, risk assessment, switch-on), and narrows them to
+    // agents whose whole authority is module tools. The same test that
+    // placed `admin/a2a` here places this.
+    '/api/t/[slug]/admin/agent-builder',
     '/api/t/[slug]/admin/mcp/quarantine',
     '/t/[slug]/admin/agents',
     '/t/[slug]/admin/mcp/agent-receipts',

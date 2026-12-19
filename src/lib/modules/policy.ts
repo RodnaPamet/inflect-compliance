@@ -103,6 +103,7 @@ export const EXPLICIT_API_ROOTS: readonly string[] = [
 /** Admin API sections (`/api/t/[slug]/admin/<section>`) an explicit workspace reaches. */
 export const EXPLICIT_ADMIN_API_ROOTS: readonly string[] = [
     'agent-365-telemetry',
+    'agent-builder',
     'agent-driver',
     'ai-features',
     'api-keys',

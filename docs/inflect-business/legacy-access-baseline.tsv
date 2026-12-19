@@ -244,6 +244,17 @@ api	admin/a2a/host-consumers/[hostConsumerId]/kill	POST	ADMIT	ADMIT	REFUSE
 api	admin/a2a/host-consumers/[hostConsumerId]/kill	PATCH	ADMIT	ADMIT	REFUSE
 api	admin/agent-365-telemetry	GET	ADMIT	ADMIT	REFUSE
 api	admin/agent-365-telemetry	PUT	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder	GET	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents	POST	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents/[agentId]	GET	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents/[agentId]/behaviour	POST	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents/[agentId]/risk-assessment	GET	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents/[agentId]/risk-assessment	PUT	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents/[agentId]/risk-assessment/complete	POST	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents/[agentId]/status	POST	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents/[agentId]/versions/[version]/approve	POST	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents/[agentId]/versions/[version]/reject	POST	ADMIT	ADMIT	REFUSE
+api	admin/agent-builder/agents/[agentId]/versions/[version]/test-run	POST	ADMIT	ADMIT	REFUSE
 api	admin/agent-driver	GET	ADMIT	ADMIT	REFUSE
 api	admin/agent-driver	PUT	ADMIT	ADMIT	REFUSE
 api	admin/agent-oversight	GET	ADMIT	ADMIT	REFUSE
