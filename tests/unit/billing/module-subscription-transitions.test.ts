@@ -7,6 +7,7 @@ import {
     FUTURE_SKEW_MS,
     MODULE_BILLING_EVENT_KINDS,
     RECONCILING_PROVIDER,
+    billingContextOf,
     planModuleBillingEvent,
     raises,
     type CurrentModuleSubscription,
@@ -365,5 +366,64 @@ describe('a payment held on an offer sharing a module (P12.2b)', () => {
 
     it('changes nothing without the context: a held payment elsewhere is the writer’s to name', () => {
         expect(planModuleBillingEvent(null, event('TRIAL_STARTED'), NOW).outcome).toBe('APPLIED');
+    });
+});
+
+describe('an offer sharing a module with another subscription (P12.H)', () => {
+    // Business ended in a downgrade to CRM: its last event, the end, ten days ago.
+    const downgraded = { sharedOfferLastEventAt: at(-10) };
+
+    it('refuses a second trial of a module, whenever it happened', () => {
+        for (const occurredAt of [at(-20), at(-1)]) {
+            expect(planModuleBillingEvent(null, event('TRIAL_STARTED', { occurredAt }), NOW, downgraded)).toEqual({
+                outcome: 'REFUSED',
+                code: 'TRIAL_ALREADY_USED',
+            });
+        }
+    });
+
+    it('creates nothing from an event no later than what the shared offer has seen', () => {
+        for (const occurredAt of [at(-20), at(-10)]) {
+            expect(planModuleBillingEvent(null, event('ACTIVATED', { occurredAt }), NOW, downgraded)).toEqual({
+                outcome: 'STALE',
+                code: 'OLDER_THAN_SHARED_OFFER_EVENT',
+            });
+        }
+    });
+
+    it('creates the subscription from a later activation: a new purchase', () => {
+        expect(planModuleBillingEvent(null, event('ACTIVATED', { occurredAt: at(-1), seats: 3 }), NOW, downgraded)).toMatchObject({
+            outcome: 'APPLIED',
+            create: true,
+            next: { status: 'ACTIVE', seats: 3 },
+        });
+    });
+
+    it('judges an existing subscription by its own events only', () => {
+        expect(
+            planModuleBillingEvent(current({ lastEventAt: at(-30) }), event('SEATS_CHANGED', { occurredAt: at(-20), seats: 8 }), NOW, downgraded),
+        ).toMatchObject({ outcome: 'APPLIED', next: { seats: 8 } });
+    });
+
+    it('names a held payment first', () => {
+        expect(
+            planModuleBillingEvent(null, event('TRIAL_STARTED'), NOW, { ...downgraded, heldOnSharedModule: true }),
+        ).toEqual({ outcome: 'REFUSED', code: 'PAYMENT_HELD_FOR_MODULE' });
+    });
+
+    it('reads the context from the offers that share a module, and from no other', () => {
+        const row = (offer: string, lastEventAt: Date, paymentHeldSince: Date | null = null) => ({ offer, lastEventAt, paymentHeldSince });
+        expect(billingContextOf('ERP', [row('BUSINESS', at(-10)), row('CRM', at(-2), at(-3))])).toEqual({
+            heldOnSharedModule: false,
+            sharedOfferLastEventAt: at(-10),
+        });
+        expect(billingContextOf('BUSINESS', [row('ERP', at(-10)), row('CRM', at(-2), at(-3))])).toEqual({
+            heldOnSharedModule: true,
+            sharedOfferLastEventAt: at(-2),
+        });
+        expect(billingContextOf('CRM', [row('ERP', at(-1), at(-1)), row('CRM', at(-5))])).toEqual({
+            heldOnSharedModule: false,
+            sharedOfferLastEventAt: null,
+        });
     });
 });
