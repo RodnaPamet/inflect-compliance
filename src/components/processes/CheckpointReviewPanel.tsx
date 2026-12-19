@@ -211,7 +211,7 @@ export function CheckpointReviewPanel() {
      * (#5053). A value this client does not know is shown as stored.
      */
     function kindOperationLabel(p: CheckpointProposalRow): string {
-        const kindKey = proposalKindLabelKey(p.kind);
+        const kindKey = proposalKindLabelKey(p.kind, p);
         return ta('quarantine.kindOperation', {
             kind: kindKey ? ta(kindKey) : p.kind,
             operation:

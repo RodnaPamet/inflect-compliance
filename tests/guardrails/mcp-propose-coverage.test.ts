@@ -45,6 +45,10 @@ describe('MCP propose — the propose-not-commit lock', () => {
         // record. It may only call `createAgentProposal` (the queue).
         const entityMutators = /\b(createRisk|createControl|createPolicy|createFinding|updateRisk|deleteRisk|applySession|createProcessMap|saveProcessMap|createProcessMapWithGraph|applyApprovedProcessMap)\b/;
         expect(proposeTools).not.toMatch(entityMutators);
+        // Nor a module's record (P11.3c3): a module proposal action is only
+        // ever applied by the approval, never by the tool that proposes it.
+        expect(proposeTools).not.toMatch(/\.apply\(/);
+        expect(proposeTools).not.toMatch(/\bcreateCrm\w*\(/);
         // It DOES go through the proposal queue.
         expect(proposeTools).toMatch(/createAgentProposal/);
         expect(proposeTools).toMatch(/from ['"]@\/app-layer\/usecases\/agent-proposals['"]/);
@@ -58,6 +62,9 @@ describe('MCP propose — the propose-not-commit lock', () => {
         // `createProcessMapWithGraph` as the approver. Bound to the approval's
         // body: the import alone would satisfy a whole-file needle.
         expect(functionBodyOf(usecase, 'approveAgentProposal')).toMatch(/\bapplyApprovedProcessMap\(/);
+        // A module's record (P11.3c3) is created by the module's own action,
+        // run by the approval as the approver.
+        expect(functionBodyOf(usecase, 'approveAgentProposal')).toMatch(/\bpreparedModule\.action\.apply\(/);
         // Approval is a privileged human action.
         expect(usecase).toMatch(/assertCanWrite/);
     });

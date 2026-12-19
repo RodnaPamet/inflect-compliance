@@ -132,6 +132,11 @@ const SEAMS = [
         target: 'src/lib/modules/{m}/agent-templates',
         reason: "P11.3c (U25): the one agent template registry imports each module's declared agent templates, read only by the platform's lightweight agent builder, which offers a module's templates only where the workspace holds the module. Data only, kept out of the manifests the browser reads; the dependency points from the platform to the module, never back.",
     },
+    {
+        importer: 'src/lib/modules/agent-proposals',
+        target: 'src/lib/modules/{m}/agent-proposals',
+        reason: "P11.3c3 (U25): the one proposal queue reaches a module's records only through the module's declared proposal actions. The registry imports each module's actions; the propose tools offer one only while the workspace holds the module, and approving one runs the module's own usecase as the approver. The dependency points from the platform's queue to the module, never back.",
+    },
 ];
 
 /**

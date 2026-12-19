@@ -20,8 +20,10 @@
  * is shown as stored rather than as a missing-message path, which is the honest
  * rendering of a field nobody has named.
  *
- * NO IMPORTS, so the client diff panel can read it.
+ * IMPORTS ONLY THE LEAF MODULE-PROPOSAL CATALOGUE, so the client diff panel can
+ * read it.
  */
+import { moduleProposalActionId } from '@/lib/agentic/module-proposal-catalogue';
 
 /** `AgentProposalKind`, mirrored; the label test compares it with the enum. */
 export const PROPOSAL_KINDS = [
@@ -31,6 +33,7 @@ export const PROPOSAL_KINDS = [
     'FINDING',
     'EXTERNAL_WRITE',
     'PROCESS_MAP',
+    'MODULE',
 ] as const;
 
 /** Every key a stored proposal payload can carry. */
@@ -102,13 +105,30 @@ export const PROPOSAL_FIELD_NAMES = [
     // fields and the graph as its preview, but a stored payload has all four.
     'nodes',
     'edges',
+    // A CRM follow-up task proposal (P11.3c3): beside `title` and
+    // `description`, the account and deal it is for and when it is due.
+    'account',
+    'deal',
+    'due',
 ] as const;
 
 const KINDS: ReadonlySet<string> = new Set(PROPOSAL_KINDS);
 const FIELDS: ReadonlySet<string> = new Set(PROPOSAL_FIELD_NAMES);
 
-/** The `agents` message key naming a proposal kind, or null for a kind not on the list. */
-export function proposalKindLabelKey(kind: string): string | null {
+/**
+ * The `agents` message key naming a proposal kind, or null for a kind not on
+ * the list. A MODULE proposal is named by its module's action
+ * (`proposals.moduleAction.CRM_task`) when the row's module and action are
+ * passed and known, and as a module record otherwise.
+ */
+export function proposalKindLabelKey(
+    kind: string,
+    moduleRef?: { sourceModule?: string | null; moduleAction?: string | null },
+): string | null {
+    if (kind === 'MODULE') {
+        const id = moduleProposalActionId(moduleRef?.sourceModule, moduleRef?.moduleAction);
+        if (id) return `proposals.moduleAction.${id}`;
+    }
     return KINDS.has(kind) ? `proposals.kind.${kind}` : null;
 }
 
@@ -130,6 +150,7 @@ const KIND_NOUN: Readonly<Record<(typeof PROPOSAL_KINDS)[number], string>> = {
     FINDING: 'finding',
     EXTERNAL_WRITE: 'external write',
     PROCESS_MAP: 'process map',
+    MODULE: 'module record',
 };
 
 export function proposalKindNoun(kind: string): string {

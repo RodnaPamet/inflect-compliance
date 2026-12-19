@@ -168,6 +168,18 @@ model AgentProposal {
   /// stamps a deadline onto those rows instead.
   expiresAt         DateTime?
 
+  /// ─── A module's proposal (Inflect Business P11.3c3; U25) ───
+  ///
+  /// Set exactly when `kind` is MODULE, at creation, and never changed
+  /// (CHECK `AgentProposal_module_shape`, trigger
+  /// `agent_proposal_module_frozen`). `sourceModule` is the module whose
+  /// record approval creates; `moduleAction` names that module's action
+  /// (`task`), registered in `src/lib/modules/agent-proposals.ts`. Every
+  /// review read and act hides and refuses the row where the person cannot
+  /// read the module (`modulesReadableBy`), as the task engine's rows are.
+  sourceModule GrantedModule?
+  moduleAction String?
+
   createdAt DateTime                @default(now())
   updatedAt DateTime                @updatedAt
   tenant    Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)

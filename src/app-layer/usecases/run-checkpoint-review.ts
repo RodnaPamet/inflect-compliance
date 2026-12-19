@@ -41,6 +41,7 @@ import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { assertCanRead } from '@/app-layer/policies/common';
 import { notFound } from '@/lib/errors/types';
 import { buildProposalDiffs } from '@/app-layer/usecases/agent-proposal-diff';
+import { visibleProposalWhere } from '@/app-layer/usecases/agent-proposals';
 import type { ProposalDiff } from '@/lib/agentic/proposal-diff';
 import { viewerMayApproveProposal } from '@/lib/agentic/proposal-approve-permission';
 import type { RequestContext } from '@/app-layer/types';
@@ -61,6 +62,12 @@ export const MAX_CHECKPOINT_PROPOSALS = 25;
 export interface CheckpointProposal {
     id: string;
     kind: string;
+    /**
+     * A MODULE proposal's module and action (P11.3c3), which name it; null
+     * for every other kind.
+     */
+    sourceModule: string | null;
+    moduleAction: string | null;
     /** CREATE or UPDATE — decides which rendering the diff panel produces. */
     operation: string;
     status: string;
@@ -169,7 +176,9 @@ export async function getRunCheckpointReview(
     // to tell a reviewer.
     const rows = await runInTenantContext(ctx, (db) =>
         db.agentProposal.findMany({
-            where: { tenantId: ctx.tenantId, runId, status: 'PENDING' },
+            // A module proposal the reviewer may not read is not listed, as on
+            // the queue (`visibleProposalWhere`).
+            where: { tenantId: ctx.tenantId, runId, status: 'PENDING', ...visibleProposalWhere(ctx) },
             // By step, then by creation — one step can queue several, and
             // their order within it is the order the agent produced them.
             orderBy: [{ stepSeq: 'asc' }, { createdAt: 'asc' }],
@@ -177,6 +186,8 @@ export async function getRunCheckpointReview(
             select: {
                 id: true,
                 kind: true,
+                sourceModule: true,
+                moduleAction: true,
                 operation: true,
                 status: true,
                 targetEntityId: true,
@@ -207,6 +218,8 @@ export async function getRunCheckpointReview(
         proposals: page.map((p) => ({
             id: p.id,
             kind: p.kind,
+            sourceModule: p.sourceModule,
+            moduleAction: p.moduleAction,
             operation: p.operation,
             status: p.status,
             targetEntityId: p.targetEntityId,
@@ -227,7 +240,7 @@ export async function getRunCheckpointReview(
             // this kind (#5053): a process map's approver also needs
             // `processes.edit`. Computed here, from the table the usecase
             // asserts, so the panel offers Approve only where it is taken.
-            viewerMayApprove: viewerMayApproveProposal(ctx, p.kind, p.operation),
+            viewerMayApprove: viewerMayApproveProposal(ctx, p.kind, p.operation, p),
             // Non-null by `buildProposalDiffs`' contract (an entry per input);
             // the fallback exists so a contract change cannot render a card
             // with no diff and an approve control beside it. PAYLOAD_UNREADABLE

@@ -34,7 +34,12 @@ export type ProposalRefusalKey =
     | 'policyNeedsEdit'
     | 'fourEyesOwner'
     | 'fourEyesAlreadySigned'
-    | 'fourEyesNotFound';
+    | 'fourEyesNotFound'
+    | 'moduleNotAvailable'
+    | 'moduleNotHeld'
+    | 'moduleNotEditable'
+    | 'moduleUnreadable'
+    | 'moduleNeedsKey';
 
 const REFUSAL_KEY: Readonly<Record<string, ProposalRefusalKey>> = {
     COMPOSER_MAY_NOT_APPROVE: 'composer',
@@ -61,6 +66,13 @@ const REFUSAL_KEY: Readonly<Record<string, ProposalRefusalKey>> = {
     agent_proposal_four_eyes_owner: 'fourEyesOwner',
     agent_proposal_four_eyes_already_signed: 'fourEyesAlreadySigned',
     agent_proposal_four_eyes_not_found: 'fourEyesNotFound',
+    // P11.3c3: a module's proposal, approved exactly as proposed, by somebody
+    // who reads the module and holds the key its own record asks.
+    MODULE_PROPOSALS_NOT_AVAILABLE: 'moduleNotAvailable',
+    MODULE_PROPOSAL_NOT_HELD: 'moduleNotHeld',
+    MODULE_PROPOSAL_NOT_EDITABLE: 'moduleNotEditable',
+    MODULE_PROPOSAL_UNREADABLE: 'moduleUnreadable',
+    MODULE_PROPOSAL_APPROVER_NEEDS_KEY: 'moduleNeedsKey',
 };
 
 /** The worded refusal for an error response body, or null when it is not one of ours. */

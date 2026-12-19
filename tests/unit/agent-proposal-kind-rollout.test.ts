@@ -24,10 +24,20 @@
  */
 import { AgentProposalKind as PrismaAgentProposalKind } from '@prisma/client';
 
-import { PROPOSE_TOOLS, loadableProposeTools } from '@/lib/mcp/tools/propose-tools';
+import {
+    MODULE_PROPOSE_TOOLS,
+    PROPOSE_TOOLS,
+    loadableProposeTools,
+    proposeToolsFor,
+} from '@/lib/mcp/tools/propose-tools';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import { PROPOSAL_KIND_BY_PROPOSE_TOOL } from '@/lib/agentic/agent-recertification';
-import { PROCESS_MAP_PROPOSALS_IMPLEMENTED, withheldProposalDiff } from '@/lib/agentic/proposal-kind-rollout';
+import {
+    MODULE_PROPOSALS_IMPLEMENTED,
+    PROCESS_MAP_PROPOSALS_IMPLEMENTED,
+    withheldProposalDiff,
+} from '@/lib/agentic/proposal-kind-rollout';
 import { isDiffReviewable } from '@/lib/agentic/proposal-diff-status';
 
 type Stage = 'READ_ONLY' | 'WRITTEN';
@@ -48,12 +58,20 @@ const ROLLOUT: Readonly<Record<PrismaAgentProposalKind, Stage>> = {
     // Derived from the brake, so setting it back to false is the one-line
     // diff the brake promises and this table follows it.
     PROCESS_MAP: PROCESS_MAP_PROPOSALS_IMPLEMENTED ? 'WRITTEN' : 'READ_ONLY',
+    // P11.3c3: a module's record, read by every surface in deploy 1 and
+    // written by the module propose tools once its brake is released.
+    MODULE: MODULE_PROPOSALS_IMPLEMENTED ? 'WRITTEN' : 'READ_ONLY',
 };
 
 /** The brake each READ_ONLY kind carries; a READ_ONLY kind without one fails. */
 const BRAKE: Partial<Record<PrismaAgentProposalKind, boolean>> = {
     PROCESS_MAP: PROCESS_MAP_PROPOSALS_IMPLEMENTED,
+    MODULE: MODULE_PROPOSALS_IMPLEMENTED,
 };
+
+/** Every module, held: the whole catalogue, legacy and module tools alike. */
+const EVERY_MODULE = Object.keys(MODULE_PROPOSE_TOOLS) as GrantedModuleId[];
+const CATALOGUE = proposeToolsFor(EVERY_MODULE);
 
 const READ_ONLY = (Object.keys(ROLLOUT) as PrismaAgentProposalKind[]).filter(
     (k) => ROLLOUT[k] === 'READ_ONLY',
@@ -68,6 +86,10 @@ describe('every AgentProposalKind is classified', () => {
     it('PROCESS_MAP is WRITTEN exactly while its brake is released', () => {
         expect(ROLLOUT.PROCESS_MAP === 'WRITTEN').toBe(BRAKE.PROCESS_MAP);
     });
+
+    it('MODULE is WRITTEN exactly while its brake is released', () => {
+        expect(ROLLOUT.MODULE === 'WRITTEN').toBe(BRAKE.MODULE);
+    });
 });
 
 /**
@@ -76,8 +98,8 @@ describe('every AgentProposalKind is classified', () => {
  */
 function openInvocation(): McpInvocation {
     return {
-        ctx: { apiKeyScopes: undefined },
-        offeredTools: PROPOSE_TOOLS.map((t) => t.name),
+        ctx: { apiKeyScopes: undefined, heldModules: EVERY_MODULE },
+        offeredTools: CATALOGUE.map((t) => t.name),
         grantedTools: null,
         policyCard: null,
     } as unknown as McpInvocation;
@@ -109,7 +131,9 @@ describe('a brake withdraws its propose tool as well as refusing its kind (#5053
         const names = loadableWithBrake(false);
         expect(names).not.toContain('propose_process_map');
         expect(names.sort()).toEqual(
-            PROPOSE_TOOLS.filter((t) => t.kind !== 'PROCESS_MAP').map((t) => t.name).sort(),
+            CATALOGUE.filter((t) => t.kind !== 'PROCESS_MAP' && (t.kind !== 'MODULE' || MODULE_PROPOSALS_IMPLEMENTED))
+                .map((t) => t.name)
+                .sort(),
         );
     });
 });
@@ -131,7 +155,7 @@ describeReadOnly?.('a READ_ONLY kind (%s) has no writer', (kind: PrismaAgentProp
     it('is offered by no LOADABLE propose tool: its tool, if it has one, is withdrawn', () => {
         // A READ_ONLY kind may still have a tool in the catalogue (a brake set
         // back after deploy 2); what matters is that no invocation can load it.
-        const kindTools = PROPOSE_TOOLS.filter((t) => t.kind === kind).map((t) => t.name);
+        const kindTools = CATALOGUE.filter((t) => t.kind === kind).map((t) => t.name);
         const loadable = loadableProposeTools(openInvocation()).map((t) => t.name);
         expect(kindTools.filter((n) => loadable.includes(n))).toEqual([]);
     });
@@ -160,12 +184,37 @@ describe('with the PROCESS_MAP brake engaged, the review diff withholds Approve'
 
     it('and only PROCESS_MAP: every other kind is never withheld by it', () => {
         for (const kind of Object.keys(ROLLOUT).filter((k) => k !== 'PROCESS_MAP')) {
-            expect(withheldProposalDiff(kind, false)).toBeNull();
+            expect(withheldProposalDiff(kind, false, true)).toBeNull();
         }
     });
 
     it('released, nothing is withheld', () => {
         expect(withheldProposalDiff('PROCESS_MAP', true)).toBeNull();
+    });
+});
+
+describe('with the MODULE brake engaged, the review diff withholds Approve (P11.3c3)', () => {
+    it('MODULE is shown as KIND_NOT_APPROVABLE, which is not reviewable', () => {
+        const diff = withheldProposalDiff('MODULE', true, false);
+        expect(diff?.status).toBe('KIND_NOT_APPROVABLE');
+        expect(isDiffReviewable(diff!)).toBe(false);
+    });
+
+    it('and only MODULE: every other kind is never withheld by it', () => {
+        for (const kind of Object.keys(ROLLOUT).filter((k) => k !== 'MODULE')) {
+            expect(withheldProposalDiff(kind, true, false)).toBeNull();
+        }
+    });
+
+    it('released, nothing is withheld', () => {
+        expect(withheldProposalDiff('MODULE', true, true)).toBeNull();
+    });
+
+    it('every module propose tool queues kind MODULE, and none is a legacy tool', () => {
+        const moduleTools = CATALOGUE.filter((t) => !PROPOSE_TOOLS.includes(t));
+        expect(moduleTools.length).toBeGreaterThan(0);
+        expect(moduleTools.every((t) => t.kind === 'MODULE')).toBe(true);
+        expect(PROPOSE_TOOLS.some((t) => t.kind === 'MODULE')).toBe(false);
     });
 });
 

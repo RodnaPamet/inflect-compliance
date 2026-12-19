@@ -127,6 +127,9 @@ export default async function AgentProposalsPage({
     const rows: ProposalRow[] = proposals.map((p) => ({
         id: p.id,
         kind: p.kind,
+        // A MODULE proposal's module and action (P11.3c3), which name it.
+        sourceModule: p.sourceModule,
+        moduleAction: p.moduleAction,
         operation: p.operation,
         status: p.status,
         targetEntityId: p.targetEntityId,
@@ -149,7 +152,7 @@ export default async function AgentProposalsPage({
         // Whether the approve usecase would take this viewer's approval of this
         // kind and operation (#5053, #5369): a process map needs `processes.edit`,
         // a finding or a risk the key its create or edit route takes.
-        viewerMayApprove: viewerMayApproveProposal(ctx, p.kind, p.operation),
+        viewerMayApprove: viewerMayApproveProposal(ctx, p.kind, p.operation, p),
         // A Work IQ write is approved on the approver's own Microsoft sign-in
         // (Agent 365 Step 5b4b), read from the stored payload here.
         approveSignsInWithMicrosoft: isWorkIqWriteProposal(p),

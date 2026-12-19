@@ -36,6 +36,7 @@ import {
 } from '@/lib/agentic/proposal-diff';
 import { withheldProposalDiff } from '@/lib/agentic/proposal-kind-rollout';
 import { previewStoredProcessMap } from '@/lib/processes/proposed-map-read';
+import { moduleProposalAction } from '@/lib/modules/agent-proposals';
 import type { RequestContext } from '@/app-layer/types';
 
 /**
@@ -51,6 +52,12 @@ export interface DiffableProposal {
     operation: string;
     payloadJson: string;
     targetEntityId: string | null;
+    /**
+     * A MODULE proposal's module and action (P11.3c3). A caller that does not
+     * select them gets PAYLOAD_UNREADABLE for such a row, never a diff.
+     */
+    sourceModule?: string | null;
+    moduleAction?: string | null;
 }
 
 /**
@@ -168,6 +175,15 @@ export async function buildProposalDiffs(
             out.set(p.id, processMapDiff(p.operation, p.payloadJson));
             continue;
         }
+        // ═══ A MODULE PROPOSAL IS REVIEWED AS ITS MODULE SHOWS IT (P11.3c3) ═══
+        //
+        // The fields are the module's own review lines, read from the stored
+        // payload through the module's own schema; approval reads it through
+        // the same schema. Anything this release cannot read withdraws Approve.
+        if (p.kind === 'MODULE') {
+            out.set(p.id, moduleProposalDiff(p));
+            continue;
+        }
         const isUpdate = p.operation === 'UPDATE';
         // `?? null` and not `|| undefined`: for an UPDATE, "no row came back"
         // must reach `computeProposalDiff` as an explicit null (TARGET_MISSING),
@@ -209,6 +225,34 @@ function processMapDiff(operation: string, payloadJson: string): ProposalDiff {
         baseDigest: null,
         comparedFieldCount: 0,
         processMap: preview,
+    };
+}
+
+/**
+ * The review diff of a MODULE proposal: CREATE-shaped, one field per review
+ * line the module shows (an empty one is left out), as `processMapDiff` does.
+ */
+function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
+    const unreadable: ProposalDiff = { status: 'PAYLOAD_UNREADABLE', fields: [], baseDigest: null, comparedFieldCount: 0 };
+    if (p.operation === 'UPDATE') return unreadable;
+    const action = moduleProposalAction(p.sourceModule ?? null, p.moduleAction ?? null);
+    if (!action) return unreadable;
+    let json: unknown;
+    try {
+        json = JSON.parse(p.payloadJson);
+    } catch {
+        return unreadable;
+    }
+    const stored = action.storedSchema.safeParse(json);
+    if (!stored.success) return unreadable;
+    return {
+        status: 'CREATE',
+        fields: action
+            .reviewFields(stored.data)
+            .filter((line) => line.value !== null)
+            .map((line) => ({ field: line.field, before: null, after: line.value, changed: true, baseHasField: true })),
+        baseDigest: null,
+        comparedFieldCount: 0,
     };
 }
 

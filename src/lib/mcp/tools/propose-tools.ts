@@ -62,7 +62,10 @@ export const PROPOSE_RESULT_FIELDS = [
 ] as const;
 
 type ProposeResultBody = { [K in (typeof PROPOSE_RESULT_FIELDS)[number]]: number | string | string[] };
-import { PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
+import { MODULE_PROPOSALS_IMPLEMENTED, PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
+import { MODULE_PROPOSAL_ACTIONS } from '@/lib/modules/agent-proposals';
+import type { ModuleProposalAction } from '@/lib/modules/agent-proposal-types';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import {
     createAgentProposal,
     parseProposalPayload,
@@ -103,6 +106,12 @@ export interface McpProposeTool {
      * a read tool's.
      */
     authorize: McpToolAuthorization;
+    /**
+     * A module's propose tool (Inflect Business P11.3c3; U25): the module and
+     * action each of its proposals names (kind `MODULE`), and the record as
+     * its result names it. Absent on the legacy product's tools.
+     */
+    moduleAction?: { readonly module: GrantedModuleId; readonly action: string; readonly itemNoun: string };
 }
 
 /** Args every propose tool accepts: 1–20 candidate items + an optional rationale. */
@@ -262,6 +271,49 @@ export const PROPOSE_TOOLS: McpProposeTool[] = [
     },
 ];
 
+/** A module proposal action, as the propose tool that queues it. */
+function moduleProposeTool(moduleId: GrantedModuleId, a: ModuleProposalAction): McpProposeTool {
+    return {
+        name: a.toolName,
+        description: a.description,
+        inputSchema: proposeInputSchema(a.itemNoun),
+        kind: 'MODULE',
+        resourceScope: { resource: a.resourceScope.resource, action: a.resourceScope.action },
+        authorize: { keys: [a.permissionKey], basis: 'principal', mirrors: a.mirrors },
+        moduleAction: { module: moduleId, action: a.action, itemNoun: a.itemNoun },
+    };
+}
+
+/**
+ * Each module's propose tools (Inflect Business P11.3c3; U25), one per
+ * proposal action the module declares (`src/lib/modules/agent-proposals.ts`).
+ * Kept apart from `PROPOSE_TOOLS`, which is the legacy product's set, as the
+ * module read tools are kept apart from `READ_TOOLS`.
+ */
+export const MODULE_PROPOSE_TOOLS: Readonly<Record<GrantedModuleId, readonly McpProposeTool[]>> = {
+    CRM: MODULE_PROPOSAL_ACTIONS.CRM.map((a) => moduleProposeTool('CRM', a)),
+    ERP: MODULE_PROPOSAL_ACTIONS.ERP.map((a) => moduleProposeTool('ERP', a)),
+    PM: MODULE_PROPOSAL_ACTIONS.PM.map((a) => moduleProposeTool('PM', a)),
+};
+
+/**
+ * The module propose tools of the modules this request's workspace holds, and
+ * no other: a workspace that does not hold a module cannot resolve its tool's
+ * name, so a call is a protocol error rather than a refusal, exactly as for a
+ * module's read tools (`moduleReadToolsFor`). Behind this the module's keys are
+ * switched off where it is not held, so the funnel refuses the call too.
+ */
+export function moduleProposeToolsFor(
+    held: readonly GrantedModuleId[] | null | undefined,
+): readonly McpProposeTool[] {
+    return (held ?? []).flatMap((id) => MODULE_PROPOSE_TOOLS[id] ?? []);
+}
+
+/** The legacy product's propose tools and the held modules' ones: the set a call resolves from. */
+export function proposeToolsFor(held: readonly GrantedModuleId[] | null | undefined): readonly McpProposeTool[] {
+    return [...PROPOSE_TOOLS, ...moduleProposeToolsFor(held)];
+}
+
 /**
  * Is this propose tool switched on in this release? The PROCESS_MAP brake
  * (`PROCESS_MAP_PROPOSALS_IMPLEMENTED`) withdraws `propose_process_map` from
@@ -271,7 +323,10 @@ export const PROPOSE_TOOLS: McpProposeTool[] = [
  * than pin it, and setting it back stays a one-line diff.
  */
 export function proposeToolReleased(tool: Pick<McpProposeTool, 'kind'>): boolean {
-    return tool.kind !== 'PROCESS_MAP' || PROCESS_MAP_PROPOSALS_IMPLEMENTED;
+    if (tool.kind === 'PROCESS_MAP') return PROCESS_MAP_PROPOSALS_IMPLEMENTED;
+    // The MODULE brake withdraws every module's propose tools the same way.
+    if (tool.kind === 'MODULE') return MODULE_PROPOSALS_IMPLEMENTED;
+    return true;
 }
 
 /**
@@ -302,7 +357,7 @@ export function loadableProposeTools(inv: McpInvocation): readonly McpProposeToo
         scopes.includes('mcp:*') ||
         scopes.includes('mcp:propose');
     if (!mayPropose) return [];
-    return PROPOSE_TOOLS.filter((t) => proposeToolReleased(t) && isToolLoadable(inv, t.name));
+    return proposeToolsFor(inv.ctx.heldModules).filter((t) => proposeToolReleased(t) && isToolLoadable(inv, t.name));
 }
 
 /** `tools/list` descriptors for the loadable propose surface. */
@@ -325,8 +380,14 @@ export class McpProposeToolNotFoundError extends Error {
     }
 }
 
+/**
+ * Whether this name is a propose tool of this build, a module's included,
+ * whichever modules the asking workspace holds: callers route on it, and a
+ * module's tool in a workspace without the module must still reach the
+ * propose path, where it does not resolve.
+ */
 export function isProposeTool(name: string): boolean {
-    return PROPOSE_TOOLS.some((t) => t.name === name);
+    return proposeToolsFor(Object.keys(MODULE_PROPOSE_TOOLS) as GrantedModuleId[]).some((t) => t.name === name);
 }
 
 /**
@@ -374,8 +435,10 @@ export async function runProposeToolAskingUser(
     // 0. LOAD the tool through this invocation's pinned manifest rather than
     //    straight out of `PROPOSE_TOOLS` — the same door `runReadTool` uses, for
     //    the same reason. See `resolveOfferedTool` and `loadable-tools.ts`.
-    const tool = await resolveOfferedTool(inv, PROPOSE_TOOLS, name);
+    const tool = await resolveOfferedTool(inv, proposeToolsFor(inv.ctx.heldModules), name);
     if (!tool) throw new McpProposeToolNotFoundError(name);
+    // A withdrawn kind is not a tool of this release (the MODULE brake).
+    if (!proposeToolReleased(tool)) throw new McpProposeToolNotFoundError(name);
 
     const ctx = inv.ctx;
 
@@ -424,7 +487,7 @@ export async function runProposeToolAskingUser(
     }
     items.forEach((item, index) => {
         try {
-            parseProposalPayload(tool.kind, 'CREATE', item);
+            parseProposalPayload(tool.kind, 'CREATE', item, tool.moduleAction);
         } catch (err) {
             const reason = err instanceof Error ? err.message : String(err);
             throw badRequest(
@@ -438,6 +501,9 @@ export async function runProposeToolAskingUser(
             prepared.push(
                 await prepareAgentProposal(ctx, {
                     kind: tool.kind,
+                    ...(tool.moduleAction
+                        ? { moduleAction: { module: tool.moduleAction.module, action: tool.moduleAction.action } }
+                        : {}),
                     payload: item,
                     rationale: parsed.data.rationale ?? null,
                     // The version that ALLOWED this call, taken from the invocation the
@@ -492,10 +558,12 @@ export async function runProposeToolAskingUser(
     // Rule ids are deliberately NOT returned. The count is what an honest
     // client needs; the ids are what an attacker would use to tune a payload,
     // and they are already in the audit trail where a responder can read them.
+    // The noun is ours either way: the kind's, or the module action's own.
+    const noun = tool.moduleAction?.itemNoun ?? proposalKindNoun(tool.kind);
     const message =
         quarantined.length === 0
-            ? `Proposed ${queued.length} ${proposalKindNoun(tool.kind)}(s), pending human approval in the tenant's agent-proposals review queue. Nothing was created.`
-            : `Proposed ${queued.length} ${proposalKindNoun(tool.kind)}(s) for human approval; ${quarantined.length} were QUARANTINED by the content guard and did NOT enter the review queue. Nothing was created.`;
+            ? `Proposed ${queued.length} ${noun}(s), pending human approval in the tenant's agent-proposals review queue. Nothing was created.`
+            : `Proposed ${queued.length} ${noun}(s) for human approval; ${quarantined.length} were QUARANTINED by the content guard and did NOT enter the review queue. Nothing was created.`;
 
     const answered: McpToolResult = {
         content: [

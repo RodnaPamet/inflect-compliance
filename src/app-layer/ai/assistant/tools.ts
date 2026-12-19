@@ -40,6 +40,7 @@
 import { flueToolsFor } from '@/lib/agentic/flue/tools-adapter';
 import { loadableReadTools } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS, loadableProposeTools } from '@/lib/mcp/tools/propose-tools';
+import { isModuleProposeTool } from '@/lib/mcp/tool-catalogue';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import type { ExternalConnectionFacts } from '@/lib/mcp/tools/types';
 import type { LoopTool } from './tool-loop';
@@ -145,7 +146,11 @@ export interface AssistantToolSet {
  */
 export function offeredProposeKinds(tools: readonly { name: string }[]): string[] {
     const offered = new Set(tools.map((t) => t.name));
-    return PROPOSE_TOOLS.filter((t) => offered.has(t.name)).map((t) => t.kind);
+    // A module's propose tools (P11.3c3) count as kind MODULE, once however
+    // many are offered; each describes its own record to the model.
+    const kinds: string[] = PROPOSE_TOOLS.filter((t) => offered.has(t.name)).map((t) => t.kind);
+    if ([...offered].some(isModuleProposeTool)) kinds.push('MODULE');
+    return Array.from(new Set(kinds));
 }
 
 /** Item titles out of a propose call's arguments, defensively. Exported for its test. */

@@ -14071,7 +14071,11 @@
         "POLICY": "Policy",
         "FINDING": "Finding",
         "EXTERNAL_WRITE": "External write",
-        "PROCESS_MAP": "Process map"
+        "PROCESS_MAP": "Process map",
+        "MODULE": "Module record"
+      },
+      "moduleAction": {
+        "CRM_task": "CRM follow-up task"
       },
       "field": {
         "title": "Title",
@@ -14133,7 +14137,10 @@
         "arguments": "Arguments",
         "priorState": "State before the change",
         "nodes": "Steps",
-        "edges": "Arrows"
+        "edges": "Arrows",
+        "account": "Account",
+        "deal": "Deal",
+        "due": "Due"
       },
       "guard": {
         "flaggedBadge": "Guard flagged",
@@ -14171,7 +14178,12 @@
         "policyNeedsEdit": "Approving this change edits the policy as you, so it needs permission to edit policies. Somebody who has it can approve this one.",
         "fourEyesOwner": "This proposal needs two independent approvers, and you are the registered owner of the agent that made it. Someone else has to sign.",
         "fourEyesAlreadySigned": "You have already approved this proposal. A second approval has to come from a different person.",
-        "fourEyesNotFound": "This proposal was not found."
+        "fourEyesNotFound": "This proposal was not found.",
+        "moduleNotAvailable": "Proposals for this module’s records cannot be approved yet. You can still reject this one.",
+        "moduleNotHeld": "This workspace does not offer that module to you, so you cannot decide this proposal.",
+        "moduleNotEditable": "A module proposal is approved exactly as proposed. To change it, reject it and ask again.",
+        "moduleUnreadable": "This proposal can no longer be read, so it cannot be approved. Reject it.",
+        "moduleNeedsKey": "Approving this proposal creates the record as you, so it needs the permission that record asks for. Somebody who has it can approve this one."
       },
       "approveWithMicrosoft": "Approve and sign in with Microsoft",
       "workIqWrite": {

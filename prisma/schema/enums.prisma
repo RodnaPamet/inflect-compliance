@@ -1303,6 +1303,14 @@ enum AgentContentProvenance {
 /// value and writes none (`createAgentProposal` refuses the kind by name, and
 /// `approveAgentProposal` refuses it while `PROCESS_MAP_PROPOSALS_IMPLEMENTED`
 /// in `src/lib/agentic/proposal-kind-rollout.ts` is false).
+///
+/// MODULE (Inflect Business P11.3c3; U25) is a record of an Inflect Business
+/// module, proposed by an agent through one of the module's own propose tools
+/// (`crm_propose_task`). The row names the module and its action
+/// (`AgentProposal.sourceModule`, `moduleAction`); approving one runs the
+/// module's own usecase as the approver. CREATE-only, no target. It ships in
+/// two deploys as PROCESS_MAP did: while `MODULE_PROPOSALS_IMPLEMENTED` is
+/// false nothing writes or approves the value.
 enum AgentProposalKind {
   RISK
   CONTROL
@@ -1310,6 +1318,7 @@ enum AgentProposalKind {
   FINDING
   EXTERNAL_WRITE
   PROCESS_MAP
+  MODULE
 
   @@schema("public")
 }

@@ -1,0 +1,28 @@
+-- The proposal kind a module's record is queued as (Inflect Business P11.3c3;
+-- decision U25: one agentic engine), deploy 1 of 2.
+--
+-- An agent working in a workspace that holds an Inflect Business module may
+-- PROPOSE a record of that module through one of the module's own propose
+-- tools (CRM: `crm_propose_task`). The proposal joins the ONE review queue,
+-- and approving it runs the module's own usecase as the approver. The row
+-- names the module and its action in two columns the next migration adds.
+--
+-- ─── Rolling-deploy safety ──────────────────────────────────────────
+--
+-- The PROCESS_MAP precedent (20261111230000): an added enum value only affects
+-- readers that ENCOUNTER it, and a Prisma client meeting a stored value it was
+-- not generated with fails the WHOLE read, which on the proposal queue is every
+-- proposal the tenant has. So this release stores and reads the value and
+-- NOTHING WRITES IT: `createAgentProposal` refuses the kind, and
+-- `approveAgentProposal` refuses it, while `MODULE_PROPOSALS_IMPLEMENTED` is
+-- false. The writer ships in deploy 2.
+--
+-- The value is not used in this transaction (PostgreSQL forbids that, not the
+-- ADD itself); the next migration's CHECK compares the column as text.
+--
+-- ─── Rollback ───────────────────────────────────────────────────────
+--
+-- PostgreSQL cannot drop an enum value without recreating the type, so the
+-- value outlives a rollback of the application. Harmless: nothing in this
+-- release writes it.
+ALTER TYPE "AgentProposalKind" ADD VALUE IF NOT EXISTS 'MODULE';

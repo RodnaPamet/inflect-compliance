@@ -21,6 +21,7 @@ import {
 } from '@/lib/schemas';
 import { ExternalWriteProposalPayloadSchema } from '@/lib/agentic/external-write-proposal';
 import { ProposedProcessMapSchema } from '@/lib/agentic/process-map-proposal';
+import { moduleProposalActions } from '@/lib/modules/agent-proposals';
 import {
     PROPOSAL_FIELD_NAMES,
     PROPOSAL_KINDS,
@@ -66,6 +67,8 @@ const PAYLOAD_SCHEMAS = {
     ExternalWriteProposalPayloadSchema,
     // Reached through `.superRefine`: `keysOf` walks the wrapper to the shape.
     ProposedProcessMapSchema,
+    // P11.3c3: what each module proposal action stores.
+    ...Object.fromEntries(moduleProposalActions().map((a) => [`${a.module}_${a.action}`, a.storedSchema])),
 };
 
 describe('proposal labels', () => {
@@ -97,6 +100,13 @@ describe('proposal labels', () => {
         }
         for (const field of PROPOSAL_FIELD_NAMES) {
             const key = proposalFieldLabelKey(field)!;
+            const v = lookup(messages, key);
+            if (typeof v !== 'string' || v.trim() === '') missing.push(key);
+        }
+        // Each module proposal action is named by its own label (P11.3c3).
+        for (const a of moduleProposalActions()) {
+            const key = proposalKindLabelKey('MODULE', { sourceModule: a.module, moduleAction: a.action })!;
+            expect(key).toBe(`proposals.moduleAction.${a.module}_${a.action}`);
             const v = lookup(messages, key);
             if (typeof v !== 'string' || v.trim() === '') missing.push(key);
         }

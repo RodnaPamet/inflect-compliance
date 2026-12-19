@@ -116,7 +116,7 @@ import { createAgentProposal, prepareAgentProposal } from '@/app-layer/usecases/
 import { reserveDailyAction } from '@/lib/agentic/policy-card-store';
 import type { AgentPolicyCardValue } from '@/lib/agentic/policy-card';
 import type { PolicyCardInForce } from '@/lib/agentic/policy-card-evaluation';
-import { MCP_PROPOSE_TOOL_NAMES, MCP_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
+import { MCP_PROPOSE_TOOL_NAMES, MCP_TOOL_NAMES, mcpToolCapabilityClass, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import type { RequestContext } from '@/app-layer/types';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import {
@@ -335,7 +335,12 @@ describe('the catalogue offers only what the policy card permits', () => {
     it('a caller in a workspace holding a module keeps that module’s tools too, and no other module’s', () => {
         const inv = invocationFor({ granted: null, heldModules: ['CRM'] });
         const advertised = names(listReadToolDescriptors(inv));
-        for (const name of CATALOGUE.filter((n) => moduleOfMcpTool(n) === 'CRM')) expect(advertised).toContain(name);
+        // The module's READ tools: its propose tools (P11.3c3) are offered
+        // only once their release brake is lifted, which
+        // `module-agent-proposals.test.ts` holds.
+        const crmReads = CATALOGUE.filter((n) => moduleOfMcpTool(n) === 'CRM' && mcpToolCapabilityClass(n) === 'read');
+        expect(crmReads.length).toBeGreaterThan(0);
+        for (const name of crmReads) expect(advertised).toContain(name);
         expect(advertised.filter((n) => moduleOfMcpTool(n) !== null && moduleOfMcpTool(n) !== 'CRM')).toEqual([]);
     });
 });

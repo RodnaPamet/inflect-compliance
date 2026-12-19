@@ -26,6 +26,17 @@ import type { ProposalDiff } from '@/lib/agentic/proposal-diff-status';
 export const PROCESS_MAP_PROPOSALS_IMPLEMENTED: boolean = true;
 
 /**
+ * The brake on the MODULE proposal kind (Inflect Business P11.3c3; U25), on
+ * the same two-deploy pattern: deploy 1 adds the value and the columns and
+ * teaches every reader, and writes none. While it is false
+ * `createAgentProposal` refuses the kind, `approveAgentProposal` refuses it
+ * before any signature and before the claim, no module propose tool is offered
+ * (`proposeToolReleased`), and the review surfaces withhold Approve on a row a
+ * newer container wrote. Deploy 2 flips it in a commit of its own.
+ */
+export const MODULE_PROPOSALS_IMPLEMENTED: boolean = false;
+
+/**
  * The diff a row of a kind this release does not approve is shown with, or
  * `null` for a kind it does.
  *
@@ -45,8 +56,13 @@ export function withheldProposalDiff(
      * withheld side while the flag is released.
      */
     processMapImplemented: boolean = PROCESS_MAP_PROPOSALS_IMPLEMENTED,
+    /** The MODULE brake, likewise. */
+    moduleImplemented: boolean = MODULE_PROPOSALS_IMPLEMENTED,
 ): ProposalDiff | null {
-    if (kind === 'PROCESS_MAP' && !processMapImplemented) {
+    if (
+        (kind === 'PROCESS_MAP' && !processMapImplemented)
+        || (kind === 'MODULE' && !moduleImplemented)
+    ) {
         return { status: 'KIND_NOT_APPROVABLE', fields: [], baseDigest: null, comparedFieldCount: 0 };
     }
     return null;

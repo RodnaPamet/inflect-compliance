@@ -68,15 +68,43 @@ type ModuleReadToolName = (typeof MCP_MODULE_READ_TOOL_NAMES)[keyof typeof MCP_M
 const MODULE_READ_TOOL_NAME_LIST: readonly string[] = Object.values(MCP_MODULE_READ_TOOL_NAMES).flat();
 
 /**
- * The module whose tool this is (`CRM`, `ERP`, `PM`), or `null` for one of the
- * legacy product's tools or a name this build does not know.
+ * A module's propose tools (Inflect Business P11.3c3; U25), by the module that
+ * declares them: each module proposal action's `toolName`
+ * (`src/lib/modules/agent-proposals.ts`), by name, held equal to the registry
+ * by `tests/unit/module-agent-proposals.test.ts`. Like the module read tools,
+ * apart from `MCP_PROPOSE_TOOL_NAMES`, grantable only in a workspace that
+ * holds the module and offered only there (`moduleProposeToolsFor`).
+ */
+export const MCP_MODULE_PROPOSE_TOOL_NAMES = {
+    CRM: ['crm_propose_task'],
+    ERP: [],
+    PM: [],
+} as const satisfies Readonly<Record<keyof typeof MCP_MODULE_READ_TOOL_NAMES, readonly string[]>>;
+
+type ModuleProposeToolName = (typeof MCP_MODULE_PROPOSE_TOOL_NAMES)[keyof typeof MCP_MODULE_PROPOSE_TOOL_NAMES][number];
+
+const MODULE_PROPOSE_TOOL_NAME_LIST: readonly string[] = Object.values(MCP_MODULE_PROPOSE_TOOL_NAMES).flat();
+
+/**
+ * Whether this is one of a module's propose tools, which queue an agent
+ * proposal of kind MODULE. A leaf read, so a reader that only needs the kind
+ * of a tool name (the assistant's prompt, the authority-conformance
+ * procedure) does not load the tool registry.
+ */
+export function isModuleProposeTool(name: string): boolean {
+    return MODULE_PROPOSE_TOOL_NAME_LIST.includes(name);
+}
+
+/**
+ * The module whose tool this is (`CRM`, `ERP`, `PM`), read or propose, or
+ * `null` for one of the legacy product's tools or a name this build does not
+ * know.
  */
 export function moduleOfMcpTool(name: string): keyof typeof MCP_MODULE_READ_TOOL_NAMES | null {
-    for (const [moduleId, names] of Object.entries(MCP_MODULE_READ_TOOL_NAMES) as [
-        keyof typeof MCP_MODULE_READ_TOOL_NAMES,
-        readonly string[],
-    ][]) {
-        if (names.includes(name)) return moduleId;
+    for (const moduleId of Object.keys(MCP_MODULE_READ_TOOL_NAMES) as (keyof typeof MCP_MODULE_READ_TOOL_NAMES)[]) {
+        const reads: readonly string[] = MCP_MODULE_READ_TOOL_NAMES[moduleId];
+        const proposes: readonly string[] = MCP_MODULE_PROPOSE_TOOL_NAMES[moduleId];
+        if (reads.includes(name) || proposes.includes(name)) return moduleId;
     }
     return null;
 }
@@ -85,6 +113,7 @@ export const MCP_TOOL_NAMES: readonly string[] = [
     ...MCP_READ_TOOL_NAMES,
     ...MODULE_READ_TOOL_NAME_LIST,
     ...MCP_PROPOSE_TOOL_NAMES,
+    ...MODULE_PROPOSE_TOOL_NAME_LIST,
 ];
 
 export function isKnownMcpTool(name: string): boolean {
@@ -128,7 +157,13 @@ export function mcpToolCapabilityClass(name: string): 'read' | 'propose' {
  * minted from a stale map would be refused the tool it was minted for.
  */
 export const MCP_TOOL_KEY_SCOPE: Readonly<
-    Record<(typeof MCP_READ_TOOL_NAMES)[number] | ModuleReadToolName | (typeof MCP_PROPOSE_TOOL_NAMES)[number], string>
+    Record<
+        | (typeof MCP_READ_TOOL_NAMES)[number]
+        | ModuleReadToolName
+        | (typeof MCP_PROPOSE_TOOL_NAMES)[number]
+        | ModuleProposeToolName,
+        string
+    >
 > = {
     get_compliance_posture: 'controls:read',
     get_tenant_context: 'controls:read',
@@ -153,6 +188,7 @@ export const MCP_TOOL_KEY_SCOPE: Readonly<
     draft_policy: 'policies:read',
     propose_finding: 'findings:read',
     propose_process_map: 'processes:read',
+    crm_propose_task: 'crm:read',
 };
 
 /**
