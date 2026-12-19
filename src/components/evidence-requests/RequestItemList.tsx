@@ -15,7 +15,12 @@
  * named, not linked, with a label saying why: in strict mode it cannot be
  * opened yet, and a link to a refusal tells nobody anything. So is a
  * colleague's upload the firm kept to its uploader (Infleqt Audit 4Ul,
- * decision 149): `canDownload` is the server's answer.
+ * decision 149): `canDownload` is the server's answer. Its description still
+ * shows (Infleqt Audit 4Um, decision 155): only the download is held back.
+ *
+ * An item's description (4Um) is what its adder said it is, shown as text
+ * under its name, on both sides; its adder may change it while
+ * `canEditDescription` says so.
  */
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Paperclip } from 'lucide-react';
@@ -31,6 +36,8 @@ export interface RequestItem {
     id: string;
     kind: 'FILE' | 'LINK';
     title: string;
+    /** What its adder says it is (4Um). */
+    description?: string | null;
     url: string | null;
     fileName: string | null;
     sizeBytes: number | null;
@@ -42,6 +49,8 @@ export interface RequestItem {
     accepted: boolean;
     /** The server's own answer: the viewer may remove it now. */
     canRemove?: boolean;
+    /** The server's own answer: the viewer may change its description now (4Um). */
+    canEditDescription?: boolean;
     /** FILE only, the server's own answer: false names the file without a link (4Ul). Absent reads as true. */
     canDownload?: boolean;
 }
@@ -68,6 +77,7 @@ export function RequestItemList({
     items,
     downloadHref,
     onRemove,
+    onEditDescription,
     idPrefix,
 }: {
     items: readonly RequestItem[];
@@ -75,6 +85,8 @@ export function RequestItemList({
     downloadHref: (item: RequestItem) => string;
     /** Offered on items whose `canRemove` is true. */
     onRemove?: (item: RequestItem) => void;
+    /** Offered on items whose `canEditDescription` is true (4Um). */
+    onEditDescription?: (item: RequestItem) => void;
     idPrefix: string;
 }) {
     const t = useTranslations('requestItems');
@@ -151,6 +163,15 @@ export function RequestItemList({
                                 </StatusBadge>
                             )}
                         </div>
+                        {item.description && (
+                            <p
+                                className="whitespace-pre-wrap text-sm text-content-default wrap-anywhere"
+                                data-testid="request-item-description"
+                                id={`${idPrefix}-description-${item.id}`}
+                            >
+                                {item.description}
+                            </p>
+                        )}
                         {item.kind === 'FILE' && item.safety === 'WAITING_FOR_CHECK' && (
                             <p className="text-xs text-content-muted">{t('waitingForCheckHint')}</p>
                         )}
@@ -163,16 +184,31 @@ export function RequestItemList({
                             {t('addedBy', { name: item.addedBy.name ?? t('someone'), at: formatDateTime(item.createdAt) })}
                         </p>
                     </div>
-                    {onRemove && item.canRemove && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onRemove(item)}
-                            id={`${idPrefix}-remove-${item.id}`}
-                        >
-                            {t('remove')}
-                        </Button>
+                    {((onEditDescription && item.canEditDescription) || (onRemove && item.canRemove)) && (
+                        <div className="flex flex-wrap gap-tight">
+                            {onEditDescription && item.canEditDescription && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => onEditDescription(item)}
+                                    id={`${idPrefix}-describe-${item.id}`}
+                                >
+                                    {item.description ? t('editDescription') : t('addDescription')}
+                                </Button>
+                            )}
+                            {onRemove && item.canRemove && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => onRemove(item)}
+                                    id={`${idPrefix}-remove-${item.id}`}
+                                >
+                                    {t('remove')}
+                                </Button>
+                            )}
+                        </div>
                     )}
                 </li>
             ))}

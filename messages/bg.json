@@ -21142,7 +21142,8 @@
       "CRM_SALES_ORDER_CREATED": "Отворена поръчка за продажба",
       "CRM_SALES_ORDER_CONFIRMED": "Поръчката за продажба е потвърдена от клиента",
       "CRM_SALES_ORDER_CANCELLED": "Поръчката за продажба е отменена",
-      "CRM_ORDER_POLICY_CHANGED": "Променен е редът за поръчки"
+      "CRM_ORDER_POLICY_CHANGED": "Променен е редът за поръчки",
+      "EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED": "Промяна на описанието на елемент в искане от клиента"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -23167,7 +23168,12 @@
       "visibility": "Това искане го виждат само хората, към които е отправено.",
       "downloads": "Можете да изтегляте само файловете, които сте добавили, и шаблоните на одиторите.",
       "colleagues": "Само одиторската фирма променя към кого е отправено искането."
-    }
+    },
+    "itemDescriptionLabel": "Описание (по избор)",
+    "itemDescriptionHint": "Какво представлява, за одиторите. До {max} знака (остават {left}).",
+    "describeTitle": "Описание на {title}",
+    "describeSave": "Запазване на описанието",
+    "describeFailed": "Описанието не можа да бъде запазено."
   },
   "clientDashboard": {
     "figuresAria": "Заявки в отворени одити",
@@ -23199,7 +23205,9 @@
     "waitingForCheck": "Очаква проверка за безопасност",
     "waitingForCheckHint": "Може да бъде отворен, след като антивирусната проверка го одобри.",
     "flagged": "Отбелязан като опасен",
-    "downloadRestricted": "Може да го изтегли само качилият го"
+    "downloadRestricted": "Може да го изтегли само качилият го",
+    "editDescription": "Редактиране на описанието",
+    "addDescription": "Добавяне на описание"
   },
   "requestTemplates": {
     "heading": "Шаблони",

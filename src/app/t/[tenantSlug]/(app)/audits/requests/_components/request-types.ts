@@ -55,6 +55,8 @@ export interface EvidenceRequestRow {
         id: string;
         kind: 'FILE' | 'LINK';
         title: string;
+        /** What the client says it is (Infleqt Audit 4Um). */
+        description?: string | null;
         url: string | null;
         fileName: string | null;
         sizeBytes: number | null;
