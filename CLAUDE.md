@@ -7324,8 +7324,17 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   back when it is on again), switching on saves at once, both through
   `PUT /api/org/:slug/modules`, and a refusal is shown in that workspace's
   row. Paid checkout reads as off (`paidCheckout: 'OFF'`) and self-hosted
-  billing as every held module open in full; no price is shown. The org edition rule is an
-  allowlist, so an Audit firm never reaches the page.
+  billing as every held module open in full; no price is shown. Between the
+  plans and the switches sit the seats (P12.3a2): per granted module, the
+  count its plans buy and each live seat with its holder or invitation.
+  "Seat" is offered only while the module is held in full and a seat is
+  free; its dialog lists `GET /api/org/:slug/module-seats/candidates`
+  (`listModuleSeatCandidates`: each ACTIVE, non-confined member of a live
+  workspace of the organization without a CLAIMED seat of the module, which
+  is exactly whom `assignModuleSeat` takes, read by id because names are
+  encrypted, and sorted in memory). Releasing asks first. After either act
+  the page is read again, so every count is the server's. The org edition
+  rule is an allowlist, so an Audit firm never reaches the page.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

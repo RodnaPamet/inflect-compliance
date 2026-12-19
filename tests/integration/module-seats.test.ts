@@ -6,7 +6,8 @@
  *     without one keeps GRC and Audit and not CRM: no CRM key, and every CRM
  *     path refused as a 403 `MODULE_SEAT_REQUIRED`, for their key too.
  *   - An organization admin gives and takes back seats, never past the count,
- *     never to a non-member; a crowd asking for the last seat leaves one.
+ *     never to a non-member; a crowd asking for the last seat leaves one. The
+ *     people offered a seat (P12.3a2) are exactly those an assignment takes.
  *   - An invitation reserves a seat in its own transaction (as `app_user`),
  *     redemption claims it, revoking or replacing the invitation releases it.
  *   - A seat outlives nothing: a holder who leaves every workspace of the
@@ -43,6 +44,7 @@ import {
     MODULE_SEAT_HOLDER_NOT_MEMBER,
     MODULE_SEAT_NOT_OFFERED,
     assignModuleSeat,
+    listModuleSeatCandidates,
     listOrganizationModuleSeats,
     releaseModuleSeat,
 } from '@/app-layer/usecases/module-seats';
@@ -216,6 +218,58 @@ describe('a member without a seat', () => {
     });
 });
 
+describe('the people who may be given a seat', () => {
+    afterAll(releaseAll);
+
+    it('are the active members of its workspaces in a role that reaches modules, without a seat yet', async () => {
+        await assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'CRM', userId: users.ann });
+        const answer = await listModuleSeatCandidates(orgCtx('ORG_ADMIN'), { module: 'CRM' });
+        expect(answer).toMatchObject({ module: 'CRM', truncated: false });
+        // ann holds a seat; the external auditor is confined; xowner is another
+        // organization's; the organization admin and the stranger are members of
+        // no workspace. owner, a member of both workspaces, is listed once.
+        expect(answer.candidates.map((c) => c.userId).sort()).toEqual(
+            [users.owner, users.bob, users.cat, users.dan, users.eve].sort(),
+        );
+        expect(answer.candidates.find((c) => c.userId === users.bob)).toEqual({
+            userId: users.bob,
+            name: 'bob',
+            email: addr('bob'),
+        });
+        // Sorted by what the picker shows.
+        const shown = answer.candidates.map((c) => c.name ?? c.email ?? c.userId);
+        expect(shown).toEqual([...shown].sort((a, b) => a.localeCompare(b)));
+
+        // Each person listed is one an assignment takes.
+        await assignModuleSeat(orgCtx('ORG_ADMIN'), { module: 'CRM', userId: answer.candidates[0].userId });
+        await releaseAll();
+
+        // A deactivated member is not offered.
+        await prisma.tenantMembership.update({
+            where: { tenantId_userId: { tenantId: A, userId: users.cat } },
+            data: { status: 'DEACTIVATED', deactivatedAt: new Date() },
+        });
+        try {
+            const after = await listModuleSeatCandidates(orgCtx('ORG_OWNER'), { module: 'CRM' });
+            expect(after.candidates.map((c) => c.userId)).not.toContain(users.cat);
+            expect(after.candidates.map((c) => c.userId)).toContain(users.ann);
+        } finally {
+            await prisma.tenantMembership.update({
+                where: { tenantId_userId: { tenantId: A, userId: users.cat } },
+                data: { status: 'ACTIVE', deactivatedAt: null },
+            });
+        }
+
+        // PM is not sold by the seat, and a reader of the organization lists nobody.
+        await expect(listModuleSeatCandidates(orgCtx('ORG_ADMIN'), { module: 'PM' })).rejects.toMatchObject({
+            details: { reason: MODULE_SEAT_NOT_OFFERED },
+        });
+        await expect(listModuleSeatCandidates(orgCtx('ORG_READER'), { module: 'CRM' })).rejects.toMatchObject({
+            status: 403,
+        });
+    });
+});
+
 describe('the organization admin gives and takes back seats', () => {
     afterAll(releaseAll);
 
@@ -230,7 +284,11 @@ describe('the organization admin gives and takes back seats', () => {
         expect((await ctxOf('ann')).heldModules).toEqual(['CRM']);
 
         const rows = await prisma.orgAuditLog.findMany({
-            where: { organizationId: orgIds[ORG], action: 'ORG_MODULE_SEAT_CHANGED' },
+            where: {
+                organizationId: orgIds[ORG],
+                action: 'ORG_MODULE_SEAT_CHANGED',
+                detailsJson: { path: ['seatId'], equals: given.seatId },
+            },
         });
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ targetUserId: users.ann, actorUserId: users.orgAdmin });
