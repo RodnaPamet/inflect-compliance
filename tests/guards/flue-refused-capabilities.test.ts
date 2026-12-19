@@ -1,6 +1,9 @@
 /**
- * Sandboxes stay off, and the other refused agent-runtime capabilities stay
- * out — enforced at the IMPORT, which is the only place they can be stopped.
+ * Flue's own sandboxes stay off, and the other refused agent-runtime
+ * capabilities stay out — enforced at the IMPORT, which is the only place they
+ * can be stopped. Since 2026-12-19 (D-L1-17) an agent may run code, but only
+ * through Inflect's `run_code` tool; Flue's sandbox family would be a second
+ * door (`docs/agent-code-execution-design.md`, D-CX-3).
  *
  * ── WHY AN IMPORT BAN IS THE WHOLE CONTROL ──────────────────────────────────
  *
