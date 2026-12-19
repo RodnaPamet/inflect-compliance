@@ -346,6 +346,7 @@
       "pmCycles": "Cycles",
       "pmProject": "Project",
       "pmMilestones": "Milestones",
+      "pmForms": "Forms",
       "aiFeatures": "AI features"
     },
     "sections": {
@@ -28690,7 +28691,8 @@
         "workItems": "Work items",
         "projects": "Projects",
         "views": "Views",
-        "cycles": "Cycles"
+        "cycles": "Cycles",
+        "forms": "Forms"
       },
       "home": {
         "title": "Islestone",
@@ -29648,7 +29650,18 @@
           "title": "Title",
           "body": "Description",
           "choose": "Choose…",
-          "send": "Send request"
+          "send": "Send request",
+          "sent": "Your request was sent.",
+          "reference": "Reference: {reference}",
+          "another": "Send another",
+          "allForms": "All forms",
+          "failed": "The request could not be sent.",
+          "in": "A request to {project}",
+          "loadingAria": "Loading the form"
+        },
+        "forms": {
+          "description": "Send a request to a project through one of its forms.",
+          "none": "No forms to send a request through yet"
         }
       }
     }
