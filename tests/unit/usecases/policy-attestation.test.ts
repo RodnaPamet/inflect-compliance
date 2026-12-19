@@ -396,3 +396,225 @@ describe('an acknowledgement is a person’s statement', () => {
         });
     });
 });
+
+describe('a missing policy or version', () => {
+    it('getPolicyAttestation answers 404 for a policy the workspace does not hold', async () => {
+        policyRepoGetById.mockResolvedValueOnce(null);
+        await expect(getPolicyAttestation(ctx, 'p-x')).rejects.toMatchObject({ status: 404 });
+        expect(tenantDb.policyAcknowledgement.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('requirePolicyAcknowledgement answers 404 for a policy the workspace does not hold', async () => {
+        policyRepoGetById.mockResolvedValueOnce(null);
+        await expect(
+            requirePolicyAcknowledgement(makeRequestContext('ADMIN'), 'p-x', { audience: { type: 'all' } }),
+        ).rejects.toMatchObject({ status: 404 });
+        expect(tenantDb.tenantMembership.findMany).not.toHaveBeenCalled();
+    });
+
+    it('requirePolicyAcknowledgement refuses a PUBLISHED policy with no current version', async () => {
+        policyRepoGetById.mockResolvedValueOnce({ id: 'p1', status: 'PUBLISHED', currentVersionId: null, title: 'P' });
+        await expect(
+            requirePolicyAcknowledgement(makeRequestContext('ADMIN'), 'p1', { audience: { type: 'all' } }),
+        ).rejects.toThrow(/no currentVersionId/);
+        expect(tenantDb.tenantMembership.findMany).not.toHaveBeenCalled();
+    });
+
+    it('the roster answers 404 for a policy the workspace does not hold', async () => {
+        policyRepoGetById.mockResolvedValueOnce(null);
+        await expect(getPolicyAcknowledgementRoster(makeRequestContext('ADMIN'), 'p-x')).rejects.toMatchObject({
+            status: 404,
+        });
+        expect(tenantDb.policyVersion.findMany).not.toHaveBeenCalled();
+    });
+});
+
+describe('requirePolicyAcknowledgement audiences and notifications', () => {
+    it('a named list is read only among active members, each named once', async () => {
+        policyRepoGetById.mockResolvedValueOnce({ id: 'p1', status: 'PUBLISHED', currentVersionId: 'v1', title: 'P' });
+        // Two memberships of one person collapse to one assignee.
+        tenantDb.tenantMembership.findMany.mockResolvedValueOnce([{ userId: 'u1' }, { userId: 'u1' }]);
+        tenantDb.policyAcknowledgementAssignment.createManyAndReturn.mockResolvedValueOnce([{ userId: 'u1' }]);
+
+        const out = await requirePolicyAcknowledgement(makeRequestContext('ADMIN'), 'p1', {
+            audience: { type: 'users', userIds: ['u1', 'stale-id'] },
+        });
+
+        expect(out).toEqual({ policyVersionId: 'v1', assignedCount: 1 });
+        const where = tenantDb.tenantMembership.findMany.mock.calls[0][0].where;
+        expect(where).toEqual({ tenantId: 'tenant-1', status: 'ACTIVE', userId: { in: ['u1', 'stale-id'] } });
+        expect(where).not.toHaveProperty('role');
+        expect(tenantDb.policyAcknowledgementAssignment.createManyAndReturn.mock.calls[0][0].data).toHaveLength(1);
+    });
+
+    it('a notification that cannot be written does not fail the assignment', async () => {
+        policyRepoGetById.mockResolvedValueOnce({ id: 'p1', status: 'PUBLISHED', currentVersionId: 'v1', title: 'P' });
+        tenantDb.tenantMembership.findMany.mockResolvedValueOnce([{ userId: 'u1' }, { userId: 'u2' }]);
+        tenantDb.policyAcknowledgementAssignment.createManyAndReturn.mockResolvedValueOnce([{ userId: 'u1' }, { userId: 'u2' }]);
+        tenantDb.notification.create
+            .mockRejectedValueOnce(new Error('Unique constraint failed on dedupeKey'))
+            .mockResolvedValueOnce({ id: 'n2' });
+
+        const out = await requirePolicyAcknowledgement(makeRequestContext('ADMIN'), 'p1', { audience: { type: 'all' } });
+
+        expect(out.assignedCount).toBe(2);
+        // The second person is still told.
+        expect(tenantDb.notification.create).toHaveBeenCalledTimes(2);
+        expect(tenantDb.notification.create.mock.calls[1][0].data).toMatchObject({
+            userId: 'u2',
+            dedupeKey: 'POLICY_ACK_REQUIRED:v1:u2',
+        });
+    });
+});
+
+describe('getPolicyAcknowledgementRoster, the whole population', () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 5, day));
+
+    it('reads every assignment and acknowledgement, a thousand at a time, after the last person read', async () => {
+        policyRepoGetById.mockResolvedValueOnce({ id: 'p1', status: 'PUBLISHED', currentVersionId: 'v1', title: 'P' });
+        const ids = Array.from({ length: 1001 }, (_, i) => `u${String(i).padStart(4, '0')}`);
+        tenantDb.policyAcknowledgementAssignment.findMany
+            .mockResolvedValueOnce(ids.slice(0, 1000).map((userId) => ({ userId, assignedById: 'admin', assignedAt: at(1) })))
+            .mockResolvedValueOnce(ids.slice(1000).map((userId) => ({ userId, assignedById: 'admin', assignedAt: at(1) })));
+        tenantDb.policyAcknowledgement.findMany
+            .mockResolvedValueOnce(ids.slice(0, 1000).map((userId) => ({ userId, acknowledgedAt: at(2) })))
+            .mockResolvedValueOnce([]);
+        tenantDb.user.findMany.mockResolvedValueOnce([]);
+
+        const roster = await getPolicyAcknowledgementRoster(makeRequestContext('ADMIN'), 'p1');
+
+        expect(roster.assignedCount).toBe(1001);
+        expect(roster.acknowledgedCount).toBe(1000);
+        // 1000 of 1001, rounded.
+        expect(roster.pctComplete).toBe(100);
+        const assignmentCalls = tenantDb.policyAcknowledgementAssignment.findMany.mock.calls;
+        expect(assignmentCalls).toHaveLength(2);
+        expect(assignmentCalls[0][0].where).toEqual({ policyVersionId: 'v1' });
+        expect(assignmentCalls[1][0].where).toEqual({ policyVersionId: 'v1', userId: { gt: 'u0999' } });
+        expect(assignmentCalls[1][0].take).toBe(1000);
+        const ackCalls = tenantDb.policyAcknowledgement.findMany.mock.calls;
+        expect(ackCalls[1][0].where).toEqual({ policyVersionId: 'v1', userId: { gt: 'u0999' } });
+        // The one outstanding person sorts first.
+        expect(roster.entries[0]).toMatchObject({ userId: 'u1000', status: 'OUTSTANDING', name: null, email: null });
+    });
+
+    it('names voluntary acknowledgers and assigners, and lists attestations newest first', async () => {
+        policyRepoGetById.mockResolvedValueOnce({ id: 'p1', status: 'PUBLISHED', currentVersionId: 'v1', title: 'P' });
+        tenantDb.policyAcknowledgementAssignment.findMany.mockResolvedValueOnce([
+            { userId: 'u-req', assignedById: 'u-admin', assignedAt: at(1) },
+        ]);
+        tenantDb.policyAcknowledgement.findMany.mockResolvedValueOnce([
+            { userId: 'u-req', acknowledgedAt: at(3) },
+            // Not asked, acknowledged anyway, and not known to the user table.
+            { userId: 'u-vol', acknowledgedAt: at(5) },
+        ]);
+        tenantDb.user.findMany.mockResolvedValueOnce([
+            { id: 'u-req', name: 'Required', email: 'req@example.test' },
+            { id: 'u-admin', name: 'Admin', email: 'admin@example.test' },
+        ]);
+
+        const roster = await getPolicyAcknowledgementRoster(makeRequestContext('AUDITOR'), 'p1');
+
+        // The assigners are looked up beside the people on the roster.
+        expect(tenantDb.user.findMany.mock.calls[0][0].where.id.in.sort()).toEqual(['u-admin', 'u-req', 'u-vol']);
+        expect(roster).toMatchObject({ assignedCount: 1, acknowledgedCount: 1, pctComplete: 100 });
+        expect(roster.entries).toEqual([
+            // Neither is outstanding, so they sort by address; no address sorts first.
+            {
+                userId: 'u-vol',
+                name: null,
+                email: null,
+                required: false,
+                acknowledgedAt: at(5),
+                status: 'ACKNOWLEDGED',
+                supersededAckAt: null,
+                assignedById: null,
+                assignedByName: null,
+                assignedAt: null,
+            },
+            {
+                userId: 'u-req',
+                name: 'Required',
+                email: 'req@example.test',
+                required: true,
+                acknowledgedAt: at(3),
+                status: 'ACKNOWLEDGED',
+                supersededAckAt: null,
+                assignedById: 'u-admin',
+                assignedByName: 'Admin',
+                assignedAt: at(1),
+            },
+        ]);
+        expect(roster.attestations).toEqual([
+            { userId: 'u-vol', name: null, email: null, acknowledgedAt: at(5) },
+            { userId: 'u-req', name: 'Required', email: 'req@example.test', acknowledgedAt: at(3) },
+        ]);
+    });
+
+    it('with nobody assigned and nobody acknowledged, the roster is empty and reads no person', async () => {
+        policyRepoGetById.mockResolvedValueOnce({ id: 'p1', status: 'PUBLISHED', currentVersionId: 'v1', title: 'P' });
+        tenantDb.policyAcknowledgementAssignment.findMany.mockResolvedValueOnce([]);
+        tenantDb.policyAcknowledgement.findMany.mockResolvedValueOnce([]);
+
+        const roster = await getPolicyAcknowledgementRoster(makeRequestContext('ADMIN'), 'p1');
+
+        expect(roster).toEqual({
+            policyVersionId: 'v1',
+            assignedCount: 0,
+            acknowledgedCount: 0,
+            pctComplete: 0,
+            entries: [],
+            attestations: [],
+        });
+        expect(tenantDb.user.findMany).not.toHaveBeenCalled();
+    });
+
+    it('asks earlier versions only about the people still outstanding, and keeps each one\'s latest', async () => {
+        policyRepoGetById.mockResolvedValueOnce({ id: 'p1', status: 'PUBLISHED', currentVersionId: 'v3', title: 'P' });
+        tenantDb.policyVersion.findMany.mockResolvedValueOnce([{ id: 'v1' }, { id: 'v2' }, { id: 'v3' }]);
+        tenantDb.policyAcknowledgementAssignment.findMany.mockResolvedValueOnce([
+            { userId: 'u-done', assignedById: 'admin', assignedAt: at(1) },
+            { userId: 'u-stale', assignedById: 'admin', assignedAt: at(1) },
+            { userId: 'u-never', assignedById: 'admin', assignedAt: at(1) },
+        ]);
+        tenantDb.policyAcknowledgement.findMany
+            .mockResolvedValueOnce([{ userId: 'u-done', acknowledgedAt: at(9) }])
+            .mockResolvedValueOnce([
+                { userId: 'u-stale', acknowledgedAt: at(4) },
+                // An older row for the same person must not replace the newer.
+                { userId: 'u-stale', acknowledgedAt: at(2) },
+            ]);
+        tenantDb.user.findMany.mockResolvedValueOnce([
+            { id: 'u-done', name: 'Done', email: 'c@example.test' },
+            { id: 'u-stale', name: 'Stale', email: 'b@example.test' },
+            { id: 'u-never', name: 'Never', email: 'a@example.test' },
+        ]);
+
+        const roster = await getPolicyAcknowledgementRoster(makeRequestContext('ADMIN'), 'p1');
+
+        const priorRead = tenantDb.policyAcknowledgement.findMany.mock.calls[1][0];
+        expect(priorRead.where).toEqual({ policyVersionId: { in: ['v1', 'v2'] }, userId: { in: ['u-stale', 'u-never'] } });
+        expect(priorRead.take).toBe(2);
+        expect(roster.entries.map((e) => [e.userId, e.status, e.supersededAckAt])).toEqual([
+            // Outstanding first, each group by address.
+            ['u-never', 'OUTSTANDING', null],
+            ['u-stale', 'ACKNOWLEDGED_SUPERSEDED', at(4)],
+            ['u-done', 'ACKNOWLEDGED', null],
+        ]);
+        expect(roster.pctComplete).toBe(33);
+    });
+
+    it('does not ask earlier versions when everyone asked has acknowledged', async () => {
+        policyRepoGetById.mockResolvedValueOnce({ id: 'p1', status: 'PUBLISHED', currentVersionId: 'v2', title: 'P' });
+        tenantDb.policyVersion.findMany.mockResolvedValueOnce([{ id: 'v1' }, { id: 'v2' }]);
+        tenantDb.policyAcknowledgementAssignment.findMany.mockResolvedValueOnce([
+            { userId: 'u1', assignedById: 'admin', assignedAt: at(1) },
+        ]);
+        tenantDb.policyAcknowledgement.findMany.mockResolvedValueOnce([{ userId: 'u1', acknowledgedAt: at(2) }]);
+        tenantDb.user.findMany.mockResolvedValueOnce([]);
+
+        await getPolicyAcknowledgementRoster(makeRequestContext('ADMIN'), 'p1');
+
+        expect(tenantDb.policyAcknowledgement.findMany).toHaveBeenCalledTimes(1);
+    });
+});
