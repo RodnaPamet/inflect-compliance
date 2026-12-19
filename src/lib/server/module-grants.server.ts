@@ -358,6 +358,23 @@ export async function readModuleSeatTerms(
     return { granted: true, access: term.access, seats: term.seats };
 }
 
+/**
+ * The commercially governed modules the platform operator has granted to the
+ * organization now (revoked grants left out), for the organization's plans
+ * and the owner's trial (`usecases/module-subscriptions.ts`, P12.2d): a trial
+ * of an offer is taken only where every module of it is granted, since the
+ * term never grants. The release flag is not asked: a plan is the
+ * organization's, not a workspace's.
+ */
+export async function readOrganizationGrantedModules(organizationId: string): Promise<GrantedModuleId[]> {
+    const grants = await prisma.organizationModuleGrant.findMany({
+        where: { organizationId, revokedAt: null },
+        select: { module: true },
+        take: GRANTED_MODULES.length,
+    });
+    return GRANTED_MODULES.filter((m) => isCommerciallyGoverned(m) && grants.some((g) => g.module === m));
+}
+
 /** Why a workspace's owner may not export a module's records now (P12.2a). */
 export type ModuleExportRefusal =
     | 'MODULE_EXPORT_NOT_OFFERED'
