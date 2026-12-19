@@ -7,6 +7,11 @@
  * manager, never as a zero to anybody else. A finance reviewer is offered the
  * finance queue (P06.3d); nobody else is shown it. Fulfilment is offered its
  * orders (P10.3b).
+ *
+ * With nothing in CRM yet (no account and no open lead the caller can see),
+ * the home offers a first lead to a person who may add one, and the import
+ * to one who may import (P12.3c): a workspace that bought CRM alone starts
+ * here, with nothing of GRC or Audit to set up first.
  */
 import Link from 'next/link';
 import { Building2, Inbox, MailQuestion, UserCheck, Handshake, Sparkles } from 'lucide-react';
@@ -15,6 +20,7 @@ import KpiCard from '@/components/ui/KpiCard';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Input } from '@/components/ui/input';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import type { CrmOverview as CrmOverviewData } from '@/app-layer/usecases/crm/overview';
 import { useCrmHref, useCrmT } from './_shared/use-crm-ui';
 
@@ -24,6 +30,8 @@ export function CrmOverview({
     reviewsFinance,
     readsMarketing,
     fulfils,
+    mayCreateLeads,
+    mayImport,
 }: {
     overview: CrmOverviewData;
     managesTeam: boolean;
@@ -33,9 +41,14 @@ export function CrmOverview({
     readsMarketing: boolean;
     /** Holds `crm.fulfilment` as a person: the home links to fulfilment's orders. */
     fulfils: boolean;
+    /** Holds `crm.leads_manage`: an empty CRM offers the first lead. */
+    mayCreateLeads: boolean;
+    /** Holds `crm.import`: an empty CRM offers the import. */
+    mayImport: boolean;
 }) {
     const t = useCrmT();
     const href = useCrmHref();
+    const empty = overview.accounts.total === 0 && overview.leads.open === 0;
     return (
         <DashboardLayout
             data-testid="crm-overview"
@@ -72,6 +85,27 @@ export function CrmOverview({
                 ),
             }}
         >
+            {empty && (
+                <InlineNotice variant="info" title={t('crm.overview.firstTitle')} id="crm-first-steps">
+                    <div className="space-y-compact">
+                        <p>{mayCreateLeads || mayImport ? t('crm.overview.firstBody') : t('crm.overview.firstBodyView')}</p>
+                        {(mayCreateLeads || mayImport) && (
+                            <div className="flex flex-wrap gap-compact">
+                                {mayCreateLeads && (
+                                    <Link href={href('crm/leads?new=1')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-first-lead">
+                                        {t('crm.overview.firstLead')}
+                                    </Link>
+                                )}
+                                {mayImport && (
+                                    <Link href={href('crm/imports')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-first-import">
+                                        {t('crm.overview.firstImport')}
+                                    </Link>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </InlineNotice>
+            )}
             <form method="get" action={href('crm/search')} className="flex flex-col gap-compact sm:flex-row sm:items-end" role="search">
                 <label className="flex-1 space-y-tight text-sm">
                     <span className="text-content-muted">{t('crm.search.label')}</span>

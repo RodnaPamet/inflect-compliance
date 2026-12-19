@@ -259,6 +259,12 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // Microsoft Agent 365" section of Admin → AI features, which renders
     // nothing for a workspace with no Agent 365 connection.
     't/[tenantSlug]/admin/agent-365-telemetry/route.ts',
+    // Inflect Business P12.3c (U25) — agents by module: per module the
+    // workspace holds, its agent tools, the agents granted one, the module
+    // tool calls and proposals of the last 30 days. Counts only, `admin.view`,
+    // a Platform read. Read by the "Agents by module" section of Admin → AI
+    // features, beside the engine choice.
+    't/[tenantSlug]/admin/module-agent-usage/route.ts',
     // Agent 365 Step 5a — a member's own Microsoft sign-in for Work IQ, held
     // for their next run: status, start and disconnect, a person only. Read
     // by the Work IQ section inside the agent page's Agent 365 card, which
