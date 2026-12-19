@@ -40,8 +40,12 @@ jest.mock('@/lib/observability/edge-logger', () => ({
     edgeLogger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
-import { getSharePointClient } from '@/app-layer/integrations/providers/sharepoint';
+import { getSharePointClient, listSharePointConnections } from '@/app-layer/integrations/providers/sharepoint';
+import { edgeLogger } from '@/lib/observability/edge-logger';
 import {
+    getPolicySharePointStatus,
+    getSharePointClientForTenant,
+    pullPolicyByIdFromSharePoint,
     linkPolicyToSharePoint,
     unlinkPolicyFromSharePoint,
     pushPolicyToSharePoint,
@@ -191,5 +195,136 @@ describe('getPolicySharePointConflict', () => {
     it('false when not linked', async () => {
         mockDb.policy.findFirst.mockResolvedValueOnce({ spDriveId: null, spItemId: null, spItemETag: null });
         expect(await getPolicySharePointConflict(ctx, 'p1')).toBe(false);
+    });
+});
+
+describe('getSharePointClientForTenant', () => {
+    it("resolves the tenant's first connection", async () => {
+        await expect(getSharePointClientForTenant(ctx)).resolves.toBe(mockClient);
+        expect(getSharePointClient).toHaveBeenCalledWith(ctx, 'c1');
+    });
+
+    it('refuses when the tenant has no SharePoint connection', async () => {
+        (listSharePointConnections as jest.Mock).mockResolvedValueOnce([]);
+        await expect(getSharePointClientForTenant(ctx)).rejects.toThrow('No SharePoint connection configured');
+        expect(getSharePointClient).not.toHaveBeenCalled();
+    });
+});
+
+describe('linkPolicyToSharePoint — the item says little, the policy is gone', () => {
+    it('stores nulls for an item with no eTag or address, and logs a non-Error failure as text', async () => {
+        mockClient.getItem.mockResolvedValueOnce({});
+        mockClient.createSubscription.mockRejectedValueOnce('quota');
+        const r = await linkPolicyToSharePoint(ctx, 'p1', { connectionId: 'c1', driveId: 'd1', itemId: 'i1' });
+
+        expect(r.webUrl).toBeUndefined();
+        expect(mockDb.policy.update.mock.calls[0][0].data).toMatchObject({ spItemETag: null, spWebUrl: null, spSubscriptionId: null });
+        expect((edgeLogger.warn as jest.Mock).mock.calls[0][1]).toMatchObject({ error: 'quota' });
+    });
+
+    it('refuses a policy that is not this tenant’s, writing nothing', async () => {
+        mockDb.policy.findFirst.mockResolvedValueOnce(null);
+        await expect(
+            linkPolicyToSharePoint(ctx, 'p-foreign', { connectionId: 'c1', driveId: 'd1', itemId: 'i1' }),
+        ).rejects.toThrow('Policy not found');
+        expect(mockDb.policy.update).not.toHaveBeenCalled();
+    });
+});
+
+describe('unlinkPolicyFromSharePoint — what it does without a subscription', () => {
+    it('refuses a policy that is not this tenant’s', async () => {
+        mockDb.policy.findFirst.mockResolvedValueOnce(null);
+        await expect(unlinkPolicyFromSharePoint(ctx, 'p-foreign')).rejects.toThrow('Policy not found');
+        expect(mockDb.policy.update).not.toHaveBeenCalled();
+    });
+
+    it('clears the link without calling Graph when no subscription was registered', async () => {
+        mockDb.policy.findFirst.mockResolvedValueOnce({ id: 'p1', spSubscriptionId: null, spConnectionId: 'c1' });
+        await unlinkPolicyFromSharePoint(ctx, 'p1');
+        expect(mockClient.deleteSubscription).not.toHaveBeenCalled();
+        expect(mockDb.policy.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('still unlinks when the subscription delete fails, using its own connection', async () => {
+        mockDb.policy.findFirst.mockResolvedValueOnce({ id: 'p1', spSubscriptionId: 'sub-1', spConnectionId: 'conn-X' });
+        mockClient.deleteSubscription.mockRejectedValueOnce(new Error('gone'));
+        await unlinkPolicyFromSharePoint(ctx, 'p1');
+        expect(getSharePointClient).toHaveBeenCalledWith(ctx, 'conn-X');
+        expect((edgeLogger.warn as jest.Mock).mock.calls[0][1]).toMatchObject({ error: 'gone' });
+        expect(mockDb.policy.update).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('pushPolicyToSharePoint — an empty policy and a silent eTag', () => {
+    it('uploads an empty body for a policy with no current version, and stores a null eTag', async () => {
+        mockDb.policy.findFirst.mockResolvedValueOnce({ spDriveId: 'd1', spItemId: 'i1', spConnectionId: null, currentVersion: null });
+        mockClient.uploadItemContent.mockResolvedValueOnce({});
+        await pushPolicyToSharePoint(ctx, 'p1');
+        expect(mockClient.uploadItemContent).toHaveBeenCalledWith('d1', 'i1', '', 'text/markdown');
+        // No connection of its own: the tenant's first.
+        expect(getSharePointClient).toHaveBeenCalledWith(ctx, 'c1');
+        expect(mockDb.policy.update.mock.calls[0][0].data.spItemETag).toBeNull();
+    });
+});
+
+describe('pullPolicyByIdFromSharePoint', () => {
+    it('pulls the drive item the policy is linked to', async () => {
+        mockDb.policy.findFirst
+            .mockResolvedValueOnce({ spDriveId: 'd1', spItemId: 'i1' })
+            .mockResolvedValueOnce({ id: 'p1', spConnectionId: 'conn-X' });
+        await expect(pullPolicyByIdFromSharePoint(ctx, 'p1')).resolves.toEqual({ pulled: true });
+        expect(mockClient.getItem).toHaveBeenCalledWith('d1', 'i1');
+    });
+
+    it.each([
+        ['no policy', null],
+        ['no drive', { spDriveId: null, spItemId: 'i1' }],
+        ['no item', { spDriveId: 'd1', spItemId: null }],
+    ])('refuses a policy with %s', async (_label, row) => {
+        mockDb.policy.findFirst.mockResolvedValueOnce(row);
+        await expect(pullPolicyByIdFromSharePoint(ctx, 'p1')).rejects.toThrow('Policy is not linked to SharePoint');
+        expect(mockClient.getItem).not.toHaveBeenCalled();
+    });
+
+    it('refuses a reader', async () => {
+        const reader = { ...ctx, permissions: { canWrite: false } };
+        await expect(pullPolicyByIdFromSharePoint(reader, 'p1')).rejects.toThrow();
+        expect(mockDb.policy.findFirst).not.toHaveBeenCalled();
+    });
+});
+
+describe('getPolicySharePointStatus', () => {
+    it.each([
+        ['no policy', null],
+        ['no drive', { spDriveId: null, spItemId: 'i1' }],
+        ['no item', { spDriveId: 'd1', spItemId: null }],
+    ])('reads %s as not linked, without asking Graph', async (_label, row) => {
+        mockDb.policy.findFirst.mockResolvedValueOnce(row);
+        await expect(getPolicySharePointStatus(ctx, 'p1')).resolves.toEqual({ linked: false, webUrl: null, conflict: false });
+        expect(mockClient.getItem).not.toHaveBeenCalled();
+    });
+
+    const linked = { spDriveId: 'd1', spItemId: 'i1', spItemETag: 'etag-1', spWebUrl: 'https://sp/doc', spConnectionId: 'conn-X' };
+
+    it('reports a conflict when the live eTag moved, through the policy’s own connection', async () => {
+        mockDb.policy.findFirst.mockResolvedValueOnce(linked);
+        mockClient.getItem.mockResolvedValueOnce({ eTag: 'etag-9' });
+        await expect(getPolicySharePointStatus(ctx, 'p1')).resolves.toEqual({ linked: true, webUrl: 'https://sp/doc', conflict: true });
+        expect(getSharePointClient).toHaveBeenCalledWith(ctx, 'conn-X');
+    });
+
+    it('reports no conflict when the eTag is the one synced, or Graph gives none', async () => {
+        mockDb.policy.findFirst.mockResolvedValueOnce(linked);
+        expect((await getPolicySharePointStatus(ctx, 'p1')).conflict).toBe(false);
+
+        mockDb.policy.findFirst.mockResolvedValueOnce({ ...linked, spConnectionId: null });
+        mockClient.getItem.mockResolvedValueOnce({});
+        expect((await getPolicySharePointStatus(ctx, 'p1')).conflict).toBe(false);
+    });
+
+    it('reports no conflict, still linked, when Graph cannot be reached', async () => {
+        mockDb.policy.findFirst.mockResolvedValueOnce(linked);
+        mockClient.getItem.mockRejectedValueOnce(new Error('Graph 503'));
+        await expect(getPolicySharePointStatus(ctx, 'p1')).resolves.toEqual({ linked: true, webUrl: 'https://sp/doc', conflict: false });
     });
 });

@@ -30,8 +30,10 @@ const callOrder: string[] = [];
 // ─── Mock library-importer ───────────────────────────────────────────
 
 const mockImportAllFromDirectory = jest.fn<Promise<ImportResult[]>, any[]>();
+const mockImportLibrary = jest.fn<Promise<ImportResult>, any[]>();
 
 jest.mock('@/app-layer/services/library-importer', () => ({
+    importLibrary: (...args: any[]) => mockImportLibrary(...args),
     importAllFromDirectory: (...args: any[]) => {
         callOrder.push('importAllFromDirectory');
         return mockImportAllFromDirectory(...args);
@@ -86,7 +88,13 @@ jest.mock('@/lib/observability/sentry', () => ({
 
 // ─── Import after mocks ─────────────────────────────────────────────
 
-import { syncAllLibraries } from '@/app-layer/usecases/library-sync';
+import {
+    previewSync,
+    syncAllLibraries,
+    syncLibraryByFile,
+    syncLibraryByUrn,
+} from '@/app-layer/usecases/library-sync';
+import { loadAllFromDirectory, loadLibrary, parseLibraryFile, scanLibraryDirectory } from '@/app-layer/libraries';
 import { logger } from '@/lib/observability/logger';
 
 // ─── Fixtures ────────────────────────────────────────────────────────
@@ -333,5 +341,79 @@ describe('Library Sync Usecase', () => {
                 expect.objectContaining({ force: true }),
             );
         });
+    });
+});
+
+describe('Library Sync — one library, and the dry run', () => {
+    const mockScan = scanLibraryDirectory as jest.Mock;
+    const mockParse = parseLibraryFile as jest.Mock;
+    const mockLoad = loadLibrary as jest.Mock;
+    const mockLoadAll = loadAllFromDirectory as jest.Mock;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockParse.mockReturnValue({ stored: true });
+        mockLoad.mockReturnValue({ loaded: true });
+        mockImportLibrary.mockResolvedValue(makeFrameworkResult('updated', 'urn:lib:iso27001'));
+    });
+
+    it('syncLibraryByFile parses, loads and imports the one file, with the options given', async () => {
+        const result = await syncLibraryByFile(mockDb, '/libs/iso.yaml', { force: true } as any);
+
+        expect(mockParse).toHaveBeenCalledWith('/libs/iso.yaml');
+        expect(mockLoad).toHaveBeenCalledWith({ stored: true }, '/libs/iso.yaml');
+        expect(mockImportLibrary).toHaveBeenCalledWith(mockDb, { loaded: true }, { force: true });
+        expect(result.action).toBe('updated');
+    });
+
+    it('syncLibraryByUrn imports the file that carries the URN', async () => {
+        mockScan.mockReturnValueOnce([
+            { urn: 'urn:lib:nist', filePath: '/libs/nist.yaml' },
+            { urn: 'urn:lib:iso27001', filePath: '/libs/iso.yaml' },
+        ]);
+
+        await syncLibraryByUrn(mockDb, 'urn:lib:iso27001');
+
+        expect(mockParse).toHaveBeenCalledWith('/libs/iso.yaml');
+        expect(mockImportLibrary).toHaveBeenCalledWith(mockDb, { loaded: true }, undefined);
+    });
+
+    it('syncLibraryByUrn refuses a URN no library file carries, importing nothing', async () => {
+        mockScan.mockReturnValueOnce([{ urn: 'urn:lib:nist', filePath: '/libs/nist.yaml' }]);
+
+        await expect(syncLibraryByUrn(mockDb, 'urn:lib:unknown')).rejects.toThrow('Library with URN "urn:lib:unknown" not found');
+        expect(mockImportLibrary).not.toHaveBeenCalled();
+    });
+
+    it('previewSync says, per library, whether a sync would create, update or leave it', async () => {
+        const lib = (refId: string, contentHash: string) => ({ urn: `urn:lib:${refId}`, name: refId, refId, version: 2, contentHash });
+        mockLoadAll.mockReturnValueOnce(
+            new Map([
+                ['a', lib('NEW', 'h-new')],
+                ['b', lib('CHANGED', 'h-2')],
+                ['c', lib('SAME', 'h-same')],
+            ]),
+        );
+        const findFirst = jest.fn(async ({ where }: { where: { key: string } }) => {
+            if (where.key === 'CHANGED') return { contentHash: 'h-1' };
+            if (where.key === 'SAME') return { contentHash: 'h-same' };
+            return null;
+        });
+
+        const preview = await previewSync({ framework: { findFirst } } as any);
+
+        expect(preview).toEqual([
+            { urn: 'urn:lib:NEW', name: 'NEW', key: 'NEW', version: 2, action: 'would-create', currentHash: undefined, newHash: 'h-new' },
+            { urn: 'urn:lib:CHANGED', name: 'CHANGED', key: 'CHANGED', version: 2, action: 'would-update', currentHash: 'h-1', newHash: 'h-2' },
+            { urn: 'urn:lib:SAME', name: 'SAME', key: 'SAME', version: 2, action: 'up-to-date', currentHash: 'h-same', newHash: 'h-same' },
+        ]);
+    });
+
+    it('previewSync reads a stored row with no hash as an update with no current hash', async () => {
+        mockLoadAll.mockReturnValueOnce(new Map([['a', { urn: 'u', name: 'N', refId: 'K', version: 1, contentHash: 'h' }]]));
+
+        const [only] = await previewSync({ framework: { findFirst: jest.fn().mockResolvedValue({ contentHash: null }) } } as any);
+
+        expect(only).toMatchObject({ action: 'would-update', currentHash: undefined });
     });
 });

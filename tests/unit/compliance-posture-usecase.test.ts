@@ -54,9 +54,11 @@ jest.mock('@/lib/observability/logger', () => ({
     logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 
+import type { CompliancePostureSummary } from '@prisma/client';
 import {
     gatherPostureSignals,
     generateCompliancePostureSummary,
+    toPostureDto,
 } from '@/app-layer/usecases/compliance-posture';
 
 function execFixture() {
@@ -183,6 +185,80 @@ describe('gatherPostureSignals', () => {
     });
 });
 
+describe('gatherPostureSignals — rows the rollup must not count', () => {
+    const control = (status: string, applicability = 'APPLICABLE') => ({
+        status,
+        applicability,
+        exceptions: [] as Array<{ id: string }>,
+    });
+
+    it('skips a link with no framework and a framework the listing does not hold', async () => {
+        mockLinkFindMany.mockResolvedValue([
+            // No requirement row came back (a link whose requirement was dropped).
+            { requirementId: 'orphan', applicability: null, requirement: null, control: control('IMPLEMENTED') },
+            // A framework the tenant's listing does not carry.
+            {
+                requirementId: 'x-1',
+                applicability: null,
+                requirement: { frameworkId: 'fw-unlisted' },
+                control: control('IMPLEMENTED'),
+            },
+            { requirementId: 'iso-1', applicability: null, requirement: { frameworkId: 'fw-iso' }, control: control('IMPLEMENTED') },
+        ]);
+
+        const signals = await gatherPostureSignals(makeRequestContext('ADMIN'));
+
+        expect(signals.frameworks.map((f) => f.key)).toEqual(['ISO27001']);
+        expect(signals.frameworks[0]).toMatchObject({ mapped: 1, implemented: 1, total: 93 });
+    });
+
+    it('leaves out a framework with no live requirements rather than dividing by zero', async () => {
+        mockReqGroupBy.mockResolvedValue([{ frameworkId: 'fw-iso', _count: { _all: 93 } }]);
+        mockLinkFindMany.mockResolvedValue([
+            { requirementId: 'soc-1', applicability: null, requirement: { frameworkId: 'fw-soc' }, control: control('IMPLEMENTED') },
+            { requirementId: 'iso-1', applicability: null, requirement: { frameworkId: 'fw-iso' }, control: control('IMPLEMENTED') },
+        ]);
+
+        const signals = await gatherPostureSignals(makeRequestContext('ADMIN'));
+
+        expect(signals.frameworks.map((f) => f.key)).toEqual(['ISO27001']);
+    });
+
+    it("reads the link's own applicability before the control's, and an in-force exception", async () => {
+        mockLinkFindMany.mockResolvedValue([
+            // The control is implemented but the LINK marks the requirement not
+            // applicable: neither a gap nor an achievement.
+            {
+                requirementId: 'iso-na',
+                applicability: 'NOT_APPLICABLE',
+                requirement: { frameworkId: 'fw-iso' },
+                control: control('IMPLEMENTED'),
+            },
+            // Not implemented, but an in-force exception risk-accepts the gap.
+            {
+                requirementId: 'iso-ex',
+                applicability: null,
+                requirement: { frameworkId: 'fw-iso' },
+                control: { status: 'NOT_STARTED', applicability: 'APPLICABLE', exceptions: [{ id: 'ex-1' }] },
+            },
+            // A control read without its exceptions relation still counts.
+            {
+                requirementId: 'iso-ok',
+                applicability: null,
+                requirement: { frameworkId: 'fw-iso' },
+                control: { status: 'IMPLEMENTED', applicability: 'APPLICABLE' },
+            },
+        ]);
+
+        const signals = await gatherPostureSignals(makeRequestContext('ADMIN'));
+        const iso = signals.frameworks.find((f) => f.key === 'ISO27001')!;
+
+        // Three mapped, and only the plain implemented one counts as done.
+        expect(iso.mapped).toBe(3);
+        expect(iso.implemented).toBe(1);
+    });
+});
+
 describe('generateCompliancePostureSummary', () => {
     beforeEach(() => {
         mockGetPostureProvider.mockClear();
@@ -253,5 +329,92 @@ describe('generateCompliancePostureSummary', () => {
         expect(upsertArg.update.maturityScore).toBe(68);
 
         expect(result.postureLabel).toBe('ESTABLISHED');
+    });
+});
+
+describe('generateCompliancePostureSummary — what the provider leaves out', () => {
+    it('stores the model the provider names', async () => {
+        mockProviderGenerate.mockResolvedValue({
+            postureLabel: 'STRONG',
+            maturityScore: 90,
+            summaryText: 'Strong.',
+            advice: [],
+            provider: 'anthropic',
+            model: 'claude-test',
+        });
+
+        const result = await generateCompliancePostureSummary(makeRequestContext('ADMIN'));
+
+        expect(result.model).toBe('claude-test');
+        expect(mockUpsert.mock.calls[0][0].create.model).toBe('claude-test');
+        expect(mockUpsert.mock.calls[0][0].update.model).toBe('claude-test');
+    });
+});
+
+describe('toPostureDto', () => {
+    function row(overrides: Partial<CompliancePostureSummary> = {}): CompliancePostureSummary {
+        return {
+            id: 'cps-1',
+            tenantId: 'tenant-1',
+            postureLabel: 'ESTABLISHED',
+            maturityScore: 64,
+            summaryText: 'Established posture.',
+            adviceJson: [],
+            signalsJson: {},
+            provider: 'stub',
+            model: null,
+            generatedAt: new Date('2026-12-01T08:00:00.000Z'),
+            createdAt: new Date('2026-12-01T08:00:00.000Z'),
+            updatedAt: new Date('2026-12-01T08:00:00.000Z'),
+            ...overrides,
+        } as CompliancePostureSummary;
+    }
+
+    it('is null when the daily run has produced no row yet', () => {
+        expect(toPostureDto(null)).toBeNull();
+    });
+
+    it('maps the row and renders the time as ISO text', () => {
+        expect(toPostureDto(row({ model: 'claude-test' }))).toEqual({
+            postureLabel: 'ESTABLISHED',
+            maturityScore: 64,
+            summaryText: 'Established posture.',
+            advice: [],
+            provider: 'stub',
+            model: 'claude-test',
+            generatedAt: '2026-12-01T08:00:00.000Z',
+        });
+    });
+
+    it('reads a label it does not know as DEVELOPING', () => {
+        expect(toPostureDto(row({ postureLabel: 'EXCELLENT' }))!.postureLabel).toBe('DEVELOPING');
+    });
+
+    it('reads advice that is not a list as no advice', () => {
+        expect(toPostureDto(row({ adviceJson: { title: 'not a list' } }))!.advice).toEqual([]);
+        expect(toPostureDto(row({ adviceJson: null }))!.advice).toEqual([]);
+    });
+
+    it('keeps only advice items with a title, defaulting priority and detail', () => {
+        const dto = toPostureDto(
+            row({
+                adviceJson: [
+                    null,
+                    'a bare string',
+                    { detail: 'no title' },
+                    { title: 42, detail: 'title is not text' },
+                    { title: '', detail: 'empty title' },
+                    { title: 'Refresh evidence', detail: 'Three items are overdue.', priority: 'high' },
+                    { title: 'Tidy policies', priority: 'low' },
+                    { title: 'Map SOC 2', detail: 7, priority: 'urgent' },
+                ],
+            }),
+        )!;
+
+        expect(dto.advice).toEqual([
+            { title: 'Refresh evidence', detail: 'Three items are overdue.', priority: 'high' },
+            { title: 'Tidy policies', detail: '', priority: 'low' },
+            { title: 'Map SOC 2', detail: '', priority: 'medium' },
+        ]);
     });
 });
