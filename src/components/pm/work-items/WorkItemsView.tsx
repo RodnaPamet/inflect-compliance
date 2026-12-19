@@ -16,9 +16,9 @@
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
@@ -29,16 +29,18 @@ import { BatchActionButton, createColumns, useColumnsDropdown, type TableInstanc
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
-import { LIST_SORTS } from '@/lib/pm/work-items/list-sorts';
-import { WORKFLOW_STATE_CATEGORIES, type WorkItemRow, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
+import { LIST_SORTS, type ListOrder } from '@/lib/pm/work-items/list-sorts';
+import { WORKFLOW_STATE_CATEGORIES, type SavedViewAffordances, type SavedViewData, type WorkItemRow, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { LANE_BY_VALUES, categoryColumns, isLaneableField, laneByOf, stateColumns } from './board/board-model';
 import type { WorkItemListFilters } from './data/list-filters';
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItemList } from './data/use-work-item-list';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
+import { useSavedView } from './data/use-saved-views';
 import type { buildWorkItemFilterDefs } from './filter-defs';
 import { NewWorkItemModal } from './NewWorkItemModal';
+import { SavedViewsMenu } from './SavedViewsMenu';
 import { WorkItemSheet } from './WorkItemSheet';
 import { AssigneePicker } from './pickers';
 import { useWorkItemColumnChoices, useWorkItemColumns } from './use-work-item-columns';
@@ -61,6 +63,8 @@ export interface WorkItemsViewProps {
     serverFilters?: Record<string, string>;
     /** A subpage's back affordance (a project's page goes back to the projects). */
     back?: { smart: true };
+    /** What the views menu offers (A5c4), asked on the server; absent or `null` shows no menu. */
+    savedViews?: SavedViewAffordances | null;
 }
 
 interface DeletedRow extends WorkItemRow {
@@ -177,7 +181,7 @@ export function WorkItemsView(props: WorkItemsViewProps) {
     );
 }
 
-function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
+function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs, savedViews }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
     const tBody = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const can = config.affordances;
@@ -200,19 +204,65 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     // A5c: the page's live fields decide which field sorts exist; a remembered one whose field is gone falls back.
     const sortableFields = useMemo(() => config.customFields.filter((f) => !f.archived && CUSTOM_FIELD_TYPE_SPECS[f.type].sortable), [config]);
     const sortFieldId = fieldIdOfOrder(storedSort);
-    const sort = sortFieldId
+    const sort: ListOrder = sortFieldId
         ? sortableFields.some((f) => f.id === sortFieldId)
-            ? storedSort
+            ? (storedSort as ListOrder)
             : 'manual'
         : (LIST_SORTS as readonly string[]).includes(storedSort)
-          ? storedSort
+          ? (storedSort as ListOrder)
           : 'manual';
     const layout = storedLayout === 'board' ? 'board' : 'list';
     const laneBy = laneByOf(storedLaneBy, config.customFields);
     const columnChoices = useWorkItemColumnChoices();
     const columnsGear = useColumnsDropdown({ storageKey: `inflect:pm:col-vis:work-items:${viewKey}`, columns: columnChoices });
     const fromContext = useListFiltersFromContext();
-    const { search } = useFilters();
+    const filterApi = useFilters();
+    const { search } = filterApi;
+    const searchParams = useSearchParams();
+    const [activeViewId, setActiveViewId] = useState<string | null>(searchParams?.get('view') ?? null);
+
+    // A5c4: the current state as a view stores it, and a view applied over it.
+    const snapshot = useCallback(
+        () => ({
+            layout: layout === 'board' ? ('BOARD' as const) : ('LIST' as const),
+            config: {
+                filters: Object.fromEntries(Object.entries(filterApi.state).filter(([, v]) => v.length > 0)),
+                ...(filterApi.search ? { q: filterApi.search } : {}),
+                sort,
+                laneBy,
+                columns: columnChoices.filter((c) => columnsGear.columnVisibility[c.id] !== false).map((c) => c.id),
+            },
+        }),
+        [layout, filterApi.state, filterApi.search, sort, laneBy, columnChoices, columnsGear.columnVisibility],
+    );
+    const applyView = useCallback(
+        (view: SavedViewData) => {
+            filterApi.clearAll();
+            for (const [key, values] of Object.entries(view.config.filters ?? {})) if (values.length) filterApi.add(key, values);
+            filterApi.setSearch(view.config.q ?? '');
+            setLayout(view.layout === 'BOARD' ? 'board' : 'list');
+            setLaneBy(view.config.laneBy || 'none');
+            setSort(view.config.sort || 'manual');
+            if (view.config.columns) {
+                const visible = new Set(view.config.columns);
+                const map: Record<string, boolean> = {};
+                for (const c of columnChoices) map[c.id] = c.alwaysVisible === true || visible.has(c.id);
+                columnsGear.setColumnVisibility(map);
+            }
+        },
+        [filterApi, setLayout, setLaneBy, setSort, columnChoices, columnsGear],
+    );
+    // `?view=<id>` (the Views page's links) applies that view once it has loaded.
+    const deepLinkId = savedViews ? (searchParams?.get('view') ?? null) : null;
+    const { data: deepLinked } = useSavedView(deepLinkId);
+    const [appliedDeepLink, setAppliedDeepLink] = useState<string | null>(null);
+    useEffect(() => {
+        if (!deepLinked || appliedDeepLink === deepLinked.id) return;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- apply the linked view once it has loaded
+        setAppliedDeepLink(deepLinked.id);
+        setActiveViewId(deepLinked.id);
+        applyView(deepLinked);
+    }, [deepLinked, appliedDeepLink, applyView]);
     const filters = useMemo<WorkItemListFilters>(() => ({ ...fromContext, ...(scope.projectId ? { projectId: scope.projectId } : {}), order: sort }), [fromContext, scope.projectId, sort]);
     // The board reads one list per column; the list's own read is off while it shows.
     const list = useWorkItemList(filters, { enabled: rememberedKnown && layout === 'list' });
@@ -234,6 +284,16 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const createButton = can.create ? <Button id="pm-new-work-item-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={tBody('list.create')} onClick={() => setCreating({})} /> : null;
     const actions = (
         <div className="flex flex-wrap items-center gap-tight">
+            {savedViews && (
+                <SavedViewsMenu
+                    projectId={scope.projectId ?? null}
+                    affordances={savedViews}
+                    snapshot={snapshot}
+                    onApply={applyView}
+                    activeViewId={activeViewId}
+                    onActiveChange={setActiveViewId}
+                />
+            )}
             <ToggleGroup
                 ariaLabel={tBody('layout.label')}
                 options={[

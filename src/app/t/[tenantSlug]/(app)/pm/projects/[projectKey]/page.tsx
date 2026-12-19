@@ -18,7 +18,7 @@ export default async function PmProjectPage({
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { tenantSlug, projectKey } = await params;
-    const { config, affordances } = await pmWorkItemPageContext(tenantSlug, { projectKeyPrefix: projectKey });
+    const { config, affordances, savedViews } = await pmWorkItemPageContext(tenantSlug, { projectKeyPrefix: projectKey });
     const project = config.projects.find((p) => p.keyPrefix === projectKey.toUpperCase());
     if (!project) notFound();
     return (
@@ -29,6 +29,7 @@ export default async function PmProjectPage({
                 description={project.keyPrefix}
                 viewKey={`project:${project.id}`}
                 back={{ smart: true }}
+                savedViews={savedViews}
                 serverFilters={serverFiltersOf(await searchParams)}
             />
         </WorkConfigProvider>

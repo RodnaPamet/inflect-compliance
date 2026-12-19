@@ -1595,6 +1595,23 @@ As built (A5c3, the board's field lanes):
 - **Saved views** store a field lane (`laneBy` `cf:<id>`).
 - **Cut to A5c3**: the saved-views menu and the Views page are A5c4's.
 
+As built (A5c4, the saved-views menu and the Views page):
+- **The views menu** on the Work items page and a project's page
+  (`SavedViewsMenu.tsx`, data `use-saved-views.ts` over A5a's `/pm/views`
+  routes): pick a view to apply it (its filters, search, sort, layout,
+  swimlanes and visible columns), save the current state as a personal view
+  or, with `pm_views.share`, a shared one, update or rename the applied view
+  when it is the reader's own, and delete it through the undo toast (a module
+  Admin also deletes someone else's shared view). What it offers is
+  `savedViewAffordances`, asked on the server by the page
+  (`pmWorkItemPageContext().savedViews`); a reader without `pm_views.view` gets
+  no menu. The server decides again on every write.
+- **The Views page** (`/pm/views`, in the module's rail behind
+  `pm_views.view`): every view the member can see, their own personal ones and
+  every shared one in a scope they see, each linking to its page with
+  `?view=<id>`, which applies it once it has loaded. A caller without the key
+  gets the page's 404.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

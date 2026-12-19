@@ -18,11 +18,11 @@ export default async function PmWorkItemsPage({
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { tenantSlug } = await params;
-    const { config, affordances } = await pmWorkItemPageContext(tenantSlug);
+    const { config, affordances, savedViews } = await pmWorkItemPageContext(tenantSlug);
     const t = await getTranslations('modules.pm.workItems');
     return (
         <WorkConfigProvider config={config} affordances={affordances}>
-            <WorkItemsView scope={{}} title={t('list.title')} description={t('list.description')} viewKey="workspace" serverFilters={serverFiltersOf(await searchParams)} />
+            <WorkItemsView scope={{}} title={t('list.title')} description={t('list.description')} viewKey="workspace" savedViews={savedViews} serverFilters={serverFiltersOf(await searchParams)} />
         </WorkConfigProvider>
     );
 }
