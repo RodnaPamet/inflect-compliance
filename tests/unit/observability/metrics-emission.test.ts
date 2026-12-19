@@ -86,6 +86,15 @@ import {
     QUEUE_DEPTH_READ_TIMEOUT_MS,
     _resetQueueDepthForTesting,
     _resetAuditStreamBufferGaugeForTesting,
+    getRepositoryErrorCounter,
+    recordWorkflowContextIntegrityHalt,
+    recordWorkflowContextBytes,
+    recordAgenticMemberFailure,
+    recordAgenticFanOutHalt,
+    recordAgentRunCapHalt,
+    recordAgentRunCapUtilisation,
+    recordHostedSessionUsage,
+    recordAgentInvokeDepth,
 } from '@/lib/observability/metrics';
 
 /** Every counter `add` that landed on `instrument`. */
@@ -867,5 +876,136 @@ describe('SSR payload cache counters', () => {
             'hit',
             'miss',
         ]);
+    });
+});
+
+// ══════════════════════════════════════════════════════════════════════
+// Agentic halts and hosted usage — which instrument, which labels
+// ══════════════════════════════════════════════════════════════════════
+
+describe('agentic halt counters', () => {
+    it('labels a context-integrity halt by its code and nothing else', () => {
+        recordWorkflowContextIntegrityHalt({ code: 'HASH_CHAIN_BROKEN' });
+        recordWorkflowContextIntegrityHalt({ code: 'SIZE_CAP' });
+
+        expect(addsTo('agentic.workflow.context_integrity.halt')).toEqual([
+            { instrument: 'agentic.workflow.context_integrity.halt', value: 1, attrs: { code: 'HASH_CHAIN_BROKEN' } },
+            { instrument: 'agentic.workflow.context_integrity.halt', value: 1, attrs: { code: 'SIZE_CAP' } },
+        ]);
+    });
+
+    it('records a sealed context size unlabelled, so no run id can reach the series', () => {
+        recordWorkflowContextBytes(2048);
+        expect(recordsTo('agentic.workflow.context.bytes')).toEqual([
+            { instrument: 'agentic.workflow.context.bytes', value: 2048, attrs: undefined },
+        ]);
+    });
+
+    it('keeps an isolated member failure and a halted fan-out on SEPARATE series', () => {
+        recordAgenticMemberFailure({ component: 'workflow-steps', kind: 'TOOL_TIMEOUT' });
+        recordAgenticMemberFailure({ component: 'workflow-steps', kind: 'TOOL_TIMEOUT' });
+        recordAgenticFanOutHalt({ component: 'agent-fanout', kind: 'KILLED' });
+        recordAgenticFanOutHalt({ component: 'agent-fanout', kind: 'CONTEXT_INTEGRITY' });
+
+        expect(addsTo('agentic.fanout.member_failed').map((e) => e.attrs)).toEqual([
+            { component: 'workflow-steps', kind: 'TOOL_TIMEOUT' },
+            { component: 'workflow-steps', kind: 'TOOL_TIMEOUT' },
+        ]);
+        expect(addsTo('agentic.fanout.halted').map((e) => e.attrs)).toEqual([
+            { component: 'agent-fanout', kind: 'KILLED' },
+            { component: 'agent-fanout', kind: 'CONTEXT_INTEGRITY' },
+        ]);
+    });
+
+    it('labels a run-cap halt by cap and source, and utilisation by cap alone', () => {
+        recordAgentRunCapHalt({ cap: 'TOOL_CALLS', source: 'POLICY_CARD' });
+        recordAgentRunCapHalt({ cap: 'PROPOSALS', source: 'ENGINE' });
+        recordAgentRunCapUtilisation({ cap: 'TOOL_CALLS', percent: 64 });
+
+        expect(addsTo('agentic.run.cap.halt').map((e) => e.attrs)).toEqual([
+            { cap: 'TOOL_CALLS', source: 'POLICY_CARD' },
+            { cap: 'PROPOSALS', source: 'ENGINE' },
+        ]);
+        expect(recordsTo('agentic.run.cap.utilisation')).toEqual([
+            { instrument: 'agentic.run.cap.utilisation', value: 64, attrs: { cap: 'TOOL_CALLS' } },
+        ]);
+    });
+
+    it('labels an arriving invoke by its bucketed depth, so a crafted depth mints no series', () => {
+        recordAgentInvokeDepth({ depth: 2 });
+        recordAgentInvokeDepth({ depth: 9_999 });
+        recordAgentInvokeDepth({ depth: Number.NaN });
+
+        expect(addsTo('agentic.agent_invoke.arrived').map((e) => e.attrs)).toEqual([
+            { depth: '2' },
+            { depth: '>10' },
+            { depth: '1' },
+        ]);
+    });
+});
+
+describe('recordHostedSessionUsage', () => {
+    it('counts a metered session and observes the seconds Inflect pays for', () => {
+        recordHostedSessionUsage({ outcome: 'METERED', activeSeconds: 42 });
+
+        expect(addsTo('agent.hosted.session.usage').map((e) => e.attrs)).toEqual([{ outcome: 'METERED' }]);
+        expect(recordsTo('agent.hosted.session.seconds')).toEqual([
+            { instrument: 'agent.hosted.session.seconds', value: 42, attrs: undefined },
+        ]);
+    });
+
+    it('counts an unknown read but observes NO seconds, never a zero', () => {
+        recordHostedSessionUsage({ outcome: 'READ_FAILED' });
+        recordHostedSessionUsage({ outcome: 'STILL_RUNNING', activeSeconds: 0 });
+
+        expect(addsTo('agent.hosted.session.usage').map((e) => e.attrs)).toEqual([
+            { outcome: 'READ_FAILED' },
+            { outcome: 'STILL_RUNNING' },
+        ]);
+        expect(recordsTo('agent.hosted.session.seconds')).toEqual([]);
+    });
+
+    it('does not observe a metered session whose seconds were not reported', () => {
+        recordHostedSessionUsage({ outcome: 'METERED' });
+        expect(addsTo('agent.hosted.session.usage')).toHaveLength(1);
+        expect(recordsTo('agent.hosted.session.seconds')).toEqual([]);
+    });
+
+    it('reuses its histogram on the next metered session', () => {
+        recordHostedSessionUsage({ outcome: 'METERED', activeSeconds: 7 });
+        expect(recordsTo('agent.hosted.session.seconds').map((e) => e.value)).toEqual([7]);
+    });
+});
+
+// ══════════════════════════════════════════════════════════════════════
+// Every instrument is built ONCE — kept last, after every test above has
+// built what it uses at least once
+// ══════════════════════════════════════════════════════════════════════
+
+describe('instrument construction', () => {
+    it('hands back the same repository error counter every time', () => {
+        expect(getRepositoryErrorCounter()).toBe(getRepositoryErrorCounter());
+    });
+
+    it('reuses every instrument on a second call instead of registering it again', () => {
+        // A second call to each recorder the tests above already exercised:
+        // each lands on the instrument it built the first time.
+        recordAggregationCacheMiss('control-coverage', 12);
+        recordAuditStreamDelivery({ outcome: 'success', status: 200, attempts: 1, durationMs: 10 });
+        recordAuditStreamBufferOverflow();
+        recordVerificationEmailDelivery({ outcome: 'sent', flow: 'register' });
+        recordVerificationEmailDelivery({ outcome: 'failed', flow: 'register' });
+        recordSlowQuery('Risk');
+        recordAiRiskAssessment({ provider: 'stub', outcome: 'success', durationMs: 1, fallback: true, suggestionCount: 1 });
+        recordAiDecisionLogged({ provider: 'anthropic', feature: 'risk-suggest', guardBlocked: true });
+        recordAiDecisionOutcome({ outcome: 'ACCEPTED' });
+
+        const built = new Map<string, number>();
+        for (const name of instrumentCreations) built.set(name, (built.get(name) ?? 0) + 1);
+        const twice = [...built].filter(([, n]) => n > 1).map(([name]) => name);
+        expect(twice).toEqual([]);
+        expect(built.get('cache.aggregation.miss')).toBe(1);
+        expect(built.get('agentic.fanout.halted')).toBe(1);
+        expect(built.get('agent.hosted.session.seconds')).toBe(1);
     });
 });
