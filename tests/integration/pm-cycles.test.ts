@@ -14,6 +14,9 @@
  *   - the usecases the routes call: one-off cycles and their overlap, a
  *     schedule filling its windows, an item's cycle, an upcoming cycle's
  *     delete, a move to another team leaving the cycle, and who may do what;
+ *   - an item's cycle in the views (A6c): the list's cycle filter with `none`
+ *     and `current`, a create into a cycle, and the cycles the view
+ *     configuration carries;
  *   - the burn-up read from the record (A6b), and the nightly rollover
  *     closing an ended cycle once and moving its unfinished items on.
  *
@@ -36,7 +39,8 @@ import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { listWorkflowStates } from '@/app-layer/usecases/pm/workflow-state';
-import { createWorkItem, deleteWorkItem, getWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, deleteWorkItem, getWorkItem, listWorkItems, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
+import { getPmWorkItemViewConfig } from '@/app-layer/usecases/pm/work-item-views';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { rolloverWorkspaceCycles } from '@/app-layer/usecases/pm/cycle-rollover';
@@ -365,6 +369,36 @@ describeFn('the PM cycles and the transition record', () => {
             // A second run the same day, the usecase called directly, closes and moves nothing.
             const second = await rolloverWorkspaceCycles(await buildTenantSystemJobContext({ tenantId: A, job: 'pm-cycle-rollover' }));
             expect(second).toMatchObject({ cyclesClosed: 0, itemsMoved: 0 });
+        });
+    });
+
+    describe("an item's cycle in the views", () => {
+        it('the list filters by cycle ids, none and current, a create joins a cycle, and the configuration names the cycles', async () => {
+            const owner = as('owner', 'OWNER');
+            const plan = await createTeam(owner, { name: 'Plan' });
+            const planProject = await createProject(owner, { teamId: plan.id, name: 'Planning', keyPrefix: 'PLN' });
+            const now = await createCycle(owner, { teamId: plan.id, startsOn: day(-2), endsOn: day(5) });
+            const later = await createCycle(owner, { teamId: plan.id, startsOn: day(6), endsOn: day(12) });
+            const inNow = await createWorkItem(owner, { projectId: planProject.id, typeId, title: 'Now', cycleId: now.id });
+            expect(inNow.cycleId).toBe(now.id);
+            await createWorkItem(owner, { projectId: planProject.id, typeId, title: 'Later', cycleId: later.id });
+            await createWorkItem(owner, { projectId: planProject.id, typeId, title: 'Outside' });
+            // Another team's cycle, or a completed one, takes no new item.
+            const other = (await listCycles(owner, { teamId: otherTeamId }))[0]!;
+            expect(await reason(createWorkItem(owner, { projectId: planProject.id, typeId, title: 'X', cycleId: other.id }))).toMatch(/^400: .* belongs to another team\.$/);
+
+            const ids = async (cycleId: string) =>
+                (await listWorkItems(owner, { projectId: planProject.id, cycleId })).items.map((i) => i.title).sort();
+            expect(await ids(now.id)).toEqual(['Now']);
+            expect(await ids('none')).toEqual(['Outside']);
+            expect(await ids(`none,${later.id}`)).toEqual(['Later', 'Outside']);
+            expect(await ids('current')).toEqual(['Now']);
+            expect(await ids('current,none')).toEqual(['Now', 'Outside']);
+
+            const config = await getPmWorkItemViewConfig(owner);
+            expect(config.cycles.filter((c) => c.teamId === plan.id).map((c) => c.status)).toEqual(['upcoming', 'current']);
+            // A module VIEWER reads them too (it holds `pm_cycles.view`).
+            expect((await getPmWorkItemViewConfig(as('viewer', 'VIEWER'))).cycles.length).toBeGreaterThan(0);
         });
     });
 });

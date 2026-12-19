@@ -90,6 +90,7 @@ const CONFIG: WorkItemViewConfig = {
     types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
     labels: [],
     customFields: [],
+    cycles: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
 const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
@@ -109,6 +110,7 @@ function item(over: Partial<WorkItemRow>): WorkItemRow {
         assigneeId: null,
         createdByUserId: 'u-ana',
         parentId: null,
+        cycleId: null,
         sortKey: 'a0',
         startDate: null,
         dueDate: null,

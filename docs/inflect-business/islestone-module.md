@@ -1678,6 +1678,24 @@ As built (A6b, the burn-up and the rollover):
 - **Plan checks**: "cycles: the burn-up's items and rows" at Islestone's
   budgets, and the rollover's page read beside "cycle delete: its items".
 
+As built (A6c1, an item's cycle in the views):
+- **The list's filter** (`cycleId` on `GET /pm/work-items`, in the filter
+  keys and a saved view's filters): cycle ids and `none`, comma-joined, and
+  `current`, which the usecase turns into the ids of the cycles current today
+  (each team's) before the repository builds its `where`. The placement rule
+  decides ids and `none` from the row and leaves `current` to the server.
+- **The view configuration** carries every team's cycles (`viewCyclesInTx`,
+  none without `pm_cycles.view`), for the filter's options, the column and
+  the pickers; the client indexes them (`cycleById`, `openCyclesOfTeam`).
+- **The item's cycle**: the detail's Cycle picker (the team's cycles that
+  take items, the held one kept when it has completed) through `PUT
+  /pm/work-items/:id/cycle` with `If-Match`; the create dialog's Cycle field,
+  and `cycleId` on a create (`assertCycleTakesItems`: the project's team's, not
+  completed); the list's Cycle column, hidden by default. The item row
+  carries `cycleId`.
+- **Cut to A6c1**: the Cycles pages and a cycle's page are A6c2's; board
+  lanes by cycle are A6c3's.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
