@@ -399,6 +399,17 @@ function assertDeferredTools(
 }
 
 /**
+ * The pure half of a save, for a caller that must know a version would be
+ * accepted before it writes anything else: the agent builder registers the
+ * agent first and saves its first version after (Inflect Business P11.3c).
+ * Throws the save's own refusals, by name; reads and writes nothing. The save
+ * still asks everything again, the grants and the skills included.
+ */
+export function checkAgentProfileVersionInput(input: AgentProfileVersionInput): void {
+    prepareVersion(input);
+}
+
+/**
  * Sanitise, cap and scan the instructions; dedupe and sort the lists. Text the
  * scan refuses is refused here, by rule id, and never stored. The tools named
  * in the text must be the profile's own tools (`skill.undeclared_tool`), so the

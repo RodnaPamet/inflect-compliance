@@ -139,6 +139,7 @@ the ones with a route root.
 | Audit log and the SIEM audit stream | Platform | Every module's events go to one hash-chained trail |
 | Automation rules and webhooks | Platform | Every module emits events onto one backbone |
 | Agent runs, proposals and the AI settings (`agent-runs`, `agent-proposals`, `admin/ai-features` and the engine settings) | Platform | One engine for every module (U25): a run's steps and a proposal's payload can name records of any module whose tools the agent was offered |
+| The lightweight agent builder (`admin/agent-builder`) | Platform | One builder for every module (U25, P11.3c): it registers agents whose whole authority is the held modules' agent tools, through the register's own usecases; the full register (`admin/agents`) stays GRC |
 | Assistant, MCP and A2A | GRC | Agents read through the tool registry, which spans registers; module tools join it from each module's `agent-tools.ts`, offered only while the module's grant holds |
 | Audits | GRC, shared with Audit | A Compliance workspace runs audits on itself, an audit firm on its clients |
 | `Employee` | GRC | Its status has one write seam (HRIS sync) and drives the JML leaver pass |

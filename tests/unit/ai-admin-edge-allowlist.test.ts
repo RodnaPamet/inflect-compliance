@@ -110,7 +110,7 @@ const adminPages = repoFiles({ under: PAGE_ADMIN_DIR, extensions: ['page.tsx'] }
 beforeEach(() => jest.clearAllMocks());
 
 describe('AI_ADMIN_ADMIN_PATH_PREFIXES — the whole allowlist, pinned', () => {
-    it('is exactly these six subtrees (set equality, no duplicates)', () => {
+    it('is exactly these seven subtrees (set equality, no duplicates)', () => {
         expect([...AI_ADMIN_ADMIN_PATH_PREFIXES].sort()).toEqual(
             [
                 // #3861 — A2A host consumers. Added as the SIXTH, and the pin
@@ -122,6 +122,11 @@ describe('AI_ADMIN_ADMIN_PATH_PREFIXES — the whole allowlist, pinned', () => {
                 // another organisation's agent under the `admin/agents` entry
                 // below. Same authority, same keys, a different subtree.
                 '/api/t/[slug]/admin/a2a',
+                // Inflect Business P11.3c (U25) — the lightweight agent
+                // builder, the SEVENTH. Admissible for the same reason as
+                // a2a: every route takes `admin.agent_registry`, which an
+                // AI_ADMIN holds, over the register's own usecases.
+                '/api/t/[slug]/admin/agent-builder',
                 '/api/t/[slug]/admin/agents',
                 '/api/t/[slug]/admin/mcp/quarantine',
                 '/t/[slug]/admin/agents',

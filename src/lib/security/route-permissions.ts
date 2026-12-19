@@ -1127,6 +1127,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'permission grants the power to change them from here.',
     },
 
+    // ── Lightweight agent builder (Inflect Business P11.3c; U25) ────
+    {
+        path: new RegExp(`^${T}\\/admin\\/agent-builder(\\/.*)?$`),
+        permission: 'admin.agent_registry',
+        note:
+            'The lightweight agent builder a module workspace uses: it ' +
+            'registers an agent whose whole authority is the held modules\' ' +
+            'agent tools, saves and submits its behaviour, and walks the ' +
+            'same four-eyes approval, risk assessment and switch-on as the ' +
+            'register, by calling the register\'s own usecases. So it takes ' +
+            'the register key, never a weaker one, and it is a SIBLING of ' +
+            'admin/agents/ rather than a child: that subtree is GRC and its ' +
+            '[agentId] segment would read "agent-builder" as an agent id.',
+    },
+
     // ── Agent oversight settings (round 15) ────────────────────────
     {
         path: new RegExp(`^${T}\\/admin\\/agent-oversight(\\/.*)?$`),

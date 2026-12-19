@@ -3699,8 +3699,10 @@ tenant-wide admin key (see the Epic 1 "Role model" paragraph for its
 
 - **The edge admits it to `AI_ADMIN_ADMIN_PATH_PREFIXES` and nowhere else
   under `/admin`** (`src/lib/auth/guard.ts`): `/api/t/:slug/admin/agents`,
-  plus two agent-key APIs outside it — `/api/t/:slug/admin/a2a` (A2A host
-  consumers, #3861) and `/api/t/:slug/admin/mcp/quarantine` — and the three
+  plus three agent-key APIs outside it — `/api/t/:slug/admin/a2a` (A2A host
+  consumers, #3861), `/api/t/:slug/admin/agent-builder` (the lightweight
+  builder, Inflect Business P11.3c) and `/api/t/:slug/admin/mcp/quarantine` —
+  and the three
   agent redirect pages still under `/t/:slug/admin`. Matching is on
   segment boundaries, never a bare `startsWith`, and a non-canonical path (a
   `%`, a backslash, an empty or dot segment) is refused rather than reasoned
@@ -5217,6 +5219,25 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tool or session, a model or tool call; "agent" alone never matches), and
   module code touches no `agentic.prisma` table, nor `AiDecisionLog` or
   `AgentActionReceipt`, whatever the map says their owner is.
+  The lightweight builder (P11.3c) is `admin/agent-builder`, a PLATFORM root
+  beside `admin/agents` (`usecases/agent-builder.ts`, every route a literal
+  `requirePermission('admin.agent_registry')`, behind `AGENT_PROFILES`). It is
+  not a second register: building calls the register's own usecases in
+  order (`registerAgentInTx`, `grantAgentTool`, `createAgentProfile`,
+  `submitAgentProfileVersion`), and approval, Test run, risk assessment and
+  switch-on are the register's acts, four-eyes included. It offers only the
+  held modules' agent tools (`builderToolsFor`, from
+  `MCP_MODULE_READ_TOOL_NAMES`) and templates (each module's
+  `src/lib/modules/<m>/agent-templates.ts`, read through
+  `src/lib/modules/agent-templates.ts`, a SEAM), and it derives the
+  register's answers (autonomy, data scope) from the tools, never from the
+  caller; the EU AI Act questionnaire is the person's, all four answers. It
+  shows and acts on only agents whose whole authority is module tools
+  (`isBuilderAgent`); any other agent is a 404 (`AGENT_NOT_IN_BUILDER`) and no
+  register act is called. Refusals are literal sentences at their throws, so
+  the error dictionary carries their Bulgarian. A same-name build is refused
+  under a per-workspace advisory lock (`AGENT_NAME_IN_USE`), so a second click
+  makes no second agent.
 - **Explicit module policy** (P02.1b): an organization in `EXPLICIT` mode
   (`Organization.modulePolicy`, one-way, set by the platform operator only
   while it has no workspace) reaches the Platform surfaces and the modules it
