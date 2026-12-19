@@ -202,6 +202,11 @@ export const workItemListSelect = {
     cycleId: true,
     /** A7a: the project milestone the item counts towards. */
     milestoneId: true,
+    /** A7d: the repeat the item is an occurrence of, and its date. */
+    recurrenceId: true,
+    occurrenceOn: true,
+    /** A7d: the repeat set on the item, for the series mark. */
+    repeat: { select: { id: true } },
     createdByUserId: true,
     parentId: true,
     sortKey: true,
@@ -773,6 +778,31 @@ export class WorkItemRepository {
      * `deletedAt` or visibility, for the reason {@link idsInCycleIncludingDeleted} gives.
      */
     /**
+     * A repeat's source as the job finds it (A7d): visible to the rule's
+     * owner, deleted or not (a deleted source holds the rule,
+     * `SOURCE_DELETED`, so the read must see it), its project's archive state
+     * with it.
+     */
+    static async recurrenceSource(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
+        return db.workItem.findFirst({
+            // Deliberately not narrowed by `deletedAt`: a deleted source is a finding (it holds the rule).
+            where: { id, tenantId: ctx.tenantId, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            select: { id: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true, archivedAt: true } } },
+        });
+    }
+
+    /**
+     * Is there already an item for this occurrence (a copy made before a hold
+     * and a resume)? Deleted ones count: the occurrence unique covers them,
+     * and a deleted copy is not made again (A7d).
+     */
+    static async occurrenceExists(db: PrismaTx, ctx: RequestContext, recurrenceId: string, occurrenceOn: Date): Promise<boolean> {
+        // Deliberately not narrowed by `deletedAt` or visibility: the unique index is not.
+        const hit = await db.workItem.findFirst({ where: { tenantId: ctx.tenantId, recurrenceId, occurrenceOn }, select: { id: true } });
+        return hit !== null;
+    }
+
+    /**
      * A project's open, live items for "Save as template" (A7c2): the
      * top-level ones (`parentIds` null) or the open sub-items of the given
      * parents, in the project's order. Bounded by the caller's template caps.
@@ -970,6 +1000,9 @@ export class WorkItemRepository {
             cycleId?: string | null;
             /** A7a: the milestone the new item counts towards. */
             milestoneId?: string | null;
+            /** A7d: the repeat this item is an occurrence of, and its date. */
+            recurrenceId?: string | null;
+            occurrenceOn?: Date | null;
         },
     ) {
         const row = await db.workItem.create({

@@ -536,6 +536,8 @@ model Tenant {
   pmWorkItemTemplateLabels WorkItemTemplateLabel[]
   pmProjectTemplates       ProjectTemplate[]
   pmMilestones          Milestone[]
+  // A7d: repeats.
+  pmWorkItemRecurrences WorkItemRecurrence[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").

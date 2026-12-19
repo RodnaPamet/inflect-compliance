@@ -21251,7 +21251,13 @@
       "PROJECT_TEMPLATE_UPDATED": "Project template updated",
       "PROJECT_TEMPLATE_ARCHIVED": "Project template archived",
       "PROJECT_TEMPLATE_RESTORED": "Project template restored",
-      "PROJECT_TEMPLATE_DELETED": "Project template deleted"
+      "PROJECT_TEMPLATE_DELETED": "Project template deleted",
+      "RECURRENCE_SET": "Repeat set",
+      "RECURRENCE_UPDATED": "Repeat changed",
+      "RECURRENCE_HELD": "Repeat put on hold",
+      "RECURRENCE_RESUMED": "Repeat resumed",
+      "RECURRENCE_REMOVED": "Repeat stopped",
+      "RECURRENCE_ENDED": "Repeat ended"
     },
     "entity": {
       "access_review": "Access review",
@@ -21705,7 +21711,8 @@
       "milestone": "Milestone",
       "work_item_template": "Item template",
       "work_item_template_label": "Item template label",
-      "project_template": "Project template"
+      "project_template": "Project template",
+      "work_item_recurrence": "Repeat"
     }
   },
   "workspaceText": {

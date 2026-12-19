@@ -131,3 +131,74 @@ model ProjectTemplate {
   @@index([tenantId, sortKey])
   @@schema("pm")
 }
+
+// ─────────────────────────────────────────────────────────────────
+//  Repeats (Islestone module A7d; Islestone's sub-phase 2.5d, same
+//  licensor). What Prisma cannot declare lives in migration
+//  `20261219260000_pm_repeats`: the CHECKs, the occurrence unique, the
+//  item's rule link ON DELETE SET NULL ("recurrenceId"), row-level security
+//  with the module-visibility policy, and the grants.
+// ─────────────────────────────────────────────────────────────────
+
+/// How often a repeat comes round.
+enum RecurrenceFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+
+  @@schema("pm")
+}
+
+/// Why a repeat is on hold (Islestone's ADR 0006: Hold, never Pause).
+enum RecurrenceHold {
+  OWNER_NOT_ACTIVE
+  OWNER_NOT_PERMITTED
+  SOURCE_DELETED
+  PROJECT_ARCHIVED
+  ENDED
+  HELD_BY_MEMBER
+
+  @@schema("pm")
+}
+
+/// A repeat set on a work item: one per item. The nightly
+/// `pm-work-item-recurrence` job makes each occurrence as its owner.
+model WorkItemRecurrence {
+  id               String              @id @default(cuid())
+  tenantId         String
+  sourceWorkItemId String
+  frequency        RecurrenceFrequency
+  /// Every N days, weeks, months or years: 1 to 99 (a CHECK).
+  interval         Int                 @default(1)
+  /// Weekly only: 0 (Sunday) to 6 (Saturday) (a CHECK).
+  weekdays         Int[]
+  /// The series' first date: the item's due date when the repeat was set.
+  firstOn          DateTime            @db.Date
+  endsOn           DateTime?           @db.Date
+  /// The number of times, the item itself counted: 2 to 1000 (a CHECK).
+  maxOccurrences   Int?
+  /// Days before an occurrence is due that it is made: 0 to 30 (a CHECK).
+  leadDays         Int                 @default(3)
+  /// The occurrence the rule waits for; null once it has ended.
+  nextOccurrenceOn DateTime?           @db.Date
+  /// How many occurrences the job has made.
+  occurrenceCount  Int                 @default(0)
+  /// Who the job acts as: whoever last set or resumed the repeat (an actor stamp; no FK).
+  ownerUserId      String
+  heldAt           DateTime?
+  heldReason       RecurrenceHold?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  source      WorkItem   @relation("PmRecurrenceSource", fields: [sourceWorkItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  occurrences WorkItem[] @relation("PmRecurrenceOccurrences")
+
+  @@unique([id, tenantId])
+  /// One repeat per item.
+  @@unique([sourceWorkItemId, tenantId])
+  /// The job's scan.
+  @@index([tenantId, nextOccurrenceOn])
+  @@schema("pm")
+}

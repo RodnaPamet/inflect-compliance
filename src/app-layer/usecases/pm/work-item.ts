@@ -385,14 +385,24 @@ function overridesOf(input: CreateWorkItemInput): TemplateOverrides {
     return out;
 }
 
+/** What only an in-process caller passes to a create: the repeat job (A7d). */
+export interface CreateInTxOptions {
+    /** The repeat this item is an occurrence of, and its date. */
+    recurrence?: { recurrenceId: string; occurrenceOn: string };
+    /** Sub-items the caller projected itself (a repeat's copy of its source's). */
+    subItems?: ReadonlyArray<{ title: string }>;
+    /** Added to the `WORK_ITEM_CREATED` entry's metadata. */
+    metadata?: Readonly<Record<string, unknown>>;
+}
+
 /**
  * The create inside a caller's transaction (the caller holds the project's
- * sequence queue and, with a parent, the graph queue).
+ * sequence queue and, with a parent or sub-items, the graph queue).
  */
-export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, input: CreateWorkItemInput): Promise<CreatedWorkItemDto> {
+export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, input: CreateWorkItemInput, opts: CreateInTxOptions = {}): Promise<CreatedWorkItemDto> {
     // The graph lock comes FIRST, before any row read or lock (a template may
     // bring sub-items, which are parent links).
-    if (takesGraphLock(input)) await lockWorkItemGraph(db, ctx.tenantId);
+    if (takesGraphLock(input) || (opts.subItems?.length ?? 0) > 0) await lockWorkItemGraph(db, ctx.tenantId);
     const v = await visibleProjects(ctx, db);
     const project = await ProjectRepository.getVisible(db, ctx, v, input.projectId);
     if (!project) throw notFound('Project not found');
@@ -441,7 +451,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     assertStartNotAfterDue(plan.startDate, plan.dueDate);
     const labelIds = uniqueIds(plan.labelIds ?? []);
     if (labelIds.length > 0) await assertLabelsUsable(db, ctx, labelIds, project.teamId);
-    const subItems = fromTemplate?.subItems ?? [];
+    const subItems = fromTemplate?.subItems ?? opts.subItems ?? [];
     if (input.parentId) await assertParentAllowed(db, ctx, v, input.parentId, { projectId: project.id, subtreeHeight: subItems.length > 0 ? 1 : 0 });
     if (plan.cycleId) await assertCycleTakesItems(db, ctx, plan.cycleId, project.teamId);
     if (plan.milestoneId) await assertMilestoneOfProject(db, ctx, plan.milestoneId, project.id);
@@ -479,6 +489,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         cancelledAt: effects.cancelledAt ?? null,
         cycleId: plan.cycleId ?? null,
         milestoneId: plan.milestoneId ?? null,
+        recurrenceId: opts.recurrence?.recurrenceId ?? null,
+        occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
     });
     if (labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, labelIds);
     // The values after the row: a person value's membership is locked after the item (a removal's order).
@@ -499,6 +511,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             milestoneId: row.milestoneId,
             ...(customFieldIds.length ? { customFieldIds } : {}),
             ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
+            ...opts.metadata,
         },
     });
     // The template's sub-items, in its order, in this transaction.
