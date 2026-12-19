@@ -2019,6 +2019,23 @@ As built (A8d, the Intake pages):
   "Block this sender" (A9), the rail's count of new requests (with A12's
   bells).
 
+As built (A9a, the module email seam and the requester emails):
+- **A module's email** is built by the module: Platform's `enqueueEmail` asks
+  `buildModuleEmail` (`src/lib/modules/email-templates.ts`) first, which
+  answers `null` for every Platform and GRC type and, for a module's type (its
+  prefix, decision 845), imports that module's declared templates
+  (`src/lib/modules/<m>/emails`, a SEAM in `eslint-rules/module-boundaries.js`).
+  A module email's payload names its module (`ModuleEmailPayload`), and a type
+  with another module's payload, or with no template, throws.
+- **The PM templates** (`src/lib/modules/pm/emails.ts`): a public form's
+  requester's four emails, in the workspace's language
+  (`modules.pm.emails.intake.*`): confirm the address, accepted, declined (the
+  reason and the explanation) and merged. They name the form and the request's
+  short reference, never the request's text, and link nowhere into the app.
+- `tests/guards/pm-notification-types-not-written.test.ts` now reads the
+  module's tree as ported (`src/app-layer/<layer>/pm/`, `src/lib/pm/`,
+  `src/components/pm/`, the module's pages and routes).
+
 As built (A10a, waiting on):
 - **The person an item waits on**: `WorkItem.waitingOnUserId`, beside the
   assignee and never instead of them, keyed `(waitingOnUserId, tenantId)` to
@@ -2566,6 +2583,16 @@ product while it builds.
 - *Decided, as recommended: A.* The action is `audit-entity-index`
   (`deploy/vm-apply/remote.sh`), shipped before the release that carries the
   migration; `docs/deployment.md` names it.
+
+**848. The public intake forms' bot defence (A9).** Islestone defends a public
+form with a signed form token (one request per token, at least 3 seconds and
+at most 24 hours old), a proof-of-work solved in the browser, a trap field,
+per-IP limits, a per-form daily cap and a 2,000-a-day workspace cap; inflect's
+CRM public intake has per-IP limits and an idempotency key.
+- A. Port Islestone's as it is, inside the module under `/api/pm-intake/`.
+- B. Follow CRM's intake.
+- C. One shared defence in Platform for CRM's and PM's public forms.
+- *Decided, as recommended: A.* CRM's public intake is unchanged.
 
 **849. Where My Work's "Waiting on me" is built.** Islestone's section of the
 items waiting on the reader, and the list's `waitingOnId=me`, belong to its
