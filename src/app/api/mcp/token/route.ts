@@ -9,9 +9,14 @@
  * ## Authorization
  *
  * The subject token IS the credential, so there is no session and no
- * `requirePermission` here — the same shape as `/api/mcp` itself, and it carries
- * the same `PROTOCOL_CREDENTIAL` classification in
- * `tests/guardrails/api-route-has-some-authorization.test.ts`. `exchangeMcpToken`
+ * `requirePermission` here — the same shape as `/api/mcp` itself. It held the
+ * same `PROTOCOL_CREDENTIAL` exemption in
+ * `tests/guardrails/api-route-has-some-authorization.test.ts` until that
+ * guardrail's call graph began to find a permission decision behind
+ * `exchangeMcpToken` (the module check in `createAgentProposal`, reached
+ * syntactically through the external tools an invocation is built with; a
+ * token exchange proposes nothing). It still reaches every decision only
+ * through `exchangeMcpToken`, which is the credential: `exchangeMcpToken`
  * runs the full chain the tool surface runs: `verifyApiKey`, the MCP capability
  * scope, the agent-registration gate, principal resolution, and the
  * deny-by-default tool allowlist. A token can therefore never be minted for a

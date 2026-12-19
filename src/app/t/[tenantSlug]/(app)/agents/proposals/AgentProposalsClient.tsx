@@ -48,6 +48,12 @@ import { proposalRefusalKey } from '@/lib/agentic/proposal-refusal-keys';
 export interface ProposalRow {
     id: string;
     kind: string;
+    /**
+     * A MODULE proposal's module and action (P11.3c3), which name it; null or
+     * absent for every other kind.
+     */
+    sourceModule?: string | null;
+    moduleAction?: string | null;
     /** CREATE or UPDATE — decides which rendering the diff panel produces. */
     operation: string;
     status: string;
@@ -552,9 +558,9 @@ export function AgentProposalsClient({
     }
 
     /** The kind's name; a kind this client does not know is shown as stored. */
-    function kindLabel(kind: string): string {
-        const key = proposalKindLabelKey(kind);
-        return key ? t(key) : kind;
+    function kindLabel(p: ProposalRow): string {
+        const key = proposalKindLabelKey(p.kind, p);
+        return key ? t(key) : p.kind;
     }
 
     /**
@@ -718,7 +724,7 @@ export function AgentProposalsClient({
                                         onCheckedChange={() => toggleSelected(p.id)}
                                     />
                                     <StatusBadge variant="info" data-testid={`proposal-kind-${p.id}`}>
-                                        {kindLabel(p.kind)}
+                                        {kindLabel(p)}
                                     </StatusBadge>
                                     <StatusBadge
                                         variant={p.operation === 'UPDATE' ? 'warning' : 'neutral'}

@@ -435,6 +435,69 @@ export async function createCrmTask(
     return created;
 }
 
+/** A follow-up an agent proposes, as the review queue stores it. */
+export interface CrmTaskProposalTarget {
+    account: { id: string; name: string };
+    deal: { id: string; name: string } | null;
+    title: string;
+    description: string | null;
+    /** The deadline as stated, its zone made canonical, or `null`. */
+    due: { kind: 'DATE'; on: string; timeZone: string } | { kind: 'TIME'; at: string; timeZone: string } | null;
+}
+
+/**
+ * Read and check a follow-up an agent proposes (Inflect Business P11.3c3),
+ * under the proposer's own context, before it joins the review queue: the
+ * account and deal as the proposer may see them, the title, text and deadline
+ * as `createCrmTask` would take them, and the names the reviewer is shown.
+ * Nothing is written.
+ *
+ * A private account is refused: a proposal is read by every reviewer of the
+ * workspace's queue, and a private record is its owner's alone. Approving the
+ * proposal later runs `createCrmTask` as the approver, which asks every check
+ * again.
+ */
+export async function readCrmTaskProposalTarget(
+    ctx: RequestContext,
+    input: { accountId: string; dealId?: string | null; title: string; description?: string | null; deadline?: CrmDeadlineInput | null },
+): Promise<CrmTaskProposalTarget> {
+    await assertCrm(ctx, 'accounts_manage', 'CrmAccount', isRecordId(input.accountId) ? input.accountId : '-');
+    const title = taskTitle(input.title);
+    const description = crmText(input.description);
+    const deadline = deadlineFrom(input.deadline);
+    return runInTenantReadContext(ctx, async (db) => {
+        if (!isRecordId(input.accountId)) throw notFound('Account not found.', { reason: 'CRM_ACCOUNT_NOT_FOUND' });
+        const account = await db.crmAccount.findFirst({
+            where: { id: input.accountId, tenantId: ctx.tenantId, ...visibleRecordWhere(ctx) },
+            select: { id: true, name: true, visibility: true },
+        });
+        if (!account) throw notFound('Account not found.', { reason: 'CRM_ACCOUNT_NOT_FOUND' });
+        if (account.visibility === 'PRIVATE') {
+            throw forbidden('A private account cannot be named in a proposal.', { reason: 'CRM_PROPOSAL_NEEDS_TEAM_ACCOUNT' });
+        }
+        let deal: CrmTaskProposalTarget['deal'] = null;
+        const dealId = input.dealId ?? null;
+        if (dealId !== null) {
+            if (!isRecordId(dealId)) throw notFound('Deal not found.', { reason: 'CRM_DEAL_NOT_FOUND' });
+            const row = await db.crmDeal.findFirst({
+                where: { id: dealId, tenantId: ctx.tenantId, ...visibleDealWhere(ctx) },
+                select: { id: true, title: true, accountId: true },
+            });
+            if (!row) throw notFound('Deal not found.', { reason: 'CRM_DEAL_NOT_FOUND' });
+            if (row.accountId !== account.id) {
+                throw badRequest('That deal is at another account.', { reason: 'CRM_TASK_DEAL_NOT_AT_ACCOUNT' });
+            }
+            deal = { id: row.id, name: row.title };
+        }
+        const due: CrmTaskProposalTarget['due'] = deadline === null
+            ? null
+            : deadline.kind === 'DATE'
+                ? { kind: 'DATE', on: deadline.on, timeZone: deadline.timeZone }
+                : { kind: 'TIME', at: deadline.at.toISOString(), timeZone: deadline.timeZone };
+        return { account: { id: account.id, name: account.name }, deal, title, description, due };
+    });
+}
+
 // ─── Commands ───────────────────────────────────────────────────────
 
 export interface CrmTaskCommandResult {

@@ -1124,6 +1124,8 @@ const PROPOSE_KIND_PLURAL: Readonly<Record<string, string>> = {
     POLICY: 'policies',
     FINDING: 'findings',
     PROCESS_MAP: 'process maps',
+    // P11.3c3: the records a held module's propose tools describe.
+    MODULE: 'the module records each module propose tool describes',
 };
 
 /**

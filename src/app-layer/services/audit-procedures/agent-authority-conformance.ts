@@ -38,6 +38,7 @@ import type { AttributeResult } from '@/lib/agentic/audit-procedure-library';
 import { judgeUnit } from '@/lib/agentic/audit-procedure-library';
 import { withholdingReasonForTool } from '@/lib/agentic/policy-card-evaluation';
 import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
+import { MCP_MODULE_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 
 import { groupBy, POPULATION_CAP, type PopulationReading, type ProcedureModule, type ProcedureReadContext } from './shared';
 
@@ -49,7 +50,11 @@ const HISTORY_CAP = 20_000;
 
 const GRANT_EVENTS = ['AGENT_TOOL_GRANTED', 'AGENT_TOOL_REVOKED', 'AGENT_RETIREMENT_TOOLS_DROPPED'] as const;
 const STATUS_EVENTS = ['AGENT_REGISTERED', 'AGENT_ACTIVATED', 'AGENT_SUSPENDED', 'AGENT_RETIRED'] as const;
-const PROPOSE_KIND = new Map(PROPOSE_TOOLS.map((t) => [t.name, t.kind as string] as const));
+// Every module's propose tools too (P11.3c3): a module tool queues kind MODULE.
+const PROPOSE_KIND = new Map<string, string>([
+    ...PROPOSE_TOOLS.map((t) => [t.name, t.kind as string] as const),
+    ...Object.values(MCP_MODULE_PROPOSE_TOOL_NAMES).flat().map((name) => [name, 'MODULE'] as const),
+]);
 
 interface HistoryRow {
     entityId: string;

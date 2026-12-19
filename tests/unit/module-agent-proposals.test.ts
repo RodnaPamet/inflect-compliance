@@ -1,0 +1,182 @@
+/**
+ * A module's proposal actions (Inflect Business P11.3c3; U25), with CRM's
+ * usecases mocked.
+ *
+ * A module proposes its records through the ONE proposal queue as kind
+ * MODULE. These hold the copies of each action's names equal (the leaf
+ * catalogue the client and the tool lists read, against the registry the
+ * queue reads), each module tool's authority to the action's own key and
+ * scope, the review surfaces' fail-closed reading of a MODULE row, and what
+ * CRM's task action stores and creates. The wire (propose, then approve as a
+ * person) is proved in `tests/integration/crm-agent-proposals.test.ts`.
+ */
+jest.mock('@/app-layer/usecases/crm/tasks', () => ({
+    readCrmTaskProposalTarget: jest.fn(async () => ({
+        account: { id: 'acc1', name: 'Acme' },
+        deal: null,
+        title: 'Call back',
+        description: null,
+        due: { kind: 'DATE', on: '2027-01-15', timeZone: 'Europe/Sofia' },
+    })),
+    createCrmTask: jest.fn(async () => ({ task: { id: 'task1' } })),
+}));
+
+import { createCrmTask, readCrmTaskProposalTarget } from '@/app-layer/usecases/crm/tasks';
+import {
+    MODULE_PROPOSAL_ACTION_ENTRIES,
+    moduleProposalActionId,
+    moduleProposalEntry,
+} from '@/lib/agentic/module-proposal-catalogue';
+import { PROPOSAL_FIELD_NAMES } from '@/lib/agentic/proposal-labels';
+import { viewerMayApproveProposal } from '@/lib/agentic/proposal-approve-permission';
+import { proposalRefusalKey } from '@/lib/agentic/proposal-refusal-keys';
+import {
+    MCP_MODULE_PROPOSE_TOOL_NAMES,
+    MCP_TOOL_KEY_SCOPE,
+    MCP_TOOL_NAMES,
+    moduleOfMcpTool,
+} from '@/lib/mcp/tool-catalogue';
+import {
+    MODULE_PROPOSE_TOOLS,
+    PROPOSE_TOOLS,
+    isProposeTool,
+    moduleProposeToolsFor,
+    proposeToolsFor,
+} from '@/lib/mcp/tools/propose-tools';
+import { MODULE_PROPOSAL_ACTIONS, moduleProposalAction, moduleProposalActionOfTool, moduleProposalActions } from '@/lib/modules/agent-proposals';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { makeRequestContext } from '../helpers/make-context';
+
+const MODULES = Object.keys(MODULE_PROPOSAL_ACTIONS) as GrantedModuleId[];
+
+describe('the module proposal catalogue', () => {
+    it('the leaf entries are exactly the registry’s actions', () => {
+        const registry = moduleProposalActions().map((a) => ({
+            module: a.module,
+            action: a.action,
+            toolName: a.toolName,
+            permissionKey: a.permissionKey,
+        }));
+        expect(registry.length).toBeGreaterThan(0);
+        expect([...MODULE_PROPOSAL_ACTION_ENTRIES].map((e) => ({ ...e }))).toEqual(registry);
+    });
+
+    it.each(MODULES)('the tool names the leaf lists for %s are the registry’s', (m) => {
+        expect([...MCP_MODULE_PROPOSE_TOOL_NAMES[m]].sort()).toEqual(MODULE_PROPOSAL_ACTIONS[m].map((a) => a.toolName).sort());
+        expect(MODULE_PROPOSE_TOOLS[m].map((t) => t.name).sort()).toEqual(MODULE_PROPOSAL_ACTIONS[m].map((a) => a.toolName).sort());
+    });
+
+    it.each(moduleProposalActions().map((a) => [a.toolName, a] as const))(
+        '%s belongs to its module, is named for it, and names a storable action',
+        (_name, a) => {
+            expect(moduleOfMcpTool(a.toolName)).toBe(a.module);
+            expect(a.toolName.startsWith(`${a.module.toLowerCase()}_`)).toBe(true);
+            // The CHECK `AgentProposal_module_action_format`.
+            expect(a.action).toMatch(/^[a-z][a-z_]{0,39}$/);
+            expect((MCP_TOOL_NAMES as readonly string[]).includes(a.toolName)).toBe(true);
+            expect(MCP_TOOL_KEY_SCOPE[a.toolName as keyof typeof MCP_TOOL_KEY_SCOPE]).toBe(
+                `${a.resourceScope.resource}:${a.resourceScope.action}`,
+            );
+            expect(moduleProposalAction(a.module, a.action)?.toolName).toBe(a.toolName);
+            expect(moduleProposalActionOfTool(a.toolName)?.action).toBe(a.action);
+            expect(moduleProposalActionId(a.module, a.action)).toBe(`${a.module}_${a.action}`);
+        },
+    );
+
+    it('a row naming nothing, or an action this build does not know, names no action', () => {
+        expect(moduleProposalAction(null, null)).toBeNull();
+        expect(moduleProposalAction('CRM', 'nope')).toBeNull();
+        expect(moduleProposalAction('ERP', 'task')).toBeNull();
+        expect(moduleProposalEntry('CRM', null)).toBeNull();
+        expect(moduleProposalActionId('CRM', 'nope')).toBeNull();
+    });
+});
+
+describe('the module propose tools', () => {
+    it('each queues kind MODULE under its action’s own key, scope and module', () => {
+        for (const a of moduleProposalActions()) {
+            const tool = MODULE_PROPOSE_TOOLS[a.module].find((t) => t.name === a.toolName)!;
+            expect(tool.kind).toBe('MODULE');
+            expect(tool.authorize).toEqual({ keys: [a.permissionKey], basis: 'principal', mirrors: a.mirrors });
+            expect(tool.resourceScope).toEqual(a.resourceScope);
+            expect(tool.moduleAction).toEqual({ module: a.module, action: a.action, itemNoun: a.itemNoun });
+        }
+    });
+
+    it('resolve only for a workspace holding the module, and never join the legacy set', () => {
+        expect(moduleProposeToolsFor(null)).toEqual([]);
+        expect(moduleProposeToolsFor([])).toEqual([]);
+        expect(moduleProposeToolsFor(['ERP']).map((t) => t.name)).not.toContain('crm_propose_task');
+        expect(moduleProposeToolsFor(['CRM']).map((t) => t.name)).toContain('crm_propose_task');
+        expect(proposeToolsFor(null)).toEqual(PROPOSE_TOOLS);
+        expect(PROPOSE_TOOLS.some((t) => t.kind === 'MODULE')).toBe(false);
+        expect(isProposeTool('crm_propose_task')).toBe(true);
+    });
+});
+
+describe('the review surfaces read a MODULE row fail-closed', () => {
+    const editor = makeRequestContext('EDITOR', { tenantId: 't1', heldModules: ['CRM'] });
+    const withKey = { ...editor, appPermissions: { ...editor.appPermissions, crm: { ...(editor.appPermissions as never as { crm: object }).crm, accounts_manage: true } } } as typeof editor;
+    const withoutKey = { ...editor, appPermissions: { ...editor.appPermissions, crm: { ...(editor.appPermissions as never as { crm: object }).crm, accounts_manage: false } } } as typeof editor;
+    const ref = { sourceModule: 'CRM', moduleAction: 'task' };
+
+    it('offers Approve only to a viewer holding the action’s key', () => {
+        expect(viewerMayApproveProposal(withKey, 'MODULE', 'CREATE', ref)).toBe(true);
+        expect(viewerMayApproveProposal(withoutKey, 'MODULE', 'CREATE', ref)).toBe(false);
+    });
+
+    it('never offers Approve for a MODULE row with no action, or one this build does not know', () => {
+        expect(viewerMayApproveProposal(withKey, 'MODULE', 'CREATE')).toBe(false);
+        expect(viewerMayApproveProposal(withKey, 'MODULE', 'CREATE', { sourceModule: 'CRM', moduleAction: 'nope' })).toBe(false);
+        expect(viewerMayApproveProposal(withKey, 'MODULE', 'CREATE', { sourceModule: null, moduleAction: null })).toBe(false);
+    });
+
+    it.each([
+        ['MODULE_PROPOSALS_NOT_AVAILABLE', 'moduleNotAvailable'],
+        ['MODULE_PROPOSAL_NOT_HELD', 'moduleNotHeld'],
+        ['MODULE_PROPOSAL_NOT_EDITABLE', 'moduleNotEditable'],
+        ['MODULE_PROPOSAL_UNREADABLE', 'moduleUnreadable'],
+        ['MODULE_PROPOSAL_APPROVER_NEEDS_KEY', 'moduleNeedsKey'],
+    ])('words the refusal %s', (reason, key) => {
+        expect(proposalRefusalKey({ error: { details: { reason } } })).toBe(key);
+    });
+});
+
+describe('CRM’s task proposal action', () => {
+    const action = moduleProposalAction('CRM', 'task')!;
+    const ctx = makeRequestContext('EDITOR', { tenantId: 't1', userId: 'u1', heldModules: ['CRM'] });
+
+    it('takes no member it does not name, a tenantId or an assignee included', () => {
+        const item = { accountId: 'acc1', title: 'Call back' };
+        expect(action.itemSchema.safeParse(item).success).toBe(true);
+        expect(action.itemSchema.safeParse({ ...item, tenantId: 'other' }).success).toBe(false);
+        expect(action.itemSchema.safeParse({ ...item, assigneeUserId: 'u2' }).success).toBe(false);
+        expect(action.itemSchema.safeParse({ title: 'No account' }).success).toBe(false);
+    });
+
+    it('reads what the item names as the proposer, and stores what the module read', async () => {
+        const stored = await action.prepare(ctx, { accountId: 'acc1', title: 'Call back' });
+        expect(readCrmTaskProposalTarget).toHaveBeenCalledWith(ctx, expect.objectContaining({ accountId: 'acc1', title: 'Call back' }));
+        expect(action.storedSchema.safeParse(stored).success).toBe(true);
+    });
+
+    it('shows the reviewer only fields the queue has labels for', async () => {
+        const stored = await action.prepare(ctx, { accountId: 'acc1', title: 'Call back' });
+        const fields = action.reviewFields(stored);
+        expect(fields.map((f) => f.field)).toEqual(['title', 'account', 'deal', 'due', 'description']);
+        for (const f of fields) expect((PROPOSAL_FIELD_NAMES as readonly string[]).includes(f.field)).toBe(true);
+        expect(fields.find((f) => f.field === 'account')?.value).toBe('Acme');
+        expect(fields.find((f) => f.field === 'deal')?.value).toBeNull();
+        expect(fields.find((f) => f.field === 'due')?.value).toBe('2027-01-15 (Europe/Sofia)');
+    });
+
+    it('creates the task through CRM’s own usecase as the approver, keyed by the proposal', async () => {
+        const stored = await action.prepare(ctx, { accountId: 'acc1', title: 'Call back' });
+        const approver = makeRequestContext('ADMIN', { tenantId: 't1', userId: 'u2', heldModules: ['CRM'] });
+        await expect(action.apply(approver, stored, { proposalId: 'p1' })).resolves.toEqual({ entityId: 'task1' });
+        expect(createCrmTask).toHaveBeenCalledWith(
+            approver,
+            expect.objectContaining({ accountId: 'acc1', dealId: null, title: 'Call back', createKey: 'agent-proposal-p1' }),
+        );
+    });
+});

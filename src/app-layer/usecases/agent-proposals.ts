@@ -70,7 +70,9 @@ import { buildProposalDiff } from '@/app-layer/usecases/agent-proposal-diff';
 import { ExternalWriteProposalPayloadSchema } from '@/lib/agentic/external-write-proposal';
 import { openApprovedExternalWrite } from '@/app-layer/usecases/external-write-approval';
 import { isDiffReviewable } from '@/lib/agentic/proposal-diff';
-import { PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
+import { MODULE_PROPOSALS_IMPLEMENTED, PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
+import { moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
+import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import {
     ProposedProcessMapSchema,
     canonicaliseProposedProcessMap,
@@ -83,7 +85,10 @@ import {
     applyApprovedProcessMap,
     assertMayApproveProcessMap,
 } from '@/app-layer/usecases/process-map-proposal';
-import { assertMayApproveRecordProposal } from '@/app-layer/usecases/proposal-kind-approval';
+import {
+    assertMayApproveModuleProposal,
+    assertMayApproveRecordProposal,
+} from '@/app-layer/usecases/proposal-kind-approval';
 import type { RequestContext } from '@/app-layer/types';
 import { settleDeferralForProposal } from '@/app-layer/usecases/workflow-run-deferrals';
 import { AGENTIC_SUBJECT } from '@/lib/notifications/agentic-bodies';
@@ -93,6 +98,46 @@ import { AGENTIC_SUBJECT } from '@/lib/notifications/agentic-bodies';
  * review queue words the refusal rather than showing the server's sentence.
  */
 export const PROCESS_MAP_PROPOSALS_NOT_AVAILABLE = 'PROCESS_MAP_PROPOSALS_NOT_AVAILABLE';
+
+/**
+ * The reasons a MODULE proposal is refused with (Inflect Business P11.3c3), so
+ * the review queue words each one.
+ */
+export const MODULE_PROPOSALS_NOT_AVAILABLE = 'MODULE_PROPOSALS_NOT_AVAILABLE';
+export const MODULE_PROPOSAL_NOT_HELD = 'MODULE_PROPOSAL_NOT_HELD';
+export const MODULE_PROPOSAL_NOT_EDITABLE = 'MODULE_PROPOSAL_NOT_EDITABLE';
+export const MODULE_PROPOSAL_UNREADABLE = 'MODULE_PROPOSAL_UNREADABLE';
+export { MODULE_PROPOSAL_APPROVER_NEEDS_KEY } from '@/app-layer/usecases/proposal-kind-approval';
+
+/**
+ * Which proposal rows a context may read: every legacy row (no module), and a
+ * module's rows only where the workspace holds the module and the person may
+ * read it (`modulesReadableBy`, the binding the task engine's row policy
+ * reads). The review surfaces add it to every query of the queue, so a person
+ * without CRM never sees, counts, approves or rejects a CRM proposal, however
+ * they ask. It is a filter and not a row policy on purpose: the platform's own
+ * passes over the table (expiry, the retirement cascade, the breaker counts)
+ * act on every row whatever the acting person reads.
+ */
+export function visibleProposalWhere(ctx: RequestContext): {
+    OR: Array<{ sourceModule: null } | { sourceModule: { in: GrantedModuleId[] } }>;
+} {
+    return {
+        OR: [
+            { sourceModule: null },
+            { sourceModule: { in: modulesReadableBy(ctx.heldModules, ctx.appPermissions) } },
+        ],
+    };
+}
+
+/** The module action a stored MODULE row names, or a refusal naming why it cannot be acted on. */
+function moduleActionOfRow(row: { sourceModule: string | null; moduleAction: string | null }): RegisteredProposalAction {
+    const action = moduleProposalAction(row.sourceModule, row.moduleAction);
+    if (!action) {
+        throw badRequest('This release cannot read that module proposal.', { reason: MODULE_PROPOSAL_UNREADABLE });
+    }
+    return action;
+}
 
 /**
  * Mirrors the `AgentProposalKind` Prisma enum.
@@ -116,6 +161,14 @@ export const PROCESS_MAP_PROPOSALS_NOT_AVAILABLE = 'PROCESS_MAP_PROPOSALS_NOT_AV
  * database in two deploys; while `PROCESS_MAP_PROPOSALS_IMPLEMENTED` is false,
  * `createAgentProposal` and `approveAgentProposal` both refuse it, with
  * `details.reason` = `PROCESS_MAP_PROPOSALS_NOT_AVAILABLE`.
+ *
+ * `MODULE` (Inflect Business P11.3c3; U25) is a record of an Inflect Business
+ * module, proposed through the module's own propose tool. The row names the
+ * module and its action (`sourceModule`, `moduleAction`); the payload is the
+ * action's own (`src/lib/modules/agent-proposals.ts`), read when proposed as
+ * the proposer may see it, and approving runs the module's usecase as the
+ * approver. CREATE-only, no target, never edited at approval. It too reached
+ * the database in two deploys, behind `MODULE_PROPOSALS_IMPLEMENTED`.
  */
 export type AgentProposalKind =
     | 'RISK'
@@ -123,7 +176,8 @@ export type AgentProposalKind =
     | 'POLICY'
     | 'FINDING'
     | 'EXTERNAL_WRITE'
-    | 'PROCESS_MAP';
+    | 'PROCESS_MAP'
+    | 'MODULE';
 
 /**
  * WHAT a proposal would do. Mirrors the `AgentProposalOperation` enum.
@@ -244,6 +298,12 @@ export interface ProposeInput {
      * omission — and the one caller that HAS a run passes it.
      */
     origin?: { runId: string; stepSeq: number };
+    /**
+     * For kind `MODULE` only, and required there: the module and the action
+     * the payload is (`src/lib/modules/agent-proposals.ts`). Stored on the row,
+     * where a CHECK holds it to the kind.
+     */
+    moduleAction?: { module: GrantedModuleId; action: string };
 }
 
 export interface ProposalResult {
@@ -700,7 +760,16 @@ export function parseProposalPayload(
     kind: AgentProposalKind,
     operation: AgentProposalOperation,
     payload: unknown,
+    /** For kind `MODULE`: the module action whose item schema the payload is checked against. */
+    moduleAction?: { module: string; action: string } | null,
 ): unknown {
+    if (kind === 'MODULE') {
+        const action = moduleProposalAction(moduleAction?.module, moduleAction?.action);
+        if (!action) throw badRequest(`Unknown proposal kind: ${kind}`);
+        const item = action.itemSchema.safeParse(payload);
+        if (!item.success) throw badRequest(`Proposed ${action.itemNoun} is invalid: ${item.error.message}`);
+        return item.data;
+    }
     const schema =
         kind === 'EXTERNAL_WRITE'
             ? ExternalWriteProposalPayloadSchema
@@ -708,7 +777,7 @@ export function parseProposalPayload(
               ? ProposedProcessMapSchema
               : operation === 'UPDATE'
                 ? UPDATE_SCHEMA_BY_KIND[kind as UpdatableProposalKind]
-                : SCHEMA_BY_KIND[kind];
+                : SCHEMA_BY_KIND[kind as keyof typeof SCHEMA_BY_KIND];
     if (!schema) throw badRequest(`Unknown proposal kind: ${kind}`);
 
     const parsed = schema.safeParse(payload);
@@ -731,6 +800,8 @@ interface PreparedProposalState {
     readonly sanitized: unknown;
     readonly rationale: string | null;
     readonly guard: AgentProposalGuardResult;
+    /** The module action of a MODULE proposal, written on its row; `null` for every other kind. */
+    readonly moduleAction: { readonly module: GrantedModuleId; readonly action: string } | null;
 }
 
 /**
@@ -804,6 +875,31 @@ async function prepareProposalState(
             'A PROCESS_MAP proposal is CREATE-shaped: it proposes a new draft map and names no existing one.',
         );
     }
+    // ═══ MODULE: THE BRAKE, THEN CREATE-ONLY, THEN THE MODULE (P11.3c3) ═══
+    //
+    // Same placement and reasoning as PROCESS_MAP's above. A module proposal is
+    // a new record of the module, proposed only in a workspace that holds the
+    // module and by a context that may read it; the module's own `prepare`
+    // then reads what the item names, as the proposer may see it.
+    let moduleAction: RegisteredProposalAction | null = null;
+    if (input.kind === 'MODULE') {
+        if (!MODULE_PROPOSALS_IMPLEMENTED) {
+            throw badRequest(
+                'MODULE_PROPOSALS_NOT_AVAILABLE: this release reads module proposals but does not accept them',
+                { reason: MODULE_PROPOSALS_NOT_AVAILABLE },
+            );
+        }
+        if ((input.operation ?? 'CREATE') !== 'CREATE' || input.targetEntityId) {
+            throw badRequest('A MODULE proposal is CREATE-shaped: it proposes a new record and names no existing one.');
+        }
+        moduleAction = moduleProposalAction(input.moduleAction?.module, input.moduleAction?.action);
+        if (!moduleAction) throw badRequest(`Unknown proposal kind: ${input.kind}`);
+        if (!modulesReadableBy(ctx.heldModules, ctx.appPermissions).includes(moduleAction.module)) {
+            throw forbidden('This workspace does not offer that module to you.', { reason: MODULE_PROPOSAL_NOT_HELD });
+        }
+    } else if (input.moduleAction) {
+        throw badRequest('Only a MODULE proposal names a module action.');
+    }
     const operation: AgentProposalOperation = input.operation ?? 'CREATE';
     if (input.kind === 'EXTERNAL_WRITE' && operation !== 'CREATE') {
         // MEASURED, not stylistic. `buildProposalDiff` resolves an UPDATE's
@@ -846,10 +942,24 @@ async function prepareProposalState(
     //
     // PROCESS_MAP validates against its own strict shape, for the same reason:
     // a whole map is not one of our create bodies (#5053).
-    const payload = parseProposalPayload(input.kind, operation, input.payload);
+    let payload = parseProposalPayload(input.kind, operation, input.payload, input.moduleAction);
+    if (moduleAction) {
+        // What the item names, read and checked as the proposer may see it,
+        // with the names the reviewer is shown (never a row the proposer
+        // cannot read). Throws the module's own refusal.
+        payload = await moduleAction.prepare(ctx, payload);
+    }
 
     // 2. Sanitise ALL proposed free text at the boundary (Epic D).
     let sanitized = sanitizeDeep(payload);
+    if (moduleAction) {
+        // Re-parsed after sanitising, as a map is: sanitising can empty a title.
+        const stored = moduleAction.storedSchema.safeParse(sanitized);
+        if (!stored.success) {
+            throw badRequest(`Proposed ${moduleAction.itemNoun} is invalid: ${stored.error.message}`);
+        }
+        sanitized = stored.data;
+    }
     if (input.kind === 'PROCESS_MAP') {
         // Re-parsed AFTER sanitising, because sanitising can empty a label
         // (`<b></b>`), and then stored in CANONICAL form: step keys re-minted
@@ -915,7 +1025,16 @@ async function prepareProposalState(
         }
     }
 
-    return { tenantId: ctx.tenantId, input, operation, targetEntityId, sanitized, rationale, guard };
+    return {
+        tenantId: ctx.tenantId,
+        input,
+        operation,
+        targetEntityId,
+        sanitized,
+        rationale,
+        guard,
+        moduleAction: moduleAction ? { module: moduleAction.module, action: moduleAction.action } : null,
+    };
 }
 
 /**
@@ -983,6 +1102,11 @@ export async function createAgentProposal(
                 // consent to something nobody rendered.
                 operation,
                 targetEntityId,
+                // WHICH module record a MODULE proposal is (P11.3c3). Both
+                // NULL for every other kind; a CHECK holds the pair to the
+                // kind and a trigger keeps it once written.
+                sourceModule: state.moduleAction?.module ?? null,
+                moduleAction: state.moduleAction?.action ?? null,
                 status: guard.quarantined ? 'QUARANTINED' : 'PENDING',
                 payloadJson: JSON.stringify(sanitized),
                 rationale,
@@ -1310,6 +1434,7 @@ export async function listAgentProposals(
                 tenantId: ctx.tenantId,
                 status,
                 ...(opts.ids ? { id: { in: [...opts.ids] } } : {}),
+                ...visibleProposalWhere(ctx),
             },
             orderBy: { createdAt: 'desc' },
             take: opts.take ?? 100,
@@ -1337,7 +1462,7 @@ export async function countAgentProposalsAwaitingReview(ctx: RequestContext): Pr
     assertCanRead(ctx);
     return runInTenantContext(ctx, (db) =>
         db.agentProposal.count({
-            where: { tenantId: ctx.tenantId, status: SuggestionItemStatus.PENDING },
+            where: { tenantId: ctx.tenantId, status: SuggestionItemStatus.PENDING, ...visibleProposalWhere(ctx) },
         }),
     );
 }
@@ -1360,7 +1485,7 @@ export async function listQuarantinedAgentProposals(
     await assertMayReadOversightSurface(ctx, 'quarantine');
     return runInTenantContext(ctx, (db) =>
         db.agentProposal.findMany({
-            where: { tenantId: ctx.tenantId, status: 'QUARANTINED' },
+            where: { tenantId: ctx.tenantId, status: 'QUARANTINED', ...visibleProposalWhere(ctx) },
             orderBy: { createdAt: 'desc' },
             take: opts.take ?? 100,
         }),
@@ -1424,7 +1549,7 @@ export async function readQuarantineNames(
 export async function getAgentProposal(ctx: RequestContext, id: string) {
     assertCanRead(ctx);
     const proposal = await runInTenantContext(ctx, (db) =>
-        db.agentProposal.findFirst({ where: { id, tenantId: ctx.tenantId } }),
+        db.agentProposal.findFirst({ where: { id, tenantId: ctx.tenantId, ...visibleProposalWhere(ctx) } }),
     );
     if (!proposal) throw notFound('Proposal not found');
     return proposal;
@@ -1769,6 +1894,43 @@ export async function approveAgentProposal(
         });
     }
 
+    // ═══ A MODULE PROPOSAL IS APPROVED EXACTLY AS IT WAS REVIEWED (P11.3c3) ═══
+    //
+    // Refused while the brake is on, for the reason a PROCESS_MAP is: a row a
+    // newer container wrote reaches here, and must stay PENDING rather than be
+    // claimed and burned. Then edits are refused (the stored payload is the
+    // module's own reading of what the agent named, and a shallow merge could
+    // put an account the proposer never saw beside a deal it did), and the
+    // stored payload is re-read through the module's own schema, so a row this
+    // release cannot read is refused before the signature and the claim.
+    let preparedModule: { action: RegisteredProposalAction; stored: Record<string, unknown> } | null = null;
+    if (proposal.kind === 'MODULE') {
+        if (!MODULE_PROPOSALS_IMPLEMENTED) {
+            throw badRequest(
+                'MODULE_PROPOSALS_NOT_AVAILABLE: this release reads module proposals but cannot approve them',
+                { reason: MODULE_PROPOSALS_NOT_AVAILABLE },
+            );
+        }
+        if (parsedEdits !== undefined) {
+            throw badRequest(
+                'A module proposal is approved exactly as proposed. To change it, reject it and ask again.',
+                { reason: MODULE_PROPOSAL_NOT_EDITABLE },
+            );
+        }
+        const action = moduleActionOfRow(proposal);
+        let storedJson: unknown;
+        try {
+            storedJson = JSON.parse(proposal.payloadJson);
+        } catch {
+            storedJson = undefined;
+        }
+        const stored = action.storedSchema.safeParse(storedJson);
+        if (!stored.success) {
+            throw badRequest('This release cannot read that module proposal.', { reason: MODULE_PROPOSAL_UNREADABLE });
+        }
+        preparedModule = { action, stored: stored.data };
+    }
+
     // ═══ AN EXTERNAL WRITE IS APPROVED EXACTLY AS PROPOSED (#5317) ═══
     //
     // Its arguments and prior state are bound to what the paired read returned,
@@ -1944,6 +2106,14 @@ export async function approveAgentProposal(
     // row PENDING with no signature — the usecase's own floor would refuse
     // only after the claim, and a claim is never handed back.
     await assertMayApproveRecordProposal(ctx, proposal.id, kind, operation);
+    // ═══ A MODULE PROPOSAL'S APPROVER HOLDS THE RECORD'S OWN KEY (P11.3c3) ═══
+    //
+    // Approval runs the module's own usecase as the approver, so the approver
+    // needs the key a person creating that record needs. Same place, same
+    // reason: a refusal here leaves the row PENDING with no signature.
+    if (preparedModule) {
+        await assertMayApproveModuleProposal(ctx, proposal.id, preparedModule.action.permissionKey);
+    }
 
     // ═══ RECORD THIS HUMAN'S SIGNATURE. THE DATABASE ARBITRATES. ═══
     //
@@ -2144,6 +2314,17 @@ export async function approveAgentProposal(
                     // Prepared before the claim; `null` only for another kind.
                     if (!preparedMap) throw badRequest('This proposal carries no process map');
                     createdEntityId = await applyApprovedProcessMap(ctx, preparedMap, proposal.id);
+                    break;
+                }
+                case 'MODULE': {
+                    // Prepared before the claim; `null` only for another kind.
+                    // The module's own usecase, as the approver, idempotent on
+                    // the proposal id: never a write to a module table here.
+                    if (!preparedModule) throw badRequest('This release cannot read that module proposal.');
+                    const applied = await preparedModule.action.apply(ctx, preparedModule.stored, {
+                        proposalId: proposal.id,
+                    });
+                    createdEntityId = applied.entityId;
                     break;
                 }
                 default:
@@ -2452,7 +2633,9 @@ export async function bulkRejectAgentProposals(
     const requested = Array.from(new Set(ids));
     const rows = await runInTenantContext(ctx, (db) =>
         db.agentProposal.findMany({
-            where: { id: { in: requested }, tenantId: ctx.tenantId },
+            // A module proposal the caller may not read is NOT_FOUND, as on
+            // every other review path (`visibleProposalWhere`).
+            where: { id: { in: requested }, tenantId: ctx.tenantId, ...visibleProposalWhere(ctx) },
             select: {
                 id: true,
                 kind: true,

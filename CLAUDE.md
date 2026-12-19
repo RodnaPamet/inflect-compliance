@@ -5307,6 +5307,25 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tab offers one only where it does; a grant row left after a module goes
   still resolves nothing, because the registry offers the tool only for a
   held module.
+  A module PROPOSES through the one proposal queue (P11.3c3), never a queue
+  of its own: kind `MODULE`, with the row naming `sourceModule` and
+  `moduleAction` (CHECK-paired, frozen by trigger). A module declares its
+  actions in `src/lib/modules/<root>/agent-proposals.ts` (read through the
+  registry `src/lib/modules/agent-proposals.ts`, a seam): a strict item
+  schema, `prepare` (reads what the item names as the proposer may see it; a
+  private record is refused), a strict stored schema, the reviewer's fields
+  and `apply`, which runs the module's own usecase AS THE APPROVER, keyed by
+  the proposal so a retry opens one record. The tool name and key are copied
+  into the leaf catalogues (`MCP_MODULE_PROPOSE_TOOL_NAMES`,
+  `module-proposal-catalogue.ts`). Every queue read filters by
+  `visibleProposalWhere` (the modules the reader may read), so a module's
+  proposal is hidden, unreadable and unapprovable where the workspace stops
+  holding it; approval refuses edits, re-parses the stored payload, and asks
+  the approver for the record's own key (`MODULE_PROPOSAL_APPROVER_NEEDS_KEY`).
+  `MODULE_PROPOSALS_IMPLEMENTED` in `proposal-kind-rollout.ts` is the brake: it
+  refuses proposing and approving and withdraws the tools, and the kind ships
+  in two deploys like PROCESS_MAP. CRM's first action is `crm_propose_task`
+  (key `crm.accounts_manage`, scope `crm:read`).
 - **A module's background work follows the module** (P02.3; contract D16).
   A job named `crm-…` / `erp-…` runs only for a workspace that holds the module
   WHEN IT RUNS: the executor registry asks `readModuleJobAdmission` first and

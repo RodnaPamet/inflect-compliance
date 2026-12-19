@@ -1,0 +1,62 @@
+/**
+ * A module's proposal actions, by name (Inflect Business P11.3c3; U25).
+ *
+ * An agent in a workspace that holds an Inflect Business module proposes the
+ * module's records through the module's own propose tools, and the proposal
+ * joins the ONE review queue as kind MODULE, naming its module and action on
+ * the row (`AgentProposal.sourceModule`, `moduleAction`). Approving one runs
+ * the module's own usecase as the approver, so the key the usecase asks is
+ * the key approving takes, and the key the proposing agent's principal must
+ * hold.
+ *
+ * The actions themselves (their schemas, what they read when proposed and
+ * what they do when approved) are the modules' own, registered in
+ * `src/lib/modules/agent-proposals.ts`. This is their names, copied here so a
+ * client component (the review queue's labels, the approve affordance) and
+ * the leaf tool catalogue can read them without loading a module's usecases.
+ * `tests/unit/module-agent-proposals.test.ts` holds the copy equal to the
+ * registry, so the two cannot drift.
+ *
+ * TYPE IMPORTS ONLY.
+ */
+import type { PermissionKey } from '@/lib/security/permission-key';
+
+export interface ModuleProposalActionEntry {
+    /** The module whose record approval creates (`GrantedModule`). */
+    readonly module: 'CRM' | 'ERP' | 'PM';
+    /** The module's action, stored as `AgentProposal.moduleAction`. */
+    readonly action: string;
+    /** The agent tool that proposes it. */
+    readonly toolName: string;
+    /** The key the module's usecase asks: of the proposer's principal and of the approver. */
+    readonly permissionKey: PermissionKey;
+}
+
+export const MODULE_PROPOSAL_ACTION_ENTRIES = [
+    { module: 'CRM', action: 'task', toolName: 'crm_propose_task', permissionKey: 'crm.accounts_manage' },
+] as const satisfies readonly ModuleProposalActionEntry[];
+
+/** `CRM_task`: the action's label and refusal key suffix. */
+export type ModuleProposalActionId = `${(typeof MODULE_PROPOSAL_ACTION_ENTRIES)[number]['module']}_${(typeof MODULE_PROPOSAL_ACTION_ENTRIES)[number]['action']}`;
+
+/** The entry a stored row names, or `null` for a row this build does not know. */
+export function moduleProposalEntry(
+    sourceModule: string | null | undefined,
+    moduleAction: string | null | undefined,
+): ModuleProposalActionEntry | null {
+    if (!sourceModule || !moduleAction) return null;
+    return (
+        (MODULE_PROPOSAL_ACTION_ENTRIES as readonly ModuleProposalActionEntry[]).find(
+            (e) => e.module === sourceModule && e.action === moduleAction,
+        ) ?? null
+    );
+}
+
+/** `CRM_task`, or `null` for a row this build does not know. */
+export function moduleProposalActionId(
+    sourceModule: string | null | undefined,
+    moduleAction: string | null | undefined,
+): ModuleProposalActionId | null {
+    const entry = moduleProposalEntry(sourceModule, moduleAction);
+    return entry ? (`${entry.module}_${entry.action}` as ModuleProposalActionId) : null;
+}
