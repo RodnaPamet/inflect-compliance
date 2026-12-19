@@ -19,8 +19,19 @@ const enumBody = (name: string) => {
 };
 const pmValues = (name: string) => [...enumBody(name).matchAll(/^\s*(PM_[A-Z_]+)\s*$/gm)].map((m) => m[1]);
 
-/** The module's own code: Islestone's tree once ported. */
-const MODULE_DIRS = [/^src\/lib\/modules\/pm\//, /^src\/app-layer\/modules\/pm\//, /^src\/app\/(?:api\/)?t\/\[tenantSlug\]\/(?:\(app\)\/)?pm\//];
+/**
+ * The module's own code: its tree as ported (A2 onward put the usecases,
+ * repositories, policies, domain and schemas under `src/app-layer/<layer>/pm/`,
+ * the client code under `src/components/pm/` and `src/lib/pm/`).
+ */
+const MODULE_DIRS = [
+    /^src\/lib\/modules\/pm\//,
+    /^src\/lib\/pm\//,
+    /^src\/app-layer\/modules\/pm\//,
+    /^src\/app-layer\/(?:usecases|repositories|policies|domain|schemas)\/pm\//,
+    /^src\/components\/pm\//,
+    /^src\/app\/(?:api\/)?t\/\[tenantSlug\]\/(?:\(app\)\/)?(?:admin\/)?pm\//,
+];
 
 describe('the PM notification types', () => {
     const values = [...pmValues('NotificationType'), ...pmValues('EmailNotificationType')];
