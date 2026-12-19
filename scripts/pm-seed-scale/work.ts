@@ -72,6 +72,9 @@ const FIELD_FILL = 0.6;
 const CYCLES_PER_TEAM = 12;
 /** A6a: the share of items planned in a cycle (closed items in a closed one). */
 const IN_CYCLE = 0.35;
+/** A7a: each project's milestones, and the share of items aimed at one (Islestone's `milestonesPerProject`, `inMilestone`). */
+const MILESTONES_PER_PROJECT = 3;
+const IN_MILESTONE = 0.4;
 const CUSTOMERS = ['Acme', 'Globex', 'Initech', 'Umbrella', 'Hooli', 'Stark', 'Wayne', 'Wonka'] as const;
 /** Items of the project the deleted groups are cut from (its last 200). */
 const DELETED_IN = 2;
@@ -114,7 +117,7 @@ interface World {
     /** The members who may write and be assigned, the owner (the heavy member) first. */
     writerIds: string[];
     teams: Array<{ id: string; states: Map<string, { id: string; category: string }>; labels: string[]; cycles: Array<{ id: string; past: boolean }> }>;
-    projects: Array<{ id: string; teamIndex: number; fields: Array<{ id: string; type: (typeof FIELD_DEFS)[number]['type']; options: string[] }> }>;
+    projects: Array<{ id: string; teamIndex: number; milestones: string[]; fields: Array<{ id: string; type: (typeof FIELD_DEFS)[number]['type']; options: string[] }> }>;
     typeIds: string[];
 }
 
@@ -172,6 +175,7 @@ async function ensureConfiguration(tenantId: string, slug: string, projects: num
         out.push({
             id,
             teamIndex: p.team,
+            milestones: await ensureMilestones(tenantId, id),
             fields: FIELD_DEFS.map((def) => {
                 const f = byName.get(def.name)!;
                 return { id: f.id, type: def.type, options: f.options.map((o) => o.id) };
@@ -205,8 +209,34 @@ async function ensureCycles(tenantId: string, teamId: string): Promise<Array<{ i
     return data.map((c) => ({ id: c.id, past: c.completedAt !== null }));
 }
 
+/**
+ * A7a: a project's milestones, written once: a month, a quarter and half a
+ * year from today.
+ */
+async function ensureMilestones(tenantId: string, projectId: string): Promise<string[]> {
+    // guardrail-allow: n+1 — a seed reads a project's milestones once.
+    const existing = await prisma.milestone.findMany({ where: { tenantId, projectId }, orderBy: { sortKey: 'asc' }, select: { id: true }, take: MILESTONES_PER_PROJECT });
+    if (existing.length > 0) return existing.map((m) => m.id);
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const keys = keysBetween(null, null, MILESTONES_PER_PROJECT);
+    const data = [30, 90, 180].slice(0, MILESTONES_PER_PROJECT).map((days, i) => ({
+        id: randomUUID(),
+        tenantId,
+        projectId,
+        name: `Milestone ${i + 1}`,
+        dueDate: new Date(today + days * DAY),
+        sortKey: keys[i]!,
+    }));
+    // guardrail-allow: n+1 — one insert of a project's milestones, once.
+    await prisma.milestone.createMany({ data });
+    return data.map((m) => m.id);
+}
+
 interface Row {
     id: string;
+    /** A7a: the milestone the item is aimed at, or none. */
+    milestoneId: string | null;
     /** A6a: the cycle the item is planned in, or none. */
     cycleId: string | null;
     projectId: string;
@@ -264,6 +294,7 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
         const rng = stream(slug, `items:${p}`);
         const fieldRng = stream(slug, `fields:${p}`);
         const cycleRng = stream(slug, `cycles:${p}`);
+        const milestoneRng = stream(slug, `milestones:${p}`);
         const past = team.cycles.filter((c) => c.past);
         const open = team.cycles.filter((c) => !c.past);
         for (const [j, i] of indices.entries()) {
@@ -295,9 +326,11 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
             const closed = state.category === 'DONE' || state.category === 'CANCELLED';
             const pool = closed ? past : open.slice(0, 4);
             const cycleId = pool.length > 0 && cycleRng.chance(IN_CYCLE) ? cycleRng.pick(pool).id : null;
+            const milestoneId = project.milestones.length > 0 && milestoneRng.chance(IN_MILESTONE) ? milestoneRng.pick(project.milestones) : null;
             rows.push({
                 id: ids[j]!,
                 cycleId,
+                milestoneId,
                 projectId: project.id,
                 teamId: team.id,
                 number: j + 1,
@@ -331,21 +364,21 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
     await prisma.$executeRaw`
         INSERT INTO "pm"."WorkItem" ("id", "tenantId", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory",
             "priority", "assigneeId", "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt",
-            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId")
+            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId")
         SELECT t."id", ${tenantId}, t."projectId", t."teamId", t."number", t."typeId", t."title", t."stateId",
                t."stateCategory"::"pm"."WorkflowStateCategory", t."priority"::"pm"."WorkItemPriority", t."assigneeId",
                t."createdByUserId", t."parentId", t."sortKey", t."dueDate"::date, t."startedAt", t."completedAt", t."cancelledAt",
-               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId"
+               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId", t."milestoneId"
           FROM unnest(${col('id')}::text[], ${col('projectId')}::text[], ${col('teamId')}::text[], ${col('number')}::int[],
                       ${col('typeId')}::text[], ${col('title')}::text[], ${col('stateId')}::text[], ${col('stateCategory')}::text[],
                       ${col('priority')}::text[], ${col('assigneeId')}::text[], ${col('createdByUserId')}::text[], ${col('parentId')}::text[],
                       ${col('sortKey')}::text[], ${col('dueDate')}::timestamptz[], ${col('startedAt')}::timestamptz[],
                       ${col('completedAt')}::timestamptz[], ${col('cancelledAt')}::timestamptz[], ${col('createdAt')}::timestamptz[],
                       ${col('deletedAt')}::timestamptz[], ${col('deletedByUserId')}::text[], ${col('deletionId')}::text[],
-                      ${col('cycleId')}::text[])
+                      ${col('cycleId')}::text[], ${col('milestoneId')}::text[])
             AS t("id", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory", "priority", "assigneeId",
                  "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt", "createdAt",
-                 "deletedAt", "deletedByUserId", "deletionId", "cycleId")`;
+                 "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId")`;
     const labelled = rows.filter((r) => r.labelId);
     if (labelled.length > 0) {
         await prisma.$executeRaw`
@@ -405,6 +438,7 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     // A6a: the record (A6b: its back-dated year, about four rows an item).
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemTransition"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Cycle"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Milestone"');
 }
 
 /** Up to four comments on each live item, by writers, after the item was made. */
@@ -476,6 +510,10 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         const cycles = await prisma.cycle.count({ where: { tenantId } });
         if (cycles !== teams * CYCLES_PER_TEAM) problems.push(`${slug} has ${cycles} cycles, the seed ${teams * CYCLES_PER_TEAM}`);
         const planned = await prisma.workItem.count({ where: { tenantId, cycleId: { not: null } } });
+        const milestones = await prisma.milestone.count({ where: { tenantId } });
+        if (milestones !== projects * MILESTONES_PER_PROJECT) problems.push(`${slug} has ${milestones} milestones, the seed ${projects * MILESTONES_PER_PROJECT}`);
+        const aimed = await prisma.workItem.count({ where: { tenantId, milestoneId: { not: null } } });
+        if (aimed < count * IN_MILESTONE * 0.8 || aimed > count * IN_MILESTONE * 1.2) problems.push(`${slug} has ${aimed} items in a milestone, about ${Math.round(count * IN_MILESTONE)} expected`);
         if (planned < count * IN_CYCLE * 0.8 || planned > count * IN_CYCLE * 1.2) problems.push(`${slug} has ${planned} items in a cycle, about ${Math.round(count * IN_CYCLE)} expected`);
         // A6b: the back-dated record, ending on every item's picture.
         problems.push(...(await verifyHistory(tenantId, slug, count)));

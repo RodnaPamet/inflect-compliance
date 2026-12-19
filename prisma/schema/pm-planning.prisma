@@ -1,0 +1,37 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's planning records (Islestone; module map, A7; Islestone's
+//  sub-phases 2.5b to 2.5d, same licensor), in the `pm` schema: milestones
+//  (A7a), and later templates and repeats.
+//
+//  What Prisma cannot declare lives in each part's migration: `sortKey`
+//  `COLLATE "C"`, row-level security with the module-visibility policy, and
+//  the grants (`20261219230000_pm_milestones` for milestones).
+// ─────────────────────────────────────────────────────────────────
+
+/// A project's milestone (Islestone's ADR 0006 "Milestone"): a name unique
+/// in the project, an optional date-only due date and a place in the
+/// project's order. Progress and "late" are derived, never stored.
+model Milestone {
+  id        String    @id @default(cuid())
+  tenantId  String
+  projectId String
+  /// Plaintext, sanitised; unique in the project.
+  name      String
+  /// Date-only; optional.
+  dueDate   DateTime? @db.Date
+  /// Fractional index within the project; `COLLATE "C"` in SQL.
+  sortKey   String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project   Project    @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItems WorkItem[]
+
+  @@unique([id, tenantId])
+  /// Target of WorkItem's composite FK: a milestone of another project cannot be stored.
+  @@unique([id, projectId, tenantId])
+  @@unique([tenantId, projectId, name])
+  @@index([tenantId, projectId, sortKey])
+  @@schema("pm")
+}

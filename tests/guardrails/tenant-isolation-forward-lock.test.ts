@@ -377,6 +377,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CycleSchedule: 'tests/integration/pm-cycles.test.ts',
     Cycle: 'tests/integration/pm-cycles.test.ts',
     WorkItemTransition: 'tests/integration/pm-cycles.test.ts',
+    // PM A7a — a project's milestones.
+    Milestone: 'tests/integration/pm-milestones.test.ts',
 };
 
 /**

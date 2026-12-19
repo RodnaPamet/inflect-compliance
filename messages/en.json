@@ -21234,7 +21234,11 @@
       "CYCLE_COMPLETED": "Cycle completed",
       "CYCLE_CREATED": "Cycle created",
       "CYCLE_UPDATED": "Cycle changed",
-      "CYCLE_DELETED": "Cycle deleted"
+      "CYCLE_DELETED": "Cycle deleted",
+      "MILESTONE_CREATED": "Milestone created",
+      "MILESTONE_UPDATED": "Milestone updated",
+      "MILESTONE_DELETED": "Milestone deleted",
+      "WORK_ITEM_MILESTONE_CHANGED": "Work item's milestone changed"
     },
     "entity": {
       "access_review": "Access review",
@@ -21684,7 +21688,8 @@
       "saved_view": "View",
       "cycle": "Cycle",
       "cycle_schedule": "Cycle schedule",
-      "work_item_transition": "Work item transition"
+      "work_item_transition": "Work item transition",
+      "milestone": "Milestone"
     }
   },
   "workspaceText": {

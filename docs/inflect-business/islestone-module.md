@@ -1723,6 +1723,35 @@ across lanes is the item's versioned cycle write (`PUT
 /pm/work-items/:id/cycle`); the server refuses another team's cycle or a
 completed one, and the card returns to its lane.
 
+As built (A7a, milestones):
+- **Model** (`prisma/schema/pm-planning.prisma`, migration
+  `20261219230000_pm_milestones`): `Milestone` (a project's: a name unique in
+  the project, an optional date-only due date, `sortKey` in the C collation)
+  and `WorkItem.milestoneId`, a composite key to a milestone of the item's own
+  project, `NO ACTION`, so a workspace's or project's cascade passes while a
+  plain delete of a named milestone is refused. Row-level security with the
+  module policy. The transition trigger now records the item's milestone too
+  (`WorkItemTransition.milestoneId`, in its `UPDATE OF` list).
+- **Usecases** (`usecases/pm/milestone.ts`, Islestone's without its import,
+  calendar sync, automation event and field-set check) and routes: `GET`/`POST
+  /pm/projects/:id/milestones` and `GET`/`PATCH`/`DELETE
+  /pm/projects/:id/milestones/:milestoneId` under `pm_projects.view` /
+  `.edit` (Islestone's decision 72), and `PUT /pm/work-items/:id/milestone`
+  under `pm_work_items.edit` (a single-field versioned write; another
+  project's milestone a 400). Every milestone write takes the project's row
+  lock; an archived project's are read-only. Progress and "late" are derived
+  on each read (`domain/pm/progress.ts`: scope leaves cancelled items out,
+  "late" a past due date with open items, today in `NOTIFICATIONS_TZ`).
+  Deleting one takes it off every item first, deleted ones too, at most 5,000
+  (409 `MILESTONE_TOO_LARGE` above), each audited. A create takes
+  `milestoneId`; a move to another project clears it in the same `UPDATE`;
+  the list takes `milestoneId` (ids and `none`).
+- **Seed and plan checks**: three milestones a project and about two items
+  in five aimed at one, in the back-dated history too; "counts: milestones"
+  and "milestone delete: its items" at Islestone's budgets.
+- **Cut to A7a**: the milestone pages, the picker, the list's filter and
+  column and the board's lanes are A7b's.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

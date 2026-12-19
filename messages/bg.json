@@ -21234,7 +21234,11 @@
       "CYCLE_COMPLETED": "Завършен цикъл",
       "CYCLE_CREATED": "Създаден цикъл",
       "CYCLE_UPDATED": "Променен цикъл",
-      "CYCLE_DELETED": "Изтрит цикъл"
+      "CYCLE_DELETED": "Изтрит цикъл",
+      "MILESTONE_CREATED": "Създаден етап",
+      "MILESTONE_UPDATED": "Променен етап",
+      "MILESTONE_DELETED": "Изтрит етап",
+      "WORK_ITEM_MILESTONE_CHANGED": "Променен етап на работна задача"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21684,7 +21688,8 @@
       "saved_view": "Изглед",
       "cycle": "Цикъл",
       "cycle_schedule": "График на циклите",
-      "work_item_transition": "Преход на работен елемент"
+      "work_item_transition": "Преход на работен елемент",
+      "milestone": "Етап"
     }
   },
   "workspaceText": {

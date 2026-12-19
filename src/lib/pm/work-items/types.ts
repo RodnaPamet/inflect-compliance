@@ -183,6 +183,33 @@ export interface CycleAffordances {
     planItems: boolean;
 }
 
+/** A milestone as the views name it (pickers, filters, lanes and the column; A7). */
+export interface ViewMilestone {
+    id: string;
+    projectId: string;
+    name: string;
+    /** `YYYY-MM-DD`, or none. */
+    dueDate: string | null;
+}
+
+/** A milestone's live, visible items not cancelled (`scope`) and the done ones (A7a). */
+export interface MilestoneProgress {
+    scope: number;
+    done: number;
+}
+
+/** A milestone as `GET /pm/projects/:id/milestones` returns it (A7a): progress and "late" derived on the read. */
+export interface MilestoneData extends ViewMilestone {
+    progress: MilestoneProgress;
+    late: boolean;
+}
+
+/** What a milestone page offers this viewer (`milestoneAffordances`, asked on the server). */
+export interface MilestoneAffordances {
+    manageMilestones: boolean;
+    planItems: boolean;
+}
+
 /** One day of a cycle's burn-up (A6b): items in scope, started (or done) and done at the day's end. */
 export interface BurnUpPointData {
     date: string;

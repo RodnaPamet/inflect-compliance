@@ -441,6 +441,7 @@
     "personnel.prisma": "GRC",
     "pm-cycles.prisma": "PM",
     "pm-fields.prisma": "PM",
+    "pm-planning.prisma": "PM",
     "pm-work.prisma": "PM",
     "policy.prisma": "GRC",
     "processes.prisma": "GRC",

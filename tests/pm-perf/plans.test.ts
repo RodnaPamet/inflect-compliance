@@ -64,6 +64,9 @@ interface PerfWorld {
     /** The big project's team's cycles (A6a): an open one with items, and all of them. */
     cycleId: string;
     cycleIds: string[];
+    /** The big project's milestones (A7a). */
+    milestoneId: string;
+    milestoneIds: string[];
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -125,6 +128,8 @@ const RUNNERS: Record<string, Runner> = {
         await WorkItemRepository.rolloverCandidates(db, c, w.cycleId, 500);
         return WorkItemRepository.idsInCycleIncludingDeleted(db, c, w.cycleId, 5_001);
     },
+    'counts: milestones': async (db, c) => WorkItemRepository.countsByMilestone(db, c, await visibleProjects(c, db), w.milestoneIds),
+    'milestone delete: its items': (db, c) => WorkItemRepository.idsInMilestoneIncludingDeleted(db, c, w.milestoneId, 5_001),
     "cycles: the burn-up's items and rows": async (db, c) => {
         const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, c, w.cycleId);
         return WorkItemTransitionRepository.transitionsOf(db, c, ids.slice(0, 5_000), new Date());
@@ -151,6 +156,7 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         where: { tenantId, projectId: small.id, name: 'Stage' },
         select: { id: true, options: { select: { id: true }, orderBy: { sortKey: 'asc' }, take: 1 } },
     });
+    const milestones = await prisma.milestone.findMany({ where: { tenantId, projectId: big.id }, orderBy: { sortKey: 'asc' }, select: { id: true }, take: 50 });
     const cycles = await prisma.cycle.findMany({ where: { tenantId, teamId: big.teamId }, orderBy: { number: 'asc' }, select: { id: true, completedAt: true }, take: 50 });
     return {
         projectId: small.id,
@@ -165,6 +171,8 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         optionId: stage.options[0]!.id,
         cycleId: cycles.find((x) => x.completedAt === null)!.id,
         cycleIds: cycles.map((x) => x.id),
+        milestoneId: milestones[0]!.id,
+        milestoneIds: milestones.map((x) => x.id),
     };
 }
 
