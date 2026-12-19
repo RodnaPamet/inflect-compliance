@@ -28443,7 +28443,8 @@
           "cancelled": "Move cancelled. {key} is back where it was.",
           "cannotMove": "You cannot move work items.",
           "teamLacksState": "The work item’s team has no state in {column}.",
-          "announcements": "Board announcements"
+          "announcements": "Board announcements",
+          "noCycle": "No cycle"
         },
         "layout": {
           "label": "Layout",
@@ -28458,7 +28459,8 @@
           "type": "By type",
           "label": "By label",
           "project": "By project",
-          "field": "By {field}"
+          "field": "By {field}",
+          "cycle": "By cycle"
         },
         "myWork": {
           "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",

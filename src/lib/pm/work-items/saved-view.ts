@@ -26,7 +26,7 @@ export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId
 export const VIEW_ORDERS = LIST_SORTS;
 
 /** The board's lanes a view stores (`LANE_BY_VALUES`, `board/board-model.ts`); a field's `cf:<fieldId>` too (A5c3). */
-export const VIEW_LANES = ['none', 'assignee', 'priority', 'type', 'label', 'project'] as const;
+export const VIEW_LANES = ['none', 'assignee', 'priority', 'type', 'label', 'project', 'cycle'] as const;
 
 const FIELD_LANE = /^cf:[A-Za-z0-9_-]{1,64}$/;
 

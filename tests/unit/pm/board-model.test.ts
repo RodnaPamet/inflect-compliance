@@ -87,16 +87,20 @@ describe('lanes', () => {
         expect(lanesOf(rows, 'none', ctx, [])).toEqual(['']);
     });
 
-    it('a drop may change assignee, priority and type; label and project lanes are fixed', () => {
-        expect([...MOVABLE_LANES].sort()).toEqual(['assignee', 'none', 'priority', 'type']);
+    it('a drop may change assignee, priority, type and cycle; label and project lanes are fixed', () => {
+        expect([...MOVABLE_LANES].sort()).toEqual(['assignee', 'cycle', 'none', 'priority', 'type']);
         expect(LANE_BY_VALUES.filter((v) => !MOVABLE_LANES.has(v))).toEqual(['label', 'project']);
         expect(laneKeyOf(row('a', { projectId: 'p2' }), 'project', ctx)).toBe('p2');
         expect(laneKeyOf(row('a', { priority: 'HIGH' }), 'priority', ctx)).toBe('HIGH');
+        // A6c3: an item's cycle, or the "no value" lane.
+        expect(laneKeyOf(row('a', { cycleId: 'cy-1' }), 'cycle', ctx)).toBe('cy-1');
+        expect(laneKeyOf(row('a'), 'cycle', ctx)).toBe('');
     });
 
     it('reads a stored lane name safely: anything it does not know is no lanes', () => {
         expect(laneByOf('assignee')).toBe('assignee');
-        expect(laneByOf('cycle')).toBe('none');
+        expect(laneByOf('cycle')).toBe('cycle');
+        expect(laneByOf('milestone')).toBe('none');
         expect(laneByOf(null)).toBe('none');
     });
 

@@ -1716,6 +1716,13 @@ As built (A6c2, the Cycles pages):
 - Islestone's measure switch (points and hours) and the cycle's forecast are
   not ported: estimates and forecasting land with their own areas.
 
+As built (A6c3, the board's cycle lanes): "By cycle" among the board's
+swimlanes and a saved view's (`laneBy: 'cycle'`), the lanes the cycles
+present among the loaded cards, oldest first, and "No cycle" last. A move
+across lanes is the item's versioned cycle write (`PUT
+/pm/work-items/:id/cycle`); the server refuses another team's cycle or a
+completed one, and the card returns to its lane.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
