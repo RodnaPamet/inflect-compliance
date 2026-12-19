@@ -2,7 +2,7 @@
  * Whether a workspace holds CRM or ERP, on the server (Inflect Business P02.1,
  * decisions D2 and D14 of `docs/inflect-business/module-contracts.md`).
  *
- * ═══ THREE TERMS, ALL REQUIRED ═══
+ * ═══ FOUR TERMS, ALL REQUIRED ═══
  *
  * A workspace holds a module only when:
  *
@@ -12,7 +12,34 @@
  *      (U26: modules are granted to an organization and inherited by its
  *      workspaces); and
  *   3. the workspace has no `TenantModuleOptOut` for it (U26: an organization
- *      admin may switch a module off for one workspace).
+ *      admin may switch a module off for one workspace); and
+ *   4. the organization's commercial term for it is not NONE (P12.1b,
+ *      `commercialTermsOf`): a live trial, a paid or overdue-in-grace
+ *      subscription holds it in FULL; a lapsed trial, an overdue payment past
+ *      its grace or a suspension holds it READ-ONLY; an ended one, or none on
+ *      a hosted deployment, does not hold it. A self-hosted deployment with no
+ *      subscription row holds it in full. The term only narrows: it never
+ *      grants a module the first three terms refuse, so grace access never
+ *      restores a withdrawn grant.
+ *
+ * ═══ READ-ONLY ═══
+ *
+ * A read-only module is reachable to READ and to nothing else, held three
+ * ways:
+ *
+ *   - its keys: `withHeldModules` keeps only its `view` / `*_view` keys, so
+ *     every write's `requirePermission` and usecase assert refuses;
+ *   - the API gate: a request under its root that is not a GET or HEAD is a
+ *     403 `MODULE_READ_ONLY`, before any handler runs;
+ *   - everything that acts without a person reading (a job, the module
+ *     outbox, an automation action, a public intake, booking or quote link,
+ *     a background context) asks `readHeldModules` and the other FULL-only
+ *     readers here, which leave it out. A read-only module's jobs pause and
+ *     its outbox events are held back (`MODULE_READ_ONLY`), never replayed
+ *     when the term is restored.
+ *
+ * A request context carries it in `heldModules` (it may read it) and in
+ * `readOnlyModules`. The page gate and the data gate admit it.
  *
  * The flag is asked first and with no database, so a workspace the flag does
  * not name (every workspace in production today) costs no query. A workspace
@@ -21,7 +48,10 @@
  *
  * This file is the ONLY reader of the two grant tables
  * (`tests/guards/module-grant-single-seam.test.ts`); their only writer is
- * `src/app-layer/usecases/org-module-grants.ts`. The organization console's
+ * `src/app-layer/usecases/org-module-grants.ts`. It is also the only reader
+ * of `OrganizationModuleSubscription` for access
+ * (`tests/guards/module-subscription-single-seam.test.ts`), whose only writer
+ * is `src/app-layer/usecases/module-subscriptions.ts`. The organization console's
  * questions (which workspaces of an organization hold a module) are
  * `org-modules.server.ts`, which reads through `heldByWorkspace` here.
  *
@@ -41,7 +71,14 @@
  */
 import type { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { notFound } from '@/lib/errors/types';
+import { forbidden, notFound } from '@/lib/errors/types';
+import { getBillingMode } from '@/lib/billing/billing-mode';
+import {
+    MODULE_OFFERS,
+    commercialTermsOf,
+    isCommerciallyGoverned,
+    type CommercialAccess,
+} from '@/lib/billing/module-plans';
 import {
     GRANTED_MODULES,
     MODULE_NOT_GRANTED,
@@ -72,20 +109,68 @@ interface WorkspaceRow {
     readonly slug: string;
 }
 
+/** The refusal of a write under a read-only module's root (P12.1b). */
+export const MODULE_READ_ONLY = 'MODULE_READ_ONLY';
+
+/** The HTTP methods a read-only module admits. */
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
+
+/** What a workspace holds of the granted modules (P12.1b). */
+export interface WorkspaceModuleAccess {
+    /** Held in full: every key and every path, as before P12. */
+    readonly full: GrantedModuleId[];
+    /** Held to read only: the organization's commercial term lapsed or is suspended. */
+    readonly readOnly: GrantedModuleId[];
+}
+
+function noAccess(): WorkspaceModuleAccess {
+    return { full: [], readOnly: [] };
+}
+
+/** The modules a workspace may read, full or read-only, in registry order. */
+export function readableModulesOf(access: WorkspaceModuleAccess): GrantedModuleId[] {
+    return GRANTED_MODULES.filter((m) => access.full.includes(m) || access.readOnly.includes(m));
+}
+
 /**
- * Which of `modules` each workspace holds, for workspaces of ONE organization.
- * Two bounded reads at most: the organization's live grants, then the opt-outs
- * of the workspaces the flag names. A workspace the flag names for nothing is
- * never asked about.
+ * The organization's commercial access to each of `modules` now (P12.1b): one
+ * bounded read of its subscriptions, and none when no module is commercially
+ * governed (PM is not). The deployment's billing mode decides an organization
+ * with no subscription row.
  */
-export async function heldByWorkspace(
+async function commercialAccessOf(
+    organizationId: string,
+    modules: readonly GrantedModuleId[],
+): Promise<Map<GrantedModuleId, CommercialAccess>> {
+    const access = new Map<GrantedModuleId, CommercialAccess>(modules.map((m) => [m, 'FULL']));
+    const governed = modules.filter(isCommerciallyGoverned);
+    if (governed.length === 0) return access;
+    const subscriptions = await prisma.organizationModuleSubscription.findMany({
+        where: { organizationId },
+        select: { offer: true, status: true, seats: true, trialEndsAt: true, graceEndsAt: true, endedAt: true, exportUntil: true },
+        take: MODULE_OFFERS.length,
+    });
+    for (const term of commercialTermsOf(subscriptions, new Date(), getBillingMode(), governed)) {
+        access.set(term.module, term.access);
+    }
+    return access;
+}
+
+/**
+ * What each workspace holds of `modules`, for workspaces of ONE organization:
+ * the four terms above. Three bounded reads at most: the organization's live
+ * grants, its subscriptions (only for a granted, commercially governed
+ * module), then the opt-outs of the workspaces the flag names. A workspace
+ * the flag names for nothing is never asked about.
+ */
+export async function accessByWorkspace(
     organizationId: string,
     workspaces: readonly WorkspaceRow[],
     modules: readonly GrantedModuleId[] = GRANTED_MODULES,
-): Promise<Map<string, GrantedModuleId[]>> {
-    const held = new Map<string, GrantedModuleId[]>(workspaces.map((w) => [w.id, []]));
+): Promise<Map<string, WorkspaceModuleAccess>> {
+    const access = new Map<string, WorkspaceModuleAccess>(workspaces.map((w) => [w.id, noAccess()]));
     const flagged = modules.filter((m) => workspaces.some((w) => moduleFlagAdmits(m, w.slug)));
-    if (flagged.length === 0) return held;
+    if (flagged.length === 0) return access;
 
     const grants = await prisma.organizationModuleGrant.findMany({
         where: { organizationId, revokedAt: null, module: { in: [...flagged] } },
@@ -93,30 +178,59 @@ export async function heldByWorkspace(
         take: GRANTED_MODULES.length,
     });
     const granted = flagged.filter((m) => grants.some((g) => g.module === m));
-    if (granted.length === 0) return held;
+    if (granted.length === 0) return access;
 
-    const asked = workspaces.filter((w) => granted.some((m) => moduleFlagAdmits(m, w.slug)));
+    const commercial = await commercialAccessOf(organizationId, granted);
+    const usable = granted.filter((m) => commercial.get(m) !== 'NONE');
+    if (usable.length === 0) return access;
+
+    const asked = workspaces.filter((w) => usable.some((m) => moduleFlagAdmits(m, w.slug)));
     const optOuts = await prisma.tenantModuleOptOut.findMany({
-        where: { tenantId: { in: asked.map((w) => w.id) }, module: { in: [...granted] } },
+        where: { tenantId: { in: asked.map((w) => w.id) }, module: { in: [...usable] } },
         select: { tenantId: true, module: true },
-        take: asked.length * granted.length,
+        take: asked.length * usable.length,
     });
     const optedOut = new Set(optOuts.map((o) => `${o.module}:${o.tenantId}`));
     for (const w of asked) {
-        held.set(
-            w.id,
-            granted.filter((m) => moduleFlagAdmits(m, w.slug) && !optedOut.has(`${m}:${w.id}`)),
-        );
+        const held = usable.filter((m) => moduleFlagAdmits(m, w.slug) && !optedOut.has(`${m}:${w.id}`));
+        access.set(w.id, {
+            full: held.filter((m) => commercial.get(m) === 'FULL'),
+            readOnly: held.filter((m) => commercial.get(m) === 'READ_ONLY'),
+        });
     }
-    return held;
+    return access;
 }
 
-/** The granted modules the workspace holds, in registry order. */
+/**
+ * The modules each workspace holds IN FULL, for workspaces of ONE
+ * organization. A read-only module is left out: every caller of this one acts
+ * (a job, the outbox, the organization's console), and nothing acts on a
+ * read-only module.
+ */
+export async function heldByWorkspace(
+    organizationId: string,
+    workspaces: readonly WorkspaceRow[],
+    modules: readonly GrantedModuleId[] = GRANTED_MODULES,
+): Promise<Map<string, GrantedModuleId[]>> {
+    const access = await accessByWorkspace(organizationId, workspaces, modules);
+    return new Map([...access].map(([id, a]) => [id, a.full]));
+}
+
+/** What the workspace holds of the granted modules, full and read-only. */
+export async function readModuleAccess(tenant: ModuleGrantTenant): Promise<WorkspaceModuleAccess> {
+    if (!tenant.organizationId) return noAccess();
+    if (!GRANTED_MODULES.some((m) => moduleFlagAdmits(m, tenant.slug))) return noAccess();
+    const access = await accessByWorkspace(tenant.organizationId, [{ id: tenant.id, slug: tenant.slug }]);
+    return access.get(tenant.id) ?? noAccess();
+}
+
+/**
+ * The granted modules the workspace holds IN FULL, in registry order: what
+ * anything that acts asks (a job, an automation action, a public link, a
+ * background context). A read-only module is not among them.
+ */
 export async function readHeldModules(tenant: ModuleGrantTenant): Promise<GrantedModuleId[]> {
-    if (!tenant.organizationId) return [];
-    if (!GRANTED_MODULES.some((m) => moduleFlagAdmits(m, tenant.slug))) return [];
-    const held = await heldByWorkspace(tenant.organizationId, [{ id: tenant.id, slug: tenant.slug }]);
-    return held.get(tenant.id) ?? [];
+    return (await readModuleAccess(tenant)).full;
 }
 
 /**
@@ -126,13 +240,18 @@ export async function readHeldModules(tenant: ModuleGrantTenant): Promise<Grante
  * soft-deleted or unknown workspace holds nothing.
  */
 export async function readHeldModulesById(tenantId: string): Promise<GrantedModuleId[]> {
-    if (!GRANTED_MODULES.some((m) => moduleNamesAnyWorkspace(m))) return [];
+    return (await readModuleAccessById(tenantId)).full;
+}
+
+/** What a workspace known only by its id holds, full and read-only (P12.1b). */
+export async function readModuleAccessById(tenantId: string): Promise<WorkspaceModuleAccess> {
+    if (!GRANTED_MODULES.some((m) => moduleNamesAnyWorkspace(m))) return noAccess();
     const row = await prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { id: true, slug: true, organizationId: true, deletedAt: true },
     });
-    if (!row || row.deletedAt) return [];
-    return readHeldModules(row);
+    if (!row || row.deletedAt) return noAccess();
+    return readModuleAccess(row);
 }
 
 export type ModuleJobAdmission =
@@ -148,8 +267,16 @@ export type ModuleJobAdmission =
 export async function readHeldModulesByTenantIds(
     tenantIds: readonly string[],
 ): Promise<Map<string, GrantedModuleId[]>> {
+    const access = await readModuleAccessByTenantIds(tenantIds);
+    return new Map([...access].map(([id, a]) => [id, a.full]));
+}
+
+/** What many workspaces hold, full and read-only, for a job across workspaces (P12.1b). */
+export async function readModuleAccessByTenantIds(
+    tenantIds: readonly string[],
+): Promise<Map<string, WorkspaceModuleAccess>> {
     const ids = [...new Set(tenantIds)];
-    const held = new Map<string, GrantedModuleId[]>(ids.map((id) => [id, []]));
+    const held = new Map<string, WorkspaceModuleAccess>(ids.map((id) => [id, noAccess()]));
     if (ids.length === 0 || !GRANTED_MODULES.some((m) => moduleNamesAnyWorkspace(m))) return held;
     const rows = await prisma.tenant.findMany({
         where: { id: { in: ids }, deletedAt: null },
@@ -162,7 +289,7 @@ export async function readHeldModulesByTenantIds(
         byOrganization.set(row.organizationId, [...(byOrganization.get(row.organizationId) ?? []), row]);
     }
     for (const [organizationId, workspaces] of byOrganization) {
-        for (const [id, modules] of await heldByWorkspace(organizationId, workspaces)) held.set(id, modules);
+        for (const [id, access] of await accessByWorkspace(organizationId, workspaces)) held.set(id, access);
     }
     return held;
 }
@@ -195,6 +322,8 @@ export async function keepRowsOfHeldModules<T extends { readonly tenantId: strin
  * `policyRevision` (the module outbox writes one, P02.3b) above this build's
  * `MODULE_POLICY_REVISION` is refused first, as `NEWER_POLICY`: the work was
  * written under rules this worker does not know, so a newer worker runs it.
+ * A module the workspace holds only read-only is refused as
+ * `MODULE_READ_ONLY` (P12.1b).
  */
 export async function readModuleJobAdmission(owner: GrantedModuleId, payload: unknown): Promise<ModuleJobAdmission> {
     const fields = payload && typeof payload === 'object' ? (payload as Readonly<Record<string, unknown>>) : {};
@@ -207,37 +336,49 @@ export async function readModuleJobAdmission(owner: GrantedModuleId, payload: un
     }
     const tenantId = fields.tenantId;
     if (typeof tenantId !== 'string' || tenantId.trim() === '') return { admitted: false, reason: 'NO_TENANT' };
-    const heldModules = await readHeldModulesById(tenantId);
-    return heldModules.includes(owner)
-        ? { admitted: true, heldModules }
-        : { admitted: false, reason: 'MODULE_NOT_HELD' };
+    const access = await readModuleAccessById(tenantId);
+    if (access.full.includes(owner)) return { admitted: true, heldModules: access.full };
+    // A read-only module's work waits (P12.1b): a job acts, and nothing acts
+    // on a module the workspace may only read.
+    return { admitted: false, reason: access.readOnly.includes(owner) ? 'MODULE_READ_ONLY' : 'MODULE_NOT_HELD' };
 }
 
-/** The same answer, in the shape the tenant context carries. */
+/**
+ * The modules the workspace's pages show, in the shape the tenant context
+ * carries: every module it may read, read-only included, so a lapsed module's
+ * navigation stays and its pages open to read (P12.1b).
+ */
 export async function readHeldModuleFlags(tenant: ModuleGrantTenant): Promise<HeldModuleFlags> {
-    const held = await readHeldModules(tenant);
-    return heldModuleFlagsOf(held);
+    return heldModuleFlagsOf(readableModulesOf(await readModuleAccess(tenant)));
 }
 
-/** Whether the workspace holds `module`. The flag is asked before any read. */
+/** Whether the workspace holds `module` IN FULL. The flag is asked before any read. */
 export async function tenantHoldsModule(tenant: ModuleGrantTenant, module: GrantedModuleId): Promise<boolean> {
     if (!moduleFlagAdmits(module, tenant.slug)) return false;
     return (await readHeldModules(tenant)).includes(module);
 }
 
+/** Whether the workspace may read `module`: held in full or read-only. */
+export async function tenantMayReadModule(tenant: ModuleGrantTenant, module: GrantedModuleId): Promise<boolean> {
+    if (!moduleFlagAdmits(module, tenant.slug)) return false;
+    const access = await readModuleAccess(tenant);
+    return access.full.includes(module) || access.readOnly.includes(module);
+}
+
 /**
- * Whether the live workspace whose URL slug is `tenantSlug` holds `module`:
- * the question a module's own layout asks, which knows only the slug. A
- * soft-deleted or unknown workspace holds nothing.
+ * Whether the live workspace whose URL slug is `tenantSlug` may read
+ * `module`, full or read-only: the question a module's own layout asks, which
+ * knows only the slug. A page only reads; its writes go through the API gate
+ * and the module's keys. A soft-deleted or unknown workspace reads nothing.
  */
-export async function tenantSlugHoldsModule(tenantSlug: string, module: GrantedModuleId): Promise<boolean> {
+export async function tenantSlugMayReadModule(tenantSlug: string, module: GrantedModuleId): Promise<boolean> {
     if (!moduleFlagAdmits(module, tenantSlug)) return false;
     const row = await prisma.tenant.findUnique({
         where: { slug: tenantSlug },
         select: { id: true, slug: true, organizationId: true, deletedAt: true },
     });
     if (!row || row.deletedAt) return false;
-    return tenantHoldsModule(row, module);
+    return tenantMayReadModule(row, module);
 }
 
 /**
@@ -295,6 +436,10 @@ export async function explicitPolicyRefusesPage(
  * surface (P02.1b): a CRM-only workspace inherits nothing of GRC, whatever
  * its edition admits. The mode is read only for a path explicit mode would
  * refuse.
+ *
+ * A module the workspace holds READ-ONLY (P12.1b) admits a GET or HEAD under
+ * its root, and refuses any other method as a 403 `MODULE_READ_ONLY`: the
+ * workspace knows the module, so a 404 would mislead it.
  */
 export async function assertModuleAdmitsRequest(
     tenant: ModuleGrantTenant,
@@ -313,17 +458,24 @@ export async function assertModuleAdmitsRequest(
         }
         return;
     }
-    const admitted =
-        path.kind === 'module' &&
-        path.tenantSlug.toLowerCase() === tenant.slug.toLowerCase() &&
-        (await tenantHoldsModule(tenant, path.module));
-    if (!admitted) throw notFound('Not Found', { reason: MODULE_NOT_GRANTED });
+    const refuse = () => notFound('Not Found', { reason: MODULE_NOT_GRANTED });
+    if (path.kind !== 'module' || path.tenantSlug.toLowerCase() !== tenant.slug.toLowerCase()) throw refuse();
+    if (!moduleFlagAdmits(path.module, tenant.slug)) throw refuse();
+    const access = await readModuleAccess(tenant);
+    if (access.full.includes(path.module)) return;
+    if (!access.readOnly.includes(path.module)) throw refuse();
+    // Read-only (P12.1b): the module's data may be read and nothing else, so
+    // a write is refused here, before any handler, as well as by its keys.
+    if (READ_METHODS.has(req.method.toUpperCase())) return;
+    throw forbidden('This module is read-only for this workspace.', { reason: MODULE_READ_ONLY });
 }
 
 /**
  * The data gate: every read or write of a module's data asks this first, so a
  * module's data is never loaded for a workspace that does not hold it,
- * whatever path, page or job reached the usecase. The context's slug is asked
+ * whatever path, page or job reached the usecase. A read-only module passes
+ * it (P12.1b): its data may be read, and a write is refused by the module's
+ * keys, which `withHeldModules` keeps only to read, and by the API gate. The context's slug is asked
  * of the flag first, with no read; the workspace row is then read by the
  * context's id, and its own slug and organization decide. A context with no
  * workspace holds nothing. Refuses as the API gate does: a 404,
@@ -339,5 +491,5 @@ export async function assertTenantHoldsModule(
         where: { id: ctx.tenantId },
         select: { id: true, slug: true, organizationId: true, deletedAt: true },
     });
-    if (!row || row.deletedAt || !(await tenantHoldsModule(row, module))) throw refuse();
+    if (!row || row.deletedAt || !(await tenantMayReadModule(row, module))) throw refuse();
 }

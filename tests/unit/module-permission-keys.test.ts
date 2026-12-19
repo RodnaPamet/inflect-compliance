@@ -18,6 +18,7 @@ import { GRANTED_MODULE_ROOTS, GRANTED_MODULES, type GrantedModuleId } from '@/l
 import {
     PERMISSION_SCHEMA,
     getPermissionsForRole,
+    isModuleReadKey,
     moduleOfPermissionDomain,
     withHeldModules,
     withRestrictedAccess,
@@ -108,6 +109,46 @@ describe('withHeldModules', () => {
                 expect(widened).toEqual([]);
             }
         }
+    });
+
+    describe('a module held read-only (P12.1b): its reading keys and nothing else', () => {
+        it('keeps CRM.view and switches every CRM key that writes off', () => {
+            const masked = withHeldModules(granted, ['CRM', 'ERP'], ['CRM']);
+            expect(masked.crm.view).toBe(true);
+            const others = Object.entries(masked.crm).filter(([a]) => !isModuleReadKey(a));
+            expect(others.length).toBeGreaterThan(0);
+            expect(others.every(([, v]) => v === false)).toBe(true);
+            expect(masked.erp).toEqual(granted.erp);
+        });
+
+        it('keeps a person’s restricted reading key, never one the role did not grant', () => {
+            const masked = withHeldModules(granted, ['ERP'], ['ERP']);
+            expect(masked.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true });
+            const owner = getPermissionsForRole('OWNER');
+            expect(withHeldModules(owner, ['ERP'], ['ERP']).erp.payroll_view).toBe(false);
+        });
+
+        it('a module named read-only but not held holds nothing', () => {
+            const masked = withHeldModules(granted, ['ERP'], ['CRM']);
+            expect(Object.values(masked.crm).every((v) => v === false)).toBe(true);
+        });
+
+        it('every module domain keeps exactly its granted reading keys, for every role', () => {
+            for (const role of ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN'] as const) {
+                const set = getPermissionsForRole(role);
+                const masked = withHeldModules(set, ['CRM', 'ERP'], ['CRM', 'ERP']);
+                for (const [key, value] of flat(masked)) {
+                    if (moduleOfPermissionDomain(domainOf(key)) === null) continue;
+                    const was = flat(set).find(([k]) => k === key)?.[1] === true;
+                    expect([key, value]).toEqual([key, was && isModuleReadKey(key.slice(key.indexOf('.') + 1))]);
+                }
+            }
+        });
+
+        it('the reading-key rule: `view` and `*_view`, nothing that merely contains the word', () => {
+            expect(['view', 'payroll_view', 'bank_view'].every(isModuleReadKey)).toBe(true);
+            expect(['views_manage', 'review', 'mail_review', 'finance_review', 'viewer'].some(isModuleReadKey)).toBe(false);
+        });
     });
 });
 

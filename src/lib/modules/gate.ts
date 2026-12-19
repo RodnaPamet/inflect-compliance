@@ -133,6 +133,8 @@ export type ModuleJobRefusal =
     | 'NO_TENANT'
     /** The workspace does not hold the module now: never granted, withdrawn or opted out. */
     | 'MODULE_NOT_HELD'
+    /** The workspace holds the module read-only now: its commercial term lapsed or is suspended (P12.1b). */
+    | 'MODULE_READ_ONLY'
     /** The work was written under newer module rules than this worker enforces (P02.3b). */
     | 'NEWER_POLICY';
 

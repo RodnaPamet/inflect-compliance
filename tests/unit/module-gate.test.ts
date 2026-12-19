@@ -25,8 +25,10 @@ jest.mock('../../src/lib/rate-limit/apiReadRateLimit', () => ({
     extractTenantSlug: jest.fn().mockReturnValue(null),
 }));
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }));
-// The server half's grant read: every organization holds every module and no
-// workspace has opted out, so these cases judge the flag and the path alone.
+// The server half's grant read: every organization holds every module, no
+// workspace has opted out and no organization has a subscription row (the
+// self-hosted default holds the module, P12.1b), so these cases judge the
+// flag and the path alone.
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
@@ -35,6 +37,7 @@ jest.mock('@/lib/prisma', () => ({
                 args.where.module.in.map((module) => ({ module })),
             ),
         },
+        organizationModuleSubscription: { findMany: jest.fn(async () => []) },
         tenantModuleOptOut: { findMany: jest.fn(async () => []) },
         // Every organization is in LEGACY module mode (P02.1b) here; explicit
         // mode is `module-policy-edge.test.ts`'s.

@@ -146,7 +146,7 @@ model ModuleOutboxEvent {
   createdAt      DateTime      @default(now())
   /// When the dispatcher handed it to the queue.
   publishedAt    DateTime?
-  /// When, and why, the dispatcher declined it (`MODULE_NOT_HELD`, `UNKNOWN_JOB`).
+  /// When, and why, the dispatcher declined it (`MODULE_NOT_HELD`, `MODULE_READ_ONLY`, `UNKNOWN_JOB`).
   heldBackAt     DateTime?
   heldBackCode   String?
   /// When its consumer applied it.

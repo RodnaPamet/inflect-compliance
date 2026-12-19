@@ -1577,6 +1577,7 @@
   "This link does not open a document.": "Тази връзка не отваря документ.",
   "This member's module role changed meanwhile. Reload and try again.": "Ролята на този член в модула междувременно е променена. Презаредете и опитайте отново.",
   "This member's restricted access changed meanwhile. Reload and try again.": "Ограниченият достъп на този член междувременно е променен. Презаредете и опитайте отново.",
+  "This module is read-only for this workspace.": "Този модул е само за четене в това работно пространство.",
   "This note names a document layout this build cannot render.": "Тази разписка посочва оформление на документ, което тази версия на приложението не може да изобрази.",
   "This organization already has as many rule templates as it may.": "Организацията вече има максималния брой шаблони за правила.",
   "This pack is not one of your chosen packs.": "Този пакет не е от избраните от вас пакети.",
