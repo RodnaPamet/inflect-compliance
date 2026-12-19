@@ -36,7 +36,7 @@ import { useWorkItemList, type WorkItemListResult } from '../data/use-work-item-
 import { useWorkItemMutations } from '../data/use-work-item-mutations';
 import { PRIORITY_ORDER } from '../presentation';
 import {
-    MOVABLE_LANES,
+    laneMovableInScope,
     isMovableFieldLane,
     laneFieldId,
     laneKeyOf,
@@ -289,12 +289,15 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
             case 'cycle':
                 // Oldest first, as a team plans them (the configuration lists newest first).
                 return [...config.cycles].reverse().map((x) => x.id);
+            case 'milestone':
+                // Each project's in its order, as the configuration lists them.
+                return config.milestones.map((x) => x.id);
             default:
                 return [];
         }
     }, [laneBy, members, config, laneField]);
     const lanes = useMemo(() => lanesOf(allRows, laneBy, laneCtx, laneOrder), [allRows, laneBy, laneCtx, laneOrder]);
-    const lanesMovable = laneField ? isMovableFieldLane(laneField.type) && canEdit : MOVABLE_LANES.has(laneBy) && (laneBy !== 'assignee' || canAssign);
+    const lanesMovable = laneField ? isMovableFieldLane(laneField.type) && canEdit : laneMovableInScope(laneBy, scope) && (laneBy !== 'assignee' || canAssign);
 
     const laneLabel = (key: string): string => {
         if (laneField) {
@@ -321,6 +324,8 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
                 const cycle = config.cycleById.get(key);
                 return cycle ? cycle.name?.trim() || tBoard('cycle.numbered', { number: cycle.number }) : tBoard('board.noValue');
             }
+            case 'milestone':
+                return key ? (config.milestoneById.get(key)?.name ?? tBoard('board.noValue')) : tBoard('board.noMilestone');
         }
     };
 
@@ -376,6 +381,7 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
             else if (laneBy === 'priority') void mutations.updateFields(moved, { priority: laneKey as WorkItemRow['priority'] });
             else if (laneBy === 'type' && laneKey) void mutations.updateFields(moved, { typeId: laneKey });
             else if (laneBy === 'cycle') void mutations.setCycle(moved, laneKey || null);
+            else if (laneBy === 'milestone') void mutations.setMilestone(moved, laneKey || null);
         }
     };
 

@@ -37,6 +37,8 @@ export interface WorkItemRow {
     parentId: string | null;
     /** The cycle the item is planned in (A6c), a cycle of its own team, or none. */
     cycleId: string | null;
+    /** The milestone the item is aimed at (A7b), one of its own project's, or none. */
+    milestoneId: string | null;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;
@@ -126,6 +128,8 @@ export interface WorkItemViewConfig {
     customFields: ViewCustomField[];
     /** Every team's cycles (A6c), newest first; none for a reader without `pm_cycles.view`. */
     cycles: ViewCycle[];
+    /** The visible projects' milestones (A7b), each project's in its order; none for a reader without `pm_projects.view`. */
+    milestones: ViewMilestone[];
 }
 
 /** A member a picker offers (`GET /pm/members`). */

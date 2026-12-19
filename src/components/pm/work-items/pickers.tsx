@@ -166,3 +166,33 @@ export function CyclePicker({
         />
     );
 }
+
+/**
+ * The item's milestone (A7b; Islestone's 2.5b): its project's milestones in
+ * the project's order, and "No milestone".
+ */
+export function MilestonePicker({
+    projectId,
+    value,
+    onChange,
+    ...common
+}: PickerCommon & { projectId: string; value: string | null; onChange: (milestoneId: string | null) => void }) {
+    const tMilestone = useTranslations('modules.pm.workItems');
+    const config = useWorkConfig();
+    const options = useMemo<ComboboxOption[]>(
+        () => [{ value: '', label: tMilestone('milestone.none') }, ...config.milestonesOfProject(projectId).map((m) => ({ value: m.id, label: m.name }))],
+        [config, projectId, tMilestone],
+    );
+    return (
+        <Combobox
+            id={common.id}
+            disabled={common.disabled}
+            selected={options.find((o) => o.value === (value ?? '')) ?? null}
+            setSelected={(o) => o && (o.value || null) !== value && onChange(o.value || null)}
+            options={options}
+            caret
+            hideSearch
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
+        />
+    );
+}

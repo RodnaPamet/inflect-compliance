@@ -80,13 +80,14 @@ const CONFIG: WorkItemViewConfig = {
     labels: [],
     customFields: [],
     cycles: [],
+    milestones: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: false };
 const SAVE: SavedViewAffordances = { savePersonal: true, saveShared: false, moderate: false };
 
 const ROW: WorkItemRow = {
     id: 'w-1', key: 'WEB-1', number: 1, title: 'Fix the footer', projectId: 'p-web', teamId: 't-core', typeId: 'ty-task',
-    stateId: 's-todo', stateCategory: 'UNSTARTED', priority: 'HIGH', assigneeId: null, createdByUserId: 'u-ana', parentId: null, cycleId: null,
+    stateId: 's-todo', stateCategory: 'UNSTARTED', priority: 'HIGH', assigneeId: null, createdByUserId: 'u-ana', parentId: null, cycleId: null, milestoneId: null,
     sortKey: 'a0', startDate: null, dueDate: null, version: 1, labelIds: [],
     createdAt: '2026-12-18T10:00:00.000Z', updatedAt: '2026-12-18T10:00:00.000Z',
 };

@@ -1752,6 +1752,26 @@ As built (A7a, milestones):
 - **Cut to A7a**: the milestone pages, the picker, the list's filter and
   column and the board's lanes are A7b's.
 
+As built (A7b1, an item's milestone in the views):
+- **The view configuration** carries the visible projects' milestones, each
+  project's in its order (`viewMilestonesInTx`, none without
+  `pm_projects.view`); the client indexes them (`milestoneById`,
+  `milestonesOfProject`). The item row carries `milestoneId`.
+- **The item's milestone**: the detail's Milestone picker (the project's
+  milestones and "No milestone", shown while the project has any or the item
+  holds one) through `PUT /pm/work-items/:id/milestone` with `If-Match`; the
+  create dialog's Milestone field, cleared when the project changes; the
+  list's Milestone column, hidden by default.
+- **The list's filter** (`milestoneId`: ids and `none`, in the filter keys and
+  a saved view's filters), its options the scope's milestones (named with the
+  project's key on a page across projects); the placement rule decides it
+  from the row.
+- **The board's lanes**: "By milestone" (`laneBy: 'milestone'`, a saved
+  view's too), each project's milestones in its order and "No milestone"
+  last. A move across lanes is the item's versioned milestone write, offered
+  only on a board of one project (`laneMovableInScope`), since a milestone is
+  one project's.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
