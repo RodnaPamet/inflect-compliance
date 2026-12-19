@@ -1,0 +1,52 @@
+/**
+ * The people a PM write names (Islestone module A2; Islestone's
+ * `MembershipRepository.lockActiveUserIds`, same licensor).
+ *
+ * A person a work item names (its assignee, later whom it waits on) is an
+ * ACTIVE member of the workspace who holds a role in the module that sees
+ * its projects, their membership read `FOR KEY SHARE` for the rest of the
+ * transaction (Islestone's issue #113, owner decision 280): a member's
+ * removal past its membership lock is waited for and the person refused, a
+ * 400, never the key's P2003. The module role is resolved as every request
+ * context resolves it (`resolvePmRole`: the stored row, else the default from
+ * the inflect role, a confined role none).
+ */
+import type { Role } from '@prisma/client';
+
+import type { PrismaTx } from '@/lib/db-context';
+import { resolvePmRole } from '@/lib/modules/pm/contract/roles';
+import type { RequestContext } from '@/app-layer/types';
+
+/** The module roles a work item may name: every role that sees the projects. */
+const NAMEABLE_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
+
+export class PmMemberRepository {
+    /** Of `userIds`, the ACTIVE members holding a nameable module role, each membership locked `FOR KEY SHARE`. */
+    static async lockActiveUserIds(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Set<string>> {
+        const unique = [...new Set(userIds)];
+        if (unique.length === 0) return new Set();
+        // The memberships first, locked; then their module roles through the
+        // delegate (the role table is never named in raw SQL: it has one writer).
+        const rows = await db.$queryRaw<Array<{ userId: string; role: Role; baseRole: Role | null }>>`
+            SELECT m."userId", m."role", c."baseRole"
+              FROM "TenantMembership" m
+              LEFT JOIN "TenantCustomRole" c ON c."id" = m."customRoleId" AND c."tenantId" = m."tenantId"
+             WHERE m."tenantId" = ${ctx.tenantId}
+               AND m."userId" = ANY(${unique}::text[])
+               AND m."status" = 'ACTIVE'
+             ORDER BY m."userId"
+               FOR KEY SHARE OF m`;
+        if (rows.length === 0) return new Set();
+        const stored = await db.tenantModuleRole.findMany({
+            where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: rows.map((r) => r.userId) } },
+            select: { userId: true, role: true },
+        });
+        const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+        const out = new Set<string>();
+        for (const row of rows) {
+            const role = resolvePmRole(pmRoleOf.get(row.userId) ?? null, row.baseRole ?? row.role);
+            if (role !== null && NAMEABLE_ROLES.has(role)) out.add(row.userId);
+        }
+        return out;
+    }
+}

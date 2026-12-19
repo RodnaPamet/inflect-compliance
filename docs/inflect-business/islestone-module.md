@@ -1233,6 +1233,64 @@ watchers, links, the Activity and the jobs):
   another team than the one in its path (404), which Islestone's route did not
   check.
 
+As built (A2b, work items, their keys, order and relations under the graph
+lock):
+- **Work items**: create, read (by id and by key, a retired prefix or a moved
+  item's old key answering `redirected`), the list under 2.2's filters with
+  its cursor, edit, state, assign, delete with the live sub-items under one
+  `deletionId`, restore of exactly that group, the Deleted view and an item's
+  sub-items, through Islestone's 2.2 rules and 4.1g's item text (a document,
+  or a plain string converted by its lines, never as Markdown). The usecases
+  are `src/app-layer/usecases/pm/work-item.ts` and `work-item-shared.ts`, the
+  repository `src/app-layer/repositories/pm/WorkItemRepository.ts`.
+- **Locks and queues**: a create claims the project's next number in the
+  project's sequence queue; one with a parent also waits its workspace's turn
+  in the graph queue and takes the graph lock first
+  (`src/app-layer/usecases/pm/{project-sequence-queue,work-item-graph-queue,work-item-graph-lock}.ts`,
+  on F2's one `write-queue.ts`). A restore waits in the project's queue and
+  takes the sequence row before the group's rows, giving a restored row whose
+  kept place a live row now holds a new one between its old neighbours.
+- **Versions**: every write that changes what an item shows is a versioned
+  write; a title or description change without `If-Match` is a 428, a stale
+  version a 409 `VERSION_CONFLICT` carrying the current row.
+- **People**: an assignee is an ACTIVE member whose resolved PM role is one
+  that may be named (`PmMemberRepository.lockActiveUserIds`, read
+  `FOR KEY SHARE` after the item); anyone else is a 400 `NOT_A_MEMBER`.
+- **Keys**: reads `pm_work_items.view`; create, edit, assign and delete their
+  own keys (`src/app-layer/policies/pm/work-item.ts`); restore and the Deleted
+  view `pm_work_items.delete`. Eight routes under `/api/t/:slug/pm/work-items`.
+- **Indexes and plans**: Islestone's three cross-project list indexes
+  (migration `20261218220000_pm_list_scale_indexes`: the workspace in manual
+  order, a person's items, the due date) and fifteen plan-checked queries with
+  Islestone's budgets (`tests/pm-perf/plan-checked-queries.ts`). The scale
+  seed writes the configuration through the usecases and the items in bulk
+  (`scripts/pm-seed-scale/work.ts`: Islestone's state mix, assignees by a Zipf
+  rank, creators evenly, half dated), then `VACUUM (ANALYZE)`, because the
+  nightly checks plans straight after the seed.
+- **Moves, relations, labels and bulk acts** (the second half): a reorder
+  (a new sort key between neighbours, no new version), a board drop (state and
+  place in one transaction), a re-parent under the graph lock (cycles and the
+  five-level depth refused), and a move to another project carrying the live
+  subtree, each row renumbered from the destination's sequence with its old
+  key kept as an alias, another team's states mapped by category and its
+  labels taken off (`work-item-moves.ts`); BLOCKS, RELATES and DUPLICATES
+  relations under the graph lock, a BLOCKS cycle refused by a recursive query
+  over every edge, a duplicate moved to its team's cancelled state and never
+  chained (`work-item-relations.ts`, `WorkItemRelationRepository`); an item's
+  labels added, removed or replaced as a whole under one version
+  (`work-item-labels.ts`); and delete, assign, state and due date over at most
+  100 items, locked in id order before they are read, each id answered `ok`
+  or `not_found` (`work-item-bulk.ts`). Routes: `…/move`, `…/relations`,
+  `…/labels` and `bulk/{delete,assign,state,due}`.
+- **Departures from Islestone**: a parent in another project, a label of
+  another team, a self-relation and a bulk act past 100 items are refused
+  with reasons (`PARENT_IN_OTHER_PROJECT`, `LABEL_OF_ANOTHER_TEAM`,
+  `SELF_RELATION`, `BULK_TOO_LARGE`), where Islestone's carried none; an
+  item's labels can be replaced as a whole by a person (PUT), which Islestone
+  offered only to the public API;
+  every later area's branch (field sets, reviews, estimates, goals, mentions,
+  calendar sync, automation, search vectors, watchers) waits for its area.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

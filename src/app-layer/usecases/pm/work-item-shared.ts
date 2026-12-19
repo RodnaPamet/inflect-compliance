@@ -1,0 +1,96 @@
+/**
+ * What every PM work-item usecase shares (Islestone module A2; Islestone's
+ * `work-item-shared.ts`, same licensor; the notification emitters arrive
+ * with A12): the response shape, the write gate (the live, visible item in a
+ * writable project), and the 404-versus-409 re-read after a versioned write.
+ */
+import type { RequestContext } from '@/app-layer/types';
+import { formatKey } from '@/app-layer/domain/pm/work-item-key';
+import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { WorkItemRepository, type WorkItemGateRow, type WorkItemListRow } from '@/app-layer/repositories/pm/WorkItemRepository';
+import type { PrismaTx } from '@/lib/db-context';
+import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
+
+/** `YYYY-MM-DD` of a date-only column, or null. */
+export function dateOnly(d: Date | null | undefined): string | null {
+    return d ? d.toISOString().slice(0, 10) : null;
+}
+
+/** `YYYY-MM-DD` → the date-only value Prisma writes (UTC midnight). */
+export function parseDateOnly(s: string | null | undefined): Date | null {
+    return s ? new Date(`${s}T00:00:00.000Z`) : null;
+}
+
+/** The list and response shape of a work item. */
+export function toWorkItemDto(row: WorkItemListRow) {
+    const { project, labels, startDate, dueDate, ...all } = row;
+    // A row read with its description never carries the stored text out here:
+    // the detail read answers the description as a document.
+    const { description: _text, descriptionJson: _json, ...rest } = all as typeof all & { description?: unknown; descriptionJson?: unknown };
+    void _text;
+    void _json;
+    return {
+        ...rest,
+        key: formatKey(project.keyPrefix, row.number),
+        labelIds: labels.map((l) => l.labelId),
+        startDate: dateOnly(startDate),
+        dueDate: dateOnly(dueDate),
+    };
+}
+
+export type WorkItemDto = ReturnType<typeof toWorkItemDto>;
+
+/**
+ * The write gate: the live item, visible to the caller, in a project that is
+ * not archived. A missing, deleted or invisible item (or one in a deleted
+ * project) is a 404; an archived project's item is a 409.
+ */
+export async function loadWritableItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<WorkItemGateRow> {
+    const item = await WorkItemRepository.findVisible(db, ctx, v, id);
+    if (!item) throw notFound('Work item not found');
+    assertProjectWritable(item.project);
+    return item;
+}
+
+/** A visible item for a read, or a 404. */
+export async function loadVisibleItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<WorkItemGateRow> {
+    const item = await WorkItemRepository.findVisible(db, ctx, v, id);
+    if (!item) throw notFound('Work item not found');
+    return item;
+}
+
+export function assertProjectWritable(project: { archivedAt: Date | null }) {
+    if (project.archivedAt) {
+        throw new ConflictError('The project is archived; unarchive it to change its work items.', { reason: 'PROJECT_ARCHIVED' });
+    }
+}
+
+/** Start after due is refused on write: 400 `START_AFTER_DUE`. Date-only values compare as their `YYYY-MM-DD` keys. */
+export function assertStartNotAfterDue(startDate: Date | string | null | undefined, dueDate: Date | string | null | undefined) {
+    const start = typeof startDate === 'string' ? startDate : dateOnly(startDate);
+    const due = typeof dueDate === 'string' ? dueDate : dateOnly(dueDate);
+    if (start && due && start > due) {
+        throw badRequest(`The start date (${start}) is after the due date (${due}).`, { reason: 'START_AFTER_DUE' });
+    }
+}
+
+/** 428: a title or description write must carry the version it was based on. */
+export function preconditionRequired(): AppError {
+    return new AppError('Send the version you edited in an If-Match header: a title or description change must name it.', 'PRECONDITION_REQUIRED', 428);
+}
+
+/**
+ * After a versioned `updateMany` matched nothing: no live visible row is a
+ * 404; a row with another version is a 409 carrying the current version and
+ * row, so the client can retry when none of its fields changed underneath it.
+ */
+export async function throwWriteConflict(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<never> {
+    const current = await WorkItemRepository.getById(db, ctx, v, id);
+    if (!current) throw notFound('Work item not found');
+    throw new ConflictError('The work item changed since you read it.', { reason: 'VERSION_CONFLICT', version: current.version, item: toWorkItemDto(current) });
+}
+
+/** The item's key from a gate row. */
+export function keyOf(item: { number: number; project: { keyPrefix: string } }): string {
+    return formatKey(item.project.keyPrefix, item.number);
+}

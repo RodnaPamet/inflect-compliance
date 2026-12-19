@@ -1,27 +1,315 @@
 /**
  * The PM module's work items (Islestone module A2; Islestone's
- * `WorkItemRepository.ts`, same licensor). A2a holds the lock a workflow
- * state's delete takes; A2b brings the reads and writes.
+ * `WorkItemRepository.ts`, same licensor, at its 2.2 shape: cycles,
+ * milestones, goals, estimates, waiting on, answers, custom fields, reviews,
+ * search, the timeline, the calendar and the workload reads arrive with their
+ * areas).
  *
- * Every method carries `tenantId` in its own `where`. Every write that changes
- * more than one item takes a `LockedWorkItemIds`, which only the lock methods
- * here mint, in id order (Islestone's decision 173).
+ * Every read and write carries `tenantId`, `deletedAt` and the caller's
+ * project visibility EXPLICITLY in its own `where`: no soft-delete extension
+ * rewrites these reads. The version check is the `WHERE` of one `updateMany`,
+ * never a read then an update. Every write that changes more than one item
+ * takes a `LockedWorkItemIds`, which only the lock methods here mint, in id
+ * order (Islestone's decision 173).
  */
+import { Prisma, type WorkflowStateCategory, type WorkItemPriority } from '@prisma/client';
+
 import type { PrismaTx } from '@/lib/db-context';
-import type { RequestContext } from '@/app-layer/types';
 import { recordNotice } from '@/lib/pm/live/collector';
-import { mintLockedWorkItemIds, type LockedWorkItemIds } from './work-item-locks';
-import { itemNotices } from './work-item-notices';
+import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
+import { badRequest } from '@/lib/errors/types';
+import type { RequestContext } from '@/app-layer/types';
+import { parseEnumListFilter, parseIdListFilter } from '@/app-layer/domain/pm/list-filter';
+import { DUE_FILTERS, DUE_SOON_DAYS, type DueFilter } from '@/app-layer/domain/pm/work-item-due';
+import { OPEN_CATEGORY_FILTER, WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
+import { projectVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { isLocked, mintLockedWorkItemIds, type LockedWorkItemIds } from './work-item-locks';
+import { itemNotices, itemPartNotices, movedNotices } from './work-item-notices';
+
+const PRIORITIES: readonly WorkItemPriority[] = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'];
+
+/** Nested reads on the detail view are bounded; `_count` gives the totals. */
+export const DETAIL_RELATION_TAKE = 50;
+
+/** The `ids` filter names at most this many items. */
+export const WORK_ITEM_IDS_FILTER_MAX = 100;
+
+/** The Deleted view's cap (one past it marks truncation). */
+export const WORK_ITEM_DELETED_LIST_CAP = 200;
+
+export interface WorkItemFilters {
+    projectId?: string;
+    teamId?: string;
+    typeId?: string;
+    stateId?: string;
+    /** Comma-joinable categories. */
+    stateCategory?: string;
+    /** Comma-joinable priorities. */
+    priority?: string;
+    labelId?: string;
+    /** An item id, or `none` for top-level items only. */
+    parentId?: string;
+    /** A member's user id, or `none` for unassigned. */
+    assigneeId?: string;
+    /** The creator's user id (comma-joinable). */
+    createdById?: string;
+    /** `me`: the items the CALLER watches, read from the request context. */
+    watching?: 'me';
+    /** `overdue`, `next7d` or `soon`; open items only. */
+    due?: DueFilter;
+    /** Title text; an exact key hit is passed as `keyHit`. */
+    q?: string;
+    /** Item ids (comma-joined, at most 100): which of these the list holds. */
+    ids?: string;
+    /** Include archived projects' items (default: excluded). */
+    includeArchived?: boolean;
+}
+
+export interface KeyHit {
+    projectId: string;
+    number: number;
+}
+
+/** The list orders: manual (`sortKey`) and recently changed (`updatedAt`, desc). */
+export const LIST_ORDERS = {
+    manual: { column: 'sortKey', direction: 'asc', kind: 'string' },
+    updated: { column: 'updatedAt', direction: 'desc', kind: 'date' },
+} as const satisfies Record<string, KeysetOrder>;
+export type ListOrderName = keyof typeof LIST_ORDERS;
+
+export const workItemListSelect = {
+    id: true,
+    number: true,
+    title: true,
+    projectId: true,
+    teamId: true,
+    typeId: true,
+    stateId: true,
+    stateCategory: true,
+    priority: true,
+    assigneeId: true,
+    createdByUserId: true,
+    parentId: true,
+    sortKey: true,
+    startDate: true,
+    dueDate: true,
+    startedAt: true,
+    completedAt: true,
+    cancelledAt: true,
+    version: true,
+    createdAt: true,
+    updatedAt: true,
+    project: { select: { keyPrefix: true } },
+    labels: { select: { labelId: true }, take: 20, orderBy: { labelId: 'asc' } },
+} satisfies Prisma.WorkItemSelect;
+
+export type WorkItemListRow = Prisma.WorkItemGetPayload<{ select: typeof workItemListSelect }>;
+
+/** What every write reads first: the live, visible item and its project's state. */
+export const workItemGateSelect = {
+    id: true,
+    number: true,
+    title: true,
+    projectId: true,
+    teamId: true,
+    typeId: true,
+    stateId: true,
+    stateCategory: true,
+    assigneeId: true,
+    parentId: true,
+    sortKey: true,
+    startedAt: true,
+    startDate: true,
+    dueDate: true,
+    version: true,
+    deletedAt: true,
+    deletionId: true,
+    project: { select: { keyPrefix: true, archivedAt: true, deletedAt: true } },
+} satisfies Prisma.WorkItemSelect;
+
+export type WorkItemGateRow = Prisma.WorkItemGetPayload<{ select: typeof workItemGateSelect }>;
+
+/** A write that changes what the item shows (version increases with it). */
+export type WorkItemPatch = Partial<{
+    title: string;
+    description: string | null;
+    descriptionJson: string | null;
+    priority: WorkItemPriority;
+    startDate: Date | null;
+    dueDate: Date | null;
+    typeId: string;
+    assigneeId: string | null;
+    stateId: string;
+    stateCategory: WorkflowStateCategory;
+    startedAt: Date | null;
+    completedAt: Date | null;
+    cancelledAt: Date | null;
+    parentId: string | null;
+}>;
+
+/** `YYYY-MM-DD` of UTC midnight of `d`. */
+export function utcDay(d: Date): Date {
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+/** `%`, `_` and `\` in a LIKE pattern match themselves. */
+function escapeLike(text: string): string {
+    return text.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
 
 export class WorkItemRepository {
-    /** Lock every row in a workflow state, deleted rows included (a state's delete moves them all). */
-    static async lockInState(db: PrismaTx, ctx: RequestContext, stateId: string): Promise<LockedWorkItemIds> {
-        const rows = await db.$queryRaw<Array<{ id: string }>>`
-            SELECT "id" FROM pm."WorkItem"
-             WHERE "tenantId" = ${ctx.tenantId} AND "stateId" = ${stateId}
-             ORDER BY "id"
-               FOR UPDATE`;
-        return mintLockedWorkItemIds(rows.map((r) => r.id));
+    /**
+     * The `where` of a list read. `deletedAt: null` is explicit, and the
+     * visibility fragment is ANDed so a filter can never overwrite it.
+     */
+    static _buildWhere(
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        filters: WorkItemFilters = {},
+        keyHit: KeyHit | null = null,
+        today: Date = new Date(),
+    ): Prisma.WorkItemWhereInput {
+        const and: Prisma.WorkItemWhereInput[] = [projectVisibilityWhere(v, { includeArchived: filters.includeArchived })];
+        const where: Prisma.WorkItemWhereInput = { tenantId: ctx.tenantId, deletedAt: null };
+
+        if (filters.ids) {
+            const ids = [...new Set(filters.ids.split(',').map((m) => m.trim()).filter(Boolean))];
+            if (ids.length > WORK_ITEM_IDS_FILTER_MAX) throw badRequest(`The ids filter names at most ${WORK_ITEM_IDS_FILTER_MAX} items.`, { reason: 'IDS_FILTER_INVALID' });
+            and.push({ id: { in: ids } });
+        }
+        if (filters.projectId) and.push({ projectId: parseIdListFilter(filters.projectId) });
+        if (filters.teamId) and.push({ teamId: parseIdListFilter(filters.teamId) });
+        if (filters.typeId) and.push({ typeId: parseIdListFilter(filters.typeId) });
+        if (filters.stateId) and.push({ stateId: parseIdListFilter(filters.stateId) });
+        const category = parseEnumListFilter<WorkflowStateCategory>(filters.stateCategory, WORKFLOW_STATE_CATEGORIES, 'state category');
+        if (category) and.push({ stateCategory: category });
+        const priority = parseEnumListFilter<WorkItemPriority>(filters.priority, PRIORITIES, 'priority');
+        if (priority) and.push({ priority });
+        if (filters.labelId) and.push({ labels: { some: { labelId: parseIdListFilter(filters.labelId) } } });
+        if (filters.parentId === 'none') and.push({ parentId: null });
+        else if (filters.parentId) and.push({ parentId: parseIdListFilter(filters.parentId) });
+        if (filters.assigneeId === 'none') and.push({ assigneeId: null });
+        else if (filters.assigneeId) and.push({ assigneeId: parseIdListFilter(filters.assigneeId) });
+        if (filters.createdById) and.push({ createdByUserId: parseIdListFilter(filters.createdById) });
+        if (filters.watching !== undefined) {
+            if (filters.watching !== 'me') throw badRequest('Invalid watching filter. Must be: me.');
+            and.push({ watchers: { some: { tenantId: ctx.tenantId, userId: ctx.userId } } });
+        }
+        if (filters.due) {
+            const day = utcDay(today);
+            if (filters.due === 'overdue') {
+                and.push({ dueDate: { lt: day }, stateCategory: OPEN_CATEGORY_FILTER });
+            } else if (filters.due === 'next7d') {
+                and.push({ dueDate: { gte: day, lte: new Date(day.getTime() + 7 * 86_400_000) }, stateCategory: OPEN_CATEGORY_FILTER });
+            } else if (filters.due === 'soon') {
+                and.push({ dueDate: { lte: new Date(day.getTime() + DUE_SOON_DAYS * 86_400_000) }, stateCategory: OPEN_CATEGORY_FILTER });
+            } else {
+                throw badRequest(`Invalid due filter. Must be one of: ${DUE_FILTERS.join(', ')}.`);
+            }
+        }
+        if (filters.q) {
+            // A typed `%` or `_` matches itself: Prisma passes `contains` into the pattern unescaped.
+            const or: Prisma.WorkItemWhereInput[] = [{ title: { contains: escapeLike(filters.q), mode: 'insensitive' } }];
+            if (keyHit) or.push({ projectId: keyHit.projectId, number: keyHit.number });
+            and.push({ OR: or });
+        }
+        where.AND = and;
+        return where;
+    }
+
+    /** One page of the live list; returns `limit + 1` rows for `computeKeysetPage`. */
+    static async list(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        filters: WorkItemFilters,
+        page: { limit: number; order: KeysetOrder; cursor?: CursorPayload; keyHit?: KeyHit | null; today?: Date },
+    ): Promise<WorkItemListRow[]> {
+        const where = WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null, page.today);
+        if (page.cursor) (where.AND as Prisma.WorkItemWhereInput[]).push(buildKeysetWhere(page.order, page.cursor) as Prisma.WorkItemWhereInput);
+        return db.workItem.findMany({
+            where,
+            orderBy: keysetOrderBy(page.order) as Prisma.WorkItemOrderByWithRelationInput[],
+            take: page.limit + 1,
+            select: workItemListSelect,
+        });
+    }
+
+    /** The Deleted view, newest first, `cap + 1` rows. */
+    static async listDeleted(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, cap: number = WORK_ITEM_DELETED_LIST_CAP) {
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, deletedAt: { not: null }, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
+            take: cap + 1,
+            select: { ...workItemListSelect, deletedAt: true, deletedByUserId: true, deletionId: true },
+        });
+    }
+
+    /** The detail read: the item, its state, type, project, labels and parent, bounded. */
+    static async getById(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
+        return db.workItem.findFirst({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            select: {
+                ...workItemListSelect,
+                description: true,
+                descriptionJson: true,
+                project: { select: { id: true, name: true, keyPrefix: true, archivedAt: true } },
+                state: { select: { id: true, name: true, category: true } },
+                type: { select: { id: true, name: true, icon: true, color: true } },
+                parent: { select: { id: true, number: true, title: true, deletedAt: true, project: { select: { keyPrefix: true } } } },
+                labels: {
+                    select: { labelId: true, label: { select: { id: true, name: true, color: true } } },
+                    take: DETAIL_RELATION_TAKE,
+                    orderBy: { labelId: 'asc' },
+                },
+                // Nested reads ignore soft delete unless told: each says `deletedAt: null` itself.
+                _count: { select: { subItems: { where: { deletedAt: null } }, comments: { where: { deletedAt: null } }, watchers: true } },
+            },
+        });
+    }
+
+    /** The gate every write reads first: the live, visible item, archived projects' included (refused with `PROJECT_ARCHIVED`). */
+    static async findVisible(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<WorkItemGateRow | null> {
+        return db.workItem.findFirst({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            select: workItemGateSelect,
+        });
+    }
+
+    /** A DELETED item whatever its project's state, for restore (which must tell a deleted project from no such item). */
+    static async findDeletedForRestore(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<WorkItemGateRow | null> {
+        return db.workItem.findFirst({
+            where: { id, tenantId: ctx.tenantId, deletedAt: { not: null }, ...(v.kind === 'GRANTED' ? { projectId: { in: [...v.projectIds] } } : {}) },
+            select: workItemGateSelect,
+        });
+    }
+
+    /** The item a key's project and number name, live and visible. */
+    static async findByNumber(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, projectId: string, number: number) {
+        return db.workItem.findFirst({
+            where: { tenantId: ctx.tenantId, projectId, number, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            select: { id: true },
+        });
+    }
+
+    /** An old key a move left behind. */
+    static async findAlias(db: PrismaTx, ctx: RequestContext, projectId: string, number: number) {
+        return db.workItemKeyAlias.findUnique({
+            where: { tenantId_projectId_number: { tenantId: ctx.tenantId, projectId, number } },
+            select: { workItemId: true },
+        });
+    }
+
+    // ── Row locks for multi-item writes (Islestone's decision 173; `work-item-locks.ts`) ──
+
+    /**
+     * Read a new item's parent `FOR KEY SHARE` before the create names any
+     * person: the insert's own key check would take the same lock later,
+     * after the people's memberships, and a member's removal holding the
+     * parent while it waits on one of those memberships would be a deadlock.
+     */
+    static async lockParentForKeyShare(db: PrismaTx, ctx: RequestContext, id: string): Promise<void> {
+        await db.$queryRaw`SELECT "id" FROM pm."WorkItem" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id} FOR KEY SHARE`;
     }
 
     /** Lock the given items in id order, deleted ones included; the ids answered are the rows that exist. */
@@ -35,6 +323,209 @@ export class WorkItemRepository {
         return mintLockedWorkItemIds(rows.map((r) => r.id));
     }
 
+    /** Lock every row in a workflow state, deleted rows included (a state's delete moves them all). */
+    static async lockInState(db: PrismaTx, ctx: RequestContext, stateId: string): Promise<LockedWorkItemIds> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM pm."WorkItem"
+             WHERE "tenantId" = ${ctx.tenantId} AND "stateId" = ${stateId}
+             ORDER BY "id"
+               FOR UPDATE`;
+        return mintLockedWorkItemIds(rows.map((r) => r.id));
+    }
+
+    // ── Order ────────────────────────────────────────────────────────
+
+    static async lastSortKey(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<string | null> {
+        const last = await db.workItem.findFirst({
+            where: { tenantId: ctx.tenantId, projectId, deletedAt: null },
+            orderBy: [{ sortKey: 'desc' }, { id: 'desc' }],
+            select: { sortKey: true },
+        });
+        return last?.sortKey ?? null;
+    }
+
+    /** Of `sortKeys`, the ones a live item of the project holds (a restored row whose kept key was minted again). */
+    static async liveSortKeysAmong(db: PrismaTx, ctx: RequestContext, projectId: string, sortKeys: readonly string[]): Promise<Set<string>> {
+        const keys = [...new Set(sortKeys)];
+        if (keys.length === 0) return new Set();
+        const rows = await db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, projectId, deletedAt: null, sortKey: { in: keys } },
+            distinct: ['sortKey'],
+            take: keys.length,
+            select: { sortKey: true },
+        });
+        return new Set(rows.map((r) => r.sortKey));
+    }
+
+    /** The sort keys of the given live items of one project (placement anchors). */
+    static async sortKeysOf(db: PrismaTx, ctx: RequestContext, projectId: string, ids: readonly string[]) {
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, projectId, deletedAt: null, id: { in: [...ids] } },
+            take: ids.length,
+            select: { id: true, sortKey: true },
+        });
+    }
+
+    /** The live item placed right after `after` in its project, for "after X". */
+    static async nextSortKeyAfter(db: PrismaTx, ctx: RequestContext, projectId: string, after: { sortKey: string; id: string }, exceptId?: string) {
+        return db.workItem.findFirst({
+            where: {
+                tenantId: ctx.tenantId,
+                projectId,
+                deletedAt: null,
+                ...(exceptId ? { NOT: { id: exceptId } } : {}),
+                OR: [{ sortKey: { gt: after.sortKey } }, { sortKey: after.sortKey, id: { gt: after.id } }],
+            },
+            orderBy: [{ sortKey: 'asc' }, { id: 'asc' }],
+            select: { id: true, sortKey: true },
+        });
+    }
+
+    /** The live item placed right before `before`, for "before Y". */
+    static async prevSortKeyBefore(db: PrismaTx, ctx: RequestContext, projectId: string, before: { sortKey: string; id: string }, exceptId?: string) {
+        return db.workItem.findFirst({
+            where: {
+                tenantId: ctx.tenantId,
+                projectId,
+                deletedAt: null,
+                ...(exceptId ? { NOT: { id: exceptId } } : {}),
+                OR: [{ sortKey: { lt: before.sortKey } }, { sortKey: before.sortKey, id: { lt: before.id } }],
+            },
+            orderBy: [{ sortKey: 'desc' }, { id: 'desc' }],
+            select: { id: true, sortKey: true },
+        });
+    }
+
+    /** One patch over items the caller locked, each version increased once. */
+    static async bulkUpdate(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: LockedWorkItemIds, patch: WorkItemPatch) {
+        const list = [...ids];
+        if (list.length === 0) return 0;
+        const result = await db.workItem.updateMany({
+            where: { id: { in: list }, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v)] },
+            data: { ...patch, version: { increment: 1 } },
+        });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', list));
+        return result.count;
+    }
+
+    /** A new place for one visible live item; a place is no version change (order belongs to the list). */
+    static async setSortKey(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, projectId: string, id: string, sortKey: string) {
+        const result = await db.workItem.updateMany({
+            where: { id, tenantId: ctx.tenantId, projectId, deletedAt: null, AND: [projectVisibilityWhere(v)] },
+            data: { sortKey },
+        });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, { kind: 'workItemOrder', id, projectId });
+        return result.count;
+    }
+
+    /** The gate rows of items the caller locked, archived projects' included (a move reads them before writing). */
+    static async listByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: LockedWorkItemIds) {
+        const list = [...ids];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: list }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            take: list.length,
+            select: workItemGateSelect,
+        });
+    }
+
+    /**
+     * One row of a subtree the caller locked whole, moved to another project:
+     * conditional on the row still being in `fromProjectId`, so a concurrent
+     * move matches nothing.
+     */
+    static async moveRow(
+        db: PrismaTx,
+        ctx: RequestContext,
+        locked: LockedWorkItemIds,
+        id: string,
+        fromProjectId: string,
+        data: { projectId: string; teamId: string; number: number; stateId: string; stateCategory: WorkflowStateCategory; sortKey?: string },
+    ) {
+        if (!isLocked(locked, id)) throw badRequest('moveRow: the row is not in the locked subtree');
+        const result = await db.workItem.updateMany({
+            where: { id, tenantId: ctx.tenantId, projectId: fromProjectId, deletedAt: null },
+            data: { ...data, version: { increment: 1 } },
+        });
+        // The destination's notice, naming the source so its views drop the row.
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...movedNotices(fromProjectId, [id]));
+        return result.count;
+    }
+
+    /** The old keys of moved items, so they still resolve (`redirected`). */
+    static async createAliases(db: PrismaTx, ctx: RequestContext, rows: ReadonlyArray<{ projectId: string; number: number; workItemId: string }>) {
+        if (rows.length === 0) return { count: 0 };
+        return db.workItemKeyAlias.createMany({ data: rows.map((r) => ({ tenantId: ctx.tenantId, ...r })) });
+    }
+
+    /** A new key for one row of a restored group (the caller holds the project's sequence row and the group). */
+    static async rewriteSortKey(db: PrismaTx, ctx: RequestContext, locked: LockedWorkItemIds, id: string, sortKey: string) {
+        if (!isLocked(locked, id)) throw badRequest('rewriteSortKey: the row is not locked');
+        await db.workItem.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { sortKey } });
+    }
+
+    // ── Writes ───────────────────────────────────────────────────────
+
+    static async create(
+        db: PrismaTx,
+        ctx: RequestContext,
+        data: {
+            projectId: string;
+            teamId: string;
+            number: number;
+            typeId: string;
+            title: string;
+            description: string | null;
+            descriptionJson: string | null;
+            stateId: string;
+            stateCategory: WorkflowStateCategory;
+            priority: WorkItemPriority;
+            assigneeId: string | null;
+            parentId: string | null;
+            sortKey: string;
+            startDate: Date | null;
+            dueDate: Date | null;
+            startedAt: Date | null;
+            completedAt: Date | null;
+            cancelledAt: Date | null;
+        },
+    ) {
+        const row = await db.workItem.create({
+            data: { tenantId: ctx.tenantId, createdByUserId: ctx.userId, ...data },
+            select: workItemListSelect,
+        });
+        // Complete at the write: the create path resolves nothing.
+        recordNotice(
+            db,
+            ctx.tenantId,
+            { kind: 'workItem', op: 'upsert', id: row.id, projectId: data.projectId, version: row.version },
+            ...(data.parentId ? [{ kind: 'workItemPart' as const, id: data.parentId, projectId: data.projectId, part: 'subItems' as const }] : []),
+        );
+        return row;
+    }
+
+    /**
+     * The versioned write: ONE `updateMany` whose `WHERE` carries the live,
+     * visible, writable item and, when given, the expected version. `count ===
+     * 0` is answered by the caller with a re-read (404 versus 409). Every such
+     * write increases `version`.
+     */
+    static async updateVersioned(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string, expectedVersion: number | undefined, patch: WorkItemPatch): Promise<number> {
+        const result = await db.workItem.updateMany({
+            where: {
+                id,
+                tenantId: ctx.tenantId,
+                deletedAt: null,
+                ...(expectedVersion !== undefined ? { version: expectedVersion } : {}),
+                AND: [projectVisibilityWhere(v)],
+            },
+            data: { ...patch, version: { increment: 1 } },
+        });
+        if (result.count > 0) {
+            recordNotice(db, ctx.tenantId, ...itemNotices('upsert', [id]), ...(patch.parentId ? itemPartNotices('subItems', [patch.parentId]) : []));
+        }
+        return result.count;
+    }
+
     /** Increase the version of locked items (a label taken off them changes what they show). */
     static async bumpVersion(db: PrismaTx, ctx: RequestContext, locked: LockedWorkItemIds): Promise<number> {
         if (locked.length === 0) return 0;
@@ -44,5 +535,107 @@ export class WorkItemRepository {
         });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', locked));
         return result.count;
+    }
+
+    // ── The tree ─────────────────────────────────────────────────────
+
+    /** The ids of `rootIds` and every LIVE descendant, with each row's depth below its root. */
+    static async liveSubtree(db: PrismaTx, ctx: RequestContext, rootIds: readonly string[]) {
+        if (rootIds.length === 0) return [] as Array<{ id: string; depth: number }>;
+        return db.$queryRaw<Array<{ id: string; depth: number }>>`
+            WITH RECURSIVE sub AS (
+                SELECT "id", 0 AS depth FROM pm."WorkItem"
+                 WHERE "tenantId" = ${ctx.tenantId} AND "id" = ANY(${[...rootIds]}::text[]) AND "deletedAt" IS NULL
+                UNION
+                SELECT w."id", sub.depth + 1 FROM pm."WorkItem" w
+                  JOIN sub ON w."parentId" = sub."id"
+                 WHERE w."tenantId" = ${ctx.tenantId} AND w."deletedAt" IS NULL
+            )
+            SELECT "id", depth::int AS depth FROM sub`;
+    }
+
+    /** The height of the subtree under `id`, deleted rows included (so a restore cannot exceed the cap). */
+    static async subtreeHeight(db: PrismaTx, ctx: RequestContext, id: string): Promise<number> {
+        const rows = await db.$queryRaw<Array<{ height: number | null }>>`
+            WITH RECURSIVE sub AS (
+                SELECT "id", 0 AS depth FROM pm."WorkItem" WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id}
+                UNION
+                SELECT w."id", sub.depth + 1 FROM pm."WorkItem" w
+                  JOIN sub ON w."parentId" = sub."id"
+                 WHERE w."tenantId" = ${ctx.tenantId}
+            )
+            SELECT MAX(depth)::int AS height FROM sub`;
+        return rows[0]?.height ?? 0;
+    }
+
+    /** The ancestors of `id` (nearest first), deleted rows included; its length is the item's depth. */
+    static async ancestors(db: PrismaTx, ctx: RequestContext, id: string): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string; d: number }>>`
+            WITH RECURSIVE anc AS (
+                SELECT "parentId" AS id, 1 AS d FROM pm."WorkItem"
+                 WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${id} AND "parentId" IS NOT NULL
+                UNION
+                SELECT w."parentId", anc.d + 1 FROM pm."WorkItem" w
+                  JOIN anc ON w."id" = anc.id
+                 WHERE w."tenantId" = ${ctx.tenantId} AND w."parentId" IS NOT NULL AND anc.d < 64
+            )
+            SELECT id, d::int AS d FROM anc ORDER BY d`;
+        return rows.map((r) => r.id);
+    }
+
+    /** Soft-delete locked rows under one deletion id; a row deleted meanwhile is skipped. */
+    static async softDelete(db: PrismaTx, ctx: RequestContext, ids: LockedWorkItemIds, deletionId: string, now: Date) {
+        if (ids.length === 0) return 0;
+        const result = await db.workItem.updateMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null },
+            data: { deletedAt: now, deletedByUserId: ctx.userId, deletionId, version: { increment: 1 } },
+        });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('delete', ids));
+        return result.count;
+    }
+
+    /** The rows of one deletion group. */
+    static async idsOfDeletion(db: PrismaTx, ctx: RequestContext, deletionId: string) {
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, deletionId, deletedAt: { not: null } },
+            // A deletion is one subtree: bounded by the depth cap and a parent's sub-items.
+            take: 10_000,
+            orderBy: { id: 'asc' },
+            select: { id: true, parentId: true, projectId: true, sortKey: true },
+        });
+    }
+
+    /** Of `ids`, the deleted rows of another deletion (a parent deleted on its own blocks a restore). */
+    static async deletedOutside(db: PrismaTx, ctx: RequestContext, ids: readonly string[], deletionId: string) {
+        if (ids.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: { not: null }, NOT: { deletionId } },
+            take: ids.length,
+            select: { id: true },
+        });
+    }
+
+    /** Restore one deletion group (its rows locked by the caller). */
+    static async restoreDeletion(db: PrismaTx, ctx: RequestContext, deletionId: string, ids: LockedWorkItemIds) {
+        if (ids.length === 0) return 0;
+        const result = await db.workItem.updateMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletionId, deletedAt: { not: null } },
+            data: { deletedAt: null, deletedByUserId: null, deletionId: null, version: { increment: 1 } },
+        });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', ids));
+        return result.count;
+    }
+
+    /** One page of an item's live sub-items, in manual order. */
+    static async listSubItems(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, parentId: string, page: { limit: number; cursor?: CursorPayload }) {
+        const order = LIST_ORDERS.manual;
+        const and: Prisma.WorkItemWhereInput[] = [projectVisibilityWhere(v, { includeArchived: true })];
+        if (page.cursor) and.push(buildKeysetWhere(order, page.cursor) as Prisma.WorkItemWhereInput);
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, parentId, deletedAt: null, AND: and },
+            orderBy: keysetOrderBy(order) as Prisma.WorkItemOrderByWithRelationInput[],
+            take: page.limit + 1,
+            select: workItemListSelect,
+        });
     }
 }

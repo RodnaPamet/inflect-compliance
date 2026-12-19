@@ -275,6 +275,40 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── The PM module's work items (Islestone module A2b) ──────────
+    // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
+    {
+        model: 'WorkItem',
+        fields: ['tenantId', 'projectId', 'sortKey', 'id'],
+        justification:
+            "repositories/pm/WorkItemRepository.ts::list pages a project's items in manual order (equality on tenantId and "
+            + 'projectId, ORDER BY sortKey, id with a keyset cursor, take limit + 1); placement reads its neighbours on it.',
+    },
+    {
+        model: 'WorkItem',
+        fields: ['tenantId', 'sortKey', 'id'],
+        justification: "WorkItemRepository.list across the workspace in manual order (no project filter): the workspace list.",
+    },
+    {
+        model: 'WorkItem',
+        fields: ['tenantId', 'assigneeId', 'sortKey', 'id'],
+        justification: "WorkItemRepository.list of one person's items in manual order (My Work's assigned list).",
+    },
+    {
+        model: 'WorkItem',
+        fields: ['tenantId', 'projectId', 'updatedAt', 'id'],
+        justification: "WorkItemRepository.list of a project's items most recently changed first (order 'updated').",
+    },
+    {
+        model: 'WorkItem',
+        fields: ['tenantId', 'projectId', 'stateId', 'sortKey'],
+        justification: "WorkItemRepository.list of one state's items in a project (a board column).",
+    },
+    {
+        model: 'WorkItem',
+        fields: ['tenantId', 'parentId', 'sortKey'],
+        justification: "WorkItemRepository.listSubItems pages an item's sub-items in manual order; the subtree reads walk it.",
+    },
     // ── CRM records (Inflect Business P03.1a) ───────────────────────
     {
         model: 'CrmAccount',
@@ -704,6 +738,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     Label:
         'repositories/pm/LabelRepository.ts lists the workspace\'s and a team\'s labels (equality on tenantId, an optional ' +
         'teamId, ORDER BY sortKey, id, take 500), served by [tenantId, teamId].',
+    WorkItemRelation:
+        "repositories/pm/WorkItemRelationRepository.ts lists one item's relations in each direction (equality on tenantId and "
+        + 'fromId, or tenantId and toId, ORDER BY createdAt, id, take 100), served by the unique [tenantId, fromId, type, toId] '
+        + 'and [tenantId, toId, type] (A2b).',
+    TenantModuleRole:
+        'repositories/pm/PmMemberRepository.ts reads the PM roles of the people a work item names (equality on tenantId '
+        + 'and module, userId IN at most the named people), served by the primary key [tenantId, userId, module] (A2b).',
     WorkItemLabel:
         'repositories/pm/LabelRepository.ts drains one label\'s rows (equality on tenantId and labelId, ORDER BY workItemId, ' +
         'take 500), served by [tenantId, labelId, workItemId].',

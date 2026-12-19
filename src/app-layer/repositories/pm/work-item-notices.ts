@@ -26,6 +26,24 @@ export function itemNotices(op: 'upsert' | 'delete', ids: readonly string[]): Ro
     return rowNotices(op === 'upsert' ? UPSERT : DELETE, ids);
 }
 
+const movedResolvers = new Map<string, RowResolver>();
+
+/** `workItem` notices for items moved out of `fromProjectId`, naming it so the source's views drop them. */
+export function movedNotices(fromProjectId: string, ids: readonly string[]): RowIntent[] {
+    let resolve = movedResolvers.get(fromProjectId);
+    if (!resolve) {
+        resolve = async (db, tenantId, keys) => {
+            const rows = (await (db as unknown as Raw).$queryRaw`
+                SELECT "id", "projectId", "version" FROM pm."WorkItem"
+                 WHERE "tenantId" = ${tenantId} AND "id" = ANY(${[...keys]}::text[])`) as Array<{ id: string; projectId: string; version: number }>;
+            return rows.map((r): ChangeNotice => ({ kind: 'workItem', op: 'upsert', id: r.id, projectId: r.projectId, fromProjectId, version: r.version }));
+        };
+        // One resolver per source project for the process's life; moves come from a bounded set of projects.
+        movedResolvers.set(fromProjectId, resolve);
+    }
+    return rowNotices(resolve, ids);
+}
+
 const partResolvers = new Map<WorkItemPart, RowResolver>();
 
 /** `workItemPart` notices of one part over several items (a label's delete: `labels`). */

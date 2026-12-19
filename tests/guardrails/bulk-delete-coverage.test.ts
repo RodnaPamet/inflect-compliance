@@ -86,8 +86,12 @@ describe('bulk-delete coverage', () => {
     });
 
     it('there are 8 bulk/delete API routes', () => {
+        // The legacy product's selectable entities only: a module's bulk acts
+        // are its own (the PM module's `pm/work-items/bulk/delete`, Islestone
+        // module A2b, is tested in tests/integration/pm-work-items.test.ts).
         const routes = walk(path.join(ROOT, 'src/app/api'))
-            .filter((f) => /[/\\]bulk[/\\]delete[/\\]route\.ts$/.test(f));
+            .filter((f) => /[/\\]bulk[/\\]delete[/\\]route\.ts$/.test(f))
+            .filter((f) => !/[/\\]\[tenantSlug\][/\\](pm|crm|erp)[/\\]/.test(f));
         expect(routes.length).toBe(8);
         // each calls a bulkDelete usecase
         for (const r of routes) {

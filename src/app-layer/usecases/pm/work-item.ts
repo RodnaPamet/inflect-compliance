@@ -1,0 +1,628 @@
+/**
+ * The PM module's work-item usecases (Islestone module A2; Islestone's
+ * `work-item.ts`, same licensor, at its 2.2 shape): list, get, key lookup,
+ * create, update, state, assign, delete, restore and sub-items. Moves,
+ * reorders, relations, labels on an item and the bulk verbs are A2b2;
+ * comments, watchers, links, the Activity and the jobs A2c. Every later
+ * area's branch (field sets, templates, cycles, milestones, goals,
+ * estimates, waiting on, reviews, search, mentions, bells, automation and
+ * calendar sync) arrives with its area.
+ *
+ * Every usecase asks its key first (`assertPm`: the module gate, the key,
+ * `AUTHZ_DENIED`), then opens its transaction through `runInPmContext`. Every
+ * read and write carries project visibility; every write that changes what
+ * an item shows goes through the versioned `updateMany`.
+ */
+import { randomUUID } from 'node:crypto';
+
+import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
+
+import { logEvent } from '@/app-layer/events/audit';
+import type { RequestContext } from '@/app-layer/types';
+import { collidingRestoredRows, keyBetween, planRestoredSortKeys, type LiveSortKeyNeighbours, type RestoredSortKeyRow } from '@/app-layer/domain/pm/fractional-index';
+import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-item-graph';
+import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
+import { checkWorkflowStateTransition, formatStateTransitionError, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import {
+    assertCanAssignWorkItems,
+    assertCanCreateWorkItem,
+    assertCanDeleteWorkItems,
+    assertCanEditWorkItems,
+    assertCanReadWorkItems,
+} from '@/app-layer/policies/pm/work-item';
+import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
+import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
+import {
+    LIST_ORDERS,
+    WORK_ITEM_DELETED_LIST_CAP,
+    WorkItemRepository,
+    type KeyHit,
+    type ListOrderName,
+    type WorkItemFilters,
+    type WorkItemPatch,
+} from '@/app-layer/repositories/pm/WorkItemRepository';
+import { lockedSubset, type LockedWorkItemIds } from '@/app-layer/repositories/pm/work-item-locks';
+import type { PrismaTx } from '@/lib/db-context';
+import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
+import { sanitizePlainText } from '@/lib/security/sanitize';
+
+import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
+import { inProjectSequenceQueue } from './project-sequence-queue';
+import { lockWorkItemGraph } from './work-item-graph-lock';
+import { inWorkItemGraphQueue } from './work-item-graph-queue';
+import {
+    assertProjectWritable,
+    assertStartNotAfterDue,
+    keyOf,
+    loadWritableItem,
+    parseDateOnly,
+    preconditionRequired,
+    throwWriteConflict,
+    toWorkItemDto,
+    type WorkItemDto,
+} from './work-item-shared';
+
+// ─── Shared helpers ───────────────────────────────────────────────────────
+
+function cursorOf(raw: string | undefined, order: KeysetOrder): CursorPayload | undefined {
+    if (!raw) return undefined;
+    try {
+        return decodeCursor(raw, order);
+    } catch (err) {
+        if (err instanceof InvalidCursorError) throw badRequest('Invalid cursor.');
+        throw err;
+    }
+}
+
+/** De-duplicate ids, keeping their order. */
+function uniqueIds(ids: readonly string[]): string[] {
+    return [...new Set(ids)];
+}
+
+/**
+ * The person a write names on an item is an ACTIVE member holding a role in
+ * the module, their membership read `FOR KEY SHARE` for the rest of the
+ * transaction. The caller holds the item's row first, in a member's
+ * removal's order (its items, then the membership).
+ */
+export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, userId: string, who = 'The assignee') {
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [userId]);
+    if (!active.has(userId)) throw badRequest(`${who} must be an active member of this workspace with a role in projects.`, { reason: 'NOT_A_MEMBER' });
+}
+
+/**
+ * A `sortKey` for a placement among a project's live items. The caller has
+ * locked the project's key sequence first, so placements in one project are
+ * serialised and two writers never mint the same key into one gap.
+ */
+export async function sortKeyForPosition(
+    db: PrismaTx,
+    ctx: RequestContext,
+    projectId: string,
+    position: { afterId?: string; beforeId?: string } | undefined,
+    selfId?: string,
+): Promise<string> {
+    if (!position || (!position.afterId && !position.beforeId)) {
+        return keyBetween(await WorkItemRepository.lastSortKey(db, ctx, projectId), null);
+    }
+    if (position.afterId && position.beforeId) throw badRequest('Give either afterId or beforeId, not both.');
+    const anchorId = (position.afterId ?? position.beforeId)!;
+    if (anchorId === selfId) throw badRequest('An item cannot be placed next to itself.');
+    const [anchor] = await WorkItemRepository.sortKeysOf(db, ctx, projectId, [anchorId]);
+    if (!anchor) throw badRequest('The position names an item that is not a live item of this project.');
+    if (position.afterId) {
+        const next = await WorkItemRepository.nextSortKeyAfter(db, ctx, projectId, anchor, selfId);
+        return keyBetween(anchor.sortKey, next && next.sortKey > anchor.sortKey ? next.sortKey : null);
+    }
+    const prev = await WorkItemRepository.prevSortKeyBefore(db, ctx, projectId, anchor, selfId);
+    return keyBetween(prev && prev.sortKey < anchor.sortKey ? prev.sortKey : null, anchor.sortKey);
+}
+
+/** Checks a parent for a new or re-parented item, under the graph lock the caller holds. */
+export async function assertParentAllowed(
+    db: PrismaTx,
+    ctx: RequestContext,
+    v: ProjectVisibility,
+    parentId: string,
+    child: { id?: string; projectId: string; subtreeHeight: number },
+): Promise<void> {
+    const parent = await WorkItemRepository.findVisible(db, ctx, v, parentId);
+    if (!parent) throw notFound('Parent work item not found');
+    if (parent.projectId !== child.projectId) throw badRequest('A sub-item is in the same project as its parent.', { reason: 'PARENT_IN_OTHER_PROJECT' });
+    const ancestors = await WorkItemRepository.ancestors(db, ctx, parentId);
+    if (child.id && (parentId === child.id || ancestors.includes(child.id))) {
+        throw new ConflictError('An item cannot be placed under itself or one of its sub-items.', { reason: 'PARENT_WOULD_CYCLE' });
+    }
+    if (!fitsDepthCap(ancestors.length, child.subtreeHeight)) {
+        throw new ConflictError(`Sub-items nest at most ${MAX_SUB_ITEM_DEPTH} levels deep.`, { reason: 'SUB_ITEM_DEPTH_EXCEEDED' });
+    }
+}
+
+/** Labels a write may put on an item of `teamId`: live, not being deleted, the workspace's or that team's. */
+export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labelIds: readonly string[], teamId: string) {
+    const labels = await LabelRepository.getMany(db, ctx, labelIds);
+    if (labels.length !== labelIds.length) throw notFound('Label not found');
+    for (const label of labels) {
+        if (label.deletionStartedAt) throw new ConflictError(`The label ${label.name} is being deleted.`, { reason: 'LABEL_BEING_DELETED' });
+        if (label.teamId && label.teamId !== teamId) throw badRequest(`The label ${label.name} belongs to another team.`, { reason: 'LABEL_OF_ANOTHER_TEAM' });
+    }
+}
+
+// ─── List / get / key lookup ──────────────────────────────────────────────
+
+export interface ListWorkItemsQuery extends WorkItemFilters {
+    limit?: number;
+    cursor?: string;
+    order?: ListOrderName;
+}
+
+/** `q` as an exact key: the item it names, if its prefix is one the workspace held. */
+async function keyHitFor(db: PrismaTx, ctx: RequestContext, q: string | undefined): Promise<KeyHit | null> {
+    const parsed = q ? parseKey(q) : null;
+    if (!parsed) return null;
+    const prefix = await ProjectRepository.projectIdForPrefix(db, ctx, parsed.prefix);
+    return prefix ? { projectId: prefix.projectId, number: parsed.number } : null;
+}
+
+/** The live list, one cursor page, in manual order or most recently changed first. */
+export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQuery = {}) {
+    await assertCanReadWorkItems(ctx);
+    const { limit: rawLimit, cursor: rawCursor, order: orderName = 'manual', ...filters } = query;
+    const order = LIST_ORDERS[orderName];
+    if (!order) throw badRequest('Invalid order. Must be one of: manual, updated.');
+    const limit = clampLimit(rawLimit);
+    const cursor = cursorOf(rawCursor, order);
+    return runInPmReadContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const keyHit = await keyHitFor(db, ctx, filters.q);
+        const rows = await WorkItemRepository.list(db, ctx, v, filters, { limit, order, cursor, keyHit });
+        const page = computeKeysetPage(rows, limit, order);
+        return { items: page.items.map(toWorkItemDto), pageInfo: page.pageInfo };
+    });
+}
+
+/** The Deleted view: the restore surface, capped (one past the cap marks truncation). */
+export async function listDeletedWorkItems(ctx: RequestContext) {
+    await assertCanDeleteWorkItems(ctx);
+    return runInPmReadContext(ctx, async (db) => {
+        const rows = await WorkItemRepository.listDeleted(db, ctx, await visibleProjects(ctx, db), WORK_ITEM_DELETED_LIST_CAP);
+        return {
+            rows: rows.slice(0, WORK_ITEM_DELETED_LIST_CAP).map((r) => ({
+                ...toWorkItemDto(r),
+                deletedAt: r.deletedAt,
+                deletedByUserId: r.deletedByUserId,
+                deletionId: r.deletionId,
+            })),
+            truncated: rows.length > WORK_ITEM_DELETED_LIST_CAP,
+        };
+    });
+}
+
+async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
+    const item = await WorkItemRepository.getById(db, ctx, v, id);
+    if (!item) throw notFound('Work item not found');
+    return {
+        ...toWorkItemDto(item),
+        // The item-text document: the stored one while its projection is the stored text.
+        description: itemTextFromStored(item.description, item.descriptionJson),
+        createdByUserId: item.createdByUserId,
+        project: item.project,
+        state: item.state,
+        type: item.type,
+        parent: item.parent && !item.parent.deletedAt
+            ? { id: item.parent.id, key: formatKey(item.parent.project.keyPrefix, item.parent.number), title: item.parent.title }
+            : null,
+        labels: item.labels.map((l) => l.label),
+        counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
+    };
+}
+
+export async function getWorkItem(ctx: RequestContext, id: string) {
+    await assertCanReadWorkItems(ctx, id);
+    return runInPmReadContext(ctx, async (db) => readWorkItem(db, ctx, await visibleProjects(ctx, db), id));
+}
+
+/**
+ * Resolve a key: the current prefix, then a retired one (`ProjectKeyPrefix`),
+ * then an alias left by a move (`WorkItemKeyAlias`). `redirected` tells the
+ * client to rewrite an old key's URL to `canonicalKey`. Unknown and invisible
+ * keys are the same 404.
+ */
+export async function getWorkItemByKey(ctx: RequestContext, rawKey: string) {
+    await assertCanReadWorkItems(ctx);
+    const parsed = parseKey(rawKey);
+    if (!parsed) throw notFound('Work item not found');
+    return runInPmReadContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const prefix = await ProjectRepository.projectIdForPrefix(db, ctx, parsed.prefix);
+        if (!prefix) throw notFound('Work item not found');
+        let id = (await WorkItemRepository.findByNumber(db, ctx, v, prefix.projectId, parsed.number))?.id;
+        let redirected = prefix.retiredAt !== null;
+        if (!id) {
+            const alias = await WorkItemRepository.findAlias(db, ctx, prefix.projectId, parsed.number);
+            if (alias) {
+                id = alias.workItemId;
+                redirected = true;
+            }
+        }
+        if (!id) throw notFound('Work item not found');
+        const item = await WorkItemRepository.getById(db, ctx, v, id);
+        if (!item) throw notFound('Work item not found');
+        const dto = toWorkItemDto(item);
+        return { item: dto, canonicalKey: dto.key, redirected };
+    });
+}
+
+// ─── Create ───────────────────────────────────────────────────────────────
+
+export interface CreateWorkItemInput {
+    projectId: string;
+    typeId: string;
+    title: string;
+    /** An item-text document, or a plain string converted by its lines; `null` for none. */
+    description?: ItemTextInput;
+    stateId?: string;
+    priority?: WorkItemPriority;
+    assigneeId?: string | null;
+    parentId?: string | null;
+    labelIds?: string[];
+    startDate?: string | null;
+    dueDate?: string | null;
+    position?: { afterId?: string; beforeId?: string };
+}
+
+/** A create with a parent writes a parent link: it takes the graph lock. */
+function takesGraphLock(input: Pick<CreateWorkItemInput, 'parentId'>): boolean {
+    return !!input.parentId;
+}
+
+/**
+ * The create inside a caller's transaction (the caller holds the project's
+ * sequence queue and, with a parent, the graph queue).
+ */
+export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, input: CreateWorkItemInput): Promise<WorkItemDto> {
+    // The graph lock comes FIRST, before any row read or lock.
+    if (takesGraphLock(input)) await lockWorkItemGraph(db, ctx.tenantId);
+    const v = await visibleProjects(ctx, db);
+    const project = await ProjectRepository.getVisible(db, ctx, v, input.projectId);
+    if (!project) throw notFound('Project not found');
+    assertProjectWritable(project);
+    const title = sanitizePlainText(input.title).trim();
+    if (!title) throw badRequest('A work item needs a title.');
+
+    const type = await WorkItemTypeRepository.getById(db, ctx, input.typeId);
+    if (!type) throw notFound('Work item type not found');
+    if (type.archivedAt) throw badRequest(`The type ${type.name} is archived and takes no new work items.`);
+
+    const state = input.stateId ? await TeamRepository.getState(db, ctx, input.stateId) : await TeamRepository.defaultState(db, ctx, project.teamId);
+    if (!state) throw input.stateId ? notFound('Workflow state not found') : new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
+    if (state.teamId !== project.teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
+    if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
+
+    // Mentions arrive with A12: until then a token stays its text.
+    const descriptionText = itemTextFromInput(input.description, { field: 'description', mentions: NO_MENTIONS });
+    assertStartNotAfterDue(input.startDate, input.dueDate);
+    const labelIds = uniqueIds(input.labelIds ?? []);
+    if (labelIds.length > 0) await assertLabelsUsable(db, ctx, labelIds, project.teamId);
+    if (input.parentId) await assertParentAllowed(db, ctx, v, input.parentId, { projectId: project.id, subtreeHeight: 0 });
+
+    // The number first: its row lock serialises creates in the project, so
+    // the append below reads a settled last key.
+    const number = await ProjectRepository.claimNumber(db, ctx, project.id);
+    // The people it names, after the rows the insert's keys will hold: the
+    // parent first, after the sequence row, then the person's membership.
+    if (input.parentId && input.assigneeId) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
+    if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
+    const sortKey = await sortKeyForPosition(db, ctx, project.id, input.position);
+    const now = new Date();
+    // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
+    const effects = stateTransitionEffects('BACKLOG', state.category, {}, now);
+
+    const row = await WorkItemRepository.create(db, ctx, {
+        projectId: project.id,
+        teamId: project.teamId,
+        number,
+        typeId: type.id,
+        title,
+        description: descriptionText?.plainText ?? null,
+        descriptionJson: descriptionText?.json ?? null,
+        stateId: state.id,
+        stateCategory: state.category,
+        priority: input.priority ?? 'NONE',
+        assigneeId: input.assigneeId ?? null,
+        parentId: input.parentId ?? null,
+        sortKey,
+        startDate: parseDateOnly(input.startDate),
+        dueDate: parseDateOnly(input.dueDate),
+        startedAt: effects.startedAt ?? null,
+        completedAt: effects.completedAt ?? null,
+        cancelledAt: effects.cancelledAt ?? null,
+    });
+    if (labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, labelIds);
+    const key = formatKey(project.keyPrefix, number);
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_CREATED',
+        entityType: 'WorkItem',
+        entityId: row.id,
+        details: `Created work item ${key}: ${title}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
+        metadata: { typeId: type.id, priority: row.priority, projectId: project.id, parentId: row.parentId },
+    });
+    return toWorkItemDto(labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row);
+}
+
+export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput): Promise<WorkItemDto> {
+    await assertCanCreateWorkItem(ctx);
+    // Creates in one project take turns before opening a transaction, so a
+    // waiting create holds no pooled connection. A create with a parent first
+    // takes its workspace's graph turn, in the locks' order.
+    const create = () => inProjectSequenceQueue(ctx.tenantId, input.projectId, () => runInPmContext(ctx, (db) => createWorkItemInTx(db, ctx, input)));
+    return takesGraphLock(input) ? inWorkItemGraphQueue(ctx.tenantId, create) : create();
+}
+
+// ─── Update ───────────────────────────────────────────────────────────────
+
+export interface UpdateWorkItemInput {
+    title?: string;
+    /** An item-text document, or a plain string. */
+    description?: ItemTextInput;
+    priority?: WorkItemPriority;
+    typeId?: string;
+    startDate?: string | null;
+    dueDate?: string | null;
+}
+
+/**
+ * A multi-field edit. A title or description change must name the version
+ * it was based on (`If-Match`): a 428 without it, a 409 when the item has
+ * moved on. The audit entry lists the changed field NAMES only, never the
+ * description's text.
+ */
+export async function updateWorkItem(ctx: RequestContext, id: string, input: UpdateWorkItemInput, expectedVersion?: number) {
+    await assertCanEditWorkItems(ctx, id);
+    if ((input.title !== undefined || input.description !== undefined) && expectedVersion === undefined) throw preconditionRequired();
+    const patch: WorkItemPatch = {};
+    if (input.title !== undefined) {
+        patch.title = sanitizePlainText(input.title).trim();
+        if (!patch.title) throw badRequest('A work item needs a title.');
+    }
+    if (input.description !== undefined) {
+        const text = itemTextFromInput(input.description, { field: 'description', mentions: NO_MENTIONS });
+        patch.description = text?.plainText ?? null;
+        patch.descriptionJson = text?.json ?? null;
+    }
+    if (input.priority !== undefined) patch.priority = input.priority;
+    if (input.startDate !== undefined) patch.startDate = parseDateOnly(input.startDate);
+    if (input.dueDate !== undefined) patch.dueDate = parseDateOnly(input.dueDate);
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const before = await loadWritableItem(db, ctx, v, id);
+        if (input.typeId !== undefined && input.typeId !== before.typeId) {
+            const type = await WorkItemTypeRepository.getById(db, ctx, input.typeId);
+            if (!type) throw notFound('Work item type not found');
+            if (type.archivedAt) throw badRequest(`The type ${type.name} is archived.`);
+            patch.typeId = type.id;
+        }
+        // The document is the description's own column: the audit names `description` only.
+        const changedFields = Object.keys(patch).filter((f) => f !== 'descriptionJson');
+        if (changedFields.length === 0) return readWorkItem(db, ctx, v, id);
+        if (patch.startDate !== undefined || patch.dueDate !== undefined) {
+            assertStartNotAfterDue(patch.startDate !== undefined ? patch.startDate : before.startDate, patch.dueDate !== undefined ? patch.dueDate : before.dueDate);
+        }
+        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, patch);
+        if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_UPDATED',
+            entityType: 'WorkItem',
+            entityId: id,
+            details: `Updated work item ${keyOf(before)}`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
+            metadata: { changedFields },
+        });
+        return readWorkItem(db, ctx, v, id);
+    });
+}
+
+// ─── State ────────────────────────────────────────────────────────────────
+
+/** The state change's audit entry (inside the transaction). */
+export async function applyStateAudit(
+    db: PrismaTx,
+    ctx: RequestContext,
+    item: { id: string; number: number; project: { keyPrefix: string } },
+    from: { id: string; name: string; category: WorkflowStateCategory },
+    to: { id: string; name: string; category: WorkflowStateCategory },
+) {
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_STATE_CHANGED',
+        entityType: 'WorkItem',
+        entityId: item.id,
+        details: `Changed the state of ${keyOf(item)}: ${from.name} → ${to.name}`,
+        detailsJson: { category: 'custom', event: 'state_changed', fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category },
+        metadata: { fromStateId: from.id, toStateId: to.id },
+    });
+}
+
+/** Move an item to another state of its team, with the lifecycle timestamps the move writes. */
+export async function setWorkItemState(ctx: RequestContext, id: string, input: { stateId: string }, expectedVersion?: number) {
+    await assertCanEditWorkItems(ctx, id);
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const item = await loadWritableItem(db, ctx, v, id);
+        const [from, to] = await Promise.all([TeamRepository.getState(db, ctx, item.stateId), TeamRepository.getState(db, ctx, input.stateId)]);
+        if (!to) throw notFound('Workflow state not found');
+        const err = checkWorkflowStateTransition(from!, to);
+        if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+        const effects = stateTransitionEffects(from!.category, to.category, item);
+        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { stateId: to.id, stateCategory: to.category, ...effects });
+        if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        await applyStateAudit(db, ctx, item, from!, to);
+        return readWorkItem(db, ctx, v, id);
+    });
+}
+
+// ─── Assign ───────────────────────────────────────────────────────────────
+
+/** Assign the item to one active member holding a role in the module, or clear the assignee. */
+export async function assignWorkItem(ctx: RequestContext, id: string, input: { assigneeId: string | null }, expectedVersion?: number) {
+    await assertCanAssignWorkItems(ctx, id);
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        await loadWritableItem(db, ctx, v, id);
+        // The item's row first, then the person's membership (a removal's order).
+        await WorkItemRepository.lockForWrite(db, ctx, [id]);
+        const item = await loadWritableItem(db, ctx, v, id);
+        if (item.assigneeId === input.assigneeId) return readWorkItem(db, ctx, v, id);
+        if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
+        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { assigneeId: input.assigneeId });
+        if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_ASSIGNED',
+            entityType: 'WorkItem',
+            entityId: id,
+            details: `Assigned work item ${keyOf(item)}`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
+            metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId },
+        });
+        return readWorkItem(db, ctx, v, id);
+    });
+}
+
+// ─── Delete / restore ─────────────────────────────────────────────────────
+
+/**
+ * Soft-delete items with their live sub-items, all under ONE new
+ * `deletionId`, so a restore brings back exactly what was deleted together.
+ * Never a hard delete: rows, numbers, relations and comments stay until the
+ * purge.
+ */
+async function softDeleteSubtrees(db: PrismaTx, ctx: RequestContext, rootIds: readonly string[]) {
+    const subtree = await WorkItemRepository.liveSubtree(db, ctx, rootIds);
+    // Every row of the subtrees, locked in id order before anything is written.
+    const locked = await WorkItemRepository.lockForWrite(db, ctx, subtree.map((r) => r.id));
+    const deletionId = randomUUID();
+    const count = await WorkItemRepository.softDelete(db, ctx, locked, deletionId, new Date());
+    return { deletionId, count };
+}
+
+export async function deleteWorkItem(ctx: RequestContext, id: string) {
+    await assertCanDeleteWorkItems(ctx, id);
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const item = await loadWritableItem(db, ctx, v, id);
+        const { deletionId, count } = await softDeleteSubtrees(db, ctx, [id]);
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_DELETED',
+            entityType: 'WorkItem',
+            entityId: id,
+            details: `Deleted work item ${keyOf(item)}: ${item.title}`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'deleted' },
+            metadata: { key: keyOf(item), typeId: item.typeId, deletionId, subtreeCount: count },
+        });
+        return { deleted: true, deletionId, count };
+    });
+}
+
+/**
+ * New keys for the restored rows a live row now shares a key with, each
+ * placed where it was: between the live rows around its old `(sortKey, id)`.
+ * The caller holds the project's sequence row and the group's rows. A
+ * `sortKey` write does not bump the version. Returns how many changed.
+ */
+async function rekeyRestoredRows(db: PrismaTx, ctx: RequestContext, projectId: string, rows: readonly RestoredSortKeyRow[], locked: LockedWorkItemIds): Promise<number> {
+    const live = await WorkItemRepository.liveSortKeysAmong(db, ctx, projectId, rows.map((r) => r.sortKey));
+    const colliding = collidingRestoredRows(rows, live);
+    if (colliding.size === 0) return 0;
+    const neighbours = new Map<string, LiveSortKeyNeighbours>();
+    for (const row of rows.filter((r) => colliding.has(r.id))) {
+        const anchor = { sortKey: row.sortKey, id: row.id };
+        // guardrail-allow: n+1 — two reads per colliding row (a key a placement minted again while it was deleted; one in practice).
+        const prev = await WorkItemRepository.prevSortKeyBefore(db, ctx, projectId, anchor);
+        // guardrail-allow: n+1 — as above.
+        let next = await WorkItemRepository.nextSortKeyAfter(db, ctx, projectId, anchor);
+        // Live rows that share a key leave no room between them: the row goes after the last of them.
+        for (let step = 0; prev && next && next.sortKey === prev.sortKey && step < 100; step++) {
+            // guardrail-allow: n+1 — steps past live rows sharing one key, at most 100.
+            next = await WorkItemRepository.nextSortKeyAfter(db, ctx, projectId, next);
+        }
+        neighbours.set(row.id, { prev: prev?.sortKey ?? null, next: next?.sortKey ?? null });
+    }
+    const planned = planRestoredSortKeys(rows, colliding, neighbours);
+    for (const [rowId, sortKey] of planned) {
+        // guardrail-allow: n+1 — one row per colliding restored row, each locked by the caller.
+        await WorkItemRepository.rewriteSortKey(db, ctx, locked, rowId, sortKey);
+    }
+    return planned.size;
+}
+
+/** The project of a deleted item the caller may restore, read before the restore queues. */
+async function projectOfDeletedItem(ctx: RequestContext, id: string): Promise<string | null> {
+    return runInPmReadContext(ctx, async (db) => (await WorkItemRepository.findDeletedForRestore(db, ctx, await visibleProjects(ctx, db), id))?.projectId ?? null);
+}
+
+/**
+ * Restore every row deleted together with this item. Refused while the
+ * project is deleted (restore the project), while it is archived, and while
+ * a parent of the group is deleted under another deletion (restore the
+ * parent first). A restored row whose kept key a placement minted again
+ * while it was deleted gets a new one between its old neighbours, under the
+ * project's sequence row, so the restore waits its turn in the project's
+ * queue and takes the sequence row before the item rows.
+ */
+export async function restoreWorkItem(ctx: RequestContext, id: string) {
+    await assertCanDeleteWorkItems(ctx, id);
+    const projectId = await projectOfDeletedItem(ctx, id);
+    const restore = () =>
+        runInPmContext(ctx, async (db) => {
+            const v = await visibleProjects(ctx, db);
+            const item = await WorkItemRepository.findDeletedForRestore(db, ctx, v, id);
+            if (!item || !item.deletionId) throw notFound('Deleted work item not found');
+            if (item.project.deletedAt) throw new ConflictError('The project is deleted; restore the project first.', { reason: 'PROJECT_DELETED' });
+            assertProjectWritable(item.project);
+            // The project's sequence row first (the order across kinds), then the
+            // whole deletion group in id order, then read again under the lock.
+            await ProjectRepository.lockSequences(db, ctx, [item.projectId]);
+            const locked = await WorkItemRepository.lockForWrite(db, ctx, (await WorkItemRepository.idsOfDeletion(db, ctx, item.deletionId)).map((r) => r.id));
+            const group = await WorkItemRepository.idsOfDeletion(db, ctx, item.deletionId);
+            const inGroup = new Set(group.map((r) => r.id));
+            const outsideParents = [...new Set(group.map((r) => r.parentId).filter((p): p is string => !!p && !inGroup.has(p)))];
+            if ((await WorkItemRepository.deletedOutside(db, ctx, outsideParents, item.deletionId)).length > 0) {
+                throw new ConflictError('A parent of this work item is deleted; restore the parent first.', { reason: 'PARENT_DELETED' });
+            }
+            const placed = group.filter((r) => r.projectId === item.projectId);
+            const rekeyed = await rekeyRestoredRows(db, ctx, item.projectId, placed, lockedSubset(locked, placed.map((r) => r.id)));
+            const count = await WorkItemRepository.restoreDeletion(db, ctx, item.deletionId, lockedSubset(locked, [...inGroup]));
+            await logEvent(db, ctx, {
+                action: 'WORK_ITEM_RESTORED',
+                entityType: 'WorkItem',
+                entityId: id,
+                details: `Restored work item ${keyOf(item)}`,
+                detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'restored' },
+                metadata: { deletionId: item.deletionId, restoredCount: count, sortKeysReplaced: rekeyed },
+            });
+            return { restored: true, count };
+        });
+    return projectId ? inProjectSequenceQueue(ctx.tenantId, projectId, restore) : restore();
+}
+
+// ─── Sub-items ────────────────────────────────────────────────────────────
+
+/** One page of an item's live sub-items, in manual order. */
+export async function listSubItems(ctx: RequestContext, id: string, page: { limit?: number; cursor?: string } = {}) {
+    await assertCanReadWorkItems(ctx, id);
+    const limit = clampLimit(page.limit);
+    const cursor = cursorOf(page.cursor, LIST_ORDERS.manual);
+    return runInPmReadContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        if (!(await WorkItemRepository.findVisible(db, ctx, v, id))) throw notFound('Work item not found');
+        const rows = await WorkItemRepository.listSubItems(db, ctx, v, id, { limit, cursor });
+        const out = computeKeysetPage(rows, limit, LIST_ORDERS.manual);
+        return { items: out.items.map(toWorkItemDto), pageInfo: out.pageInfo };
+    });
+}

@@ -1,0 +1,139 @@
+/**
+ * The PM module's policies (`src/app-layer/policies/pm/`), every export of
+ * every file, so a predicate that drifts from its key fails here rather than
+ * only in a route test:
+ *
+ *   - each `may…` predicate is true for the module's OWNER and false for a
+ *     person with no role in the module;
+ *   - each `assertCan…` assertion admits the OWNER and refuses a person with
+ *     no role with a 403 and one `AUTHZ_DENIED` entry, after the module gate;
+ *   - each `…Affordances` builder offers everything to the OWNER and nothing
+ *     to a person with no role;
+ *   - the project visibility helpers by case.
+ *
+ * The population is the directory itself, so a policy file added later is
+ * held to the same rules without a line here. An export that takes more than
+ * the context (a record it decides about) is tested case by case below and
+ * named in `TESTED_CASE_BY_CASE`; one that is neither fails.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const mockHolds = jest.fn(async () => undefined);
+jest.mock('@/lib/server/module-grants.server', () => ({ assertTenantHoldsModule: (...args: unknown[]) => mockHolds(...(args as [])) }));
+const mockAudit = jest.fn(async () => ({}));
+jest.mock('@/lib/audit', () =>
+    strictMock('@/lib/audit', jest.requireActual('@/lib/audit'), { appendAuditEntry: (...args: unknown[]) => mockAudit(...(args as [])) }),
+);
+
+import { makeRequestContext } from '../../helpers/make-context';
+import { strictMock } from '../../helpers/strict-mock';
+import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import {
+    JOB_PROJECT_VISIBILITY_WHERE,
+    projectRowVisibilityWhere,
+    projectVisibilityWhere,
+    resolveProjectVisibility,
+    visibleProjects,
+} from '@/app-layer/policies/pm/project-visibility';
+
+const DIR = path.join(process.cwd(), 'src/app-layer/policies/pm');
+
+function ctxOf(pmRole: string | null) {
+    const moduleRoles = pmRole ? { PM: pmRole } : {};
+    return makeRequestContext('OWNER', {
+        tenantId: 'tn-1',
+        tenantSlug: 'acme',
+        userId: 'u-1',
+        heldModules: ['PM'],
+        moduleRoles,
+        appPermissions: withModuleRoles(getPermissionsForRole('OWNER'), moduleRoles as never),
+    });
+}
+
+const OWNER = ctxOf('OWNER');
+const NOBODY = ctxOf(null);
+
+type Exported = Record<string, unknown>;
+const modules: Array<[string, Exported]> = fs
+    .readdirSync(DIR)
+    .filter((f) => f.endsWith('.ts'))
+    .sort()
+    .map((f) => [f, jest.requireActual(path.join(DIR, f)) as Exported]);
+
+type Fn = (...a: unknown[]) => unknown;
+const exportedFns = modules.flatMap(([file, mod]) =>
+    Object.entries(mod)
+        .filter(([, v]) => typeof v === 'function')
+        .map(([name, v]) => ({ file, name, fn: v as Fn })),
+);
+/** The context alone decides: the generic rules below hold them. */
+const fns = (prefix: RegExp) => exportedFns.filter((e) => prefix.test(e.name) && e.fn.length <= 1).map((e) => [`${e.file} ${e.name}`, e.fn] as const);
+
+/** Exports that decide about a record too, each with its own cases below (`file name`). */
+const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([]);
+/** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
+const NOT_A_RULE: Readonly<Record<string, string>> = {
+    'project-visibility.ts visibleProjects': 'The visibility, tested by case below.',
+    'project-visibility.ts resolveProjectVisibility': 'The visibility, tested by case below.',
+    'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
+    'project-visibility.ts projectVisibilityWhere': 'A query fragment, tested by case below.',
+};
+
+beforeEach(() => {
+    mockHolds.mockClear();
+    mockAudit.mockClear();
+});
+
+describe("the PM module's policies", () => {
+    it('reads every policy file of the module', () => {
+        expect(modules.map(([f]) => f)).toContain('work-config.ts');
+        expect(fns(/^may/).length).toBeGreaterThan(0);
+        expect(fns(/^assertCan/).length).toBeGreaterThan(0);
+    });
+
+    it('holds every exported function to a rule: generic, case by case, or named as no rule', () => {
+        const generic = (e: { name: string; fn: Fn }) => /^(may|assertCan)|Affordances$/.test(e.name) && e.fn.length <= 1;
+        const loose = exportedFns.map((e) => ({ ...e, key: `${e.file} ${e.name}` })).filter((e) => !generic(e) && !TESTED_CASE_BY_CASE.has(e.key) && !(e.key in NOT_A_RULE));
+        expect(loose.map((e) => e.key)).toEqual([]);
+    });
+
+    it.each(fns(/^may/))('%s: the OWNER holds it, a person with no role in the module does not', (_name, may) => {
+        expect(may(OWNER)).toBe(true);
+        expect(may(NOBODY)).toBe(false);
+    });
+
+    it.each(fns(/^assertCan/))('%s: admits the OWNER, refuses a person with no role with a 403 and an audit entry', async (_name, assert) => {
+        await expect(assert(OWNER)).resolves.toBeUndefined();
+        expect(mockAudit).not.toHaveBeenCalled();
+        await expect(assert(NOBODY)).rejects.toMatchObject({ status: 403 });
+        expect(mockHolds).toHaveBeenCalled();
+        expect(mockAudit).toHaveBeenCalledTimes(1);
+        expect(mockAudit.mock.calls[0]).toEqual([expect.objectContaining({ action: 'AUTHZ_DENIED', tenantId: 'tn-1', userId: 'u-1' })]);
+    });
+
+    it.each(fns(/Affordances$/))('%s: offers everything to the OWNER and nothing to a person with no role', (_name, affordances) => {
+        const all = affordances(OWNER) as Record<string, boolean>;
+        const none = affordances(NOBODY) as Record<string, boolean>;
+        expect(Object.keys(all).length).toBeGreaterThan(0);
+        expect(Object.values(all).every((v) => v === true)).toBe(true);
+        expect(Object.values(none).every((v) => v === false)).toBe(true);
+    });
+});
+
+describe("the PM module's project visibility", () => {
+    it("sees every live project for a role that sees them all, none for anyone else", async () => {
+        for (const role of ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']) expect(resolveProjectVisibility(ctxOf(role))).toEqual({ kind: 'ALL' });
+        expect(resolveProjectVisibility(NOBODY)).toEqual({ kind: 'GRANTED', projectIds: [] });
+        await expect(visibleProjects(OWNER)).resolves.toEqual({ kind: 'ALL' });
+    });
+
+    it('builds the project and item fragments, archived projects only when asked', () => {
+        expect(projectRowVisibilityWhere({ kind: 'ALL' })).toEqual({ deletedAt: null, archivedAt: null });
+        expect(projectRowVisibilityWhere({ kind: 'ALL' }, { includeArchived: true })).toEqual({ deletedAt: null });
+        expect(projectRowVisibilityWhere({ kind: 'GRANTED', projectIds: ['p1'] })).toEqual({ deletedAt: null, archivedAt: null, id: { in: ['p1'] } });
+        expect(projectVisibilityWhere({ kind: 'ALL' })).toEqual({ project: { deletedAt: null, archivedAt: null } });
+        expect(projectVisibilityWhere({ kind: 'GRANTED', projectIds: [] }, { includeArchived: true })).toEqual({ project: { deletedAt: null }, projectId: { in: [] } });
+        expect(JOB_PROJECT_VISIBILITY_WHERE).toEqual({ project: { deletedAt: null, archivedAt: null } });
+    });
+});

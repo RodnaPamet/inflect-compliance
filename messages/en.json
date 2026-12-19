@@ -21175,7 +21175,19 @@
       "PROJECT_ARCHIVED": "Project archived",
       "PROJECT_UNARCHIVED": "Project unarchived",
       "PROJECT_DELETED": "Project deleted",
-      "PROJECT_RESTORED": "Project restored"
+      "PROJECT_RESTORED": "Project restored",
+      "WORK_ITEM_CREATED": "Work item created",
+      "WORK_ITEM_UPDATED": "Work item updated",
+      "WORK_ITEM_STATE_CHANGED": "Work item state changed",
+      "WORK_ITEM_ASSIGNED": "Work item assigned",
+      "WORK_ITEM_DELETED": "Work item deleted",
+      "WORK_ITEM_RESTORED": "Work item restored",
+      "WORK_ITEM_REORDERED": "Work item reordered",
+      "WORK_ITEM_REPARENTED": "Work item moved under another item",
+      "WORK_ITEM_MOVED": "Work item moved to another project",
+      "WORK_ITEM_RELATION_ADDED": "Work item relation added",
+      "WORK_ITEM_RELATION_REMOVED": "Work item relation removed",
+      "WORK_ITEM_LABELS_CHANGED": "Work item labels changed"
     },
     "entity": {
       "access_review": "Access review",

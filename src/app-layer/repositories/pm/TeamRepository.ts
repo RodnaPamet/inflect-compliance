@@ -79,6 +79,26 @@ export class TeamRepository {
         });
     }
 
+    /** The live state a team's items take in `category`: its default, else its first. */
+    static async defaultStateOfCategory(db: PrismaTx, ctx: RequestContext, teamId: string, category: WorkflowStateCategory) {
+        return db.workflowState.findFirst({
+            where: { tenantId: ctx.tenantId, teamId, category, archivedAt: null },
+            orderBy: [{ isDefault: 'desc' }, { sortKey: 'asc' }, { id: 'asc' }],
+            select: stateSelect,
+        });
+    }
+
+    /** Every live state of the given teams, in one read (a move across teams). */
+    static async liveStatesOfTeams(db: PrismaTx, ctx: RequestContext, teamIds: readonly string[]) {
+        if (teamIds.length === 0) return [];
+        return db.workflowState.findMany({
+            where: { tenantId: ctx.tenantId, teamId: { in: [...teamIds] }, archivedAt: null },
+            orderBy: [{ teamId: 'asc' }, { sortKey: 'asc' }, { id: 'asc' }],
+            take: teamIds.length * TEAM_STATES_TAKE,
+            select: stateSelect,
+        });
+    }
+
     static async getState(db: PrismaTx, ctx: RequestContext, id: string) {
         return db.workflowState.findFirst({ where: { id, tenantId: ctx.tenantId }, select: stateSelect });
     }
