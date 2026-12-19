@@ -8,9 +8,10 @@
  * is `ProjectCreateDialog`, shared with the Projects page.
  *
  * Islestone module A4b: Islestone's `ProjectsSettings.tsx`, same licensor,
- * cut to A2's project (no due date, initiative, rates or templates yet). A5c
- * adds each project's custom fields (`CustomFieldsManager`, offered on
- * `manageCustomFields`).
+ * cut to A2's project (no due date, initiative or rates yet). A5c adds each
+ * project's custom fields (`CustomFieldsManager`, offered on
+ * `manageCustomFields`); A7c3b "Save as template" (offered on
+ * `manageProjectTemplates`, asked on the server), its open items when asked.
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -24,7 +25,10 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { createColumns } from '@/components/ui/table';
+import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
+import type { TemplateAffordances } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { ProjectCreateDialog } from './ProjectCreateDialog';
@@ -35,7 +39,7 @@ import { TypedConfirmModal } from './TypedConfirmModal';
 // Loaded when a person who may define fields opens them (A5c).
 const CustomFieldsManager = dynamic(() => import('@/components/pm/work-items/fields/CustomFieldsManager').then((m) => m.CustomFieldsManager), { ssr: false });
 
-export function ProjectsSettings({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
+export function ProjectsSettings({ affordances, templates, back }: { affordances: PmSettingsAffordances; templates: TemplateAffordances; back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.settings');
     const toast = useToast();
     const tenantHref = useTenantHref();
@@ -46,6 +50,9 @@ export function ProjectsSettings({ affordances, back }: { affordances: PmSetting
     const [renaming, setRenaming] = useState<SettingsProject | null>(null);
     const [archiving, setArchiving] = useState<SettingsProject | null>(null);
     const [fieldsOf, setFieldsOf] = useState<SettingsProject | null>(null);
+    const [savingAsTemplate, setSavingAsTemplate] = useState<SettingsProject | null>(null);
+    const [templateName, setTemplateName] = useState('');
+    const [includeItems, setIncludeItems] = useState(false);
     const [name, setName] = useState('');
     const teamName = useMemo(() => new Map((teams ?? []).map((x) => [x.id, x.name])), [teams]);
 
@@ -59,7 +66,7 @@ export function ProjectsSettings({ affordances, back }: { affordances: PmSetting
                 toast.error(refusalText(err, t('common.failed')));
             }
         };
-        const showActions = affordances.editProject || affordances.archiveProject || affordances.manageCustomFields;
+        const showActions = affordances.editProject || affordances.archiveProject || affordances.manageCustomFields || templates.manageProjectTemplates;
         return createColumns<SettingsProject>([
             {
                 id: 'name',
@@ -103,6 +110,19 @@ export function ProjectsSettings({ affordances, back }: { affordances: PmSetting
                                               onClick={() => setFieldsOf(project)}
                                           />
                                       )}
+                                      {templates.manageProjectTemplates && (
+                                          <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              text={t('projects.saveAsTemplate')}
+                                              aria-label={t('projects.saveAsTemplateNamed', { name: project.name })}
+                                              onClick={() => {
+                                                  setTemplateName(project.name);
+                                                  setIncludeItems(false);
+                                                  setSavingAsTemplate(project);
+                                              }}
+                                          />
+                                      )}
                                       {affordances.archiveProject &&
                                           (project.archivedAt ? (
                                               <Button
@@ -128,7 +148,22 @@ export function ProjectsSettings({ affordances, back }: { affordances: PmSetting
                   ]
                 : []),
         ]);
-    }, [t, tenantHref, teamName, affordances, send, revalidate, toast]);
+    }, [t, tenantHref, teamName, affordances, templates, send, revalidate, toast]);
+
+    const saveAsTemplate = async (): Promise<string | null> => {
+        const project = savingAsTemplate;
+        if (!project) return null;
+        const value = templateName.trim();
+        if (!value) return t('common.nameRequired');
+        try {
+            await send('POST', SETTINGS_PATHS.projectTemplates, { fromProjectId: project.id, name: value, includeItems });
+            await revalidate(SETTINGS_PATHS.projectTemplates, SETTINGS_PATHS.projectTemplatesAll);
+            toast.success(t('projects.savedAsTemplate', { name: value }));
+            return null;
+        } catch (err) {
+            return refusalText(err, t('common.failed'));
+        }
+    };
 
     const rename = async (): Promise<string | null> => {
         const project = renaming;
@@ -186,6 +221,21 @@ export function ProjectsSettings({ affordances, back }: { affordances: PmSetting
                     await revalidate(SETTINGS_PATHS.projects);
                 }}
             />
+            <SettingsFormModal
+                open={savingAsTemplate !== null}
+                onOpenChange={(v) => !v && setSavingAsTemplate(null)}
+                title={t('projects.saveAsTemplateTitle', { name: savingAsTemplate?.name ?? '' })}
+                description={t('projects.saveAsTemplateBody')}
+                submitLabel={t('projects.saveAsTemplateSubmit')}
+                onSubmit={saveAsTemplate}
+            >
+                <FormField label={t('projectTemplates.name')} required>
+                    <Input id="pm-template-name-input" value={templateName} onChange={(e) => setTemplateName(e.target.value)} maxLength={TEMPLATE_LIMITS.nameLength} autoFocus />
+                </FormField>
+                <FormField label={t('projects.includeItems')} description={t('projects.includeItemsHint')}>
+                    <Switch id="pm-template-include-items" checked={includeItems} onCheckedChange={setIncludeItems} aria-label={t('projects.includeItems')} />
+                </FormField>
+            </SettingsFormModal>
             <SettingsFormModal
                 open={renaming !== null}
                 onOpenChange={(v) => !v && setRenaming(null)}

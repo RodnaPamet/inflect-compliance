@@ -1866,6 +1866,19 @@ As built (A7c3a, item templates in the browser):
 - Data through `data/use-item-templates.ts`; the manager's writes read the
   picker's list again.
 
+As built (A7c3b, project templates in the browser):
+- **Settings → Project templates** (`/admin/pm/project-templates`, a page of
+  the module's admin section behind `pm_admin.view`; `ProjectTemplatesSettings`):
+  the workspace's templates with what each holds (an unreadable one says so),
+  archived ones marked; rename, archive, restore, and delete through the undo
+  toast for a viewer the server offers `manageProjectTemplates`. The
+  settings landing page counts them.
+- **"Save as template"** on settings → Projects, for the same viewer: a name
+  (the project's to start) and whether its open work items come too.
+- **The project create dialog's Template picker** (shared by settings and the
+  Projects page), shown while the workspace has a live template; what the
+  template named and the workspace no longer holds is told after the create.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

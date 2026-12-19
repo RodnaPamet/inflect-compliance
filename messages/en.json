@@ -28656,6 +28656,11 @@
             "title": "Projects",
             "body": "Each project belongs to a team and gives its work items their keys.",
             "open": "Manage projects"
+          },
+          "projectTemplates": {
+            "title": "Project templates",
+            "body": "What a new project can start from: fields, milestones, item templates and starter work items.",
+            "open": "Manage project templates"
           }
         },
         "common": {
@@ -28769,7 +28774,8 @@
           "teams": "Teams and workflows",
           "workItemTypes": "Work item types",
           "labels": "Labels",
-          "projects": "Projects"
+          "projects": "Projects",
+          "projectTemplates": "Project templates"
         },
         "projects": {
           "title": "Projects",
@@ -28801,7 +28807,36 @@
           "resource": "project",
           "resourcePlural": "projects",
           "fields": "Fields",
-          "fieldsNamed": "Fields of {name}"
+          "fieldsNamed": "Fields of {name}",
+          "template": "Template",
+          "noTemplate": "No template",
+          "templateHint": "Optional. The new project starts with the template's fields, milestones, item templates and starter work items.",
+          "templateSkipped": "The template named things this workspace does not have, so they were left out: {list}",
+          "saveAsTemplate": "Save as template",
+          "saveAsTemplateNamed": "Save {name} as a template",
+          "saveAsTemplateTitle": "Save {name} as a template",
+          "saveAsTemplateBody": "The template keeps this project's custom fields, milestones (their dates as days from when it is used) and item templates. People are not kept.",
+          "saveAsTemplateSubmit": "Save template",
+          "savedAsTemplate": "Saved {name} as a project template.",
+          "includeItems": "Include open work items",
+          "includeItemsHint": "Its open work items and their open sub-items become the new project's starter work items."
+        },
+        "projectTemplates": {
+          "title": "Project templates",
+          "description": "A new project can start from one of these: its custom fields, milestones, item templates and starter work items. Save a project as a template in settings → Projects.",
+          "col": {
+            "name": "Name",
+            "holds": "Holds",
+            "status": "Status"
+          },
+          "holds": "Fields: {fields} · milestones: {milestones} · item templates: {templates} · work items: {items}",
+          "unreadable": "Cannot be read",
+          "empty": "No project templates yet. Save a project as a template in settings → Projects.",
+          "resource": "project template",
+          "resourcePlural": "project templates",
+          "renameTitle": "Rename project template",
+          "name": "Template name",
+          "deleted": "Project template {name} deleted."
         }
       },
       "views": {
