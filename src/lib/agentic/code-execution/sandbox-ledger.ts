@@ -45,9 +45,12 @@ export type CodeSandboxLifecycle = 'SANDBOX_CREATED' | 'SANDBOX_DELETED' | 'SAND
  *   - SEGMENT_RETRIED: a later segment of the run found it, and never reuses it;
  *   - SESSION_SETUP_FAILED: the sandbox was created but the session could not
  *     record it, so it is removed before anything ran in it;
- *   - RECONCILED: the daily pass found it with its run no longer running.
+ *   - RECONCILED: the daily pass found it with its run no longer running;
+ *   - LIFETIME_EXCEEDED: it reached the per-run 15-minute lifetime (Step 3),
+ *     so the call that found it so was refused and it was removed.
  */
 export type CodeSandboxDeleteReason =
+    | 'LIFETIME_EXCEEDED'
     | 'RUN_SETTLED'
     | 'RUN_PARKED'
     | 'SEGMENT_RETRIED'

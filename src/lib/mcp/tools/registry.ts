@@ -167,8 +167,12 @@ function allReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool<unknown>> {
         ...READ_TOOLS.filter((t) => readToolMounted(t.name)),
         ...moduleReadToolsFor(inv.ctx.heldModules),
     ];
-    if (inv.externalTools.length === 0) return mounted;
-    return [...mounted, ...(inv.externalTools as ReadonlyArray<McpReadTool<unknown>>)];
+    // A run's `run_code` tool (agent code execution, Step 3) rides the read
+    // surface, like an external tool, and only on an invocation whose engine
+    // bound it. Loadable only where the manifest and the register say so.
+    const code = inv.codeExecution ? [inv.codeExecution.tool] : [];
+    if (inv.externalTools.length === 0 && code.length === 0) return mounted;
+    return [...mounted, ...(inv.externalTools as ReadonlyArray<McpReadTool<unknown>>), ...code];
 }
 
 /**

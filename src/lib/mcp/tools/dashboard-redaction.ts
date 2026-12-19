@@ -267,8 +267,12 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     ],
     // Runs and proposals are read by `mayReadAgentActivity` (`/agent-runs`,
     // `/agent-proposals`), not the inventory predicate.
-    // A run's deferred tool calls (Step 2f) are read on the run page, under the same predicate.
-    agentActivity: ['WorkflowRun', 'WorkflowStep', 'WorkflowRunDeferral', 'WorkflowRunCheckpoint', 'AgentProposal', 'AgentProposalApproval'],
+    // A run's deferred tool calls (Step 2f) are read on the run page, under the same predicate,
+    // and so are its code artefacts (agent code execution, Step 3; the run page shows them in Step 5).
+    agentActivity: [
+        'WorkflowRun', 'WorkflowStep', 'WorkflowRunDeferral', 'WorkflowRunCheckpoint', 'AgentRunCodeArtefact',
+        'AgentProposal', 'AgentProposalApproval',
+    ],
     // The retrospective sample audits of approved proposals: their only read
     // surface is `/agent-proposals/sample-audits`, on the register key alone.
     //

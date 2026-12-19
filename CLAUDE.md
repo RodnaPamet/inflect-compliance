@@ -3747,8 +3747,20 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**. Steps 1 and 2 are built, and no agent can
-reach either. Step 2 is the run's sandbox (`code-execution/session.ts`): one
+the source of truth for intent**. Steps 1 to 3 are built, and no agent can
+reach any of them. Step 3 is the `run_code` tool
+(`code-execution/run-code-tool.ts`): it rides an invocation's
+`codeExecution` binding onto the read surface, so every call is
+`offerToolSet` → `runGuardedTool` → `runReadTool` → its arm, and its result is
+scanned as a read result is. Its brake `CODE_EXECUTION_ACTIVE`
+(`code-execution/brake.ts`) is a plain `false` the arm reads first
+(`CODE_EXECUTION_OFF`), held by `tests/guards/code-execution-brake.test.ts`;
+it is loadable only where the manifest lists it, which nothing does until
+Step 4. Inputs are this run's own guarded results, named by `toolUseId` and
+checked against the run's ledger (D-CX-6); capacity (2 deployment-wide, 1 per
+workspace, `CODE_SANDBOX_CAPACITY`) is a SECURITY DEFINER claim taken before
+the gateway start and the create; files come back into the encrypted
+`AgentRunCodeArtefact`, never Evidence. Step 2 is the run's sandbox (`code-execution/session.ts`): one
 sandbox per run segment, created on first use and reused, its lease (owner
 `agent-code-execution`, naming the run, no provider; CHECK
 `OpenShellSandboxLease_code_sandbox_shape`) and `SANDBOX_CREATED` written

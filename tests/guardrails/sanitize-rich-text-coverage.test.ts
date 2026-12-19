@@ -403,6 +403,12 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'break the very signature the row exists to prove; it is never rendered ' +
         '(the receipt list returns statements and signatures, no body), and the ' +
         'task text that reaches a run is labelled third-party and scanned there.',
+    AgentRunCodeArtefact:
+        'codeFileContent is the exact bytes (base64) of a file a run_code program wrote, ' +
+        'and codeFileName its one-segment name, held to the read-back name rule. Opaque ' +
+        'file content, not rich text: sanitising it would corrupt a chart or a CSV and ' +
+        'break the sha256 stored beside it. Rendered only as a download or an image, never ' +
+        'as HTML (Step 5).',
     WorkflowRunCheckpoint:
         'transcriptJson and resultsJson hold the EXACT API bytes of the conversation a ' +
         'Tool Runner run continues from when its segment is retried (#5854 item 3). ' +

@@ -16,6 +16,21 @@
  *   read <path>           print it, or exit 1 when this sandbox has no such file
  *   ls                    print this sandbox's paths, one per line
  *
+ * And the pinned image's two verbs (Step 3), with the staging protocol of
+ * `code-staging.ts`: `code-runner run` unpacks the stdin tar under `/work` and
+ * "runs" `program.py`, which the fake reads as one instruction per line (it
+ * cannot run Python):
+ *
+ *   print <text>          a line on stdout
+ *   unhex <hex>           a line on stdout, decoded from hex (an output the program text does not carry)
+ *   eprint <text>         a line on stderr
+ *   cat <path>            print /work/<path>, exit 1 when absent
+ *   write <name> <text>   store text at /work/out/<name>
+ *   big <n>               print n bytes of 'x' (an over-cap output)
+ *   exit <code>           stop with that exit code
+ *
+ * and `code-runner collect` writes the base64 tar of /work/out to stdout.
+ *
  * Failure switches: `unreachable` (every call answers UNAVAILABLE), and
  * `deletes` = 'COMPLETED' | 'ACCEPTED' | 'FAIL' (FAIL answers INTERNAL and
  * keeps the sandbox).
@@ -23,6 +38,7 @@
 import * as path from 'node:path';
 
 import { PROTO_DIR, PROTO_ENTRY, type GrpcClientLike } from '@/lib/agentic/openshell/grpc-transport';
+import { buildTar, CODE_RUNNER_ENTRYPOINT } from '@/lib/agentic/openshell/code-staging';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const grpc = require('@grpc/grpc-js');
@@ -45,6 +61,8 @@ export class FakeOpenShellGateway {
     readonly deleteCalls: string[] = [];
     unreachable = false;
     deletes: 'COMPLETED' | 'ACCEPTED' | 'FAIL' = 'COMPLETED';
+    /** Every exec the fake answered, in order: the sandbox and the command. */
+    readonly execs: Array<{ sandbox: string; command: string[] }> = [];
     private pendingDeletion = new Set<string>();
     private seq = 0;
     private server: any = null;
@@ -80,6 +98,49 @@ export class FakeOpenShellGateway {
         if (!this.unreachable) return false;
         cb({ code: grpc.status.UNAVAILABLE, details: 'the fake gateway is unreachable' });
         return true;
+    }
+
+    /** `code-runner run` and `code-runner collect`, as the pinned image answers them. */
+    private codeRunner(sbx: FakeSandbox, call: any): void {
+        const verb = (call.request.command as string[])[1];
+        const stdout: string[] = [];
+        const stderr: string[] = [];
+        let exit = 0;
+        if (verb === 'run') {
+            const stdin: Buffer = Buffer.from(call.request.stdin ?? []);
+            for (const m of untar(stdin)) sbx.files.set(`/work/${m.name}`, m.content.toString('utf8'));
+            const program = sbx.files.get('/work/program.py') ?? '';
+            for (const line of program.split('\n')) {
+                const [op, a, ...rest] = line.split(' ');
+                if (op === 'print') stdout.push([a, ...rest].join(' ') + '\n');
+                else if (op === 'unhex') stdout.push(Buffer.from(a, 'hex').toString('utf8') + '\n');
+                else if (op === 'eprint') stderr.push([a, ...rest].join(' ') + '\n');
+                else if (op === 'cat') {
+                    const v = sbx.files.get(`/work/${a}`);
+                    if (v === undefined) {
+                        exit = 1;
+                        break;
+                    }
+                    stdout.push(v);
+                } else if (op === 'write') sbx.files.set(`/work/out/${a}`, rest.join(' '));
+                else if (op === 'big') stdout.push('x'.repeat(Number(a)));
+                else if (op === 'exit') {
+                    exit = Number(a);
+                    break;
+                }
+            }
+        } else if (verb === 'collect') {
+            const members = [...sbx.files.entries()]
+                .filter(([k]) => k.startsWith('/work/out/'))
+                .map(([k, v]) => ({ name: k.slice('/work/out/'.length), content: Buffer.from(v) }));
+            stdout.push(buildTar(members).toString('base64'));
+        } else {
+            exit = 2;
+        }
+        for (const t of stdout) call.write({ stdout: { data: Buffer.from(t) } });
+        for (const t of stderr) call.write({ stderr: { data: Buffer.from(t) } });
+        call.write({ exit: { exit_code: exit } });
+        call.end();
     }
 
     private handlers(): Record<string, (call: any, cb?: any) => void> {
@@ -135,6 +196,11 @@ export class FakeOpenShellGateway {
                     call.emit('error', { code: grpc.status.NOT_FOUND, details: 'no such sandbox' });
                     return;
                 }
+                this.execs.push({ sandbox: sbx.name, command: [...(call.request.command as string[])] });
+                if ((call.request.command as string[])[0] === CODE_RUNNER_ENTRYPOINT) {
+                    this.codeRunner(sbx, call);
+                    return;
+                }
                 const [verb, p, ...rest] = call.request.command as string[];
                 const out = (text: string) => call.write({ stdout: { data: Buffer.from(text) } });
                 let exit = 0;
@@ -150,4 +216,20 @@ export class FakeOpenShellGateway {
             },
         };
     }
+}
+
+/** The regular files of a ustar archive, as the fake's runner reads them. */
+function untar(tar: Buffer): Array<{ name: string; content: Buffer }> {
+    const out: Array<{ name: string; content: Buffer }> = [];
+    let off = 0;
+    while (off + 512 <= tar.length) {
+        const h = tar.subarray(off, off + 512);
+        if (h.every((b) => b === 0)) break;
+        const nameEnd = h.indexOf(0);
+        const name = h.subarray(0, nameEnd === -1 || nameEnd > 100 ? 100 : nameEnd).toString('utf8');
+        const size = parseInt(h.subarray(124, 135).toString('ascii'), 8);
+        out.push({ name, content: Buffer.from(tar.subarray(off + 512, off + 512 + size)) });
+        off += 512 + Math.ceil(size / 512) * 512;
+    }
+    return out;
 }

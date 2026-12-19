@@ -280,6 +280,7 @@ model Tenant {
   discoveredAgentAttributions          DiscoveredAgentAttribution[]
   workflowRunDeferrals                 WorkflowRunDeferral[]
   workflowRunCheckpoints               WorkflowRunCheckpoint[]
+  agentRunCodeArtefacts                AgentRunCodeArtefact[]
   auditWorkpapers                      AuditWorkpaper[]
   auditWorkpaperFindings               AuditWorkpaperFinding[]
   auditWorkpaperSampleReviews          AuditWorkpaperSampleReview[]

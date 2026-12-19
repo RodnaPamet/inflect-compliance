@@ -149,6 +149,7 @@ import type { PermissionSet } from '@/lib/permissions';
 import type { AgentRiskTier } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import type { McpReadTool } from './tools/types';
+import type { CodeExecutionBinding } from '@/lib/agentic/code-execution/binding-types';
 import type { AgentPrincipal } from '@/lib/agentic/agent-authority';
 
 import { enforceMcpCapability } from './auth';
@@ -244,6 +245,15 @@ export interface McpInvocation {
      * which is nearly all of them.
      */
     externalTools: ReadonlyArray<McpReadTool<Record<string, unknown>>>;
+    /**
+     * The run's `run_code` binding (agent code execution, Step 3), when the
+     * engine built one for this run segment. Absent on every invocation the
+     * direct MCP route builds. Its tool joins the read surface
+     * (`allReadTools`) and is still LOADABLE only when the manifest
+     * (`offeredTools`) lists it and the register grants it, which nothing in
+     * production does until Step 4's keys.
+     */
+    codeExecution?: CodeExecutionBinding;
     /**
      * The RFC 8693 audience the presented token was minted for, or `null` when
      * the caller presented the long-lived API key itself.

@@ -570,6 +570,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // person or settles. Both hashes are digests and stay plaintext. Never
     // filtered or sorted on.
     WorkflowRunCheckpoint: ['transcriptJson', 'resultsJson'],
+    // Agent code execution, Step 3: a file a `run_code` call left in
+    // `/work/out`. The program read tenant data and a model wrote it, so the
+    // bytes (`codeFileContent`, base64) and the name it chose (`codeFileName`)
+    // are both tenant content. Names unique to this model, so encrypting them
+    // here encrypts no other model's column. `sha256` and `byteSize` stay
+    // plaintext. Never filtered or sorted on.
+    AgentRunCodeArtefact: ['codeFileName', 'codeFileContent'],
 
     // ─── Step 4c (#3680) — tenant-authored skills ──────
     // `instructions` is the procedure a tenant authored — third-party

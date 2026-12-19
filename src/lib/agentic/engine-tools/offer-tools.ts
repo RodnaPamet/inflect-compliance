@@ -247,13 +247,25 @@ function offerTools<T>(
         const built = build({
             tool,
             capability,
-            run: (data, toolCallId) =>
-                runGuardedTool(inv, tool.name, asToolArgs(data), {
-                    sourcePrefix,
-                    toolCallId,
-                    review,
-                    origin: originFor?.(toolCallId),
-                }),
+            run: (data, toolCallId) => {
+                const guarded = () =>
+                    runGuardedTool(inv, tool.name, asToolArgs(data), {
+                        sourcePrefix,
+                        toolCallId,
+                        review,
+                        origin: capability === PROPOSE_CAPABILITY ? originFor?.(toolCallId) : undefined,
+                    });
+                // A run that may use `run_code` (agent code execution, Step 3)
+                // keeps each result the guard let through, so a later program
+                // may name it as an input (D-CX-6), and tells `run_code` which
+                // step it is. Absent on every other run: the call is unchanged.
+                const code = inv.codeExecution;
+                if (!code) return guarded();
+                return code.aroundCall(
+                    { toolCallId, stepSeq: originFor?.(toolCallId)?.stepSeq, toolName: tool.name },
+                    guarded,
+                );
+            },
         });
         if (built === null) {
             omitted.push({ name: tool.name, reason: 'UNCONVERTIBLE_SCHEMA' });
@@ -366,13 +378,18 @@ export function offerToolSet<T>(
         review,
         build,
         opts.sourcePrefix,
+        // The read surface is given the resolver too, but only so a run that
+        // may use `run_code` can tell which ledger step a kept result is; it
+        // is never forwarded to a read as an origin (`offerTools` passes an
+        // origin on the propose surface alone).
+        opts.originFor,
     );
     const readWithheld: OfferedToolSet<T>['omitted'] = readOffered
         .filter(withheldAsWrite)
         .map((t) => ({ name: t.name, reason: 'READ_ONLY_WORKFLOW' as const }));
-    // The origin resolver reaches only the propose surface, because only a
-    // propose call writes a row that can carry one. Passing it to both would
-    // read as though a read were being attributed somewhere.
+    // Only a propose call is GIVEN an origin, because only it writes a row
+    // that can carry one (`offerTools` forwards it on that surface alone); the
+    // read surface above is handed the resolver for `run_code`'s kept results.
     const propose: Pick<OfferedToolSet<T>, 'tools' | 'omitted' | 'externalConnections'> = opts.readOnly
         ? {
               tools: [],

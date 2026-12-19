@@ -668,6 +668,14 @@ model WorkflowRun {
   /// bound and the rest is UNKNOWN: a read that failed, a session still
   /// running at settle, or one a dead worker left for the reconciliation.
   hostedSessionsUnmetered Int                          @default(0)
+  /// When this run last claimed a CODE SANDBOX slot (agent code execution,
+  /// Step 3, `docs/agent-code-execution-design.md`, "Capacity and the
+  /// gateway"). Written ONLY by the SECURITY DEFINER functions
+  /// `code_sandbox_claim_slot` (set) and `code_sandbox_release_slot` (cleared),
+  /// both under the run lease. A run holds a slot while it has a live code
+  /// sandbox lease, or while it is RUNNING with a claim younger than the claim
+  /// window (the gateway start and the create); never set by a usecase.
+  codeSandboxClaimedAt    DateTime?
   createdAt               DateTime                     @default(now())
   updatedAt               DateTime                     @updatedAt
   tenant                  Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -686,6 +694,9 @@ model WorkflowRun {
   /// The A2A push subscription a pinned peer set on this task (#6123): at most
   /// one, by `@@unique([tenantId, runId])`.
   a2aPushSubscriptions    A2aPushSubscription[]
+  /// The files this run's `run_code` calls left in `/work/out` (agent code
+  /// execution, Step 3), encrypted. Never Evidence by themselves.
+  codeArtefacts           AgentRunCodeArtefact[]
 
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
@@ -706,6 +717,8 @@ model WorkflowRun {
   /// The hosted capacity count (Step 6b): the hosted runs still RUNNING,
   /// across every tenant, read under the claim function's advisory lock.
   @@index([hostedManagedAgents, status])
+  /// The code-sandbox capacity claim's read of pending claims (Step 3).
+  @@index([codeSandboxClaimedAt])
   @@schema("public")
 }
 
@@ -3500,6 +3513,49 @@ model WorkflowRunCheckpoint {
   run    WorkflowRun @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
   @@unique([tenantId, runId])
+  @@schema("public")
+}
+
+/// ONE FILE A `run_code` CALL LEFT IN `/work/out` (agent code execution,
+/// Step 3, `docs/agent-code-execution-design.md`, "Data out").
+///
+/// Read back by the bounded `code-runner collect` exec and stored here,
+/// ENCRYPTED (Epic B manifest: `codeFileName` and `codeFileContent`), as an
+/// artefact of the run. A chart or a CSV never becomes Evidence by itself:
+/// attaching one goes through the existing evidence proposal, a person's act
+/// (Step 5). The name is the program's choice, so it is encrypted too.
+///
+/// Column names are this model's own: a manifest field NAME is encrypted on
+/// every model outside the manifest, so a generic `name` or `content` here
+/// would encrypt every other model's column of that name.
+///
+/// Written once (trigger `agent_run_code_artefact_written_once`, every role),
+/// with one writer (`app-layer/integrations/code-execution-artefacts.ts`);
+/// `app_user` holds no UPDATE or DELETE. Cascades from its run and its tenant,
+/// so it lives exactly as long as the run's ledger does.
+model AgentRunCodeArtefact {
+  id              String   @id @default(cuid())
+  tenantId        String
+  runId           String
+  /// The ledger step of the `run_code` call that read it back, when the engine
+  /// named one; NULL for a call made with no step (a standalone call).
+  stepSeq         Int?
+  /// The file's name in `/work/out` (one path segment, the read-back's rule). Encrypted.
+  codeFileName    String
+  /// The file's bytes, base64. Encrypted.
+  codeFileContent String
+  /// The decoded size in bytes, at most 5 MiB (the read-back's total).
+  byteSize        Int
+  /// Hex SHA-256 of the decoded bytes, so a reader can prove what it holds.
+  sha256          String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run    WorkflowRun @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// The run page's read, and the dedupe read for a call that collects the
+  /// same file again.
+  @@index([tenantId, runId, createdAt])
   @@schema("public")
 }
 

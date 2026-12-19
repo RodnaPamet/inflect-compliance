@@ -121,8 +121,15 @@ export type CodeSandboxRefusal =
     /** The session was closed: the run settled or parked. */
     | 'SANDBOX_SESSION_CLOSED';
 
+/**
+ * What a session's `beforeCreate` hook may refuse with (Step 3). Not the
+ * session's own vocabulary: the hook is the tool arm's capacity claim and its
+ * gateway start, and the session passes the refusal through unchanged.
+ */
+export type CodeSandboxPreCreateRefusal = 'CODE_SANDBOX_CAPACITY' | 'SANDBOX_UNREACHABLE' | 'RUN_NOT_HELD';
+
 export class CodeSandboxRefusedError extends Error {
-    constructor(readonly reason: CodeSandboxRefusal, detail: string) {
+    constructor(readonly reason: CodeSandboxRefusal | CodeSandboxPreCreateRefusal, detail: string) {
         super(`${reason}: ${detail}`);
         this.name = 'CodeSandboxRefusedError';
     }
@@ -163,9 +170,16 @@ export interface CodeSandboxSession {
     /** Run one command in the run's sandbox, creating it first if this segment has none. */
     exec(input: CodeSandboxExecInput): Promise<SandboxExecResult>;
     /** Delete the run's sandbox and await its absence. Idempotent; refuses every later exec. */
-    close(reason: Extract<CodeSandboxDeleteReason, 'RUN_SETTLED' | 'RUN_PARKED'>): Promise<CodeSandboxCloseOutcome>;
-    /** The sandbox this session created and still holds, or null. */
-    readonly current: { readonly sandboxId: string; readonly sandboxName: string } | null;
+    close(
+        reason: Extract<CodeSandboxDeleteReason, 'RUN_SETTLED' | 'RUN_PARKED' | 'LIFETIME_EXCEEDED'>,
+    ): Promise<CodeSandboxCloseOutcome>;
+    /**
+     * The sandbox this session created and still holds, or null. `createdAtMs`
+     * is when the gateway confirmed it, read by the tool arm's per-run lifetime.
+     */
+    readonly current: { readonly sandboxId: string; readonly sandboxName: string; readonly createdAtMs: number } | null;
+    /** True once `close()` was called. */
+    readonly closed: boolean;
 }
 
 export interface CodeSandboxSessionDeps {
@@ -174,13 +188,25 @@ export interface CodeSandboxSessionDeps {
     /** Built from `codeSandboxTransportSpec()`. The unconfigured transport refuses every call. */
     readonly transport: SandboxTransport;
     readonly ledger: CodeSandboxLedger;
+    /**
+     * Runs after any earlier segment's sandbox is removed and BEFORE the
+     * gateway's create (Step 3): the tool arm's capacity claim and its start of
+     * a stopped gateway. It throws `CodeSandboxRefusedError` to refuse, and
+     * then nothing is created. Absent means nothing runs first (Step 2's tests).
+     */
+    readonly beforeCreate?: () => Promise<void>;
+    /** The clock `current.createdAtMs` is read from; the tool arm's own, so the lifetime is one clock. */
+    readonly now?: () => number;
+    /** Runs when a create that `beforeCreate` admitted did not end in a leased sandbox. Never throws. */
+    readonly afterCreateFailed?: () => Promise<void>;
 }
 
 /** Make the session for one segment of one run. Creates nothing until the first exec. */
 export function openCodeSandboxSession(deps: CodeSandboxSessionDeps): CodeSandboxSession {
     const { ctx, runId, transport, ledger } = deps;
-    let current: { sandboxId: string; sandboxName: string } | null = null;
-    let ensuring: Promise<{ sandboxId: string; sandboxName: string }> | null = null;
+    type Held = { sandboxId: string; sandboxName: string; createdAtMs: number };
+    let current: Held | null = null;
+    let ensuring: Promise<Held> | null = null;
     let closed = false;
     let closing: Promise<CodeSandboxCloseOutcome> | null = null;
 
@@ -194,7 +220,7 @@ export function openCodeSandboxSession(deps: CodeSandboxSessionDeps): CodeSandbo
             return readCodeSandboxLease(db, runId);
         });
 
-    const ensure = async (): Promise<{ sandboxId: string; sandboxName: string }> => {
+    const ensure = async (): Promise<Held> => {
         const earlier = await readEarlier();
         if (earlier === 'NOT_HELD') {
             throw new CodeSandboxRefusedError('RUN_NOT_HELD', `this worker no longer holds run ${runId}`);
@@ -209,6 +235,18 @@ export function openCodeSandboxSession(deps: CodeSandboxSessionDeps): CodeSandbo
             }
         }
 
+        await deps.beforeCreate?.();
+        let held = false;
+        try {
+            const sandbox = await createAndLease();
+            held = true;
+            return sandbox;
+        } finally {
+            if (!held) await deps.afterCreateFailed?.().catch(() => undefined);
+        }
+    };
+
+    const createAndLease = async (): Promise<Held> => {
         let created;
         try {
             created = await transport.createSandbox({
@@ -220,7 +258,7 @@ export function openCodeSandboxSession(deps: CodeSandboxSessionDeps): CodeSandbo
             }
             throw new CodeSandboxRefusedError('SANDBOX_CREATE_FAILED', e instanceof Error ? e.message : String(e));
         }
-        const sandbox = { sandboxId: created.id, sandboxName: created.name };
+        const sandbox = { sandboxId: created.id, sandboxName: created.name, createdAtMs: (deps.now ?? Date.now)() };
 
         // The lease FIRST, under the fence, so the kill switch and the
         // reconciliation can find the sandbox from the moment it exists for us.
@@ -246,7 +284,7 @@ export function openCodeSandboxSession(deps: CodeSandboxSessionDeps): CodeSandbo
         // SANDBOX_CREATED before the first exec. A sandbox the ledger does not
         // name has nothing run in it: it is removed, and the failure surfaces.
         try {
-            await ledger.record('SANDBOX_CREATED', sandbox);
+            await ledger.record('SANDBOX_CREATED', { sandboxId: sandbox.sandboxId, sandboxName: sandbox.sandboxName });
         } catch (e) {
             await removeAndRecord(sandbox, 'SESSION_SETUP_FAILED');
             throw e;
@@ -257,6 +295,9 @@ export function openCodeSandboxSession(deps: CodeSandboxSessionDeps): CodeSandbo
     return {
         get current() {
             return current;
+        },
+        get closed() {
+            return closed;
         },
 
         async exec(input) {
