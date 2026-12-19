@@ -170,7 +170,12 @@ const PLATFORM_APP_LAYER = [
  * beyond PLATFORM_APP_LAYER. Same path dialect. Empty until a phase decides one.
  */
 const FOREIGN_APP_LAYER = {
-    CRM: [],
+    CRM: [
+        {
+            path: 'src/app-layer/ai/guard/egress-scanner',
+            reason: "P11.3b: a CRM rule template travels from the organization to every workspace in it, so its text is refused with the egress scanner's own secret rules (pure pattern scan, no model call). One scanner for every outbound text, never a second list.",
+        },
+    ],
     ERP: [],
 };
 

@@ -53,15 +53,29 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
         expect([...new Set(under('api').map((r) => r.template))].sort()).toEqual([...manifest.apis].sort());
     });
 
-    it('owns nothing outside the workspace tree but its registered organization pages', () => {
+    it('owns nothing outside the workspace tree but its registered organization pages and APIs', () => {
         const outside = population
             .filter((r) => r.surface !== 'page' && r.surface !== 'api')
             .filter((r) => firstSegment(r.template).toLowerCase() === manifest.root);
-        const stray = outside.filter((r) => r.surface !== 'org-page').map((r) => r.rel);
+        const stray = outside.filter((r) => r.surface !== 'org-page' && r.surface !== 'org-api').map((r) => r.rel);
         expect(stray).toEqual([]);
         expect(outside.filter((r) => r.surface === 'org-page').map((r) => r.template).sort()).toEqual(
             [...manifest.orgPages].sort(),
         );
+        expect([...new Set(outside.filter((r) => r.surface === 'org-api').map((r) => r.template))].sort()).toEqual(
+            [...manifest.orgApis].sort(),
+        );
+    });
+
+    it('builds an organization context in every organization API route (P11.3b)', () => {
+        // The edge refuses the module's organization API where the
+        // organization does not hold it; the handler builds the organization
+        // context, whose membership read decides the person.
+        const ungated = population
+            .filter((r) => r.surface === 'org-api' && firstSegment(r.template) === manifest.root)
+            .map((r) => r.rel)
+            .filter((rel) => !/\b(getOrgCtx|requireOrgPermission)\b/.test(read(rel)));
+        expect(ungated).toEqual([]);
     });
 
     it('opens its organization page on its root, which the organization switcher links to (P01.4)', () => {

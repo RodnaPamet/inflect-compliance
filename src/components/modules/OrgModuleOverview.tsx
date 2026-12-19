@@ -10,6 +10,7 @@
  * admin sees every workspace using the module, anybody else only those they
  * are a member of. Nothing of the module's own records is shown here.
  */
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ChevronRight } from 'lucide-react';
@@ -43,11 +44,14 @@ export function OrgModuleOverview({
     module,
     root,
     workspaces,
+    actions,
 }: {
     module: GrantedModuleId;
     /** The module's root under a workspace (`crm`, `erp`). */
     root: string;
     workspaces: readonly OrgModuleOverviewWorkspace[];
+    /** Links to the module's other organization pages (CRM's rule templates, P11.3b2). */
+    actions?: ReactNode;
 }) {
     const t = useTranslations('modules');
     const name = (t as unknown as (key: string) => string)(`names.${module}`);
@@ -58,6 +62,7 @@ export function OrgModuleOverview({
                 title: t('org.overview.title', { module: name }),
                 description: t('org.overview.description', { module: name }),
                 meta: <StatusBadge variant="info">{t('preview.badge')}</StatusBadge>,
+                actions,
             }}
         >
             {workspaces.length === 0 ? (

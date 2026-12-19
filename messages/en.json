@@ -18066,6 +18066,16 @@
         "VALUE_RENAMED": "Value renamed",
         "VALUE_RETIRED": "Value retired",
         "VALUE_RESTORED": "Value restored"
+      },
+      "actionCrmRuleTemplateChanged": "CRM rule template changed",
+      "crmRuleTemplateChangedSummary": "{change} · version {version}",
+      "crmRuleTemplateChange": {
+        "created": "Template created",
+        "versioned": "New version"
+      },
+      "crmRuleTemplateStatus": {
+        "ACTIVE": "Template back in use",
+        "RETIRED": "Template retired"
       }
     },
     "controls": {
@@ -21191,7 +21201,9 @@
       "CRM_AUTOMATION_RULE_CREATED": "CRM idle-deal rule created",
       "CRM_AUTOMATION_RULE_REVISED": "CRM idle-deal rule revised",
       "CRM_AUTOMATION_RULE_STATUS_CHANGED": "CRM idle-deal rule switched on or off",
-      "CRM_AUTOMATION_RULE_FIRED": "CRM idle-deal rule created a follow-up"
+      "CRM_AUTOMATION_RULE_FIRED": "CRM idle-deal rule created a follow-up",
+      "CRM_RULE_TEMPLATE_APPLIED": "CRM rule template applied",
+      "CRM_RULE_TEMPLATE_ROLLED_BACK": "CRM rule template rolled back"
     },
     "entity": {
       "access_review": "Access review",
@@ -21632,7 +21644,10 @@
       "work_item_link": "Work item link",
       "crm_automation_rule_revision": "CRM idle-deal rule revision",
       "crm_automation_run": "CRM idle-deal rule sweep",
-      "crm_automation_firing": "CRM idle-deal follow-up"
+      "crm_automation_firing": "CRM idle-deal follow-up",
+      "crm_rule_template": "CRM rule template",
+      "crm_rule_template_version": "CRM rule template version",
+      "crm_rule_template_application": "CRM rule template application"
     }
   },
   "workspaceText": {
@@ -24659,6 +24674,113 @@
           "archiveTitle": "Archive this rule?",
           "archiveBody": "{name} will follow up nothing again. Its revisions, runs and follow-ups stay on record, and the tasks it made stay on the task list.",
           "archiveConfirm": "Archive rule"
+        },
+        "templates": {
+          "navLabel": "Rule templates",
+          "breadcrumb": "Rule templates",
+          "heading": "Rule templates",
+          "intro": "Sales-rule templates your organization shares. Preview what a version would change here, apply it, and roll back the last change. Fields you changed on the rule here are kept.",
+          "rulesNote": "A template applied here is one of this workspace’s rules, made paused, and runs only once it is turned on.",
+          "openRules": "Open rules",
+          "emptyTitle": "No rule templates yet",
+          "emptyDesc": "Your organization shares no sales-rule templates. An organization administrator writes them on the organization’s CRM page.",
+          "rowWhat": "{rule} · {days, plural, one {# idle day} other {# idle days}} · version {version}",
+          "retired": "Retired",
+          "newer": "Version {version} available",
+          "standing": {
+            "NOT_APPLIED": "Not applied here",
+            "IN_FORCE": "Version {version} in force",
+            "UNLINKED": "No longer linked"
+          },
+          "loading": "Reading the template…",
+          "sheetDesc": "Newest version {version}",
+          "valuesHeading": "Version {version}",
+          "applyHeading": "Apply version {version}",
+          "applyKind": {
+            "CREATE": "Applying makes a new rule here with these values. It starts paused.",
+            "UPDATE": "Applying changes the rule linked to this template. Fields you changed here yourself are kept.",
+            "UNCHANGED": "The rule here already holds this version once your own changes are kept. Applying records the version as in force and changes nothing else.",
+            "ALREADY_APPLIED": "This version is already in force here."
+          },
+          "retiredHold": "This template is retired, so it is applied nowhere new.",
+          "nameTaken": "Another rule here is already named {name}. Rename or archive it first.",
+          "keptLocal": "Your change kept",
+          "fieldLine": "Here: {here} · Template: {template} · After: {after}",
+          "apply": "Apply version {version}",
+          "rollbackHeading": "Roll back",
+          "rollbackKind": {
+            "REVERT": "Rolling back puts the rule back to version {version}. Fields you changed here yourself are kept.",
+            "ARCHIVE": "Rolling back archives the rule this template made. Its runs and follow-ups stay on record.",
+            "UNLINK": "Rolling back unlinks the rule from this template and leaves it as it is, because it was changed here."
+          },
+          "keptFields": "Kept as changed here: {fields}",
+          "changedFields": "Changed: {fields}",
+          "rollbackNameTaken": "Another rule here holds the earlier name. Rename or archive it first.",
+          "rollback": "Roll back",
+          "historyHeading": "History here",
+          "historyNone": "Nothing applied here yet",
+          "historyLine": {
+            "APPLY": "Applied version {version} · {when}",
+            "ROLLBACK": "Rolled back · {when}"
+          },
+          "outcome": {
+            "CREATED": "Rule made",
+            "UPDATED": "Rule changed",
+            "UNCHANGED": "Nothing changed",
+            "REVERTED": "Earlier version back",
+            "ARCHIVED": "Rule archived",
+            "UNLINKED": "Unlinked"
+          },
+          "outcomeOther": "Other",
+          "done": {
+            "CREATED": "Version {version} applied. A new rule was made, paused: turn it on in Rules.",
+            "UPDATED": "Version {version} applied. The rule here was changed.",
+            "UNCHANGED": "Version {version} is in force here. Nothing else changed.",
+            "REVERTED": "Rolled back. Version {version} is in force here again.",
+            "ARCHIVED": "Rolled back. The rule this template made is archived.",
+            "UNLINKED": "Rolled back. The rule is no longer linked to this template.",
+            "NOTHING": "Version {version} was already in force. Nothing changed.",
+            "OTHER": "Done."
+          },
+          "stale": "Something here changed since you read it. Check the preview and act again.",
+          "org": {
+            "link": "Rule templates",
+            "title": "Rule templates",
+            "description": "Sales rules the organization’s workspaces can apply. Each workspace previews a version, applies it and rolls it back in its own admin section, keeping the changes it made itself.",
+            "back": "CRM",
+            "forbidden": "Rule templates are open to the organization’s portfolio viewers and administrators.",
+            "readOnly": "Only an organization administrator writes templates.",
+            "add": "Template",
+            "emptyDesc": "Write a template to share a follow-up rule with every workspace using CRM.",
+            "emptyDescReader": "An organization administrator writes them.",
+            "versionsHeading": "Versions",
+            "versionLine": "Version {version} · {when}",
+            "adoptionHeading": "Workspaces",
+            "adoptionBody": "Where each workspace stands with this template, as of its latest act. Nothing of a workspace’s own rule is shown here.",
+            "adoptionNone": "No workspace has applied it yet",
+            "adoptionLine": "Version {version} · {when}",
+            "newVersion": "New version",
+            "retire": "Retire",
+            "restore": "Restore",
+            "retiredBody": "Retired: no workspace can apply it anew. A workspace that applied it can still roll back.",
+            "retiredDone": "{name} is retired.",
+            "restoredDone": "{name} is offered again.",
+            "addTitle": "New rule template",
+            "addBody": "Nothing changes in any workspace until a sales manager there applies it.",
+            "versionTitle": "New version of {name}",
+            "versionBody": "No workspace’s rule changes until it applies the new version. Each keeps the fields it changed itself.",
+            "nameField": "Template name",
+            "nameHint": "How workspaces see the template.",
+            "ruleNameHint": "The name the rule is given in each workspace.",
+            "numbersHeading": "When it follows up",
+            "problemName": "Name the template in one line of at most {max} characters.",
+            "save": "Save",
+            "added": "{name} was written as version 1.",
+            "versioned": "{name} is now at version {version}.",
+            "unchanged": "Nothing changed: the newest version already holds these values.",
+            "stale": "The template changed since you read it. Read it again and make your change again.",
+            "loadFailed": "The template could not be read. It may have been removed from this organization."
+          }
         }
       },
       "deals": {

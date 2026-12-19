@@ -153,6 +153,13 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // workspace's slug, organization and deletion). Everything afterwards
         // runs inside `runInTenantContext` as CRM's own system principal.
         'booking-public.ts',
+        // Inflect Business P11.3b — CRM rule templates are ORGANIZATION rows
+        // (CrmRuleTemplate / CrmRuleTemplateVersion carry no tenantId),
+        // written in the organization console, the same global-prisma +
+        // getOrgCtx shape as the org usecases below. Gated by
+        // canViewPortfolio / canManageModules and the organization holding
+        // CRM; the adoption read names only the caller's own workspaces.
+        'rule-templates.ts',
         // Epic 41 — configurable dashboard widget CRUD. OrgDashboardWidget
         // is org-scoped, NOT tenant-scoped (not in TENANT_SCOPED_MODELS).
         // Same access shape as org-members.ts / org-invites.ts: global

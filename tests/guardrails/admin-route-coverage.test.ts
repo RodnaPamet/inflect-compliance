@@ -130,6 +130,12 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/automation-rules/[ruleId]/route.ts',
     'admin/crm/automation-rules/[ruleId]/status/route.ts',
     'admin/crm/automation-rules/preview/route.ts',
+    // The organization's rule templates applied in this workspace (P11.3b),
+    // the same section and key, a person's.
+    'admin/crm/rule-templates/route.ts',
+    'admin/crm/rule-templates/[templateId]/applications/route.ts',
+    'admin/crm/rule-templates/[templateId]/apply/route.ts',
+    'admin/crm/rule-templates/[templateId]/rollback/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

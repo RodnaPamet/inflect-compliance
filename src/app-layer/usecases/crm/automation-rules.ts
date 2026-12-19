@@ -40,6 +40,7 @@ import {
     CRM_RULE_NUMBERS,
     CRM_RULE_TASK_TITLE_MAX,
     crmRuleHashInput,
+    crmArchivedRuleName,
     crmRuleLabel,
     crmRuleName,
     decideIdleDeal,
@@ -256,7 +257,8 @@ function crmRuleWhere(ctx: RequestContext, ruleId?: string): Prisma.AutomationRu
     return { tenantId: ctx.tenantId, sourceModule: 'CRM', ...(ruleId ? { id: ruleId } : {}) };
 }
 
-async function readRule(db: PrismaTx, ctx: RequestContext, ruleId: string): Promise<RuleRow> {
+/** One CRM rule of this workspace, archived or not, as `lockCrmRuleInTx` reads it but unlocked. */
+export async function readCrmRuleInTx(db: PrismaTx, ctx: RequestContext, ruleId: string): Promise<RuleRow> {
     if (!isRecordId(ruleId)) throw notFound('Rule not found.', { reason: 'CRM_AUTOMATION_RULE_NOT_FOUND' });
     const row = await db.automationRule.findFirst({ where: crmRuleWhere(ctx, ruleId), select: ruleSelect });
     if (!row) throw notFound('Rule not found.', { reason: 'CRM_AUTOMATION_RULE_NOT_FOUND' });
@@ -328,7 +330,7 @@ export async function readCrmRuleAuthor(
 export async function getCrmAutomationRule(ctx: RequestContext, ruleId: string): Promise<CrmAutomationRuleDetail> {
     await assertCrmAutomationManager(ctx, isRecordId(ruleId) ? ruleId : '-');
     const detail = await runInTenantReadContext(ctx, async (db) => {
-        const row = await readRule(db, ctx, ruleId);
+        const row = await readCrmRuleInTx(db, ctx, ruleId);
         const [revisions, runs, firings] = await Promise.all([
             db.crmAutomationRuleRevision.findMany({
                 where: { tenantId: ctx.tenantId, automationRuleId: row.id },
@@ -378,6 +380,99 @@ function nameTaken(): ConflictError {
 }
 
 /**
+ * A rule of this workspace (CRM's or not, in any state: the name is unique per
+ * workspace) other than `exceptId` that already has the name. An archived CRM
+ * rule was renamed by its id, so its label is free (`crmArchivedRuleName`).
+ */
+export async function crmRuleNameHeldInTx(db: PrismaTx, ctx: RequestContext, label: string, exceptId?: string | null): Promise<boolean> {
+    const taken = await db.automationRule.findFirst({
+        where: {
+            tenantId: ctx.tenantId,
+            name: crmRuleName(label),
+            ...(exceptId ? { NOT: { id: exceptId } } : {}),
+        },
+        select: { id: true },
+    });
+    return taken !== null;
+}
+
+/** Why a rule was written: by a manager's own command, or by applying an organization's template (P11.3b). */
+export interface CrmRuleWriteCause {
+    templateId: string;
+    applicationId: string;
+}
+
+function causeDetails(cause: CrmRuleWriteCause | undefined): Record<string, string> {
+    return cause ? { viaTemplateId: cause.templateId, viaApplicationId: cause.applicationId } : {};
+}
+
+/**
+ * Make a rule and its first revision inside the caller's transaction, as
+ * `ctx`'s person (its author). The caller asked `assertCrmAutomationManager`.
+ */
+export async function insertCrmRuleInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    input: { label: string; config: CrmIdleDealRuleConfig; enabled: boolean; cause?: CrmRuleWriteCause },
+): Promise<{ ruleId: string; revision: number }> {
+    const label = ruleLabel(input.label);
+    const config = crmRuleConfigFrom(input.config, null);
+    const configHash = crmRuleConfigHash(config);
+    await assertPipeline(db, ctx, config.pipelineId);
+    const live = await db.automationRule.count({ where: { ...crmRuleWhere(ctx), deletedAt: null } });
+    if (live >= CRM_AUTOMATION_RULES_MAX) {
+        throw new ConflictError('This workspace already has as many CRM rules as it may.', {
+            reason: 'CRM_AUTOMATION_RULES_FULL',
+            max: CRM_AUTOMATION_RULES_MAX,
+        });
+    }
+    if (await crmRuleNameHeldInTx(db, ctx, label)) throw nameTaken();
+    const rule = await db.automationRule.create({
+        data: {
+            tenantId: ctx.tenantId,
+            name: crmRuleName(label),
+            triggerEvent: CRM_DEAL_IDLE_EVENT,
+            triggerFilterJson: Prisma.DbNull,
+            actionType: 'CREATE_TASK',
+            actionConfigJson: CRM_RULE_ACTION_CONFIG,
+            status: input.enabled ? 'ENABLED' : 'DISABLED',
+            scheduleConfigJson: Prisma.DbNull,
+            slaBreachConfigJson: Prisma.DbNull,
+            sourceModule: 'CRM',
+            createdByUserId: ctx.userId,
+            updatedByUserId: ctx.userId,
+        },
+        select: { id: true, status: true },
+    });
+    await db.crmAutomationRuleRevision.create({
+        data: {
+            tenantId: ctx.tenantId,
+            automationRuleId: rule.id,
+            revision: 1,
+            ...config,
+            configHash,
+            createdByUserId: ctx.userId as string,
+        },
+    });
+    await logEvent(db, ctx, {
+        action: 'CRM_AUTOMATION_RULE_CREATED',
+        entityType: 'AutomationRule',
+        entityId: rule.id,
+        details: 'CRM rule created',
+        detailsJson: {
+            category: 'custom',
+            event: 'crm_automation_rule_created',
+            ruleKind: config.ruleKind,
+            revision: 1,
+            configHash,
+            status: statusOf(rule.status),
+            ...causeDetails(input.cause),
+        },
+    });
+    return { ruleId: rule.id, revision: 1 };
+}
+
+/**
  * Make a rule and its first revision, in one transaction. A new rule is
  * paused unless `enabled` is true; the manager making it is its author.
  */
@@ -385,65 +480,11 @@ export async function createCrmAutomationRule(ctx: RequestContext, input: CrmAut
     await assertCrmAutomationManager(ctx);
     const label = ruleLabel(input.label);
     const config = crmRuleConfigFrom(input, null);
-    const configHash = crmRuleConfigHash(config);
     let ruleId: string;
     try {
         ruleId = await runInTenantContext(ctx, async (db) => {
-            await assertPipeline(db, ctx, config.pipelineId);
-            const live = await db.automationRule.count({ where: { ...crmRuleWhere(ctx), deletedAt: null } });
-            if (live >= CRM_AUTOMATION_RULES_MAX) {
-                throw new ConflictError('This workspace already has as many CRM rules as it may.', {
-                    reason: 'CRM_AUTOMATION_RULES_FULL',
-                    max: CRM_AUTOMATION_RULES_MAX,
-                });
-            }
-            const taken = await db.automationRule.findFirst({
-                where: { tenantId: ctx.tenantId, name: crmRuleName(label) },
-                select: { id: true },
-            });
-            if (taken) throw nameTaken();
-            const rule = await db.automationRule.create({
-                data: {
-                    tenantId: ctx.tenantId,
-                    name: crmRuleName(label),
-                    triggerEvent: CRM_DEAL_IDLE_EVENT,
-                    triggerFilterJson: Prisma.DbNull,
-                    actionType: 'CREATE_TASK',
-                    actionConfigJson: CRM_RULE_ACTION_CONFIG,
-                    status: input.enabled === true ? 'ENABLED' : 'DISABLED',
-                    scheduleConfigJson: Prisma.DbNull,
-                    slaBreachConfigJson: Prisma.DbNull,
-                    sourceModule: 'CRM',
-                    createdByUserId: ctx.userId,
-                    updatedByUserId: ctx.userId,
-                },
-                select: { id: true, status: true },
-            });
-            await db.crmAutomationRuleRevision.create({
-                data: {
-                    tenantId: ctx.tenantId,
-                    automationRuleId: rule.id,
-                    revision: 1,
-                    ...config,
-                    configHash,
-                    createdByUserId: ctx.userId as string,
-                },
-            });
-            await logEvent(db, ctx, {
-                action: 'CRM_AUTOMATION_RULE_CREATED',
-                entityType: 'AutomationRule',
-                entityId: rule.id,
-                details: 'CRM rule created',
-                detailsJson: {
-                    category: 'custom',
-                    event: 'crm_automation_rule_created',
-                    ruleKind: config.ruleKind,
-                    revision: 1,
-                    configHash,
-                    status: statusOf(rule.status),
-                },
-            });
-            return rule.id;
+            const made = await insertCrmRuleInTx(db, ctx, { label, config, enabled: input.enabled === true });
+            return made.ruleId;
         });
     } catch (err) {
         if (isUniqueViolation(err)) throw nameTaken();
@@ -452,19 +493,98 @@ export async function createCrmAutomationRule(ctx: RequestContext, input: CrmAut
     return getCrmAutomationRule(ctx, ruleId);
 }
 
+/** A CRM rule's row, as `lockCrmRuleInTx` reads it. */
+export type CrmRuleRow = RuleRow;
+
 /** Lock a CRM rule's row for a change, so two changes to one rule take turns. */
-async function lockRule(db: PrismaTx, ctx: RequestContext, ruleId: string): Promise<RuleRow> {
+export async function lockCrmRuleInTx(db: PrismaTx, ctx: RequestContext, ruleId: string): Promise<CrmRuleRow> {
     if (!isRecordId(ruleId)) throw notFound('Rule not found.', { reason: 'CRM_AUTOMATION_RULE_NOT_FOUND' });
     const locked = await db.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "AutomationRule"
         WHERE "id" = ${ruleId} AND "tenantId" = ${ctx.tenantId} AND "sourceModule" = 'CRM'::"GrantedModule"
         FOR UPDATE`;
     if (locked.length === 0) throw notFound('Rule not found.', { reason: 'CRM_AUTOMATION_RULE_NOT_FOUND' });
-    return readRule(db, ctx, ruleId);
+    return readCrmRuleInTx(db, ctx, ruleId);
+}
+
+/** What a locked rule holds now: its label, status, revision in force and configuration. */
+export function crmRuleStateOf(row: CrmRuleRow): {
+    label: string;
+    status: CrmAutomationRuleStatus;
+    archived: boolean;
+    revision: number;
+    config: CrmIdleDealRuleConfig;
+} {
+    const latest = row.crmRevisions[0];
+    if (!latest) throw notFound('Rule not found.', { reason: 'CRM_AUTOMATION_RULE_NOT_FOUND' });
+    return {
+        label: crmRuleLabel(row.name),
+        status: statusOf(row.status),
+        archived: row.deletedAt !== null || row.status === 'ARCHIVED',
+        revision: latest.revision,
+        config: configOfRevision(latest),
+    };
 }
 
 function archived(): ConflictError {
     return new ConflictError('This rule is archived and cannot change.', { reason: 'CRM_AUTOMATION_RULE_ARCHIVED' });
+}
+
+/**
+ * Change a locked rule inside the caller's transaction: a NEW revision when
+ * the configuration changes, a new name when the label does. Nothing changed
+ * writes nothing. The caller asked who may, and which revision was read.
+ */
+export async function changeCrmRuleInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    row: CrmRuleRow,
+    input: { label: string; config: CrmIdleDealRuleConfig; cause?: CrmRuleWriteCause },
+): Promise<{ fromRevision: number; toRevision: number; changed: boolean }> {
+    const state = crmRuleStateOf(row);
+    if (state.archived) throw archived();
+    const latest = row.crmRevisions[0] as RevisionRow;
+    const config = crmRuleConfigFrom(input.config, state.config);
+    const configHash = crmRuleConfigHash(config);
+    const label = ruleLabel(input.label);
+    const relabelled = label !== state.label;
+    const reconfigured = configHash !== latest.configHash;
+    if (!relabelled && !reconfigured) return { fromRevision: latest.revision, toRevision: latest.revision, changed: false };
+    if (reconfigured) await assertPipeline(db, ctx, config.pipelineId);
+    if (relabelled && (await crmRuleNameHeldInTx(db, ctx, label, row.id))) throw nameTaken();
+    await db.automationRule.updateMany({
+        where: crmRuleWhere(ctx, row.id),
+        data: { updatedByUserId: ctx.userId, ...(relabelled ? { name: crmRuleName(label) } : {}) },
+    });
+    const revision = reconfigured ? latest.revision + 1 : latest.revision;
+    if (reconfigured) {
+        await db.crmAutomationRuleRevision.create({
+            data: {
+                tenantId: ctx.tenantId,
+                automationRuleId: row.id,
+                revision,
+                ...config,
+                configHash,
+                createdByUserId: ctx.userId as string,
+            },
+        });
+    }
+    await logEvent(db, ctx, {
+        action: 'CRM_AUTOMATION_RULE_REVISED',
+        entityType: 'AutomationRule',
+        entityId: row.id,
+        details: 'CRM rule changed',
+        detailsJson: {
+            category: 'custom',
+            event: 'crm_automation_rule_revised',
+            fromRevision: latest.revision,
+            toRevision: revision,
+            configHash,
+            relabelled,
+            ...causeDetails(input.cause),
+        },
+    });
+    return { fromRevision: latest.revision, toRevision: revision, changed: true };
 }
 
 /**
@@ -481,69 +601,66 @@ export async function reviseCrmAutomationRule(
     let changed = false;
     try {
         changed = await runInTenantContext(ctx, async (db) => {
-            const row = await lockRule(db, ctx, ruleId);
-            if (row.deletedAt || row.status === 'ARCHIVED') throw archived();
-            const latest = row.crmRevisions[0];
-            if (!latest) throw notFound('Rule not found.', { reason: 'CRM_AUTOMATION_RULE_NOT_FOUND' });
-            if (latest.revision !== input.expectedRevision) {
+            const row = await lockCrmRuleInTx(db, ctx, ruleId);
+            const state = crmRuleStateOf(row);
+            if (state.archived) throw archived();
+            if (state.revision !== input.expectedRevision) {
                 throw new ConflictError('This rule was changed by someone else. Reload it and try again.', {
                     reason: 'CRM_STALE_VERSION',
                     entity: 'AutomationRule',
-                    currentVersion: latest.revision,
+                    currentVersion: state.revision,
                 });
             }
-            const config = crmRuleConfigFrom(input, configOfRevision(latest));
-            const configHash = crmRuleConfigHash(config);
-            const label = input.label === undefined ? crmRuleLabel(row.name) : ruleLabel(input.label);
-            const relabelled = label !== crmRuleLabel(row.name);
-            const reconfigured = configHash !== latest.configHash;
-            if (!relabelled && !reconfigured) return false;
-            if (reconfigured) await assertPipeline(db, ctx, config.pipelineId);
-            if (relabelled) {
-                const taken = await db.automationRule.findFirst({
-                    where: { tenantId: ctx.tenantId, name: crmRuleName(label), NOT: { id: row.id } },
-                    select: { id: true },
-                });
-                if (taken) throw nameTaken();
-            }
-            await db.automationRule.updateMany({
-                where: crmRuleWhere(ctx, row.id),
-                data: { updatedByUserId: ctx.userId, ...(relabelled ? { name: crmRuleName(label) } : {}) },
-            });
-            const revision = reconfigured ? latest.revision + 1 : latest.revision;
-            if (reconfigured) {
-                await db.crmAutomationRuleRevision.create({
-                    data: {
-                        tenantId: ctx.tenantId,
-                        automationRuleId: row.id,
-                        revision,
-                        ...config,
-                        configHash,
-                        createdByUserId: ctx.userId as string,
-                    },
-                });
-            }
-            await logEvent(db, ctx, {
-                action: 'CRM_AUTOMATION_RULE_REVISED',
-                entityType: 'AutomationRule',
-                entityId: row.id,
-                details: 'CRM rule changed',
-                detailsJson: {
-                    category: 'custom',
-                    event: 'crm_automation_rule_revised',
-                    fromRevision: latest.revision,
-                    toRevision: revision,
-                    configHash,
-                    relabelled,
-                },
-            });
-            return true;
+            const config = crmRuleConfigFrom(input, state.config);
+            const label = input.label === undefined ? state.label : ruleLabel(input.label);
+            const result = await changeCrmRuleInTx(db, ctx, row, { label, config });
+            return result.changed;
         });
     } catch (err) {
         if (isUniqueViolation(err)) throw nameTaken();
         throw err;
     }
     return { rule: await getCrmAutomationRule(ctx, ruleId), changed };
+}
+
+/**
+ * Move a locked rule to `status` inside the caller's transaction. The same
+ * status again changes nothing; an archived rule never moves.
+ */
+export async function setCrmRuleStatusInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    row: CrmRuleRow,
+    status: CrmAutomationRuleStatus,
+    cause?: CrmRuleWriteCause,
+): Promise<boolean> {
+    const from = statusOf(row.status);
+    if (from === status) return false;
+    if (from === 'ARCHIVED' || row.deletedAt) throw archived();
+    await db.automationRule.updateMany({
+        where: crmRuleWhere(ctx, row.id),
+        data: {
+            status: storedStatus(status),
+            updatedByUserId: ctx.userId,
+            ...(status === 'ARCHIVED'
+                ? { deletedAt: new Date(), name: crmArchivedRuleName(crmRuleLabel(row.name), row.id) }
+                : {}),
+        },
+    });
+    await logEvent(db, ctx, {
+        action: 'CRM_AUTOMATION_RULE_STATUS_CHANGED',
+        entityType: 'AutomationRule',
+        entityId: row.id,
+        details: 'CRM rule status changed',
+        detailsJson: {
+            category: 'custom',
+            event: 'crm_automation_rule_status_changed',
+            fromStatus: from,
+            toStatus: status,
+            ...causeDetails(cause),
+        },
+    });
+    return true;
 }
 
 /**
@@ -558,26 +675,8 @@ export async function setCrmAutomationRuleStatus(
 ): Promise<{ rule: CrmAutomationRuleDetail; changed: boolean }> {
     await assertCrmAutomationManager(ctx, isRecordId(ruleId) ? ruleId : '-');
     const changed = await runInTenantContext(ctx, async (db) => {
-        const row = await lockRule(db, ctx, ruleId);
-        const from = statusOf(row.status);
-        if (from === status) return false;
-        if (from === 'ARCHIVED' || row.deletedAt) throw archived();
-        await db.automationRule.updateMany({
-            where: crmRuleWhere(ctx, row.id),
-            data: {
-                status: storedStatus(status),
-                updatedByUserId: ctx.userId,
-                ...(status === 'ARCHIVED' ? { deletedAt: new Date() } : {}),
-            },
-        });
-        await logEvent(db, ctx, {
-            action: 'CRM_AUTOMATION_RULE_STATUS_CHANGED',
-            entityType: 'AutomationRule',
-            entityId: row.id,
-            details: 'CRM rule status changed',
-            detailsJson: { category: 'custom', event: 'crm_automation_rule_status_changed', fromStatus: from, toStatus: status },
-        });
-        return true;
+        const row = await lockCrmRuleInTx(db, ctx, ruleId);
+        return setCrmRuleStatusInTx(db, ctx, row, status);
     });
     return { rule: await getCrmAutomationRule(ctx, ruleId), changed };
 }
@@ -722,7 +821,7 @@ export async function previewCrmAutomationRule(
         let revision: number | null = null;
         let ruleId: string | null = null;
         if (input.ruleId) {
-            const row = await readRule(db, ctx, input.ruleId);
+            const row = await readCrmRuleInTx(db, ctx, input.ruleId);
             const latest = row.crmRevisions[0];
             if (!latest) throw notFound('Rule not found.', { reason: 'CRM_AUTOMATION_RULE_NOT_FOUND' });
             base = configOfRevision(latest);

@@ -444,8 +444,9 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
     // CRM and ERP are reached only by grant (`src/lib/modules/gate.ts`), in
     // every edition. A module root outside the workspace tree, or a tenant
     // path that cannot be read, is refused here, for everybody, but for an
-    // organization's module page (P01.4), which is refused here only while no
-    // workspace holds the module (its layout asks the organization). A module
+    // organization's module page (P01.4) or API (P11.3b), which is refused
+    // here only while no workspace holds the module (its layout, or its
+    // usecase, asks the organization). A module
     // path inside a workspace is refused at 5a-module, after the tenant-access
     // gate and the confined-role gates, so a non-member, an External auditor
     // and a Client each meet their own refusal first, and before the edition

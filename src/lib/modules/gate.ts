@@ -22,11 +22,12 @@
  *   2. A tenant or organization path that cannot be decoded, or that decodes
  *      to a `.` or `..` segment, is UNREADABLE and refused: nothing shows it
  *      is outside a module.
- *   3. A module root outside the workspace tree (`/api/crm/…`,
- *      `/api/org/x/erp/…`) is refused for everybody. Module routes live under
+ *   3. A module root outside the workspace and organization trees
+ *      (`/api/crm/…`) is refused for everybody. Module routes live under
  *      `/t/[tenantSlug]/` and `/api/t/[tenantSlug]/`, and a module's
- *      organization pages under `/org/[orgSlug]/` (P01.4), which are pages
- *      only and are judged by the organization's own answer.
+ *      organization pages and routes under `/org/[orgSlug]/` (P01.4) and
+ *      `/api/org/[orgSlug]/` (P11.3b), which are judged by the organization's
+ *      own answer.
  *
  * A module's settings are a section of the one admin console (U24), at
  * `admin/<root>` or `admin/<root>-…` in the workspace tree (Inflect Business
@@ -150,11 +151,11 @@ export type ModulePath =
           readonly adminSection: boolean;
       }
     /**
-     * A page under a granted module's root in the organization console
-     * (P01.4): admitted only when the caller says the organization holds the
-     * module. An organization API under a module root is `stray`.
+     * A page (P01.4) or API (P11.3b) under a granted module's root in the
+     * organization console: admitted only when the caller says the
+     * organization holds the module.
      */
-    | { readonly kind: 'org-module'; readonly module: GrantedModuleId; readonly orgSlug: string; readonly api: false }
+    | { readonly kind: 'org-module'; readonly module: GrantedModuleId; readonly orgSlug: string; readonly api: boolean }
     /** A granted module's root outside the workspace tree: never admitted. */
     | { readonly kind: 'stray'; readonly module: GrantedModuleId; readonly api: boolean }
     /** A tenant or organization path that cannot be read: never admitted. */
@@ -226,7 +227,7 @@ export function classifyModulePath(pathname: string): ModulePath {
         if (segments === null) return { kind: 'unreadable', api };
         const owner = moduleOfSegment(segments[0]);
         if (!owner) return { kind: 'outside' };
-        return api ? { kind: 'stray', module: owner, api } : { kind: 'org-module', module: owner, orgSlug: org[1], api: false };
+        return { kind: 'org-module', module: owner, orgSlug: org[1], api };
     }
     if (api) {
         const segments = readSegments(pathname.slice('/api'.length));
@@ -301,7 +302,7 @@ export function moduleOwningPathname(pathname: string | null | undefined): Grant
 export function orgModuleOfPathname(pathname: string | null | undefined): GrantedModuleId | null {
     if (!pathname) return null;
     const path = classifyModulePath(pathname.split(/[?#]/)[0]);
-    return path.kind === 'org-module' ? path.module : null;
+    return path.kind === 'org-module' && !path.api ? path.module : null;
 }
 
 /** The tenant context's answer for the granted modules. `true` only counts. */

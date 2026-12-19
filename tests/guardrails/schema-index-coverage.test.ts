@@ -945,6 +945,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/automation-rules.ts reads one rule\'s follow-ups newest first (equality on tenantId and ' +
         'automationRuleId, ORDER BY createdAt DESC, take 50), served by [tenantId, automationRuleId, createdAt]; a ' +
         'page of deals\' periods by the unique [tenantId, automationRuleId, dealId, idleSince].',
+    CrmRuleTemplateApplication:
+        'usecases/crm/rule-template-apply.ts reads one template\'s applications in a workspace newest first (equality ' +
+        'on tenantId and templateId, ORDER BY sequence DESC, take 50), served by the unique [tenantId, templateId, ' +
+        'sequence], and the latest of each template by id (take at most the templates listed).',
     CrmDeliveryNoteTemplate:
         'usecases/crm/delivery-note-templates.ts lists a workspace\'s templates, every one or the live ones (equality ' +
         'on tenantId, ORDER BY templateLabelKey, id, take 50, at most 50 exist), served by the unique [tenantId, ' +

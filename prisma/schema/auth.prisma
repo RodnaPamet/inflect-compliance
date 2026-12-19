@@ -505,6 +505,7 @@ model Tenant {
   crmAutomationRuleRevisions    CrmAutomationRuleRevision[]
   crmAutomationRuns             CrmAutomationRun[]
   crmAutomationFirings          CrmAutomationFiring[]
+  crmRuleTemplateApplications   CrmRuleTemplateApplication[]
   taskReminders                 TaskReminder[]
 
   // The PM module's work core (Islestone; module map, A1), in the `pm` schema.
@@ -606,6 +607,8 @@ model Organization {
   evalNightlySwitchesChanged   EvalNightlySwitch[]
   /// The modules granted to this organization (Inflect Business P02, U26).
   moduleGrants                 OrganizationModuleGrant[]
+  /// The organization's CRM rule templates (Inflect Business P11.3b).
+  crmRuleTemplates             CrmRuleTemplate[]
 
   @@schema("public")
 }
