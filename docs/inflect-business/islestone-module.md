@@ -1849,6 +1849,23 @@ As built (A7c2, project templates):
   starter items' parent links take no graph lock.
 - **Plan check**: "templates: open items of a project" at Islestone's budgets.
 
+As built (A7c3a, item templates in the browser):
+- **The templates manager** (`components/pm/work-items/templates/`), opened
+  from the project page's "Templates" button for a viewer who may edit the
+  project (`mayManageItemTemplates`, asked on the server) on a project that
+  is not archived: the project's templates, archived ones marked; create,
+  edit, archive, restore, and delete through the undo toast. The description
+  is plain text until the module's editor (A12), and an edit sends it only
+  when it changed, so a formatted one is kept. Field values are set through
+  the API.
+- **The create dialog's Template picker**, offered while the project has a
+  live template: choosing one fills the form, and the create sends
+  `templateId` and only the fields the person then changed (a cleared one as
+  cleared), so the server applies the rest, its sub-items and field values,
+  and skips what no longer fits. Another project clears the template.
+- Data through `data/use-item-templates.ts`; the manager's writes read the
+  picker's list again.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

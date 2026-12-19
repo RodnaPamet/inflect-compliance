@@ -4,6 +4,8 @@ import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-con
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilestonesLink';
 import { mayReadMilestones } from '@/app-layer/policies/pm/milestone';
+import { mayManageItemTemplates } from '@/app-layer/policies/pm/template';
+import { ItemTemplatesButton } from '@/components/pm/work-items/templates/ItemTemplatesButton';
 import { pmWorkItemPageContext, serverFiltersOf } from '@/lib/pm/server/work-item-pages.server';
 
 export const dynamic = 'force-dynamic';
@@ -32,7 +34,13 @@ export default async function PmProjectPage({
                 viewKey={`project:${project.id}`}
                 back={{ smart: true }}
                 savedViews={savedViews}
-                links={mayReadMilestones(ctx) ? <ProjectMilestonesLink keyPrefix={project.keyPrefix} /> : undefined}
+                links={
+                    <>
+                        {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
+                        {/* An archived project's templates are read-only (A7c1): no manager there. */}
+                        {mayManageItemTemplates(ctx) && !project.archived && <ItemTemplatesButton projectId={project.id} teamId={project.teamId} projectName={project.name} />}
+                    </>
+                }
                 serverFilters={serverFiltersOf(await searchParams)}
             />
         </WorkConfigProvider>
