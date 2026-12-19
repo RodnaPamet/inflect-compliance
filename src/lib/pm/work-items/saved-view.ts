@@ -2,12 +2,12 @@
  * The PM module's saved views: the shape of `SavedView.configJson`,
  * validated on every write (Islestone module A5a; Islestone's
  * `src/lib/schemas/saved-view.ts`, same licensor, cut to what the module's
- * views have today: the work-item filters, the manual and recently changed
- * orders, the board's lanes, the list and board layouts). The request schemas
+ * views have today: the work-item filters, the list's sorts (A5b), the
+ * board's lanes, the list and board layouts). The request schemas
  * are `src/app-layer/schemas/pm/saved-view.schemas.ts`.
  *
- * A later area widens a list here when its views arrive (sorts and field
- * filters A5b, cycles A6, milestones A7, the timeline A15, the calendar A17).
+ * A later area widens a list here when its views arrive (cycles A6,
+ * milestones A7, the timeline A15, the calendar A17).
  * A stored configuration that no longer parses reads as the defaults, never as
  * a failed list (`toSavedViewDto`), so a narrowing never breaks a page.
  *
@@ -17,11 +17,13 @@
  */
 import { z } from 'zod';
 
+import { isListOrder, LIST_SORTS } from './list-sorts';
+
 /** The filter keys a view stores: the work-item filters (`filter-defs.ts`) or a field's `cf.<fieldId>`. */
 export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'due'] as const;
 
-/** The list orders a view stores (the list route's `order`). */
-export const VIEW_ORDERS = ['manual', 'updated'] as const;
+/** The named list orders a view stores (the list route's `order`); a field's `cf:<fieldId>` is accepted too. */
+export const VIEW_ORDERS = LIST_SORTS;
 
 /** The board's lanes a view stores (`LANE_BY_VALUES`, `board/board-model.ts`). */
 export const VIEW_LANES = ['none', 'assignee', 'priority', 'type', 'label', 'project'] as const;
@@ -45,7 +47,11 @@ export const PmSavedViewConfigSchema = z
         filters: SavedViewFiltersSchema.default({}),
         /** The search text. */
         q: z.string().max(200).optional(),
-        sort: z.enum(VIEW_ORDERS).default('manual'),
+        sort: z
+            .string()
+            .max(70)
+            .refine((o) => isListOrder(o), 'Unknown sort.')
+            .default('manual'),
         direction: z.enum(['asc', 'desc']).optional(),
         /** The board's swimlanes. */
         laneBy: z.enum(VIEW_LANES).default('none'),

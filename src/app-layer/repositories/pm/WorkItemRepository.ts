@@ -17,7 +17,21 @@ import { Prisma, type WorkflowStateCategory, type WorkItemPriority } from '@pris
 import type { PrismaTx } from '@/lib/db-context';
 import { customFieldValueSelect, ITEM_VALUES_TAKE } from './CustomFieldRepository';
 import { recordNotice } from '@/lib/pm/live/collector';
-import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
+import {
+    buildKeysetWhere,
+    buildSortWhere,
+    keysetOrderBy,
+    sortOrderBy,
+    sortValuesOf,
+    type CursorPayload,
+    type KeysetOrder,
+    type SortColumn,
+    type SortCursor,
+    type SortSpec,
+} from '@/lib/pm/pagination';
+import { CUSTOM_FIELD_TYPE_SPECS, type CustomFieldType } from '@/lib/pm/work-items/custom-fields';
+import { DEFAULT_SORT_DIRECTION, type ListSort, type SortDirection } from '@/lib/pm/work-items/list-sorts';
+import type { CustomFieldCondition } from '@/app-layer/domain/pm/custom-field';
 import { badRequest } from '@/lib/errors/types';
 import type { RequestContext } from '@/app-layer/types';
 import { parseEnumListFilter, parseIdListFilter } from '@/app-layer/domain/pm/list-filter';
@@ -64,6 +78,11 @@ export interface WorkItemFilters {
     ids?: string;
     /** Include archived projects' items (default: excluded). */
     includeArchived?: boolean;
+    /**
+     * Custom-field conditions, each already parsed against its field by the
+     * usecase (`resolveListCustomFields`, A5b); never the request's raw text.
+     */
+    customFields?: ReadonlyArray<{ field: { id: string; type: CustomFieldType }; condition: CustomFieldCondition }>;
 }
 
 export interface KeyHit {
@@ -78,6 +97,90 @@ export const LIST_ORDERS = {
 } as const satisfies Record<string, KeysetOrder>;
 export type ListOrderName = keyof typeof LIST_ORDERS;
 
+/**
+ * The columns of each named list sort (Islestone's 2.4; A5b): nulls last;
+ * `manual` has one direction; `key` is the project's prefix, then the
+ * number. Each in-project sort is backed by a `[tenantId, projectId,
+ * <column>, id]` index.
+ */
+export function listSortSpec(sort: ListSort, direction?: SortDirection): SortSpec {
+    const dir = sort === 'manual' ? 'asc' : (direction ?? DEFAULT_SORT_DIRECTION[sort]);
+    const one = (path: string[], kind: SortColumn['kind'], nullable = false): SortSpec => ({
+        columns: [{ path, direction: dir, kind, nullable }],
+    });
+    switch (sort) {
+        case 'manual':
+            return one(['sortKey'], 'string');
+        case 'updated':
+            return one(['updatedAt'], 'date');
+        case 'created':
+            return one(['createdAt'], 'date');
+        case 'due':
+            return one(['dueDate'], 'date', true);
+        case 'priority':
+            return one(['priorityRank'], 'number');
+        case 'key':
+            return {
+                columns: [
+                    { path: ['project', 'keyPrefix'], direction: dir, kind: 'string' },
+                    { path: ['number'], direction: dir, kind: 'number' },
+                ],
+            };
+    }
+}
+
+/** The sort of a custom field's value rows (phase 0 of `listByCustomField`). */
+export function customFieldValueSortSpec(type: CustomFieldType, direction: SortDirection): SortSpec {
+    const column = CUSTOM_FIELD_TYPE_SPECS[type].column;
+    // A checkbox's rows are all `true`: the constant type column carries the
+    // direction, and the row id orders them.
+    if (type === 'CHECKBOX') return { columns: [{ path: ['fieldType'], direction, kind: 'string' }] };
+    if (column === 'optionId') return { columns: [{ path: ['option', 'sortKey'], direction, kind: 'string' }] };
+    return { columns: [{ path: [column], direction, kind: column === 'dateValue' ? 'date' : 'string' }] };
+}
+
+/**
+ * A custom-field condition as a relation filter over `CustomFieldValue`
+ * (Islestone's 2.4; A5b). `empty` and every "not" read `none` (no value
+ * row), so a negative condition includes empty values. Each is served by the
+ * value table's `[tenantId, fieldId, <column>]` index.
+ */
+export function customFieldWhere(
+    ctx: Pick<RequestContext, 'tenantId'>,
+    field: { id: string; type: CustomFieldType },
+    condition: CustomFieldCondition,
+): Prisma.WorkItemWhereInput {
+    const base = { tenantId: ctx.tenantId, fieldId: field.id };
+    const has = (extra: Prisma.CustomFieldValueWhereInput): Prisma.WorkItemWhereInput => ({ customFieldValues: { some: { ...base, ...extra } } });
+    const none: Prisma.WorkItemWhereInput = { customFieldValues: { none: base } };
+    const column = CUSTOM_FIELD_TYPE_SPECS[field.type].column;
+    switch (condition.op) {
+        case 'empty':
+            return none;
+        case 'set':
+            return has({});
+        case 'is':
+            return condition.checked ? has({}) : none;
+        case 'any': {
+            const or: Prisma.WorkItemWhereInput[] = [];
+            if (condition.ids.length) or.push(has({ [column]: { in: condition.ids } }));
+            if (condition.orEmpty) or.push(none);
+            return { OR: or };
+        }
+        default:
+            break;
+    }
+    if ('number' in condition) {
+        return has({ numberValue: condition.op === 'eq' ? condition.number : { [condition.op]: condition.number } });
+    }
+    if ('date' in condition) {
+        const d = new Date(`${condition.date}T00:00:00.000Z`);
+        const ops = { eq: 'equals', before: 'lt', after: 'gt', onOrBefore: 'lte', onOrAfter: 'gte' } as const;
+        return has({ dateValue: { [ops[condition.op]]: d } });
+    }
+    return has({ textValue: condition.op === 'contains' ? { contains: condition.text, mode: 'insensitive' } : condition.text });
+}
+
 export const workItemListSelect = {
     id: true,
     number: true,
@@ -88,6 +191,8 @@ export const workItemListSelect = {
     stateId: true,
     stateCategory: true,
     priority: true,
+    /** The priority sort's column (A5b): its cursor reads it from the row. */
+    priorityRank: true,
     assigneeId: true,
     createdByUserId: true,
     parentId: true,
@@ -104,7 +209,26 @@ export const workItemListSelect = {
     labels: { select: { labelId: true }, take: 20, orderBy: { labelId: 'asc' } },
 } satisfies Prisma.WorkItemSelect;
 
-export type WorkItemListRow = Prisma.WorkItemGetPayload<{ select: typeof workItemListSelect }>;
+/**
+ * A list row with its custom-field values (A5b): every field of the project,
+ * and a multi-select's options. Read only for a list of ONE project, the one
+ * place fields show (Islestone's 2.4: the Work items page and My Work offer
+ * none), so a cross-project list does not pay for values it never shows.
+ */
+export const workItemListSelectWithValues = {
+    ...workItemListSelect,
+    customFieldValues: { select: customFieldValueSelect, take: ITEM_VALUES_TAKE, orderBy: { id: 'asc' } },
+} satisfies Prisma.WorkItemSelect;
+
+/** A list row; `customFieldValues` only when the list read its values. */
+export type WorkItemListRow = Prisma.WorkItemGetPayload<{ select: typeof workItemListSelect }> & {
+    customFieldValues?: Prisma.WorkItemGetPayload<{ select: typeof workItemListSelectWithValues }>['customFieldValues'];
+};
+
+/** Whether a list reads its rows' values: it names exactly one project. */
+function listReadsValues(filters: WorkItemFilters): boolean {
+    return filters.projectId !== undefined && /^[^,]+$/.test(filters.projectId.trim());
+}
 
 /** What every write reads first: the live, visible item and its project's state. */
 export const workItemGateSelect = {
@@ -214,26 +338,111 @@ export class WorkItemRepository {
             if (keyHit) or.push({ projectId: keyHit.projectId, number: keyHit.number });
             and.push({ OR: or });
         }
+        for (const { field, condition } of filters.customFields ?? []) and.push(customFieldWhere(ctx, field, condition));
         where.AND = and;
         return where;
     }
 
-    /** One page of the live list; returns `limit + 1` rows for `computeKeysetPage`. */
+    /** One page of the live list under a named sort; returns `limit + 1` rows for `computeSortPage`. */
     static async list(
         db: PrismaTx,
         ctx: RequestContext,
         v: ProjectVisibility,
         filters: WorkItemFilters,
-        page: { limit: number; order: KeysetOrder; cursor?: CursorPayload; keyHit?: KeyHit | null; today?: Date },
+        page: { limit: number; sort: SortSpec; cursor?: SortCursor; keyHit?: KeyHit | null; today?: Date },
     ): Promise<WorkItemListRow[]> {
         const where = WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null, page.today);
-        if (page.cursor) (where.AND as Prisma.WorkItemWhereInput[]).push(buildKeysetWhere(page.order, page.cursor) as Prisma.WorkItemWhereInput);
+        if (page.cursor) (where.AND as Prisma.WorkItemWhereInput[]).push(buildSortWhere(page.sort, page.cursor) as Prisma.WorkItemWhereInput);
         return db.workItem.findMany({
             where,
-            orderBy: keysetOrderBy(page.order) as Prisma.WorkItemOrderByWithRelationInput[],
+            orderBy: sortOrderBy(page.sort) as Prisma.WorkItemOrderByWithRelationInput[],
             take: page.limit + 1,
-            select: workItemListSelect,
+            select: listReadsValues(filters) ? workItemListSelectWithValues : workItemListSelect,
         });
+    }
+
+    /**
+     * One page of the live list sorted by a custom field (Islestone's 2.4;
+     * A5b). Phase 0 reads the field's VALUE rows in value order (a select by
+     * its option's order), the items' filters applied as a relation filter;
+     * when it runs out, phase 1 reads the items with NO value, by id. Empty
+     * values come last in both directions. The cursor is
+     * `{ v: [phase, value], id }`, where `id` is the value row's in phase 0
+     * and the item's in phase 1. The rows are then read once by id and put
+     * in order: three bounded reads, none in a loop. Returns at most
+     * `limit + 1` rows, and the cursor of the row at `limit` when there is
+     * one more.
+     */
+    static async listByCustomField(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        filters: WorkItemFilters,
+        page: {
+            limit: number;
+            field: { id: string; type: CustomFieldType };
+            direction: SortDirection;
+            cursor?: SortCursor;
+            keyHit?: KeyHit | null;
+            today?: Date;
+        },
+    ): Promise<{ rows: WorkItemListRow[]; next: SortCursor | null }> {
+        const itemWhere = WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null, page.today);
+        const spec = customFieldValueSortSpec(page.field.type, page.direction);
+        const phase = page.cursor ? page.cursor.v[0] : 0;
+        const want = page.limit + 1;
+        const picked: Array<{ itemId: string; cursor: SortCursor }> = [];
+
+        if (phase === 0) {
+            const where: Prisma.CustomFieldValueWhereInput = {
+                tenantId: ctx.tenantId,
+                fieldId: page.field.id,
+                workItem: itemWhere,
+                AND: page.cursor
+                    ? [buildSortWhere(spec, { v: page.cursor.v.slice(1, 1 + spec.columns.length), id: page.cursor.id }) as Prisma.CustomFieldValueWhereInput]
+                    : [],
+            };
+            const values = await db.customFieldValue.findMany({
+                where,
+                orderBy: sortOrderBy(spec) as Prisma.CustomFieldValueOrderByWithRelationInput[],
+                take: want,
+                select: { id: true, workItemId: true, fieldType: true, textValue: true, numberValue: true, dateValue: true, option: { select: { sortKey: true } } },
+            });
+            for (const row of values) {
+                picked.push({ itemId: row.workItemId, cursor: { v: [0, ...sortValuesOf(spec, row)], id: row.id } });
+            }
+        }
+        if (picked.length < want) {
+            const idOp = page.direction === 'asc' ? 'gt' : 'lt';
+            const empties = await db.workItem.findMany({
+                where: {
+                    ...itemWhere,
+                    AND: [
+                        ...(itemWhere.AND as Prisma.WorkItemWhereInput[]),
+                        { customFieldValues: { none: { tenantId: ctx.tenantId, fieldId: page.field.id } } },
+                        ...(phase === 1 && page.cursor ? [{ id: idOp === 'gt' ? { gt: page.cursor.id } : { lt: page.cursor.id } }] : []),
+                    ],
+                },
+                orderBy: [{ id: page.direction }],
+                take: want - picked.length,
+                select: { id: true },
+            });
+            for (const row of empties) picked.push({ itemId: row.id, cursor: { v: [1, null], id: row.id } });
+        }
+
+        const kept = picked.slice(0, want);
+        const ids = kept.map((p) => p.itemId);
+        const rows = ids.length
+            ? await db.workItem.findMany({
+                  where: { tenantId: ctx.tenantId, id: { in: ids }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+                  take: ids.length,
+                  select: listReadsValues(filters) ? workItemListSelectWithValues : workItemListSelect,
+              })
+            : [];
+        const byId = new Map<string, WorkItemListRow>(rows.map((r) => [r.id, r]));
+        const ordered = ids.map((id) => byId.get(id)).filter((r): r is WorkItemListRow => r !== undefined);
+        const next = kept.length > page.limit ? kept[page.limit - 1]!.cursor : null;
+        return { rows: ordered, next };
     }
 
     /** The Deleted view, newest first, `cap + 1` rows. */

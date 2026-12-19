@@ -38,10 +38,10 @@ import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import {
     LIST_ORDERS,
+    listSortSpec,
     WORK_ITEM_DELETED_LIST_CAP,
     WorkItemRepository,
     type KeyHit,
-    type ListOrderName,
     type WorkItemFilters,
     type WorkItemPatch,
 } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -49,10 +49,25 @@ import { lockedSubset, type LockedWorkItemIds } from '@/app-layer/repositories/p
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
+import {
+    clampLimit,
+    computeKeysetPage,
+    computeSortPage,
+    decodeCursor,
+    decodeSortCursor,
+    encodeSortCursor,
+    InvalidCursorError,
+    type CursorPayload,
+    type KeysetOrder,
+    type SortCursor,
+    type SortSpec,
+} from '@/lib/pm/pagination';
+import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
+import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
+import { resolveListCustomFields } from './list-custom-fields';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
@@ -75,6 +90,16 @@ function cursorOf(raw: string | undefined, order: KeysetOrder): CursorPayload | 
     if (!raw) return undefined;
     try {
         return decodeCursor(raw, order);
+    } catch (err) {
+        if (err instanceof InvalidCursorError) throw badRequest('Invalid cursor.');
+        throw err;
+    }
+}
+
+function sortCursorOf(raw: string | undefined, spec: SortSpec): SortCursor | undefined {
+    if (!raw) return undefined;
+    try {
+        return decodeSortCursor(raw, spec);
     } catch (err) {
         if (err instanceof InvalidCursorError) throw badRequest('Invalid cursor.');
         throw err;
@@ -157,10 +182,14 @@ export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labe
 
 // ─── List / get / key lookup ──────────────────────────────────────────────
 
-export interface ListWorkItemsQuery extends WorkItemFilters {
+export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields'> {
     limit?: number;
     cursor?: string;
-    order?: ListOrderName;
+    /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b). */
+    order?: string;
+    dir?: SortDirection;
+    /** `cf.<fieldId>` conditions, keyed by field id (A5b). */
+    customFields?: Readonly<Record<string, string>>;
 }
 
 /** `q` as an exact key: the item it names, if its prefix is one the workspace held. */
@@ -171,19 +200,45 @@ async function keyHitFor(db: PrismaTx, ctx: RequestContext, q: string | undefine
     return prefix ? { projectId: prefix.projectId, number: parsed.number } : null;
 }
 
-/** The live list, one cursor page, in manual order or most recently changed first. */
+/**
+ * The live list, one cursor page (A5b; Islestone's 2.4 sorts): a named sort
+ * over the item's own columns, or `cf:<fieldId>`, a custom field's value
+ * (empty values last). `cf.<fieldId>` conditions filter by a field.
+ */
 export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQuery = {}) {
     await assertCanReadWorkItems(ctx);
-    const { limit: rawLimit, cursor: rawCursor, order: orderName = 'manual', ...filters } = query;
-    const order = LIST_ORDERS[orderName];
-    if (!order) throw badRequest('Invalid order. Must be one of: manual, updated.');
+    const { limit: rawLimit, cursor: rawCursor, order = 'manual', dir, customFields: rawConditions, ...filters } = query;
+    const sortFieldId = fieldIdOfOrder(order);
+    if (!sortFieldId && !isListSort(order)) {
+        throw badRequest(`Invalid order. Must be one of: ${LIST_SORTS.join(', ')}, or cf:<fieldId>.`);
+    }
     const limit = clampLimit(rawLimit);
-    const cursor = cursorOf(rawCursor, order);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const keyHit = await keyHitFor(db, ctx, filters.q);
-        const rows = await WorkItemRepository.list(db, ctx, v, filters, { limit, order, cursor, keyHit });
-        const page = computeKeysetPage(rows, limit, order);
+        const { conditions, sortField } = await resolveListCustomFields(db, ctx, rawConditions ?? {}, sortFieldId);
+        const listFilters: WorkItemFilters = { ...filters, customFields: conditions };
+        if (sortField) {
+            const direction = dir ?? 'asc';
+            const valueKind = CUSTOM_FIELD_TYPE_SPECS[sortField.type].column === 'dateValue' ? 'date' : 'string';
+            const cursor = sortCursorOf(rawCursor, {
+                columns: [
+                    { path: ['phase'], direction: 'asc', kind: 'number' },
+                    { path: ['value'], direction, kind: valueKind, nullable: true },
+                ],
+            });
+            if (cursor && cursor.v[0] !== 0 && cursor.v[0] !== 1) throw badRequest('Invalid cursor.');
+            const page = await WorkItemRepository.listByCustomField(db, ctx, v, listFilters, { limit, field: sortField, direction, cursor, keyHit });
+            return {
+                items: page.rows.slice(0, limit).map(toWorkItemDto),
+                pageInfo: page.next ? { hasNextPage: true, nextCursor: encodeSortCursor(page.next) } : { hasNextPage: false },
+            };
+        }
+        const named = order as (typeof LIST_SORTS)[number];
+        const sort = listSortSpec(named, named === 'manual' ? undefined : (dir ?? DEFAULT_SORT_DIRECTION[named]));
+        const cursor = sortCursorOf(rawCursor, sort);
+        const rows = await WorkItemRepository.list(db, ctx, v, listFilters, { limit, sort, cursor, keyHit });
+        const page = computeSortPage(rows, limit, sort);
         return { items: page.items.map(toWorkItemDto), pageInfo: page.pageInfo };
     });
 }

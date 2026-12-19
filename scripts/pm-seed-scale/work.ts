@@ -22,11 +22,17 @@
  * item of the big project, and deleted items in groups of ten at the end of
  * one project. Every draw comes from a named stream (`./random.ts`), so the
  * same shape gives the same rows and the plans are the same every night.
+ *
+ * A5b: each project carries Islestone's five fields (`FIELD_DEFS`, made
+ * through the field usecase), and each item a value of each with
+ * Islestone's chance (`RATIOS.customFieldFill`, 0.6), drawn from streams of
+ * their own so the items' draws are unchanged.
  */
 import { randomUUID } from 'node:crypto';
 
 import { resolveMemberContext } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
+import { createCustomField, listCustomFields } from '@/app-layer/usecases/pm/custom-field';
 import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
@@ -51,6 +57,17 @@ const PROJECTS = [
 ] as const;
 const TEAMS = ['Core', 'Ops'] as const;
 const LABELS = ['urgent', 'customer', 'tech-debt', 'security', 'docs'] as const;
+/** The five fields every seeded project carries, in order (Islestone's `FIELD_DEFS`). */
+const FIELD_DEFS = [
+    { name: 'Stage', type: 'SELECT', options: ['Discovery', 'Design', 'Build', 'Verify', 'Ship'] },
+    { name: 'Points', type: 'NUMBER' },
+    { name: 'Target date', type: 'DATE' },
+    { name: 'Reviewer', type: 'PERSON' },
+    { name: 'Customer', type: 'TEXT' },
+] as const;
+/** Islestone's `RATIOS.customFieldFill`: the chance an item has a value of a field. */
+const FIELD_FILL = 0.6;
+const CUSTOMERS = ['Acme', 'Globex', 'Initech', 'Umbrella', 'Hooli', 'Stark', 'Wayne', 'Wonka'] as const;
 /** Items of the project the deleted groups are cut from (its last 200). */
 const DELETED_IN = 2;
 const DELETED_PER_GROUP = 10;
@@ -92,7 +109,7 @@ interface World {
     /** The members who may write and be assigned, the owner (the heavy member) first. */
     writerIds: string[];
     teams: Array<{ id: string; states: Map<string, { id: string; category: string }>; labels: string[] }>;
-    projects: Array<{ id: string; teamIndex: number }>;
+    projects: Array<{ id: string; teamIndex: number; fields: Array<{ id: string; type: (typeof FIELD_DEFS)[number]['type']; options: string[] }> }>;
     typeIds: string[];
 }
 
@@ -136,7 +153,25 @@ async function ensureConfiguration(tenantId: string, slug: string, projects: num
         // guardrail-allow: n+1 — five projects, once.
         const existing = await prisma.project.findFirst({ where: { tenantId, keyPrefix: p.keyPrefix }, select: { id: true } });
         const id = existing?.id ?? (await createProject(ctx, { teamId: teams[p.team]!.id, name: p.name, keyPrefix: p.keyPrefix })).id;
-        out.push({ id, teamIndex: p.team });
+        // guardrail-allow: n+1 — a project's fields, once.
+        let fields = await listCustomFields(ctx, id);
+        if (fields.length === 0) {
+            for (const def of FIELD_DEFS) {
+                // guardrail-allow: n+1 — five fields a project, once.
+                await createCustomField(ctx, id, { name: def.name, type: def.type, ...('options' in def ? { options: def.options.map((name) => ({ name })) } : {}) });
+            }
+            // guardrail-allow: n+1 — as above.
+            fields = await listCustomFields(ctx, id);
+        }
+        const byName = new Map(fields.map((f) => [f.name, f]));
+        out.push({
+            id,
+            teamIndex: p.team,
+            fields: FIELD_DEFS.map((def) => {
+                const f = byName.get(def.name)!;
+                return { id: f.id, type: def.type, options: f.options.map((o) => o.id) };
+            }),
+        });
     }
     const types = await prisma.workItemType.findMany({ where: { tenantId }, select: { id: true }, orderBy: { sortKey: 'asc' }, take: 10 });
     return { tenantId, ctx, writerIds, teams, projects: out, typeIds: types.map((t) => t.id) };
@@ -165,6 +200,18 @@ interface Row {
     deletedByUserId: string | null;
     deletionId: string | null;
     labelId: string | null;
+    /** One value per field the item holds (A5b). */
+    values: FieldValueRow[];
+}
+
+interface FieldValueRow {
+    fieldId: string;
+    fieldType: string;
+    textValue: string | null;
+    numberValue: number | null;
+    dateValue: Date | null;
+    optionId: string | null;
+    userId: string | null;
 }
 
 const PRIORITIES = ['NONE', 'LOW', 'MEDIUM', 'HIGH', 'URGENT'];
@@ -185,6 +232,7 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
         const deletedFrom = p === DELETED_IN ? Math.max(0, indices.length - DELETED_PER_GROUP * DELETED_GROUPS) : Number.POSITIVE_INFINITY;
         const deletionIds = Array.from({ length: DELETED_GROUPS }, () => randomUUID());
         const rng = stream(slug, `items:${p}`);
+        const fieldRng = stream(slug, `fields:${p}`);
         for (const [j, i] of indices.entries()) {
             const state = team.states.get(rng.weighted(STATE_MIX))!;
             const assigneeId = rng.chance(ASSIGNED) ? w.writerIds[assigneeRank(rng)]! : null;
@@ -200,6 +248,17 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
             if (p === 0 && j % 50 === 5) parentId = ids[j - 4]!;
             const deleted = j >= deletedFrom;
             const group = deleted ? Math.floor((j - deletedFrom) / DELETED_PER_GROUP) : -1;
+            const values: FieldValueRow[] = [];
+            for (const field of project.fields) {
+                if (!fieldRng.chance(FIELD_FILL)) continue;
+                const v: FieldValueRow = { fieldId: field.id, fieldType: field.type, textValue: null, numberValue: null, dateValue: null, optionId: null, userId: null };
+                if (field.type === 'SELECT') v.optionId = fieldRng.pick(field.options);
+                else if (field.type === 'NUMBER') v.numberValue = fieldRng.pick([1, 2, 3, 5, 8, 13]);
+                else if (field.type === 'DATE') v.dateValue = new Date(today + fieldRng.int(-120, 240) * DAY);
+                else if (field.type === 'PERSON') v.userId = fieldRng.pick(w.writerIds);
+                else v.textValue = fieldRng.pick(CUSTOMERS);
+                values.push(v);
+            }
             rows.push({
                 id: ids[j]!,
                 projectId: project.id,
@@ -223,6 +282,7 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
                 deletedByUserId: deleted ? owner : null,
                 deletionId: deleted ? deletionIds[group]! : null,
                 labelId,
+                values,
             });
         }
     }
@@ -253,6 +313,19 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
         await prisma.$executeRaw`
             INSERT INTO "pm"."WorkItemLabel" ("tenantId", "workItemId", "labelId")
             SELECT ${tenantId}, t."w", t."l" FROM unnest(${labelled.map((r) => r.id)}::text[], ${labelled.map((r) => r.labelId)}::text[]) AS t("w", "l")`;
+    }
+    const values = rows.flatMap((r) => r.values.map((v) => ({ ...v, workItemId: r.id, projectId: r.projectId, createdAt: r.createdAt })));
+    if (values.length > 0) {
+        const vcol = <K extends keyof (typeof values)[number]>(k: K) => values.map((v) => v[k]);
+        await prisma.$executeRaw`
+            INSERT INTO "pm"."CustomFieldValue" ("id", "tenantId", "projectId", "workItemId", "fieldId", "fieldType",
+                "textValue", "numberValue", "dateValue", "optionId", "userId", "createdAt")
+            SELECT gen_random_uuid()::text, ${tenantId}, t."p", t."w", t."f", t."ft"::"pm"."CustomFieldType",
+                   t."tv", t."nv", t."dv"::date, t."o", t."u", t."c"
+              FROM unnest(${vcol('projectId')}::text[], ${vcol('workItemId')}::text[], ${vcol('fieldId')}::text[], ${vcol('fieldType')}::text[],
+                          ${vcol('textValue')}::text[], ${vcol('numberValue')}::numeric[], ${vcol('dateValue')}::timestamptz[],
+                          ${vcol('optionId')}::text[], ${vcol('userId')}::text[], ${vcol('createdAt')}::timestamptz[])
+                AS t("p", "w", "f", "ft", "tv", "nv", "dv", "o", "u", "c")`;
     }
 }
 
@@ -288,6 +361,7 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItem"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemLabel"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."PmComment"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."CustomFieldValue"');
 }
 
 /** Up to four comments on each live item, by writers, after the item was made. */
@@ -344,6 +418,16 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         if (comments < count) problems.push(`${slug} has ${comments} comments, fewer than one an item on average`);
         const globalKey = await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM "pm"."PmComment" WHERE "tenantId" = ${tenantId} AND "body" NOT LIKE 'v2:%'`;
         if (Number(globalKey[0]?.n ?? 0) > 0) problems.push(`${slug} has comments not under the workspace's own key`);
+        // A5b: every project carries the five fields, and about 60 % of items a value of each.
+        const fields = await prisma.customField.count({ where: { tenantId } });
+        if (fields !== projects * FIELD_DEFS.length) problems.push(`${slug} has ${fields} custom fields, the seed ${projects * FIELD_DEFS.length}`);
+        const values = await prisma.customFieldValue.count({ where: { tenantId } });
+        const expected = count * FIELD_DEFS.length * FIELD_FILL;
+        if (values < expected * 0.9 || values > expected * 1.1) problems.push(`${slug} has ${values} field values, about ${Math.round(expected)} expected`);
+        const ranked = await prisma.$queryRaw<Array<{ n: bigint }>>`
+            SELECT count(*) AS n FROM "pm"."WorkItem" WHERE "tenantId" = ${tenantId}
+               AND "priorityRank" <> CASE "priority" WHEN 'URGENT' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 WHEN 'LOW' THEN 4 ELSE 5 END`;
+        if (Number(ranked[0]?.n ?? 0) > 0) problems.push(`${slug} has items whose priority rank does not follow their priority`);
     }
     return problems;
 }

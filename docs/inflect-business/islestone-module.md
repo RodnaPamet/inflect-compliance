@@ -1507,6 +1507,36 @@ the routes):
   a create's initial values and templates' values (A7) arrive with their
   parts.
 
+As built (A5b, the list's sorts and field filters):
+- **Sorts.** The list route's `order` is a named sort, `manual`, `updated`,
+  `created`, `due`, `priority` or `key` (`src/lib/pm/work-items/list-sorts.ts`,
+  each with its default direction), or `cf:<fieldId>`; `dir` is `asc` or
+  `desc`. A named sort is the multi-column keyset of `src/lib/pm/pagination.ts`
+  (`listSortSpec`, nulls last); a field's is `listByCustomField` (the value
+  rows in value order, a select by its option's order, then the items with no
+  value, read by id once). A field of a type that cannot be sorted is 400
+  `FIELD_NOT_SORTABLE`.
+- **`priorityRank`** on `pm."WorkItem"` (migration `20261219210000_pm_list_sorts`),
+  URGENT 1 to NONE 5, written only by the trigger `work_item_priority_rank` on
+  every insert and on any update of either column, because Postgres orders
+  the enum by declaration (NONE first). The sorts read
+  `[tenantId, projectId, createdAt|dueDate|priorityRank, id]`, the key sort
+  the unique `(tenantId, projectId, number)`.
+- **Field filters.** Each `cf.<fieldId>` query parameter is read apart from
+  the strict query schema (`splitListQuery`) and parsed against its field by
+  `resolveListCustomFields` (`usecases/pm/list-custom-fields.ts`): an unknown
+  field is 400 `UNKNOWN_FIELD`, an operator its type does not take a 400, at
+  most 10 a query. A negative condition includes empty values.
+- **Rows** of a one-project list carry their values (`customFields`, by
+  field id), read with the rows; a list across projects reads none, as fields
+  show only on a project's page.
+- **Saved views** store every named sort and `cf:<fieldId>`.
+- **Performance.** Islestone's seven plan checks of the sorts and field
+  filters, its budgets unchanged; the scale seed gives each project
+  Islestone's five fields and each item a value of each with chance 0.6.
+- **Cut to A5b**: the list's sort and filter controls, the columns, the
+  lanes and the client cache's ordering of the new sorts are A5c's.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

@@ -87,6 +87,16 @@ export class CustomFieldRepository {
         return db.customField.findFirst({ where: { id: fieldId, tenantId: ctx.tenantId }, select: customFieldSelect });
     }
 
+    /** The named fields' types, archived or not (the list's conditions and sort, A5b). */
+    static async getFields(db: PrismaTx, ctx: RequestContext, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.customField.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] } },
+            take: ids.length,
+            select: { id: true, projectId: true, type: true, archivedAt: true },
+        });
+    }
+
     /** Every field of a project counts towards the cap, archived ones too. */
     static async countFields(db: PrismaTx, ctx: RequestContext, projectId: string) {
         return db.customField.count({ where: { tenantId: ctx.tenantId, projectId } });

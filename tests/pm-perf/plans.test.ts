@@ -31,7 +31,9 @@ import { hashForLookup } from '@/lib/security/encryption';
 
 import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { LIST_ORDERS, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
+import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
@@ -55,10 +57,13 @@ interface PerfWorld {
     /** A sub-item of a sub-item of `itemId`. */
     leafId: string;
     deletionId: string;
+    /** `projectId`'s Stage field (a select, A5b) and its first option. */
+    selectFieldId: string;
+    optionId: string;
 }
 
-const page = (order: keyof typeof LIST_ORDERS = 'manual') => ({ limit: 50, order: LIST_ORDERS[order], today: new Date() });
-const list = (filters: WorkItemFilters, order: keyof typeof LIST_ORDERS = 'manual'): Runner => async (db, c) =>
+const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
+const list = (filters: WorkItemFilters, order: ListSort = 'manual'): Runner => async (db, c) =>
     WorkItemRepository.list(db, c, await visibleProjects(c, db), filters, page(order));
 const open = 'BACKLOG,UNSTARTED,STARTED';
 
@@ -68,11 +73,21 @@ let w: PerfWorld;
 const RUNNERS: Record<string, Runner> = {
     'list: project, manual order': (db, c) => list({ projectId: w.projectId })(db, c),
     'list: project, by updated': (db, c) => list({ projectId: w.projectId }, 'updated')(db, c),
+    'list: project, by created': (db, c) => list({ projectId: w.projectId }, 'created')(db, c),
+    'list: project, by due date': (db, c) => list({ projectId: w.projectId }, 'due')(db, c),
+    'list: project, by priority': (db, c) => list({ projectId: w.projectId }, 'priority')(db, c),
+    'list: project, by key': (db, c) => list({ projectId: w.projectId }, 'key')(db, c),
+    'list: workspace, two filters, by due date': (db, c) => list({ stateCategory: open, priority: 'HIGH,URGENT' }, 'due')(db, c),
+    'list: project, custom-field filter': (db, c) =>
+        list({ projectId: w.projectId, customFields: [{ field: { id: w.selectFieldId, type: 'SELECT' }, condition: { op: 'any', ids: [w.optionId], orEmpty: false } }] })(db, c),
+    'list: project, sorted by a custom field': async (db, c) =>
+        WorkItemRepository.listByCustomField(db, c, await visibleProjects(c, db), { projectId: w.projectId }, { limit: 50, field: { id: w.selectFieldId, type: 'SELECT' }, direction: 'asc', today: new Date() }),
     'list: project, second page (keyset)': async (db, c) => {
         const v = await visibleProjects(c, db);
+        const spec = listSortSpec('manual');
         const first = await WorkItemRepository.list(db, c, v, { projectId: w.projectId }, page());
         const last = first[49]!;
-        return WorkItemRepository.list(db, c, v, { projectId: w.projectId }, { ...page(), cursor: { k: last.sortKey, id: last.id } });
+        return WorkItemRepository.list(db, c, v, { projectId: w.projectId }, page('manual', { v: sortValuesOf(spec, last), id: last.id }));
     },
     'list: workspace, manual order': (db, c) => list({})(db, c),
     'list: project, label filter': (db, c) => list({ projectId: w.projectId, labelId: w.labelId })(db, c),
@@ -116,6 +131,10 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
     const label = await prisma.label.findFirstOrThrow({ where: { tenantId, teamId: small.teamId, name: SEEDED.LABELS[0] }, select: { id: true } });
     const state = await prisma.workflowState.findFirstOrThrow({ where: { tenantId, teamId: big.teamId, name: 'Todo' }, select: { id: true } });
     const deleted = await prisma.workItem.findFirstOrThrow({ where: { tenantId, deletionId: { not: null } }, select: { deletionId: true }, orderBy: { id: 'asc' } });
+    const stage = await prisma.customField.findFirstOrThrow({
+        where: { tenantId, projectId: small.id, name: 'Stage' },
+        select: { id: true, options: { select: { id: true }, orderBy: { sortKey: 'asc' }, take: 1 } },
+    });
     return {
         projectId: small.id,
         bigProjectId: big.id,
@@ -125,6 +144,8 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         itemId: (await item(1)).id,
         leafId: (await item(6)).id,
         deletionId: deleted.deletionId!,
+        selectFieldId: stage.id,
+        optionId: stage.options[0]!.id,
     };
 }
 

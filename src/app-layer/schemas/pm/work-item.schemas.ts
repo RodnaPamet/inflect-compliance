@@ -7,6 +7,9 @@
 import { z } from 'zod';
 
 import { DUE_FILTERS } from '@/app-layer/domain/pm/work-item-due';
+import { badRequest } from '@/lib/errors/types';
+import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
+import { isListOrder } from '@/lib/pm/work-items/list-sorts';
 import { PositionSchema } from './work-config.schemas';
 
 export { PositionSchema };
@@ -58,7 +61,7 @@ export const UpdateWorkItemSchema = z
 export const SetWorkItemStateSchema = z.object({ stateId: Id }).strict();
 export const AssignWorkItemSchema = z.object({ assigneeId: Id.nullable() }).strict();
 
-/** The list's query: the 2.2 filters and the two cursor orders. */
+/** The list's query: the 2.2 filters and the sorts (A5b); `cf.<fieldId>` conditions are read apart (`splitListQuery`). */
 export const WorkItemQuerySchema = z
     .object({
         projectId: z.string().max(2000).optional(),
@@ -78,12 +81,39 @@ export const WorkItemQuerySchema = z
         /** Item ids (comma-joined, at most 100): which of these the list holds. */
         ids: z.string().max(7000).optional(),
         includeArchived: z.enum(['true', 'false', '1', '0']).optional(),
-        order: z.enum(['manual', 'updated']).optional(),
+        /** A named sort or `cf:<fieldId>` (A5b; checked again by the usecase). */
+        order: z
+            .string()
+            .max(70)
+            .refine((o) => isListOrder(o), 'Unknown order.')
+            .optional(),
+        dir: z.enum(['asc', 'desc']).optional(),
         limit: z.coerce.number().int().min(1).max(100).optional(),
         cursor: z.string().max(1000).optional(),
     })
     .strict()
     .transform(({ includeArchived, ...q }) => ({ ...q, includeArchived: includeArchived === 'true' || includeArchived === '1' }));
+
+/**
+ * The list query's parts (A5b): its `cf.<fieldId>` parameters, keyed by
+ * field id (the value, `<op>[:<operand>]`, is parsed against the field's
+ * type by the usecase), and every other parameter for `WorkItemQuerySchema`,
+ * which stays strict.
+ */
+export function splitListQuery(params: URLSearchParams): { rest: Record<string, string>; customFields: Record<string, string> } {
+    const rest: Record<string, string> = {};
+    const customFields: Record<string, string> = {};
+    for (const [key, value] of params) {
+        if (!key.startsWith(CUSTOM_FIELD_FILTER_PREFIX)) {
+            rest[key] = value;
+            continue;
+        }
+        const fieldId = fieldIdOfFilterKey(key);
+        if (!fieldId || value.length > 2_000) throw badRequest(`Invalid field filter ${key}.`, { reason: 'FIELD_FILTER_INVALID' });
+        customFields[fieldId] = value;
+    }
+    return { rest, customFields };
+}
 
 export const PageQuerySchema = z
     .object({
