@@ -398,6 +398,18 @@ describe('D4 — OpenShell carries no MCP rules, pipelock stays the only mediato
         // observed yet" has to be shared by the transport and its tests.
         'src/lib/agentic/openshell/provider-readiness.ts',
         'src/lib/agentic/openshell/transport.ts',
+        // Agent code execution, Step 1 (D-L1-17): the code sandbox's policy and
+        // its prover form, the bounded staging and read-back, and the image
+        // pin. All four pure, and none an MCP mediator: the code policy grants
+        // NO network at all (D-CX-2), so a program in the sandbox cannot reach
+        // Inflect's MCP endpoint or anything else, and the `run_code` tool that
+        // will use them goes through `runGuardedTool` like every tool. pipelock
+        // stays the only mediator of what the agent may DO. Caught by the
+        // completeness test below, for the seventh time.
+        'src/lib/agentic/openshell/code-policy.ts',
+        'src/lib/agentic/openshell/code-prover-policy.ts',
+        'src/lib/agentic/openshell/code-runner-image.ts',
+        'src/lib/agentic/openshell/code-staging.ts',
     ] as const;
 
     it('the enumeration covers every module in the directory', () => {

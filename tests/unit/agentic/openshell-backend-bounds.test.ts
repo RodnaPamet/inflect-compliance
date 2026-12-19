@@ -73,7 +73,7 @@ function fakeTransport(over: Partial<SandboxTransport> = {}): {
         },
         execSandbox: async ({ sandboxName }) => {
             calls.execed.push(sandboxName);
-            return { exited: true as const, exitCode: 0, signal: null, stdout: 'ok', stderr: '' };
+            return { exited: true as const, exitCode: 0, signal: null, stdout: 'ok', stderr: '', stdoutTruncated: false, stderrTruncated: false };
         },
         deleteSandbox: async ({ sandboxName }) => {
             calls.deleted.push(sandboxName);
@@ -115,6 +115,8 @@ describe('1. both bounds trip through the backend', () => {
                 signal: null,
                 stdout: 'x'.repeat(5_000),
                 stderr: '',
+                stdoutTruncated: false,
+                stderrTruncated: false,
             }),
         });
         await expect(
@@ -128,7 +130,7 @@ describe('1. both bounds trip through the backend', () => {
         // the bound would depend on the remote side's cooperation.
         const timers = makeTimers();
         const { transport } = fakeTransport({
-            execSandbox: async () => ({ exited: true as const, exitCode: 0, signal: null, stdout: 'y'.repeat(9_999), stderr: '' }),
+            execSandbox: async () => ({ exited: true as const, exitCode: 0, signal: null, stdout: 'y'.repeat(9_999), stderr: '', stdoutTruncated: false, stderrTruncated: false }),
         });
         await expect(
             run(openShellToolExecutor(transport), timers, { maxOutputBytes: 10 }),
@@ -158,7 +160,7 @@ describe('2. a sandbox that cannot be created is a REFUSAL (4.2b)', () => {
         // "your tool exited 1" from "we could not confine your tool".
         const timers = makeTimers();
         const { transport } = fakeTransport({
-            execSandbox: async () => ({ exited: true as const, exitCode: 1, signal: null, stdout: 'out', stderr: 'err' }),
+            execSandbox: async () => ({ exited: true as const, exitCode: 1, signal: null, stdout: 'out', stderr: 'err', stdoutTruncated: false, stderrTruncated: false }),
         });
         const result = await run(openShellToolExecutor(transport), timers).catch((e: unknown) => e);
         expect(result).not.toBeInstanceOf(SandboxUnreachableError);
@@ -190,7 +192,7 @@ describe('3. one sandbox per execution, deleted afterwards', () => {
     it('deletes it when the tool FAILS too', async () => {
         const timers = makeTimers();
         const { transport, calls } = fakeTransport({
-            execSandbox: async () => ({ exited: true as const, exitCode: 3, signal: null, stdout: '', stderr: 'bad' }),
+            execSandbox: async () => ({ exited: true as const, exitCode: 3, signal: null, stdout: '', stderr: 'bad', stdoutTruncated: false, stderrTruncated: false }),
         });
         await run(openShellToolExecutor(transport), timers).catch(() => undefined);
         expect(calls.deleted).toEqual(['sb-name-1']);
@@ -202,7 +204,7 @@ describe('3. one sandbox per execution, deleted afterwards', () => {
         // sandbox is logged, not thrown.
         const timers = makeTimers();
         const { transport } = fakeTransport({
-            execSandbox: async () => ({ exited: true as const, exitCode: 0, signal: null, stdout: 'precious', stderr: '' }),
+            execSandbox: async () => ({ exited: true as const, exitCode: 0, signal: null, stdout: 'precious', stderr: '', stdoutTruncated: false, stderrTruncated: false }),
             deleteSandbox: () => {
                 throw new Error('delete exploded');
             },
@@ -302,6 +304,8 @@ describe('6. the deletion is outside the deadline race (#5304)', () => {
                 signal: null,
                 stdout: 'finished just in time',
                 stderr: '',
+                stdoutTruncated: false,
+                stderrTruncated: false,
             }),
             deleteSandbox: async () => ({ outcome: 'DELETION_OUTCOME_ACCEPTED' as const }),
             awaitDeleted: () =>
@@ -352,6 +356,8 @@ describe('6. the deletion is outside the deadline race (#5304)', () => {
                                 signal: null,
                                 stdout: 'late',
                                 stderr: '',
+                                stdoutTruncated: false,
+                                stderrTruncated: false,
                             }),
                         { once: true },
                     );

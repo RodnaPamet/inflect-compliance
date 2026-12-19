@@ -1,0 +1,239 @@
+#!/usr/local/bin/python3 -I
+# The code sandbox's fixed entrypoint — agent code execution, Step 1.
+#
+# Two verbs, and the protocol is `src/lib/agentic/openshell/code-staging.ts`'s:
+#
+#   code-runner run       read a tar from stdin: `program.py` and up to ten
+#                         `in/<name>.json`. Unpack it under /work, refusing
+#                         anything else, then run the program in /work.
+#   code-runner collect   write a tar of /work/out to stdout, base64-encoded,
+#                         at most ten regular files and 5 MiB; anything left
+#                         out is signalled by a final empty member named
+#                         `.code-runner-truncated`.
+#
+# ═══ EVERY CAP BEFORE THE BYTES IT LIMITS ═══
+#
+# stdin is read with a bound one byte past the limit, so an oversized archive
+# is refused without being held whole. A member is read only after its
+# declared size passes its cap. A file in /work/out is read only after its
+# size, from fstat on an fd opened with O_NOFOLLOW, fits what is left.
+#
+# ═══ A REFUSAL IS EXIT 125 AND ONE LINE ON STDERR ═══
+#
+# A staging refusal happens before the program starts, so 125 with a
+# `[code-runner] REFUSED:` line means the program never ran. The constants
+# below are held equal to the TypeScript side by
+# `tests/guards/code-runner-image.test.ts`.
+#
+# `-I` (isolated) on the shebang: no PYTHON* variable, no user site directory
+# and no current directory on sys.path, so nothing the program left in /work
+# can be imported by THIS script on its next call.
+import base64
+import io
+import os
+import re
+import stat
+import sys
+import tarfile
+
+WORK = '/work'
+IN_DIR = '/work/in'
+OUT_DIR = '/work/out'
+PROGRAM = '/work/program.py'
+
+PROGRAM_MAX_BYTES = 65536
+INPUT_MAX_FILES = 10
+INPUT_MAX_BYTES = 1048576
+STAGING_MAX_BYTES = 3145728
+OUTPUT_MAX_FILES = 10
+OUTPUT_MAX_BYTES = 5242880
+
+TRUNCATED_MARKER = '.code-runner-truncated'
+INPUT_MEMBER = re.compile(r'^in/[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.json$')
+OUTPUT_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')
+
+REFUSED = 125
+
+# What the program's process gets. A sandbox does NOT inherit the image's ENV
+# (#6275, measured on the collector), so everything the program needs is set
+# here, by the one component that is certain to run.
+PROGRAM_ENV = {
+    'HOME': WORK,
+    'PATH': '/usr/local/bin:/usr/bin:/bin',
+    'LANG': 'C.UTF-8',
+    'MPLBACKEND': 'Agg',
+    'MPLCONFIGDIR': '/work/.config/matplotlib',
+    'XDG_CACHE_HOME': '/work/.cache',
+    'XDG_CONFIG_HOME': '/work/.config',
+}
+
+
+def refuse(reason):
+    sys.stderr.write('[code-runner] REFUSED: %s\n' % reason)
+    sys.stderr.flush()
+    sys.exit(REFUSED)
+
+
+def real_dir(path):
+    """Create `path` if absent; refuse if it is anything but a real directory.
+
+    The program may have replaced /work/in or /work/out with a symlink on an
+    earlier call. Writing through it would put staged bytes wherever it points.
+    """
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        os.mkdir(path, 0o700)
+        st = os.lstat(path)
+    if not stat.S_ISDIR(st.st_mode):
+        refuse('%s is not a directory' % path)
+
+
+def write_new(dir_path, name, data):
+    """Write one file inside `dir_path`, never following a link at `name`."""
+    dfd = os.open(dir_path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            os.unlink(name, dir_fd=dfd)
+        except FileNotFoundError:
+            pass
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=dfd)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data)
+    finally:
+        os.close(dfd)
+
+
+def stage():
+    data = sys.stdin.buffer.read(STAGING_MAX_BYTES + 1)
+    if len(data) > STAGING_MAX_BYTES:
+        refuse('the staged archive is larger than %d bytes' % STAGING_MAX_BYTES)
+    try:
+        archive = tarfile.open(fileobj=io.BytesIO(data), mode='r:')
+    except tarfile.TarError:
+        refuse('stdin is not an uncompressed tar archive')
+    program = None
+    inputs = {}
+    with archive:
+        try:
+            members = archive.getmembers()
+        except tarfile.TarError:
+            refuse('the staged archive is malformed')
+        if len(members) > INPUT_MAX_FILES + 1:
+            refuse('the staged archive has more than %d members' % (INPUT_MAX_FILES + 1))
+        for m in members:
+            # Regular files only: a link, a directory, a device or a fifo is
+            # refused by type before its name is considered.
+            if not m.isreg():
+                refuse('member %r is not a regular file' % m.name)
+            if m.name == 'program.py':
+                if program is not None:
+                    refuse('program.py appears twice')
+                if m.size == 0 or m.size > PROGRAM_MAX_BYTES:
+                    refuse('program.py is %d bytes; the limit is %d' % (m.size, PROGRAM_MAX_BYTES))
+                program = archive.extractfile(m).read(m.size)
+            elif INPUT_MEMBER.match(m.name):
+                # The pattern is the whole check for a path: one segment under
+                # in/, starting with a letter or digit, so never absolute, never
+                # `..`, never hidden.
+                if m.name in inputs:
+                    refuse('%s appears twice' % m.name)
+                if len(inputs) >= INPUT_MAX_FILES:
+                    refuse('more than %d inputs' % INPUT_MAX_FILES)
+                if m.size > INPUT_MAX_BYTES:
+                    refuse('%s is %d bytes; the limit is %d' % (m.name, m.size, INPUT_MAX_BYTES))
+                inputs[m.name] = archive.extractfile(m).read(m.size)
+            else:
+                refuse('unexpected member %r' % m.name)
+    if program is None:
+        refuse('the staged archive has no program.py')
+
+    real_dir(WORK)
+    real_dir(IN_DIR)
+    real_dir(OUT_DIR)
+    write_new(WORK, 'program.py', program)
+    for name, content in inputs.items():
+        write_new(IN_DIR, name[len('in/'):], content)
+
+
+def run():
+    stage()
+    # The program reads nothing from our stdin: it was the archive.
+    devnull = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(devnull, 0)
+    os.close(devnull)
+    os.chdir(WORK)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # Replace this process, so the exec's exit code IS the program's and no
+    # code of ours runs after it. `-I` and `-B`: the program imports nothing
+    # from the environment, and writes no bytecode.
+    os.execve('/usr/local/bin/python3', ['python3', '-I', '-B', PROGRAM], PROGRAM_ENV)
+
+
+def collect():
+    buf = io.BytesIO()
+    omitted = False
+    count = 0
+    total = 0
+    out = tarfile.open(fileobj=buf, mode='w', format=tarfile.USTAR_FORMAT)
+    try:
+        dfd = os.open(OUT_DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        dfd = None
+    if dfd is not None:
+        try:
+            names = sorted(os.listdir(dfd))
+            for name in names:
+                if not OUTPUT_NAME.match(name):
+                    omitted = True
+                    continue
+                try:
+                    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+                except OSError:
+                    omitted = True
+                    continue
+                # fstat the RAW fd: wrapping a directory's fd in a file object
+                # raises, and a program may leave a directory in /work/out.
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode):
+                    os.close(fd)
+                    omitted = True
+                    continue
+                with os.fdopen(fd, 'rb') as f:
+                    if count >= OUTPUT_MAX_FILES or st.st_size > OUTPUT_MAX_BYTES - total:
+                        omitted = True
+                        continue
+                    data = f.read(st.st_size + 1)
+                    if len(data) != st.st_size:
+                        # Changed while it was read. Not this file's bytes.
+                        omitted = True
+                        continue
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mode = 0o644
+                info.mtime = 0
+                out.addfile(info, io.BytesIO(data))
+                count += 1
+                total += len(data)
+        finally:
+            os.close(dfd)
+    if omitted:
+        out.addfile(tarfile.TarInfo(TRUNCATED_MARKER), io.BytesIO(b''))
+    out.close()
+    sys.stdout.write(base64.b64encode(buf.getvalue()).decode('ascii'))
+    sys.stdout.write('\n')
+
+
+def main(argv):
+    if argv == ['run']:
+        run()
+    elif argv == ['collect']:
+        collect()
+    else:
+        sys.stderr.write('usage: code-runner run|collect\n')
+        sys.exit(2)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

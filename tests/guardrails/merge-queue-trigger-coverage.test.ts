@@ -195,6 +195,9 @@ const QUEUE_SKIPPED_JOBS: Readonly<Record<string, string>> = {
         'on the pull request. Its build context is deploy/collector/ alone, so a merge collision cannot ' +
         'change the image it builds or the findings Trivy reports — and re-running a ~10-minute build of ' +
         'an 800 MB FDW in the queue would delay every merge to re-prove what the pull request proved.',
+    'code-runner-image': 'Skipped with the other image jobs, per the job\'s own comment: it already ' +
+        'ran on the pull request. Its build context is deploy/code-runner/ alone, so a merge collision ' +
+        'cannot change the image it builds or the findings Trivy reports.',
     // REMOVED 2026-10-14: `laya-image`. The job was deleted with the Laya
     // estate, and a stale entry here is not inert — the sibling "no entry names
     // a job that no longer exists" check reads this map as the authority on

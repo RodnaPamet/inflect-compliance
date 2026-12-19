@@ -41,7 +41,7 @@ jest.mock('@/lib/agentic/openshell/grpc-transport', () => ({
         awaitProviderReady: async () => undefined,
         execSandbox: async (i: { file: string }) => {
             execed.push(i.file);
-            return { exited: true, exitCode: 0, signal: null, stdout: '{}', stderr: '' };
+            return { exited: true, exitCode: 0, signal: null, stdout: '{}', stderr: '', stdoutTruncated: false, stderrTruncated: false };
         },
         deleteSandbox: async () => ({ outcome: 'DELETION_OUTCOME_COMPLETED' }),
         awaitDeleted: async () => undefined,

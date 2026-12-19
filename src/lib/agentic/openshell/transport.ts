@@ -109,6 +109,99 @@ export interface SandboxExecResult {
     readonly signal: string | null;
     readonly stdout: string;
     readonly stderr: string;
+    /**
+     * True when the stream carried more stdout bytes than the caller's
+     * `outputLimitBytes`, so `stdout` holds only the first that many. Always
+     * false for a caller that set no limit.
+     *
+     * REQUIRED rather than optional, on purpose: an absent flag would read as
+     * "not cut", which is exactly the reading a cut result must never get.
+     */
+    readonly stdoutTruncated: boolean;
+    /** The same, for stderr. Each stream is bounded on its own. */
+    readonly stderrTruncated: boolean;
+}
+
+/**
+ * The largest stdin payload any exec may carry.
+ *
+ * NOT MEASURED against the gateway, and stated as such. The gateway is a tonic
+ * (Rust gRPC) server, whose default decoding limit for one request message is
+ * 4 MiB; `ExecSandboxRequest` carries stdin inline as `bytes`, so a payload near
+ * that limit is refused by the server rather than by us, and the refusal would
+ * arrive as an opaque status. 3 MiB keeps the whole request, stdin and the
+ * other fields, inside that default with room to spare. A transport refuses a
+ * larger payload BEFORE it sends anything.
+ */
+export const MAX_EXEC_STDIN_BYTES = 3 * 1024 * 1024;
+
+/**
+ * The longest execution timeout an exec may ask the gateway for. A code run's
+ * per-call deadline is 60 seconds (design); this is the transport's own sanity
+ * bound, so a misplaced unit (seconds passed as milliseconds the other way
+ * round) is refused rather than sent.
+ */
+export const MAX_EXEC_TIMEOUT_MS = 15 * 60 * 1000;
+
+/** The arguments of one exec. The last three are optional and absent by default. */
+export interface SandboxExecInput {
+    /** `CreatedSandbox.name`, never `.id` — #6204. */
+    readonly sandboxName: string;
+    readonly file: string;
+    readonly args: readonly string[];
+    readonly env?: NodeJS.ProcessEnv;
+    readonly signal: AbortSignal;
+    /**
+     * Bytes handed to the command on its stdin (`ExecSandboxRequest.stdin`),
+     * at most `MAX_EXEC_STDIN_BYTES`. Absent means the field is not sent at
+     * all, which is what every collector exec does.
+     */
+    readonly stdin?: Uint8Array;
+    /**
+     * The gateway's own bound on the run (`ExecSandboxRequest
+     * .execution_timeout`), in whole milliseconds, at most
+     * `MAX_EXEC_TIMEOUT_MS`. Absent means the field is not sent, and the
+     * proto documents absence as "no timeout": the caller's `signal` is then
+     * the only bound, as it is for the collector (#5289).
+     *
+     * It is a SECOND bound, never a replacement for the signal. What the
+     * gateway reports when it fires (an exit event, or a status) is not yet
+     * measured, so a caller that needs a deadline keeps its own abort too.
+     */
+    readonly executionTimeoutMs?: number;
+    /**
+     * Keep at most this many bytes of EACH of stdout and stderr; the rest of
+     * the stream is drained and discarded, never accumulated, and the result
+     * says so (`stdoutTruncated` / `stderrTruncated`). Absent means no limit,
+     * which is the collector's behaviour.
+     *
+     * The stream is drained rather than cancelled at the cap because the exit
+     * event comes last: cancelling would turn every over-cap run into a
+     * `SandboxExecIncompleteError`, losing an exit code the run did produce.
+     */
+    readonly outputLimitBytes?: number;
+}
+
+/**
+ * Check the three optional exec inputs. A transport calls this before it sends
+ * anything, so an out-of-range request is refused locally, never truncated.
+ */
+export function assertExecInputBounds(input: SandboxExecInput): void {
+    if (input.stdin !== undefined && input.stdin.byteLength > MAX_EXEC_STDIN_BYTES) {
+        throw new RangeError(
+            `an exec's stdin is ${input.stdin.byteLength} bytes; the most a transport sends is ${MAX_EXEC_STDIN_BYTES}`,
+        );
+    }
+    const t = input.executionTimeoutMs;
+    if (t !== undefined && (!Number.isInteger(t) || t <= 0 || t > MAX_EXEC_TIMEOUT_MS)) {
+        throw new RangeError(
+            `an exec's execution timeout must be a whole number of milliseconds in (0, ${MAX_EXEC_TIMEOUT_MS}]; got ${t}`,
+        );
+    }
+    const o = input.outputLimitBytes;
+    if (o !== undefined && (!Number.isInteger(o) || o < 0)) {
+        throw new RangeError(`an exec's output limit must be a whole number of bytes, at least 0; got ${o}`);
+    }
 }
 
 export interface DeleteResult {
@@ -150,14 +243,7 @@ export interface ProviderReadinessReport {
 
 export interface SandboxTransport {
     createSandbox(input: { readonly labels?: Readonly<Record<string, string>> }): Promise<CreatedSandbox>;
-    execSandbox(input: {
-        /** `CreatedSandbox.name`, never `.id` — #6204. */
-        readonly sandboxName: string;
-        readonly file: string;
-        readonly args: readonly string[];
-        readonly env?: NodeJS.ProcessEnv;
-        readonly signal: AbortSignal;
-    }): Promise<SandboxExecResult>;
+    execSandbox(input: SandboxExecInput): Promise<SandboxExecResult>;
     deleteSandbox(input: { readonly sandboxName: string }): Promise<DeleteResult>;
     /** Resolve once the sandbox is absent. Only called after `ACCEPTED`. */
     awaitDeleted(input: { readonly sandboxName: string; readonly signal: AbortSignal }): Promise<void>;

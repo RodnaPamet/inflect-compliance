@@ -9,6 +9,11 @@
         "reason": "Runs on push to main, and on PRs only when labelled `perf-watch`. A dependency bump that breaks the analyzer build therefore lands green \u2014 which is how next 16.3.1's build-time memory regression reached main.",
         "coveredBy": "ci.yml `Build` runs tests/guardrails/bundle-size-budget.test.ts on every PR against the manifest its own `next build` just produced, with BUNDLE_BUDGET_REQUIRE_MANIFEST=1 so an absent manifest fails rather than skips (added 2026-08-25). The per-route First Load JS budgets are therefore enforced at PR time. RESIDUAL: only the analyzer BUILD itself (@next/bundle-analyzer plugin + its heap) and the HTML report stay label/main-gated."
     },
+    "ci.yml:code-runner-image": {
+        "kind": "conditional",
+        "reason": "Runs only when the `code_runner_image` path filter fires: deploy/code-runner/**, the publish workflow, .trivyignore or ci.yml. The image's build context is deploy/code-runner/ alone, so no other change can alter it; ci.yml's `Collector image` job is gated the same way and for the same reason.",
+        "coveredBy": "Every pull request that can change the image runs it: the Dockerfile, the hashed requirements, the entrypoint, the smoke test and the publish workflow all sit inside the filter, and so does the Trivy exemptions file. tests/guards/code-runner-image.test.ts runs in Ratchets on every pull request and holds the base's digest pin, the hashed and pinned requirements, the removed package managers, the cleared ENTRYPOINT and declared CMD, the entrypoint's caps against code-staging.ts, and the image's agreement with code-policy.ts on /work and the uid."
+    },
     "ci.yml:codeql": {
         "kind": "conditional",
         "reason": "Gated on vars.CODE_SCANNING_ENABLED, a repository variable that lives outside the repo and can be flipped without any commit. Currently 'true', so CodeQL does run on PRs today.",
@@ -48,6 +53,11 @@
         "kind": "conditional",
         "reason": "Carries `if: !cancelled()` so it can run in states other than success. It is an aggregator over the Test shards, not an independent check.",
         "coveredBy": "The Test shards it summarises are unconditionally PR-reachable; this job adds no coverage of its own."
+    },
+    "code-runner-image.yml:build-scan-push": {
+        "kind": "never",
+        "reason": "Manual dispatch and a weekly schedule only, from main only. It publishes the code sandbox's image (agent code execution, D-L1-17) to GHCR by digest, and publishing cannot meaningfully happen from a pull request: a PR's token must not reach `packages: write`.",
+        "coveredBy": "ci.yml `Code runner image` builds the same Dockerfile, runs the same deploy/code-runner/smoke.sh and the same blocking Trivy gate on every pull request that touches deploy/code-runner/ or the workflow. tests/guardrails/publish-scans-before-push.test.ts names this job as a push site and requires its blocking Trivy step above every step that can reach a registry. RESIDUAL: nothing this workflow publishes is used until a later pull request pins a digest in code-runner-image.ts."
     },
     "collector-image.yml:build-scan-push": {
         "kind": "never",

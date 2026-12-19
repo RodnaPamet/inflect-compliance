@@ -331,6 +331,9 @@ jobs:
       # directory, so nothing else can change it; the same `|| 'true'` fallback.
       postgres_image: ${{ steps.filter.outputs.postgres_image || 'true' }}
       collector_image: ${{ steps.filter.outputs.collector_image || 'true' }}
+      # The code sandbox's image (deploy/code-runner/). Its build context IS
+      # that directory, so nothing else can change it; the same fallback.
+      code_runner_image: ${{ steps.filter.outputs.code_runner_image || 'true' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -393,6 +396,12 @@ jobs:
               # needed two of this file's exemption classes on its first build —
               # a base `apt-get upgrade` and a removed gosu — so a PR touching
               # the exemptions must be able to prove them.
+              - '.trivyignore'
+              - '.github/workflows/ci.yml'
+            code_runner_image:
+              - 'deploy/code-runner/**'
+              - '.github/workflows/code-runner-image.yml'
+              # Governs its Trivy gate, as for `container`.
               - '.trivyignore'
               - '.github/workflows/ci.yml'
 
@@ -3476,6 +3485,52 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: "inflect-collector:ci-${{ github.sha }}"
+          format: "table"
+          exit-code: "1"
+          severity: "CRITICAL,HIGH"
+          timeout: "20m"
+          ignore-unfixed: true
+          vuln-type: "os,library"
+          trivyignores: ".trivyignore"
+
+  code-runner-image:
+    name: "Code runner image"
+    needs: [changes]
+    # The code sandbox's image (agent code execution, Step 1). Behind its own
+    # path filter, exactly as `Collector image`: the build context is
+    # deploy/code-runner/ alone, so nothing outside it can change the image.
+    # This job is what makes code-runner-image.yml's main-only publish
+    # acceptable — the registry entry for that job names this one as its
+    # `coveredBy`, and without it a change to the Dockerfile, the entrypoint or
+    # the smoke test would reach a publish having never been built on a pull
+    # request.
+    if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.code_runner_image == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # `--pull --no-cache`: re-read the pinned base and re-run the `apt-get
+      # upgrade`, so this job judges what a publish today would ship.
+      - name: Build the code runner image (no push)
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: |
+          docker build --pull --no-cache \
+            -f deploy/code-runner/Dockerfile \
+            -t "inflect-code-runner:ci-${{ github.sha }}" \
+            deploy/code-runner
+
+      # Runs it the way the SANDBOX will: read-only root, /work the one
+      # writable path, the uid the policy pins, no network. Fails if a program
+      # can reach a network, write outside /work, or install a package.
+      - name: Smoke-test the code runner image
+        run: deploy/code-runner/smoke.sh "inflect-code-runner:ci-${{ github.sha }}"
+
+      - name: "Gate: Trivy scan of the code runner image (critical+high)"
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: "inflect-code-runner:ci-${{ github.sha }}"
           format: "table"
           exit-code: "1"
           severity: "CRITICAL,HIGH"

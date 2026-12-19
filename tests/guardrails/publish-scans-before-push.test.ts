@@ -711,6 +711,11 @@ describe('an image push is gated by a scan that ran before it', () => {
             // moving line tag plus an immutable per-build tag by dispatch, weekly
             // and on an upstream digest move (vector store Phase 1.1, D-L4-8).
             'postgres-pgvector-image.yml:build-scan-push',
+            // FIVE from 2026-12-19: the code sandbox's image (agent code
+            // execution, D-L1-17), published by dispatch and weekly, pushed by
+            // digest behind the same blocking Trivy gate. Nothing boots it
+            // until a pull request pins its digest in `code-runner-image.ts`.
+            'code-runner-image.yml:build-scan-push',
         ].sort());
         expect(() => assertPopulation(sites)).not.toThrow();
     });
