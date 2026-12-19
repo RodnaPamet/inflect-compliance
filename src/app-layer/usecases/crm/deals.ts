@@ -350,6 +350,13 @@ export interface CrmDealFilters {
     currency?: string | null;
     /** Words in the deal's title or its account's name, any case, accents folded. */
     q?: string | null;
+    /**
+     * Closed (won or lost) within these instants, both included: the sales
+     * report's period (P11.1). Not a list parameter: the report passes the
+     * period it read in its zone.
+     */
+    closedFrom?: Date | null;
+    closedTo?: Date | null;
 }
 
 function filterCurrency(value: string | null | undefined): string | null {
@@ -380,10 +387,14 @@ export function dealListWhere(ctx: RequestContext, pipelineId: string, f: CrmDea
     if (currency) and.push({ currency });
     const q = nameKey(f.q ?? '');
     if (q) and.push({ OR: [{ titleKey: { contains: q } }, { account: { nameKey: { contains: q } } }] });
+    if (f.closedFrom || f.closedTo) {
+        and.push({ closedAt: { not: null, ...(f.closedFrom ? { gte: f.closedFrom } : {}), ...(f.closedTo ? { lte: f.closedTo } : {}) } });
+    }
     return { tenantId: ctx.tenantId, pipelineId, AND: and };
 }
 
-async function pipelineOf(db: PrismaTx, ctx: RequestContext, pipelineId: string | null | undefined): Promise<string> {
+/** The pipeline a read names, or the workspace's default one (made on first use). */
+export async function pipelineOf(db: PrismaTx, ctx: RequestContext, pipelineId: string | null | undefined): Promise<string> {
     if (!pipelineId) return ensureDefaultPipelineInTx(db, ctx);
     if (!isRecordId(pipelineId)) throw notFound('Pipeline not found.', { reason: 'CRM_PIPELINE_NOT_FOUND' });
     const found = await db.crmPipeline.findFirst({ where: { id: pipelineId, tenantId: ctx.tenantId }, select: { id: true } });

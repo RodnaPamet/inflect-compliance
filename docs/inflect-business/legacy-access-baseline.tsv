@@ -952,6 +952,9 @@ api	crm/quotes	GET	REFUSE	REFUSE	REFUSE
 api	crm/quotes	POST	REFUSE	REFUSE	REFUSE
 api	crm/quotes/[quoteId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/quotes/[quoteId]/revisions	POST	REFUSE	REFUSE	REFUSE
+api	crm/reports/metrics	GET	REFUSE	REFUSE	REFUSE
+api	crm/reports/metrics/[metricId]/export	GET	REFUSE	REFUSE	REFUSE
+api	crm/reports/metrics/[metricId]/records	GET	REFUSE	REFUSE	REFUSE
 api	crm/reports/pipeline	GET	REFUSE	REFUSE	REFUSE
 api	crm/search	GET	REFUSE	REFUSE	REFUSE
 api	crm/stock-refresh	POST	REFUSE	REFUSE	REFUSE

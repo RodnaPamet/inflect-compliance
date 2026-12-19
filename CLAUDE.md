@@ -6634,6 +6634,36 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   the server's own `parseTemplateDefinition`), samples of every version
   in each language, rename, and archive (asks first, final), each naming
   the template version on screen; a stale refusal reads it again.
+- **CRM's sales metrics** (P11.1a, `src/lib/crm/sales-metrics.ts`,
+  `usecases/crm/sales-metrics.ts`, routes `crm/reports/metrics`,
+  `crm/reports/metrics/[metricId]/records` and `…/export`, each a literal
+  `requirePermission('crm.view')`). The metric DICTIONARY
+  (`CRM_SALES_METRIC_DICTIONARY`, versioned, pure and client-safe) names six
+  figures (open value, closed win rate, stage age, overdue tasks, accepted
+  value, outstanding invoices) with their owner, scope, time basis,
+  denominator, exclusions, freshness, cash meaning, reopening and late-event
+  rules; `docs/inflect-business/sales-metrics.md` is its reading for people,
+  and a unit test parses its tables against the object, so change both or
+  neither. Each figure is built from ONE where clause that its headline, its
+  records page and its export all read (open value is the board's own
+  `dealListWhere`, overdue tasks the overdue list's `crmTaskModuleQuery`
+  counted by `countModuleTasksInTx`), so a headline never counts a record the
+  caller cannot open and a drill-down sums to it. Money is per currency,
+  EUR first, never converted. Won and accepted value are never cash: the only
+  money received is the settled part of an issued invoice, from a balance
+  reading, and settled and outstanding count only invoices holding money of
+  that kind. Missing is not zero: outstanding invoices are `UNAVAILABLE`
+  (`BALANCE_NOT_OBSERVED`, `BALANCE_STALE`) while any issued invoice has no
+  fresh reading, a win rate with nothing closed is `null`, and a read past
+  its cap (50,000 open deals, 2,000 invoices) is `TOO_MANY_RECORDS`, never a
+  figure over part of the population. Deal figures read one pipeline (the
+  default unless named); accepted value and invoices span pipelines unless
+  one is named. A period is `from`/`to` (days in the caller's own zone) or
+  `days` (1 to 366, default 90) ending today, so a saved relative period
+  stays relative. Finance reads every issued invoice, anybody else those of
+  deals they see. Nothing is stored: every figure is rebuilt from source rows
+  on each read. An export (at most 10,000 rows, `toCsv`) is audited
+  `CRM_METRIC_RECORDS_EXPORTED` with the metric and the row count.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

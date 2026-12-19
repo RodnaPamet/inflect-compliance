@@ -62,6 +62,7 @@ import {
     reassignOpenModuleTasksInTx,
     setModuleTaskReaderInTx,
     type ModuleTaskChange,
+    type ModuleTaskQuery,
     type ModuleTaskRow,
 } from '@/app-layer/usecases/task-module';
 import { ownReminderTimeZone } from '@/app-layer/usecases/task-reminders';
@@ -677,6 +678,35 @@ export interface CrmTaskQuery {
 }
 
 /**
+ * The task engine query one CRM task view asks, for whom, at an instant read
+ * in a zone. The task list and the sales report's overdue figure (P11.1) both
+ * ask it, so the figure counts exactly the tasks the overdue list shows.
+ */
+export function crmTaskModuleQuery(
+    ctx: RequestContext,
+    query: { assignee?: CrmTaskQuery['assignee']; view: CrmTaskViewFilter },
+    now: Date,
+    zone: string,
+): Omit<ModuleTaskQuery, 'about'> {
+    const { view } = query;
+    const statuses: readonly TaskStatus[] | undefined =
+        view === 'done' ? DONE_STATUSES : view === 'cancelled' ? ['CANCELED'] : view === 'all' ? undefined : OPEN_STATUSES;
+    const assigneeUserId =
+        query.assignee === 'me' ? (ctx.userId ?? '-') : query.assignee === 'unassigned' ? null : query.assignee;
+    return {
+        ...(assigneeUserId !== undefined ? { assigneeUserId } : {}),
+        statuses,
+        ...(view === 'overdue' ? { overdueAt: now } : {}),
+        ...(view === 'today'
+            ? {
+                  dueBefore: endOfLocalDay(localDateOf(now, zone), zone),
+                  alsoCompleted: { statuses: DONE_STATUSES, since: startOfLocalDay(localDateOf(now, zone), zone) },
+              }
+            : {}),
+    };
+}
+
+/**
  * Tasks the caller may see, soonest deadline first. `today` is My day: open
  * tasks due by the end of today in the caller's zone, overdue ones included,
  * and the tasks done since today began there; `overdue` is open tasks whose
@@ -692,10 +722,6 @@ export async function listCrmTasks(
     const view = query.view ?? 'open';
     const asked = query.timeZone == null ? null : canonicalTimeZone(query.timeZone);
     if (query.timeZone != null && !asked) throw badRequest('That is not a time zone.', { reason: 'CRM_TASK_TIME_ZONE' });
-    const statuses: readonly TaskStatus[] | undefined =
-        view === 'done' ? DONE_STATUSES : view === 'cancelled' ? ['CANCELED'] : view === 'all' ? undefined : OPEN_STATUSES;
-    const assigneeUserId =
-        query.assignee === 'me' ? (ctx.userId ?? '-') : query.assignee === 'unassigned' ? null : query.assignee;
     return runInTenantReadContext(ctx, async (db) => {
         // A zone the request names wins; otherwise the person's own (P05.3,
         // Europe/Sofia until they choose another on the notifications page).
@@ -718,18 +744,7 @@ export async function listCrmTasks(
             db,
             ctx,
             'CRM',
-            {
-                about,
-                ...(assigneeUserId !== undefined ? { assigneeUserId } : {}),
-                statuses,
-                ...(view === 'overdue' ? { overdueAt: now } : {}),
-                ...(view === 'today'
-                    ? {
-                          dueBefore: endOfLocalDay(localDateOf(now, zone), zone),
-                          alsoCompleted: { statuses: DONE_STATUSES, since: startOfLocalDay(localDateOf(now, zone), zone) },
-                      }
-                    : {}),
-            },
+            { about, ...crmTaskModuleQuery(ctx, { assignee: query.assignee, view }, now, zone) },
             { take: take + 1, cursor: query.cursor && isRecordId(query.cursor) ? query.cursor : null },
         );
         const items = await listItems(db, ctx, rows.slice(0, take).map((r) => toView(r, now)));

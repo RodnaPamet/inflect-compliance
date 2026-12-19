@@ -346,14 +346,12 @@ export interface ModuleTaskQuery {
     alsoCompleted?: { statuses: readonly TaskStatus[]; since: Date };
 }
 
-/** Module tasks the caller may see, soonest deadline first, then oldest. */
-export async function listModuleTasksInTx(
-    db: PrismaTx,
-    ctx: RequestContext,
-    moduleId: GrantedModuleId,
-    query: ModuleTaskQuery,
-    page: { take: number; cursor?: string | null },
-): Promise<ModuleTaskRow[]> {
+/**
+ * The one where clause a module's task list and its counts share (P11.1: a
+ * report's overdue figure counts exactly the tasks its drill-down lists). The
+ * row policies still decide which of them the caller may read.
+ */
+export function moduleTaskWhere(ctx: RequestContext, moduleId: GrantedModuleId, query: ModuleTaskQuery): Prisma.TaskWhereInput {
     const dueAt: Prisma.DateTimeNullableFilter = {};
     if (query.overdueAt) dueAt.lt = query.overdueAt;
     if (query.dueBefore) dueAt.lte = query.dueBefore;
@@ -364,20 +362,46 @@ export async function listModuleTasksInTx(
     const completed: Prisma.TaskWhereInput | null = query.alsoCompleted
         ? { status: { in: [...query.alsoCompleted.statuses] }, completedAt: { gte: query.alsoCompleted.since } }
         : null;
+    return {
+        tenantId: ctx.tenantId,
+        sourceModule: moduleId as GrantedModule,
+        deletedAt: null,
+        ...(query.about ? { links: { some: { entityType: query.about.entityType, entityId: query.about.entityId } } } : {}),
+        ...(query.assigneeUserId !== undefined ? { assigneeUserId: query.assigneeUserId } : {}),
+        ...(completed ? { OR: [due, completed] } : due),
+    };
+}
+
+/** Module tasks the caller may see, soonest deadline first, then oldest. */
+export async function listModuleTasksInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    moduleId: GrantedModuleId,
+    query: ModuleTaskQuery,
+    page: { take: number; cursor?: string | null },
+): Promise<ModuleTaskRow[]> {
     return db.task.findMany({
-        where: {
-            tenantId: ctx.tenantId,
-            sourceModule: moduleId as GrantedModule,
-            deletedAt: null,
-            ...(query.about ? { links: { some: { entityType: query.about.entityType, entityId: query.about.entityId } } } : {}),
-            ...(query.assigneeUserId !== undefined ? { assigneeUserId: query.assigneeUserId } : {}),
-            ...(completed ? { OR: [due, completed] } : due),
-        },
+        where: moduleTaskWhere(ctx, moduleId, query),
         orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
         take: page.take,
         ...(page.cursor ? { cursor: { id: page.cursor }, skip: 1 } : {}),
         select: MODULE_TASK_SELECT,
     });
+}
+
+/** How many of a module's tasks the query finds, and the latest change among them, counted by the database. */
+export async function countModuleTasksInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    moduleId: GrantedModuleId,
+    query: ModuleTaskQuery,
+): Promise<{ count: number; latestUpdatedAt: Date | null }> {
+    const found = await db.task.aggregate({
+        where: moduleTaskWhere(ctx, moduleId, query),
+        _count: { _all: true },
+        _max: { updatedAt: true },
+    });
+    return { count: found._count._all, latestUpdatedAt: found._max.updatedAt ?? null };
 }
 
 /** The fingerprint of a create command's input, for `createFingerprint`. */

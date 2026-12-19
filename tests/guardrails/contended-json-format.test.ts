@@ -416,9 +416,14 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // docs/agent-code-execution-design.md (D-L1-17, agent code
         // execution), after `docs/adr/0004-interactive-agent-runs.md` and
         // before `docs/agent-harness-contract.md` ('agent-c' < 'agent-h'),
-        // +3/-0 against main; the previous digest matched main's file before
-        // the insert.
-        keyOrderSha: '4d01e403b04a5d38462551abbd54d9906cf4341fd6d8f53c58ec453d6c9ca117',
+        // +3/-0, and by one sorted ADDITION,
+        // docs/inflect-business/sales-metrics.md (Inflect Business P11.1a, the
+        // CRM sales metric dictionary), after
+        // `docs/inflect-business/ownership-map.md` and before
+        // `docs/infleqt-audit-roadmap.md` ('o' < 's'; 'inflec' < 'infleq'),
+        // +3/-0. RECOMPUTED over the merged file with the guard's own
+        // `keyOrderSha`, not picked from either side.
+        keyOrderSha: '36d06e8ec80c25301ee2479f85e1b78e9ae439cec502214e5ece64572543f8a1',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
