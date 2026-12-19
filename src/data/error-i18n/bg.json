@@ -2029,5 +2029,16 @@
   "These dates overlap {0} ({1} to {2}).": "Тези дати се застъпват с {0} (от {1} до {2}).",
   "This cycle holds too many work items to delete in one step. Move some to another cycle first.": "Този цикъл съдържа твърде много работни елементи, за да бъде изтрит наведнъж. Първо преместете част от тях в друг цикъл.",
   "{0} belongs to another team.": "{0} принадлежи на друг екип.",
-  "{0} is completed and takes no work items.": "{0} е завършен и не приема работни елементи."
+  "{0} is completed and takes no work items.": "{0} е завършен и не приема работни елементи.",
+  "A template cannot be placed next to itself.": "Шаблон не може да бъде поставен до самия себе си.",
+  "A template item needs a title.": "Задачата от шаблон трябва да има заглавие.",
+  "A template name is at most {0} characters.": "Името на шаблон е най-много {0} знака.",
+  "A template needs a title for its items.": "Шаблонът трябва да има заглавие за задачите си.",
+  "A work item needs a type.": "Работната задача трябва да има тип.",
+  "The assignee must be an active member with a role in projects.": "Изпълнителят трябва да е активен член с роля в проектите.",
+  "The position names a template that is not in this project.": "Позицията посочва шаблон, който не е в този проект.",
+  "The template {0} is archived.": "Шаблонът {0} е архивиран.",
+  "The template's type {0} is archived. Choose another type.": "Типът {0} на шаблона е архивиран. Изберете друг тип.",
+  "This project already has a template named {0}.": "Този проект вече има шаблон с име {0}.",
+  "{0} is not a live field of this project.": "{0} не е активно поле на този проект."
 }

@@ -11,6 +11,8 @@
  * person in id order, unassigns them, each version increased, and writes one
  * audit entry by count, never a title.
  *
+ * Since A7c each pass also clears an item template's assignee (no key).
+ *
  * Since A5a each pass also clears the person values of custom fields naming
  * the member (`CustomFieldValue.userId`, a NO ACTION key), after the same
  * lock (Islestone's `clearPersonValuesInTx`). Later areas add the other
@@ -50,12 +52,14 @@ export async function clearPmRowsNamingMember(
     ctx: RequestContext,
     member: RemovedMember,
     pass: 1 | 2,
-): Promise<{ unassigned: number; personValuesCleared: number }> {
-    const { unassigned, personValuesCleared } = await withPmRowsVisible(db, async () => {
+): Promise<{ unassigned: number; personValuesCleared: number; templatesCleared: number }> {
+    const { unassigned, personValuesCleared, templatesCleared } = await withPmRowsVisible(db, async () => {
         await WorkItemMemberRepository.lockItemsNamingMember(db, member.tenantId, member.userId);
         return {
             unassigned: await WorkItemMemberRepository.unassignAll(db, member.tenantId, member.userId),
             personValuesCleared: await WorkItemMemberRepository.clearPersonValues(db, member.tenantId, member.userId),
+            // A7c: an item template's assignee (no key), cleared in both passes.
+            templatesCleared: await WorkItemMemberRepository.clearTemplateAssignee(db, member.tenantId, member.userId),
         };
     });
     if (unassigned > 0) {
@@ -90,7 +94,23 @@ export async function clearPmRowsNamingMember(
             metadata: { targetUserId: member.userId, itemCount: personValuesCleared, ...(pass === 2 ? { afterMembershipLock: true } : {}) },
         });
     }
-    return { unassigned, personValuesCleared };
+    if (templatesCleared > 0) {
+        await logEvent(db, ctx, {
+            action: 'ITEM_TEMPLATES_CLEARED_ON_MEMBER_REMOVAL',
+            entityType: 'TenantMembership',
+            entityId: member.membershipId,
+            details: `Cleared the assignee of ${templatesCleared} item template(s) before removing a member`,
+            detailsJson: {
+                category: 'entity_lifecycle',
+                entityName: 'WorkItemTemplate',
+                operation: 'updated',
+                changedFields: ['assigneeId'],
+            },
+            // The person, by id only (#5950).
+            metadata: { targetUserId: member.userId, templateCount: templatesCleared, ...(pass === 2 ? { afterMembershipLock: true } : {}) },
+        });
+    }
+    return { unassigned, personValuesCleared, templatesCleared };
 }
 
 export const pmMemberRemovalHook: MemberRemovalHook = {

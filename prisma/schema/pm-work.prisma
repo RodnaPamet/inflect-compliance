@@ -110,6 +110,8 @@ model Project {
   savedViews   SavedView[]
   /// A7a: the project's milestones.
   milestones   Milestone[]
+  /// A7c: the project's item templates.
+  itemTemplates WorkItemTemplate[]
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
@@ -173,6 +175,8 @@ model WorkItemType {
 
   tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   workItems WorkItem[]
+  /// A7c: the item templates of this type (RESTRICT: a type an active template names is not deleted).
+  templates WorkItemTemplate[]
 
   @@unique([tenantId, name])
   @@unique([id, tenantId])
@@ -354,6 +358,8 @@ model Label {
   tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   team      Team?           @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Cascade)
   workItems WorkItemLabel[]
+  /// A7c: the item templates that give this label.
+  templates WorkItemTemplateLabel[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, teamId, name])

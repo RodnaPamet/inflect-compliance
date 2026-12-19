@@ -214,6 +214,30 @@ export interface MilestoneAffordances {
     planItems: boolean;
 }
 
+/** An item template as `GET /pm/projects/:id/item-templates` returns it (A7c1). */
+export interface WorkItemTemplateData {
+    id: string;
+    projectId: string;
+    name: string;
+    title: string;
+    /** The document while it is current, else the stored text converted. */
+    description: ItemTextDocument | null;
+    typeId: string | null;
+    priority: WorkItemPriority;
+    labelIds: string[];
+    assigneeId: string | null;
+    dueInDays: number | null;
+    /** Field id → the value as a create takes it. */
+    customFields: Record<string, unknown>;
+    subItems: Array<{ title: string }>;
+    archived: boolean;
+}
+
+/** What a templates manager offers this viewer (`templateAffordances`, asked on the server). */
+export interface TemplateAffordances {
+    manageItemTemplates: boolean;
+}
+
 /** One day of a cycle's burn-up (A6b): items in scope, started (or done) and done at the day's end. */
 export interface BurnUpPointData {
     date: string;

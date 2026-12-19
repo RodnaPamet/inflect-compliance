@@ -21240,7 +21240,13 @@
       "MILESTONE_CREATED": "Създаден етап",
       "MILESTONE_UPDATED": "Променен етап",
       "MILESTONE_DELETED": "Изтрит етап",
-      "WORK_ITEM_MILESTONE_CHANGED": "Променен етап на работна задача"
+      "WORK_ITEM_MILESTONE_CHANGED": "Променен етап на работна задача",
+      "ITEM_TEMPLATE_CREATED": "Създаден шаблон на задача",
+      "ITEM_TEMPLATE_UPDATED": "Променен шаблон на задача",
+      "ITEM_TEMPLATE_ARCHIVED": "Архивиран шаблон на задача",
+      "ITEM_TEMPLATE_RESTORED": "Възстановен шаблон на задача",
+      "ITEM_TEMPLATE_DELETED": "Изтрит шаблон на задача",
+      "ITEM_TEMPLATES_CLEARED_ON_MEMBER_REMOVAL": "Изчистен изпълнител на шаблони при премахване на член"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21691,7 +21697,9 @@
       "cycle": "Цикъл",
       "cycle_schedule": "График на циклите",
       "work_item_transition": "Преход на работен елемент",
-      "milestone": "Етап"
+      "milestone": "Етап",
+      "work_item_template": "Шаблон на задача",
+      "work_item_template_label": "Етикет на шаблон на задача"
     }
   },
   "workspaceText": {

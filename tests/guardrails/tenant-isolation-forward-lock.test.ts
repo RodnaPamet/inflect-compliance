@@ -379,6 +379,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     WorkItemTransition: 'tests/integration/pm-cycles.test.ts',
     // PM A7a — a project's milestones.
     Milestone: 'tests/integration/pm-milestones.test.ts',
+    // PM A7c1 — a project's item templates and their labels.
+    WorkItemTemplate: 'tests/integration/pm-item-templates.test.ts',
+    WorkItemTemplateLabel: 'tests/integration/pm-item-templates.test.ts',
 };
 
 /**

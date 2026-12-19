@@ -1791,6 +1791,36 @@ As built (A7b2, the milestone pages):
   one milestone, and the affordances. Islestone's milestone forecast is not
   ported: forecasting lands with its own area.
 
+As built (A7c1, item templates):
+- **Model** (`prisma/schema/pm-planning.prisma`, migration
+  `20261219240000_pm_item_templates`): `WorkItemTemplate` (a project's: a
+  name unique in the project, a title, a description encrypted with its
+  document, a type (RESTRICT), a priority, an assignee checked and never
+  keyed, "due in N days" held to 0..3650 by CHECK, field values and sub-item
+  titles as JSON, `sortKey` in the C collation; archived or deleted by a
+  member who edits the project) and `WorkItemTemplateLabel` (cascading both
+  ways). Row-level security with the module policy on both. A member's
+  removal clears a template's assignee in both passes, audited by id.
+- **Usecases** (`usecases/pm/work-item-template.ts`, Islestone's without the
+  estimate) and routes: `GET`/`POST /pm/projects/:id/item-templates` and
+  `PATCH`/`DELETE /pm/projects/:id/item-templates/:templateId` under
+  `pm_projects.view` / `.edit` (Islestone's decision 71). Every save is
+  checked against the project as it is (labels it may carry, an active member
+  with a role in projects, live fields and options); an archived project's
+  templates are read-only.
+- **A create from a template** (`templateId` on `POST /pm/work-items`; the
+  title and type then come from the template unless the request names
+  them): the ONE projection (`domain/pm/work-item-template.ts`), the request
+  winning for every field it names, what no longer fits skipped and named in
+  `templateSkipped` and the create's audit entry, the template's sub-items
+  made in the same transaction under the graph lock (`insertTemplateItemInTx`,
+  the path A7c2's starter items take). A template's people are read
+  unlocked and each person the create names is locked after its own rows, a
+  removal's order. A create also takes its own field values now
+  (`customFields`, written in its transaction at version 1).
+- **Cut to A7c1**: project templates are A7c2's, the templates manager and
+  the create dialog's picker A7c3's.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

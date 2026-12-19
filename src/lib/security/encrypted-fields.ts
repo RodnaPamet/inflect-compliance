@@ -827,6 +827,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // (searched, shown in notifications).
     WorkItem: ['description', 'descriptionJson'],
     PmComment: ['body', 'bodyJson'],
+    // A7c: an item template's description, the same pair as an item's.
+    WorkItemTemplate: ['description', 'descriptionJson'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

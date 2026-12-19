@@ -532,6 +532,8 @@ model Tenant {
   pmCycles              Cycle[]
   pmWorkItemTransitions WorkItemTransition[]
   // A7a: milestones.
+  pmWorkItemTemplates      WorkItemTemplate[]
+  pmWorkItemTemplateLabels WorkItemTemplateLabel[]
   pmMilestones          Milestone[]
 
   @@index([organizationId])

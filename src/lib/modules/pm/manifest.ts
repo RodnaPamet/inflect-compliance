@@ -34,6 +34,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/projects/[projectId]/custom-fields/[fieldId]',
         'pm/projects/[projectId]/custom-fields/[fieldId]/options',
         'pm/projects/[projectId]/custom-fields/[fieldId]/options/[optionId]',
+        'pm/projects/[projectId]/item-templates',
+        'pm/projects/[projectId]/item-templates/[templateId]',
         'pm/projects/[projectId]/milestones',
         'pm/projects/[projectId]/milestones/[milestoneId]',
         'pm/projects/[projectId]/restore',

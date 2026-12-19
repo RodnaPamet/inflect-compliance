@@ -35,3 +35,66 @@ model Milestone {
   @@index([tenantId, projectId, sortKey])
   @@schema("pm")
 }
+
+/// An item template of a project (A7c; Islestone's 2.5c, owner decision 71):
+/// what a new item starts from. Everything it names is checked at save and
+/// again at use (`templateToCreateInput`, the one projection), where what no
+/// longer fits is skipped and named.
+model WorkItemTemplate {
+  id                    String           @id @default(cuid())
+  tenantId              String
+  projectId             String
+  /// Plaintext, sanitised; unique in the project.
+  name                  String
+  /// The new item's title (plaintext, sanitised).
+  title                 String
+  /// The plain-text projection of `descriptionJson` (ENCRYPTED, manifest).
+  description           String?
+  /// The description's item-text document as JSON (ENCRYPTED, manifest), written with `description`.
+  descriptionJson       String?
+  typeId                String?
+  priority              WorkItemPriority @default(NONE)
+  /// A member's user id, checked at save and at use; no key (a removed member is cleared by the module's removal hook).
+  assigneeId            String?
+  /// The new item's due date, this many days after the day it is made (0 to 3650, by CHECK).
+  dueInDays             Int?
+  /// Field id → value, as a value write takes it.
+  customFieldValuesJson Json?
+  /// The sub-items made with the item: `[{ title }]`.
+  subItemsJson          Json?
+  /// Fractional index within the project; `COLLATE "C"` in SQL.
+  sortKey               String
+  archivedAt            DateTime?
+  /// Who made it (an actor stamp; no key).
+  createdByUserId       String
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  tenant  Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project                 @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  type    WorkItemType?           @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  labels  WorkItemTemplateLabel[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, projectId, name])
+  @@index([tenantId, projectId, sortKey])
+  @@index([tenantId, typeId])
+  @@schema("pm")
+}
+
+/// A label an item template gives its items (A7c).
+model WorkItemTemplateLabel {
+  tenantId   String
+  templateId String
+  labelId    String
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  template WorkItemTemplate @relation(fields: [templateId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  label    Label            @relation(fields: [labelId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@id([templateId, labelId])
+  @@index([tenantId, templateId])
+  @@index([tenantId, labelId])
+  @@schema("pm")
+}
