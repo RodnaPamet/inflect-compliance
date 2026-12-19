@@ -191,6 +191,12 @@ export type CrmTemplateApplyKind = 'CREATE' | 'UPDATE' | 'UNCHANGED';
  */
 export type CrmTemplateRollbackKind = 'REVERT' | 'ARCHIVE' | 'UNLINK';
 
+/**
+ * What one recorded act did to the workspace's rule: an apply CREATED, UPDATED
+ * or left it UNCHANGED; a rollback REVERTED it, ARCHIVED it or UNLINKED it.
+ */
+export type CrmTemplateApplicationOutcome = 'CREATED' | 'UPDATED' | 'UNCHANGED' | 'REVERTED' | 'ARCHIVED' | 'UNLINKED';
+
 /** Decide a rollback of the application whose baseline is `baseline`, given the one before it (or none). */
 export function planTemplateRollback(
     baseline: CrmRuleTemplateValues,

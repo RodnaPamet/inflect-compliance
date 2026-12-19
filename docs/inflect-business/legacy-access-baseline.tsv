@@ -26,6 +26,7 @@ page	admin/crm/delivery-notes	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/order-settings	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/products	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/quote-settings	-	REFUSE	REFUSE	REFUSE
+page	admin/crm/rule-templates	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/stock	-	REFUSE	REFUSE	REFUSE
 page	admin/devices	-	ADMIT	ADMIT	REFUSE
 page	admin/dsar-requests	-	ADMIT	ADMIT	ADMIT
@@ -1581,6 +1582,7 @@ org-page	(root)	-	N/A	ADMIT	ADMIT
 org-page	audit	-	N/A	ADMIT	ADMIT
 org-page	controls	-	N/A	ADMIT	REFUSE
 org-page	crm	-	N/A	REFUSE	REFUSE
+org-page	crm/templates	-	N/A	REFUSE	REFUSE
 org-page	erp	-	N/A	REFUSE	REFUSE
 org-page	evidence	-	N/A	ADMIT	REFUSE
 org-page	initiatives	-	N/A	ADMIT	REFUSE

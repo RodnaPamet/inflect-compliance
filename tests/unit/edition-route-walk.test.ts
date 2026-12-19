@@ -699,7 +699,7 @@ describe('6. the organization console of an audit firm', () => {
     });
 });
 
-describe('6b. an organization\'s module pages (Inflect Business P01.4) and APIs (P11.3b)', () => {
+describe('6b. an organization\'s module pages (Inflect Business P01.4, P11.3b2) and APIs (P11.3b)', () => {
     afterEach(() => setModuleAllowlists(undefined, undefined));
 
     it('walks them on disk', () => {
@@ -709,6 +709,7 @@ describe('6b. an organization\'s module pages (Inflect Business P01.4) and APIs 
             '/api/org/firm/crm/rule-templates/templateId-1/status',
             '/api/org/firm/crm/rule-templates/templateId-1/versions',
             '/org/firm/crm',
+            '/org/firm/crm/templates',
             '/org/firm/erp',
             '/org/firm/pm',
         ]);
