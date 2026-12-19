@@ -14,6 +14,7 @@ import {
     mergeTemplateValues,
     parseTemplateValues,
     planTemplateRollback,
+    templatePersonAddressRuleIds,
     templateValuesHashInput,
     templateValuesRefusal,
     type CrmRuleTemplateValues,
@@ -99,5 +100,22 @@ describe('a rollback', () => {
         expect(planTemplateRollback(V1, null, { ...V1, taskDueInDays: 5 }, false)).toEqual({ kind: 'UNLINK', merge: null, keptLocal: ['taskDueInDays'] });
         // A rule scoped to one of the workspace's pipelines was changed too.
         expect(planTemplateRollback(V1, null, V1, true)).toEqual({ kind: 'UNLINK', merge: null, keptLocal: [] });
+    });
+});
+
+describe('a person’s address in a template’s text (P11.H)', () => {
+    it('is found as an e-mail address', () => {
+        expect(templatePersonAddressRuleIds({ taskTitle: 'Call ana.petrova@example.test today' })).toEqual(['crm.template.email_address']);
+    });
+
+    it('is found as an international telephone number', () => {
+        expect(templatePersonAddressRuleIds({ label: 'Ring +359 88 123 4567' })).toEqual(['crm.template.telephone_number']);
+        expect(templatePersonAddressRuleIds({ label: 'Ring +44(20)7946-0958' })).toEqual(['crm.template.telephone_number']);
+    });
+
+    it('is not read into ordinary configuration text', () => {
+        expect(templatePersonAddressRuleIds({ label: 'Idle deals', taskTitle: 'Call the customer within 10 days' })).toEqual([]);
+        expect(templatePersonAddressRuleIds({ taskTitle: 'Follow up by 2026-12-19 @ 10:00' })).toEqual([]);
+        expect(templatePersonAddressRuleIds({ taskTitle: 'Offer +15% on renewal' })).toEqual([]);
     });
 });

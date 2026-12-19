@@ -202,6 +202,12 @@ export interface CrmDealIdleEventData {
     revision: number;
     dealId: string;
     idleSince: Date;
+    /**
+     * The `CrmAutomationRun` that emitted the event (P11.H), so a firing, its
+     * execution and its audit row reconcile to one run. Null for an event
+     * queued by a build that did not name it.
+     */
+    runId: string | null;
 }
 
 /** Read a `CRM_DEAL_IDLE` event's data, or null when it is not that shape. */
@@ -214,5 +220,10 @@ export function parseCrmDealIdleEventData(data: unknown): CrmDealIdleEventData |
     if (typeof d.idleSince !== 'string') return null;
     const idleSince = new Date(d.idleSince);
     if (Number.isNaN(idleSince.getTime()) || idleSince.toISOString() !== d.idleSince) return null;
-    return { automationRuleId: d.automationRuleId, revision: d.revision, dealId: d.dealId, idleSince };
+    let runId: string | null = null;
+    if (d.runId !== undefined) {
+        if (typeof d.runId !== 'string' || d.runId.length === 0 || d.runId.length > 64) return null;
+        runId = d.runId;
+    }
+    return { automationRuleId: d.automationRuleId, revision: d.revision, dealId: d.dealId, idleSince, runId };
 }

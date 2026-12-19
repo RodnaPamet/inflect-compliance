@@ -15,10 +15,14 @@
  * outcome: SWEPT with its counts, AUTHOR_NOT_AUTHORISED when the author has
  * left or lost `crm.team_manage` (nothing is planned or emitted), BRAKE when
  * CRM's automation brake is on. Each event names the rule, the revision it was
- * planned under and the deal's idle period, and its stable key names the run,
- * so a later sweep can retry a period whose execution failed while the
- * firing's own unique key keeps the period to one follow-up.
+ * planned under, the deal's idle period and the run (`runId`, the run row's
+ * own id, chosen before anything is emitted), and its stable key names the
+ * run, so a later sweep can retry a period whose execution failed while the
+ * firing's own unique key keeps the period to one follow-up. The run row is
+ * written whatever happens to the emitting, so every event's run exists
+ * (P11.H: run ids reconcile with executions and firings).
  */
+import { randomUUID } from 'crypto';
 import type { RequestContext } from '@/app-layer/types';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { emitAutomationEvent } from '@/app-layer/automation/automation-bus';
@@ -34,6 +38,8 @@ export const CRM_AUTOMATION_SWEEP_JOB = 'crm-automation-sweep' as const;
 export type CrmAutomationRunOutcome = 'SWEPT' | 'AUTHOR_NOT_AUTHORISED' | 'BRAKE';
 
 export interface CrmAutomationRuleSweep {
+    /** The run row's id, chosen before anything is emitted; every event the run emitted names it. */
+    runId: string;
     ruleId: string;
     revision: number;
     outcome: CrmAutomationRunOutcome;
@@ -95,14 +101,11 @@ async function readEnabledRules(systemCtx: RequestContext): Promise<{ rules: Swe
     });
 }
 
-async function recordRun(
-    systemCtx: RequestContext,
-    sweep: CrmAutomationRuleSweep,
-    startedAt: Date,
-): Promise<void> {
+async function recordRun(systemCtx: RequestContext, sweep: CrmAutomationRuleSweep, startedAt: Date): Promise<void> {
     await runInTenantContext(systemCtx, (db) =>
         db.crmAutomationRun.create({
             data: {
+                id: sweep.runId,
                 tenantId: systemCtx.tenantId,
                 automationRuleId: sweep.ruleId,
                 revision: sweep.revision,
@@ -121,19 +124,44 @@ async function recordRun(
     );
 }
 
-/** Sweep one rule: plan as its author, emit one event per deal due a follow-up. */
-async function sweepRule(systemCtx: RequestContext, rule: SweptRule & { revision: NonNullable<SweptRule['revision']> }, now: Date): Promise<CrmAutomationRuleSweep> {
-    const base = { ruleId: rule.id, revision: rule.revision.revision, dealsConsidered: 0, eventsEmitted: 0, heldByLimit: 0, truncated: false };
-    if (!CRM_AUTOMATION_ACTIVE) return { ...base, outcome: 'BRAKE' };
+/** Record a run that stopped part way; a failure to record is logged, never thrown over the first. */
+async function recordPartialRun(systemCtx: RequestContext, progress: CrmAutomationRuleSweep, startedAt: Date): Promise<void> {
+    try {
+        await recordRun(systemCtx, { ...progress, truncated: true }, startedAt);
+    } catch (err) {
+        logger.error('crm-automation.partial_run_unrecorded', {
+            component: CRM_AUTOMATION_SWEEP_JOB,
+            tenantId: systemCtx.tenantId,
+            ruleId: progress.ruleId,
+            runId: progress.runId,
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
+}
+
+/**
+ * Sweep one rule: plan as its author, emit one event per deal due a follow-up.
+ * `progress` holds what has been emitted so far, so a run that stops part way
+ * still records the events it sent.
+ */
+async function sweepRule(
+    systemCtx: RequestContext,
+    rule: SweptRule & { revision: NonNullable<SweptRule['revision']> },
+    now: Date,
+    progress: CrmAutomationRuleSweep,
+): Promise<CrmAutomationRuleSweep> {
+    const { runId } = progress;
+    if (!CRM_AUTOMATION_ACTIVE) return Object.assign(progress, { outcome: 'BRAKE' as const });
     const author = await readCrmRuleAuthor(systemCtx.tenantId, rule.createdByUserId, rule.id, CRM_AUTOMATION_SWEEP_JOB);
-    if (!author) return { ...base, outcome: 'AUTHOR_NOT_AUTHORISED' };
+    if (!author) return Object.assign(progress, { outcome: 'AUTHOR_NOT_AUTHORISED' as const });
 
     const config = configOfRevision(rule.revision);
     const plan = await runInTenantReadContext(author, (db) => planIdleDealsInTx(db, author, rule.id, config, now));
+    progress.dealsConsidered = plan.candidates.length;
+    progress.heldByLimit = plan.candidates.filter((c) => c.decision === 'LIMIT_REACHED').length;
+    progress.truncated = plan.truncated;
     // The run's id names every event's stable key, so a later run's event is
     // a new execution: a period whose earlier execution failed is retried.
-    const runKey = `${now.getTime()}`;
-    let emitted = 0;
     for (const candidate of plan.candidates) {
         if (candidate.decision !== 'FIRE') continue;
         await emitAutomationEvent(author, {
@@ -145,25 +173,19 @@ async function sweepRule(systemCtx: RequestContext, rule: SweptRule & { revision
                 dealId: candidate.dealId,
                 idleSince: candidate.idleSince,
                 revision: rule.revision.revision,
-                runId: runKey,
+                runId,
             }),
             data: {
                 automationRuleId: rule.id,
                 revision: rule.revision.revision,
                 dealId: candidate.dealId,
                 idleSince: candidate.idleSince.toISOString(),
+                runId,
             },
         });
-        emitted += 1;
+        progress.eventsEmitted += 1;
     }
-    return {
-        ...base,
-        outcome: 'SWEPT',
-        dealsConsidered: plan.candidates.length,
-        eventsEmitted: emitted,
-        heldByLimit: plan.candidates.filter((c) => c.decision === 'LIMIT_REACHED').length,
-        truncated: plan.truncated,
-    };
+    return progress;
 }
 
 /** Sweep every enabled CRM rule of one workspace. */
@@ -184,8 +206,28 @@ export async function sweepCrmAutomationRules(tenantId: string, now: Date = new 
             continue;
         }
         const startedAt = new Date();
+        // The run's id is chosen first: every event names it, and the run row
+        // is written with it whether or not the emitting finished.
+        const progress: CrmAutomationRuleSweep = {
+            runId: randomUUID(),
+            ruleId: rule.id,
+            revision: rule.revision.revision,
+            outcome: 'SWEPT',
+            dealsConsidered: 0,
+            eventsEmitted: 0,
+            heldByLimit: 0,
+            truncated: false,
+        };
         try {
-            const sweep = await sweepRule(systemCtx, { ...rule, revision: rule.revision }, now);
+            let sweep: CrmAutomationRuleSweep;
+            try {
+                sweep = await sweepRule(systemCtx, { ...rule, revision: rule.revision }, now, progress);
+            } catch (err) {
+                // Events already sent name this run, so the run is recorded
+                // with what it sent; the rest is the next run's (truncated).
+                if (progress.eventsEmitted > 0) await recordPartialRun(systemCtx, progress, startedAt);
+                throw err;
+            }
             await recordRun(systemCtx, sweep, startedAt);
             outcome.rules.push(sweep);
         } catch (err) {
@@ -194,6 +236,8 @@ export async function sweepCrmAutomationRules(tenantId: string, now: Date = new 
                 component: CRM_AUTOMATION_SWEEP_JOB,
                 tenantId,
                 ruleId: rule.id,
+                runId: progress.runId,
+                eventsEmitted: progress.eventsEmitted,
                 error: err instanceof Error ? err.message : String(err),
             });
         }

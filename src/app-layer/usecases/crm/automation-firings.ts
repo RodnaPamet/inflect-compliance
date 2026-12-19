@@ -75,6 +75,7 @@ function resultOf(outcome: CrmFiringOutcome, data: CrmDealIdleEventData | null):
         kind: 'IDLE_DEAL_FOLLOW_UP',
         dealId: data?.dealId ?? null,
         revision: data?.revision ?? null,
+        runId: data?.runId ?? null,
     };
     if (outcome.kind === 'FIRED') {
         return {
@@ -232,6 +233,7 @@ async function fireAsAuthor(
                 taskId: task.id,
                 revision: latest.revision,
                 executionId,
+                runId: data.runId,
             },
         });
         return { kind: 'FIRED', firingId: firing.id, taskId: task.id };

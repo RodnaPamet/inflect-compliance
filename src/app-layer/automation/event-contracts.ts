@@ -179,6 +179,11 @@ export interface CrmDealIdleData {
     revision: number;
     dealId: string;
     idleSince: string;
+    /**
+     * The `CrmAutomationRun` row that emitted the event (P11.H). Optional: an
+     * event queued before it was named carries none.
+     */
+    runId?: string;
 }
 
 // ─── Discriminated union ───────────────────────────────────────────────

@@ -6270,7 +6270,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   database holds one booking per host time: the exclusion constraint
   `CrmBooking_host_no_overlap` over the blocked range (meeting plus
   buffers) of every HELD, CONFIRMED, ATTENDED or NO_SHOW booking, so two
-  holds of one slot leave one (409 `CRM_BOOKING_SLOT_TAKEN`). A hold
+  holds of one slot leave one (409 `CRM_BOOKING_SLOT_TAKEN`). A hold and a
+  customer's move take `lockHostBookingsInTx` (one advisory lock per host)
+  before the lapsed-hold expiry and the insert: without it, racing inserts
+  deadlocked in that constraint and a loser answered 500 (#6567). A hold
   lapses by the DATABASE clock (trigger `crm_booking_guard` refuses
   confirming a lapsed hold); the next hold needing its time stamps it
   EXPIRED a few seconds after it lapsed on CRM's clock, never sooner. A
@@ -6783,7 +6786,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `crm-automation-sweep` per workspace with an enabled CRM rule (the executor
   registry pauses it where CRM is not held); the sweep writes one
   `CrmAutomationRun` per rule and emits one `CRM_DEAL_IDLE` per deal on the
-  bus, creating nothing. The event dispatcher claims an execution and hands a
+  bus, creating nothing. The run's id is chosen BEFORE anything is emitted
+  and named by every event (`runId`, also in its stable key), execution
+  result, firing and `CRM_AUTOMATION_RULE_FIRED` audit row, and a run that
+  stops part way is still recorded with what it sent (P11.H): never write the
+  run row under an id of its own again. The event dispatcher claims an execution and hands a
   module rule to `runModuleRuleAction` (`src/app-layer/automation/module-actions.ts`,
   the ONE seam to each module's `automation-actions.ts`), which asks the
   module is held WHEN IT RUNS, then CRM's action decides everything again
@@ -6813,7 +6820,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `usecases/crm/rule-template{s,-apply}.ts`). A template is CONFIGURATION
   only (the rule's label, numbers and follow-up title; never a record, a
   person, a pipeline or a credential; text refused with the egress scanner's
-  secret rules, `CRM_RULE_TEMPLATE_SECRET`), kept by the ORGANIZATION (no
+  secret rules and the template's own address rules, an e-mail address or a
+  telephone number, which the egress rules do not look for (P11.H),
+  `CRM_RULE_TEMPLATE_SECRET`), kept by the ORGANIZATION (no
   `tenantId`) and changed only by a new numbered version, written once
   (trigger). The organization's administrators write it at
   `/api/org/:slug/crm/rule-templates…` (`canManageModules`; reading takes

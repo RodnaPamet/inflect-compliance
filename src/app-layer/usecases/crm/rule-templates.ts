@@ -41,6 +41,7 @@ import {
     CRM_RULE_TEMPLATE_NAME_MAX,
     CRM_RULE_TEMPLATE_VERSIONS_MAX,
     CRM_RULE_TEMPLATES_MAX,
+    templatePersonAddressRuleIds,
     templateValuesHashInput,
     templateValuesRefusal,
     type CrmRuleTemplateValues,
@@ -116,16 +117,19 @@ export function templateValuesOf(input: CrmRuleTemplateValues): CrmRuleTemplateV
 
 /**
  * A template travels to every workspace of the organization, so text that
- * looks like a secret (a key, a token, a connection string) or a person's
- * address is refused, by the same rules that stop an agent sending one out.
- * Only the rule ids are reported, never the text.
+ * looks like a secret (a key, a token, a connection string) is refused by the
+ * same rules that stop an agent sending one out, and a person's address (an
+ * e-mail address or a telephone number) by the template's own rule, because
+ * the egress rules look for no address (P11.H). Only the rule ids are
+ * reported, never the text.
  */
 function assertNoSecret(texts: Record<string, string>): void {
     const scan = scanEgress(texts);
-    if (scan.verdict !== 'clean') {
+    const ruleIds = [...(scan.verdict === 'clean' ? [] : scan.ruleIds), ...templatePersonAddressRuleIds(texts)];
+    if (ruleIds.length > 0) {
         throw badRequest('A template cannot carry a secret, a credential or a person\u2019s address.', {
             reason: 'CRM_RULE_TEMPLATE_SECRET',
-            ruleIds: scan.ruleIds,
+            ruleIds,
         });
     }
 }
