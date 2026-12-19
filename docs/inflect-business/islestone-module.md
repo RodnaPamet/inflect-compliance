@@ -1471,6 +1471,42 @@ As built (A4b, projects):
 - **Cut to A2**: no due date, initiative, custom fields, rates or templates;
   each arrives with its part.
 
+As built (A5a, custom fields and saved views: the model, the usecases and
+the routes):
+- **The model.** `prisma/schema/pm-fields.prisma`, in `pm`: Islestone's 2.4
+  tables `CustomField`, `CustomFieldOption`, `CustomFieldValue` and
+  `SavedView` with their three enums, migration
+  `20261219200000_pm_custom_fields_and_views` (COLLATE "C" on both sort keys,
+  the value's one-column CHECK, the checkbox and text caps, one value per item
+  and field, row-level security with `module_visibility`). A value carries its
+  item's and its field's project in both composite keys, so a move to another
+  project clears the moved items' values first; a person value names a member
+  through a NO ACTION key, cleared by the module's member-removal hook after
+  the same id-ordered lock as the unassignment (`lockItemsNamingMember`).
+- **Fields** are defined under `pm_projects.edit` (Islestone's decision 58)
+  and read under `pm_projects.view`, under `/pm/projects/:projectId/custom-fields`:
+  eight types, a type that never changes, archived and never deleted, options
+  archived or deleted while no value holds them (`OPTION_IN_USE`), at most 50
+  fields a project and 200 options a field.
+- **Values** are written under `pm_work_items.edit`
+  (`PUT /pm/work-items/:workItemId/custom-fields/:fieldId`, `If-Match`
+  optional): one versioned write, then the rows replaced, audited by naming
+  the field, never the value. The detail read answers `customFields`.
+- **Saved views** under `/pm/views`, on the `pm_views` keys: personal or
+  shared, a VIEWER saving only personal ones, only the creator changing one,
+  a module Admin (`pm_admin.manage`) deleting another person's shared view as
+  `SAVED_VIEW_MODERATED`. The configuration (`PmSavedViewConfigSchema`) names
+  exactly what the module's views have today: the work-item filters and a
+  field's `cf.<id>`, the manual and recently changed orders, the board's
+  lanes, the list and board layouts. A stored configuration that no longer
+  parses reads as the defaults.
+- **Cut to A5a**: the list's sorts by created, due date, priority, key and a
+  field (with the priority rank and the sort indexes), the field filters and
+  the values on list rows are A5b's; the field manager, the values on the
+  detail, the columns, lanes and the views menu are A5c's; field sets (A10),
+  a create's initial values and templates' values (A7) arrive with their
+  parts.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

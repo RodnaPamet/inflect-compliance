@@ -62,6 +62,8 @@ export interface PmSettingsAffordances {
     createProject: boolean;
     editProject: boolean;
     archiveProject: boolean;
+    /** Define a project's custom fields (A5a). */
+    manageCustomFields: boolean;
 }
 
 /** The tenant-relative paths each list is read from (and revalidated by). */

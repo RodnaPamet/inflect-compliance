@@ -99,9 +99,12 @@ model Project {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  team      Team       @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  workItems WorkItem[]
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team         Team          @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  workItems    WorkItem[]
+  /// A5a: the project's custom fields and its saved views.
+  customFields CustomField[]
+  savedViews   SavedView[]
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
@@ -230,12 +233,14 @@ model WorkItem {
   parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   subItems  WorkItem[]        @relation("PmWorkItemParent")
 
-  relationsFrom WorkItemRelation[] @relation("PmWorkItemRelationFrom")
-  relationsTo   WorkItemRelation[] @relation("PmWorkItemRelationTo")
-  labels        WorkItemLabel[]
-  comments      PmComment[]
-  watchers      WorkItemWatcher[]
-  links         WorkItemLink[]
+  relationsFrom     WorkItemRelation[] @relation("PmWorkItemRelationFrom")
+  relationsTo       WorkItemRelation[] @relation("PmWorkItemRelationTo")
+  labels            WorkItemLabel[]
+  comments          PmComment[]
+  watchers          WorkItemWatcher[]
+  links             WorkItemLink[]
+  /// A5a: the item's custom-field values.
+  customFieldValues CustomFieldValue[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])

@@ -759,6 +759,16 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     WorkItemLabel:
         'repositories/pm/LabelRepository.ts drains one label\'s rows (equality on tenantId and labelId, ORDER BY workItemId, ' +
         'take 500), served by [tenantId, labelId, workItemId].',
+    CustomField:
+        "repositories/pm/CustomFieldRepository.ts lists one project's fields (equality on tenantId and projectId, ORDER BY "
+        + 'sortKey, id, take 50) and reads the given ids; served by [tenantId, projectId, sortKey] (A5a).',
+    CustomFieldValue:
+        "repositories/pm/CustomFieldRepository.ts reads one item's values (equality on tenantId and workItemId, ORDER BY id, "
+        + "take 200) and one item's held options of a field; served by [tenantId, workItemId] (A5a).",
+    SavedView:
+        "repositories/pm/SavedViewRepository.ts lists the views a person may read (equality on tenantId, the person's own or "
+        + 'SHARED, an optional projectId, ORDER BY name, id, take 201), served by [tenantId, createdByUserId, projectId] and '
+        + '[tenantId, visibility, projectId]; a workspace holds tens of views (A5a).',
     CrmQuoteDocumentLink:
         'usecases/crm/quote-documents.ts reads one revision\'s customer links newest first (equality on tenantId ' +
         'and revisionId, ORDER BY createdAt DESC, take 100), served by [tenantId, revisionId, createdAt]; a ' +

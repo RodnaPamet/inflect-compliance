@@ -669,7 +669,7 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
         async (route, role) => {
             const el = await renderAs(route, withPmRole(role, 'ADMIN'));
             expect(el.type).not.toBe(ForbiddenPage);
-            expect(el.props.affordances).toEqual({ manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true });
+            expect(el.props.affordances).toEqual({ manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true, manageCustomFields: true });
             expect(readsStarted()).toEqual([]);
         },
     );
