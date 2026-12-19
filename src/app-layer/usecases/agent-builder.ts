@@ -20,7 +20,10 @@
  * grants, kill switch and decision log, and its authority only narrows.
  *
  * What makes it the builder's: the tools it offers are the agent tools of the
- * Inflect Business modules the workspace holds (`MCP_MODULE_READ_TOOL_NAMES`),
+ * Inflect Business modules the workspace holds: their read tools
+ * (`MCP_MODULE_READ_TOOL_NAMES`) and, once module proposals are released
+ * (`MODULE_PROPOSALS_IMPLEMENTED`), their propose tools
+ * (`MCP_MODULE_PROPOSE_TOOL_NAMES`), which queue a proposal a person decides,
  * and the agents it shows are those whose whole authority is such tools
  * (`isBuilderAgent`): not retired, not an auditor, not a legacy placeholder,
  * and no grant of a legacy or external tool. An agent holding a legacy tool
@@ -29,13 +32,20 @@
  * The builder derives what the register asks for, and takes none of it from
  * the caller: the autonomy level is the highest any chosen tool needs, the
  * data scope the widest any of them reaches on every call, the agent is first
- * party, a deployer's, and reversible (it reads and answers; proposals come
- * through the one queue in a later step). The EU AI Act questionnaire is the
+ * party, a deployer's, and reversible (it reads and answers, and what it
+ * proposes waits in the one proposal queue for a person, who approves it as
+ * their own act). The EU AI Act questionnaire is the
  * person's to answer, all four questions.
  */
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
-import { MCP_MODULE_READ_TOOL_NAMES, mcpToolCapabilityClass, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
+import {
+    MCP_MODULE_PROPOSE_TOOL_NAMES,
+    MCP_MODULE_READ_TOOL_NAMES,
+    mcpToolCapabilityClass,
+    moduleOfMcpTool,
+} from '@/lib/mcp/tool-catalogue';
+import { MODULE_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
 import { baseDataScopeForTool } from '@/lib/mcp/tool-data-scope';
 import { AUTONOMY_REQUIRED_BY_CAPABILITY } from '@/lib/agentic/autonomy-ceiling';
 import { agentTemplateFor, agentTemplatesFor } from '@/lib/modules/agent-templates';
@@ -101,15 +111,27 @@ export type BuilderRefusal = 'NO_MODULE_TOOLS' | 'TOOL_NOT_OFFERED' | 'TEMPLATE_
 export interface BuilderTool {
     name: string;
     module: GrantedModuleId;
+    /** A read answers; a propose tool queues a proposal a person decides. */
+    capability: 'read' | 'propose';
 }
 
-/** The agent tools of the modules a workspace holds, module by module. */
+/**
+ * The agent tools of the modules a workspace holds, module by module, reads
+ * first. A module's propose tools join only while module proposals are
+ * released: the brake that withdraws them from every engine's catalogue
+ * withdraws them here too, so the builder never saves a tool no run is offered.
+ */
 export function builderToolsFor(held: readonly GrantedModuleId[] | null | undefined): BuilderTool[] {
     const holds = new Set(held ?? []);
     return (Object.keys(MCP_MODULE_READ_TOOL_NAMES) as GrantedModuleId[])
         .sort()
         .filter((m) => holds.has(m))
-        .flatMap((m) => MCP_MODULE_READ_TOOL_NAMES[m].map((name) => ({ name, module: m })));
+        .flatMap((m): BuilderTool[] => [
+            ...MCP_MODULE_READ_TOOL_NAMES[m].map((name) => ({ name, module: m, capability: 'read' as const })),
+            ...(MODULE_PROPOSALS_IMPLEMENTED
+                ? MCP_MODULE_PROPOSE_TOOL_NAMES[m].map((name) => ({ name, module: m, capability: 'propose' as const }))
+                : []),
+        ]);
 }
 
 /**

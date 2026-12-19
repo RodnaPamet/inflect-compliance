@@ -15,7 +15,7 @@
  * approved version into a run definition is
  * `src/app-layer/usecases/agent-profile-runs.ts`.
  */
-import { MCP_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_PROPOSE_TOOL_NAMES, isModuleProposeTool } from '@/lib/mcp/tool-catalogue';
 
 import type { AgentDriver } from './agent-driver';
 import type { FlowStepSpec } from './agent-flow';
@@ -196,12 +196,13 @@ export function profileRunLabel(
  * tools are all propose tools therefore offers it nothing, and the run would
  * settle `EMPTY_CATALOGUE` having sent nothing. The Test-run start refuses it
  * up front (`TEST_RUN_NO_READ_TOOL`), and the Behaviour tab disables the
- * button with the same reason. Every tool not on the propose catalogue is a
- * read tool, an external tool included, so this asks the propose list only.
+ * button with the same reason. Every tool not on a propose catalogue is a
+ * read tool, an external tool included, so this asks the propose lists only:
+ * the legacy product's and every module's (P11.3c3).
  */
 export function profileNamesNoReadTool(toolNames: readonly string[]): boolean {
     const propose: readonly string[] = MCP_PROPOSE_TOOL_NAMES;
-    return !toolNames.some((name) => !propose.includes(name));
+    return !toolNames.some((name) => !propose.includes(name) && !isModuleProposeTool(name));
 }
 
 // ─── Which engines run a profile ────────────────────────────────────

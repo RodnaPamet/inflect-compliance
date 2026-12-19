@@ -9986,6 +9986,10 @@
         "instructionsHint": "What the agent should do, in plain words. Instructions teach; they never grant a tool.",
         "tools": "Tools",
         "toolsHint": "The agent may use only the tools ticked here, and only while the workspace holds their module.",
+        "capability": {
+          "read": "Reads",
+          "propose": "Proposes"
+        },
         "triggers": "How it starts",
         "triggersHint": "Who or what may start it.",
         "buildSave": "Build agent",

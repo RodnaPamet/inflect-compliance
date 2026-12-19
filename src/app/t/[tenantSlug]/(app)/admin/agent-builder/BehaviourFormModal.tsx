@@ -202,6 +202,11 @@ export function BehaviourFormModal({
                                         <StatusBadge variant="neutral" size="sm">
                                             {tool.module}
                                         </StatusBadge>
+                                        <StatusBadge variant={tool.capability === 'propose' ? 'info' : 'neutral'} size="sm">
+                                            {tool.capability === 'propose'
+                                                ? t('agentBuilder.form.capability.propose')
+                                                : t('agentBuilder.form.capability.read')}
+                                        </StatusBadge>
                                     </label>
                                 </li>
                             ))}

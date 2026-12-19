@@ -126,8 +126,8 @@ const B = EN.admin.agentBuilder as {
 };
 
 const TOOLS = [
-    { name: 'crm_get_sales_metrics', module: 'CRM' as const },
-    { name: 'crm_list_deals', module: 'CRM' as const },
+    { name: 'crm_get_sales_metrics', module: 'CRM' as const, capability: 'read' as const },
+    { name: 'crm_list_deals', module: 'CRM' as const, capability: 'read' as const },
 ];
 const TEMPLATE = {
     key: 'CRM:pipelineReview',

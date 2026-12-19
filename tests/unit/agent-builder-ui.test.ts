@@ -226,7 +226,7 @@ describe('the form', () => {
     });
 
     it('copies a template with only the tools the workspace is offered', () => {
-        const form = formFromTemplate(TEMPLATE, [{ name: 'crm_list_deals', module: 'CRM' }], 'Weekly pipeline');
+        const form = formFromTemplate(TEMPLATE, [{ name: 'crm_list_deals', module: 'CRM', capability: 'read' }], 'Weekly pipeline');
         expect(form.name).toBe('Weekly pipeline');
         expect(form.toolNames).toEqual(['crm_list_deals']);
         expect(form.templateKey).toBe('CRM:pipelineReview');
@@ -261,7 +261,7 @@ describe('the form', () => {
 
     it('builds the bodies the routes take, every classification question answered', () => {
         const form = {
-            ...formFromTemplate(TEMPLATE, [{ name: 'crm_list_deals', module: 'CRM' as const }], '  Weekly  '),
+            ...formFromTemplate(TEMPLATE, [{ name: 'crm_list_deals', module: 'CRM' as const, capability: 'read' as const }], '  Weekly  '),
             toolNames: ['crm_list_deals', 'crm_get_sales_metrics'],
         };
         expect(buildBody(form)).toEqual({
