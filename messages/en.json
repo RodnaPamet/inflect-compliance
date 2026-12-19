@@ -27902,7 +27902,9 @@
           "discardTitle": "Discard this work item?",
           "discardBody": "What you typed will be lost.",
           "discardConfirm": "Discard work item",
-          "keepEditing": "Keep editing"
+          "keepEditing": "Keep editing",
+          "noTemplate": "No template",
+          "templateHint": "The template's sub-items and field values are added when you create the work item."
         },
         "fields": {
           "title": "Title",
@@ -27916,7 +27918,8 @@
           "dueDate": "Due date",
           "startDate": "Start date",
           "cycle": "Cycle",
-          "milestone": "Milestone"
+          "milestone": "Milestone",
+          "template": "Template"
         },
         "projects": {
           "title": "Projects",
@@ -28092,6 +28095,46 @@
         },
         "milestone": {
           "none": "No milestone"
+        },
+        "templates": {
+          "open": "Templates",
+          "title": "Item templates for {project}",
+          "description": "What a new work item of this project can start from. The create dialog offers each live template.",
+          "listHeading": "Templates",
+          "loading": "Loading templates…",
+          "empty": "No templates yet.",
+          "archived": "Archived",
+          "makes": "Makes: {title} · sub-items: {count}",
+          "edit": "Edit",
+          "editNamed": "Edit {name}",
+          "archive": "Archive",
+          "archiveNamed": "Archive {name}",
+          "unarchive": "Restore",
+          "unarchiveNamed": "Restore {name}",
+          "delete": "Delete",
+          "deleteNamed": "Delete {name}",
+          "deleted": "Template {name} deleted.",
+          "undo": "Undo",
+          "failed": "This could not be saved. Try again.",
+          "createHeading": "New template",
+          "editHeading": "Edit {name}",
+          "name": "Template name",
+          "itemTitle": "Work item title",
+          "itemDescription": "Work item description",
+          "type": "Type",
+          "priority": "Priority",
+          "assignee": "Assignee",
+          "labels": "Labels",
+          "dueInDays": "Due in days",
+          "dueInDaysHint": "Optional. The due date is this many days after the day the work item is made.",
+          "dueInDaysInvalid": "Due in days is a whole number from 0 to {max}.",
+          "subItems": "Sub-items",
+          "subItemsHint": "One title per line, at most {max}; each becomes a sub-item.",
+          "required": "A template needs a name and a work item title.",
+          "create": "Create template",
+          "save": "Save template",
+          "cancelEdit": "Cancel",
+          "done": "Done"
         }
       },
       "settings": {
