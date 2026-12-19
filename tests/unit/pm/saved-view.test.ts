@@ -36,7 +36,7 @@ describe('the saved-view configuration', () => {
         expect(PmSavedViewConfigSchema.safeParse({ filters: { milestoneId: ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ filters: { 'cf.a b': ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ sort: 'title' }).success).toBe(false);
-        expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'cycle' }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'milestone' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'cf:a b' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ timeline: { zoom: 'week' } }).success).toBe(false);
     });

@@ -144,11 +144,11 @@ const STAGE: WorkItemViewConfig['customFields'][number] = {
     ],
 };
 
-function renderBoard(opts: { affordances?: WorkItemAffordances; laneBy?: LaneBy; fields?: WorkItemViewConfig['customFields'] } = {}) {
+function renderBoard(opts: { affordances?: WorkItemAffordances; laneBy?: LaneBy; fields?: WorkItemViewConfig['customFields']; cycles?: WorkItemViewConfig['cycles'] } = {}) {
     const can = opts.affordances ?? ALL;
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? CONFIG.customFields }} affordances={can}>
+            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? CONFIG.customFields, cycles: opts.cycles ?? CONFIG.cycles }} affordances={can}>
                 <WorkItemBoard
                     scope={{ projectId: 'p-web' }}
                     columns={stateColumns(CONFIG.states)}
@@ -252,6 +252,31 @@ describe('the PM board', () => {
         expect(put[0]).toBe('/api/t/acme/pm/work-items/w-1/custom-fields/cf-stage');
         expect(put[1].method).toBe('PUT');
         expect(JSON.parse(put[1].body as string)).toEqual({ value: null });
+    });
+
+    it("groups the cards by cycle, oldest first, and a move across lanes sets the item's cycle (A6c3)", async () => {
+        const cycles = [
+            { id: 'cy-2', teamId: 't-core', number: 2, name: 'Launch', startsOn: '2026-12-28', endsOn: '2027-01-10', status: 'upcoming' as const },
+            { id: 'cy-1', teamId: 't-core', number: 1, name: null, startsOn: '2026-12-14', endsOn: '2026-12-27', status: 'current' as const },
+        ];
+        answerColumns([item({ cycleId: 'cy-1' }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1', cycleId: 'cy-2' })]);
+        renderBoard({ laneBy: 'cycle', cycles });
+        await screen.findByText('Fix the footer');
+        const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+        expect(headings.indexOf('Cycle 1')).toBeLessThan(headings.indexOf('Launch'));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ cycleId: 'cy-2', version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).toHaveTextContent('Lane Launch.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-1/cycle'))).toBe(true));
+        const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/w-1/cycle'))! as [string, RequestInit];
+        expect(put[1].method).toBe('PUT');
+        expect(JSON.parse(put[1].body as string)).toEqual({ cycleId: 'cy-2' });
     });
 
     it('has no axe violations', async () => {
