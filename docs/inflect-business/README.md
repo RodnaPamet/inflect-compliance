@@ -21,6 +21,8 @@ dependency in either direction.
 |---|---|
 | [ownership-map.md](ownership-map.md) | Which module owns each route root, side door, role, job and model, and what the gates admit for each legacy workspace profile, route by route ([ownership-map.json](ownership-map.json), [legacy-access-baseline.tsv](legacy-access-baseline.tsv)) |
 | [module-contracts.md](module-contracts.md) | Grants, the module switcher, isolated navigation, external books, and what the modules may assume about each other |
+| [module-events.asyncapi.json](module-events.asyncapi.json) | Every event a module writes to its outbox, by name and version, as an AsyncAPI 3.0 document generated from `src/lib/modules/<module>/events.ts` (D16, D17) |
+| [module-shared-tables.json](module-shared-tables.json) | Every Platform or shared table each module's code reads or writes directly, with the reason and the service call that would replace it in a split (D17) |
 | [journeys.md](journeys.md) | The two published lead-to-invoice journeys, the standalone CRM journeys used as acceptance references, and the video exclusion |
 | [acceptance-cases.md](acceptance-cases.md) | Acceptance cases and rollback owners for both legacy profiles, CRM only, ERP only and the bundle |
 | [nap-responsibilities.md](nap-responsibilities.md) | Taxpayer, issuer, filer and outlet kept apart; each direct-submission claim classified by evidence |

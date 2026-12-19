@@ -5279,7 +5279,20 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   change that alters what a grant, an opt-out or a module key admits, and an
   older worker then leaves newer work alone (`NEWER_POLICY`, retried). Never
   publish a held-back event, and never re-publish a stale one: whether its
-  effect happened is the consumer's to say.
+  effect happened is the consumer's to say. Every event follows a contract
+  its module publishes (microservice enabler E1, D16/D17): a dotted name and a
+  version in `src/lib/modules/<m>/events.ts`, naming its consumer and the
+  records it may carry; `appendModuleEvent` refuses an undeclared one and
+  records the name and version on the row (CHECK `…_contract_shape`, frozen by
+  the one-way trigger), and a dispatcher that does not know a row's contract
+  at its version leaves it (`deferred_newer_contract`). A new event is a new
+  contract, a changed payload a raised version, and
+  `docs/inflect-business/module-events.asyncapi.json` is regenerated with
+  `UPDATE_MODULE_EVENTS_ASYNCAPI=1`. Each Platform or shared table a module's
+  code reaches directly is listed with its reason in
+  `docs/inflect-business/module-shared-tables.json`
+  (`tests/guardrails/module-shared-table-census.test.ts`, E2): a new reach is
+  a reviewed entry, the inventory a split would turn into calls.
 - **Legacy work about a module's record asks again when it acts** (P02.H).
   `executeAction` reads a task's `sourceModule` before any automation action
   (every dispatcher comes through it) and refuses with `MODULE_NOT_HELD` where

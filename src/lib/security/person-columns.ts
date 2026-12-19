@@ -165,6 +165,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'TrustCenter.displayName': "The workspace's public trust-center name.",
     'ModuleOutboxEvent.jobName':
         'The background job that consumes a module event (`crm-…` / `erp-…`): a code, never a person.',
+    'ModuleOutboxEvent.eventName':
+        "The published contract a module event follows, such as crm.deal.stage_changed (microservice enabler E1): a code identifier.",
     'CrmPipeline.name': "A sales pipeline's name (CRM P04): configuration a sales manager writes, like a workspace name.",
     'CrmStage.name': "A pipeline stage's name (CRM P04): configuration, such as New, Quote or Won.",
     'CrmProduct.productName': "A catalogue product's name (CRM P06.1): what is sold, such as a service package.",

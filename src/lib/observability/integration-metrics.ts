@@ -2503,6 +2503,7 @@ export function recordModuleOutboxDispatch(result: {
     published: number;
     heldBack: number;
     deferredNewerPolicy: number;
+    deferredNewerContract: number;
     publishFailed: number;
     staleUnconsumed: number;
     purged: number;
@@ -2515,6 +2516,7 @@ export function recordModuleOutboxDispatch(result: {
         published: result.published,
         held_back: result.heldBack,
         deferred_newer_policy: result.deferredNewerPolicy,
+        deferred_newer_contract: result.deferredNewerContract,
         publish_failed: result.publishFailed,
         stale_unconsumed: result.staleUnconsumed,
         purged: result.purged,

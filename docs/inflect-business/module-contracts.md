@@ -633,7 +633,6 @@ was queued.
   `crm-…` / `erp-…` (the boundary checks hold the name, and
   `tests/unit/module-registry.test.ts` holds every such job equal to its
   manifest's `jobs`). Every other job is Platform's or the legacy product's.
-  No module ships a job yet.
 - **Admission is read when the job runs.** The executor registry, which every
   entrypoint (worker, scheduler, cron, CLI) executes through, asks
   `readModuleJobAdmission(module, payload)` before running a module's job. A
@@ -710,6 +709,21 @@ was queued.
     reported in a transaction of its own, once by the sink's event id under
     a lock per event, and consumes its request after the run, asking for
     another in the same transaction when events are left.
+  - *Published contracts* (microservice enabler E1). Every event follows a
+    contract its module declares in `src/lib/modules/<m>/events.ts`: a dotted
+    name led by the module's root (`crm.deal.stage_changed`), a version from 1,
+    the one consumer job and the records it may name. `appendModuleEvent`
+    refuses an event no contract declares, and the row records the contract's
+    name and version (a CHECK holds the pair and the module's prefix, and the
+    one-way trigger freezes both). The contracts are published as an AsyncAPI
+    3.0 document, [module-events.asyncapi.json](module-events.asyncapi.json),
+    generated from the declarations and held equal to them by
+    `tests/unit/module-event-contracts.test.ts`. A dispatcher that does not
+    know a row's contract at its version leaves it for a newer build
+    (`deferred_newer_contract`, never held back), as it leaves a newer policy
+    revision. A change to what an event carries raises its version; a new
+    event is a new contract. Rows written before contracts were recorded name
+    none and are published as before.
   - *Policy revision.* Every event records `MODULE_POLICY_REVISION`, the
     revision of the module access rules its writer enforced, and so does every
     worker decision the registry logs. A dispatcher or worker running older
@@ -751,6 +765,35 @@ was queued.
 - Built in P02.3 (jobs, contexts and owning-client reads), P02.3b (the
   outbox and the policy revision) and the P02 review (automation and email
   re-checked when they act).
+
+### D17. Modules stay in one application, ready to be split
+
+The owner's decision of 2026-12-19 stands: the modules are built in one
+application, with one database and one identity; a module may run in its own
+container from the same image, and none is extracted into a service. Each
+phase still adds what a later split would need, where it fits, so that moving
+a module out would be work on the boundary and not a rewrite:
+
+- **E1. Versioned, published event contracts.** Every event a module hands to
+  another process goes through its outbox under a named, versioned contract,
+  published as AsyncAPI (D16, *Published contracts*). A consumer in another
+  process could subscribe to the document as it is.
+- **E2. A census of the shared tables each module reaches.** Module code
+  already reaches no other module's tables and writes no shared GRC or Audit
+  model (`tests/guardrails/module-data-access.test.ts`). Every Platform or
+  shared model a module's code reads or writes directly is listed in
+  [module-shared-tables.json](module-shared-tables.json) with the access kind
+  and the reason, written as the service call that would replace it;
+  `tests/guardrails/module-shared-table-census.test.ts` fails when a module
+  reaches a new one, or a new kind of one, until the entry is written. The
+  list is the inventory of what a split would turn into calls.
+- **Already in place.** Cross-module calls only through a contract module
+  (D8, the import rule); no foreign key between modules or from legacy code
+  into one; consumers that apply an event once (D16); no transaction spans two
+  modules' tables, because no module writes another's.
+
+A later phase adds a contract for each new event and an entry for each new
+shared table it reaches, in the same pull request.
 
 ## Module combinations (U16)
 

@@ -18,8 +18,13 @@
  *            │
  *   consumer job: effect + consumeModuleEventInTx   ── one transaction
  *
- * Three rules each one careless edit from being undone:
+ * Four rules each one careless edit from being undone:
  *
+ *   - **Only an event a published contract declares** (microservice enabler
+ *     E1). The module's contract for the consumer and the entity type
+ *     (`src/lib/modules/<m>/events.ts`) is resolved first, and the row records
+ *     its name and version; an event no contract declares is refused. The
+ *     contracts are published as `docs/inflect-business/module-events.asyncapi.json`.
  *   - **Only inside a tenant transaction holding the module.** The row policy
  *     `module_visibility` admits the insert only when the transaction's
  *     context holds the module, and this writer refuses first, by the same
@@ -35,6 +40,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { configurationError, notFound } from '@/lib/errors/types';
 import { MODULE_NOT_GRANTED, MODULE_POLICY_REVISION, moduleOfJobName, type GrantedModuleId } from '@/lib/modules/gate';
+import { moduleEventContractFor } from '@/lib/modules/event-contracts';
 import type { RequestContext } from '../types';
 
 /** The longest model name or row id an event may name. */
@@ -59,6 +65,12 @@ export interface ModuleEventJobPayload {
     readonly entityId: string;
     /** The writer's `MODULE_POLICY_REVISION`; the registry refuses one newer than its own. */
     readonly policyRevision: number;
+    /**
+     * The published contract the event follows and its version (E1). Absent
+     * on an event written before contracts were recorded.
+     */
+    readonly eventName?: string;
+    readonly eventVersion?: number;
 }
 
 const isIdentifier = (value: unknown): value is string =>
@@ -80,6 +92,10 @@ export async function appendModuleEvent(
     ) {
         throw configurationError('A module event names a background job of its own module and one of its own records.');
     }
+    const contract = moduleEventContractFor(input.owner, input.jobName, input.entityType);
+    if (contract === null) {
+        throw configurationError('A module event follows a contract its module publishes (src/lib/modules/<module>/events.ts).');
+    }
     if (!(ctx.heldModules ?? []).includes(input.owner)) {
         throw notFound('Not Found', { reason: MODULE_NOT_GRANTED });
     }
@@ -91,6 +107,8 @@ export async function appendModuleEvent(
             entityType: input.entityType,
             entityId: input.entityId,
             policyRevision: MODULE_POLICY_REVISION,
+            eventName: contract.name,
+            eventVersion: contract.version,
         },
         select: { id: true },
     });

@@ -117,6 +117,11 @@ const SEAMS = [
         target: 'src/lib/modules/{m}/member-removal',
         reason: "P8: Platform's member removal runs each module's declared hook in its own transaction, so a key from a module table to the membership does not refuse the delete. The dependency points from the removal to the module, never back.",
     },
+    {
+        importer: 'src/lib/modules/event-contracts',
+        target: 'src/lib/modules/{m}/events',
+        reason: "Microservice enabler E1 (D16): the one event contract registry imports each module's published event contracts, read by the outbox writer, its dispatcher and the AsyncAPI document. Data only, kept out of the manifests the browser reads; the dependency points from the platform to the module, never back.",
+    },
 ];
 
 /**

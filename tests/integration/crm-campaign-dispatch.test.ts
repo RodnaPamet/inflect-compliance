@@ -46,6 +46,7 @@ import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { dispatchModuleOutbox } from '@/app-layer/jobs/module-outbox-dispatch';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import { appendModuleEvent, type ModuleEventJobPayload } from '@/app-layer/automation/module-outbox';
+import { MODULE_POLICY_REVISION } from '@/lib/modules/gate';
 import { appendOptOutPushInTx, applyCrmMarketingOptOutPush } from '@/app-layer/usecases/crm/marketing-optout-push';
 
 let mockDispatchActive = true;
@@ -700,7 +701,19 @@ describe('sending a campaign', () => {
         const strays = await runInTenantContext(owner, async (db) => {
             await appendOptOutPushInTx(db, owner, { entityType: 'CrmSuppression', entityId: randomUUID(), channel: 'PHONE' });
             return [
-                await appendModuleEvent(db, owner, { owner: 'CRM', jobName: 'crm-marketing-optout-push', entityType: 'CrmPerson', entityId: delivery.id }),
+                // No contract names this record, so the writer refuses it; written as a row an
+                // older build might have left, it reaches the consumer, which must refuse it too.
+                await db.moduleOutboxEvent.create({
+                    data: {
+                        tenantId: T1,
+                        module: 'CRM',
+                        jobName: 'crm-marketing-optout-push',
+                        entityType: 'CrmPerson',
+                        entityId: delivery.id,
+                        policyRevision: MODULE_POLICY_REVISION,
+                    },
+                    select: { id: true },
+                }),
                 await appendModuleEvent(db, owner, { owner: 'CRM', jobName: 'crm-marketing-optout-push', entityType: 'CrmSuppression', entityId: randomUUID() }),
             ];
         });

@@ -40,6 +40,8 @@ const B = `module-outbox-b-${SUITE}`;
 const OPTED = `module-outbox-opted-${SUITE}`;
 const TENANTS = [A, B, OPTED];
 const CONSUMER = 'crm-fixture-consumer';
+/** A contract CRM publishes (`src/lib/modules/crm/events.ts`): every write below names one. */
+const CONTRACT = { jobName: 'crm-deal-stage-changed', entityType: 'CrmStageChange', name: 'crm.deal.stage_changed', version: 1 } as const;
 
 const EMAIL = `module-outbox-${SUITE}@example.test`;
 const saved = process.env.MODULE_PREVIEW_CRM_TENANTS;
@@ -49,11 +51,11 @@ let userId = '';
 const ctxOf = (tenantId: string, held: boolean): RequestContext =>
     buildSystemContext({ tenantId, job: 'module-outbox-fixture', heldModules: held ? ['CRM'] : [] });
 
-/** A dispatcher whose queue is a list, and whose only consumer is `CONSUMER`. */
+/** A dispatcher whose queue is a list, and whose only consumers are `CONSUMER` and the contract's job. */
 function fakeQueue(fail: (jobId: string) => boolean = () => false) {
     const sent: Array<{ jobName: string; payload: ModuleEventJobPayload; jobId: string }> = [];
     const deps: ModuleOutboxDispatchDeps = {
-        isConsumer: async (jobName) => jobName === CONSUMER,
+        isConsumer: async (jobName) => jobName === CONSUMER || jobName === CONTRACT.jobName,
         publish: async (jobName, payload, jobId) => {
             if (fail(jobId)) throw new Error('queue unavailable');
             sent.push({ jobName, payload, jobId });
@@ -62,17 +64,41 @@ function fakeQueue(fail: (jobId: string) => boolean = () => false) {
     return { sent, deps };
 }
 
-/** An event written as the owning role, as a seed or an older build would. */
-const seedEvent = (tenantId: string, over: Partial<{ jobName: string; policyRevision: number; module: 'CRM' | 'ERP' }> = {}) =>
+/**
+ * An event written as the owning role, as a seed or an older build would: by
+ * default naming no contract, as every row written before E1 does.
+ */
+const seedEvent = (
+    tenantId: string,
+    over: Partial<{
+        jobName: string;
+        entityType: string;
+        policyRevision: number;
+        module: 'CRM' | 'ERP';
+        eventName: string | null;
+        eventVersion: number | null;
+    }> = {},
+) =>
     prisma.moduleOutboxEvent.create({
         data: {
             tenantId,
             module: over.module ?? 'CRM',
             jobName: over.jobName ?? CONSUMER,
-            entityType: 'Task',
+            entityType: over.entityType ?? 'Task',
             entityId: randomUUID(),
             policyRevision: over.policyRevision ?? MODULE_POLICY_REVISION,
+            eventName: over.eventName ?? null,
+            eventVersion: over.eventVersion ?? null,
         },
+    });
+
+/** A row written under the contract, as the writer would write it. */
+const seedContractEvent = (tenantId: string, over: { eventName?: string; eventVersion?: number } = {}) =>
+    seedEvent(tenantId, {
+        jobName: CONTRACT.jobName,
+        entityType: CONTRACT.entityType,
+        eventName: over.eventName ?? CONTRACT.name,
+        eventVersion: over.eventVersion ?? CONTRACT.version,
     });
 
 const rowOf = (id: string) => prisma.moduleOutboxEvent.findUniqueOrThrow({ where: { id } });
@@ -108,40 +134,60 @@ afterAll(async () => {
 });
 
 describe('the writer: an event commits with its change, or not at all', () => {
-    it('an event written beside a change exists once the change commits, naming the rules it was written under', async () => {
+    it('an event written beside a change exists once the change commits, naming the rules and the contract it was written under', async () => {
+        const entityId = randomUUID();
         const { taskId, eventId } = await runInTenantContext(ctxOf(A, true), async (db) => {
-            // A CRM task is written only by CRM's writer (P05.1b), named for the transaction.
+            // The change: a CRM task, written only by CRM's writer (P05.1b), named for the transaction.
             await db.$executeRawUnsafe(`SELECT set_config('app.task_writer_module', 'CRM', true)`);
             const t = await db.task.create({
                 data: { tenantId: A, title: 'A CRM task', createdByUserId: userId, sourceModule: 'CRM' },
             });
             const e = await appendModuleEvent(db, ctxOf(A, true), {
                 owner: 'CRM',
-                jobName: CONSUMER,
-                entityType: 'Task',
-                entityId: t.id,
+                jobName: CONTRACT.jobName,
+                entityType: CONTRACT.entityType,
+                entityId,
             });
             return { taskId: t.id, eventId: e.id };
         });
+        expect(await prisma.task.count({ where: { id: taskId } })).toBe(1);
         const row = await rowOf(eventId);
         expect(row).toMatchObject({
             tenantId: A,
             module: 'CRM',
-            jobName: CONSUMER,
-            entityType: 'Task',
-            entityId: taskId,
+            jobName: CONTRACT.jobName,
+            entityType: CONTRACT.entityType,
+            entityId,
             policyRevision: MODULE_POLICY_REVISION,
+            eventName: CONTRACT.name,
+            eventVersion: CONTRACT.version,
             publishedAt: null,
             heldBackAt: null,
             consumedAt: null,
         });
     });
 
+    it('an event no published contract declares is refused, and nothing is written', async () => {
+        const entityId = randomUUID();
+        // A job of CRM's that no contract names, and a contract's job with a record its contract does not name.
+        for (const input of [
+            { jobName: CONSUMER, entityType: 'Task' },
+            { jobName: CONTRACT.jobName, entityType: 'CrmDeal' },
+        ]) {
+            await expect(
+                runInTenantContext(ctxOf(A, true), (db) =>
+                    appendModuleEvent(db, ctxOf(A, true), { owner: 'CRM', ...input, entityId }),
+                ),
+            ).rejects.toMatchObject({ code: 'CONFIGURATION_ERROR' });
+        }
+        expect(await prisma.moduleOutboxEvent.count({ where: { entityId } })).toBe(0);
+    });
+
     it('a change rolled back leaves no event', async () => {
         const entityId = randomUUID();
         await expect(
             runInTenantContext(ctxOf(A, true), async (db) => {
-                await appendModuleEvent(db, ctxOf(A, true), { owner: 'CRM', jobName: CONSUMER, entityType: 'Task', entityId });
+                await appendModuleEvent(db, ctxOf(A, true), { owner: 'CRM', jobName: CONTRACT.jobName, entityType: CONTRACT.entityType, entityId });
                 throw new Error('the change failed');
             }),
         ).rejects.toThrow('the change failed');
@@ -152,7 +198,7 @@ describe('the writer: an event commits with its change, or not at all', () => {
         const without = ctxOf(OPTED, false);
         await expect(
             runInTenantContext(without, (db) =>
-                appendModuleEvent(db, without, { owner: 'CRM', jobName: CONSUMER, entityType: 'Task', entityId: 'x' }),
+                appendModuleEvent(db, without, { owner: 'CRM', jobName: CONTRACT.jobName, entityType: CONTRACT.entityType, entityId: 'x' }),
             ),
         ).rejects.toMatchObject({ status: 404 });
         // A writer that skipped the check meets the policy.
@@ -181,6 +227,15 @@ describe('the writer: an event commits with its change, or not at all', () => {
         ).rejects.toMatchObject({ status: expect.any(Number) });
         await expect(seedEvent(A, { jobName: 'erp-ledger-post' })).rejects.toThrow(/ModuleOutboxEvent_job_of_its_module/);
         await expect(seedEvent(A, { policyRevision: 0 })).rejects.toThrow(/ModuleOutboxEvent_policy_revision_positive/);
+    });
+
+    it('a contract is named whole, from version 1, and only by its own module', async () => {
+        const shape = /ModuleOutboxEvent_contract_shape/;
+        await expect(seedEvent(A, { eventName: CONTRACT.name })).rejects.toThrow(shape);
+        await expect(seedEvent(A, { eventVersion: 1 })).rejects.toThrow(shape);
+        await expect(seedContractEvent(A, { eventVersion: 0 })).rejects.toThrow(shape);
+        await expect(seedContractEvent(A, { eventName: 'erp.ledger.posted' })).rejects.toThrow(shape);
+        await expect(seedContractEvent(A, { eventName: 'crmx.deal.stage_changed' })).rejects.toThrow(shape);
     });
 
     it("one workspace never reads another's events", async () => {
@@ -278,6 +333,39 @@ describe('the dispatcher: published once, while the module is held', () => {
         expect(await rowOf(event.id)).toMatchObject({ publishedAt: null, heldBackAt: null });
     });
 
+    it("publishes a contract's event carrying its name and version", async () => {
+        const event = await seedContractEvent(A);
+        const queue = fakeQueue();
+        expect(await dispatchModuleOutbox({ tenantId: A }, queue.deps)).toMatchObject({ published: 1, deferredNewerContract: 0 });
+        expect(queue.sent).toEqual([
+            {
+                jobName: CONTRACT.jobName,
+                jobId: moduleEventJobId(event.id),
+                payload: {
+                    tenantId: A,
+                    outboxEventId: event.id,
+                    entityType: CONTRACT.entityType,
+                    entityId: event.entityId,
+                    policyRevision: MODULE_POLICY_REVISION,
+                    eventName: CONTRACT.name,
+                    eventVersion: CONTRACT.version,
+                },
+            },
+        ]);
+    });
+
+    it('leaves an event of a contract it does not know, or of a newer version, for a newer dispatcher, and counts it', async () => {
+        const newer = await seedContractEvent(A, { eventVersion: CONTRACT.version + 1 });
+        const unknown = await seedContractEvent(A, { eventName: 'crm.deal.not_declared_here' });
+        const queue = fakeQueue();
+        const result = await dispatchModuleOutbox({ tenantId: A }, queue.deps);
+        expect(result).toMatchObject({ published: 0, heldBack: 0, deferredNewerContract: 2 });
+        expect(queue.sent).toEqual([]);
+        for (const id of [newer.id, unknown.id]) {
+            expect(await rowOf(id)).toMatchObject({ publishedAt: null, heldBackAt: null });
+        }
+    });
+
     it('a queue that refuses leaves the event for the next pass', async () => {
         const event = await seedEvent(A);
         const down = fakeQueue(() => true);
@@ -335,6 +423,12 @@ describe('the database keeps every row one-way', () => {
         await expect(
             prisma.moduleOutboxEvent.update({ where: { id: event.id }, data: { entityId: 'another' } }),
         ).rejects.toThrow(/MODULE_OUTBOX_EVENT_FROZEN/);
+        const contractEvent = await seedContractEvent(A);
+        for (const data of [{ eventName: 'crm.deal.something_else' }, { eventVersion: 2 }]) {
+            await expect(prisma.moduleOutboxEvent.update({ where: { id: contractEvent.id }, data })).rejects.toThrow(
+                /MODULE_OUTBOX_EVENT_FROZEN/,
+            );
+        }
         await expect(
             prisma.moduleOutboxEvent.update({ where: { id: event.id }, data: { consumedAt: new Date() } }),
         ).rejects.toThrow(/ModuleOutboxEvent_consumed_after_published/);
