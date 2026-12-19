@@ -21246,7 +21246,12 @@
       "ITEM_TEMPLATE_ARCHIVED": "Архивиран шаблон на задача",
       "ITEM_TEMPLATE_RESTORED": "Възстановен шаблон на задача",
       "ITEM_TEMPLATE_DELETED": "Изтрит шаблон на задача",
-      "ITEM_TEMPLATES_CLEARED_ON_MEMBER_REMOVAL": "Изчистен изпълнител на шаблони при премахване на член"
+      "ITEM_TEMPLATES_CLEARED_ON_MEMBER_REMOVAL": "Изчистен изпълнител на шаблони при премахване на член",
+      "PROJECT_TEMPLATE_CREATED": "Запазен шаблон на проект",
+      "PROJECT_TEMPLATE_UPDATED": "Променен шаблон на проект",
+      "PROJECT_TEMPLATE_ARCHIVED": "Архивиран шаблон на проект",
+      "PROJECT_TEMPLATE_RESTORED": "Възстановен шаблон на проект",
+      "PROJECT_TEMPLATE_DELETED": "Изтрит шаблон на проект"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21699,7 +21704,8 @@
       "work_item_transition": "Преход на работен елемент",
       "milestone": "Етап",
       "work_item_template": "Шаблон на задача",
-      "work_item_template_label": "Етикет на шаблон на задача"
+      "work_item_template_label": "Етикет на шаблон на задача",
+      "project_template": "Шаблон на проект"
     }
   },
   "workspaceText": {

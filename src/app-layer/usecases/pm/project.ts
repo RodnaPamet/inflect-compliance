@@ -1,7 +1,7 @@
 /**
  * The PM module's projects (Islestone module A2; Islestone's `project.ts`,
- * same licensor; templates, initiatives, due dates, pages and calendar sync
- * join with their areas).
+ * same licensor; project templates joined with A7c2, and initiatives, due
+ * dates, pages and calendar sync join with their areas).
  *
  *   - A project's key prefix is unique in the workspace and never reused:
  *     every prefix it has had stays in `ProjectKeyPrefix`, so old keys keep
@@ -25,6 +25,7 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { applyProjectTemplateInTx } from './project-template';
 import { ensureDefaultWorkItemTypes } from './work-item-type';
 
 function checkedPrefix(raw: string): string {
@@ -63,25 +64,48 @@ export async function getProject(ctx: RequestContext, projectId: string) {
     });
 }
 
-export async function createProject(ctx: RequestContext, input: { teamId: string; name: string; keyPrefix: string }) {
+/**
+ * A project template applies fields, milestones, item templates and up to
+ * hundreds of starter items in the create's one transaction; the default
+ * interactive-transaction timeout (5 s) is for single writes.
+ */
+const TEMPLATE_TX = { timeout: 60_000 };
+
+export async function createProject(ctx: RequestContext, input: { teamId: string; name: string; keyPrefix: string; templateId?: string }) {
     await assertCanCreateProject(ctx);
     const name = checkedName(input.name);
     const keyPrefix = checkedPrefix(input.keyPrefix);
-    return runInPmContext(ctx, async (db) => {
-        if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
-        await assertPrefixFree(db, ctx, keyPrefix);
-        await ensureDefaultWorkItemTypes(db, ctx);
-        const project = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix });
-        await logEvent(db, ctx, {
-            action: 'PROJECT_CREATED',
-            entityType: 'Project',
-            entityId: project.id,
-            details: `Created project ${name} (${keyPrefix})`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created' },
-            metadata: { teamId: input.teamId, keyPrefix },
-        });
-        return project;
-    });
+    return runInPmContext(
+        ctx,
+        async (db) => {
+            if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
+            await assertPrefixFree(db, ctx, keyPrefix);
+            await ensureDefaultWorkItemTypes(db, ctx);
+            const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix });
+            // A project template (A7c2) is applied in this transaction: a failure
+            // part-way leaves no project. What it named and the workspace does not
+            // hold is reported in the response and in the PROJECT_CREATED entry.
+            // The project is new and seen by no one else, so its starter items'
+            // parent links need no graph lock.
+            const fromTemplate = input.templateId
+                ? await applyProjectTemplateInTx(db, ctx, { id: created.id, teamId: input.teamId, keyPrefix }, input.templateId)
+                : null;
+            await logEvent(db, ctx, {
+                action: 'PROJECT_CREATED',
+                entityType: 'Project',
+                entityId: created.id,
+                details: `Created project ${name} (${keyPrefix})`,
+                detailsJson: { category: 'entity_lifecycle', entityName: 'Project', operation: 'created' },
+                metadata: {
+                    teamId: input.teamId,
+                    keyPrefix,
+                    ...(fromTemplate ? { projectTemplateId: fromTemplate.projectTemplateId, ...fromTemplate.counts, templateSkipped: fromTemplate.skipped } : {}),
+                },
+            });
+            return { ...created, ...(fromTemplate ? { fromTemplate: { counts: fromTemplate.counts, skipped: fromTemplate.skipped } } : {}) };
+        },
+        input.templateId ? TEMPLATE_TX : undefined,
+    );
 }
 
 export async function updateProject(ctx: RequestContext, projectId: string, input: { name?: string; keyPrefix?: string; teamId?: string }) {

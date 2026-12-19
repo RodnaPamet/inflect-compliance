@@ -3,12 +3,14 @@
  * Islestone's `src/lib/schemas/template.ts`, same licensor, without the
  * estimate, which arrives with A13): a name, and what a new item starts
  * from: title, description, type, priority, labels, assignee, "due in N
- * days", custom-field values (as on a create) and sub-items (titles).
- * Project templates arrive with A7c2. Every body is strict.
+ * days", custom-field values (as on a create) and sub-items (titles); and
+ * (A7c2) a project template's content document and its requests. Every body
+ * is strict.
  */
 import { z } from 'zod';
 
 import { CustomFieldValuesInputSchema } from './custom-field.schemas';
+import { CUSTOM_FIELD_TYPES } from '@/lib/pm/work-items/custom-fields';
 import { WORK_ITEM_PRIORITIES, itemTextInputSchema } from './work-item.schemas';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 
@@ -58,3 +60,60 @@ export const UpdateWorkItemTemplateSchema = z
     })
     .strict()
     .refine((b) => Object.keys(b).length > 0, 'Give something to change.');
+
+
+// ─── Project templates (A7c2) ─────────────────────────────────────────────
+
+/** A text in a content document: an item-text document, or a plain string read by its lines. */
+const ContentText = z.union([z.string().max(TEMPLATE_LIMITS.descriptionLength), z.record(z.string(), z.unknown())]);
+
+const ContentItemBase = {
+    title: Title,
+    description: ContentText.nullable(),
+    typeName: Name.nullable(),
+    priority: z.enum(WORK_ITEM_PRIORITIES),
+    labelNames: z.array(Name).max(50),
+    dueInDays: DueInDays.nullable(),
+    subItems: SubItems,
+};
+
+/**
+ * A project template's content (Islestone's `ProjectTemplateContentSchema`,
+ * version 1 here): custom fields with options, milestones with their offsets,
+ * item templates and starter items with sub-items. Types and labels are
+ * named, never referenced; people are not carried. Islestone's field rules,
+ * project due date, estimates and checklists join as optional members with
+ * their areas.
+ */
+export const ProjectTemplateContentSchema = z
+    .object({
+        version: z.literal(1),
+        customFields: z
+            .array(
+                z
+                    .object({
+                        name: Name,
+                        type: z.enum(CUSTOM_FIELD_TYPES),
+                        options: z.array(z.object({ name: Name, color: z.string().max(32).nullable() }).strict()).max(TEMPLATE_LIMITS.options),
+                    })
+                    .strict(),
+            )
+            .max(TEMPLATE_LIMITS.fields),
+        milestones: z.array(z.object({ name: Name, dueInDays: DueInDays.nullable() }).strict()).max(TEMPLATE_LIMITS.milestones),
+        itemTemplates: z.array(z.object({ name: Name, ...ContentItemBase }).strict()).max(TEMPLATE_LIMITS.itemTemplates),
+        items: z
+            .array(z.object({ ...ContentItemBase, milestoneIndex: z.number().int().min(0).max(TEMPLATE_LIMITS.milestones - 1).nullable() }).strict())
+            .max(TEMPLATE_LIMITS.items),
+    })
+    .strict()
+    .refine((c) => c.items.every((i) => i.milestoneIndex === null || i.milestoneIndex < c.milestones.length), 'A starter item names a milestone the template does not hold.');
+
+export type ProjectTemplateContent = z.infer<typeof ProjectTemplateContentSchema>;
+
+/** "Save as template": a project of the workspace, a name, and whether its open items come too. */
+export const SaveProjectTemplateSchema = z.object({ fromProjectId: Id, name: Name, includeItems: z.boolean().optional() }).strict();
+
+export const UpdateProjectTemplateSchema = z
+    .object({ name: Name.optional(), archived: z.boolean().optional() })
+    .strict()
+    .refine((b) => b.name !== undefined || b.archived !== undefined, 'Give something to change.');

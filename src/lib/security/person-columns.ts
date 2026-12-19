@@ -253,6 +253,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Cycle.name': "A PM module cycle's optional name.",
     'Milestone.name': "A PM module project milestone's name.",
     'WorkItemTemplate.name': "A PM module project item template's name.",
+    'ProjectTemplate.name': "A PM module project template's name.",
 
     // ─── Files ───
     'Evidence.fileName': 'An uploaded file name.',

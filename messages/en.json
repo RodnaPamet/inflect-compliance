@@ -21246,7 +21246,12 @@
       "ITEM_TEMPLATE_ARCHIVED": "Item template archived",
       "ITEM_TEMPLATE_RESTORED": "Item template restored",
       "ITEM_TEMPLATE_DELETED": "Item template deleted",
-      "ITEM_TEMPLATES_CLEARED_ON_MEMBER_REMOVAL": "Item templates' assignee cleared on member removal"
+      "ITEM_TEMPLATES_CLEARED_ON_MEMBER_REMOVAL": "Item templates' assignee cleared on member removal",
+      "PROJECT_TEMPLATE_CREATED": "Project template saved",
+      "PROJECT_TEMPLATE_UPDATED": "Project template updated",
+      "PROJECT_TEMPLATE_ARCHIVED": "Project template archived",
+      "PROJECT_TEMPLATE_RESTORED": "Project template restored",
+      "PROJECT_TEMPLATE_DELETED": "Project template deleted"
     },
     "entity": {
       "access_review": "Access review",
@@ -21699,7 +21704,8 @@
       "work_item_transition": "Work item transition",
       "milestone": "Milestone",
       "work_item_template": "Item template",
-      "work_item_template_label": "Item template label"
+      "work_item_template_label": "Item template label",
+      "project_template": "Project template"
     }
   },
   "workspaceText": {

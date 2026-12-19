@@ -382,6 +382,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM A7c1 — a project's item templates and their labels.
     WorkItemTemplate: 'tests/integration/pm-item-templates.test.ts',
     WorkItemTemplateLabel: 'tests/integration/pm-item-templates.test.ts',
+    // PM A7c2 — a workspace's project templates.
+    ProjectTemplate: 'tests/integration/pm-project-templates.test.ts',
 };
 
 /**

@@ -98,3 +98,36 @@ model WorkItemTemplateLabel {
   @@index([tenantId, labelId])
   @@schema("pm")
 }
+
+/// A workspace's project template (Islestone module A7c2; Islestone's
+/// `ProjectTemplate`, same licensor; its owner decisions 71 and 73): a name
+/// unique in the workspace and its content, one versioned document
+/// (`ProjectTemplateContentSchema`) ENCRYPTED as a whole under the workspace
+/// key: custom fields with options, milestones with "due in N days", item
+/// templates and starter items with sub-items. Types and labels are named,
+/// not referenced, and no person is carried. Made from a project ("Save as
+/// template"), renamed, archived and deleted under `pm_admin.manage`; listed
+/// and used under `pm_projects.create`. Its content is not edited in the
+/// browser: save a project again.
+model ProjectTemplate {
+  id              String    @id @default(cuid())
+  tenantId        String
+  /// Plaintext, sanitised; unique in the workspace.
+  name            String
+  contentJson     String
+  contentVersion  Int       @default(1)
+  /// Fractional index within the workspace; `COLLATE "C"` in SQL.
+  sortKey         String
+  archivedAt      DateTime?
+  /// Who saved it (an actor stamp; no FK).
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, name])
+  @@index([tenantId, sortKey])
+  @@schema("pm")
+}

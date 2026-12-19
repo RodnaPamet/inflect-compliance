@@ -2040,5 +2040,9 @@
   "The template {0} is archived.": "Шаблонът {0} е архивиран.",
   "The template's type {0} is archived. Choose another type.": "Типът {0} на шаблона е архивиран. Изберете друг тип.",
   "This project already has a template named {0}.": "Този проект вече има шаблон с име {0}.",
-  "{0} is not a live field of this project.": "{0} не е активно поле на този проект."
+  "{0} is not a live field of this project.": "{0} не е активно поле на този проект.",
+  "The workspace has no live work item type.": "Работното пространство няма активен тип работна задача.",
+  "There is already a project template named {0}.": "Вече има шаблон на проект с име {0}.",
+  "This project holds too much to save as a template. Save it without its items.": "Този проект съдържа твърде много, за да бъде запазен като шаблон. Запазете го без задачите му.",
+  "This template cannot be read.": "Този шаблон не може да бъде прочетен."
 }

@@ -236,6 +236,8 @@ export interface WorkItemTemplateData {
 /** What a templates manager offers this viewer (`templateAffordances`, asked on the server). */
 export interface TemplateAffordances {
     manageItemTemplates: boolean;
+    useProjectTemplates: boolean;
+    manageProjectTemplates: boolean;
 }
 
 /** One day of a cycle's burn-up (A6b): items in scope, started (or done) and done at the day's end. */
