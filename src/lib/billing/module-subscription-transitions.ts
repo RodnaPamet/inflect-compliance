@@ -30,11 +30,41 @@
  *   SEATS_CHANGED      any live status  → the same status, the new seats
  *   SUSPENDED          any live status  → SUSPENDED (read-only)
  *   ENDED              any live status  → ENDED, the exit window from the event
+ *   PAYMENT_UNCERTAIN  any subscription → the same status, the payment HELD
+ *                                         from the event (P12.2b)
  *
  * With no subscription, only TRIAL_STARTED and ACTIVATED create one; any
  * other kind is REFUSED NO_SUBSCRIPTION. An event more than
  * `FUTURE_SKEW_MS` ahead of the server's clock is REFUSED FROM_THE_FUTURE:
  * once accepted it would make every real event after it stale.
+ *
+ * ═══ A HELD PAYMENT (P12.2b) ═══
+ *
+ * A payment whose result the provider could not confirm holds the
+ * subscription (`paymentHeldSince`) until the platform operator reconciles
+ * it. The hold changes nothing anybody holds now: a live subscription keeps
+ * its status, so a module in use stays in use. What it stops is any event
+ * that would give more: while held, an event that would make the
+ * subscription ACTIVE from another status, or raise its seats (`raises`), is
+ * REFUSED PAYMENT_HELD, whoever sends it, the operator's own ACTIVATED
+ * included. Events that give less (a failed payment, a suspension, an end,
+ * fewer seats) still apply, and the hold stays through them.
+ *
+ * Only the operator's PAYMENT_SUCCEEDED or PAYMENT_FAILED
+ * (`RECONCILING_PROVIDER`) ends a hold: the event applies as it would have
+ * without the hold, and the hold is cleared in the same write, so it is
+ * APPLIED even where the status does not move. A provider's own later
+ * success is refused like any raise: whether the uncertain payment was taken
+ * is the reconciliation's to say, not the next event's. A trigger holds the
+ * same lines for every writer.
+ *
+ * The doubt is about the hold's modules, not only its row. While another of
+ * the organization's subscriptions whose offer shares a module with this one
+ * holds a payment (`heldOnSharedModule`), this one may not give more either,
+ * and may not be created: a Business trial must not reopen ERP while ERP's
+ * payment is in doubt. That is REFUSED PAYMENT_HELD_FOR_MODULE, except for
+ * the operator's payment result, which is the reconciler's to send. An offer
+ * that shares no module (CRM beside a held ERP) is not touched.
  */
 import {
     MODULE_PLAN_BOUNDS,
@@ -47,11 +77,15 @@ export const MODULE_BILLING_EVENT_KINDS = [
     'ACTIVATED',
     'PAYMENT_FAILED',
     'PAYMENT_SUCCEEDED',
+    'PAYMENT_UNCERTAIN',
     'SEATS_CHANGED',
     'SUSPENDED',
     'ENDED',
 ] as const;
 export type ModuleBillingEventKindId = (typeof MODULE_BILLING_EVENT_KINDS)[number];
+
+/** The one provider whose payment result ends a hold: the platform operator, reconciling. */
+export const RECONCILING_PROVIDER = 'OPERATOR' as const;
 
 /** How far ahead of the server's clock an event may claim to have happened. */
 export const FUTURE_SKEW_MS = 5 * 60 * 1000;
@@ -60,6 +94,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface ModuleBillingEventFacts {
     readonly kind: ModuleBillingEventKindId;
+    /** Who reports it. Only `RECONCILING_PROVIDER` ends a held payment; absent is not it. */
+    readonly provider?: string;
     readonly occurredAt: Date;
     /** Seats bought: a number, `null` for no limit, `undefined` when the event says nothing of seats. */
     readonly seats?: number | null;
@@ -75,6 +111,8 @@ export interface CurrentModuleSubscription {
     readonly graceEndsAt: Date | null;
     readonly endedAt: Date | null;
     readonly exportUntil: Date | null;
+    /** When a payment whose result is not known was reported; `null` when none is held. */
+    readonly paymentHeldSince: Date | null;
     readonly lastEventAt: Date;
 }
 
@@ -86,12 +124,15 @@ export interface ModuleSubscriptionState {
     readonly graceEndsAt: Date | null;
     readonly endedAt: Date | null;
     readonly exportUntil: Date | null;
+    readonly paymentHeldSince: Date | null;
 }
 
 export type ModuleBillingRefusal =
     | 'FROM_THE_FUTURE'
     | 'NO_SUBSCRIPTION'
     | 'TRIAL_ALREADY_USED'
+    | 'PAYMENT_HELD'
+    | 'PAYMENT_HELD_FOR_MODULE'
     | 'SEATS_MISSING'
     | 'OUT_OF_BOUNDS'
     | 'UNKNOWN_STATUS'
@@ -105,7 +146,8 @@ export type ModuleBillingIgnoreReason =
     | 'NOT_BILLED_YET'
     | 'NOT_BILLED_WHILE_SUSPENDED'
     | 'ENDED_NEEDS_ACTIVATION'
-    | 'SEATS_UNCHANGED';
+    | 'SEATS_UNCHANGED'
+    | 'ALREADY_HELD';
 
 export type ModuleBillingPlan =
     /** The state moves; `create` when there was no subscription. */
@@ -146,18 +188,62 @@ function stateOf(c: CurrentModuleSubscription): ModuleSubscriptionState {
         graceEndsAt: c.graceEndsAt,
         endedAt: c.endedAt,
         exportUntil: c.exportUntil,
+        paymentHeldSince: c.paymentHeldSince,
     };
 }
 
-function active(seats: number | null): ModuleSubscriptionState {
-    return { status: 'ACTIVE', seats, trialEndsAt: null, graceEndsAt: null, endedAt: null, exportUntil: null };
+function active(seats: number | null, paymentHeldSince: Date | null): ModuleSubscriptionState {
+    return { status: 'ACTIVE', seats, trialEndsAt: null, graceEndsAt: null, endedAt: null, exportUntil: null, paymentHeldSince };
+}
+
+/** Whether `next` gives more than `current`: ACTIVE from another status, or more seats (`null` is unlimited). */
+export function raises(
+    current: { readonly status: string; readonly seats: number | null },
+    next: Pick<ModuleSubscriptionState, 'status' | 'seats'>,
+): boolean {
+    if (next.status === 'ACTIVE' && current.status !== 'ACTIVE') return true;
+    if (current.seats === null) return false;
+    return next.seats === null || next.seats > current.seats;
+}
+
+/** Whether the event is the operator's reconciliation of a held payment. */
+function reconciles(e: ModuleBillingEventFacts): boolean {
+    return e.provider === RECONCILING_PROVIDER && (e.kind === 'PAYMENT_SUCCEEDED' || e.kind === 'PAYMENT_FAILED');
+}
+
+/**
+ * The hold's rules over a plan made as if nothing were held: the operator's
+ * reconciliation clears it, anything else that would give more is refused,
+ * and everything else keeps it.
+ */
+function underHold(current: CurrentModuleSubscription, e: ModuleBillingEventFacts, plan: ModuleBillingPlan): ModuleBillingPlan {
+    if (current.paymentHeldSince === null) return plan;
+    if (plan.outcome === 'STALE' || plan.outcome === 'REFUSED') return plan;
+    if (reconciles(e)) return { outcome: 'APPLIED', create: false, next: { ...plan.next, paymentHeldSince: null } };
+    if (plan.outcome === 'APPLIED' && raises(current, plan.next)) return { outcome: 'REFUSED', code: 'PAYMENT_HELD' };
+    return plan;
+}
+
+/** What the writer knows of the organization's other subscriptions. */
+export interface ModuleBillingContext {
+    /** Another subscription whose offer shares a module with this one holds a payment. */
+    readonly heldOnSharedModule?: boolean;
 }
 
 export function planModuleBillingEvent(
     current: CurrentModuleSubscription | null,
     e: ModuleBillingEventFacts,
     now: Date,
+    context: ModuleBillingContext = {},
 ): ModuleBillingPlan {
+    const plan = planOwn(current, e, now);
+    if (context.heldOnSharedModule !== true || plan.outcome !== 'APPLIED' || reconciles(e)) return plan;
+    if (current === null || raises(current, plan.next)) return { outcome: 'REFUSED', code: 'PAYMENT_HELD_FOR_MODULE' };
+    return plan;
+}
+
+/** The event's effect on this subscription alone, its own hold included. */
+function planOwn(current: CurrentModuleSubscription | null, e: ModuleBillingEventFacts, now: Date): ModuleBillingPlan {
     if (e.occurredAt.getTime() > now.getTime() + FUTURE_SKEW_MS) return { outcome: 'REFUSED', code: 'FROM_THE_FUTURE' };
     if (!eventWithinBounds(e)) return { outcome: 'REFUSED', code: 'OUT_OF_BOUNDS' };
 
@@ -174,10 +260,11 @@ export function planModuleBillingEvent(
                     graceEndsAt: addDays(trialEndsAt, e.graceDays ?? MODULE_PLAN_DEFAULTS.graceDays),
                     endedAt: null,
                     exportUntil: null,
+                    paymentHeldSince: null,
                 },
             };
         }
-        if (e.kind === 'ACTIVATED') return { outcome: 'APPLIED', create: true, next: active(e.seats ?? null) };
+        if (e.kind === 'ACTIVATED') return { outcome: 'APPLIED', create: true, next: active(e.seats ?? null, null) };
         return { outcome: 'REFUSED', code: 'NO_SUBSCRIPTION' };
     }
 
@@ -186,7 +273,13 @@ export function planModuleBillingEvent(
     }
     if (!KNOWN.includes(current.status)) return { outcome: 'REFUSED', code: 'UNKNOWN_STATUS' };
 
+    return underHold(current, e, planOnSubscription(current, e));
+}
+
+/** The event's effect on a subscription that exists, known and older than the event, before the hold's rules. */
+function planOnSubscription(current: CurrentModuleSubscription, e: ModuleBillingEventFacts): ModuleBillingPlan {
     const now0 = stateOf(current);
+    const held = current.paymentHeldSince;
     const applied = (next: ModuleSubscriptionState): ModuleBillingPlan => ({ outcome: 'APPLIED', create: false, next });
     const ignored = (code: ModuleBillingIgnoreReason): ModuleBillingPlan => ({ outcome: 'IGNORED', code, next: now0 });
 
@@ -197,11 +290,11 @@ export function planModuleBillingEvent(
             if (current.status === 'ACTIVE' && (e.seats === undefined || e.seats === current.seats)) {
                 return ignored('ALREADY_ACTIVE');
             }
-            return applied(active(e.seats === undefined ? current.seats : e.seats));
+            return applied(active(e.seats === undefined ? current.seats : e.seats, held));
         case 'PAYMENT_FAILED':
             if (current.status === 'ACTIVE') {
                 return applied({
-                    ...active(current.seats),
+                    ...active(current.seats, held),
                     status: 'PAST_DUE',
                     graceEndsAt: addDays(e.occurredAt, e.graceDays ?? MODULE_PLAN_DEFAULTS.graceDays),
                 });
@@ -213,7 +306,10 @@ export function planModuleBillingEvent(
         case 'PAYMENT_SUCCEEDED':
             if (current.status === 'ACTIVE') return ignored('ALREADY_ACTIVE');
             if (current.status === 'ENDED') return ignored('ENDED_NEEDS_ACTIVATION');
-            return applied(active(current.seats));
+            return applied(active(current.seats, held));
+        case 'PAYMENT_UNCERTAIN':
+            if (held !== null) return ignored('ALREADY_HELD');
+            return applied({ ...now0, paymentHeldSince: e.occurredAt });
         case 'SEATS_CHANGED':
             if (e.seats === undefined) return { outcome: 'REFUSED', code: 'SEATS_MISSING' };
             if (current.status === 'ENDED') return ignored('ALREADY_ENDED');
@@ -222,7 +318,7 @@ export function planModuleBillingEvent(
         case 'SUSPENDED':
             if (current.status === 'SUSPENDED') return ignored('ALREADY_SUSPENDED');
             if (current.status === 'ENDED') return ignored('ALREADY_ENDED');
-            return applied({ ...active(current.seats), status: 'SUSPENDED' });
+            return applied({ ...active(current.seats, held), status: 'SUSPENDED' });
         case 'ENDED': {
             if (current.status === 'ENDED') return ignored('ALREADY_ENDED');
             const days = e.exitWindowDays ?? MODULE_PLAN_DEFAULTS.exitWindowDays;
@@ -233,6 +329,7 @@ export function planModuleBillingEvent(
                 graceEndsAt: null,
                 endedAt: e.occurredAt,
                 exportUntil: addDays(e.occurredAt, days),
+                paymentHeldSince: held,
             });
         }
         default:
