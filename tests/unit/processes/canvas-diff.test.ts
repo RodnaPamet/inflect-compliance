@@ -155,3 +155,65 @@ describe("computeCanvasDiff", () => {
         expect(diff.summary.edgesModified).toBe(1);
     });
 });
+
+describe("computeCanvasDiff — a node's linked record, stored either way", () => {
+    const one = (node: DiffGraphSnapshot["nodes"][number]): DiffGraphSnapshot => ({
+        nodes: [node],
+        edges: [],
+    });
+
+    it("reads a version stored before the link had its own field as the same link", () => {
+        const before = n("c", { nodeType: "control", dataJson: { linkedEntityId: "ctl-1", note: "x" } });
+        const after = n("c", { nodeType: "control", controlId: "ctl-1", dataJson: { note: "x" } });
+        expect(computeCanvasDiff(one(before), one(after)).nodes.get("c")).toBe("unchanged");
+        expect(computeCanvasDiff(one(after), one(before)).nodes.get("c")).toBe("unchanged");
+    });
+
+    it("reads a different legacy link as a data change", () => {
+        const before = n("c", { nodeType: "control", dataJson: { linkedEntityId: "ctl-1" } });
+        const after = n("c", { nodeType: "control", controlId: "ctl-2", dataJson: {} });
+        expect(computeCanvasDiff(one(before), one(after)).nodes.get("c")).toBe("modified");
+    });
+
+    it("ignores a linkedEntityId that is not a string, and keeps the rest of the data", () => {
+        const before = n("c", { nodeType: "control", dataJson: { linkedEntityId: 7 } });
+        const after = n("c", { nodeType: "control", dataJson: {} });
+        expect(computeCanvasDiff(one(before), one(after)).nodes.get("c")).toBe("unchanged");
+    });
+
+    it("lets a field that is present but empty win over a legacy link", () => {
+        const before = n("c", { nodeType: "control", controlId: null, dataJson: { linkedEntityId: "ctl-1" } });
+        const after = n("c", { nodeType: "control", controlId: null, dataJson: {} });
+        expect(computeCanvasDiff(one(before), one(after)).nodes.get("c")).toBe("unchanged");
+    });
+
+    it("compares a risk's and an asset's own link fields", () => {
+        expect(
+            computeCanvasDiff(
+                one(n("r", { nodeType: "risk", riskId: "risk-1" })),
+                one(n("r", { nodeType: "risk", riskId: "risk-2" })),
+            ).nodes.get("r"),
+        ).toBe("modified");
+        expect(
+            computeCanvasDiff(
+                one(n("s", { nodeType: "asset", assetId: "asset-1" })),
+                one(n("s", { nodeType: "asset", assetId: "asset-1" })),
+            ).nodes.get("s"),
+        ).toBe("unchanged");
+    });
+
+    it("compares data that is not an object as it stands, with the field as the link", () => {
+        expect(
+            computeCanvasDiff(
+                one(n("c", { nodeType: "control", controlId: "ctl-1", dataJson: ["a"] })),
+                one(n("c", { nodeType: "control", controlId: "ctl-1", dataJson: ["a"] })),
+            ).nodes.get("c"),
+        ).toBe("unchanged");
+        expect(
+            computeCanvasDiff(
+                one(n("c", { nodeType: "control", controlId: "ctl-1", dataJson: "legacy" })),
+                one(n("c", { nodeType: "control", controlId: "ctl-2", dataJson: "legacy" })),
+            ).nodes.get("c"),
+        ).toBe("modified");
+    });
+});

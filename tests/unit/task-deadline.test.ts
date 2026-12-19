@@ -36,6 +36,22 @@ describe('calendar days and zones', () => {
             expect(canonicalTimeZone(bad)).toBeNull();
         }
     });
+
+    it('reads Etc/UTC as UTC, and refuses the other names Intl folds into UTC or another zone', () => {
+        expect(canonicalTimeZone('Etc/UTC')).toBe('UTC');
+        // GMT, Zulu and UCT all resolve to UTC but are not names a deadline is stored under.
+        expect(canonicalTimeZone('GMT')).toBeNull();
+        expect(canonicalTimeZone('Zulu')).toBeNull();
+        // US/Eastern resolves to America/New_York; EST has no slash at all.
+        expect(canonicalTimeZone('US/Eastern')).toBeNull();
+        expect(canonicalTimeZone('EST')).toBeNull();
+    });
+
+    it('refuses a real day outside the years a deadline may fall in', () => {
+        expect(parseLocalDate('1969-12-31')).toBeNull();
+        expect(parseLocalDate('1970-01-01')).toEqual({ year: 1970, month: 1, day: 1 });
+        expect(parseLocalDate('0999-06-15')).toBeNull();
+    });
 });
 
 describe('the two Sofia daylight-saving days', () => {
@@ -56,6 +72,14 @@ describe('the two Sofia daylight-saving days', () => {
         expect(zonedTimeToUtc({ year: 2027, month: 3, day: 28, hour: 5 }, SOFIA).toISOString()).toBe('2027-03-28T02:00:00.000Z');
         expect(zonedTimeToUtc({ year: 2026, month: 10, day: 25, hour: 2 }, SOFIA).toISOString()).toBe('2026-10-24T23:00:00.000Z');
         expect(zonedTimeToUtc({ year: 2026, month: 10, day: 25, hour: 5 }, SOFIA).toISOString()).toBe('2026-10-25T03:00:00.000Z');
+    });
+
+    it('a time in the spring gap is read as far past the gap, and an autumn repeat as its earlier instant', () => {
+        // 03:00 to 04:00 never happens in Sofia on 2027-03-28: 03:30 is 04:30 summer time.
+        expect(zonedTimeToUtc({ year: 2027, month: 3, day: 28, hour: 3, minute: 30 }, SOFIA).toISOString()).toBe('2027-03-28T01:30:00.000Z');
+        expect(zonedTimeToUtc({ year: 2027, month: 3, day: 28, hour: 3, minute: 30, ms: 250 }, SOFIA).toISOString()).toBe('2027-03-28T01:30:00.250Z');
+        // 03:00 to 04:00 happens twice on 2026-10-25: the summer-time one comes first.
+        expect(zonedTimeToUtc({ year: 2026, month: 10, day: 25, hour: 3, minute: 30 }, SOFIA).toISOString()).toBe('2026-10-25T00:30:00.000Z');
     });
 
     it('the local day of an instant follows the zone, not UTC', () => {
@@ -92,5 +116,28 @@ describe('what is stored, and read back', () => {
         const stored = storedDeadline({ kind: 'DATE', on: '2027-03-28', timeZone: SOFIA });
         expect(isPastDeadline(stored, new Date('2027-03-28T20:59:59.999Z'))).toBe(false);
         expect(isPastDeadline(stored, new Date('2027-03-28T21:00:00.000Z'))).toBe(true);
+    });
+
+    it('a day that is not a calendar day is refused, never stored or bounded', () => {
+        expect(() => storedDeadline({ kind: 'DATE', on: '2026-02-30', timeZone: SOFIA })).toThrow('Not a calendar day: 2026-02-30');
+        expect(() => startOfLocalDay('2026-13-01', SOFIA)).toThrow(RangeError);
+        expect(() => endOfLocalDay('not-a-day', SOFIA)).toThrow('Not a calendar day: not-a-day');
+    });
+
+    it('a row stored with no zone reads back in UTC, for a day and for an instant', () => {
+        expect(deadlineOf({ dueAt: new Date('2026-10-25T23:59:59.999Z'), dueOn: new Date('2026-10-25T00:00:00.000Z'), dueTimeZone: null }))
+            .toEqual({ kind: 'DATE', on: '2026-10-25', timeZone: 'UTC' });
+        const at = new Date('2026-12-14T08:30:00.000Z');
+        expect(deadlineOf({ dueAt: at, dueOn: null, dueTimeZone: null })).toEqual({ kind: 'TIME', at, timeZone: 'UTC' });
+    });
+
+    it('as JSON a day stays a day, and no deadline is null', () => {
+        expect(deadlineJson({ kind: 'DATE', on: '2026-10-25', timeZone: SOFIA })).toEqual({ kind: 'DATE', on: '2026-10-25', timeZone: SOFIA });
+        expect(deadlineJson(null)).toBeNull();
+    });
+
+    it('a wall-clock time with seconds keeps them', () => {
+        expect(zonedTimeToUtc({ year: 2026, month: 12, day: 14, hour: 10, minute: 30, second: 45 }, SOFIA).toISOString()).toBe('2026-12-14T08:30:45.000Z');
+        expect(zonedTimeToUtc({ year: 2026, month: 12, day: 14 }, SOFIA).toISOString()).toBe('2026-12-13T22:00:00.000Z');
     });
 });
