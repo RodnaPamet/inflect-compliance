@@ -16,6 +16,7 @@
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
@@ -43,6 +44,8 @@ import { useListFiltersFromContext, useWorkItemFilterContext } from './use-work-
 
 // The board and its drag-and-drop library load only when a person opens the
 // board, so the list's first load carries neither.
+// A5c: loaded when a person who may define the project's fields opens them.
+const CustomFieldsManager = dynamic(() => import('./fields/CustomFieldsManager').then((m) => m.CustomFieldsManager), { ssr: false });
 const WorkItemBoard = dynamic(() => import('./board/WorkItemBoard').then((m) => m.WorkItemBoard), { ssr: false });
 
 export interface WorkItemsViewProps {
@@ -179,6 +182,9 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const [creating, setCreating] = useState<{ stateId?: string } | null>(null);
     const [sheetId, setSheetId] = useState<string | null>(null);
     const [showDeleted, setShowDeleted] = useState(false);
+    const [fieldsOpen, setFieldsOpen] = useState(false);
+    const router = useRouter();
+    const mayManageFields = can.manageCustomFields && !!scope.projectId;
     const [storedLayout, setLayout] = useLocalStorage<string>(`inflect:pm:work-items:layout:${viewKey}`, 'list');
     const [storedLaneBy, setLaneBy] = useLocalStorage<string>(`inflect:pm:work-items:lanes:${viewKey}`, 'none');
     const layout = storedLayout === 'board' ? 'board' : 'list';
@@ -220,6 +226,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                     buttonProps={{ 'aria-label': tBody('lanes.choose') }}
                 />
             )}
+            {mayManageFields && <Button id="pm-custom-fields-btn" variant="secondary" text={tBody('customFields.manage')} onClick={() => setFieldsOpen(true)} />}
             {can.delete && layout === 'list' && <Button id="pm-deleted-work-items-btn" variant="ghost" text={tBody('deleted.open')} onClick={() => setShowDeleted(true)} />}
         </div>
     );
@@ -236,6 +243,18 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 onCreated={(item) => setSheetId(item.id)}
             />
             <WorkItemSheet workItemId={sheetId} onClose={() => setSheetId(null)} onOpenItem={(r) => setSheetId(r.id)} />
+            {mayManageFields && fieldsOpen && (
+                <CustomFieldsManager
+                    projectId={scope.projectId!}
+                    projectName={title}
+                    open={fieldsOpen}
+                    onOpenChange={(open) => {
+                        setFieldsOpen(open);
+                        // The views render with the server page's fields: read them again.
+                        if (!open) router.refresh();
+                    }}
+                />
+            )}
         </>
     );
     if (layout === 'board') {

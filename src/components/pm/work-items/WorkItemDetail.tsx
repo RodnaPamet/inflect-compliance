@@ -4,9 +4,9 @@
  * A PM work item's detail, as a full page (`variant="page"`, inside
  * `EntityDetailLayout`) and as the sheet the list opens (`variant="sheet"`)
  * (Islestone module A3; Islestone's `WorkItemDetail.tsx`, same licensor, cut
- * to A2's fields: cycles, milestones, goals, estimates, custom fields, field
- * sets, reviews, time, attachments, repeats and presence arrive with their
- * areas). Both read the same SWR keys, so a change made in either is the
+ * to A2's fields and A5c's custom fields: cycles, milestones, goals,
+ * estimates, field sets, reviews, time, attachments, repeats and presence
+ * arrive with their areas). Both read the same SWR keys, so a change made in either is the
  * other's at once, and in every list.
  *
  * Every field write is optimistic, versioned (`If-Match`) and rolled back on
@@ -34,6 +34,8 @@ import { PriorityBadge, StateBadge } from './badges';
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItem, useWorkItemCollab } from './data/use-work-item-collab';
 import { toRow, useWorkItemMutations } from './data/use-work-item-mutations';
+import { useProjectCustomFields } from './data/use-custom-fields';
+import { CustomFieldInput } from './fields/CustomFieldInput';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
 import { SubItemsPanel } from './detail/SubItemsPanel';
@@ -82,6 +84,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const mutations = useWorkItemMutations();
     const collab = useWorkItemCollab(workItemId);
     const { data: item, error, isLoading } = useWorkItem(workItemId);
+    // A5c: the item's project's live fields, read wherever the detail opens.
+    const projectFields = useProjectCustomFields(item?.projectId);
     const [tab, setTab] = useState<DetailTab>('overview');
 
     // The title follows the server only while the person has not changed it.
@@ -176,6 +180,19 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             <PropertyRow label={t('fields.startDate')} htmlFor={`pm-start-${item.id}`}>
                 <DatePicker id={`pm-start-${item.id}`} value={parseYMD(item.startDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { startDate: toYMD(d) })} />
             </PropertyRow>
+            {projectFields
+                .filter((f) => !f.archived && f.projectId === item.projectId)
+                .map((field) => (
+                    <PropertyRow key={field.id} label={field.name} htmlFor={`pm-cf-${field.id}-${item.id}`}>
+                        <CustomFieldInput
+                            id={`pm-cf-${field.id}-${item.id}`}
+                            field={field}
+                            value={item.customFields?.[field.id]}
+                            disabled={!mayEdit}
+                            onChange={(value) => void mutations.setCustomField(row, field.id, value)}
+                        />
+                    </PropertyRow>
+                ))}
         </div>
     );
 

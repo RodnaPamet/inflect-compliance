@@ -27977,6 +27977,54 @@
             }
           },
           "settings": "Settings"
+        },
+        "customFields": {
+          "manage": "Fields",
+          "title": "Fields of {project}",
+          "description": "Fields this project tracks on its work items. Archive a field to hide it; its values are kept.",
+          "listHeading": "Fields",
+          "loading": "Loading fields…",
+          "empty": "This project has no fields yet.",
+          "createHeading": "New field",
+          "name": "Name",
+          "typeLabel": "Type",
+          "optionsLabel": "Options",
+          "optionsHint": "One option per line.",
+          "notEncrypted": "Text and URL values are not encrypted, so they can be filtered and sorted. Keep sensitive text in the description.",
+          "create": "Add field",
+          "done": "Done",
+          "fieldName": "Name of {name}",
+          "archived": "Archived",
+          "archive": "Archive",
+          "unarchive": "Unarchive",
+          "archiveField": "Archive {name}",
+          "unarchiveField": "Unarchive {name}",
+          "moveUp": "Up",
+          "moveDown": "Down",
+          "moveUpField": "Move {name} up",
+          "moveDownField": "Move {name} down",
+          "optionsOf": "Options of {name}",
+          "archiveOption": "Archive {name}",
+          "unarchiveOption": "Unarchive {name}",
+          "remove": "Remove",
+          "removeOption": "Remove {name}",
+          "newOptionFor": "New option for {name}",
+          "addOption": "Add option",
+          "optionDeleted": "Option {name} removed",
+          "undo": "Undo",
+          "failed": "The change was not saved.",
+          "noValue": "No value",
+          "urlPlaceholder": "https://",
+          "type": {
+            "TEXT": "Text",
+            "NUMBER": "Number",
+            "SELECT": "Select",
+            "MULTI_SELECT": "Multi-select",
+            "DATE": "Date",
+            "PERSON": "Person",
+            "URL": "URL",
+            "CHECKBOX": "Checkbox"
+          }
         }
       },
       "settings": {
@@ -28149,7 +28197,9 @@
           "archivedToast": "Project {name} archived",
           "unarchivedToast": "Project {name} unarchived",
           "resource": "project",
-          "resourcePlural": "projects"
+          "resourcePlural": "projects",
+          "fields": "Fields",
+          "fieldsNamed": "Fields of {name}"
         }
       }
     }

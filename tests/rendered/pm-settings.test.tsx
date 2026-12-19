@@ -106,6 +106,7 @@ import { ApiClientError } from '@/lib/api-client';
 import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { LabelsSettings } from '@/components/pm/settings/LabelsSettings';
 import { ProjectsSettings } from '@/components/pm/settings/ProjectsSettings';
+import { CustomFieldsManager } from '@/components/pm/work-items/fields/CustomFieldsManager';
 import { ProjectsList } from '@/components/pm/work-items/ProjectsList';
 import { SettingsOverview } from '@/components/pm/settings/SettingsOverview';
 import type { PmSettingsAffordances } from '@/components/pm/settings/settings-data';
@@ -523,6 +524,52 @@ describe('Projects', () => {
         expect(screen.getByRole('button', { name: 'Rename Islands' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Project' })).toBeNull();
         expect(screen.queryByRole('button', { name: /^Archive|^Unarchive/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Fields of Islands' })).toBeNull();
+    });
+
+    it("offers a live project's fields to a reader who may define them (A5c)", async () => {
+        renderPage(<ProjectsSettings affordances={ALL} />);
+        expect(await screen.findByRole('button', { name: 'Fields of Islands' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Fields of Old' })).toBeNull();
+    });
+});
+
+describe("a project's field manager (A5c)", () => {
+    const MANAGED = [
+        {
+            id: 'f-stage',
+            projectId: 'p-1',
+            name: 'Stage',
+            type: 'SELECT',
+            sortKey: 'a0',
+            archived: false,
+            options: [
+                { id: 'o-build', name: 'Build', color: null, sortKey: 'a0', archived: false },
+                { id: 'o-ship', name: 'Ship', color: null, sortKey: 'a1', archived: false },
+            ],
+        },
+    ];
+    beforeEach(() => {
+        Object.assign(mockReads, { '/pm/projects/p-1/custom-fields?includeArchived=1': MANAGED, '/pm/projects/p-1/custom-fields': MANAGED });
+    });
+
+    it('lists the fields, adds one, and removes an option only when the undo window closes, with no axe violations', async () => {
+        jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+        mockSend.mockResolvedValue({});
+        const { container } = renderPage(<CustomFieldsManager projectId="p-1" projectName="Islands" open onOpenChange={() => undefined} />);
+        const dialog = await screen.findByRole('dialog');
+        expect(await within(dialog).findByRole('list', { name: 'Options of Stage' })).toBeInTheDocument();
+        fireEvent.change(document.getElementById('pm-cf-new-name')!, { target: { value: 'Customer' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Add field' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects/p-1/custom-fields', { name: 'Customer', type: 'TEXT' }));
+
+        mockSend.mockClear();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Build' }));
+        expect(mockSend).not.toHaveBeenCalled();
+        await closeUndoWindow();
+        expect(mockSend).toHaveBeenCalledWith('DELETE', '/api/t/acme/pm/projects/p-1/custom-fields/f-stage/options/o-build');
+        jest.useRealTimers();
+        expect(await axe(container)).toHaveNoViolations();
     });
 });
 

@@ -12,10 +12,13 @@ import { getPmWorkItemViewConfig, workItemAffordances } from '@/app-layer/usecas
 import { isAppError } from '@/lib/errors/types';
 import type { WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
-export async function pmWorkItemPageContext(tenantSlug: string): Promise<{ ctx: RequestContext; config: WorkItemViewConfig; affordances: WorkItemAffordances }> {
+export async function pmWorkItemPageContext(
+    tenantSlug: string,
+    opts: { projectKeyPrefix?: string } = {},
+): Promise<{ ctx: RequestContext; config: WorkItemViewConfig; affordances: WorkItemAffordances }> {
     try {
         const ctx = await getTenantCtx({ tenantSlug });
-        const config = await getPmWorkItemViewConfig(ctx);
+        const config = await getPmWorkItemViewConfig(ctx, opts);
         return { ctx, config, affordances: workItemAffordances(ctx) };
     } catch (err) {
         // `next/navigation` is reached dynamically: nothing under `src/lib` may
