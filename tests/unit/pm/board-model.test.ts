@@ -14,7 +14,7 @@ import {
     isMovableFieldLane,
     laneKeyOf,
     LANE_BY_VALUES,
-    MOVABLE_LANES,
+    MOVABLE_LANES, laneMovableInScope,
     laneByOf,
     lanesOf,
     nextTarget,
@@ -41,7 +41,7 @@ function row(id: string, over: Partial<WorkItemRow> = {}): WorkItemRow {
         assigneeId: null,
         createdByUserId: 'u-ada',
         parentId: null,
-        cycleId: null,
+        cycleId: null, milestoneId: null,
         sortKey: 'a',
         startDate: null,
         dueDate: null,
@@ -87,20 +87,32 @@ describe('lanes', () => {
         expect(lanesOf(rows, 'none', ctx, [])).toEqual(['']);
     });
 
-    it('a drop may change assignee, priority, type and cycle; label and project lanes are fixed', () => {
-        expect([...MOVABLE_LANES].sort()).toEqual(['assignee', 'cycle', 'none', 'priority', 'type']);
+    it('a drop may change assignee, priority, type, cycle and milestone; label and project lanes are fixed', () => {
+        expect([...MOVABLE_LANES].sort()).toEqual(['assignee', 'cycle', 'milestone', 'none', 'priority', 'type']);
         expect(LANE_BY_VALUES.filter((v) => !MOVABLE_LANES.has(v))).toEqual(['label', 'project']);
         expect(laneKeyOf(row('a', { projectId: 'p2' }), 'project', ctx)).toBe('p2');
         expect(laneKeyOf(row('a', { priority: 'HIGH' }), 'priority', ctx)).toBe('HIGH');
         // A6c3: an item's cycle, or the "no value" lane.
         expect(laneKeyOf(row('a', { cycleId: 'cy-1' }), 'cycle', ctx)).toBe('cy-1');
         expect(laneKeyOf(row('a'), 'cycle', ctx)).toBe('');
+        // A7b: an item's milestone, or the "no value" lane.
+        expect(laneKeyOf(row('a', { milestoneId: 'm-1' }), 'milestone', ctx)).toBe('m-1');
+        expect(laneKeyOf(row('a'), 'milestone', ctx)).toBe('');
+    });
+
+    it("a milestone lane takes drops only on a board of one project; other lanes anywhere (A7b)", () => {
+        expect(laneMovableInScope('milestone', { projectId: 'p1' })).toBe(true);
+        expect(laneMovableInScope('milestone', {})).toBe(false);
+        expect(laneMovableInScope('milestone', { projectId: 'p1,p2' })).toBe(false);
+        expect(laneMovableInScope('cycle', {})).toBe(true);
+        expect(laneMovableInScope('project', { projectId: 'p1' })).toBe(false);
     });
 
     it('reads a stored lane name safely: anything it does not know is no lanes', () => {
         expect(laneByOf('assignee')).toBe('assignee');
         expect(laneByOf('cycle')).toBe('cycle');
-        expect(laneByOf('milestone')).toBe('none');
+        expect(laneByOf('goal')).toBe('none');
+        expect(laneByOf('milestone')).toBe('milestone');
         expect(laneByOf(null)).toBe('none');
     });
 

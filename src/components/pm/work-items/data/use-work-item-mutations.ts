@@ -51,6 +51,7 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         createdByUserId: item.createdByUserId,
         parentId: item.parentId,
         cycleId: item.cycleId ?? null,
+        milestoneId: item.milestoneId ?? null,
         sortKey: item.sortKey,
         startDate: item.startDate,
         dueDate: item.dueDate,
@@ -210,6 +211,11 @@ export function useWorkItemMutations() {
             /** Put the item in a cycle of its team, or take it out (A6c; `PUT`, `If-Match`). */
             setCycle(item: WorkItemRow, cycleId: string | null) {
                 return write(item, { cycleId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/cycle`), { cycleId }, { ifMatch: version }));
+            },
+
+            /** Aim the item at a milestone of its project, or clear it (A7b; `PUT`, `If-Match`). */
+            setMilestone(item: WorkItemRow, milestoneId: string | null) {
+                return write(item, { milestoneId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/milestone`), { milestoneId }, { ifMatch: version }));
             },
 
             /**

@@ -18,6 +18,7 @@ import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { viewCyclesInTx } from './cycle';
+import { viewMilestonesInTx } from './milestone';
 import type { Member, WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
 /**
@@ -40,6 +41,8 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         const states = await TeamRepository.liveStatesOfTeams(db, ctx, teams.map((t) => t.id));
         // A6c: every team's cycles, for the pickers, the filter and the lanes ([] without `pm_cycles.view`).
         const cycles = await viewCyclesInTx(db, ctx);
+        // A7b: the visible projects' milestones, in each project's order ([] without `pm_projects.view`).
+        const milestones = await viewMilestonesInTx(db, ctx, projects.map((p) => p.id));
         return {
             projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null })),
             teams: teams.map((t) => ({ id: t.id, name: t.name })),
@@ -47,6 +50,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
             types: types.map((t) => ({ id: t.id, name: t.name, icon: t.icon, color: t.color })),
             labels: labels.map((l) => ({ id: l.id, teamId: l.teamId, name: l.name, color: l.color })),
             cycles,
+            milestones,
             customFields: fields.map((f) => ({
                 id: f.id,
                 projectId: f.projectId,

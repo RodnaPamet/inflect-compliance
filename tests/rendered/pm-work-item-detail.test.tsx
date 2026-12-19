@@ -87,6 +87,7 @@ const CONFIG: WorkItemViewConfig = {
     labels: [],
     customFields: [],
     cycles: [],
+    milestones: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
 const READER: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
@@ -105,7 +106,7 @@ const ITEM: WorkItemDetailData = {
     assigneeId: 'u-ana',
     createdByUserId: 'u-ana',
     parentId: null,
-    cycleId: null,
+    cycleId: null, milestoneId: null,
     sortKey: 'a0',
     startDate: null,
     dueDate: null,
@@ -241,6 +242,33 @@ describe('the PM work-item detail', () => {
         expect(init.method).toBe('PUT');
         expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
         expect(JSON.parse(init.body as string)).toEqual({ cycleId: 'cy-now' });
+    });
+
+    it("aims the item at a milestone of its own project, naming the version read, and offers no other project's (A7b)", async () => {
+        renderSheet(ALL, {
+            ...CONFIG,
+            milestones: [
+                { id: 'm-beta', projectId: 'p-web', name: 'Beta', dueDate: '2027-01-15' },
+                { id: 'm-ga', projectId: 'p-web', name: 'GA', dueDate: null },
+                { id: 'm-mob', projectId: 'p-mob', name: 'Mobile launch', dueDate: null },
+            ],
+        });
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, milestoneId: 'm-ga', version: 5 }) });
+        await userEvent.click(screen.getByRole('combobox', { name: 'Milestone' }));
+        expect(await screen.findByRole('option', { name: 'Beta' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'Mobile launch' })).toBeNull();
+        await userEvent.click(screen.getByRole('option', { name: 'GA' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/pm/work-items/w-1/milestone');
+        expect(init.method).toBe('PUT');
+        expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
+        expect(JSON.parse(init.body as string)).toEqual({ milestoneId: 'm-ga' });
+    });
+
+    it('shows no Milestone row while the project has none', () => {
+        renderSheet(ALL);
+        expect(screen.queryByRole('combobox', { name: 'Milestone' })).toBeNull();
     });
 
     it("gives a reader the project's fields read-only", () => {

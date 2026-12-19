@@ -7,7 +7,7 @@
  * loaded rows: with cursor pages the loaded rows are a subset, and an option
  * list built from them would shrink as pages load.
  */
-import { CalendarDays, CircleDot, Flag, Folder, ListChecks, Repeat, Shapes, Tag, UserCheck } from 'lucide-react';
+import { CalendarDays, CircleDot, Flag, Folder, ListChecks, Milestone, Repeat, Shapes, Tag, UserCheck } from 'lucide-react';
 
 import { createFilterDefs, type FilterDefInput } from '@/components/ui/filter';
 import { customFieldFilterKey, NO_VALUE } from '@/lib/pm/work-items/custom-fields';
@@ -17,7 +17,7 @@ import type { WorkConfigIndex } from './data/use-work-config';
 import { PRIORITY_ORDER } from './presentation';
 
 /** Every key the list reads from the URL. */
-export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'due'] as const;
+export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'due'] as const;
 export type WorkItemFilterKey = (typeof WORK_ITEM_FILTER_KEYS)[number];
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -31,6 +31,8 @@ export interface FilterScope {
     fixedAssignee?: boolean;
     /** The view is one cycle's (A6c): no cycle facet. */
     fixedCycle?: boolean;
+    /** The view is one milestone's (A7b): no milestone facet. */
+    fixedMilestone?: boolean;
 }
 
 export function workItemFilterDefsInput(config: WorkConfigIndex, members: readonly Member[], scope: FilterScope, t: Translate): Record<string, FilterDefInput> {
@@ -90,6 +92,20 @@ export function workItemFilterDefsInput(config: WorkConfigIndex, members: readon
                     const name = c.name?.trim() || t('cycle.numbered', { number: c.number });
                     return { value: c.id, label: scope.teamId ? name : `${name} · ${teamName.get(c.teamId) ?? ''}` };
                 }),
+            ],
+        };
+    }
+    // A7b: no milestone, or the scope's milestones (every visible project's on a
+    // page across projects, named with the project's key), from the configuration.
+    const milestones = config.milestones.filter((m) => !scope.projectId || m.projectId === scope.projectId);
+    if (!scope.fixedMilestone && milestones.length > 0) {
+        defs.milestoneId = {
+            label: t('filters.milestone'),
+            icon: Milestone,
+            multiple: true,
+            options: [
+                { value: 'none', label: t('filters.noMilestone') },
+                ...milestones.map((m) => ({ value: m.id, label: scope.projectId ? m.name : `${m.name} · ${config.projectById.get(m.projectId)?.keyPrefix ?? ''}` })),
             ],
         };
     }

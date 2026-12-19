@@ -23,7 +23,7 @@ function row(id: string, sortKey: string, over: Partial<WorkItemRow> = {}): Work
         assigneeId: null,
         createdByUserId: 'u',
         parentId: null,
-        cycleId: null,
+        cycleId: null, milestoneId: null,
         sortKey,
         startDate: null,
         dueDate: null,
@@ -57,6 +57,11 @@ describe('the PM list filters', () => {
         expect(rowBelongs({ cycleId: 'cy-2,none' }, row('a', 'a0', { cycleId: 'cy-1' }))).toBe('no');
         expect(rowBelongs({ cycleId: 'current' }, row('a', 'a0', { cycleId: 'cy-1' }))).toBe('unknown');
         expect(listQueryString({ cycleId: 'current,none', projectId: 'p' })).toBe('projectId=p&cycleId=current%2Cnone');
+        // A7b: a milestone the row is or is not aimed at decides.
+        expect(rowBelongs({ milestoneId: 'none' }, row('a', 'a0'))).toBe('yes');
+        expect(rowBelongs({ milestoneId: 'm-1' }, row('a', 'a0', { milestoneId: 'm-1' }))).toBe('yes');
+        expect(rowBelongs({ milestoneId: 'm-2,none' }, row('a', 'a0', { milestoneId: 'm-1' }))).toBe('no');
+        expect(listQueryString({ milestoneId: 'm-1,none', projectId: 'p' })).toBe('projectId=p&milestoneId=m-1%2Cnone');
         // A facet that fails decides, whatever the client cannot tell.
         expect(rowBelongs({ q: 'footer', stateCategory: 'DONE' }, row('a', 'a0'))).toBe('no');
     });

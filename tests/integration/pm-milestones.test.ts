@@ -37,6 +37,7 @@ import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { listWorkflowStates } from '@/app-layer/usecases/pm/workflow-state';
 import { createWorkItem, deleteWorkItem, getWorkItem, listWorkItems, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
+import { getPmWorkItemViewConfig } from '@/app-layer/usecases/pm/work-item-views';
 import { cycleToday } from '@/app-layer/usecases/pm/cycle';
 import {
     createMilestone,
@@ -276,6 +277,8 @@ describeFn('the PM milestones', () => {
             const viewed = await runInPmReadContext(owner, (db) => viewMilestonesInTx(db, owner, [projectId, otherProjectId]));
             expect(viewed.map((v) => v.name)).toEqual(expect.arrayContaining(['Filtered', 'Other']));
             expect(await runInPmReadContext(as('viewer', null), (db) => viewMilestonesInTx(db, as('viewer', null), [projectId]))).toEqual([]);
+            // A7b: the view configuration carries them, for the pickers, the filter and the lanes.
+            expect((await getPmWorkItemViewConfig(owner)).milestones.filter((v) => v.id === m.id)).toEqual([{ id: m.id, projectId, name: 'Filtered', dueDate: null }]);
             await deleteMilestone(owner, projectId, m.id);
             await deleteMilestone(owner, otherProjectId, other.id);
         });

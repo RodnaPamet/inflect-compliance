@@ -31,7 +31,7 @@ import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { WORKFLOW_STATE_CATEGORIES, type ViewCustomField, type ViewState, type WorkflowStateCategory, type WorkItemRow } from '@/lib/pm/work-items/types';
 import { customFieldLaneKey } from '../fields/custom-field-format';
 
-export const LANE_BY_VALUES = ['none', 'assignee', 'priority', 'type', 'label', 'project', 'cycle'] as const;
+export const LANE_BY_VALUES = ['none', 'assignee', 'priority', 'type', 'label', 'project', 'cycle', 'milestone'] as const;
 
 export type BuiltInLaneBy = (typeof LANE_BY_VALUES)[number];
 
@@ -68,7 +68,18 @@ export function laneByOf(value: string | null | undefined, fields: readonly Pick
 }
 
 /** Built-in lanes whose value a drop may change (a field's: `isMovableFieldLane`). */
-export const MOVABLE_LANES: ReadonlySet<LaneBy> = new Set<LaneBy>(['none', 'assignee', 'priority', 'type', 'cycle']);
+export const MOVABLE_LANES: ReadonlySet<LaneBy> = new Set<LaneBy>(['none', 'assignee', 'priority', 'type', 'cycle', 'milestone']);
+
+/**
+ * Whether a drop across lanes may change the lane's value on this board: a
+ * milestone is one project's, so its lanes take drops only on a board of one
+ * project (A7b; Islestone's `laneMovableInScope`).
+ */
+export function laneMovableInScope(laneBy: LaneBy, scope: { projectId?: string }): boolean {
+    if (!MOVABLE_LANES.has(laneBy)) return false;
+    if (laneBy === 'milestone') return !!scope.projectId && /^[^,]+$/.test(scope.projectId.trim());
+    return true;
+}
 
 export interface BoardColumnDef {
     /** A state id, or a category for a cross-team board. */
@@ -143,6 +154,8 @@ export function laneKeyOf(row: WorkItemRow, laneBy: LaneBy, ctx: LaneContext): s
             return ctx.labelOrder.find((id) => row.labelIds.includes(id)) ?? '';
         case 'cycle':
             return row.cycleId ?? '';
+        case 'milestone':
+            return row.milestoneId ?? '';
     }
 }
 

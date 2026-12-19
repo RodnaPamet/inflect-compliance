@@ -79,6 +79,7 @@ const CONFIG: WorkItemViewConfig = {
     labels: [],
     customFields: [],
     cycles: [],
+    milestones: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
 const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
@@ -97,7 +98,7 @@ const MINE: WorkItemRow = {
     assigneeId: 'u-ana',
     createdByUserId: 'u-bo',
     parentId: null,
-    cycleId: null,
+    cycleId: null, milestoneId: null,
     sortKey: 'a0',
     startDate: null,
     dueDate: null,

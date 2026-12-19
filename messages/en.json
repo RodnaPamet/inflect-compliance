@@ -27831,7 +27831,9 @@
           "next7d": "Due in the next 7 days",
           "cycle": "Cycle",
           "currentCycle": "Current cycle",
-          "noCycle": "No cycle"
+          "noCycle": "No cycle",
+          "milestone": "Milestone",
+          "noMilestone": "No milestone"
         },
         "col": {
           "key": "Key",
@@ -27843,7 +27845,8 @@
           "created": "Created",
           "updated": "Updated",
           "type": "Type",
-          "cycle": "Cycle"
+          "cycle": "Cycle",
+          "milestone": "Milestone"
         },
         "bulk": {
           "setState": "Set state",
@@ -27896,7 +27899,8 @@
           "labels": "Labels",
           "dueDate": "Due date",
           "startDate": "Start date",
-          "cycle": "Cycle"
+          "cycle": "Cycle",
+          "milestone": "Milestone"
         },
         "projects": {
           "title": "Projects",
@@ -27957,7 +27961,8 @@
           "cannotMove": "You cannot move work items.",
           "teamLacksState": "The work item’s team has no state in {column}.",
           "announcements": "Board announcements",
-          "noCycle": "No cycle"
+          "noCycle": "No cycle",
+          "noMilestone": "No milestone"
         },
         "layout": {
           "label": "Layout",
@@ -27973,7 +27978,8 @@
           "label": "By label",
           "project": "By project",
           "field": "By {field}",
-          "cycle": "By cycle"
+          "cycle": "By cycle",
+          "milestone": "By milestone"
         },
         "myWork": {
           "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
@@ -28067,6 +28073,9 @@
           "numbered": "Cycle {number}",
           "currentLabel": "{name} (current)",
           "none": "No cycle"
+        },
+        "milestone": {
+          "none": "No milestone"
         }
       },
       "settings": {

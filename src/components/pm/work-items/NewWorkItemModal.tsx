@@ -28,7 +28,7 @@ import type { WorkItemDetailData, WorkItemPriority } from '@/lib/pm/work-items/t
 
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
-import { AssigneePicker, CyclePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
 
 export interface NewWorkItemInitial {
     projectId?: string;
@@ -38,6 +38,8 @@ export interface NewWorkItemInitial {
     parentKey?: string;
     /** The cycle a new item joins (a cycle's page, A6c), when it is the project's team's. */
     cycleId?: string;
+    /** The milestone a new item counts towards (a milestone's page, A7b), when it is the project's. */
+    milestoneId?: string;
 }
 
 interface FormState {
@@ -51,6 +53,7 @@ interface FormState {
     labelIds: string[];
     dueDate: string | null;
     cycleId: string | null;
+    milestoneId: string | null;
 }
 
 export function NewWorkItemModal({
@@ -87,6 +90,7 @@ export function NewWorkItemModal({
             labelIds: [],
             dueDate: null,
             cycleId: initial?.cycleId && config.cycleById.get(initial.cycleId)?.teamId === teamId ? initial.cycleId : null,
+            milestoneId: initial?.milestoneId && config.milestoneById.get(initial.milestoneId)?.projectId === projectId ? initial.milestoneId : null,
         };
     }, [config, initial, liveProjects]);
 
@@ -128,6 +132,8 @@ export function NewWorkItemModal({
             }),
             // A cycle belongs to a team: another team's project clears it.
             cycleId: f.cycleId && config.cycleById.get(f.cycleId)?.teamId === team ? f.cycleId : null,
+            // A milestone belongs to a project: another project clears it.
+            milestoneId: f.milestoneId && config.milestoneById.get(f.milestoneId)?.projectId === projectId ? f.milestoneId : null,
         }));
     };
 
@@ -150,6 +156,7 @@ export function NewWorkItemModal({
             ...(form.labelIds.length ? { labelIds: form.labelIds } : {}),
             ...(form.dueDate ? { dueDate: form.dueDate } : {}),
             ...(form.cycleId ? { cycleId: form.cycleId } : {}),
+            ...(form.milestoneId ? { milestoneId: form.milestoneId } : {}),
             ...(initial?.parentId ? { parentId: initial.parentId } : {}),
         });
         setSubmitting(false);
@@ -218,6 +225,11 @@ export function NewWorkItemModal({
                                 {config.openCyclesOfTeam(teamId).length > 0 && (
                                     <FormField label={t('fields.cycle')}>
                                         <CyclePicker id="pm-work-item-cycle-input" teamId={teamId} value={form.cycleId} onChange={(v) => set('cycleId', v)} />
+                                    </FormField>
+                                )}
+                                {config.milestonesOfProject(form.projectId).length > 0 && (
+                                    <FormField label={t('fields.milestone')}>
+                                        <MilestonePicker id="pm-work-item-milestone-input" projectId={form.projectId} value={form.milestoneId} onChange={(v) => set('milestoneId', v)} />
                                     </FormField>
                                 )}
                                 <FormField label={t('fields.dueDate')}>

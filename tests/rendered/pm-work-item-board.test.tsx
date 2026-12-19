@@ -91,6 +91,7 @@ const CONFIG: WorkItemViewConfig = {
     labels: [],
     customFields: [],
     cycles: [],
+    milestones: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
 const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
@@ -110,7 +111,7 @@ function item(over: Partial<WorkItemRow>): WorkItemRow {
         assigneeId: null,
         createdByUserId: 'u-ana',
         parentId: null,
-        cycleId: null,
+        cycleId: null, milestoneId: null,
         sortKey: 'a0',
         startDate: null,
         dueDate: null,
@@ -144,13 +145,13 @@ const STAGE: WorkItemViewConfig['customFields'][number] = {
     ],
 };
 
-function renderBoard(opts: { affordances?: WorkItemAffordances; laneBy?: LaneBy; fields?: WorkItemViewConfig['customFields']; cycles?: WorkItemViewConfig['cycles'] } = {}) {
+function renderBoard(opts: { affordances?: WorkItemAffordances; laneBy?: LaneBy; fields?: WorkItemViewConfig['customFields']; cycles?: WorkItemViewConfig['cycles']; milestones?: WorkItemViewConfig['milestones']; scope?: { projectId?: string } } = {}) {
     const can = opts.affordances ?? ALL;
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? CONFIG.customFields, cycles: opts.cycles ?? CONFIG.cycles }} affordances={can}>
+            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? CONFIG.customFields, cycles: opts.cycles ?? CONFIG.cycles, milestones: opts.milestones ?? CONFIG.milestones }} affordances={can}>
                 <WorkItemBoard
-                    scope={{ projectId: 'p-web' }}
+                    scope={opts.scope ?? { projectId: 'p-web' }}
                     columns={stateColumns(CONFIG.states)}
                     laneBy={opts.laneBy ?? 'none'}
                     onOpen={jest.fn()}
@@ -277,6 +278,46 @@ describe('the PM board', () => {
         const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/w-1/cycle'))! as [string, RequestInit];
         expect(put[1].method).toBe('PUT');
         expect(JSON.parse(put[1].body as string)).toEqual({ cycleId: 'cy-2' });
+    });
+
+    it("groups the cards by milestone in the project's order, and a move across lanes sets the item's milestone (A7b)", async () => {
+        const milestones = [
+            { id: 'm-beta', projectId: 'p-web', name: 'Beta', dueDate: null },
+            { id: 'm-ga', projectId: 'p-web', name: 'GA', dueDate: null },
+        ];
+        answerColumns([item({ milestoneId: 'm-beta' }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1', milestoneId: 'm-ga' })]);
+        renderBoard({ laneBy: 'milestone', milestones });
+        await screen.findByText('Fix the footer');
+        const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+        expect(headings.indexOf('Beta')).toBeLessThan(headings.indexOf('GA'));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ milestoneId: 'm-ga', version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).toHaveTextContent('Lane GA.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-1/milestone'))).toBe(true));
+        const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/w-1/milestone'))! as [string, RequestInit];
+        expect(put[1].method).toBe('PUT');
+        expect(JSON.parse(put[1].body as string)).toEqual({ milestoneId: 'm-ga' });
+    });
+
+    it('keeps a card in its milestone lane on a board across projects: no move between lanes is offered (A7b)', async () => {
+        const milestones = [
+            { id: 'm-beta', projectId: 'p-web', name: 'Beta', dueDate: null },
+            { id: 'm-ga', projectId: 'p-web', name: 'GA', dueDate: null },
+        ];
+        answerColumns([item({ milestoneId: 'm-beta' }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1', milestoneId: 'm-ga' })]);
+        renderBoard({ laneBy: 'milestone', milestones, scope: {} });
+        await screen.findByText('Fix the footer');
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).not.toHaveTextContent('Lane GA.');
     });
 
     it('has no axe violations', async () => {

@@ -39,7 +39,7 @@ import { CustomFieldInput } from './fields/CustomFieldInput';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
 import { SubItemsPanel } from './detail/SubItemsPanel';
-import { AssigneePicker, CyclePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
 
 export type DetailTab = 'overview' | 'sub-items' | 'links' | 'comments' | 'activity';
 const TABS: readonly DetailTab[] = ['overview', 'sub-items', 'links', 'comments', 'activity'];
@@ -177,6 +177,11 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             {(config.openCyclesOfTeam(item.teamId).length > 0 || item.cycleId) && (
                 <PropertyRow label={t('fields.cycle')} htmlFor={`pm-cycle-${item.id}`}>
                     <CyclePicker id={`pm-cycle-${item.id}`} label={t('fields.cycle')} teamId={item.teamId} value={item.cycleId} disabled={!mayEdit} onChange={(cycleId) => void mutations.setCycle(row, cycleId)} />
+                </PropertyRow>
+            )}
+            {(config.milestonesOfProject(item.projectId).length > 0 || item.milestoneId) && (
+                <PropertyRow label={t('fields.milestone')} htmlFor={`pm-milestone-${item.id}`}>
+                    <MilestonePicker id={`pm-milestone-${item.id}`} label={t('fields.milestone')} projectId={item.projectId} value={item.milestoneId} disabled={!mayEdit} onChange={(milestoneId) => void mutations.setMilestone(row, milestoneId)} />
                 </PropertyRow>
             )}
             <PropertyRow label={t('fields.dueDate')} htmlFor={`pm-due-${item.id}`}>
