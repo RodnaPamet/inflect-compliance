@@ -1992,6 +1992,17 @@ As built (A8b, settings → Intake):
   `modules.pm.settings.intake.*` and `modules.pm.intake.form.*` in both
   catalogues.
 
+As built (A8c, the Forms pages):
+- **Forms** (`/pm/forms`, a rail entry behind `pm_projects.view`;
+  `FormsView`): the forms a member may send a request through now, by
+  project: published members' forms of projects that take requests, read by
+  `listOpenIntakeForms`.
+- **A form's page** (`/pm/forms/<id>`, a 404 when the form is not open to
+  the reader; `IntakeFormPage`): the form, one POST of what its schema admits,
+  then the form's confirmation and the request's short reference to quote
+  (`intakeReference`, its id's last eight characters); a refusal is shown on
+  the form with the answers kept.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

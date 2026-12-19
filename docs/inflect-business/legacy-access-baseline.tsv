@@ -185,6 +185,8 @@ page	pm	-	REFUSE	REFUSE	REFUSE
 page	pm/[probe]	-	REFUSE	REFUSE	REFUSE
 page	pm/cycles	-	REFUSE	REFUSE	REFUSE
 page	pm/cycles/[cycleId]	-	REFUSE	REFUSE	REFUSE
+page	pm/forms	-	REFUSE	REFUSE	REFUSE
+page	pm/forms/[formId]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
