@@ -150,6 +150,14 @@ const CHECK_REQUIREDNESS: Readonly<Record<string, { required: boolean; why: stri
             + 'publish; the same shape as `Postgres image` and `TEI image`, which are not required for '
             + 'the same reason.',
     },
+    'code-runner-image': {
+        required: false,
+        why: 'Behind the `code_runner_image` path filter, so it does not run on most pull requests and '
+            + 'a required check that never runs would block every merge. It is the per-PR build of the '
+            + "code sandbox's image (agent code execution, D-L1-17) and the `coveredBy` of "
+            + "code-runner-image.yml's main-only publish; the same shape as `Collector image`, which is "
+            + 'not required for the same reason.',
+    },
     changes: {
         required: false,
         why: 'A path-filter fan-out that computes `needs` outputs for other jobs. It gates work '

@@ -1,0 +1,155 @@
+#
+# The code sandbox's image: built, smoke-tested, scanned, then published.
+# Agent code execution, Step 1 (docs/agent-code-execution-design.md).
+#
+# WHAT THE IMAGE IS FOR. An agent's Python program runs in an OpenShell sandbox
+# booted from deploy/code-runner/Dockerfile, with no network (D-CX-2). The
+# image carries Python 3.12, five pinned analysis libraries, no package
+# manager, and one fixed entrypoint that stages the program from stdin and
+# reads /work/out back.
+#
+# THE SHAPE IS collector-image.yml's, for its reasons:
+#   - BUILD -> SMOKE -> SCAN -> PUSH on one runner. A scan after the push gates
+#     nothing. `tests/guardrails/publish-scans-before-push.test.ts` derives every
+#     push site in this repository and requires a blocking Trivy step above it.
+#   - Referenced by DIGEST. A new build changes nothing until a pull request pins
+#     its digest in src/lib/agentic/openshell/code-runner-image.ts. There is no
+#     `:latest`, and nothing here deploys.
+#   - `main` only publishes: a dispatch from another branch would put an image
+#     built from unreviewed files into the package somebody later pins from.
+#
+# THE SMOKE TEST IS STEP 1'S "DONE WHEN". deploy/code-runner/smoke.sh runs the
+# image the way the sandbox runs it (read-only root, only /work writable, the
+# uid the policy pins, no network) and fails this workflow if a program can
+# reach a network, write outside /work, or install a package.
+#
+# THE CADENCE. Weekly, so Debian's fixes and the base's own reach a published
+# image within a week. Each run rebuilds with `no-cache`, so the `apt-get`
+# layer is re-resolved rather than reused. A pin moves only by a pull request.
+#
+name: Code runner image
+
+on:
+    workflow_dispatch:
+    schedule:
+        # Mondays 08:37 UTC: after the collector image's 08:11, so the two
+        # heavy builds do not share the hour's first minutes.
+        - cron: '37 8 * * 1'
+
+concurrency:
+    group: code-runner-image-${{ github.ref }}
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+    packages: write
+
+env:
+    REGISTRY: ghcr.io
+    IMAGE_NAME: rodnapamet/inflect-code-runner
+
+jobs:
+    build-scan-push:
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v4
+
+            - name: Log in to GHCR
+              uses: docker/login-action@v4
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            # Registry-less tag on purpose, as ghcr-publish.yml's SCAN_REF: a
+            # `ghcr.io/...` ref lets a typo scan an image pulled FROM the
+            # registry instead of the one just built.
+            - name: Build the code runner image (load locally, NO push)
+              uses: docker/build-push-action@v7
+              with:
+                  context: deploy/code-runner
+                  file: deploy/code-runner/Dockerfile
+                  push: false
+                  load: true
+                  pull: true
+                  no-cache: true
+                  tags: inflect-code-runner:publish-${{ github.sha }}
+                  platforms: linux/amd64
+
+            # Runs the image the way the SANDBOX will: read-only root, /work
+            # the one writable path, the uid the policy pins, and no network.
+            # Fails if a program can reach a network, write outside /work, or
+            # install a package.
+            - name: Smoke-test the code runner image
+              run: deploy/code-runner/smoke.sh "inflect-code-runner:publish-${{ github.sha }}"
+
+            # The same gate as every other image in this repository:
+            # CRITICAL,HIGH, blocking, fixed vulnerabilities only.
+            - name: "Gate: Trivy scan of the code runner image (critical+high)"
+              uses: aquasecurity/trivy-action@v0.36.0
+              with:
+                  image-ref: inflect-code-runner:publish-${{ github.sha }}
+                  format: "table"
+                  exit-code: "1"
+                  severity: "CRITICAL,HIGH"
+                  ignore-unfixed: true
+                  vuln-type: "os,library"
+                  trivyignores: ".trivyignore"
+                  timeout: "20m"
+
+            # PUSH THE BYTES TRIVY SAW, by tagging the local image, never by a
+            # second build. The tag names the Python minor, the build date and
+            # the commit; the digest is what a pull request pins.
+            - name: Push the scanned image
+              id: push
+              run: |
+                  set -euo pipefail
+                  LOCAL="inflect-code-runner:publish-${GITHUB_SHA}"
+                  PY=$(sed -n 's/^FROM python:\([0-9.]*\)-slim@.*$/\1/p' deploy/code-runner/Dockerfile)
+                  if [ -z "${PY:-}" ]; then
+                      echo "::error::could not read the python version from the Dockerfile's FROM line"
+                      exit 1
+                  fi
+                  TARGET="${REGISTRY}/${IMAGE_NAME}:py${PY}-$(date -u +%Y%m%d)-${GITHUB_SHA::9}"
+
+                  docker image inspect "${LOCAL}" > /dev/null
+                  docker tag "${LOCAL}" "${TARGET}"
+                  docker push "${TARGET}"
+
+                  DIGEST=$(docker image inspect "${TARGET}" \
+                      --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+                      | grep "^${REGISTRY}/${IMAGE_NAME}@" | head -1 | cut -d@ -f2)
+                  if [ -z "${DIGEST:-}" ]; then
+                      echo "::error::pushed ${TARGET} but could not read its manifest digest"
+                      exit 1
+                  fi
+                  echo "tag=${TARGET}" >> "$GITHUB_OUTPUT"
+                  echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
+            - name: Report the digest to pin
+              run: |
+                  {
+                    echo "### code runner image published"
+                    echo
+                    echo '| field | value |'
+                    echo '| --- | --- |'
+                    echo "| commit | \`${GITHUB_SHA}\` |"
+                    echo "| tag | \`${{ steps.push.outputs.tag }}\` |"
+                    echo "| digest | \`${{ steps.push.outputs.digest }}\` |"
+                    echo
+                    echo 'Pin it in src/lib/agentic/openshell/code-runner-image.ts in a pull request:'
+                    echo
+                    echo '```'
+                    echo "    ${REGISTRY}/${IMAGE_NAME}@${{ steps.push.outputs.digest }}"
+                    echo '```'
+                    echo
+                    echo 'Nothing is deployed by this workflow, and no sandbox uses it'
+                    echo 'until a pull request pins the digest.'
+                  } >> "$GITHUB_STEP_SUMMARY"

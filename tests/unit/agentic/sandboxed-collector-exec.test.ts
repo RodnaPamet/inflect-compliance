@@ -95,6 +95,8 @@ const fake = (opts: FakeOpts = {}): { transport: SandboxTransport; rec: Recorded
                 stdout: opts.stdout ?? '{}',
                 stderr: '',
                 exited: true,
+                stdoutTruncated: false,
+                stderrTruncated: false,
             } as never;
         },
         deleteSandbox: async ({ sandboxName }) => {

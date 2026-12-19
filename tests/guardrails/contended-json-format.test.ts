@@ -206,7 +206,13 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // moving the lagging lockfile entries, after
         // `override-freshness.yml:freshness` ('f' < 'u') and before
         // `parse-fidelity.yml` ('o' < 'pa'). One mid-file insert, +5/-0.
-        keyOrderSha: '4f634ea92834acbb0c342f10d3859f82ff0785a62ca0ceb28b696e0ad7d2da7c',
+        // Updated 2026-12-19 for the code sandbox's image (agent code
+        // execution, D-L1-17): `ci.yml:code-runner-image` before
+        // `ci.yml:codeql` ('code-' < 'codeq', '-' sorting before 'q'), and
+        // `code-runner-image.yml:build-scan-push` after the `ci.yml:` block and
+        // before `collector-image.yml` ('cod' < 'col'). Two mid-file inserts,
+        // +10/-0, no existing key moved.
+        keyOrderSha: '41a99ae738077b6c00f2bb6bf698a21a330bf099b36c6b8f8b77c791b18dde36',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

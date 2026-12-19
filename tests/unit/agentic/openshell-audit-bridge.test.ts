@@ -44,6 +44,8 @@ function transportWith(over: Partial<SandboxTransport> = {}): SandboxTransport {
             signal: null,
             stdout: 'ok',
             stderr: '',
+            stdoutTruncated: false,
+            stderrTruncated: false,
         }),
         deleteSandbox: async () => ({ outcome: 'DELETION_OUTCOME_COMPLETED' as const }),
         attachProvider: async () => ({ attached: true, receiptId: 'r-1' }),

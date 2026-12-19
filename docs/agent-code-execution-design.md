@@ -68,9 +68,23 @@ table), and the NemoClaw child records the amendment of D-L1-4
 - **OpenShell confines Inflect's own collector binaries**
   (`src/lib/agentic/openshell/`). The transport has six calls: create, exec,
   delete, await deletion, attach a provider, await its readiness. Exec takes a
-  command, arguments and environment; it does not yet pass stdin, although the
-  pinned 0.1.10 protocol carries `ExecSandboxRequest.stdin` and
-  `execution_timeout`.
+  command, arguments and environment, and optionally (Step 1) a stdin payload
+  of at most 3 MiB (`ExecSandboxRequest.stdin`), a gateway-side
+  `execution_timeout`, and a per-stream output limit that cuts stdout and
+  stderr as they arrive and flags the cut (`stdoutTruncated`,
+  `stderrTruncated`). A caller that passes none of them, which is every
+  collector exec, sends exactly the request it sent before.
+- **The code sandbox substrate exists and nothing reaches it** (Step 1):
+  the code policy (`openshell/code-policy.ts`: no network rule, Landlock as a
+  hard requirement, a read-only root, `/work` writable, uid 10001) and its
+  prover form (`code-prover-policy.ts`); the bounded staging and read-back
+  (`code-staging.ts`); the image (`deploy/code-runner/`: Python 3.12, pandas,
+  NumPy, SciPy, Matplotlib and openpyxl pinned with hashes, no package
+  manager, the fixed `code-runner` entrypoint) and its publish workflow
+  (`.github/workflows/code-runner-image.yml`), whose smoke test proves a
+  program in the image cannot connect out, write outside `/work` or install a
+  package. The pin (`code-runner-image.ts`) holds no digest yet and is
+  unusable by type until the workflow has run on `main`.
 - **One lease row per live sandbox** (`OpenShellSandboxLease`, #4568): opened
   when the gateway confirms a create, closed when a delete settles, read by the
   kill switch. Its `providerName` is NOT NULL, because every sandbox so far
@@ -172,9 +186,12 @@ call (Step 1).
 
 ### The policy and the image
 
-- **Network**: zero endpoints, under `NETWORK_ENFORCEMENT_MODE_ENFORCE`
-  (D-CX-2). `openshell-prover` must show no egress path before the policy
-  ships.
+- **Network**: zero endpoints (D-CX-2). The schema carries an enforcement
+  mode on each `NetworkEndpoint` and nowhere else, so a policy with no
+  endpoint has no mode to leave at its audit zero; an unlisted destination is
+  refused on the L4 path whatever any mode says (measured on 0.1.10,
+  `deploy/openshell/README.md`). `openshell-prover` must show no egress path
+  before the policy ships.
 - **Filesystem**: read-only root; `/work` is the one writable directory;
   Landlock as a hard requirement.
 - **Process**: a fixed non-root uid; per call a 60-second deadline (the
@@ -281,8 +298,9 @@ guard carrying the new reason; this design. **Done when** the decisions are on
 
 - `stdin` and `execution_timeout` on the transport's exec call, through the
   gRPC transport and the fake.
-- The code policy (`openshell/code-policy.ts`): zero endpoints, ENFORCE,
-  Landlock, read-only root, `/work`, the uid; and its prover translation.
+- The code policy (`openshell/code-policy.ts`): zero endpoints (so no
+  enforcement field to state), Landlock, read-only root, `/work`, the uid;
+  and its prover translation.
 - The image (`deploy/code-runner/`), its workflow, and the pin
   (`openshell/code-runner-image.ts`).
 - The bounded staging and read-back (`openshell/code-staging.ts`): a tar in,

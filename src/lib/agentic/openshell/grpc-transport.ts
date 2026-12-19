@@ -69,6 +69,7 @@ import {
     ProviderNotReadyError,
     SandboxExecIncompleteError,
     SandboxUnreachableError,
+    assertExecInputBounds,
     type CreatedSandbox,
     type DeleteResult,
     type DeletionOutcome,
@@ -238,6 +239,54 @@ function buildClient(cfg: GrpcTransportConfig): GrpcClientLike {
     return new pkg.openshell.v1.OpenShell(cfg.endpoint, creds);
 }
 
+/**
+ * `google.protobuf.Duration` for a whole number of milliseconds, as the
+ * loader's object form (`longs: String` reads `seconds` back as a string; it
+ * accepts a number on the way out).
+ */
+export function durationOf(ms: number): { readonly seconds: number; readonly nanos: number } {
+    return { seconds: Math.floor(ms / 1000), nanos: (ms % 1000) * 1_000_000 };
+}
+
+/**
+ * One output stream's text, decoded as it arrives and bounded in BYTES.
+ *
+ * With no limit it is exactly the decoder the transport always used: string
+ * chunks (which only a test double produces) are kept as they are, Buffers
+ * go through one streaming decoder. With a limit, every chunk is cut to what
+ * the budget has left BEFORE it is decoded or kept, and the bytes beyond it
+ * are counted, which is what sets the flag.
+ */
+function boundedText(limit: number | undefined) {
+    const decoder = new TextDecoder('utf-8');
+    let text = '';
+    let kept = 0;
+    let dropped = 0;
+    return {
+        push(data: Buffer | string): void {
+            if (limit === undefined) {
+                text += typeof data === 'string' ? data : decoder.decode(data, { stream: true });
+                return;
+            }
+            const bytes = typeof data === 'string' ? Buffer.from(data, 'utf8') : data;
+            const room = Math.max(0, limit - kept);
+            const take = bytes.byteLength <= room ? bytes : bytes.subarray(0, room);
+            dropped += bytes.byteLength - take.byteLength;
+            if (take.byteLength > 0) {
+                kept += take.byteLength;
+                text += decoder.decode(take, { stream: true });
+            }
+        },
+        finish(): string {
+            text += decoder.decode();
+            return text;
+        },
+        truncated(): boolean {
+            return dropped > 0;
+        },
+    };
+}
+
 export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport {
     const client = cfg.clientForTests ?? buildClient(cfg);
     const deadlineMs = cfg.deadlineMs ?? DEFAULT_DEADLINE_MS;
@@ -313,12 +362,25 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
         },
 
         async execSandbox(input): Promise<SandboxExecResult> {
+            // Refused here, before a byte is sent: an oversized stdin or a
+            // nonsense timeout is the caller's bug, not the gateway's to find.
+            assertExecInputBounds(input);
             const stream = client.ExecSandbox(
                 {
                     workspace_scope: scope,
                     sandbox: input.sandboxName,
                     command: [input.file, ...input.args],
                     environment: input.env ?? {},
+                    /*
+                        BOTH FIELDS ONLY WHEN ASKED FOR. A caller that passes
+                        neither, which is every collector exec, sends exactly
+                        the request it sent before they existed: no key, not an
+                        empty one. A test holds the collector's request shape.
+                    */
+                    ...(input.stdin !== undefined ? { stdin: Buffer.from(input.stdin) } : {}),
+                    ...(input.executionTimeoutMs !== undefined
+                        ? { execution_timeout: durationOf(input.executionTimeoutMs) }
+                        : {}),
                 },
                 // NO deadline (#5289). On a server-streaming call grpc-js
                 // bounds the WHOLE call, not the first response, so the short
@@ -327,18 +389,20 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
                 // run's bound is the caller's: `input.signal` cancels it.
                 {},
             );
-            let stdout = '';
-            let stderr = '';
             // ONE streaming decoder per stream (#5304). A chunk boundary can
             // fall inside a multi-byte UTF-8 character; decoding each Buffer on
             // its own turned both halves into replacement characters, so a
             // non-ASCII resource name in collector evidence no longer matched
             // the resource it named. `stream: true` holds the partial bytes
             // until the next chunk, and the final `decode()` flushes them.
-            const stdoutDecoder = new TextDecoder('utf-8');
-            const stderrDecoder = new TextDecoder('utf-8');
-            const decode = (decoder: TextDecoder, data: Buffer | string): string =>
-                typeof data === 'string' ? data : decoder.decode(data, { stream: true });
+            //
+            // And ONE BYTE BUDGET per stream. Bytes past `outputLimitBytes`
+            // are counted and dropped as they arrive, never accumulated, so a
+            // program that prints without end costs memory up to the limit and
+            // no more. A cut inside a multi-byte character is flushed as one
+            // replacement character, the same as a stream that ends there.
+            const out = boundedText(input.outputLimitBytes);
+            const err = boundedText(input.outputLimitBytes);
             let exitCode: number | null = null;
             let sawExit = false;
 
@@ -356,8 +420,8 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
                             stderr?: { data?: Buffer | string };
                             exit?: { exit_code?: number };
                         };
-                        if (ev.stdout?.data !== undefined) stdout += decode(stdoutDecoder, ev.stdout.data);
-                        else if (ev.stderr?.data !== undefined) stderr += decode(stderrDecoder, ev.stderr.data);
+                        if (ev.stdout?.data !== undefined) out.push(ev.stdout.data);
+                        else if (ev.stderr?.data !== undefined) err.push(ev.stderr.data);
                         else if (ev.exit !== undefined) {
                             // The authoritative end of the run. Recorded as a
                             // flag as well as a value, because exit code 0 is
@@ -380,8 +444,8 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
             }
             // Flush any bytes held back for a character the stream never
             // completed: they become one replacement character, not nothing.
-            stdout += stdoutDecoder.decode();
-            stderr += stderrDecoder.decode();
+            const stdout = out.finish();
+            const stderr = err.finish();
 
             if (!sawExit) {
                 /*
@@ -403,6 +467,8 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
                 signal: null,
                 stdout,
                 stderr,
+                stdoutTruncated: out.truncated(),
+                stderrTruncated: err.truncated(),
             };
         },
 

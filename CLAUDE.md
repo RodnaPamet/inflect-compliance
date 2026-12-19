@@ -3747,8 +3747,14 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**; nothing of it is built yet. Three rules bind
-every step:
+the source of truth for intent**. Only Step 1's substrate is built, and no
+agent can reach it: the transport's exec takes a bounded stdin, a gateway-side
+timeout and a per-stream output limit; the code policy
+(`openshell/code-policy.ts`) carries no network rule, by TYPE (an empty
+tuple); `openshell/code-staging.ts` caps what goes in and comes back before
+reading it; the image is `deploy/code-runner/`, published by
+`code-runner-image.yml`, and its pin (`code-runner-image.ts`) stays unusable
+until a digest from `main` is set. Three rules bind every step:
 
 - **One door.** Code runs only through Inflect's engine-neutral `run_code`
   tool, called through `runGuardedTool` like every tool. Flue's sandbox family
