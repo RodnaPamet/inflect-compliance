@@ -1121,7 +1121,7 @@ sub-phases it brings and its rough size.
 | PR | Area | Islestone | Size |
 |---|---|---|---|
 | A1 (built) | Work core model: teams, states, projects, keys, types, items, relations, labels, `PmComment`, watchers, links | 2.1 | L |
-| A2 (in three parts) | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
+| A2 (in four parts) | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
 | A3 | List, board, detail, My Work | 2.3 | L |
 | A4 | The module's settings | decision 55 | M |
 | A5 | Custom fields and saved views | 2.4 | M |
@@ -1200,9 +1200,9 @@ As built (A1):
   classification, the calendar projection, the retention inventory and the
   audit codes' Bulgarian labels list the new tables and columns.
 
-As built (A2a; A2 lands in three parts: a, the work configuration; b, work
+As built (A2a; A2 lands in four parts: a, the work configuration; b, work
 items, their keys, order and relations under the graph lock; c, comments,
-watchers, links, the Activity and the jobs):
+watchers, links and the Activity; d, the purge and rebalance jobs):
 - **Teams, workflow states, types, labels and projects**, through Islestone's
   2.2 rules: a new team seeded with its six states, one live default and at
   least one live Done and one live Cancelled kept, a state's delete moving its
@@ -1290,6 +1290,34 @@ lock):
   offered only to the public API;
   every later area's branch (field sets, reviews, estimates, goals, mentions,
   calendar sync, automation, search vectors, watchers) waits for its area.
+
+As built (A2c, comments, watchers, links and the Activity):
+- **Comments** on an item (`work-item-collab.ts`, `WorkItemCollabRepository`):
+  item text stored encrypted beside its projection, a page of live comments
+  newest first; the author edits; the author or one who administers the module
+  (`pm_admin.manage`) deletes, an administrator's delete of another person's
+  comment audited `COMMENT_MODERATED`; a refusal past the key writes
+  `AUTHZ_DENIED` (`refusePm`). The rule is `src/app-layer/policies/pm/comment.ts`
+  (`commentAffordances`). Mentions wait for their area: until then a token is
+  text.
+- **Watchers**: a reader watches or stops (`pm_work_items.view`); watching
+  another person takes `pm_work_items.edit`; a watcher is an ACTIVE member
+  holding a role in the module, read `FOR KEY SHARE` after the item.
+- **Links**: a URL, pull request or commit, an http(s) location percent-encoded
+  rather than decoded; removal scoped to its item. A page link arrives with
+  pages.
+- **The Activity**: an item's `WORK_ITEM_*` audit entries and its live
+  comments merged newest first, one keyset page, on
+  `AuditLog(tenantId, entityId, createdAt)` (decision 846: built CONCURRENTLY
+  by `VM apply` -> `audit-entity-index` before the release whose migration,
+  `20261218230000_audit_log_entity_index`, says IF NOT EXISTS).
+- **The seed and the plans**: the scale seed writes up to four comments an
+  item, under the workspace's own key, and "detail: comments" joins the plan
+  checks with Islestone's budget.
+- **Notices**: `tests/guards/pm-change-notice-seams.test.ts` gains its third
+  rule, every module writer of a noticed table records a notice, with two
+  exemptions and their reasons (a restore's re-placed row, and a member
+  removal's unassignment in Platform's transaction).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

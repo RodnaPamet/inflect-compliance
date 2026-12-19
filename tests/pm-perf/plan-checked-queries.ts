@@ -62,6 +62,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'my work: created', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_createdByUserId_createdAt_idx'], maxBuffers: 1400, maxBuffers100k: 2000 },
     { name: 'my work: due soon', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx|WorkItem_tenantId_assigneeId_sortKey_id_idx'], maxBuffers: 1600, maxBuffers100k: 1800 },
     { name: 'detail: the item', methods: ['WorkItemRepository.getById'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key'], maxBuffers: 100, maxBuffers100k: 100 },
+    { name: 'detail: comments', methods: ['CommentRepository.list'], indexes: ['PmComment_tenantId_workItemId_createdAt_idx'], maxBuffers: 100, maxBuffers100k: 100 },
     { name: 'detail: sub-items', methods: ['WorkItemRepository.listSubItems'], indexes: ['WorkItem_tenantId_parentId_sortKey_idx'], maxBuffers: 100, maxBuffers100k: 100 },
     { name: 'detail: the subtree and ancestors', methods: ['WorkItemRepository.liveSubtree', 'WorkItemRepository.subtreeHeight', 'WorkItemRepository.ancestors'], indexes: ['WorkItem_tenantId_parentId_sortKey_idx'], maxBuffers: 150, maxBuffers100k: 150 },
     { name: 'placement: sort keys around a position', methods: ['WorkItemRepository.lastSortKey', 'WorkItemRepository.nextSortKeyAfter', 'WorkItemRepository.prevSortKeyBefore', 'WorkItemRepository.liveSortKeysAmong'], indexes: ['WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 100, maxBuffers100k: 100 },
@@ -82,6 +83,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'WorkItemRepository.lockParentForKeyShare': 'Not a list read: one row by primary key, read FOR KEY SHARE before a create under it (A2b).',
     'WorkItemRepository.sortKeysOf': 'Not a list read: the given ids by primary key, at most the ids a placement names (A2b).',
     'WorkItemRepository.deletedOutside': "Not a list read: the given ids by primary key, a restore's check of its group's parents (A2b).",
+    'CommentRepository.get': "Not a list read: one comment by primary key, scoped to its item, before an edit or a delete (A2c).",
     'WorkItemRepository.listByIds': 'Not a list read: the rows of at most 100 ids the caller locked, by primary key (a move, a bulk act) (A2b).',
     'WorkItemRelationRepository.visibleIds': "Not a list read: which of at most 200 relation ends the reader may see, by primary key (A2b).",
     'WorkItemMemberRepository.lockItemsAssignedTo':

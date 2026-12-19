@@ -71,7 +71,11 @@ const exportedFns = modules.flatMap(([file, mod]) =>
 const fns = (prefix: RegExp) => exportedFns.filter((e) => prefix.test(e.name) && e.fn.length <= 1).map((e) => [`${e.file} ${e.name}`, e.fn] as const);
 
 /** Exports that decide about a record too, each with its own cases below (`file name`). */
-const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([]);
+const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
+    'comment.ts mayEditComment',
+    'comment.ts commentDeleteBasis',
+    'comment.ts commentAffordances',
+]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
     'project-visibility.ts visibleProjects': 'The visibility, tested by case below.',
@@ -118,6 +122,32 @@ describe("the PM module's policies", () => {
         expect(Object.keys(all).length).toBeGreaterThan(0);
         expect(Object.values(all).every((v) => v === true)).toBe(true);
         expect(Object.values(none).every((v) => v === false)).toBe(true);
+    });
+});
+
+describe("the PM module's comment rules", () => {
+    const { commentAffordances, commentDeleteBasis, mayEditComment } = jest.requireActual('@/app-layer/policies/pm/comment') as typeof import('@/app-layer/policies/pm/comment');
+    const own = { authorUserId: 'u-1' };
+    const other = { authorUserId: 'u-2' };
+
+    it('only the author edits, whatever their role', () => {
+        expect(mayEditComment(OWNER, own)).toBe(true);
+        expect(mayEditComment(NOBODY, own)).toBe(true);
+        expect(mayEditComment(OWNER, other)).toBe(false);
+    });
+
+    it("the author deletes their own; the module's admins moderate another's; nobody else", () => {
+        expect(commentDeleteBasis(NOBODY, own)).toBe('author');
+        expect(commentDeleteBasis(OWNER, other)).toBe('moderation');
+        expect(commentDeleteBasis(ctxOf('ADMIN'), other)).toBe('moderation');
+        expect(commentDeleteBasis(ctxOf('MEMBER'), other)).toBeNull();
+        expect(commentDeleteBasis(NOBODY, other)).toBeNull();
+    });
+
+    it('the buttons follow the same rules', () => {
+        expect(commentAffordances(OWNER, other)).toEqual({ edit: false, delete: true });
+        expect(commentAffordances(ctxOf('MEMBER'), own)).toEqual({ edit: true, delete: true });
+        expect(commentAffordances(ctxOf('MEMBER'), other)).toEqual({ edit: false, delete: false });
     });
 });
 

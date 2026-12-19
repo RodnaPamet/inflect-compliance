@@ -21203,7 +21203,13 @@
       "CRM_AUTOMATION_RULE_STATUS_CHANGED": "Правило за неактивни сделки е включено или изключено",
       "CRM_AUTOMATION_RULE_FIRED": "Правило за неактивни сделки създаде задача за проследяване",
       "CRM_RULE_TEMPLATE_APPLIED": "Приложен е шаблон за правило",
-      "CRM_RULE_TEMPLATE_ROLLED_BACK": "Върнато е прилагане на шаблон за правило"
+      "CRM_RULE_TEMPLATE_ROLLED_BACK": "Върнато е прилагане на шаблон за правило",
+      "COMMENT_DELETED": "Изтрит коментар",
+      "COMMENT_MODERATED": "Коментар, изтрит от администратор",
+      "WORK_ITEM_WATCHER_ADDED": "Добавен наблюдател на работен елемент",
+      "WORK_ITEM_WATCHER_REMOVED": "Премахнат наблюдател на работен елемент",
+      "WORK_ITEM_LINKED": "Добавена връзка към работен елемент",
+      "WORK_ITEM_UNLINKED": "Премахната връзка от работен елемент"
     },
     "entity": {
       "access_review": "Преглед на достъпа",

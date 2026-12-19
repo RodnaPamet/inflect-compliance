@@ -62,3 +62,23 @@ export async function assertPm(
         throw forbidden('You do not have permission to do this in Islestone.', { reason });
     }
 }
+
+/**
+ * A refusal a usecase decides after the key admitted the caller (a comment
+ * of another person, say): the same `AUTHZ_DENIED` entry a key refusal
+ * writes, then a 403 naming the reason.
+ */
+export async function refusePm(ctx: RequestContext, entity: string, entityId: string, reason: string, message: string): Promise<never> {
+    await appendAuditEntry({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        actorType: ctx.actorType ?? 'USER',
+        entity,
+        entityId,
+        action: 'AUTHZ_DENIED',
+        requestId: ctx.requestId,
+        detailsJson: { category: 'access', event: 'authz_denied', reason },
+        metadataJson: { role: ctx.role, reason },
+    }).catch(() => undefined);
+    throw forbidden(message, { reason });
+}

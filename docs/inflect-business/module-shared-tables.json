@@ -35,6 +35,12 @@
   },
   "ERP": {},
   "PM": {
+    "AuditLog": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "An item's Activity merges its WORK_ITEM_* audit entries with its comments (WorkItemActivityRepository, Islestone's 2.2); entries name changed fields, never text. As a service, PM would read its own activity from the audit service's query API by entity."
+    },
     "TenantCustomRole": {
       "kinds": [
         "raw"

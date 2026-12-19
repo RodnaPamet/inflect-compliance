@@ -37,6 +37,20 @@ import {
 import { moveWorkItemOnBoard, moveWorkItemToProject, reorderWorkItem, reparentWorkItem } from '@/app-layer/usecases/pm/work-item-moves';
 import { addWorkItemRelation, listWorkItemRelations, removeWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
 import { removeWorkItemLabel, setWorkItemLabels } from '@/app-layer/usecases/pm/work-item-labels';
+import {
+    addComment,
+    addWatcher,
+    addWorkItemLink,
+    deleteComment,
+    editComment,
+    getWorkItemActivity,
+    listComments,
+    listWatchers,
+    listWorkItemLinks,
+    removeWorkItemLink,
+    unwatchWorkItem,
+    watchWorkItem,
+} from '@/app-layer/usecases/pm/work-item-collab';
 import { bulkAssignWorkItems, bulkDeleteWorkItems, bulkSetWorkItemDueDate, bulkSetWorkItemState } from '@/app-layer/usecases/pm/work-item-bulk';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -287,5 +301,64 @@ describeFn('the PM work items', () => {
         const deleted = await bulkDeleteWorkItems(owner, ids);
         expect([deleted.count, deleted.deletedRows]).toEqual([2, 2]);
         expect(await reason(bulkAssignWorkItems(as('viewer', 'VIEWER', A, 'READER'), { workItemIds: ids, assigneeId: null }))).toBe('PM_WORK_ITEMS_ASSIGN_REQUIRED');
+    });
+    it("comments: its author edits, its author or an administrator deletes (moderation), and the text is stored as a document", async () => {
+        const member = as('member', 'MEMBER', A, 'EDITOR');
+        const owner = as('owner', 'OWNER');
+        const item = await createWorkItem(owner, { projectId, typeId, title: 'Discussed' });
+        const mine = await addComment(member, item.id, { body: 'first\nsecond' });
+        expect(mine.body).toMatchObject({ type: 'doc' });
+        expect(await reason(addComment(member, item.id, { body: '  ' }))).toBe('COMMENT_EMPTY');
+        expect(await reason(editComment(owner, item.id, mine.id, { body: 'not mine' }))).toBe('COMMENT_EDIT_AUTHOR_ONLY');
+        expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'AUTHZ_DENIED', entityId: mine.id } })).toBe(1);
+        expect((await editComment(member, item.id, mine.id, { body: 'edited' })).edited).toBe(true);
+        const theirs = await addComment(owner, item.id, { body: 'from the owner' });
+        expect(await reason(deleteComment(member, item.id, theirs.id))).toBe('COMMENT_DELETE_AUTHOR_OR_ADMIN');
+        expect((await deleteComment(owner, item.id, mine.id)).basis).toBe('moderation');
+        expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'COMMENT_MODERATED', entityId: mine.id } })).toBe(1);
+        expect((await listComments(member, item.id)).items.map((c) => c.id)).toEqual([theirs.id]);
+        // The stored text is ciphertext, by the manifest.
+        const raw = await prisma.$queryRaw<Array<{ body: string }>>`SELECT "body" FROM pm."PmComment" WHERE "id" = ${theirs.id}`;
+        expect(raw[0]!.body).not.toContain('from the owner');
+    });
+
+    it("watchers: a reader watches and stops; watching another person takes the edit key; only a member with a role in projects", async () => {
+        const viewer = as('viewer', 'VIEWER', A, 'READER');
+        const owner = as('owner', 'OWNER');
+        const item = await createWorkItem(owner, { projectId, typeId, title: 'Watched' });
+        expect((await watchWorkItem(viewer, item.id)).watching).toBe(true);
+        expect(await reason(addWatcher(viewer, item.id, users.member))).toBe('PM_WORK_ITEMS_EDIT_REQUIRED');
+        expect(await reason(addWatcher(owner, item.id, users.outsider))).toBe('NOT_A_MEMBER');
+        await addWatcher(owner, item.id, users.member);
+        expect((await listWatchers(viewer, item.id)).map((w) => w.userId).sort()).toEqual([users.member, users.viewer].sort());
+        await unwatchWorkItem(viewer, item.id);
+        expect((await listWatchers(owner, item.id)).map((w) => w.userId)).toEqual([users.member]);
+    });
+
+    it('links: an http URL is kept, anything else refused, and removal is scoped to its item', async () => {
+        const owner = as('owner', 'OWNER');
+        const item = await createWorkItem(owner, { projectId, typeId, title: 'Linked' });
+        const other = await createWorkItem(owner, { projectId, typeId, title: 'Other' });
+        expect(await reason(addWorkItemLink(owner, item.id, { type: 'URL', location: 'javascript:alert(1)' }))).toBe('LINK_NOT_HTTP');
+        const link = await addWorkItemLink(owner, item.id, { type: 'PULL_REQUEST', location: 'https://example.com/pr/1?a=1&region=eu', title: 'PR <b>1</b>' });
+        expect(link.location).toBe('https://example.com/pr/1?a=1&region=eu');
+        expect(await reason(removeWorkItemLink(owner, other.id, link.id))).toMatch(/^404/);
+        expect((await listWorkItemLinks(owner, item.id)).map((l) => l.id)).toEqual([link.id]);
+        await removeWorkItemLink(owner, item.id, link.id);
+        expect(await listWorkItemLinks(owner, item.id)).toEqual([]);
+    });
+
+    it("an item's Activity merges its changes and comments newest first, and pages through them", async () => {
+        const owner = as('owner', 'OWNER');
+        const item = await createWorkItem(owner, { projectId, typeId, title: 'Busy' });
+        await updateWorkItem(owner, item.id, { priority: 'HIGH' });
+        const comment = await addComment(owner, item.id, { body: 'a note' });
+        await setWorkItemState(owner, item.id, { stateId: done });
+        const first = await getWorkItemActivity(owner, item.id, { limit: 2 });
+        expect(first.items.map((e) => (e.kind === 'comment' ? 'comment' : e.action))).toEqual(['WORK_ITEM_STATE_CHANGED', 'comment']);
+        expect(first.items[1]).toMatchObject({ kind: 'comment', id: comment.id });
+        const second = await getWorkItemActivity(owner, item.id, { limit: 2, cursor: first.pageInfo.nextCursor });
+        expect(second.items.map((e) => (e.kind === 'comment' ? 'comment' : e.action))).toEqual(['WORK_ITEM_UPDATED', 'WORK_ITEM_CREATED']);
+        expect(await reason(getWorkItemActivity(owner, 'missing-item'))).toMatch(/^404/);
     });
 });

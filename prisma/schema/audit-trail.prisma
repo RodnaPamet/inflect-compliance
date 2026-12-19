@@ -56,6 +56,7 @@ model AuditLog {
   @@index([tenantId])
   @@index([tenantId, createdAt])
   @@index([tenantId, entity])
+  @@index([tenantId, entityId, createdAt])
   @@index([tenantId, action])
   @@index([tenantId, entryHash])
   @@schema("public")
