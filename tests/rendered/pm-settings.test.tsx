@@ -197,12 +197,12 @@ afterEach(() => {
 });
 
 describe('the landing page', () => {
-    it('lists the four sections with counts and links into the admin section, and no axe violations', async () => {
+    it('lists the sections with counts and links into the admin section, and no axe violations', async () => {
         Object.assign(mockReads, { '/pm/teams': TEAMS, '/pm/work-item-types?includeArchived=true': TYPES, '/pm/labels': LABELS, '/pm/projects?includeArchived=true': PROJECTS, '/pm/project-templates?includeArchived=true': [KIT, OLD_KIT] });
         const { container } = renderPage(<SettingsOverview affordances={ALL} />);
         expect(screen.getByRole('heading', { level: 1, name: 'Islestone settings' })).toBeInTheDocument();
         const nav = screen.getByRole('navigation', { name: 'Settings sections' });
-        for (const name of ['Teams', 'Work item types', 'Labels', 'Projects', 'Project templates']) {
+        for (const name of ['Teams', 'Work item types', 'Labels', 'Projects', 'Project templates', 'Intake']) {
             expect(within(nav).getByRole('heading', { level: 2, name })).toBeInTheDocument();
         }
         expect(within(nav).getByRole('link', { name: 'Manage teams' })).toHaveAttribute('href', '/t/acme/admin/pm/teams');
@@ -215,6 +215,9 @@ describe('the landing page', () => {
         expect(screen.getByTestId('pm-settings-count-projects')).toHaveTextContent('1 in this workspace');
         expect(within(nav).getByRole('link', { name: 'Manage project templates' })).toHaveAttribute('href', '/t/acme/admin/pm/project-templates');
         expect(screen.getByTestId('pm-settings-count-projectTemplates')).toHaveTextContent('1 in this workspace');
+        // Intake has no count here: which projects take requests is read on its own page.
+        expect(within(nav).getByRole('link', { name: 'Manage intake' })).toHaveAttribute('href', '/t/acme/admin/pm/intake');
+        expect(screen.queryByTestId('pm-settings-count-intake')).toBeNull();
         expect(screen.queryByText(/You can read these settings/)).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
     });
