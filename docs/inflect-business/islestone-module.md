@@ -1974,6 +1974,24 @@ As built (A8a, intake on the server):
   attachments (A31); automation events (A35). A `PUBLIC` form is refused
   (409 `PUBLIC_FORMS_CLOSED`).
 
+As built (A8b, settings → Intake):
+- **Settings → Intake** (`/admin/pm/intake`, a page of the module's admin
+  section behind `pm_admin.view`; `IntakeSettings`): per project, whether it
+  takes requests, its notify list and its forms, with publish, unpublish,
+  archive and restore on the form's version, for a viewer the server offers
+  `manage` (`intakeAffordances`). The settings landing page links to it.
+- **The form builder** (`IntakeFormBuilder`, on react-hook-form): a form's
+  name, whether it is published, its intro and confirmation, and its fields
+  (kind, label, help, required, a choice's options, the project custom field
+  the answer fills on accept), moved up and down by buttons; the server's
+  refusal is shown in the dialog with the work kept; the preview renders the
+  form's own component.
+- **The form** (`IntakeFormRenderer`): the definition's fields, checked in the
+  browser by the same compiled schema the server checks with.
+- Data through `components/pm/intake/data/intake-data.ts`; copy
+  `modules.pm.settings.intake.*` and `modules.pm.intake.form.*` in both
+  catalogues.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
