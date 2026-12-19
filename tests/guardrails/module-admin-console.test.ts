@@ -68,6 +68,8 @@ const ADMIN_PLATFORM_ROOTS = [
     'api:admin/workspace-language',
     // A module's records, exported by the workspace owner after its term (P12.2a)
     'api:admin/module-exports',
+    // Agents' use of each module, on the AI features page (P12.3c; U25)
+    'api:admin/module-agent-usage',
     'page:admin/modules',
     'page:admin/audit-log',
     'page:admin/privacy',

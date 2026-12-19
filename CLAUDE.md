@@ -7354,6 +7354,26 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   to the first module held in full in explicit mode (else the workspace's
   tasks, never the dashboard that mode refuses), otherwise to the framework
   or dashboard as before. In explicit mode the form offers no framework.
+- **The owner's export, agents by module and CRM's first lead are screens
+  over the server's own reads** (P12.3c). `admin/modules` shows a section
+  per module whose export is open or whose window closed
+  (`ModuleRecordsSection`, three explicit reads of
+  `admin/module-exports/<M>`), and a download reads EVERY page of one kind
+  before it saves a file (`collectModuleExport`): a refusal, a failed or
+  misshapen page, a changed contract, a repeated cursor or
+  `MODULE_EXPORT_MAX_PAGES` saves nothing, never part of a kind. The AI
+  features page shows "Agents by module" (`readModuleAgentUsage`, route
+  `admin/module-agent-usage`, `admin.view`, a Platform root): per module the
+  workspace holds in full or read only, its agent tools in this build, the
+  agents not retired granted one, the module tool calls of the last 30 days
+  from the funnel's `MCP_TOOL_INVOKED` rows, and its MODULE proposals by
+  status. Counts only, the grant read capped and `truncated` past it. It is
+  the Platform's read of the agentic tables; module code still reads none.
+  An empty CRM (no account, no open lead) offers its first lead or an import
+  on the CRM home, as the person's keys allow; `crm/leads?new=1` opens the
+  new-lead form for a `crm.leads_manage` holder and the parameter is cleared
+  when it closes. ERP has no opening balances to offer until its ledger
+  phase.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
