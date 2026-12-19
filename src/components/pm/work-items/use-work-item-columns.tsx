@@ -27,7 +27,21 @@ export function useWorkItemColumns() {
         const memberName = (id: string | null) => (id ? memberLabel(memberById.get(id)) : null);
         return createColumns<WorkItemRow>([
             { id: 'key', header: tCols('col.key'), cell: ({ row }) => <span className="font-mono text-xs text-content-muted">{row.original.key}</span> },
-            { id: 'title', header: tCols('col.title'), cell: ({ row }) => <span className="text-content-emphasis">{row.original.title}</span> },
+            {
+                id: 'title',
+                header: tCols('col.title'),
+                cell: ({ row }) => (
+                    <span className="text-content-emphasis">
+                        {row.original.title}
+                        {/* A7d: the series mark, on the item a repeat is set on and on each copy it made. */}
+                        {(row.original.repeats || row.original.recurrenceId) && (
+                            <span className="ml-2 rounded border border-border-subtle px-1 text-xs text-content-muted">
+                                {row.original.repeats ? tCols('repeat.badgeRepeats') : tCols('repeat.badgeOccurrence')}
+                            </span>
+                        )}
+                    </span>
+                ),
+            },
             { id: 'state', header: tCols('col.state'), cell: ({ row }) => <StateBadge name={config.stateById.get(row.original.stateId)?.name} category={row.original.stateCategory} /> },
             { id: 'priority', header: tCols('col.priority'), cell: ({ row }) => <PriorityBadge priority={row.original.priority} /> },
             {
