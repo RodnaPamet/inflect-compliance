@@ -83,8 +83,9 @@ table), and the NemoClaw child records the amendment of D-L1-4
   manager, the fixed `code-runner` entrypoint) and its publish workflow
   (`.github/workflows/code-runner-image.yml`), whose smoke test proves a
   program in the image cannot connect out, write outside `/work` or install a
-  package. The pin (`code-runner-image.ts`) holds no digest yet and is
-  unusable by type until the workflow has run on `main`.
+  package. The pin (`code-runner-image.ts`) is the digest of the first run on
+  `main` (`sha256:2ad10967…`, tag `py3.12-20261219-cf9c67a99`), read back from
+  the registry; nothing boots it until Step 2 adds the run's sandbox.
 - **One lease row per live sandbox** (`OpenShellSandboxLease`, #4568): opened
   when the gateway confirms a create, closed when a delete settles, read by the
   kill switch. Its `providerName` is NOT NULL, because every sandbox so far

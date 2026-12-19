@@ -6,22 +6,17 @@
  * so only a digest makes "the program ran in the image we scanned" a statement
  * anybody can check.
  *
- * ═══ NOT PINNED YET, AND UNUSABLE UNTIL IT IS ═══
+ * ═══ HOW THE PIN WAS SET ═══
  *
  * A digest exists only once `.github/workflows/code-runner-image.yml` has run
  * on `main` — built `deploy/code-runner/Dockerfile`, smoke-tested it the way
  * the sandbox runs it, passed the Trivy gate at CRITICAL,HIGH and pushed the
- * bytes Trivy saw. That cannot happen in the pull request that adds the
- * workflow, so this module ships with NO digest, in a form nothing can boot:
+ * bytes Trivy saw. The pull request that added the workflow could not do that,
+ * so it shipped this module with the pin `null` (a type nothing could boot)
+ * and a test holding it there. The pin below is the first run on `main`.
  *
- *   - `PINNED_CODE_RUNNER_IMAGE` is the literal `null`, so its TYPE is `null`;
- *   - `codeRunnerSandboxTemplate` takes a `PinnedCodeRunnerImage`, which `null`
- *     is not, so a call with the shipped pin does not COMPILE;
- *   - and a test holds the value null until the pin lands, so a digest cannot
- *     appear here without that test changing in the same diff.
- *
- * No caller exists yet (Step 2 adds the run's sandbox), so nothing can start
- * an unpinned image either way.
+ * No caller exists yet (Step 2 adds the run's sandbox), so pinning it starts
+ * nothing; it only makes the image available to the step that does.
  *
  * ═══ MOVING THE PIN ═══
  *
@@ -45,11 +40,19 @@ export interface PinnedCodeRunnerImage {
 }
 
 /**
- * The pin. NULL until the workflow has run on `main` — see the module notes.
- * Typed by inference as `null`, deliberately: an annotation widening it to
- * `PinnedCodeRunnerImage | null` would let a caller narrow it and compile.
+ * The pin.
+ *
+ * Provenance: `code-runner-image.yml` run 50437800138, dispatched on `main` at
+ * cf9c67a9905e3d111bdb4a31900a8efee3c068a3 (the merge of #6558), 2026-12-19:
+ * build, smoke (`[smoke] OK`), Trivy CRITICAL,HIGH (0 findings), push. The
+ * digest was read back from `ghcr.io` by the tag's manifest
+ * (`docker-content-digest`), not copied from the build log, and equals the
+ * digest the push step reported.
  */
-export const PINNED_CODE_RUNNER_IMAGE = null;
+export const PINNED_CODE_RUNNER_IMAGE = {
+    digest: 'sha256:2ad1096754a87bfeac88486eea0230a9bce754e9301a16a90eeeb50af62d9de0',
+    tag: 'py3.12-20261219-cf9c67a99',
+} as const satisfies PinnedCodeRunnerImage;
 
 /**
  * The template a code sandbox is created from.
