@@ -43,8 +43,47 @@ export const MCP_PROPOSE_TOOL_NAMES = [
     'propose_process_map',
 ] as const;
 
+/**
+ * A module's agent tools (Inflect Business P11.3c; U25), by the module that
+ * declares them: `MODULE_READ_TOOLS` in `registry.ts`, by name. Copied here for
+ * the reason the lists above are, and held equal to each module's own list by
+ * `tests/guards/mcp-tools-use-shared-authz.test.ts`.
+ *
+ * Kept apart from `MCP_READ_TOOL_NAMES`, which is the legacy product's read
+ * set and is read as such (the auditor agent's remit is that list and
+ * `propose_finding`, never a module's tools). A module tool is grantable only
+ * in a workspace that holds its module (`grantAgentTool`), and offered only
+ * there (`moduleReadToolsFor`).
+ *
+ * Keyed by module id as a plain string so this module stays a leaf.
+ */
+export const MCP_MODULE_READ_TOOL_NAMES = {
+    CRM: ['crm_get_sales_metrics', 'crm_list_sales_metric_records', 'crm_list_deals'],
+    ERP: [],
+    PM: [],
+} as const satisfies Readonly<Record<string, readonly string[]>>;
+
+type ModuleReadToolName = (typeof MCP_MODULE_READ_TOOL_NAMES)[keyof typeof MCP_MODULE_READ_TOOL_NAMES][number];
+
+const MODULE_READ_TOOL_NAME_LIST: readonly string[] = Object.values(MCP_MODULE_READ_TOOL_NAMES).flat();
+
+/**
+ * The module whose tool this is (`CRM`, `ERP`, `PM`), or `null` for one of the
+ * legacy product's tools or a name this build does not know.
+ */
+export function moduleOfMcpTool(name: string): keyof typeof MCP_MODULE_READ_TOOL_NAMES | null {
+    for (const [moduleId, names] of Object.entries(MCP_MODULE_READ_TOOL_NAMES) as [
+        keyof typeof MCP_MODULE_READ_TOOL_NAMES,
+        readonly string[],
+    ][]) {
+        if (names.includes(name)) return moduleId;
+    }
+    return null;
+}
+
 export const MCP_TOOL_NAMES: readonly string[] = [
     ...MCP_READ_TOOL_NAMES,
+    ...MODULE_READ_TOOL_NAME_LIST,
     ...MCP_PROPOSE_TOOL_NAMES,
 ];
 
@@ -71,7 +110,8 @@ export function isKnownMcpTool(name: string): boolean {
  * higher `autonomy` override is caught there rather than here.
  */
 export function mcpToolCapabilityClass(name: string): 'read' | 'propose' {
-    return MCP_READ_TOOL_NAMES.includes(name as (typeof MCP_READ_TOOL_NAMES)[number])
+    return MCP_READ_TOOL_NAMES.includes(name as (typeof MCP_READ_TOOL_NAMES)[number]) ||
+        MODULE_READ_TOOL_NAME_LIST.includes(name)
         ? 'read'
         : 'propose';
 }
@@ -88,7 +128,7 @@ export function mcpToolCapabilityClass(name: string): 'read' | 'propose' {
  * minted from a stale map would be refused the tool it was minted for.
  */
 export const MCP_TOOL_KEY_SCOPE: Readonly<
-    Record<(typeof MCP_READ_TOOL_NAMES)[number] | (typeof MCP_PROPOSE_TOOL_NAMES)[number], string>
+    Record<(typeof MCP_READ_TOOL_NAMES)[number] | ModuleReadToolName | (typeof MCP_PROPOSE_TOOL_NAMES)[number], string>
 > = {
     get_compliance_posture: 'controls:read',
     get_tenant_context: 'controls:read',
@@ -105,6 +145,9 @@ export const MCP_TOOL_KEY_SCOPE: Readonly<
     get_agent_recertification_evidence: 'access_reviews:read',
     list_audit_workpapers: 'audits:workpaper_view',
     search_knowledge: 'policies:read',
+    crm_get_sales_metrics: 'crm:read',
+    crm_list_sales_metric_records: 'crm:read',
+    crm_list_deals: 'crm:read',
     propose_risks: 'risks:read',
     propose_controls: 'controls:read',
     draft_policy: 'policies:read',

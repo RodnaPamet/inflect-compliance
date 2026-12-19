@@ -116,7 +116,8 @@ import { createAgentProposal, prepareAgentProposal } from '@/app-layer/usecases/
 import { reserveDailyAction } from '@/lib/agentic/policy-card-store';
 import type { AgentPolicyCardValue } from '@/lib/agentic/policy-card';
 import type { PolicyCardInForce } from '@/lib/agentic/policy-card-evaluation';
-import { MCP_PROPOSE_TOOL_NAMES, MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_PROPOSE_TOOL_NAMES, MCP_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
+import type { RequestContext } from '@/app-layer/types';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import {
     listReadToolDescriptors,
@@ -174,6 +175,8 @@ interface InvocationShape {
     permitted?: readonly string[] | null;
     /** The catalogue snapshot. Defaults to the whole of it. */
     offered?: readonly string[];
+    /** The workspace's modules. Defaults to none. */
+    heldModules?: RequestContext['heldModules'];
 }
 
 function invocationFor(shape: InvocationShape = {}): McpInvocation {
@@ -185,6 +188,7 @@ function invocationFor(shape: InvocationShape = {}): McpInvocation {
         // Wide enough that the SCOPE, CAPABILITY and PERMISSION steps never
         // refuse — every assertion here is about the registry.
         apiKeyScopes: ['*', 'mcp:read', 'mcp:propose'],
+        ...(shape.heldModules ? { heldModules: shape.heldModules } : {}),
     });
     return {
         ctx,
@@ -320,8 +324,19 @@ describe('the catalogue offers only what the policy card permits', () => {
 
         // Less any tool whose mount gate is closed: `search_knowledge` is in
         // the catalogue and offered only with a passing evaluation record
-        // (`mount-gated-tools.ts`), which no unit test has.
-        expect(advertised).toEqual([...CATALOGUE].filter(readToolMounted).sort());
+        // (`mount-gated-tools.ts`), which no unit test has. And less every
+        // module's tools: this context holds no module, and a module's tools
+        // are offered only where it is held (P11.3c).
+        expect(advertised).toEqual(
+            [...CATALOGUE].filter(readToolMounted).filter((n) => moduleOfMcpTool(n) === null).sort(),
+        );
+    });
+
+    it('a caller in a workspace holding a module keeps that module’s tools too, and no other module’s', () => {
+        const inv = invocationFor({ granted: null, heldModules: ['CRM'] });
+        const advertised = names(listReadToolDescriptors(inv));
+        for (const name of CATALOGUE.filter((n) => moduleOfMcpTool(n) === 'CRM')) expect(advertised).toContain(name);
+        expect(advertised.filter((n) => moduleOfMcpTool(n) !== null && moduleOfMcpTool(n) !== 'CRM')).toEqual([]);
     });
 });
 
