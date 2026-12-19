@@ -15,8 +15,10 @@
  * - Putting an item in a cycle is a single-field change: `If-Match`
  *   optional, the version increases, a completed cycle refuses.
  *
- * Every write is audited (`logEvent`, with the transaction client). The
- * burn-up and the rollover are A6b's.
+ * - The burn-up (A6b) is computed on every read from the transition record,
+ *   over the items in projects the caller can see; never stored.
+ *
+ * Every write is audited (`logEvent`, with the transaction client).
  */
 import type { CycleRollover, WorkflowStateCategory } from '@prisma/client';
 
@@ -35,10 +37,13 @@ import {
     planScheduledCycles,
     type CycleStatus,
 } from '@/app-layer/domain/pm/cycle';
+import { burnUp } from '@/app-layer/domain/pm/burn-up';
 import { assertCanManageCycles, assertCanReadCycles, mayReadCycles } from '@/app-layer/policies/pm/cycle';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { CycleRepository, type CycleRow, type CycleScheduleRow } from '@/app-layer/repositories/pm/CycleRepository';
+import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { BURN_UP_ITEM_CAP, WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { env } from '@/env';
@@ -46,7 +51,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import type { CycleCounts, CycleData, CycleScheduleData, ViewCycle } from '@/lib/pm/work-items/types';
+import type { BurnUpData, CycleCounts, CycleData, CycleScheduleData, ViewCycle } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { getWorkItem } from './work-item';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
@@ -144,6 +149,39 @@ export async function getCycle(ctx: RequestContext, id: string): Promise<CycleDa
         if (!team) throw notFound('Cycle not found');
         const [data] = await cycleDataList(db, ctx, await visibleProjects(ctx, db), [cycle], cycleToday());
         return { ...data!, team: { id: team.id, name: team.name } };
+    });
+}
+
+/**
+ * A cycle's burn-up (Islestone's owner decisions 65 and 66), over the items
+ * the caller can see: live, unarchived projects', as the counts read them, so
+ * a deleted or archived project's items leave the chart as they leave the
+ * counts. Days end at midnight in `NOTIFICATIONS_TZ`, today at `now`.
+ */
+export async function getCycleBurnUp(ctx: RequestContext, id: string, now: Date = new Date()): Promise<BurnUpData> {
+    await assertCanReadCycles(ctx, id);
+    return runInPmReadContext(ctx, async (db) => {
+        const cycle = await CycleRepository.getById(db, ctx, id);
+        if (!cycle) throw notFound('Cycle not found');
+        const tz = cycleTimeZone();
+        const on = dayIn(todayClock(tz, now), tz);
+        if (on.getTime() < cycle.startsOn.getTime()) return { points: [], truncated: false };
+        const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, ctx, cycle.id);
+        const truncated = ids.length > BURN_UP_ITEM_CAP;
+        const rows = await WorkItemTransitionRepository.transitionsOf(db, ctx, ids.slice(0, BURN_UP_ITEM_CAP), now);
+        const visible = new Set((await ProjectRepository.list(db, ctx, await visibleProjects(ctx, db))).map((p) => p.id));
+        const points = burnUp({
+            cycleId: cycle.id,
+            startsOn: cycle.startsOn,
+            endsOn: cycle.endsOn,
+            today: on,
+            now,
+            tz,
+            transitions: rows
+                .filter((r) => visible.has(r.projectId))
+                .map((r) => ({ workItemId: r.workItemId, cycleId: r.cycleId, stateCategory: r.stateCategory, deleted: r.deleted, at: r.at, seq: Number(r.id) })),
+        });
+        return { points, truncated };
     });
 }
 

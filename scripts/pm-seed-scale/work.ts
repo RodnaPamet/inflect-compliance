@@ -41,6 +41,7 @@ import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 
+import { seedHistory, verifyHistory } from './history';
 import { stream, zipf } from './random';
 import { memberEmail } from './shapes';
 
@@ -391,6 +392,8 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
         }
     });
     await insertComments(tenantId, slug, w, rows);
+    // A6b: the record's back-dated year, ending on every item's current picture.
+    await runWithAuditContext({ tenantId, source: 'seed' }, () => seedHistory(tenantId, slug, new Date()));
     // VACUUM as well as ANALYZE: a table just written has no visibility map, so
     // the first plans after a seed would fetch every heap page an index names
     // (2,942 buffers for a list whose settled plan reads 1,369). The nightly
@@ -399,7 +402,7 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemLabel"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."PmComment"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."CustomFieldValue"');
-    // A6a: the insert trigger wrote one transition row an item.
+    // A6a: the record (A6b: its back-dated year, about four rows an item).
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemTransition"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Cycle"');
 }
@@ -474,8 +477,8 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         if (cycles !== teams * CYCLES_PER_TEAM) problems.push(`${slug} has ${cycles} cycles, the seed ${teams * CYCLES_PER_TEAM}`);
         const planned = await prisma.workItem.count({ where: { tenantId, cycleId: { not: null } } });
         if (planned < count * IN_CYCLE * 0.8 || planned > count * IN_CYCLE * 1.2) problems.push(`${slug} has ${planned} items in a cycle, about ${Math.round(count * IN_CYCLE)} expected`);
-        const recorded = await prisma.workItemTransition.count({ where: { tenantId } });
-        if (recorded < count) problems.push(`${slug} has ${recorded} transition rows, fewer than one an item`);
+        // A6b: the back-dated record, ending on every item's picture.
+        problems.push(...(await verifyHistory(tenantId, slug, count)));
     }
     return problems;
 }

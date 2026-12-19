@@ -183,9 +183,12 @@ describe('an executor that computes a refusal must report one', () => {
             // refuse nothing: a workspace that no longer holds the module is
             // refused by the registry's admission before the job runs, and a
             // failure throws.
-            callSites: 77,
+            // 78 since `pm-cycle-rollover` (Islestone module A6b), which
+            // refuses nothing: a cycle another run closed first is not closed
+            // again, and a failure throws.
+            callSites: 78,
             carryingASignal: 15,
-            withoutASignal: 62,
+            withoutASignal: 63,
         });
     });
 

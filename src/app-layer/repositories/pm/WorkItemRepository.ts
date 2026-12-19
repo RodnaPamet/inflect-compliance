@@ -37,7 +37,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { parseEnumListFilter, parseIdListFilter } from '@/app-layer/domain/pm/list-filter';
 import { DUE_FILTERS, DUE_SOON_DAYS, type DueFilter } from '@/app-layer/domain/pm/work-item-due';
 import { OPEN_CATEGORY_FILTER, WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
-import { projectVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { JOB_PROJECT_VISIBILITY_WHERE, projectVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { isLocked, mintLockedWorkItemIds, type LockedWorkItemIds } from './work-item-locks';
 import { itemNotices, itemPartNotices, movedNotices } from './work-item-notices';
 
@@ -719,6 +719,35 @@ export class WorkItemRepository {
         const result = await db.workItem.updateMany({
             where: { id: { in: [...ids] }, tenantId: ctx.tenantId, cycleId },
             data: { cycleId: null, version: { increment: 1 } },
+        });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', ids));
+        return result.count;
+    }
+
+    /**
+     * The rollover's next page of a closed cycle's unfinished items (A6b):
+     * live, open, in a live and unarchived project, by id. Items in archived
+     * projects and deleted items stay behind.
+     */
+    static async rolloverCandidates(db: PrismaTx, ctx: RequestContext, cycleId: string, take: number) {
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, cycleId, deletedAt: null, stateCategory: OPEN_CATEGORY_FILTER, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true, number: true, version: true, project: { select: { keyPrefix: true } } },
+        });
+    }
+
+    /**
+     * Move a locked page of items from one cycle to another, or out of cycles
+     * (A6b's rollover). The `cycleId: from` predicate makes a repeat a no-op;
+     * the version increases, since a cycle is part of what the item shows.
+     */
+    static async moveCycle(db: PrismaTx, ctx: RequestContext, ids: LockedWorkItemIds, from: string, to: string | null) {
+        if (ids.length === 0) return 0;
+        const result = await db.workItem.updateMany({
+            where: { id: { in: [...ids] }, tenantId: ctx.tenantId, cycleId: from, deletedAt: null, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
+            data: { cycleId: to, version: { increment: 1 } },
         });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', ids));
         return result.count;

@@ -173,6 +173,20 @@ export interface CycleData extends ViewCycle {
     counts: CycleCounts;
 }
 
+/** One day of a cycle's burn-up (A6b): items in scope, started (or done) and done at the day's end. */
+export interface BurnUpPointData {
+    date: string;
+    scope: number;
+    started: number;
+    completed: number;
+}
+
+/** `GET /pm/cycles/:id/burn-up`: no points before the cycle starts; `truncated` past the item cap. */
+export interface BurnUpData {
+    points: BurnUpPointData[];
+    truncated: boolean;
+}
+
 /** A team's cycle settings (`GET /pm/teams/:id/cycle-schedule`); `saved` false: never saved, the defaults. */
 export interface CycleScheduleData {
     teamId: string;

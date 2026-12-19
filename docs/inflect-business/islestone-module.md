@@ -1647,6 +1647,37 @@ As built (A6a, cycles, schedules and the transition record):
 - **Cut to A6a**: the burn-up and the nightly rollover are A6b's; the Cycles
   pages and an item's cycle in the views are A6c's.
 
+As built (A6b, the burn-up and the rollover):
+- **The burn-up** (`GET /pm/cycles/:id/burn-up`, `pm_cycles.view`;
+  `getCycleBurnUp`): one point a day from the cycle's start to the earlier of
+  its end and today, each the items in scope, started (or done) and done at
+  the day's end in `NOTIFICATIONS_TZ`, computed on every read by the pure
+  `domain/pm/burn-up.ts` (Islestone's, cut to items: no points or hours until
+  estimates land) from the transition record (`WorkItemTransitionRepository`,
+  the only SQL against it: the items ever in the cycle, at most 5,000 and
+  `truncated` past them, then their rows up to now). Only items of projects
+  the caller can see count, as in the cycle's counts; an upcoming cycle has no
+  points. Nothing is stored.
+- **The rollover** (`pm-cycle-rollover`, enqueued nightly per workspace
+  holding PM by `module-maintenance-dispatch`; `usecases/pm/cycle-rollover.ts`,
+  as the workspace's system user): per team, in one transaction under the
+  team's cycle lock, it fills the schedule, closes every open cycle that ended
+  before today once (`claimClose`), and moves the closed cycle's live, open
+  items in live, unarchived projects to the next cycle, or out of cycles under
+  `NO_CYCLE` or when none exists, a page of 500 at a time locked in id order,
+  each move versioned and audited `WORK_ITEM_CYCLE_CHANGED` (reason
+  `rollover`), then one counts-only `CYCLE_COMPLETED`. No bell, mail or
+  automation event (the module has no automations yet). A second run the same
+  day closes and moves nothing.
+- **The seed's history** (`scripts/pm-seed-scale/history.ts`, Islestone's
+  3.6a step cut to the record's columns): each workspace's record replaced by
+  a back-dated year ending on every item's current picture, about four rows
+  an item, verified on every run (each item's last row its picture, each
+  row's category before it its previous row's). With one row an item the
+  burn-up's reads would scan the whole table.
+- **Plan checks**: "cycles: the burn-up's items and rows" at Islestone's
+  budgets, and the rollover's page read beside "cycle delete: its items".
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
