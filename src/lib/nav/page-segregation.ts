@@ -368,6 +368,10 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]',
     // Islestone module A6c: a PM cycle's page opens from the Cycles page.
     '/pm/cycles/[cycleId]',
+    // Islestone module A7b: a PM project's milestones open from its page, a
+    // milestone's page from them.
+    '/pm/projects/[projectKey]/milestones',
+    '/pm/projects/[projectKey]/milestones/[milestoneId]',
     // A PM work item's page, from a list's sheet or another item.
     '/pm/work-items/[workItemKey]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.

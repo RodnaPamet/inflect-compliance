@@ -124,14 +124,14 @@ const FIELDS: WorkItemViewConfig['customFields'] = [
     { id: 'cf-stage', projectId: 'p-web', name: 'Stage', type: 'SELECT', archived: false, options: [{ id: 'o-draft', name: 'Draft', archived: false, color: null }, { id: 'o-live', name: 'Live', archived: false, color: null }] },
 ];
 
-function renderList(opts: { search?: string; affordances?: WorkItemAffordances; fields?: WorkItemViewConfig['customFields']; projectId?: string; scope?: { teamId?: string; cycleId?: string }; summary?: React.ReactNode; cycles?: WorkItemViewConfig['cycles'] } = {}) {
+function renderList(opts: { search?: string; affordances?: WorkItemAffordances; fields?: WorkItemViewConfig['customFields']; projectId?: string; scope?: { projectId?: string; teamId?: string; cycleId?: string; milestoneId?: string }; summary?: React.ReactNode; cycles?: WorkItemViewConfig['cycles']; milestones?: WorkItemViewConfig['milestones']; links?: React.ReactNode } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm/work-items${mockSearch ? `?${mockSearch}` : ''}`);
     const serverFilters = Object.fromEntries(new URLSearchParams(mockSearch));
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? [], cycles: opts.cycles ?? [] }} affordances={opts.affordances ?? ALL}>
-                <WorkItemsView scope={opts.scope ?? (opts.projectId ? { projectId: opts.projectId } : {})} title="Work items" viewKey="test" serverFilters={serverFilters} summary={opts.summary} />
+            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? [], cycles: opts.cycles ?? [], milestones: opts.milestones ?? [] }} affordances={opts.affordances ?? ALL}>
+                <WorkItemsView scope={opts.scope ?? (opts.projectId ? { projectId: opts.projectId } : {})} title="Work items" viewKey="test" serverFilters={serverFilters} summary={opts.summary} links={opts.links} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -209,6 +209,22 @@ describe('the PM work-item list', () => {
         await table().findByText('Fix the footer');
         expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?teamId=t-core&cycleId=cy-1&order=manual&limit=50');
         expect(screen.getByText('Cycle figures')).toBeInTheDocument();
+    });
+
+    it("a milestone's page reads that milestone's items of its project, shows its summary and its links (A7b)", async () => {
+        const milestones = [{ id: 'm-beta', projectId: 'p-web', name: 'Beta', dueDate: null }];
+        renderList({ scope: { projectId: 'p-web', teamId: 't-core', milestoneId: 'm-beta' }, summary: <p>Milestone figures</p>, links: <a href="/x">Milestones</a>, milestones });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?projectId=p-web&milestoneId=m-beta&order=manual&limit=50');
+        expect(screen.getByText('Milestone figures')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Milestones' })).toBeInTheDocument();
+    });
+
+    it("reads the milestone filter from the address as the list's milestoneId (A7b1)", async () => {
+        const milestones = [{ id: 'm-beta', projectId: 'p-web', name: 'Beta', dueDate: null }];
+        renderList({ search: 'milestoneId=m-beta,none', milestones });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?milestoneId=m-beta%2Cnone&order=manual&limit=50');
     });
 
     it("reads the cycle filter from the address as the list's cycleId (A6c1)", async () => {
