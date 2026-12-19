@@ -18,6 +18,8 @@
  *     the tenant and organization trees that checks the key before it calls;
  *   - the per-workspace switch is reached only through the organization route
  *     that asks `canManageModules`;
+ *   - a new workspace's module choice (P12.3b) is reached only from the
+ *     workspace creation usecase, inside its transaction;
  *   - `Organization.modulePolicy` (P02.1b) is written by that usecase alone,
  *     read for access by the server reader and the sign-in claims alone, and
  *     its command has one caller, a platform-key route like the grant's.
@@ -34,6 +36,7 @@ const PLATFORM_ROUTE = 'src/app/api/admin/organizations/[slug]/modules/route.ts'
 const ORG_ROUTE = 'src/app/api/org/[orgSlug]/modules/route.ts';
 const POLICY_ROUTE = 'src/app/api/admin/organizations/[slug]/module-policy/route.ts';
 const CLAIMS = 'src/auth.ts';
+const CREATION = 'src/app-layer/usecases/org-tenants.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -102,6 +105,25 @@ describe('the module grant tables', () => {
         expect(callers).toEqual([ORG_ROUTE]);
         const route = sources.find((s) => s.rel === ORG_ROUTE)?.code ?? '';
         expect(route).toMatch(/requireOrgPermission<\{ orgSlug: string \}>\('canManageModules'/);
+    });
+
+    it("a new workspace's module choice is reached from the workspace creation usecase alone, inside its transaction", () => {
+        for (const verb of ['planNewWorkspaceModulesInTx', 'applyNewWorkspaceModulesInTx', 'auditNewWorkspaceModuleChoice']) {
+            const callers = sources
+                .filter((s) => s.rel !== WRITER && new RegExp(`\\b${verb}\\b`).test(s.code))
+                .map((s) => s.rel);
+            expect({ verb, callers }).toEqual({ verb, callers: [CREATION] });
+        }
+        const creation = sources.find((s) => s.rel === CREATION)?.code ?? '';
+        const txAt = creation.indexOf('prisma.$transaction(');
+        const planAt = creation.indexOf('planNewWorkspaceModulesInTx(tx');
+        const tenantAt = creation.indexOf('tx.tenant.create(');
+        const applyAt = creation.indexOf('applyNewWorkspaceModulesInTx(tx');
+        // Planned inside the transaction before the workspace row, applied after it.
+        expect(txAt).toBeGreaterThan(-1);
+        expect(planAt).toBeGreaterThan(txAt);
+        expect(tenantAt).toBeGreaterThan(planAt);
+        expect(applyAt).toBeGreaterThan(tenantAt);
     });
 
     it('the module policy is named in code by the usecase, the server reader and the claims alone', () => {
