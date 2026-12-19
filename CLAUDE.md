@@ -5322,10 +5322,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   proposal is hidden, unreadable and unapprovable where the workspace stops
   holding it; approval refuses edits, re-parses the stored payload, and asks
   the approver for the record's own key (`MODULE_PROPOSAL_APPROVER_NEEDS_KEY`).
-  `MODULE_PROPOSALS_IMPLEMENTED` in `proposal-kind-rollout.ts` is the brake: it
-  refuses proposing and approving and withdraws the tools, and the kind ships
-  in two deploys like PROCESS_MAP. CRM's first action is `crm_propose_task`
-  (key `crm.accounts_manage`, scope `crm:read`).
+  `MODULE_PROPOSALS_IMPLEMENTED` in `proposal-kind-rollout.ts` is the brake,
+  released since deploy 2 (P11.3c3b, its own commit): set back to false it
+  refuses proposing and approving and withdraws the tools, from runs and from
+  the agent builder, while every reader keeps reading the rows. CRM's first
+  action is `crm_propose_task` (key `crm.accounts_manage`, scope `crm:read`).
+  The agent builder offers a held module's propose tools beside its read tools
+  (`builderToolsFor`, each with its `capability`), derives autonomy 2 for
+  them, and a version naming only propose tools runs no Test run
+  (`profileNamesNoReadTool`).
 - **A module's background work follows the module** (P02.3; contract D16).
   A job named `crm-…` / `erp-…` runs only for a workspace that holds the module
   WHEN IT RUNS: the executor registry asks `readModuleJobAdmission` first and
