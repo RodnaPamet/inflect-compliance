@@ -7,6 +7,7 @@
  * jest-axe on each page. The server pages' gate is held by
  * `tests/unit/admin-server-page-gate-render.test.ts`.
  */
+import userEvent from '@testing-library/user-event';
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
@@ -106,6 +107,9 @@ import { ApiClientError } from '@/lib/api-client';
 import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { LabelsSettings } from '@/components/pm/settings/LabelsSettings';
 import { ProjectsSettings } from '@/components/pm/settings/ProjectsSettings';
+import { ProjectTemplatesSettings } from '@/components/pm/settings/ProjectTemplatesSettings';
+import type { ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
+import type { TemplateAffordances } from '@/lib/pm/work-items/types';
 import { CustomFieldsManager } from '@/components/pm/work-items/fields/CustomFieldsManager';
 import { ProjectsList } from '@/components/pm/work-items/ProjectsList';
 import { SettingsOverview } from '@/components/pm/settings/SettingsOverview';
@@ -116,6 +120,10 @@ import { WorkItemTypesSettings } from '@/components/pm/settings/WorkItemTypesSet
 
 const ALL: PmSettingsAffordances = { manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true, manageCustomFields: true };
 const NONE: PmSettingsAffordances = { manageWorkConfig: false, createProject: false, editProject: false, archiveProject: false, manageCustomFields: false };
+const NO_TEMPLATES: TemplateAffordances = { manageItemTemplates: false, useProjectTemplates: false, manageProjectTemplates: false };
+const TEMPLATES: TemplateAffordances = { manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true };
+const KIT: ProjectTemplateSummary = { id: 'pt-kit', name: 'Launch kit', archived: false, createdAt: '2026-12-01T00:00:00.000Z', counts: { customFields: 2, milestones: 1, itemTemplates: 3, items: 4 } };
+const OLD_KIT: ProjectTemplateSummary = { id: 'pt-old', name: 'Old kit', archived: true, createdAt: '2026-11-01T00:00:00.000Z' };
 
 const TEAMS = [
     { id: 'team-1', name: 'Core' },
@@ -188,11 +196,11 @@ afterEach(() => {
 
 describe('the landing page', () => {
     it('lists the four sections with counts and links into the admin section, and no axe violations', async () => {
-        Object.assign(mockReads, { '/pm/teams': TEAMS, '/pm/work-item-types?includeArchived=true': TYPES, '/pm/labels': LABELS, '/pm/projects?includeArchived=true': PROJECTS });
+        Object.assign(mockReads, { '/pm/teams': TEAMS, '/pm/work-item-types?includeArchived=true': TYPES, '/pm/labels': LABELS, '/pm/projects?includeArchived=true': PROJECTS, '/pm/project-templates?includeArchived=true': [KIT, OLD_KIT] });
         const { container } = renderPage(<SettingsOverview affordances={ALL} />);
         expect(screen.getByRole('heading', { level: 1, name: 'Islestone settings' })).toBeInTheDocument();
         const nav = screen.getByRole('navigation', { name: 'Settings sections' });
-        for (const name of ['Teams', 'Work item types', 'Labels', 'Projects']) {
+        for (const name of ['Teams', 'Work item types', 'Labels', 'Projects', 'Project templates']) {
             expect(within(nav).getByRole('heading', { level: 2, name })).toBeInTheDocument();
         }
         expect(within(nav).getByRole('link', { name: 'Manage teams' })).toHaveAttribute('href', '/t/acme/admin/pm/teams');
@@ -203,12 +211,14 @@ describe('the landing page', () => {
         // An archived type or project is not counted.
         expect(screen.getByTestId('pm-settings-count-workItemTypes')).toHaveTextContent('1 in this workspace');
         expect(screen.getByTestId('pm-settings-count-projects')).toHaveTextContent('1 in this workspace');
+        expect(within(nav).getByRole('link', { name: 'Manage project templates' })).toHaveAttribute('href', '/t/acme/admin/pm/project-templates');
+        expect(screen.getByTestId('pm-settings-count-projectTemplates')).toHaveTextContent('1 in this workspace');
         expect(screen.queryByText(/You can read these settings/)).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
     });
 
     it('tells a reader who may change nothing so', async () => {
-        Object.assign(mockReads, { '/pm/teams': [], '/pm/work-item-types?includeArchived=true': [], '/pm/labels': [], '/pm/projects?includeArchived=true': [] });
+        Object.assign(mockReads, { '/pm/teams': [], '/pm/work-item-types?includeArchived=true': [], '/pm/labels': [], '/pm/projects?includeArchived=true': [], '/pm/project-templates?includeArchived=true': [] });
         renderPage(<SettingsOverview affordances={NONE} />);
         expect(screen.getByText(/You can read these settings/)).toBeInTheDocument();
         expect(await screen.findByTestId('pm-settings-count-teams')).toHaveTextContent('None yet');
@@ -451,11 +461,11 @@ describe('Labels', () => {
 
 describe('Projects', () => {
     beforeEach(() => {
-        Object.assign(mockReads, { '/pm/projects?includeArchived=true': PROJECTS, '/pm/teams': TEAMS });
+        Object.assign(mockReads, { '/pm/projects?includeArchived=true': PROJECTS, '/pm/teams': TEAMS, '/pm/project-templates': [] });
     });
 
     it('lists every project, archived ones marked, each opening its work items, with no axe violations', async () => {
-        const { container } = renderPage(<ProjectsSettings affordances={ALL} />);
+        const { container } = renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
         expect(await screen.findByRole('link', { name: 'Islands' })).toHaveAttribute('href', '/t/acme/pm/projects/ISL');
         const old = screen.getByRole('link', { name: 'Old' }).closest('tr')!;
         expect(within(old).getByText('Archived')).toBeInTheDocument();
@@ -466,7 +476,7 @@ describe('Projects', () => {
 
     it('creates a project with its team and an upper-case key prefix', async () => {
         mockSend.mockResolvedValue({ id: 'p-3', teamId: 'team-2', name: 'Growth app', keyPrefix: 'GRO', version: 1, archivedAt: null });
-        renderPage(<ProjectsSettings affordances={ALL} />);
+        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
         await screen.findByRole('link', { name: 'Islands' });
         fireEvent.click(screen.getByRole('button', { name: 'Project' }));
         const dialog = screen.getByRole('dialog');
@@ -481,7 +491,7 @@ describe('Projects', () => {
 
     it('shows a refused prefix in the dialog', async () => {
         mockSend.mockRejectedValue(refusal('The key prefix ISL was used before and is never reused.'));
-        renderPage(<ProjectsSettings affordances={ALL} />);
+        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
         await screen.findByRole('link', { name: 'Islands' });
         fireEvent.click(screen.getByRole('button', { name: 'Project' }));
         const dialog = screen.getByRole('dialog');
@@ -493,7 +503,7 @@ describe('Projects', () => {
 
     it('with no team, sends the admin to Teams and refuses to submit', async () => {
         mockReads['/pm/teams'] = [];
-        renderPage(<ProjectsSettings affordances={ALL} />);
+        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
         await screen.findByRole('link', { name: 'Islands' });
         fireEvent.click(screen.getByRole('button', { name: 'Project' }));
         const dialog = screen.getByRole('dialog');
@@ -503,7 +513,7 @@ describe('Projects', () => {
 
     it('archives only after the key prefix is typed, and unarchives at once', async () => {
         mockSend.mockResolvedValue({});
-        renderPage(<ProjectsSettings affordances={ALL} />);
+        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
         fireEvent.click(await screen.findByRole('button', { name: 'Archive Islands' }));
         const dialog = screen.getByRole('dialog');
         const confirm = within(dialog).getByRole('button', { name: 'Archive project' });
@@ -519,7 +529,7 @@ describe('Projects', () => {
     });
 
     it('offers each project write only where the server does', async () => {
-        renderPage(<ProjectsSettings affordances={{ ...NONE, editProject: true }} />);
+        renderPage(<ProjectsSettings affordances={{ ...NONE, editProject: true }} templates={NO_TEMPLATES} />);
         await screen.findByRole('link', { name: 'Islands' });
         expect(screen.getByRole('button', { name: 'Rename Islands' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Project' })).toBeNull();
@@ -527,8 +537,44 @@ describe('Projects', () => {
         expect(screen.queryByRole('button', { name: 'Fields of Islands' })).toBeNull();
     });
 
+    it('saves a project as a template, with its open items when asked (A7c3b)', async () => {
+        mockSend.mockResolvedValue(KIT);
+        renderPage(<ProjectsSettings affordances={ALL} templates={TEMPLATES} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Save Islands as a template' }));
+        const dialog = screen.getByRole('dialog');
+        expect(within(dialog).getByLabelText(/^Template name/)).toHaveValue('Islands');
+        fireEvent.change(within(dialog).getByLabelText(/^Template name/), { target: { value: 'Launch kit' } });
+        fireEvent.click(within(dialog).getByRole('switch', { name: 'Include open work items' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Save template' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/project-templates', { fromProjectId: 'p-1', name: 'Launch kit', includeItems: true }));
+        expect(mockToasts).toContainEqual({ kind: 'success', message: 'Saved Launch kit as a project template.' });
+    });
+
+    it('offers "Save as template" only where the server does', async () => {
+        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
+        await screen.findByRole('link', { name: 'Islands' });
+        expect(screen.queryByRole('button', { name: 'Save Islands as a template' })).toBeNull();
+    });
+
+    it('creates a project from a template and tells what it left out (A7c3b)', async () => {
+        mockReads['/pm/project-templates'] = [KIT];
+        mockSend.mockResolvedValue({ id: 'p-3', teamId: 'team-1', name: 'Growth app', keyPrefix: 'GRO', version: 1, archivedAt: null, fromTemplate: { counts: {}, skipped: ['type:Spike', 'label:Ops'] } });
+        renderPage(<ProjectsSettings affordances={ALL} templates={TEMPLATES} />);
+        await screen.findByRole('link', { name: 'Islands' });
+        fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+        const dialog = screen.getByRole('dialog');
+        await waitFor(() => expect(document.getElementById('pm-project-template-input')).not.toBeNull());
+        await userEvent.click(document.getElementById('pm-project-template-input')!);
+        await userEvent.click(await screen.findByRole('option', { name: 'Launch kit' }));
+        fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Growth app' } });
+        fireEvent.change(within(dialog).getByLabelText(/Key prefix/), { target: { value: 'GRO' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create project' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects', { teamId: 'team-1', name: 'Growth app', keyPrefix: 'GRO', templateId: 'pt-kit' }));
+        expect(mockToasts).toContainEqual({ kind: 'warning', message: 'The template named things this workspace does not have, so they were left out: Spike, Ops' });
+    });
+
     it("offers a live project's fields to a reader who may define them (A5c)", async () => {
-        renderPage(<ProjectsSettings affordances={ALL} />);
+        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
         expect(await screen.findByRole('button', { name: 'Fields of Islands' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Fields of Old' })).toBeNull();
     });
@@ -599,5 +645,49 @@ describe('the Projects page (pm_projects.create)', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Project' }));
         expect(await within(screen.getByRole('dialog')).findByText(/Ask an Islestone admin to create one/)).toBeInTheDocument();
         expect(within(screen.getByRole('dialog')).queryByRole('link', { name: 'Create a team first' })).toBeNull();
+    });
+});
+
+describe('Project templates (A7c3b)', () => {
+    beforeEach(() => {
+        mockReads['/pm/project-templates?includeArchived=true'] = [KIT, OLD_KIT];
+    });
+
+    it('lists the templates with what each holds, archived ones marked, with no axe violations', async () => {
+        const { container } = renderPage(<ProjectTemplatesSettings templates={TEMPLATES} />);
+        const row = (await screen.findByText('Launch kit')).closest('tr')!;
+        expect(within(row).getByText('Fields: 2 · milestones: 1 · item templates: 3 · work items: 4')).toBeInTheDocument();
+        const old = screen.getByText('Old kit').closest('tr')!;
+        expect(within(old).getByText('Cannot be read')).toBeInTheDocument();
+        expect(within(old).getByText('Archived')).toBeInTheDocument();
+        expect(await axeTable(container)).toHaveNoViolations();
+    });
+
+    it('renames a template', async () => {
+        mockSend.mockResolvedValue({});
+        renderPage(<ProjectTemplatesSettings templates={TEMPLATES} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Rename Launch kit' }));
+        const dialog = screen.getByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText(/^Template name/), { target: { value: 'Kit' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/project-templates/pt-kit', { name: 'Kit' }));
+    });
+
+    it('archives and restores at once, and deletes through the undo toast', async () => {
+        jest.useFakeTimers();
+        mockSend.mockResolvedValue({});
+        renderPage(<ProjectTemplatesSettings templates={TEMPLATES} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Unarchive Old kit' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/project-templates/pt-old', { archived: false }));
+        fireEvent.click(screen.getByRole('button', { name: 'Delete Launch kit' }));
+        await waitFor(() => expect(screen.queryByText('Launch kit')).toBeNull());
+        await closeUndoWindow();
+        expect(mockSend).toHaveBeenCalledWith('DELETE', '/api/t/acme/pm/project-templates/pt-kit', undefined);
+    });
+
+    it('offers no change to a reader the server does not offer it', async () => {
+        renderPage(<ProjectTemplatesSettings templates={NO_TEMPLATES} />);
+        await screen.findByText('Launch kit');
+        expect(screen.queryByRole('button', { name: /^Rename |^Delete |^Archive / })).toBeNull();
     });
 });
