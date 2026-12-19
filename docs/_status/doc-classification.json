@@ -26,6 +26,9 @@
         "docs/adr/0004-interactive-agent-runs.md": {
             "class": "historical"
         },
+        "docs/agent-code-execution-design.md": {
+            "class": "living"
+        },
         "docs/agent-harness-contract.md": {
             "class": "authoritative"
         },

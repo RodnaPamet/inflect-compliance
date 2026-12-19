@@ -1,10 +1,22 @@
 /**
- * The agent-runtime capabilities this product REFUSES, as data.
+ * The agent-runtime capabilities this product REFUSES FROM FLUE, as data.
  *
- * Point 10 of the integration plan asks for one thing in particular —
+ * Point 10 of the integration plan asked for one thing in particular —
  * *"Sandboxes stay off, asserted in code and test"* — and this is the code
  * half. `tests/guards/flue-refused-capabilities.test.ts` is the test half, and
  * it reads this list rather than restating it, so the two cannot drift.
+ *
+ * ## Since 2026-12-19 this is "one door", not "no code"
+ *
+ * The owner reversed the refusal of model-written code (D-L1-17, D-CX-1, see
+ * `docs/agent-code-execution-design.md`): an agent may write a program and run
+ * it, with no network, in a per-run sandbox on Inflect's OpenShell gateway. It
+ * may do so through ONE door only — Inflect's engine-neutral `run_code` tool,
+ * called through `runGuardedTool` like every other tool (D-CX-3). Flue's own
+ * sandbox family stays banned because it would be a second door, with its own
+ * limits, its own ledger and its own idea of what a sandbox may reach. So the
+ * list below did not shrink; its reasons changed. Do not lift an entry to give
+ * Flue runs code execution: Flue reaches `run_code` through its tool builder.
  *
  * ## Why a static import ban is the real control
  *
@@ -39,44 +51,49 @@ export interface RefusedCapability {
 }
 
 /**
- * SANDBOX / CODE EXECUTION.
+ * SANDBOX / CODE EXECUTION — a second door.
  *
- * The plan's verdict is *refuse*, and its risk section is blunter: arbitrary
- * code execution inside a multi-tenant GRC platform is "the largest new attack
- * surface available and contradicts the isolation story the product sells".
+ * The plan's verdict was *refuse*: arbitrary code execution inside a
+ * multi-tenant GRC platform is "the largest new attack surface available and
+ * contradicts the isolation story the product sells". The owner reversed that
+ * on 2026-12-19 (D-L1-17) on terms that answer the risk: no network for the
+ * program, one sandbox per run on Inflect's own gateway, and one door
+ * (`run_code`) so every engine is held to the same limits. Flue's sandbox is
+ * not that door.
  *
  * The whole family is listed, not just `useSandbox`. A sandbox reached through
  * `sandboxFromDriver` or a `SandboxFactory` is the same capability arriving by
  * a different door, and a ban on the obvious name is one import away from
  * meaningless.
  */
+const SECOND_DOOR = 'a second door for code execution; code runs only through run_code (D-L1-17)';
 const SANDBOX: readonly RefusedCapability[] = [
-    { name: 'useSandbox', reason: 'arbitrary code execution in a multi-tenant GRC platform' },
-    { name: 'UseSandboxOptions', reason: 'configures the refused sandbox hook' },
-    { name: 'Sandbox', reason: 'the sandbox surface itself' },
-    { name: 'SandboxApi', reason: 'the sandbox surface itself' },
+    { name: 'useSandbox', reason: SECOND_DOOR },
+    { name: 'UseSandboxOptions', reason: 'configures the second-door sandbox hook' },
+    { name: 'Sandbox', reason: 'the Flue sandbox surface; code runs only through run_code (D-L1-17)' },
+    { name: 'SandboxApi', reason: 'the Flue sandbox surface; code runs only through run_code (D-L1-17)' },
     { name: 'SandboxDriver', reason: 'constructs a sandbox by another door' },
     { name: 'SandboxFactory', reason: 'constructs a sandbox by another door' },
     { name: 'sandboxFromDriver', reason: 'constructs a sandbox by another door' },
-    { name: 'createSandboxSessionEnv', reason: 'stands up a sandbox session' },
-    { name: 'SandboxToolFactory', reason: 'exposes sandbox operations as tools' },
-    { name: 'SandboxToolFactoryOptions', reason: 'exposes sandbox operations as tools' },
-    { name: 'SandboxDiedError', reason: 'only reachable if a sandbox exists' },
-    { name: 'SandboxOperationUnsupportedError', reason: 'only reachable if a sandbox exists' },
-    { name: 'bash', reason: 'shell execution' },
-    { name: 'createBashTool', reason: 'shell execution offered to a model as a tool' },
-    { name: 'BashFactory', reason: 'shell execution' },
-    { name: 'BashLike', reason: 'shell execution' },
+    { name: 'createSandboxSessionEnv', reason: 'stands up a sandbox session outside run_code' },
+    { name: 'SandboxToolFactory', reason: 'exposes sandbox operations as tools outside run_code' },
+    { name: 'SandboxToolFactoryOptions', reason: 'exposes sandbox operations as tools outside run_code' },
+    { name: 'SandboxDiedError', reason: 'only reachable if a Flue sandbox exists' },
+    { name: 'SandboxOperationUnsupportedError', reason: 'only reachable if a Flue sandbox exists' },
+    { name: 'bash', reason: 'shell execution outside run_code, with no network rule of ours' },
+    { name: 'createBashTool', reason: 'shell execution offered to a model as a tool outside run_code' },
+    { name: 'BashFactory', reason: 'shell execution outside run_code' },
+    { name: 'BashLike', reason: 'shell execution outside run_code' },
 ];
 
 /**
  * FILESYSTEM TOOLS.
  *
  * Not named as a refusal in the plan, and included because they are the same
- * decision one step along: all of them operate on the sandbox filesystem, so
- * they are inert without a sandbox and a live danger with one. Listing them
- * costs nothing today and closes the door that a future `useSandbox`
- * reinstatement would otherwise open by default.
+ * decision one step along: all of them operate on Flue's sandbox filesystem, so
+ * they are inert without a Flue sandbox and a second door with one. `run_code`
+ * moves files in and out of its own sandbox itself, bounded and scanned; these
+ * would let a model browse a sandbox around those bounds.
  *
  * READS ARE HERE TOO, and they were not. This list held the two writers on
  * exactly the argument above, while `createReadTool`, `createGrepTool` and

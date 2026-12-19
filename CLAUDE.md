@@ -3741,6 +3741,27 @@ tenant-wide admin key (see the Epic 1 "Role model" paragraph for its
   `TenantMembership.role` ascending to find the most senior member; an AI_ADMIN
   must never sort ahead of ADMIN. The migration is a plain `ADD VALUE`.
 
+### Agent code execution
+
+An agent may write a Python program and run it over its own run's tool
+results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
+(owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
+its refusal of model-written code). **`docs/agent-code-execution-design.md` is
+the source of truth for intent**; nothing of it is built yet. Three rules bind
+every step:
+
+- **One door.** Code runs only through Inflect's engine-neutral `run_code`
+  tool, called through `runGuardedTool` like every tool. Flue's sandbox family
+  stays banned by import in `flue/refused-capabilities.ts` as a second door; do
+  not lift an entry to give an engine code execution.
+- **No network for the program**, ever: not the package registry, not
+  Inflect's MCP endpoint. Data reaches it only by Inflect copying in results
+  this run's own tools returned, and leaves only by Inflect reading its output
+  back, bounded and scanned.
+- **The runtime is Inflect's engines.** NemoClaw's runtime and its privacy
+  router stay not adopted; the kill switch, caps, decision log and residency
+  apply to a code run unchanged.
+
 ### Microsoft Agent 365
 
 Identities, telemetry, inventory and Work IQ for registered agents.
