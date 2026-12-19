@@ -437,6 +437,10 @@ only the requests asked of their company and a dashboard of them.
 | 149 | (4Ul) "Downloads": when switched on, a client user downloads only the files they uploaded themselves and the firm's template files; a colleague's upload shows by name only. The firm still downloads everything. A web link is not a file and stays as it is. |
 | 150 | (4Ul) "Reassign": when switched on, no client user adds colleagues to the request; only the firm changes who it is asked of. Add colleagues is not offered, and the server refuses it. |
 | 151 | (4Ul) Anyone at the firm who may edit the request sets them, in the form and on the request page, at any status before it is accepted (a submitted request included). All three start off, are copied forward, and every change is audited with what it was before and after. A client sees which apply and cannot change them. Audit edition only. |
+| 152 | (4Um) Every item a client adds to a request takes a description, uploads and web links alike, since both are in the same Documents list. Up to 500 characters of plain text, refused rather than cut; blank is no description. It is encrypted at rest and never in an audit row. The firm's template files take none. |
+| 153 | (4Um) The description is given when the item is added, and only the person who added it changes it, while the item could still be removed: the request Open or Returned and asked of them, the item not yet accepted. A colleague or a manager is refused, and the refusal is recorded. |
+| 154 | (4Um) When the auditors accept the request, each item's description is copied into its new evidence record's description, followed by the request it answered. From then on it is frozen, by the server and by the database (which admits only a key-rotation re-wrap). |
+| 155 | (4Um) When the firm keeps a request's files to their uploaders (decision 149), a colleague's file still shows its name and its description; only the download is held back. Both sides of the request see every description. |
 
 ## Rules every step obeys
 
@@ -540,7 +544,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 | 4Uj | A release date: a drafted request reaches the client on that day by itself. |
 | 4Uk | A bell on a request: each firm person turns that request's notifications on (everything), off (nothing) or back to the usual rules (decisions 143-147). |
 | 4Ul | Per-request restrictions on the client: only the people asked see it, client users download only their own files, clients add no colleagues (decisions 148-151). |
-| 4Um | A description on each uploaded file, up to 500 characters. |
+| 4Um | A description on each item a client adds, upload or web link, up to 500 characters; its adder changes it until the item is accepted, which copies it into the evidence register (decisions 152-155). |
 | 4Un | Export of the request list with its details, as a spreadsheet. |
 | 4Uo | Related requests, linked to each other and shown as a tab. |
 | 4Up | Find and replace across an audit's request titles and descriptions. |

@@ -21149,7 +21149,8 @@
       "CRM_STOCK_LINK_REMOVED": "Продукт е отделен от складовия си артикул",
       "CRM_STOCK_MOVEMENT_APPLIED": "Доставка или връщане е отчетено по поръчка",
       "CRM_STOCK_MOVEMENT_REJECTED": "Доставка или връщане е отказано",
-      "CRM_STOCK_MOVEMENT_SOURCE_CHANGED": "Складово движение е изпратено отново с друго съдържание"
+      "CRM_STOCK_MOVEMENT_SOURCE_CHANGED": "Складово движение е изпратено отново с друго съдържание",
+      "EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED": "Промяна на описанието на елемент в искане от клиента"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -23180,7 +23181,12 @@
       "visibility": "Това искане го виждат само хората, към които е отправено.",
       "downloads": "Можете да изтегляте само файловете, които сте добавили, и шаблоните на одиторите.",
       "colleagues": "Само одиторската фирма променя към кого е отправено искането."
-    }
+    },
+    "itemDescriptionLabel": "Описание (по избор)",
+    "itemDescriptionHint": "Какво представлява, за одиторите. До {max} знака (остават {left}).",
+    "describeTitle": "Описание на {title}",
+    "describeSave": "Запазване на описанието",
+    "describeFailed": "Описанието не можа да бъде запазено."
   },
   "clientDashboard": {
     "figuresAria": "Заявки в отворени одити",
@@ -23212,7 +23218,9 @@
     "waitingForCheck": "Очаква проверка за безопасност",
     "waitingForCheckHint": "Може да бъде отворен, след като антивирусната проверка го одобри.",
     "flagged": "Отбелязан като опасен",
-    "downloadRestricted": "Може да го изтегли само качилият го"
+    "downloadRestricted": "Може да го изтегли само качилият го",
+    "editDescription": "Редактиране на описанието",
+    "addDescription": "Добавяне на описание"
   },
   "requestTemplates": {
     "heading": "Шаблони",

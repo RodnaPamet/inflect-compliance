@@ -21149,7 +21149,8 @@
       "CRM_STOCK_LINK_REMOVED": "CRM product unlinked from its stock item",
       "CRM_STOCK_MOVEMENT_APPLIED": "CRM delivery or return counted on a sales order",
       "CRM_STOCK_MOVEMENT_REJECTED": "CRM delivery or return refused",
-      "CRM_STOCK_MOVEMENT_SOURCE_CHANGED": "CRM stock movement sent again with other content"
+      "CRM_STOCK_MOVEMENT_SOURCE_CHANGED": "CRM stock movement sent again with other content",
+      "EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED": "Client changed an item's description on a request"
     },
     "entity": {
       "access_review": "Access review",
@@ -23180,7 +23181,12 @@
       "visibility": "Only the people this request is asked of see it.",
       "downloads": "You can download only the files you added and the auditors' templates.",
       "colleagues": "Only the audit firm changes who this request is asked of."
-    }
+    },
+    "itemDescriptionLabel": "Description (optional)",
+    "itemDescriptionHint": "What this is, for the auditors. Up to {max} characters ({left} left).",
+    "describeTitle": "Description of {title}",
+    "describeSave": "Save description",
+    "describeFailed": "The description could not be saved."
   },
   "clientDashboard": {
     "figuresAria": "Requests in open audits",
@@ -23212,7 +23218,9 @@
     "waitingForCheck": "Waiting for its safety check",
     "waitingForCheckHint": "It can be opened once the virus check has cleared it.",
     "flagged": "Flagged as unsafe",
-    "downloadRestricted": "Only its uploader can download it"
+    "downloadRestricted": "Only its uploader can download it",
+    "editDescription": "Edit description",
+    "addDescription": "Add description"
   },
   "requestTemplates": {
     "heading": "Templates",

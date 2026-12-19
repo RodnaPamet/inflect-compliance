@@ -35,7 +35,7 @@ The buttons on the page are exactly what you can do now. A button you do not see
 
 **The tabs.**
 
-- **{{ui:requestPage.tabs.documents}}**: first the **{{ui:requestTemplates.heading}}**, files your firm attached for the company to download and fill in, then what the company provided through its own pages (**{{ui:audits.evidenceRequests.detail.clientItemsHeading}}**), the **{{ui:audits.evidenceRequests.detail.evidenceHeading}}** linked to the request, and **{{ui:audits.evidenceRequests.detail.responseHeading}}** given with the answer. Linking evidence to a request lets the people who can see the request download it.
+- **{{ui:requestPage.tabs.documents}}**: first the **{{ui:requestTemplates.heading}}**, files your firm attached for the company to download and fill in, then what the company provided through its own pages (**{{ui:audits.evidenceRequests.detail.clientItemsHeading}}**), the **{{ui:audits.evidenceRequests.detail.evidenceHeading}}** linked to the request, and **{{ui:audits.evidenceRequests.detail.responseHeading}}** given with the answer. Linking evidence to a request lets the people who can see the request download it. An item the company provided may carry a description, up to 500 characters, under its name: what the person who added it says it is. Only that person can change it, until your firm accepts the request; accepting copies it into the new evidence record's description.
 - **{{ui:requestPage.tabs.discussion}}**: a thread for questions about the request. The company's users asked see it too.
 - **{{ui:requestPage.tabs.history}}**: when the request was created, sent, submitted and decided, and by whom, with the **{{ui:requestPage.returnReason}}** when it was returned.
 
@@ -79,7 +79,7 @@ The choice is yours alone and only for this request; it is not copied when reque
 In an audit firm's client workspace, the request's details show **{{ui:audits.evidenceRequests.restrictions.fact}}**. Click **{{ui:audits.evidenceRequests.restrictions.change}}** and switch any of these on or off:
 
 - **{{ui:audits.evidenceRequests.restrictions.option.visibility}}**: only the company users the request is asked of see it. A company manager it is not asked of no longer sees it anywhere.
-- **{{ui:audits.evidenceRequests.restrictions.option.downloads}}**: a company user downloads only the files they uploaded themselves, and your templates. Their colleagues' uploads are listed by name only.
+- **{{ui:audits.evidenceRequests.restrictions.option.downloads}}**: a company user downloads only the files they uploaded themselves, and your templates. Their colleagues' uploads are listed by name and description only.
 - **{{ui:audits.evidenceRequests.restrictions.option.colleagues}}**: no company user adds colleagues to the request. Only your firm changes who it is asked of.
 
 All three are off until somebody turns one on. Anyone who can change the request can change them, at any status until it is accepted, including while an answer waits for your decision; you can also set them in the request's form. Your firm keeps seeing and downloading everything. The company users see which restrictions apply, and cannot change them. Each change is recorded in the audit log, and the restrictions come along when the request is copied to next year's audit.

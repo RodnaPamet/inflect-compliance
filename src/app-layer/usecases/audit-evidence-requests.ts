@@ -175,6 +175,7 @@ const requestSelect = {
             id: true,
             kind: true,
             title: true,
+            itemDescription: true,
             webAddress: true,
             addedByUserId: true,
             createdAt: true,
@@ -225,6 +226,8 @@ export interface EvidenceRequestView {
         id: string;
         kind: 'FILE' | 'LINK';
         title: string;
+        /** What the client says it is (Infleqt Audit 4Um). */
+        description: string | null;
         url: string | null;
         fileName: string | null;
         sizeBytes: number | null;
@@ -355,6 +358,7 @@ function toView(
             id: i.id,
             kind: i.kind,
             title: i.title,
+            description: i.itemDescription,
             url: i.kind === 'LINK' ? i.webAddress : null,
             fileName: i.fileRecord?.originalName ?? null,
             sizeBytes: i.fileRecord?.sizeBytes ?? null,
@@ -1528,6 +1532,16 @@ async function logTransition(
  * the acceptance's transaction, after its compare-and-set, so a refused or
  * lost acceptance promotes nothing. Returns the new Evidence ids.
  */
+/**
+ * The description an accepted client item's Evidence row carries (4Um,
+ * decision 154): what the client said the item is, then the request it
+ * answered, so the register keeps both.
+ */
+export function promotedEvidenceDescription(clientDescription: string | null, requestNumber: number): string {
+    const provenance = `Provided by the client for evidence request ${evidenceRequestLabel(requestNumber)}.`;
+    return clientDescription ? `${clientDescription}\n\n${provenance}` : provenance;
+}
+
 async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: RequestRow): Promise<string[]> {
     const pending = await db.auditEvidenceRequestClientItem.findMany({
         where: { tenantId: ctx.tenantId, requestId: row.id, promotedAt: null },
@@ -1535,6 +1549,7 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
             id: true,
             kind: true,
             title: true,
+            itemDescription: true,
             webAddress: true,
             addedByUserId: true,
             fileRecord: { select: { id: true, pathKey: true, originalName: true, sizeBytes: true, status: true } },
@@ -1558,7 +1573,9 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
                 fileName: file ? file.originalName : null,
                 fileSize: file ? file.sizeBytes : null,
                 fileRecordId: file ? file.id : null,
-                description: `Provided by the client for evidence request ${evidenceRequestLabel(row.number)}.`,
+                // The client's own description, when it gave one (4Um, decision 154),
+                // then where the item came from.
+                description: promotedEvidenceDescription(item.itemDescription, row.number),
                 status: 'SUBMITTED',
             },
             select: { id: true },

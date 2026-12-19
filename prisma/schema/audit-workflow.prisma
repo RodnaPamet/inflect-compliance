@@ -1180,6 +1180,11 @@ model AuditEvidenceRequestClientItem {
   /// manifest is keyed by field name, and `ControlEvidenceLink.url` is an index.
   webAddress         String?
   title              String
+  /// What the client says the item is (4Um), at most 500 characters,
+  /// encrypted at rest. Its adder changes it while the item is not in the
+  /// register; an acceptance copies it into the Evidence row's description.
+  /// Not `description`: the encryption manifest is keyed by field name.
+  itemDescription    String?
   addedByUserId      String
   createdAt          DateTime                           @default(now())
   /// Set once, when an auditor's acceptance put the item into the register.
