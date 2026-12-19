@@ -29151,6 +29151,11 @@
             "title": "Project templates",
             "body": "What a new project can start from: fields, milestones, item templates and starter work items.",
             "open": "Manage project templates"
+          },
+          "intake": {
+            "title": "Intake",
+            "body": "Which projects take requests, who is told about new ones, and the forms members send them through.",
+            "open": "Manage intake"
           }
         },
         "common": {
@@ -29265,7 +29270,8 @@
           "workItemTypes": "Work item types",
           "labels": "Labels",
           "projects": "Projects",
-          "projectTemplates": "Project templates"
+          "projectTemplates": "Project templates",
+          "intake": "Intake"
         },
         "projects": {
           "title": "Projects",
@@ -29327,6 +29333,86 @@
           "renameTitle": "Rename project template",
           "name": "Template name",
           "deleted": "Project template {name} deleted."
+        },
+        "intake": {
+          "title": "Intake",
+          "description": "Per project: whether it takes requests, who is told about new ones, and its forms.",
+          "readOnly": "You can see these settings but not change them.",
+          "failed": "The change could not be saved.",
+          "noProjects": "No projects yet",
+          "saved": "Saved the intake of {project}.",
+          "openIntake": "Open intake ({count} new)",
+          "enabledFor": "{project} takes requests",
+          "on": "Takes requests",
+          "off": "Off",
+          "notify": "Notify list",
+          "notifyHint": "The members to tell about each new request.",
+          "notifyNone": "Nobody",
+          "notifyFor": "Notify list of {project}",
+          "forms": "Forms",
+          "newForm": "New form",
+          "newFormFor": "New form for {project}",
+          "noForms": "No forms yet",
+          "archived": "Archived",
+          "published": "Published",
+          "draft": "Draft",
+          "fieldCount": "{count, plural, one {# field} other {# fields}}",
+          "edit": "Edit",
+          "editNamed": "Edit {name}",
+          "unpublish": "Unpublish",
+          "publish": "Publish",
+          "unpublishNamed": "Unpublish {name}",
+          "publishNamed": "Publish {name}",
+          "restore": "Restore",
+          "archive": "Archive",
+          "restoreNamed": "Restore {name}",
+          "archiveNamed": "Archive {name}",
+          "builder": {
+            "createTitle": "New form",
+            "editTitle": "Edit {name}",
+            "create": "Create form",
+            "save": "Save form",
+            "failed": "The form could not be saved.",
+            "name": "Name",
+            "published": "Published (it takes requests)",
+            "intro": "Introduction",
+            "confirmation": "Confirmation",
+            "confirmationHint": "Shown after a request is sent.",
+            "fields": "Form fields",
+            "fieldsHint": "Every form asks for a title and a description; add the questions after them.",
+            "untitled": "Field {n}",
+            "label": "Label",
+            "kind": "Kind",
+            "kindOf": "Kind of {label}",
+            "help": "Help text",
+            "options": "Options",
+            "optionsHint": "One per line.",
+            "customField": "Fills the field",
+            "customFieldHint": "When the request is accepted, the answer fills this field of the project.",
+            "customFieldOf": "Field {label} fills",
+            "noCustomField": "None",
+            "required": "Required",
+            "up": "Up",
+            "upNamed": "Move {label} up",
+            "down": "Down",
+            "downNamed": "Move {label} down",
+            "remove": "Remove",
+            "removeNamed": "Remove {label}",
+            "addField": "Add a field",
+            "preview": "Preview",
+            "hidePreview": "Hide the preview",
+            "previewLabel": "Preview of the form"
+          },
+          "kind": {
+            "SHORT_TEXT": "Short text",
+            "LONG_TEXT": "Long text",
+            "SELECT": "Choice",
+            "MULTI_SELECT": "Choices",
+            "DATE": "Date",
+            "NUMBER": "Number",
+            "URL": "Web address",
+            "CHECKBOX": "Checkbox"
+          }
         }
       },
       "views": {
@@ -29501,6 +29587,15 @@
           "dueDateHint": "Optional. After it passes with work still open, the milestone shows as late.",
           "saved": "Milestone saved.",
           "created": "Milestone created."
+        }
+      },
+      "intake": {
+        "form": {
+          "aria": "Request form",
+          "title": "Title",
+          "body": "Description",
+          "choose": "Choose…",
+          "send": "Send request"
         }
       }
     }

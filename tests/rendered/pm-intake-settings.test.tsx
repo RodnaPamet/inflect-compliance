@@ -1,0 +1,293 @@
+/**
+ * The PM module's settings → Intake (Islestone module A8b), rendered: each
+ * project's intake switch, notify list and forms, offering exactly the writes
+ * the server's `intakeAffordances` hands it; the form builder's create and
+ * edit (the edit sends the form's version in `If-Match`), its refusal kept in
+ * the dialog, its preview; and the renderer refusing a missing answer before
+ * anything is sent. Queries by role and label; jest-axe on the page. The
+ * server page's gate is held by `tests/unit/admin-server-page-gate-render.test.ts`.
+ */
+import userEvent from '@testing-library/user-event';
+import * as React from 'react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { axe } from 'jest-axe';
+import { SWRConfig } from 'swr';
+
+jest.mock('next-intl', () => {
+    const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
+    const resolve = (ns: string, key: string): unknown =>
+        `${ns}.${key}`.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), en);
+    const cache = new Map<string, (key: string, params?: Record<string, unknown>) => string>();
+    const make = (ns: string) => {
+        const hit = cache.get(ns);
+        if (hit) return hit;
+        const t = (key: string, params?: Record<string, unknown>) => {
+            let v = resolve(ns, key);
+            if (typeof v !== 'string') return key;
+            if (params) for (const [p, val] of Object.entries(params)) v = (v as string).replace(new RegExp('\\{' + p + '\\}', 'g'), String(val));
+            return v as string;
+        };
+        cache.set(ns, t);
+        return t;
+    };
+    return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
+});
+
+const mockRefresh = jest.fn();
+jest.mock('next/navigation', () => ({
+    useParams: () => ({ tenantSlug: 'acme' }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: mockRefresh, back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    usePathname: () => '/t/acme/admin/pm/teams',
+    useSearchParams: () => new URLSearchParams(),
+}));
+
+jest.mock('@/lib/tenant-context-provider', () => ({
+    ...jest.requireActual('@/lib/tenant-context-provider'),
+    useTenantContext: () => ({ tenantSlug: 'acme' }),
+    useTenantHref: () => (path: string) => `/t/acme${path}`,
+    useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
+}));
+
+jest.mock('@/components/ui/tooltip', () => ({
+    __esModule: true,
+    Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    TooltipProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    InfoTooltip: ({ content }: { content: string }) => <span>{content}</span>,
+    DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+// ─── sonner: the undo toast's factory captured, the plain toasts recorded ───
+interface CustomCall {
+    id: number;
+    factory: (id: number) => React.ReactElement;
+}
+const mockCustomCalls: CustomCall[] = [];
+const mockToasts: Array<{ kind: string; message: string }> = [];
+jest.mock('sonner', () => {
+    let next = 1;
+    const record = (kind: string) => (message: string) => {
+        mockToasts.push({ kind, message: String(message) });
+        return next++;
+    };
+    const toast = Object.assign(record('message'), {
+        success: record('success'),
+        error: record('error'),
+        info: record('info'),
+        warning: record('warning'),
+        custom: (factory: (id: number) => React.ReactElement) => {
+            const id = next++;
+            mockCustomCalls.push({ id, factory });
+            return id;
+        },
+        dismiss: (id: string | number) => id,
+    });
+    return { toast, Toaster: () => null };
+});
+
+/** The reads: tenant-relative path → body (a function answers per call). */
+const mockReads: Record<string, unknown> = {};
+jest.mock('@/lib/api-client', () => ({
+    ...jest.requireActual('@/lib/api-client'),
+    apiGet: async (url: string) => {
+        const path = url.replace(/^\/api\/t\/acme/, '');
+        if (!(path in mockReads)) throw new Error(`unexpected read ${path}`);
+        const body = mockReads[path];
+        if (body instanceof Error) throw body;
+        return typeof body === 'function' ? (body as () => unknown)() : body;
+    },
+}));
+
+const mockSend = jest.fn();
+jest.mock('@/lib/pm/data/api-client', () => ({
+    ...jest.requireActual('@/lib/pm/data/api-client'),
+    pmSend: (...args: unknown[]) => mockSend(...args),
+}));
+
+import { ApiClientError } from '@/lib/api-client';
+import { IntakeFormRenderer } from '@/components/pm/intake/IntakeFormRenderer';
+import { IntakeSettings } from '@/components/pm/settings/IntakeSettings';
+import type { IntakeFormDefinition } from '@/lib/pm/intake/form-definition';
+import type { IntakeAffordances, IntakeFormData, ProjectIntakeSettings } from '@/lib/pm/intake/types';
+
+const MANAGE: IntakeAffordances = { view: true, triage: true, createItems: true, manage: true };
+const READ_ONLY: IntakeAffordances = { view: true, triage: false, createItems: false, manage: false };
+
+const PROJECTS: ProjectIntakeSettings[] = [
+    { projectId: 'p-1', projectName: 'Islands', keyPrefix: 'ISL', enabled: true, notifyUserIds: ['u-ana'], pendingCount: 2 },
+    { projectId: 'p-2', projectName: 'Harbour', keyPrefix: 'HAR', enabled: false, notifyUserIds: [], pendingCount: 0 },
+];
+const DEFINITION: IntakeFormDefinition = {
+    requester: { name: 'OFF', email: 'OFF' },
+    intro: 'Tell us what broke.',
+    confirmation: '',
+    fields: [{ id: 'f1', kind: 'SHORT_TEXT', label: 'Browser', required: true, customFieldId: null }],
+};
+const FORM: IntakeFormData = {
+    id: 'form-1',
+    projectId: 'p-1',
+    name: 'Bug report',
+    access: 'MEMBERS',
+    publicId: null,
+    published: true,
+    archived: false,
+    definitionVersion: 1,
+    version: 4,
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    definition: DEFINITION,
+};
+const DRAFT: IntakeFormData = { ...FORM, id: 'form-2', name: 'Ideas', published: false, version: 1, definition: { ...DEFINITION, fields: [] } };
+
+function renderPage(ui: React.ReactElement) {
+    return render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+            <main>{ui}</main>
+        </SWRConfig>,
+    );
+}
+
+function readsFor(forms: IntakeFormData[] = [FORM, DRAFT]) {
+    Object.assign(mockReads, {
+        '/pm/intake/projects': PROJECTS,
+        '/pm/intake/forms?includeArchived=1': forms,
+        '/pm/members': [{ id: 'u-ana', name: 'Ana', email: 'ana@example.com' }],
+        '/pm/projects/p-1/custom-fields': [{ id: 'cf-env', name: 'Environment', type: 'TEXT' }],
+    });
+}
+
+beforeEach(() => {
+    for (const k of Object.keys(mockReads)) delete mockReads[k];
+    mockSend.mockReset();
+    mockToasts.length = 0;
+});
+
+describe('settings → Intake', () => {
+    it("lists each project's intake and forms, with no axe violations", async () => {
+        readsFor();
+        const { container } = renderPage(<IntakeSettings affordances={MANAGE} />);
+        const islands = await screen.findByRole('region', { name: 'Islands (ISL)' });
+        expect(within(islands).getByRole('switch', { name: 'Islands takes requests' })).toBeChecked();
+        expect(within(islands).getByRole('link', { name: 'Open intake (2 new)' })).toHaveAttribute('href', '/t/acme/pm/projects/ISL/intake');
+        // A published members' form links to its page; a draft does not.
+        expect(await within(islands).findByRole('link', { name: 'Bug report' })).toHaveAttribute('href', '/t/acme/pm/forms/form-1');
+        expect(within(islands).getByText('Ideas')).toBeInTheDocument();
+        expect(within(islands).queryByRole('link', { name: 'Ideas' })).toBeNull();
+        // A project that takes no requests shows only its switch.
+        const harbour = screen.getByRole('region', { name: 'Harbour (HAR)' });
+        expect(within(harbour).getByRole('switch', { name: 'Harbour takes requests' })).not.toBeChecked();
+        expect(within(harbour).queryByRole('button', { name: 'New form for Harbour' })).toBeNull();
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("turns a project's intake on with one PUT", async () => {
+        readsFor();
+        mockSend.mockResolvedValue({});
+        renderPage(<IntakeSettings affordances={MANAGE} />);
+        await userEvent.click(await screen.findByRole('switch', { name: 'Harbour takes requests' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PUT', '/api/t/acme/pm/projects/p-2/intake', { enabled: true }, {}));
+        expect(mockToasts).toContainEqual({ kind: 'success', message: 'Saved the intake of Harbour.' });
+    });
+
+    it('publishes, unpublishes and archives a form on its version', async () => {
+        readsFor();
+        mockSend.mockResolvedValue({});
+        renderPage(<IntakeSettings affordances={MANAGE} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Unpublish Bug report' }));
+        expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/intake/forms/form-1', { published: false }, { ifMatch: 4 });
+        await userEvent.click(screen.getByRole('button', { name: 'Publish Ideas' }));
+        expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/intake/forms/form-2', { published: true }, { ifMatch: 1 });
+        await userEvent.click(screen.getByRole('button', { name: 'Archive Ideas' }));
+        expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/intake/forms/form-2', { archived: true }, { ifMatch: 1 });
+    });
+
+    it('creates a form with its fields through the builder', async () => {
+        readsFor([]);
+        mockSend.mockResolvedValue({});
+        renderPage(<IntakeSettings affordances={MANAGE} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'New form for Islands' }));
+        const dialog = await screen.findByRole('dialog', { name: 'New form' });
+        await userEvent.type(within(dialog).getByLabelText(/^Name/), 'Access request');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Add a field' }));
+        await userEvent.type(within(dialog).getByLabelText(/^Label/), 'Team');
+        await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Required' }));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Create form' }));
+        await waitFor(() =>
+            expect(mockSend).toHaveBeenCalledWith(
+                'POST',
+                '/api/t/acme/pm/intake/forms',
+                {
+                    projectId: 'p-1',
+                    name: 'Access request',
+                    published: true,
+                    definition: {
+                        requester: { name: 'OFF', email: 'OFF' },
+                        intro: '',
+                        confirmation: '',
+                        fields: [{ id: 'f1', kind: 'SHORT_TEXT', label: 'Team', required: true, customFieldId: null }],
+                    },
+                },
+                {},
+            ),
+        );
+    });
+
+    it("edits a form on its version and keeps the person's work when the server refuses", async () => {
+        readsFor();
+        mockSend.mockRejectedValue(new ApiClientError('Request failed with status 409', 'CONFLICT', 409, undefined, undefined, 'Another form of this project is called that.'));
+        renderPage(<IntakeSettings affordances={MANAGE} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Edit Bug report' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit Bug report' });
+        const name = within(dialog).getByLabelText(/^Name/);
+        await userEvent.clear(name);
+        await userEvent.type(name, 'Ideas');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Save form' }));
+        expect(await within(dialog).findByText('Another form of this project is called that.')).toBeInTheDocument();
+        expect(name).toHaveValue('Ideas');
+        expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/intake/forms/form-1', expect.objectContaining({ name: 'Ideas', published: true }), { ifMatch: 4 });
+    });
+
+    it('previews a form as its page renders it', async () => {
+        readsFor();
+        renderPage(<IntakeSettings affordances={MANAGE} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Edit Bug report' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit Bug report' });
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Preview' }));
+        const preview = within(dialog).getByRole('region', { name: 'Preview of the form' });
+        expect(within(preview).getByText('Tell us what broke.')).toBeInTheDocument();
+        expect(within(preview).getByLabelText(/^Browser/)).toBeInTheDocument();
+        // A preview sends nothing.
+        expect(within(preview).queryByRole('button', { name: 'Send request' })).toBeNull();
+    });
+
+    it('offers no write to a reader the server says may not manage', async () => {
+        readsFor();
+        renderPage(<IntakeSettings affordances={READ_ONLY} />);
+        expect(screen.getByText('You can see these settings but not change them.')).toBeInTheDocument();
+        // The projects are read under pm_intake.manage, so nothing is asked for.
+        expect(screen.queryByRole('region', { name: 'Islands (ISL)' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /New form/ })).toBeNull();
+    });
+});
+
+describe('the intake form', () => {
+    it('refuses a missing answer at its own field and sends what the schema admits', async () => {
+        const onSubmit = jest.fn().mockResolvedValue(null);
+        renderPage(<IntakeFormRenderer definition={DEFINITION} formKey="form-1" onSubmit={onSubmit} />);
+        const form = screen.getByRole('form', { name: 'Request form' });
+        await userEvent.click(within(form).getByRole('button', { name: 'Send request' }));
+        expect(onSubmit).not.toHaveBeenCalled();
+        await userEvent.type(within(form).getByLabelText(/^Title/), 'Crash on save');
+        await userEvent.type(within(form).getByLabelText(/^Browser/), 'Firefox');
+        await userEvent.click(within(form).getByRole('button', { name: 'Send request' }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ title: 'Crash on save', answers: { f1: 'Firefox' } })));
+    });
+
+    it("shows the server's refusal and keeps the answers", async () => {
+        const onSubmit = jest.fn().mockResolvedValue('This form no longer takes requests.');
+        renderPage(<IntakeFormRenderer definition={{ ...DEFINITION, fields: [] }} formKey="form-1" onSubmit={onSubmit} />);
+        const form = screen.getByRole('form', { name: 'Request form' });
+        await userEvent.type(within(form).getByLabelText(/^Title/), 'Crash on save');
+        await userEvent.click(within(form).getByRole('button', { name: 'Send request' }));
+        expect(await within(form).findByRole('alert')).toHaveTextContent('This form no longer takes requests.');
+        expect(within(form).getByLabelText(/^Title/)).toHaveValue('Crash on save');
+    });
+});
