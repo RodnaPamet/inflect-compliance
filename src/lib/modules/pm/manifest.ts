@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
+    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
         'pm/change-notices',
@@ -118,6 +118,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'pm/projects', labelKey: 'pm.nav.projects', permission: 'pm_projects.view' },
         { href: 'pm/cycles', labelKey: 'pm.nav.cycles', permission: 'pm_cycles.view' },
         { href: 'pm/views', labelKey: 'pm.nav.views', permission: 'pm_views.view' },
+        { href: 'pm/forms', labelKey: 'pm.nav.forms', permission: 'pm_projects.view' },
     ],
     // Every key of the module's domains (P4): they come from a person's role
     // in the module (`roleLayer`), never from an inflect role.
