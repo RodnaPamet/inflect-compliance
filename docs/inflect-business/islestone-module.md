@@ -2003,6 +2003,22 @@ As built (A8c, the Forms pages):
   (`intakeReference`, its id's last eight characters); a refusal is shown on
   the form with the answers kept.
 
+As built (A8d, the Intake pages):
+- **Intake** (`/pm/intake`, a rail entry behind `pm_intake.view`) and **a
+  project's Intake** (`/pm/projects/<key>/intake`, linked from settings →
+  Intake; an unknown or invisible prefix is a 404), one `IntakeView`: the
+  requests of a view (New, Snoozed, Spam, Decided) beside the selected one,
+  its text, answers and decision; the selection in the URL (`?request=`),
+  moving to the next request after a decision.
+- **Triage** (`IntakeDialogs`), each dialog sending the version read, for a
+  viewer the server offers `triage` (accept also needs `createItems`): accept
+  into a project, type, open status, priority and assignee; decline with a
+  reason, an explanation and an internal remark; merge into a work item by
+  key or into another open request; snooze until a date; move; reopen.
+- **Not yet**: the field set's extra fields on accept (with the field sets),
+  "Block this sender" (A9), the rail's count of new requests (with A12's
+  bells).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

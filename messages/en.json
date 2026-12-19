@@ -28639,7 +28639,8 @@
         "projects": "Projects",
         "views": "Views",
         "cycles": "Cycles",
-        "forms": "Forms"
+        "forms": "Forms",
+        "intake": "Intake"
       },
       "home": {
         "title": "Islestone",
@@ -29609,6 +29610,129 @@
         "forms": {
           "description": "Send a request to a project through one of its forms.",
           "none": "No forms to send a request through yet"
+        },
+        "description": "Requests waiting to become work: accept, decline, merge or snooze each one.",
+        "projectTitle": "Intake: {project}",
+        "formsLink": "Forms",
+        "loadFailed": "The requests could not be loaded.",
+        "loadingAria": "Loading the requests",
+        "views": {
+          "label": "Requests to show",
+          "new": "New",
+          "snoozed": "Snoozed",
+          "spam": "Spam",
+          "decided": "Decided"
+        },
+        "empty": {
+          "new": "No new requests yet",
+          "snoozed": "No snoozed requests yet",
+          "spam": "No requests declined as spam yet",
+          "decided": "No decided requests yet"
+        },
+        "status": {
+          "PENDING": "New",
+          "SNOOZED": "Snoozed",
+          "ACCEPTED": "Accepted",
+          "DECLINED": "Declined",
+          "MERGED": "Merged"
+        },
+        "channel": {
+          "INTERNAL_FORM": "Form",
+          "PUBLIC_FORM": "Public form",
+          "EMAIL": "Email"
+        },
+        "reason": {
+          "NOT_PLANNED": "Not planned",
+          "OUT_OF_SCOPE": "Out of scope",
+          "SPAM": "Spam",
+          "OTHER": "Other"
+        },
+        "actions": {
+          "accept": "Accept",
+          "decline": "Decline",
+          "merge": "Merge",
+          "snooze": "Snooze",
+          "move": "Move",
+          "reopen": "Reopen"
+        },
+        "toast": {
+          "accept": "Request accepted.",
+          "decline": "Request declined.",
+          "merge": "Request merged.",
+          "snooze": "Request snoozed.",
+          "move": "Request moved.",
+          "reopened": "Request reopened.",
+          "failed": "That did not work."
+        },
+        "accept": {
+          "title": "Accept the request",
+          "description": "\"{title}\" becomes a work item.",
+          "submit": "Accept",
+          "failed": "The request could not be accepted.",
+          "project": "Project",
+          "type": "Type",
+          "state": "Status",
+          "stateHint": "A backlog or unstarted status.",
+          "priority": "Priority",
+          "assignee": "Assignee"
+        },
+        "decline": {
+          "title": "Decline the request",
+          "description": "\"{title}\" will not become a work item.",
+          "submit": "Decline",
+          "failed": "The request could not be declined.",
+          "reason": "Reason",
+          "explanation": "Explanation for the requester",
+          "explanationHint": "Shown with the request to whoever sent it.",
+          "remark": "Internal remark",
+          "remarkHint": "Only people who triage see it."
+        },
+        "merge": {
+          "title": "Merge the request",
+          "description": "\"{title}\" is a duplicate.",
+          "submit": "Merge",
+          "failed": "The request could not be merged.",
+          "key": "Work item key",
+          "keyHint": "The key of the work item it duplicates, such as ISL-12.",
+          "request": "Or another open request",
+          "notFound": "No work item has that key.",
+          "keyPlaceholder": "ISL-123"
+        },
+        "snooze": {
+          "title": "Snooze the request",
+          "description": "\"{title}\" comes back on the day you choose.",
+          "submit": "Snooze",
+          "failed": "The request could not be snoozed.",
+          "until": "Until"
+        },
+        "move": {
+          "title": "Move the request",
+          "description": "\"{title}\" moves to another project that takes requests.",
+          "submit": "Move",
+          "failed": "The request could not be moved.",
+          "project": "Project"
+        },
+        "detail": {
+          "label": "Selected request",
+          "loading": "Loading the request…",
+          "none": "Select a request to see it here.",
+          "status": "Status",
+          "project": "Project",
+          "from": "From",
+          "channel": "Came through",
+          "answers": "Answers",
+          "yes": "Yes",
+          "no": "No",
+          "unknownMember": "A former member",
+          "noRequester": "Unknown",
+          "snoozedUntil": "Snoozed until {date}.",
+          "acceptedAs": "Accepted as",
+          "declinedFor": "Declined: {reason}.",
+          "mergedIntoItem": "Merged into",
+          "mergedIntoRequest": "Merged into another request.",
+          "mergedCount": "{count, plural, one {# request is merged into this one.} other {# requests are merged into this one.}}",
+          "remark": "Internal remark",
+          "actions": "Triage"
         }
       }
     }

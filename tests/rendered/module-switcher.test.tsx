@@ -186,7 +186,7 @@ describe('inside a module, the rail replaces the product sections', () => {
         expect(container.querySelector('[data-testid="module-switcher"] a[href="/t/acme/pm"][aria-current="page"]')).not.toBeNull();
         // The switcher's link, then the rail: the home, (A3) Work items and
         // Projects and (A5) Views, each behind its key, which a module MEMBER holds.
-        expect(allLinks(container).filter((h) => h.startsWith('/t/acme/pm'))).toEqual(['/t/acme/pm', '/t/acme/pm', '/t/acme/pm/work-items', '/t/acme/pm/projects', '/t/acme/pm/cycles', '/t/acme/pm/views', '/t/acme/pm/forms']);
+        expect(allLinks(container).filter((h) => h.startsWith('/t/acme/pm'))).toEqual(['/t/acme/pm', '/t/acme/pm', '/t/acme/pm/work-items', '/t/acme/pm/projects', '/t/acme/pm/cycles', '/t/acme/pm/views', '/t/acme/pm/intake', '/t/acme/pm/forms']);
     });
 
     it('leaves out a rail entry whose key the person does not hold', () => {
