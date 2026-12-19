@@ -9,7 +9,7 @@
  *   claim (FOR UPDATE SKIP LOCKED) ─ held now? ─ enqueue(jobName, ids) ─ stamp publishedAt
  *                                  └ not held / no consumer ─ stamp heldBackAt + code
  *
- * Five rules, each one careless edit from being undone:
+ * Six rules, each one careless edit from being undone:
  *
  *   - **Published once, while the module is held.** The claim and the stamp
  *     share one transaction holding the rows' locks, and the queue's job id is
@@ -26,6 +26,15 @@
  *     them.** A row whose `policyRevision` is above this build's
  *     `MODULE_POLICY_REVISION` is neither published nor held back: a rolling
  *     deploy's newer dispatcher publishes it. It is counted on every pass.
+ *   - **A row of a contract this build does not know waits too** (microservice
+ *     enabler E1). A row naming a published contract (`eventName`) is claimed
+ *     only when this build declares that contract at the row's version or
+ *     above (`src/lib/modules/event-contracts.ts`); a newer contract, or one
+ *     this build has never heard of, is left for a build that knows it and
+ *     counted (`deferredNewerContract`). A row naming no contract, written
+ *     before contracts were recorded, is published as before. The payload
+ *     carries the contract's name and version, so the consumer, in this
+ *     process or another, knows what it was handed.
  *   - **An uncertain effect is surfaced, not guessed.** A published event not
  *     consumed within an hour is counted (`stale_unconsumed`) and logged by id:
  *     its consumer failed for good, or the queue lost it. Nothing re-publishes
@@ -39,6 +48,7 @@ import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import { recordModuleOutboxDispatch } from '@/lib/observability/integration-metrics';
 import { MODULE_POLICY_REVISION, moduleOfJobName } from '@/lib/modules/gate';
+import { moduleEventContracts } from '@/lib/modules/event-contracts';
 import { readHeldModulesByTenantIds } from '@/lib/server/module-grants.server';
 import type { ModuleEventJobPayload } from '../automation/module-outbox';
 
@@ -72,6 +82,8 @@ export interface ModuleOutboxDispatchResult {
     heldBack: number;
     /** Rows written under newer module rules than this build enforces. */
     deferredNewerPolicy: number;
+    /** Rows naming a contract, or a contract version, this build does not know. */
+    deferredNewerContract: number;
     /** Rows left for the next pass because the queue refused a publish. */
     publishFailed: number;
     staleUnconsumed: number;
@@ -86,6 +98,31 @@ interface ClaimedRow {
     entityType: string;
     entityId: string;
     policyRevision: number;
+    eventName: string | null;
+    eventVersion: number | null;
+}
+
+/**
+ * The rows this build may publish, as SQL over `"eventName"` / `"eventVersion"`:
+ * a row naming no contract, or a contract this build declares at the row's
+ * version or above.
+ */
+function knownContractSql(): Prisma.Sql {
+    const known = moduleEventContracts();
+    if (known.length === 0) return Prisma.sql`"eventName" IS NULL`;
+    const pairs = Prisma.join(known.map((c) => Prisma.sql`(${c.name}::text, ${c.version}::int)`));
+    return Prisma.sql`("eventName" IS NULL OR EXISTS (
+        SELECT 1 FROM (VALUES ${pairs}) AS known("name", "version")
+         WHERE known."name" = "eventName" AND "eventVersion" <= known."version"))`;
+}
+
+/** The same rows' complement, as a Prisma filter over unpublished rows that name a contract. */
+function unknownContractWhere(): Prisma.ModuleOutboxEventWhereInput {
+    const known = moduleEventContracts();
+    return {
+        eventName: { not: null },
+        NOT: { OR: known.map((c) => ({ eventName: c.name, eventVersion: { lte: c.version } })) },
+    };
 }
 
 /** The queue job id of an event: colon-free, and the event's own. */
@@ -122,6 +159,7 @@ export async function dispatchModuleOutbox(
         published: 0,
         heldBack: 0,
         deferredNewerPolicy: 0,
+        deferredNewerContract: 0,
         publishFailed: 0,
         staleUnconsumed: 0,
         purged: 0,
@@ -131,10 +169,11 @@ export async function dispatchModuleOutbox(
         async (tx) => {
             const rows = await tx.$queryRaw<ClaimedRow[]>`
                 SELECT "id", "tenantId", "module"::text AS "module", "jobName",
-                       "entityType", "entityId", "policyRevision"
+                       "entityType", "entityId", "policyRevision", "eventName", "eventVersion"
                   FROM "ModuleOutboxEvent"
                  WHERE "publishedAt" IS NULL AND "heldBackAt" IS NULL
                    AND "policyRevision" <= ${MODULE_POLICY_REVISION}
+                   AND ${knownContractSql()}
                    ${tenantId ? Prisma.sql`AND "tenantId" = ${tenantId}` : Prisma.empty}
                  ORDER BY "createdAt" ASC
                  LIMIT ${limit}
@@ -164,6 +203,9 @@ export async function dispatchModuleOutbox(
                             entityType: row.entityType,
                             entityId: row.entityId,
                             policyRevision: row.policyRevision,
+                            ...(row.eventName !== null && row.eventVersion !== null
+                                ? { eventName: row.eventName, eventVersion: row.eventVersion }
+                                : {}),
                         },
                         moduleEventJobId(row.id),
                     );
@@ -208,6 +250,9 @@ export async function dispatchModuleOutbox(
 
     result.deferredNewerPolicy = await prisma.moduleOutboxEvent.count({
         where: { ...ofTenant, publishedAt: null, heldBackAt: null, policyRevision: { gt: MODULE_POLICY_REVISION } },
+    });
+    result.deferredNewerContract = await prisma.moduleOutboxEvent.count({
+        where: { ...ofTenant, publishedAt: null, heldBackAt: null, ...unknownContractWhere() },
     });
 
     const stale = await prisma.moduleOutboxEvent.findMany({

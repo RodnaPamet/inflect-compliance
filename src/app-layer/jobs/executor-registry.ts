@@ -992,6 +992,7 @@ executorRegistry.register('module-outbox-dispatch', async (payload) => {
             published: r.published,
             heldBack: r.heldBack,
             deferredNewerPolicy: r.deferredNewerPolicy,
+            deferredNewerContract: r.deferredNewerContract,
             publishFailed: r.publishFailed,
             staleUnconsumed: r.staleUnconsumed,
             purged: r.purged,

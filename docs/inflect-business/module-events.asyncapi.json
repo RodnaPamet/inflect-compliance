@@ -1,0 +1,565 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Inflect Business module events",
+    "version": "1.6.0",
+    "description": "Every event a module appends to its transactional outbox, by name and version. Generated from each module's\ndeclaration (src/lib/modules/<module>/events.ts); do not edit by hand.\n\nAn event is written in the transaction of the change it reports, so it exists exactly when that change\ncommitted. It carries identifiers only: the consumer reloads the record under the workspace's current\ngrant. Delivery is at least once; a consumer applies an event once by stamping it in the transaction of its\neffect. An event is published only while the workspace holds its module, and one held back is never\npublished later. A worker that does not know an event's contract at its version leaves it for one that does."
+  },
+  "defaultContentType": "application/json",
+  "channels": {
+    "crm-deal-stage-changed": {
+      "address": "crm-deal-stage-changed",
+      "title": "crm-deal-stage-changed",
+      "description": "The CRM background job `crm-deal-stage-changed`: its queue, which the outbox dispatcher publishes to.",
+      "messages": {
+        "crm.deal.stage_changed.v1": {
+          "$ref": "#/components/messages/crm.deal.stage_changed.v1"
+        }
+      }
+    },
+    "crm-channel-sync": {
+      "address": "crm-channel-sync",
+      "title": "crm-channel-sync",
+      "description": "The CRM background job `crm-channel-sync`: its queue, which the outbox dispatcher publishes to.",
+      "messages": {
+        "crm.channel.sync_requested.v1": {
+          "$ref": "#/components/messages/crm.channel.sync_requested.v1"
+        }
+      }
+    },
+    "crm-mail-reply-send": {
+      "address": "crm-mail-reply-send",
+      "title": "crm-mail-reply-send",
+      "description": "The CRM background job `crm-mail-reply-send`: its queue, which the outbox dispatcher publishes to.",
+      "messages": {
+        "crm.mail_reply.queued.v1": {
+          "$ref": "#/components/messages/crm.mail_reply.queued.v1"
+        }
+      }
+    },
+    "crm-campaign-dispatch": {
+      "address": "crm-campaign-dispatch",
+      "title": "crm-campaign-dispatch",
+      "description": "The CRM background job `crm-campaign-dispatch`: its queue, which the outbox dispatcher publishes to.",
+      "messages": {
+        "crm.campaign.dispatch_requested.v1": {
+          "$ref": "#/components/messages/crm.campaign.dispatch_requested.v1"
+        }
+      }
+    },
+    "crm-marketing-optout-push": {
+      "address": "crm-marketing-optout-push",
+      "title": "crm-marketing-optout-push",
+      "description": "The CRM background job `crm-marketing-optout-push`: its queue, which the outbox dispatcher publishes to.",
+      "messages": {
+        "crm.marketing.optout_recorded.v1": {
+          "$ref": "#/components/messages/crm.marketing.optout_recorded.v1"
+        }
+      }
+    },
+    "crm-marketing-sink-events": {
+      "address": "crm-marketing-sink-events",
+      "title": "crm-marketing-sink-events",
+      "description": "The CRM background job `crm-marketing-sink-events`: its queue, which the outbox dispatcher publishes to.",
+      "messages": {
+        "crm.marketing.sink_events_received.v1": {
+          "$ref": "#/components/messages/crm.marketing.sink_events_received.v1"
+        }
+      }
+    }
+  },
+  "operations": {
+    "crm.deal.stage_changed.v1.send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/crm-deal-stage-changed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-deal-stage-changed/messages/crm.deal.stage_changed.v1"
+        }
+      ],
+      "summary": "CRM writes it in the transaction of the change; the outbox dispatcher publishes it once, while the workspace holds CRM."
+    },
+    "crm.deal.stage_changed.v1.receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/crm-deal-stage-changed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-deal-stage-changed/messages/crm.deal.stage_changed.v1"
+        }
+      ],
+      "summary": "`crm-deal-stage-changed` applies it once, while the workspace holds CRM."
+    },
+    "crm.channel.sync_requested.v1.send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/crm-channel-sync"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-channel-sync/messages/crm.channel.sync_requested.v1"
+        }
+      ],
+      "summary": "CRM writes it in the transaction of the change; the outbox dispatcher publishes it once, while the workspace holds CRM."
+    },
+    "crm.channel.sync_requested.v1.receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/crm-channel-sync"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-channel-sync/messages/crm.channel.sync_requested.v1"
+        }
+      ],
+      "summary": "`crm-channel-sync` applies it once, while the workspace holds CRM."
+    },
+    "crm.mail_reply.queued.v1.send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/crm-mail-reply-send"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-mail-reply-send/messages/crm.mail_reply.queued.v1"
+        }
+      ],
+      "summary": "CRM writes it in the transaction of the change; the outbox dispatcher publishes it once, while the workspace holds CRM."
+    },
+    "crm.mail_reply.queued.v1.receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/crm-mail-reply-send"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-mail-reply-send/messages/crm.mail_reply.queued.v1"
+        }
+      ],
+      "summary": "`crm-mail-reply-send` applies it once, while the workspace holds CRM."
+    },
+    "crm.campaign.dispatch_requested.v1.send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/crm-campaign-dispatch"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-campaign-dispatch/messages/crm.campaign.dispatch_requested.v1"
+        }
+      ],
+      "summary": "CRM writes it in the transaction of the change; the outbox dispatcher publishes it once, while the workspace holds CRM."
+    },
+    "crm.campaign.dispatch_requested.v1.receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/crm-campaign-dispatch"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-campaign-dispatch/messages/crm.campaign.dispatch_requested.v1"
+        }
+      ],
+      "summary": "`crm-campaign-dispatch` applies it once, while the workspace holds CRM."
+    },
+    "crm.marketing.optout_recorded.v1.send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/crm-marketing-optout-push"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-marketing-optout-push/messages/crm.marketing.optout_recorded.v1"
+        }
+      ],
+      "summary": "CRM writes it in the transaction of the change; the outbox dispatcher publishes it once, while the workspace holds CRM."
+    },
+    "crm.marketing.optout_recorded.v1.receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/crm-marketing-optout-push"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-marketing-optout-push/messages/crm.marketing.optout_recorded.v1"
+        }
+      ],
+      "summary": "`crm-marketing-optout-push` applies it once, while the workspace holds CRM."
+    },
+    "crm.marketing.sink_events_received.v1.send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/crm-marketing-sink-events"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-marketing-sink-events/messages/crm.marketing.sink_events_received.v1"
+        }
+      ],
+      "summary": "CRM writes it in the transaction of the change; the outbox dispatcher publishes it once, while the workspace holds CRM."
+    },
+    "crm.marketing.sink_events_received.v1.receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/crm-marketing-sink-events"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/crm-marketing-sink-events/messages/crm.marketing.sink_events_received.v1"
+        }
+      ],
+      "summary": "`crm-marketing-sink-events` applies it once, while the workspace holds CRM."
+    }
+  },
+  "components": {
+    "messages": {
+      "crm.deal.stage_changed.v1": {
+        "name": "crm.deal.stage_changed",
+        "title": "crm.deal.stage_changed (version 1)",
+        "summary": "A deal moved stage: a person's move, a transfer between pipelines or a retired stage's migration.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenantId",
+            "outboxEventId",
+            "entityType",
+            "entityId",
+            "policyRevision",
+            "eventName",
+            "eventVersion"
+          ],
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "description": "The workspace the event belongs to. A consumer works for it alone."
+            },
+            "outboxEventId": {
+              "type": "string",
+              "description": "The outbox row. The consumer stamps it consumed in the transaction of its effect, once."
+            },
+            "entityType": {
+              "type": "string",
+              "enum": [
+                "CrmStageChange"
+              ],
+              "description": "The module's own model the event names."
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The row of that model. The consumer reloads it; the event carries no content."
+            },
+            "policyRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The writer's module policy revision. A consumer of an older revision leaves the event alone."
+            },
+            "eventName": {
+              "type": "string",
+              "const": "crm.deal.stage_changed"
+            },
+            "eventVersion": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        },
+        "x-inflect-module": "CRM",
+        "x-inflect-event-version": 1
+      },
+      "crm.channel.sync_requested.v1": {
+        "name": "crm.channel.sync_requested",
+        "title": "crm.channel.sync_requested (version 1)",
+        "summary": "A mailbox or calendar connection was asked to be read.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenantId",
+            "outboxEventId",
+            "entityType",
+            "entityId",
+            "policyRevision",
+            "eventName",
+            "eventVersion"
+          ],
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "description": "The workspace the event belongs to. A consumer works for it alone."
+            },
+            "outboxEventId": {
+              "type": "string",
+              "description": "The outbox row. The consumer stamps it consumed in the transaction of its effect, once."
+            },
+            "entityType": {
+              "type": "string",
+              "enum": [
+                "CrmChannelConnection"
+              ],
+              "description": "The module's own model the event names."
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The row of that model. The consumer reloads it; the event carries no content."
+            },
+            "policyRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The writer's module policy revision. A consumer of an older revision leaves the event alone."
+            },
+            "eventName": {
+              "type": "string",
+              "const": "crm.channel.sync_requested"
+            },
+            "eventVersion": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        },
+        "x-inflect-module": "CRM",
+        "x-inflect-event-version": 1
+      },
+      "crm.mail_reply.queued.v1": {
+        "name": "crm.mail_reply.queued",
+        "title": "crm.mail_reply.queued (version 1)",
+        "summary": "A person queued an inbox reply; the consumer asks everything again before it sends.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenantId",
+            "outboxEventId",
+            "entityType",
+            "entityId",
+            "policyRevision",
+            "eventName",
+            "eventVersion"
+          ],
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "description": "The workspace the event belongs to. A consumer works for it alone."
+            },
+            "outboxEventId": {
+              "type": "string",
+              "description": "The outbox row. The consumer stamps it consumed in the transaction of its effect, once."
+            },
+            "entityType": {
+              "type": "string",
+              "enum": [
+                "CrmMailReply"
+              ],
+              "description": "The module's own model the event names."
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The row of that model. The consumer reloads it; the event carries no content."
+            },
+            "policyRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The writer's module policy revision. A consumer of an older revision leaves the event alone."
+            },
+            "eventName": {
+              "type": "string",
+              "const": "crm.mail_reply.queued"
+            },
+            "eventVersion": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        },
+        "x-inflect-module": "CRM",
+        "x-inflect-event-version": 1
+      },
+      "crm.campaign.dispatch_requested.v1": {
+        "name": "crm.campaign.dispatch_requested",
+        "title": "crm.campaign.dispatch_requested (version 1)",
+        "summary": "A sending campaign has a batch to hand to the marketing sink.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenantId",
+            "outboxEventId",
+            "entityType",
+            "entityId",
+            "policyRevision",
+            "eventName",
+            "eventVersion"
+          ],
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "description": "The workspace the event belongs to. A consumer works for it alone."
+            },
+            "outboxEventId": {
+              "type": "string",
+              "description": "The outbox row. The consumer stamps it consumed in the transaction of its effect, once."
+            },
+            "entityType": {
+              "type": "string",
+              "enum": [
+                "CrmCampaign"
+              ],
+              "description": "The module's own model the event names."
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The row of that model. The consumer reloads it; the event carries no content."
+            },
+            "policyRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The writer's module policy revision. A consumer of an older revision leaves the event alone."
+            },
+            "eventName": {
+              "type": "string",
+              "const": "crm.campaign.dispatch_requested"
+            },
+            "eventVersion": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        },
+        "x-inflect-module": "CRM",
+        "x-inflect-event-version": 1
+      },
+      "crm.marketing.optout_recorded.v1": {
+        "name": "crm.marketing.optout_recorded",
+        "title": "crm.marketing.optout_recorded (version 1)",
+        "summary": "An e-mail suppression or its lift, a consent withdrawal, or one intake submission's grants were recorded for the sink's own stop record.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenantId",
+            "outboxEventId",
+            "entityType",
+            "entityId",
+            "policyRevision",
+            "eventName",
+            "eventVersion"
+          ],
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "description": "The workspace the event belongs to. A consumer works for it alone."
+            },
+            "outboxEventId": {
+              "type": "string",
+              "description": "The outbox row. The consumer stamps it consumed in the transaction of its effect, once."
+            },
+            "entityType": {
+              "type": "string",
+              "enum": [
+                "CrmSuppression",
+                "CrmConsentEvent",
+                "CrmIntakeSubmission"
+              ],
+              "description": "The module's own model the event names."
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The row of that model. The consumer reloads it; the event carries no content."
+            },
+            "policyRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The writer's module policy revision. A consumer of an older revision leaves the event alone."
+            },
+            "eventName": {
+              "type": "string",
+              "const": "crm.marketing.optout_recorded"
+            },
+            "eventVersion": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        },
+        "x-inflect-module": "CRM",
+        "x-inflect-event-version": 1
+      },
+      "crm.marketing.sink_events_received.v1": {
+        "name": "crm.marketing.sink_events_received",
+        "title": "crm.marketing.sink_events_received (version 1)",
+        "summary": "The marketing sink reported what happened to messages it accepted.",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenantId",
+            "outboxEventId",
+            "entityType",
+            "entityId",
+            "policyRevision",
+            "eventName",
+            "eventVersion"
+          ],
+          "properties": {
+            "tenantId": {
+              "type": "string",
+              "description": "The workspace the event belongs to. A consumer works for it alone."
+            },
+            "outboxEventId": {
+              "type": "string",
+              "description": "The outbox row. The consumer stamps it consumed in the transaction of its effect, once."
+            },
+            "entityType": {
+              "type": "string",
+              "enum": [
+                "CrmMarketingSinkEvent"
+              ],
+              "description": "The module's own model the event names."
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The row of that model. The consumer reloads it; the event carries no content."
+            },
+            "policyRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The writer's module policy revision. A consumer of an older revision leaves the event alone."
+            },
+            "eventName": {
+              "type": "string",
+              "const": "crm.marketing.sink_events_received"
+            },
+            "eventVersion": {
+              "type": "integer",
+              "const": 1
+            }
+          }
+        },
+        "x-inflect-module": "CRM",
+        "x-inflect-event-version": 1
+      }
+    }
+  }
+}

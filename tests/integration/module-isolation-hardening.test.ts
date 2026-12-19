@@ -82,6 +82,8 @@ const C1 = `harden-c1-${SUITE}`;
 const TENANTS = [A1, A2, B1, C1];
 const ORGS = [ORG_A, ORG_B, ORG_C];
 const CONSUMER = 'crm-hardening-consumer';
+/** A job CRM's published contracts name (`src/lib/modules/crm/events.ts`): an event follows one. */
+const EVENT_JOB = 'crm-deal-stage-changed';
 
 const saved = { crm: process.env.MODULE_PREVIEW_CRM_TENANTS, erp: process.env.MODULE_PREVIEW_ERP_TENANTS };
 const orgId: Record<string, string> = {};
@@ -457,7 +459,7 @@ describe('work queued while the module was held, run after it was revoked', () =
         const append = async (tenantId: string, taskId: string) => {
             const ctx = await sessionCtx(tenantId);
             return runInTenantContext(ctx, (db) =>
-                appendModuleEvent(db, ctx, { owner: 'CRM', jobName: CONSUMER, entityType: 'Task', entityId: taskId }),
+                appendModuleEvent(db, ctx, { owner: 'CRM', jobName: EVENT_JOB, entityType: 'CrmStageChange', entityId: taskId }),
             );
         };
         const a2Event = await append(A2, task.a2Crm);
@@ -466,7 +468,7 @@ describe('work queued while the module was held, run after it was revoked', () =
 
         const published: string[] = [];
         const deps: ModuleOutboxDispatchDeps = {
-            isConsumer: async (name) => name === CONSUMER,
+            isConsumer: async (name) => name === EVENT_JOB,
             publish: async (_name, payload) => {
                 published.push(payload.tenantId);
             },

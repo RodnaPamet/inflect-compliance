@@ -1,0 +1,24 @@
+{
+  "CRM": {
+    "FileRecord": {
+      "kinds": [
+        "write"
+      ],
+      "reason": "Stored offer and delivery-note PDFs are registered in the platform's file register beside CRM's own document row (quote-documents, delivery-notes). As a service, CRM would call the storage service's register-a-file API."
+    },
+    "ModuleOutboxEvent": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "CRM reads its OWN outbox rows (the row policy shows it no other module's): whether a sync or a push is already waiting, and whether an event was consumed, to report a replay. As a service, the outbox would move with CRM."
+    },
+    "TenantMembership": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "Whether a person named as an owner, assignee, host or mailbox member is an ACTIVE member of the workspace who reads CRM. As a service, CRM would call the identity service's member lookup."
+    }
+  },
+  "ERP": {},
+  "PM": {}
+}

@@ -64,6 +64,10 @@ model ModuleOutboxEvent {
   entityId       String
   /// The writer's MODULE_POLICY_REVISION. A worker of an older revision neither publishes nor runs it.
   policyRevision Int
+  /// The published contract the event follows (`crm.deal.stage_changed`) and its version, as the
+  /// module declared them when it was written (microservice enabler E1). NULL on an older row.
+  eventName      String?
+  eventVersion   Int?
   createdAt      DateTime      @default(now())
   /// When the dispatcher handed it to the queue.
   publishedAt    DateTime?
