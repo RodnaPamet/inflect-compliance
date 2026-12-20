@@ -37,7 +37,7 @@ own once this image is published.
 
 | File | Role |
 | --- | --- |
-| `prisma/schema/enums.prisma`, migration `20261220150000_agent_proposal_evidence_kind` | `AgentProposalKind.EVIDENCE` (`ADD VALUE IF NOT EXISTS`) |
+| `prisma/schema/enums.prisma`, migration `20261220190000_agent_proposal_evidence_kind` | `AgentProposalKind.EVIDENCE` (`ADD VALUE IF NOT EXISTS`) |
 | `src/lib/agentic/code-execution/run-code-tool.ts`, `binding-types.ts` | Produced → released hand-off; `takeReleasedResult` |
 | `src/lib/agentic/tool-runner/tools.ts` | A `run_code` DONE step records `codeResult` |
 | `src/lib/agentic/code-execution/code-step-view.ts` | Client-safe parse of a code step and its files |

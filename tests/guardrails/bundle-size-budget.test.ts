@@ -578,7 +578,24 @@ const BUDGETS_KB: Record<string, number> = {
     // 6 KB (`policies/[policyId]/page` 714.3 -> 720.1, against 710.5 with the
     // static import), so it is a static import, as in #5853. 711 is CI's
     // 707.2 + ~4, the convention.
-    'controls': 711,
+    //
+    // Raised by the run page's code steps (agent code execution Step 5,
+    // #6606). CI's webpack builds, same route
+    // (`controls/[controlId]/tests/[planId]/page`), KB:
+    //       main (f77420427, the branch's base; fdcfa59c0 the same)  708.8
+    //       #6606                                                    712.3   (+3.5)
+    //       #6606, the code-file view loaded with next/dynamic        712.3
+    // No module #6606 adds or changes is in this route's static import
+    // graph or its layouts' (traced from page.tsx and each layout above
+    // it). The other buckets moved with it in the same build: risks +1.5,
+    // root +0.9, tenant-default +0.3, dashboard +0.1. That is the #6437
+    // shape, a regroup of the shared chunks around the run page's new
+    // client modules (`CodeStepPanel`, `AttachEvidenceDialog`) and the
+    // proposal review panel's EVIDENCE view, not new code on this route.
+    // Lazy-loading the view changed nothing, as #6437 found for its
+    // dashboard. NOT attributed further: no local build was made. 716 is
+    // CI's 712.3 + ~4, the convention.
+    'controls': 716,
     // Catch-all for any other tenant page.
     //
     // Raised 682 → 688 by the AI-roadmap integration (#5323, owner decision
