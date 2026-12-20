@@ -61,6 +61,8 @@ const isDeadlineName = (n: string) =>
 const EXCLUSIONS: Record<string, string> = {
     'Agent365WorkIqToken.expiresAt':
         'When a member\'s Microsoft sign-in for Work IQ stops working (Agent 365 Step 5a), a credential lifetime of at most two hours like `TenantApiKey.expiresAt`. Lapsing IS the designed outcome: the token is held for one run and is meant to end. The remedy is a new sign-in, which the agent page offers beside the expiry it shows.',
+    'AgentMemory.expiresAt':
+        'When an agent stops recalling one memory (agent memory, Step 1): the retention its policy card set when the memory was written. Lapsing IS the designed outcome, as for a credential lifetime: an expired memory is simply forgotten, and a run that observes the fact again writes it anew. Nobody acts on the date, so it is not a deadline to put on a calendar.',
     'Agent365WorkIqToolCatalogue.expiresAt':
         'When a Work IQ tool list a reviewer read stops being pinnable (Agent 365 Step 5b2), fifteen minutes after the read. Lapsing IS the designed outcome: it is working state for the review in progress, and the remedy is another sign-in on the External tools page, which shows the expiry beside the list.',
     'ExternalAuditorGrant.expiresAt':

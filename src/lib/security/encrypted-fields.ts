@@ -577,6 +577,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // here encrypts no other model's column. `sha256` and `byteSize` stay
     // plaintext. Never filtered or sorted on.
     AgentRunCodeArtefact: ['codeFileName', 'codeFileContent'],
+    // Agent memory, Step 1: what one agent remembers between runs. The fact
+    // (`memoryText`) is drawn from the run's tool results, and the vector
+    // (`memoryEmbedding`) is derived from it, so both are tenant content.
+    // Names unique to this model. Recall ranks in process after decrypting, so
+    // neither is ever filtered or sorted on; dedupe is by the keyed
+    // `textDigest`, which stays plaintext.
+    AgentMemory: ['memoryText', 'memoryEmbedding'],
 
     // ─── Step 4c (#3680) — tenant-authored skills ──────
     // `instructions` is the procedure a tenant authored — third-party

@@ -61,7 +61,9 @@
  * "attributes work to an agent", and a table where that is false would make the
  * rule's own explanation wrong.
  */
-const AGENT_ATTRIBUTED_MODELS = new Set(['agentProposal', 'workflowRun']);
+// `agentMemory` (agent memory, Step 1): a memory is what an agent's run left
+// behind for its next run, written under the card that run was in force under.
+const AGENT_ATTRIBUTED_MODELS = new Set(['agentProposal', 'workflowRun', 'agentMemory']);
 
 /** Create-shaped Prisma methods. `createManyAndReturn` included for completeness. */
 const CREATE_METHODS = new Set(['create', 'createMany', 'createManyAndReturn', 'upsert']);
