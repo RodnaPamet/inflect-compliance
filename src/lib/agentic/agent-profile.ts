@@ -690,10 +690,12 @@ const RUNS_CODE: Readonly<Record<AgentDriver, boolean>> = {
     // Neither runs a profile.
     static: false,
     flue: false,
-    // FALSE until the commit that turns it on, which is its own so that
+    // The Tool Runner binds the run's sandbox (Step 3) and offers the tool
+    // under the four keys (Step 4). Turned on in a commit of its own, so that
     // reverting it refuses every version naming `run_code` by name rather than
-    // running it without the tool. The Tool Runner binds the sandbox (Step 3).
-    'tool-runner': false,
+    // running it without the tool. Every call is still refused by the brake
+    // until Step 6.
+    'tool-runner': true,
     // FALSE until Step 7: the engine sends `run_code` to no session yet.
     'managed-agents': false,
 };

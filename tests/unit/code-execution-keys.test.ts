@@ -157,24 +157,21 @@ describe('3. RUNS_CODE and admission', () => {
             allowedTriggers: ['ASK'],
         }) as ProfileRunSpec;
 
-    it('is classified for every driver, and the built-in, Flue and Managed Agents engines run no code', () => {
+    it('is classified for every driver: the Tool Runner alone runs code', () => {
         expect(AGENT_DRIVERS.map((d) => [d, typeof runsCode(d)])).toEqual(AGENT_DRIVERS.map((d) => [d, 'boolean']));
-        expect(runsCode('static')).toBe(false);
-        expect(runsCode('flue')).toBe(false);
-        expect(runsCode('managed-agents')).toBe(false);
+        expect(AGENT_DRIVERS.filter((d) => runsCode(d))).toEqual(['tool-runner']);
     });
 
-    it('a version naming run_code is refused by name on every engine whose entry is false', () => {
-        for (const driver of AGENT_DRIVERS.filter((d) => !runsCode(d) && (d === 'tool-runner' || d === 'managed-agents'))) {
-            expect(() => assertEngineRunsProfiles(driver, profile(['list_risks', 'run_code']))).toThrow(/PROFILE_CODE_NOT_RUNNABLE/);
-            expect(() => assertEngineRunsProfiles(driver, profile(['list_risks']))).not.toThrow();
-        }
+    it('a version naming run_code is refused by name on an engine that runs profiles but not code', () => {
+        // Managed Agents runs profiles and sends run_code to no session yet (Step 7).
+        expect(() => assertEngineRunsProfiles('managed-agents', profile(['list_risks', 'run_code']))).toThrow(
+            /PROFILE_CODE_NOT_RUNNABLE/,
+        );
+        expect(() => assertEngineRunsProfiles('managed-agents', profile(['list_risks']))).not.toThrow();
     });
 
-    it('an engine that runs code admits it', () => {
-        for (const driver of AGENT_DRIVERS.filter((d) => runsCode(d))) {
-            expect(() => assertEngineRunsProfiles(driver, profile(['list_risks', 'run_code']))).not.toThrow();
-        }
+    it('the Tool Runner admits it', () => {
+        expect(() => assertEngineRunsProfiles('tool-runner', profile(['list_risks', 'run_code']))).not.toThrow();
     });
 
     it('names run_code only when the list does', () => {
