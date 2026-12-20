@@ -4,9 +4,9 @@
  * What one registered agent remembers between runs: mem0's shape over an IC
  * store. Four verbs, and who may use each is the point of this file:
  *
- *   listAgentMemories      a person or key that may read the agent inventory
- *                          (`mayReadAgentInventory`): the operator's view.
- *   deleteAgentMemory      a PERSON holding `admin.agent_registry`, never a key,
+ *   listAgentMemories      a holder of `agent_memory.view` (Step 4: OWNER,
+ *                          ADMIN, AI_ADMIN; no API-key scope carries it).
+ *   deleteAgentMemory      a PERSON holding `agent_memory.manage`, never a key,
  *   wipeAgentMemories      an agent or a job: removing what an agent knows is a
  *                          governance act.
  *   writeExtractedMemories ONLY the agent's own run: a context whose `agentId`
@@ -38,7 +38,6 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError
 import { logEvent } from '../events/audit';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { keyedChangeDigest } from '@/lib/security/encryption';
-import { mayReadAgentInventory } from '@/lib/agent-inventory-read';
 import { isPersonContext } from '../request-context-kind';
 import {
     AGENT_MEMORY_CATEGORIES,
@@ -71,9 +70,9 @@ const DIGEST_DOMAIN = 'agent-memory';
 // ─── Refusals ────────────────────────────────────────────────────────
 
 export type AgentMemoryRefusal =
-    | 'NOT_INVENTORY_READER'
+    | 'NOT_MEMORY_READER'
     | 'NOT_A_PERSON'
-    | 'NOT_REGISTER_HOLDER'
+    | 'NOT_MEMORY_MANAGER'
     | 'NOT_THE_AGENTS_OWN_RUN'
     | 'AGENT_NOT_FOUND'
     | 'AGENT_NOT_ACTIVE'
@@ -87,9 +86,9 @@ export type AgentMemoryRefusal =
 function refuse(reason: AgentMemoryRefusal, message: string, extra: Record<string, unknown> = {}): AppError {
     const details = { reason, ...extra };
     switch (reason) {
-        case 'NOT_INVENTORY_READER':
+        case 'NOT_MEMORY_READER':
         case 'NOT_A_PERSON':
-        case 'NOT_REGISTER_HOLDER':
+        case 'NOT_MEMORY_MANAGER':
         case 'NOT_THE_AGENTS_OWN_RUN':
             return new ForbiddenError(message, details);
         case 'AGENT_NOT_FOUND':
@@ -104,19 +103,20 @@ function refuse(reason: AgentMemoryRefusal, message: string, extra: Record<strin
 
 // ─── Authority ───────────────────────────────────────────────────────
 
+/** `agent_memory.view` (Step 4). A coarse tier or the inventory key is not enough. */
 function assertMayReadMemories(ctx: RequestContext): void {
-    if (!mayReadAgentInventory(ctx.appPermissions?.admin)) {
-        throw refuse('NOT_INVENTORY_READER', 'You may not read the agent inventory.');
+    if (ctx.appPermissions?.agent_memory?.view !== true) {
+        throw refuse('NOT_MEMORY_READER', 'You may not read agents’ memories.');
     }
 }
 
-/** A person, holding the register key itself: a coarse admin tier is not enough. */
+/** A person holding `agent_memory.manage` itself: a coarse admin tier is not enough. */
 function assertMayRemoveMemories(ctx: RequestContext): void {
     if (!isPersonContext(ctx)) {
         throw refuse('NOT_A_PERSON', 'Only a person may remove what an agent remembers.');
     }
-    if (ctx.appPermissions?.admin?.agent_registry !== true) {
-        throw refuse('NOT_REGISTER_HOLDER', 'Removing an agent’s memories needs the agent register permission.');
+    if (ctx.appPermissions?.agent_memory?.manage !== true) {
+        throw refuse('NOT_MEMORY_MANAGER', 'Removing an agent’s memories needs the agent memory permission.');
     }
 }
 

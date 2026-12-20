@@ -196,6 +196,11 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // alone, never to `manage`, so the key can manage, freeze and share nothing.
     audits:     { read: ['view'], write: ['manage', 'freeze', 'share'], workpaper_view: ['workpaper_view'] },
     reports:    { read: ['view'], write: ['export'] },
+    // Agent memory (Step 4). `read` is `recall` alone: a key run by an agent
+    // reads back its own agent's memories in a run. No group carries `view` or
+    // `manage`: reading and removing memories is a person's act on the
+    // register. Wildcards carry `recall` too (owner decision, 2026-12-20).
+    agent_memory: { read: ['recall'] },
     // CRM (Inflect Business P03). The groups mirror the role grants: `write`
     // is a seller's work (EDITOR), `admin` the manager's (OWNER, ADMIN):
     // assigning leads and owners, importing, intake forms. Every key here is
@@ -407,6 +412,10 @@ export function scopesToPermissions(
             // workpaper read it already had through `audits.manage`, and gains
             // no new key on the deploy that added this one (#3749).
             audits: { ...adminPermissions.audits, workpaper_view: false },
+            // `recall` only (owner decision, 2026-12-20): reading and removing
+            // an agent's memories is a person's act, and no `*` key issued
+            // before the domain existed could read them.
+            agent_memory: { recall: true, view: false, manage: false },
             admin: {
                 ...adminPermissions.admin,
                 agent_registry: false,

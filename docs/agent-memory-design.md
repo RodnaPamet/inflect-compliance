@@ -6,7 +6,7 @@ inflect · agentic · agent memory · design v1 · 2026-12-20
 > 2026-12-20: mem0's algorithm over an IC-owned store, scoped to one agent,
 > written by the platform after a run, and read and deleted by people under the
 > agent register's Views menu. The **Current state** section is true today; the
-> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 3
+> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 4
 > are built. This document is the source of truth for intent. If the code
 > contradicts a fact here, the code wins and the pull request that finds it
 > corrects this document. If a step would have to deviate from a decision below,
@@ -36,12 +36,13 @@ table.
 | D-MEM-2 | **Per agent only** | A memory is its agent's alone. No shared pool across agents or tenants |
 | D-MEM-3 | **Committed directly, guarded and audited** | A memory is written without a proposal, by the platform after the run, never by a tool the agent calls (an agent-callable write would collide with the MCP surface's ban on write tools). Every fact passes the input guard, is sanitised and is audited by id |
 | D-MEM-4 | **Read and delete under Views** | One page, folded under the agent register's Views menu: people read an agent's memories and delete one or all. No editing |
+| D-MEM-6 | **Its own permissions** | `agent_memory`: `recall` for every product role; `view` and `manage` for OWNER, ADMIN and AI_ADMIN only (AUDITOR waits for counsel). API keys: `agent_memory:read` and every wildcard carry `recall` and nothing else |
 | D-MEM-5 | **Settings on the profile version, plus a workspace veto** | An agent's memory settings (mode, retention, kinds) live on `AgentProfileVersion` and nowhere else: the version is approved by a person other than its author and frozen, so its approval is the authority. No policy-card ceiling. The workspace's owner switch, off by default, can only take memory away |
 
 ## Current state (true today)
 
-Steps 1 to 3 are built: the store, each version's memory settings with the
-workspace's switch, and the embedding. Nothing in production writes or reads a memory yet:
+Steps 1 to 4 are built: the store, each version's memory settings with the
+workspace's switch, the embedding, and the permissions. Nothing in production writes or reads a memory yet:
 there is no route, tool, page or job that does, so a version that asks for
 memory and a workspace that allows it change nothing until recall and remember.
 
@@ -66,9 +67,9 @@ memory and a workspace that allows it change nothing until recall and remember.
 - **The one writer** is `AgentMemoryRepository`
   (`tests/guards/agent-memory-single-write-seam.test.ts`), reached through
   `src/app-layer/usecases/agent-memory.ts`:
-  - `listAgentMemories`: anyone who may read the agent inventory.
+  - `listAgentMemories`: a holder of `agent_memory.view`.
   - `deleteAgentMemory`, `wipeAgentMemories`: a person holding
-    `admin.agent_registry`, never a key, an agent or a job.
+    `agent_memory.manage`, never a key, an agent or a job.
   - `writeExtractedMemories`: only a context whose `agentId` is the agent, so no
     person writes a memory and no agent writes another's. The agent must be
     ACTIVE, the write is at most 50 facts, the live set at most 500, and a full
@@ -129,6 +130,31 @@ memory and a workspace that allows it change nothing until recall and remember.
 - **Metric** `agent_memory.embed` { input_type, outcome, reason }; no text
   reaches a log line or a metric.
 
+### The permissions (Step 4)
+
+`agent_memory: ['recall', 'view', 'manage']` in `PERMISSION_SCHEMA`
+(`src/lib/permissions.ts`), by decision D-MEM-6:
+
+| Role | recall | view | manage |
+| --- | --- | --- | --- |
+| OWNER, ADMIN, AI_ADMIN | yes | yes | yes |
+| EDITOR, READER, AUDITOR | yes | no | no |
+| External auditor, Client | no | no | no |
+
+- **Recall is every product role's** because a run acts as the person who
+  started it: a role without it would make the agent run without its memory
+  for that person. Recall reads only the agent's own memories, inside its run.
+- **AUDITOR does not read memories**, though it reads the rest of the agent
+  inventory: a memory can name a person, and that read is open with counsel.
+- **A custom role saved before Step 4** takes `view` and `manage` from its own
+  `admin.agent_registry` (`DERIVED_FROM_KEY`), never from its base role, so it
+  reads and removes memories exactly when it could before and an AUDITOR-based
+  role gains nothing. `recall` comes from the base role. A new save states the
+  domain, like every other.
+- **API keys**: `agent_memory:read` carries `recall` and nothing else, and so do
+  `agent_memory:*` and `*` (owner decision). No scope carries `view` or
+  `manage`, so no key reads or removes memories.
+
 ### What main already had, and the design now uses
 
 The first draft of this design was written against main 3.95.0. By 3.596.0 main
@@ -147,10 +173,7 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
 
 1. **The store** — built (above).
 2. **Embedding** — built as Step 3 (above).
-3. **Permission domain.** `agent_memory: ['recall', 'view', 'manage']` in
-   `PERMISSION_SCHEMA`, classified for every role (`ai-admin-permissions`),
-   with the API-key scope `agent_memory:read` mapping to `recall` only. The
-   usecases move from the register keys to these.
+3. **Permission domain** — built as Step 4 (above).
 4. **Authority** — built as Step 2 (above), by decision D-MEM-5: the settings
    live on the profile version, with the workspace's switch as the veto. The
    policy-card ladders the first draft proposed are not built. What remains is
@@ -179,6 +202,6 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
 ### Open items
 
 - Counsel: whether a memory naming a person needs its own Article 30 entry, and
-  whether an AUDITOR may read memories.
+  whether an AUDITOR may read memories (until then it may not: D-MEM-6).
 - Ops: none. The embedding reuses `tei-embed`; a deployment without
   `AI_EMBED_LOCAL_*` refuses every memory write by name.

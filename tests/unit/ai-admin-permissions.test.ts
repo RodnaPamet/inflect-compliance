@@ -56,6 +56,8 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     frameworks: { view: true, install: false },
     audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: false },
     reports: { view: true, export: false, schedule_external: false },
+    // Agent memory is about agents (Step 4, owner decisions 2026-12-20): all three.
+    agent_memory: { recall: true, view: true, manage: true },
     // No role holds a restricted key (U20).
     erp: { payroll_view: false, bank_view: false, treasury_view: false },
     // READER's CRM read, and no CRM write (Inflect Business P03.1a).
@@ -148,12 +150,15 @@ describe('AI_ADMIN — every PermissionSet key, classified', () => {
         expect(AGENT_ADMIN_KEYS).toContain('integrations_ingest');
     });
 
-    it('outside the admin domain it is exactly a READER', () => {
+    it('outside the admin and agent memory domains it is exactly a READER', () => {
         const ai = getPermissionsForRole('AI_ADMIN');
         const reader = getPermissionsForRole('READER');
-        const { admin: _a, ...aiRest } = ai;
-        const { admin: _r, ...readerRest } = reader;
+        const { admin: _a, agent_memory: aiMemory, ...aiRest } = ai;
+        const { admin: _r, agent_memory: readerMemory, ...readerRest } = reader;
         expect(aiRest).toEqual(readerRest);
+        // READER recalls and reads no memory; AI_ADMIN reads and removes them.
+        expect(readerMemory).toEqual({ recall: true, view: false, manage: false });
+        expect(aiMemory).toEqual({ recall: true, view: true, manage: true });
     });
 
     it("sits on READER's rung of the coarse ladder — no canWrite, canAdmin, canAudit or canExport", () => {

@@ -232,6 +232,32 @@ type InflectPermissionSet = {
         schedule_external: boolean;
     };
     /**
+     * AGENT MEMORY (agent memory, Step 4; `docs/agent-memory-design.md`, owner
+     * decisions 2026-12-20). What a registered agent remembers between runs.
+     *
+     *   - `recall`: a run may read back its OWN agent's memories (Step 5). A run
+     *     acts as the person who started it, so a role without it makes the
+     *     agent run without its memory for that person. Every product role
+     *     holds it; the confined roles hold nothing (`noPermissions`).
+     *   - `view`: a person reads an agent's memories (the Step 9 page). OWNER,
+     *     ADMIN and AI_ADMIN only: a memory can name a person, and whether an
+     *     AUDITOR may read them is open with counsel, so AUDITOR does not, though
+     *     it reads the rest of the agent inventory.
+     *   - `manage`: delete one memory or wipe an agent's. OWNER, ADMIN and
+     *     AI_ADMIN, and only in person (the usecase refuses a key, an agent and
+     *     a job whatever they hold).
+     *
+     * A stored custom role saved before the domain existed takes `view` and
+     * `manage` from its own `admin.agent_registry` (`DERIVED_FROM_KEY`), never
+     * from its base role, so it reads and removes memories exactly when it could
+     * before (through the register key), and an AUDITOR-based role gains nothing.
+     *
+     * API keys: `agent_memory:read` carries `recall` and nothing else, and so
+     * does every wildcard (`*`, `agent_memory:*`; owner decision). No scope
+     * carries `view` or `manage`.
+     */
+    agent_memory: { recall: boolean; view: boolean; manage: boolean };
+    /**
      * ERP's RESTRICTED keys (Inflect Business P02.1c; U20, owner decision
      * 2026-12-13): salaries and personal identifiers, bank details, and
      * treasury (cash, payment batches). Every built-in role holds none of
@@ -670,6 +696,7 @@ export const PERMISSION_SCHEMA: Record<keyof PermissionSet, string[]> = {
     frameworks: ['view', 'install'],
     audits: ['view', 'manage', 'freeze', 'share', 'workpaper_view', 'fieldwork'],
     reports: ['view', 'export', 'schedule_external'],
+    agent_memory: ['recall', 'view', 'manage'],
     erp: ['payroll_view', 'bank_view', 'treasury_view'],
     crm: ['view', 'leads_manage', 'accounts_manage', 'team_manage', 'import', 'forms_manage', 'deals_manage', 'quotes_approve', 'finance_review', 'mail_review', 'campaigns_manage', 'campaigns_approve', 'fulfilment'],
     admin: [
@@ -886,6 +913,7 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 frameworks: { view: true, install: true },
                 audits: { view: true, manage: true, freeze: true, share: true, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: true },
+                agent_memory: { recall: true, view: true, manage: true },
                 // Explicit false (U20): an OWNER or ADMIN sees no payroll, bank or
                 // treasury data until an OWNER grants the key to their membership.
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
@@ -927,6 +955,7 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 frameworks: { view: true, install: true },
                 audits: { view: true, manage: true, freeze: true, share: true, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: true },
+                agent_memory: { recall: true, view: true, manage: true },
                 // Explicit false (U20): an OWNER or ADMIN sees no payroll, bank or
                 // treasury data until an OWNER grants the key to their membership.
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
@@ -997,6 +1026,9 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 frameworks: { view: true, install: false },
                 audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: false },
+                // Recall only: a run this person starts keeps its agent's
+                // memory; reading memories is the register's (owner decision).
+                agent_memory: { recall: true, view: false, manage: false },
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
                 crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: false, import: false, forms_manage: false, deals_manage: true, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
@@ -1029,6 +1061,9 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
                 // workpapers for reliance review (owner decision 2026-11-29).
                 audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: false },
+                // Recall only: a run this person starts keeps its agent's
+                // memory; reading memories is the register's (owner decision).
+                agent_memory: { recall: true, view: false, manage: false },
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
                 crm: { view: false, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
@@ -1054,6 +1089,8 @@ function inflectPermissionsForRole(role: Role): InflectPermissionSet {
             const reader = readerPermissions();
             return {
                 ...reader,
+                // Agent memory is about agents (owner decision, 2026-12-20).
+                agent_memory: { recall: true, view: true, manage: true },
                 admin: {
                     ...reader.admin,
                     agent_registry: true,
@@ -1141,6 +1178,7 @@ function readerPermissions(): InflectPermissionSet {
         frameworks: { view: true, install: false },
         audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: false },
         reports: { view: true, export: false, schedule_external: false },
+        agent_memory: { recall: true, view: false, manage: false },
         erp: { payroll_view: false, bank_view: false, treasury_view: false },
         crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
         admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
@@ -1450,6 +1488,36 @@ const DERIVED_FROM: Readonly<Record<string, Readonly<Record<string, string>>>> =
 };
 
 /**
+ * Keys a stored blob that predates them takes from a key in ANOTHER domain of
+ * the same blob (agent memory, Step 4). `DERIVED_FROM` reads a sibling key, so
+ * it cannot help a domain the blob does not have at all.
+ *
+ * Reading and removing an agent's memories needed `admin.agent_registry` (or,
+ * for reading, the inventory view key) before the domain existed. A role takes
+ * both from its own register key: a role that held it keeps reading and
+ * removing, one that did not gains neither, whatever its base. The view key is
+ * not a source: AUDITOR holds it and does not read memories (owner decision).
+ */
+const DERIVED_FROM_KEY: Readonly<Record<string, Readonly<Record<string, readonly [string, string]>>>> = {
+    agent_memory: { view: ['admin', 'agent_registry'], manage: ['admin', 'agent_registry'] },
+};
+
+/** The source a stored blob states for `domain.action`, if any. */
+function derivedFromOtherDomain(
+    obj: Record<string, Record<string, unknown>>,
+    domain: string,
+    action: string,
+): boolean | undefined {
+    const source = DERIVED_FROM_KEY[domain]?.[action];
+    if (source === undefined) return undefined;
+    const [sourceDomain, sourceAction] = source;
+    const holder = obj[sourceDomain];
+    if (typeof holder !== 'object' || holder === null) return undefined;
+    const value = holder[sourceAction];
+    return typeof value === 'boolean' ? value : undefined;
+}
+
+/**
  * Safely parses a permissionsJson blob from the database into a typed PermissionSet.
  * Falls back to the baseRole's defaults for any missing or invalid fields.
  *
@@ -1471,7 +1539,18 @@ export function parsePermissionsJson(json: unknown, baseRole: Role): PermissionS
         // A role-layered module's domain is never read from a role (owner
         // decision 819): it keeps the base role's all-false whatever the blob says.
         if (layerOfPermissionDomain(domain)) continue;
-        if (domain in obj && typeof obj[domain] === 'object' && obj[domain] !== null) {
+        const stated = domain in obj && typeof obj[domain] === 'object' && obj[domain] !== null;
+        if (!stated && DERIVED_FROM_KEY[domain]) {
+            // A domain the blob predates: each derived key from its source.
+            const domainResult: Record<string, boolean> = { ...defaults[domain] };
+            for (const action of PERMISSION_SCHEMA[domain]) {
+                const derived = derivedFromOtherDomain(obj, domain, action);
+                if (derived !== undefined) domainResult[action] = derived;
+            }
+            (result as Record<keyof PermissionSet, Record<string, boolean>>)[domain] = domainResult;
+            continue;
+        }
+        if (stated) {
             const actions = PERMISSION_SCHEMA[domain];
             const domainResult: Record<string, boolean> = { ...defaults[domain] };
 
@@ -1486,7 +1565,10 @@ export function parsePermissionsJson(json: unknown, baseRole: Role): PermissionS
                 const source = DERIVED_FROM[domain]?.[action];
                 if (source !== undefined && typeof obj[domain][source] === 'boolean') {
                     domainResult[action] = obj[domain][source] as boolean;
+                    continue;
                 }
+                const derived = derivedFromOtherDomain(obj, domain, action);
+                if (derived !== undefined) domainResult[action] = derived;
             }
 
             (result as Record<keyof PermissionSet, Record<string, boolean>>)[domain] = domainResult;

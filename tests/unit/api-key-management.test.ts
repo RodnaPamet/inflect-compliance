@@ -111,10 +111,13 @@ describe('API Key Scopes — scopesToPermissions', () => {
     it('full access (*) returns ADMIN permissions apart from the agent-governance flags and the workpaper view key', () => {
         const perms = scopesToPermissions(['*']);
         const adminPerms = getPermissionsForRole('ADMIN');
-        // Every domain but `admin` and `audits` is ADMIN exactly.
-        const { admin: starAdmin, audits: starAudits, ...starRest } = perms;
-        const { admin: adminAdmin, audits: adminAudits, ...adminRest } = adminPerms;
+        // Every domain but `admin`, `audits` and `agent_memory` is ADMIN exactly.
+        const { admin: starAdmin, audits: starAudits, agent_memory: starMemory, ...starRest } = perms;
+        const { admin: adminAdmin, audits: adminAudits, agent_memory: _adminMemory, ...adminRest } = adminPerms;
         expect(starRest).toEqual(adminRest);
+        // Agent memory (Step 4): a wildcard carries `recall` and nothing else,
+        // so no `*` key reads or removes an agent's memories.
+        expect(starMemory).toEqual({ recall: true, view: false, manage: false });
         // `audits` differs in exactly one place: the workpaper view key (#3749),
         // which only its own named scope grants.
         expect(starAudits).toEqual({ ...adminAudits, workpaper_view: false });
