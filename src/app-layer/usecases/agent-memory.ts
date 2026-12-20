@@ -13,7 +13,11 @@
  *                          is the agent. No person writes a memory, and no
  *                          agent writes another's. The platform's post-run
  *                          extraction (Step 6) is the one intended caller; no
- *                          tool the agent calls reaches it.
+ *                          tool the agent calls reaches it. The caller hands
+ *                          TEXT only: the write embeds it through the
+ *                          deployment's embedding route (Step 3), so a row's
+ *                          vector and revision come from the seam, never from
+ *                          whoever called.
  *
  * Recall (`recallAgentMemories`) is Step 5, and nothing in production calls any
  * of these yet: no route, tool, page or job.
@@ -42,6 +46,7 @@ import {
     type AgentMemoryCategory,
 } from '@/lib/agentic/memory/categories';
 import { encodeMemoryEmbedding } from '@/lib/agentic/memory/similarity';
+import { embedMemoryPassages, type MemoryEmbedder } from '../services/agent-memory-embedding';
 import {
     AGENT_MEMORY_LIST_MAX,
     AGENT_MEMORY_MAX_LIVE,
@@ -76,6 +81,7 @@ export type AgentMemoryRefusal =
     | 'MEMORY_TEXT_EMPTY'
     | 'SUPERSEDED_TARGET_GONE'
     | 'AGENT_MEMORY_FULL'
+    | 'MEMORY_EMBEDDING_UNAVAILABLE'
     | 'CONCURRENT_CHANGE';
 
 function refuse(reason: AgentMemoryRefusal, message: string, extra: Record<string, unknown> = {}): AppError {
@@ -258,14 +264,12 @@ export async function wipeAgentMemories(ctx: RequestContext, agentId: string): P
 
 // ─── Write ───────────────────────────────────────────────────────────
 
-const EMBEDDING_REVISION = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$/);
 const PLAIN_ID = z.string().regex(/^[A-Za-z0-9_:.-]{1,128}$/);
 
 const MemoryItemSchema = z
     .object({
         text: z.string().min(1).max(AGENT_MEMORY_MAX_TEXT * 4),
         category: z.enum(AGENT_MEMORY_CATEGORIES),
-        embedding: z.array(z.number().finite()).min(1).max(8192),
         guardVerdict: z.enum(AGENT_MEMORY_GUARD_VERDICTS),
         guardRuleIds: z.array(z.string().min(1).max(64)).max(20).default([]),
         subjectUserId: PLAIN_ID.nullable().default(null),
@@ -279,7 +283,6 @@ const WriteSchema = z
         sourceRunId: PLAIN_ID,
         policyCardVersion: z.number().int().min(0),
         profileVersion: z.number().int().min(1).nullable().default(null),
-        embeddingRevision: EMBEDDING_REVISION,
         retentionDays: z.number().int().min(1).max(AGENT_MEMORY_MAX_RETENTION_DAYS),
         items: z.array(MemoryItemSchema).min(1).max(AGENT_MEMORY_MAX_PER_WRITE),
     })
@@ -309,11 +312,17 @@ export interface WriteExtractedMemoriesResult {
  * row with the same fact is superseded first, so the fact can be learned again.
  * The agent must be ACTIVE, and the live set may not pass `AGENT_MEMORY_MAX_LIVE`:
  * a full memory refuses the whole write rather than dropping part of it.
+ *
+ * Each distinct fact is embedded as a passage BEFORE the transaction opens (no
+ * transaction is held across a network call), and every row stores the seam's
+ * vector and revision. An embedding refusal (no route, the service down, an
+ * unusable answer) refuses the whole write, `MEMORY_EMBEDDING_UNAVAILABLE`:
+ * a memory nobody can recall is not stored.
  */
 export async function writeExtractedMemories(
     ctx: RequestContext,
     rawInput: WriteExtractedMemoriesInput,
-    options: { readonly now?: Date } = {},
+    options: { readonly now?: Date; readonly embedder?: MemoryEmbedder } = {},
 ): Promise<WriteExtractedMemoriesResult> {
     const parsed = WriteSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -337,14 +346,32 @@ export async function writeExtractedMemories(
             text,
             digest: agentMemoryDigest(ctx.tenantId, text),
             category: item.category as AgentMemoryCategory,
-            embedding: encodeMemoryEmbedding(item.embedding),
-            dims: item.embedding.length,
             guardVerdict: item.guardVerdict,
             guardRuleIds: [...new Set(item.guardRuleIds)].sort(),
             subjectUserId: item.subjectUserId,
             supersedesId: item.supersedesId,
         };
     });
+
+    // One vector per distinct fact, in first-appearance order, before the
+    // transaction. Items with the same digest share a row, so they share a vector.
+    // The FIRST spelling of a fact is the one stored, so it is the one embedded.
+    const firstText = new Map<string, string>();
+    for (const p of prepared) if (!firstText.has(p.digest)) firstText.set(p.digest, p.text);
+    const distinct = [...firstText.entries()];
+    const embedded = await embedMemoryPassages(
+        ctx,
+        distinct.map(([, text]) => text),
+        { embedder: options.embedder },
+    );
+    if (!embedded.ok) {
+        throw refuse('MEMORY_EMBEDDING_UNAVAILABLE', 'This agent’s memories cannot be embedded now.', {
+            embedding: embedded.reason,
+            ...(embedded.reason === 'ROUTE_REFUSED' ? { route: embedded.route } : {}),
+            ...(embedded.reason === 'EMBED_FAILED' ? { failure: embedded.failure } : {}),
+        });
+    }
+    const vectorOf = new Map(distinct.map(([digest], i) => [digest, encodeMemoryEmbedding(embedded.vectors[i])]));
 
     return runInTenantContext(ctx, async (db) => {
         const agent = await findAgent(db, ctx, input.agentId);
@@ -391,9 +418,9 @@ export async function writeExtractedMemories(
                     profileVersion: input.profileVersion,
                     sourceRunId: input.sourceRunId,
                     memoryText: p.text,
-                    memoryEmbedding: p.embedding,
-                    embeddingRevision: input.embeddingRevision,
-                    embeddingDims: p.dims,
+                    memoryEmbedding: vectorOf.get(p.digest)!,
+                    embeddingRevision: embedded.revision,
+                    embeddingDims: embedded.dims,
                     textDigest: p.digest,
                     category: p.category,
                     guardVerdict: p.guardVerdict,
@@ -461,6 +488,7 @@ export async function writeExtractedMemories(
                     agentId: agent.id,
                     sourceRunId: input.sourceRunId,
                     policyCardVersion: input.policyCardVersion,
+                    embeddingRevision: embedded.revision,
                     written: writtenCount,
                     duplicates: duplicateCount,
                     memoryIds,

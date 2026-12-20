@@ -6,8 +6,8 @@ inflect · agentic · agent memory · design v1 · 2026-12-20
 > 2026-12-20: mem0's algorithm over an IC-owned store, scoped to one agent,
 > written by the platform after a run, and read and deleted by people under the
 > agent register's Views menu. The **Current state** section is true today; the
-> **Roadmap** section is the plan, one pull request per step, and Step 1 is
-> built. This document is the source of truth for intent. If the code
+> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 3
+> are built. This document is the source of truth for intent. If the code
 > contradicts a fact here, the code wins and the pull request that finds it
 > corrects this document. If a step would have to deviate from a decision below,
 > stop and ask the owner.
@@ -40,8 +40,8 @@ table.
 
 ## Current state (true today)
 
-Steps 1 and 2 are built: the store, and each version's memory settings with
-the workspace's switch. Nothing in production writes or reads a memory yet:
+Steps 1 to 3 are built: the store, each version's memory settings with the
+workspace's switch, and the embedding. Nothing in production writes or reads a memory yet:
 there is no route, tool, page or job that does, so a version that asks for
 memory and a workspace that allows it change nothing until recall and remember.
 
@@ -72,7 +72,8 @@ memory and a workspace that allows it change nothing until recall and remember.
   - `writeExtractedMemories`: only a context whose `agentId` is the agent, so no
     person writes a memory and no agent writes another's. The agent must be
     ACTIVE, the write is at most 50 facts, the live set at most 500, and a full
-    memory refuses the whole write.
+    memory refuses the whole write. The caller hands text only: the write
+    embeds it (below), so no caller supplies a vector or a revision.
 - **Never in a sink.** Audit rows carry ids, counts and digests; the audit
   extension records no value of an encrypted column. Every write names the
   agent and the card version (`local/require-agent-attribution`).
@@ -106,6 +107,28 @@ memory and a workspace that allows it change nothing until recall and remember.
 - **The editor** has a Memory block (mode, retention when remembering, kinds),
   and each version shows its setting to the approver.
 
+### The embedding (Step 3)
+
+- **One wrapper**, `src/app-layer/services/agent-memory-embedding.ts`:
+  `embedMemoryPassages` for a write, `embedMemoryQuery` for recall (Step 5).
+  It routes by the tenant's residency through `getEmbeddingProvider`, the
+  in-deployment TEI route, in batches of `INDEX_EMBED_BATCH`.
+- **All or nothing.** A call returns a vector for every text or one named
+  refusal: `ROUTE_REFUSED` (with the route's reason), `EMBED_FAILED` (with the
+  seam's), `UNUSABLE_VECTOR` (another model or dimension than the provider's,
+  a wrong count, a short, non-finite or all-zero vector) or
+  `REVISION_UNREPRESENTABLE`.
+- **The revision is the answer's**: `<model>@<dims>`
+  (`src/lib/agentic/memory/embedding-revision.ts`), the model the service
+  reported and never the provider id, so a CPU and a GPU arm of one model are
+  one revision. Recall scores only rows of the query's revision.
+- **The write embeds before its transaction**, each distinct fact once, in its
+  first spelling, and stores the seam's vector, revision and length on every
+  row. A refusal refuses the whole write, `MEMORY_EMBEDDING_UNAVAILABLE` (409,
+  naming the embedding reason): a memory nobody can recall is not stored.
+- **Metric** `agent_memory.embed` { input_type, outcome, reason }; no text
+  reaches a log line or a metric.
+
 ### What main already had, and the design now uses
 
 The first draft of this design was written against main 3.95.0. By 3.596.0 main
@@ -123,9 +146,7 @@ had grown three things the draft would have built again, and one it assumed:
 One pull request per step, each following `docs/new-subsystem-checklist.md`.
 
 1. **The store** — built (above).
-2. **Embedding.** A memory-side wrapper over `src/lib/ai/embeddings/` for
-   `passage` (write) and `query` (recall) inputs, recording the seam's revision
-   on every row. A refused route writes and recalls nothing.
+2. **Embedding** — built as Step 3 (above).
 3. **Permission domain.** `agent_memory: ['recall', 'view', 'manage']` in
    `PERMISSION_SCHEMA`, classified for every role (`ai-admin-permissions`),
    with the API-key scope `agent_memory:read` mapping to `recall` only. The
@@ -159,4 +180,5 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
 
 - Counsel: whether a memory naming a person needs its own Article 30 entry, and
   whether an AUDITOR may read memories.
-- Ops: none for the store. Embedding (Step 2) reuses `tei-embed`.
+- Ops: none. The embedding reuses `tei-embed`; a deployment without
+  `AI_EMBED_LOCAL_*` refuses every memory write by name.

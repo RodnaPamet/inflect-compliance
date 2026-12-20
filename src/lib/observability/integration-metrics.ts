@@ -2546,3 +2546,27 @@ export function recordCodeSandboxReconcile(attrs: { outcome: string }, count = 1
     }
     _codeSandboxReconcile.add(count, { outcome: attrs.outcome });
 }
+
+let _agentMemoryEmbed: Counter | null = null;
+
+/**
+ * One embedding call for agent memory (agent memory, Step 3), by input type
+ * (`passage` for a write, `query` for a recall) and how it ended: `ok`,
+ * `route_refused` (no embedding route; `reason` names it), `embed_failed` (the
+ * service refused or failed; `reason` is the seam's failure), `unusable_vector`
+ * or `revision_unrepresentable`. A refusal writes or recalls nothing, so a
+ * dashboard can tell "memory is off for want of a route" and "the service is
+ * down" from a quiet agent. No tenant, agent or model label.
+ */
+export function recordAgentMemoryEmbed(attrs: { inputType: string; outcome: string; reason?: string }): void {
+    const meter = getMeter();
+    _agentMemoryEmbed ??= meter.createCounter('agent_memory.embed', {
+        description: 'Agent memory embedding calls, by input type, outcome and reason',
+        unit: '1',
+    });
+    _agentMemoryEmbed.add(1, {
+        input_type: attrs.inputType,
+        outcome: attrs.outcome.toLowerCase(),
+        reason: (attrs.reason ?? 'none').toLowerCase(),
+    });
+}
