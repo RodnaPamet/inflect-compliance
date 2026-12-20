@@ -37,14 +37,18 @@
  */
 import prisma from '@/lib/prisma';
 import { env } from '@/env';
+import { getBillingMode } from '@/lib/billing/billing-mode';
+import { planIncludes, type Plan } from '@/lib/billing/entitlements';
 
 import {
     needsOrganization,
     readDeploymentSwitch,
     resolveAgentSwitch,
+    resolveCodeExecutionSwitch,
     resolveWorkspaceAgentSwitch,
     slugIsAllowlisted,
     type AgentSwitchDecision,
+    type CodeExecutionDecision,
     type DeploymentSwitch,
     type WorkspaceAgentSwitchDecision,
 } from './agent-switches';
@@ -171,8 +175,23 @@ async function workspaceCodeExecutionChoice(tenant: TenantRef): Promise<boolean>
 }
 
 /**
+ * Does this workspace's plan include agent code execution (owner decision
+ * D-CX-7, 2026-12-20: PRO and ENTERPRISE)? Self-hosted resolves to ENTERPRISE
+ * with no query, as `getEffectivePlan` does; a SaaS workspace with no billing
+ * account is FREE. Read by tenant id or slug, because the switch's callers hold
+ * a tenant reference rather than a request context; `BillingAccount` is global
+ * (not under RLS), as `getEffectivePlan`'s own note says.
+ */
+async function workspacePlanIncludesCodeExecution(tenant: TenantRef): Promise<boolean> {
+    if (getBillingMode() === 'SELFHOSTED') return planIncludes('ENTERPRISE', 'codeExecution');
+    const where = 'tenantId' in tenant ? { tenantId: tenant.tenantId } : { tenant: { slug: tenant.tenantSlug } };
+    const row = await prisma.billingAccount.findFirst({ where, select: { plan: true } });
+    return planIncludes((row?.plan ?? 'FREE') as Plan, 'codeExecution');
+}
+
+/**
  * May this workspace's agents run code (`run_code`), and why (agent code
- * execution, Step 4: keys 1 and 2 of "Who may use it")?
+ * execution, Step 4: keys 1 and 2 of "Who may use it"; Step 6: the plan)?
  *
  * The operator's `AGENT_CODE_EXECUTION` decides when it is set (`1`/`true` on
  * for every workspace, any other value off for every workspace); unset, the
@@ -182,15 +201,24 @@ async function workspaceCodeExecutionChoice(tenant: TenantRef): Promise<boolean>
  * Off means: `run_code` is granted to no agent, no profile version naming it
  * is saved, approved or started, a run is not offered it, and every call is
  * refused `CODE_EXECUTION_OFF`. Grants and versions already made are kept.
- * The brake (`code-execution/brake.ts`) still refuses every call until Step 6,
- * whatever this answers: on here is necessary, never sufficient.
+ * Off also when the workspace's plan does not include the capability
+ * (`PLAN_EXCLUDES`, D-CX-7). The brake (`code-execution/brake.ts`) is the
+ * deployment's own rollback: on here is necessary, never sufficient.
  *
  * The one reader of the variable and of
  * `TenantSecuritySettings.codeExecutionEnabled`
  * (`tests/guards/code-execution-switch-single-writer.test.ts`).
  */
-export async function codeExecutionDecisionFor(tenant: TenantRef): Promise<WorkspaceAgentSwitchDecision> {
+export async function codeExecutionDecisionFor(tenant: TenantRef): Promise<CodeExecutionDecision> {
     const deployment = codeExecutionDeployment();
-    const workspace = deployment === 'UNSET' ? await workspaceCodeExecutionChoice(tenant) : false;
-    return resolveWorkspaceAgentSwitch({ deployment, workspace });
+    // The veto reads nothing more; the plan is read before the toggle.
+    if (deployment === 'OFF') return resolveCodeExecutionSwitch({ deployment, planIncludes: false, workspace: false });
+    const plan = await workspacePlanIncludesCodeExecution(tenant);
+    const workspace = deployment === 'UNSET' && plan ? await workspaceCodeExecutionChoice(tenant) : false;
+    return resolveCodeExecutionSwitch({ deployment, planIncludes: plan, workspace });
+}
+
+/** Whether this workspace's plan includes agent code execution, for the owner's switch. */
+export async function codeExecutionPlanIncludes(tenant: TenantRef): Promise<boolean> {
+    return workspacePlanIncludesCodeExecution(tenant);
 }

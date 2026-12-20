@@ -21,6 +21,12 @@
  * controlled per test); the usecases, the reader and the database are real.
  */
 let mockCodeSwitch: string | undefined;
+// The billing mode, read once at module load in production; SELFHOSTED (every
+// workspace ENTERPRISE) unless a case says SaaS (D-CX-7, Step 6).
+let mockBillingMode: 'SAAS' | 'SELFHOSTED' = 'SELFHOSTED';
+jest.mock('@/lib/billing/billing-mode', () => ({
+    getBillingMode: () => mockBillingMode,
+}));
 jest.mock('@/env', () => {
     const actual = jest.requireActual('@/env') as { env: Record<string, unknown> };
     return {
@@ -183,13 +189,14 @@ describeFn('the four keys to run_code (real DB)', () => {
             expect(await getCodeExecutionSwitch(adminA())).toEqual({
                 enabled: false,
                 deployment: 'UNSET',
+                planIncludes: true,
                 effective: { on: false, basis: 'WORKSPACE_OFF' },
             });
         });
 
         it('an owner turns it on and off; each change is one audit row naming before, after and the override', async () => {
             const on = await setCodeExecutionSwitch(ownerA(), true);
-            expect(on).toEqual({ enabled: true, deployment: 'UNSET', effective: { on: true, basis: 'WORKSPACE_ON' } });
+            expect(on).toEqual({ enabled: true, deployment: 'UNSET', planIncludes: true, effective: { on: true, basis: 'WORKSPACE_ON' } });
             expect(await switchRow(TA)).toEqual({ codeExecutionEnabled: true });
             // The same answer again writes nothing.
             await setCodeExecutionSwitch(ownerA(), true);
@@ -223,10 +230,75 @@ describeFn('the four keys to run_code (real DB)', () => {
             expect(await getCodeExecutionSwitch(ownerA())).toEqual({
                 enabled: false,
                 deployment: 'ON',
+                planIncludes: true,
                 effective: { on: true, basis: 'DEPLOYMENT_ON' },
             });
             mockCodeSwitch = undefined;
             expect((await codeExecutionDecisionFor({ tenantId: TA })).on).toBe(false);
+        });
+    });
+
+    describe('the plan (D-CX-7: Pro and Enterprise)', () => {
+        afterEach(async () => {
+            mockBillingMode = 'SELFHOSTED';
+            mockCodeSwitch = undefined;
+            await prisma.billingAccount.deleteMany({ where: { tenantId: { in: [TA, TB] } } });
+            await prisma.tenantSecuritySettings.updateMany({ where: { tenantId: { in: [TA, TB] } }, data: { codeExecutionEnabled: false } });
+        });
+
+        const account = (tenantId: string, plan: 'FREE' | 'TRIAL' | 'PRO' | 'ENTERPRISE') =>
+            prisma.billingAccount.upsert({
+                where: { tenantId },
+                create: { tenantId, plan, stripeCustomerId: `cus_${tenantId}` },
+                update: { plan },
+            });
+
+        it('self-hosted is Enterprise: the workspace decides, with no billing account read', async () => {
+            expect((await getCodeExecutionSwitch(ownerA())).planIncludes).toBe(true);
+        });
+
+        it.each(['FREE', 'TRIAL'] as const)('a SaaS workspace on %s is off by its plan, and turning it on is refused', async (plan) => {
+            mockBillingMode = 'SAAS';
+            await account(TA, plan);
+            expect(await codeExecutionDecisionFor({ tenantId: TA })).toEqual({ on: false, basis: 'PLAN_EXCLUDES' });
+            expect(await refusalOf(setCodeExecutionSwitch(ownerA(), true))).toMatchObject({ reason: 'CODE_EXECUTION_NOT_ENTITLED' });
+            expect(await switchRow(TA)).not.toEqual({ codeExecutionEnabled: true });
+            // The operator's ON does not give it to a plan that does not include it.
+            mockCodeSwitch = '1';
+            expect(await codeExecutionDecisionFor({ tenantId: TA })).toEqual({ on: false, basis: 'PLAN_EXCLUDES' });
+        });
+
+        it('a SaaS workspace with no billing account is FREE, and is off', async () => {
+            mockBillingMode = 'SAAS';
+            expect(await codeExecutionDecisionFor({ tenantSlug: TB })).toEqual({ on: false, basis: 'PLAN_EXCLUDES' });
+        });
+
+        it.each(['PRO', 'ENTERPRISE'] as const)('a SaaS workspace on %s decides for itself', async (plan) => {
+            mockBillingMode = 'SAAS';
+            await account(TA, plan);
+            expect(await codeExecutionDecisionFor({ tenantId: TA })).toEqual({ on: false, basis: 'WORKSPACE_OFF' });
+            expect((await setCodeExecutionSwitch(ownerA(), true)).effective).toEqual({ on: true, basis: 'WORKSPACE_ON' });
+        });
+
+        it('a workspace that moved to a smaller plan is off, and can still turn its stored choice off', async () => {
+            mockBillingMode = 'SAAS';
+            await account(TA, 'PRO');
+            await setCodeExecutionSwitch(ownerA(), true);
+            await account(TA, 'FREE');
+            expect(await codeExecutionDecisionFor({ tenantId: TA })).toEqual({ on: false, basis: 'PLAN_EXCLUDES' });
+            // Every surface that asks the switch refuses by the plan's name.
+            expect(await refusalOf(grantAgentTool(ownerA(), AGENTS.coder, { toolName: 'run_code' }))).toMatchObject({
+                reason: 'CODE_EXECUTION_OFF',
+                details: { basis: 'PLAN_EXCLUDES' },
+            });
+            expect((await setCodeExecutionSwitch(ownerA(), false)).enabled).toBe(false);
+        });
+
+        it('the operator\'s veto still comes first', async () => {
+            mockBillingMode = 'SAAS';
+            await account(TA, 'PRO');
+            mockCodeSwitch = '0';
+            expect(await codeExecutionDecisionFor({ tenantId: TA })).toEqual({ on: false, basis: 'DEPLOYMENT_OFF' });
         });
     });
 

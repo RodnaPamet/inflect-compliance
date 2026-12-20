@@ -96,7 +96,7 @@ import { readApprovedTenantSkillsByNameIn, readMountableTenantSkillLines } from 
 import { catalogBytes, MAX_CATALOG_BYTES } from '@/lib/agentic/flue/skills';
 import { agentProfilesOnFor, codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
 import { codeExecutionOffMessage } from '@/lib/agentic/code-execution/switch';
-import type { WorkspaceAgentSwitchDecision } from '@/lib/agentic/agent-switches';
+import type { CodeExecutionDecision } from '@/lib/agentic/agent-switches';
 import { readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
 import { isRunBoundTool, MCP_RUN_BOUND_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import {
@@ -721,7 +721,7 @@ export type ProfileCodeToolStanding =
     | { readonly offered: true; readonly reason: null }
     | { readonly offered: false; readonly reason: 'CODE_EXECUTION_OFF' | 'PROFILE_CODE_NOT_RUNNABLE' };
 
-function codeToolStanding(decision: WorkspaceAgentSwitchDecision, storedMode: string | null | undefined): ProfileCodeToolStanding {
+function codeToolStanding(decision: CodeExecutionDecision, storedMode: string | null | undefined): ProfileCodeToolStanding {
     if (!decision.on) return { offered: false, reason: 'CODE_EXECUTION_OFF' };
     if (!runsCode(profileEngineRequestFor(storedMode))) return { offered: false, reason: 'PROFILE_CODE_NOT_RUNNABLE' };
     return { offered: true, reason: null };
@@ -735,7 +735,7 @@ function codeToolStanding(decision: WorkspaceAgentSwitchDecision, storedMode: st
 async function assertCodeToolStanding(
     db: PrismaTx,
     ctx: RequestContext,
-    decision: WorkspaceAgentSwitchDecision | null,
+    decision: CodeExecutionDecision | null,
     toolNames: readonly string[],
 ): Promise<void> {
     if (!namesRunCode(toolNames)) return;
@@ -756,7 +756,7 @@ async function assertCodeToolStanding(
 }
 
 /** The read the save and the approval make before their transaction, only when the version names `run_code`. */
-async function codeDecisionFor(ctx: RequestContext, toolNames: readonly string[]): Promise<WorkspaceAgentSwitchDecision | null> {
+async function codeDecisionFor(ctx: RequestContext, toolNames: readonly string[]): Promise<CodeExecutionDecision | null> {
     return namesRunCode(toolNames) ? codeExecutionDecisionFor({ tenantId: ctx.tenantId }) : null;
 }
 

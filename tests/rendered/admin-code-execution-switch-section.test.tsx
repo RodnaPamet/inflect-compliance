@@ -59,10 +59,10 @@ const BG = require('../../messages/bg.json') as { admin: { codeExecutionSwitch: 
 const COPY = EN.admin.codeExecutionSwitch;
 
 type Setting = CodeExecutionSwitchPayload['setting'];
-const WORKSPACE_OFF: Setting = { enabled: false, deployment: 'UNSET', effective: { on: false, basis: 'WORKSPACE_OFF' } };
-const WORKSPACE_ON: Setting = { enabled: true, deployment: 'UNSET', effective: { on: true, basis: 'WORKSPACE_ON' } };
-const OPERATOR_OFF: Setting = { enabled: true, deployment: 'OFF', effective: { on: false, basis: 'DEPLOYMENT_OFF' } };
-const OPERATOR_ON: Setting = { enabled: false, deployment: 'ON', effective: { on: true, basis: 'DEPLOYMENT_ON' } };
+const WORKSPACE_OFF: Setting = { enabled: false, deployment: 'UNSET', planIncludes: true, effective: { on: false, basis: 'WORKSPACE_OFF' } };
+const WORKSPACE_ON: Setting = { enabled: true, deployment: 'UNSET', planIncludes: true, effective: { on: true, basis: 'WORKSPACE_ON' } };
+const OPERATOR_OFF: Setting = { enabled: true, deployment: 'OFF', planIncludes: true, effective: { on: false, basis: 'DEPLOYMENT_OFF' } };
+const OPERATOR_ON: Setting = { enabled: false, deployment: 'ON', planIncludes: true, effective: { on: true, basis: 'DEPLOYMENT_ON' } };
 
 function arrange(setting: Setting, canChange: boolean) {
     permissions.admin.tenant_lifecycle = canChange;
@@ -134,6 +134,23 @@ describe('CodeExecutionSwitchSection', () => {
         expect(screen.getByTestId('code-execution-switch-toggle')).toBeDisabled();
         expect(screen.getByTestId('code-execution-switch-operator')).toHaveTextContent(COPY[said]);
         expect(screen.getByTestId('code-execution-switch-stored')).toHaveTextContent(COPY[stored]);
+    });
+
+    it('a plan that does not include it (D-CX-7) says which plans do, and offers no Turn on', () => {
+        const excluded: Setting = { enabled: false, deployment: 'UNSET', planIncludes: false, effective: { on: false, basis: 'PLAN_EXCLUDES' } };
+        arrange(excluded, true);
+        expect(screen.getByTestId('code-execution-switch')).toHaveAttribute('data-control', 'plan-excludes');
+        expect(screen.getByTestId('code-execution-switch-toggle')).toBeDisabled();
+        expect(screen.getByTestId('code-execution-switch-plan')).toHaveTextContent(COPY.planExcludes);
+    });
+
+    it('a stored "on" on a plan that no longer includes it can still be turned off', () => {
+        const moved: Setting = { enabled: true, deployment: 'UNSET', planIncludes: false, effective: { on: false, basis: 'PLAN_EXCLUDES' } };
+        arrange(moved, true);
+        expect(screen.getByTestId('code-execution-switch')).toHaveAttribute('data-control', 'editable');
+        expect(screen.getByTestId('code-execution-switch-toggle')).toBeEnabled();
+        expect(screen.getByTestId('code-execution-switch-toggle')).toHaveTextContent(COPY.turnOff);
+        expect(screen.getByTestId('code-execution-switch-plan')).toBeInTheDocument();
     });
 
     it('the control follows the viewer and the deployment, as the server decides', () => {
