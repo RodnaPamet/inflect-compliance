@@ -36,7 +36,8 @@
  * @module app-layer/integrations/openshell-sandbox-leases
  */
 
-import type { PrismaTx } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import type { RequestContext } from '@/app-layer/types';
 import { DELETION_IS_SETTLED } from '@/lib/agentic/openshell/transport';
 import type { SandboxDecision } from '@/lib/agentic/openshell/sandbox-decisions';
 import { CODE_SANDBOX_OWNER_JOB } from '@/lib/agentic/code-execution/sandbox-ledger';
@@ -210,7 +211,8 @@ export async function maintainSandboxLease(db: PrismaTx, input: {
  *
  * ═══ WHY `transport-absent` IS NOT A PASS ═══
  *
- * With no transport configured — production today — this enumerates the leases
+ * With no transport configured (a deploy with no gateway identity, or
+ * `KILL_DELETES_SANDBOXES_ACTIVE` set back to false) this enumerates the leases
  * and deletes nothing. That is recorded as `transport-absent` with the number
  * it would have reached, which is the honest reading and the one an auditor
  * needs. Reporting `0 sandboxes deleted` with no qualifier would read as "there
@@ -224,29 +226,86 @@ export interface SandboxSweep {
     readonly coverage:
         | 'running-work-only'
         | 'transport-absent'
+        /*
+            An AGENT kill reached that agent's CODE sandboxes and nothing else
+            (agent code execution, Step 6). A collector's lease names no agent,
+            so an agent kill still cannot reach one, and this value says so
+            rather than reading as "every sandbox of the agent".
+        */
+        | 'agent-code-sandboxes-only'
+        /*
+            Kept for the audit rows written before Step 6, which said an AGENT
+            kill had no subjects at all. Nothing writes it now.
+        */
         | 'agent-scoped-no-subjects';
 }
 
-export async function sweepOpenSandboxLeases(db: PrismaTx, input: {
+/**
+ * The live CODE sandboxes of one agent: a code lease names its run, and the
+ * run names its agent. Two reads rather than a join, because the lease's
+ * `runId` is deliberately not a foreign key (a cascade from the run would drop
+ * the lease of a sandbox that still exists). At most a handful of rows: the
+ * capacity claim holds two code sandboxes for the whole deployment.
+ */
+async function listOpenCodeSandboxLeasesOfAgent(db: PrismaTx, tenantId: string, agentId: string): Promise<SandboxLease[]> {
+    const leases = await db.openShellSandboxLease.findMany({
+        where: { tenantId, ownerJob: CODE_SANDBOX_OWNER_JOB, runId: { not: null } },
+        orderBy: { openedAt: 'asc' },
+        select: { sandboxId: true, sandboxName: true, providerName: true, ownerJob: true, openedAt: true, runId: true },
+    });
+    if (leases.length === 0) return [];
+    const runs = await db.workflowRun.findMany({
+        where: { tenantId, agentId, id: { in: leases.map((l) => l.runId as string) } },
+        select: { id: true },
+    });
+    const ofAgent = new Set(runs.map((r) => r.id));
+    return leases
+        .filter((l) => ofAgent.has(l.runId as string))
+        .map(({ sandboxId, sandboxName, providerName, ownerJob, openedAt }) => ({
+            sandboxId,
+            sandboxName,
+            providerName,
+            ownerJob,
+            openedAt,
+        }));
+}
+
+/*
+    THE SWEEP RUNS OUTSIDE ANY TRANSACTION, and takes a context rather than a
+    client so it cannot be handed one (agent code execution, Step 6).
+
+    A delete is a gateway call followed by up to `SANDBOX_DELETION_WAIT_MS`
+    (30 s) of waiting for absence. Run inside the kill's own transaction, whose
+    Prisma timeout is 5 s, a slow gateway expired the transaction and ROLLED THE
+    KILL BACK: the stop control lost to its own cleanup. That was invisible
+    while `KILL_DELETES_SANDBOXES_ACTIVE` was false, because nothing was ever
+    deleted. So the leases are read in a short transaction of their own, and
+    each delete happens after it has committed.
+*/
+export async function sweepOpenSandboxLeases(ctx: RequestContext, input: {
     readonly tenantId: string;
     /** Null for a TENANT or PLATFORM kill; an id narrows it. */
     readonly agentId: string | null;
-    /** Absent in production today. Without one, nothing is deleted. */
+    /** Absent on a deploy with no gateway identity. Without one, nothing is deleted. */
     readonly deleteSandbox?: (sandboxName: string) => Promise<void>;
 }): Promise<SandboxSweep> {
     /*
-        AGENT-SCOPED KILLS REACH NOTHING, and that is stated rather than
-        silently returning zero. A lease's owner today is a posture collection,
-        not a registered agent, so there is no attribution to filter on —
-        inventing one would make an AGENT kill appear to cover sandboxes it
-        cannot. A TENANT or PLATFORM kill reaches every live sandbox of the
-        tenant, which is a guarantee this schema can actually keep.
+        AN AGENT KILL REACHES THAT AGENT'S CODE SANDBOXES, and only those
+        (agent code execution, Step 6). A code lease names its run and the run
+        names its agent, which is an attribution this schema keeps. A
+        collector's lease names a posture collection, not an agent, so an
+        agent kill still cannot reach one; the coverage says so rather than
+        reading as "every sandbox of the agent". Before Step 6 an agent kill
+        reached nothing (`agent-scoped-no-subjects`), and a code run's sandbox
+        would have outlived the kill of the agent running it. A TENANT or
+        PLATFORM kill reaches every live sandbox of the tenant.
     */
-    if (input.agentId !== null) {
-        return { attempted: 0, deleted: 0, failed: 0, coverage: 'agent-scoped-no-subjects' };
-    }
-
-    const leases = await listOpenSandboxLeases(db, input.tenantId);
+    const agentScoped = input.agentId !== null;
+    const leases = await runInTenantContext(ctx, (db) =>
+        agentScoped
+            ? listOpenCodeSandboxLeasesOfAgent(db, input.tenantId, input.agentId as string)
+            : listOpenSandboxLeases(db, input.tenantId),
+    );
     if (input.deleteSandbox === undefined) {
         return {
             attempted: leases.length,
@@ -273,7 +332,12 @@ export async function sweepOpenSandboxLeases(db: PrismaTx, input: {
             failed += 1;
         }
     }
-    return { attempted: leases.length, deleted, failed, coverage: 'running-work-only' };
+    return {
+        attempted: leases.length,
+        deleted,
+        failed,
+        coverage: agentScoped ? 'agent-code-sandboxes-only' : 'running-work-only',
+    };
 }
 
 /*
