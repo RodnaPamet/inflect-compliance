@@ -74,6 +74,11 @@ describe('local/require-agent-attribution', () => {
                 errors: [{ messageId: 'missingAttribution' }],
             },
             {
+                name: 'a memory written with no card pin',
+                code: `db.agentMemory.create({ data: { tenantId: t, agentId: a, memoryText: m } });`,
+                errors: [{ messageId: 'missingAttribution' }],
+            },
+            {
                 name: 'the same hole on the workflow side',
                 code: `db.workflowRun.create({ data: { tenantId: t, workflowKey: k } });`,
                 errors: [{ messageId: 'missingAttribution' }],

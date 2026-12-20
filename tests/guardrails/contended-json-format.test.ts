@@ -423,7 +423,13 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `docs/infleqt-audit-roadmap.md` ('o' < 's'; 'inflec' < 'infleq'),
         // +3/-0. RECOMPUTED over the merged file with the guard's own
         // `keyOrderSha`, not picked from either side.
-        keyOrderSha: '36d06e8ec80c25301ee2479f85e1b78e9ae439cec502214e5ece64572543f8a1',
+        //
+        // Moved 2026-12-20 by one sorted ADDITION, docs/agent-memory-design.md
+        // (agent memory, Step 1), after
+        // `docs/agent-harness-scanner-onboarding.md` and before
+        // `docs/agent-skill-standard.md` ('agent-h' < 'agent-m' < 'agent-s'),
+        // +3/-0, recomputed with the guard's own `keyOrderSha`.
+        keyOrderSha: 'd65214a4f14bc9c9b29d08f5130d302297b44d2db531ecc3612ba6a427f341ae',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

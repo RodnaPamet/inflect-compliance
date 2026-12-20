@@ -1,0 +1,228 @@
+/**
+ * Agent memory — repository (agent memory, Step 1; `docs/agent-memory-design.md`).
+ *
+ * The ONLY writer of `AgentMemory` (`tests/guards/agent-memory-single-write-seam.test.ts`).
+ * Every call runs inside `runInTenantContext` at the usecase layer, so `db` is
+ * the tenant-bound client and RLS holds the tenant; every query ALSO names
+ * `tenantId` and `agentId`, because inside a tenant a memory is its agent's
+ * alone and that half is a WHERE, not a policy.
+ *
+ * Three rules every method keeps:
+ *
+ *   - A LIVE read is `supersededAt IS NULL AND expiresAt > now`. There is one
+ *     helper for it (`liveWhere`), so no reader can forget the expiry.
+ *   - `memoryText` and `memoryEmbedding` never appear in a `where` or an
+ *     `orderBy`: they are ciphertext at rest, so a comparison would compare
+ *     ciphertext. Dedupe is by `textDigest`.
+ *   - Every `findMany` is bounded, and a capped read takes ONE MORE row than it
+ *     returns, so "exactly the cap" and "more than the cap" are told apart.
+ */
+import type { Prisma } from '@prisma/client';
+import type { PrismaTx } from '@/lib/db-context';
+import type { RequestContext } from '../types';
+
+/** The most live memories one agent may hold. A recall decrypts at most this many. */
+export const AGENT_MEMORY_MAX_LIVE = 500;
+
+/** The most rows the operator list returns per page. */
+export const AGENT_MEMORY_LIST_MAX = 200;
+
+/** The columns an operator read returns: never the vector. */
+const LIST_SELECT = {
+    id: true,
+    agentId: true,
+    policyCardVersion: true,
+    profileVersion: true,
+    sourceRunId: true,
+    memoryText: true,
+    category: true,
+    provenance: true,
+    guardVerdict: true,
+    guardRuleIds: true,
+    subjectUserId: true,
+    supersedesId: true,
+    supersededAt: true,
+    expiresAt: true,
+    createdAt: true,
+} as const satisfies Prisma.AgentMemorySelect;
+
+export type AgentMemoryListRow = Prisma.AgentMemoryGetPayload<{ select: typeof LIST_SELECT }>;
+
+/** The columns recall reads: the vector and its space, and the text to return. */
+const RECALL_SELECT = {
+    id: true,
+    memoryText: true,
+    memoryEmbedding: true,
+    embeddingRevision: true,
+    embeddingDims: true,
+    category: true,
+    provenance: true,
+    policyCardVersion: true,
+    sourceRunId: true,
+    createdAt: true,
+    expiresAt: true,
+} as const satisfies Prisma.AgentMemorySelect;
+
+export type AgentMemoryRecallRow = Prisma.AgentMemoryGetPayload<{ select: typeof RECALL_SELECT }>;
+
+/** One memory to insert, already sanitised, digested, encoded and guarded by the usecase. */
+export interface AgentMemoryInsert {
+    readonly agentId: string;
+    readonly policyCardVersion: number;
+    readonly profileVersion: number | null;
+    readonly sourceRunId: string | null;
+    readonly memoryText: string;
+    readonly memoryEmbedding: string;
+    readonly embeddingRevision: string;
+    readonly embeddingDims: number;
+    readonly textDigest: string;
+    readonly category: string;
+    readonly guardVerdict: string;
+    readonly guardRuleIds: readonly string[];
+    readonly subjectUserId: string | null;
+    readonly supersedesId: string | null;
+    readonly expiresAt: Date;
+}
+
+function liveWhere(ctx: RequestContext, agentId: string, now: Date): Prisma.AgentMemoryWhereInput {
+    return { tenantId: ctx.tenantId, agentId, supersededAt: null, expiresAt: { gt: now } };
+}
+
+export class AgentMemoryRepository {
+    /**
+     * One agent's memories for the operator, newest first. Live only, or with
+     * `includeHistory` also the superseded and expired ones. Reads one past
+     * `limit` and reports `truncated`.
+     */
+    static async listForAgent(
+        db: PrismaTx,
+        ctx: RequestContext,
+        agentId: string,
+        options: { readonly now: Date; readonly includeHistory: boolean; readonly limit: number },
+    ): Promise<{ rows: AgentMemoryListRow[]; truncated: boolean }> {
+        const limit = Math.max(1, Math.min(options.limit, AGENT_MEMORY_LIST_MAX));
+        const rows = await db.agentMemory.findMany({
+            where: options.includeHistory ? { tenantId: ctx.tenantId, agentId } : liveWhere(ctx, agentId, options.now),
+            select: LIST_SELECT,
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: limit + 1,
+        });
+        return { rows: rows.slice(0, limit), truncated: rows.length > limit };
+    }
+
+    /**
+     * Every LIVE memory of one agent, for recall, at most `AGENT_MEMORY_MAX_LIVE`.
+     * Reads one past the cap and reports `truncated`: a recall over part of the
+     * set is told so, never served as if it were the whole.
+     */
+    static async listLiveForRecall(
+        db: PrismaTx,
+        ctx: RequestContext,
+        agentId: string,
+        now: Date,
+    ): Promise<{ rows: AgentMemoryRecallRow[]; truncated: boolean }> {
+        const rows = await db.agentMemory.findMany({
+            where: liveWhere(ctx, agentId, now),
+            select: RECALL_SELECT,
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: AGENT_MEMORY_MAX_LIVE + 1,
+        });
+        return { rows: rows.slice(0, AGENT_MEMORY_MAX_LIVE), truncated: rows.length > AGENT_MEMORY_MAX_LIVE };
+    }
+
+    /** How many live memories the agent holds. */
+    static async countLive(db: PrismaTx, ctx: RequestContext, agentId: string, now: Date): Promise<number> {
+        return db.agentMemory.count({ where: liveWhere(ctx, agentId, now) });
+    }
+
+    /**
+     * The NOT-superseded rows of one agent carrying any of `digests`, live or
+     * expired: the partial unique index counts an expired row too, so the writer
+     * must see it to supersede it before learning the fact again.
+     */
+    static async findCurrentByDigests(
+        db: PrismaTx,
+        ctx: RequestContext,
+        agentId: string,
+        digests: readonly string[],
+    ): Promise<{ id: string; textDigest: string; expiresAt: Date }[]> {
+        if (digests.length === 0) return [];
+        return db.agentMemory.findMany({
+            where: { tenantId: ctx.tenantId, agentId, supersededAt: null, textDigest: { in: [...digests] } },
+            select: { id: true, textDigest: true, expiresAt: true },
+            take: digests.length,
+        });
+    }
+
+    /** The NOT-superseded rows of one agent among `ids`: what a supersede may name. */
+    static async findCurrentByIds(
+        db: PrismaTx,
+        ctx: RequestContext,
+        agentId: string,
+        ids: readonly string[],
+    ): Promise<{ id: string; expiresAt: Date }[]> {
+        if (ids.length === 0) return [];
+        return db.agentMemory.findMany({
+            where: { tenantId: ctx.tenantId, agentId, supersededAt: null, id: { in: [...ids] } },
+            select: { id: true, expiresAt: true },
+            take: ids.length,
+        });
+    }
+
+    /** Insert one memory. The usecase has done every check; the database holds the shape. */
+    static async insert(db: PrismaTx, ctx: RequestContext, row: AgentMemoryInsert): Promise<{ id: string }> {
+        return db.agentMemory.create({
+            data: {
+                tenantId: ctx.tenantId,
+                agentId: row.agentId,
+                policyCardVersion: row.policyCardVersion,
+                profileVersion: row.profileVersion,
+                sourceRunId: row.sourceRunId,
+                memoryText: row.memoryText,
+                memoryEmbedding: row.memoryEmbedding,
+                embeddingRevision: row.embeddingRevision,
+                embeddingDims: row.embeddingDims,
+                textDigest: row.textDigest,
+                category: row.category,
+                guardVerdict: row.guardVerdict,
+                guardRuleIds: [...row.guardRuleIds],
+                subjectUserId: row.subjectUserId,
+                supersedesId: row.supersedesId,
+                expiresAt: row.expiresAt,
+            },
+            select: { id: true },
+        });
+    }
+
+    /**
+     * Stamp memories as superseded, once. Conditional on `supersededAt IS NULL`,
+     * so the count is the caller's evidence that no concurrent writer got there
+     * first; the trigger refuses moving a stamp anyway.
+     */
+    static async stampSuperseded(
+        db: PrismaTx,
+        ctx: RequestContext,
+        agentId: string,
+        ids: readonly string[],
+        at: Date,
+    ): Promise<number> {
+        if (ids.length === 0) return 0;
+        const res = await db.agentMemory.updateMany({
+            where: { tenantId: ctx.tenantId, agentId, supersededAt: null, id: { in: [...ids] } },
+            data: { supersededAt: at },
+        });
+        return res.count;
+    }
+
+    /** Delete one memory outright, a person's act. Zero when it is not this agent's. */
+    static async deleteOne(db: PrismaTx, ctx: RequestContext, agentId: string, memoryId: string): Promise<number> {
+        const res = await db.agentMemory.deleteMany({ where: { tenantId: ctx.tenantId, agentId, id: memoryId } });
+        return res.count;
+    }
+
+    /** Delete every memory of one agent, history included, a person's act. */
+    static async deleteAllForAgent(db: PrismaTx, ctx: RequestContext, agentId: string): Promise<number> {
+        const res = await db.agentMemory.deleteMany({ where: { tenantId: ctx.tenantId, agentId } });
+        return res.count;
+    }
+}

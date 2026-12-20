@@ -188,6 +188,10 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // input and reaches no sink here.
     'src/app-layer/usecases/agent-365-messages.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-365-message-replies.ts — identifier bound elsewhere',
+    // Agent memory, Step 1: the memory usecase's audit rows carry the agent's
+    // id and name, the run id, the card version, counts, memory ids and keyed
+    // digests, each a local binding. The memory text reaches no sink.
+    'src/app-layer/usecases/agent-memory.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-oversight-settings.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-policy-card.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-proposal-sample-audit.ts — identifier bound elsewhere',
@@ -1023,7 +1027,13 @@ const SINK_FLOOR = 30;
 // warn lines: the run's id, the sandbox's gateway name (a parameter), the
 // deletion's outcome and a closed failure code, and the step's lifecycle. The
 // program, its input and its output reach no sink; nothing runs code yet.
-const MEASURED_HOLES = 289;
+// 289 -> 299 on 2026-12-20 (agent memory, Step 1). Ten holes, all
+// `identifier bound elsewhere`, in `usecases/agent-memory.ts`'s three audit
+// rows: the agent's id and name, the memory id, the deleted count, and the
+// write's run id, card version, written and duplicate counts, memory ids,
+// superseded ids and keyed digests, hoisted to consts so no helper call
+// sits in a sink. The memory text reaches no sink.
+const MEASURED_HOLES = 299;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

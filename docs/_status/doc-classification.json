@@ -35,6 +35,9 @@
         "docs/agent-harness-scanner-onboarding.md": {
             "class": "authoritative"
         },
+        "docs/agent-memory-design.md": {
+            "class": "living"
+        },
         "docs/agent-skill-standard.md": {
             "class": "authoritative"
         },

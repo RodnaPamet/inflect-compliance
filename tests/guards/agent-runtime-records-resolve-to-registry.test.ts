@@ -111,7 +111,7 @@ function lint(source: string, filename: string): Violation[] {
  * both known seams, because a narrowing that silently emptied would make every
  * clean result vacuous.
  */
-const AGENT_TABLE_ACCESSORS = ['agentProposal', 'workflowRun'] as const;
+const AGENT_TABLE_ACCESSORS = ['agentProposal', 'workflowRun', 'agentMemory'] as const;
 
 const CANDIDATES = repoFiles({ under: 'src', extensions: ['.ts'] }).filter((abs) => {
     const src = readFileSync(abs, 'utf8');
@@ -120,13 +120,14 @@ const CANDIDATES = repoFiles({ under: 'src', extensions: ['.ts'] }).filter((abs)
 
 describe('every agent runtime record resolves to the register', () => {
     it('the sweep found the write sites at all — otherwise a clean result is vacuous', () => {
-        // Two seams exist today: the propose-not-commit queue and the workflow
-        // engine. If this drops to zero the scan is looking at nothing and
+        // Three seams exist today: the propose-not-commit queue, the workflow
+        // engine and the agent memory store. If this drops to zero the scan is looking at nothing and
         // every assertion below passes for the wrong reason.
-        expect(CANDIDATES.length).toBeGreaterThanOrEqual(2);
+        expect(CANDIDATES.length).toBeGreaterThanOrEqual(3);
         const rels = CANDIDATES.map(repoRelative);
         expect(rels).toContain('src/app-layer/usecases/agent-proposals.ts');
         expect(rels).toContain('src/app-layer/usecases/workflow-runs.ts');
+        expect(rels).toContain('src/app-layer/repositories/AgentMemoryRepository.ts');
     });
 
     it('no create against an agent-attributed table omits agentId or the policy-card pin', () => {
