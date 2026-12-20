@@ -12,6 +12,8 @@
  *     live row holds per agent and fact.
  *   - At rest: both encrypted columns are ciphertext.
  *   - Expired and superseded rows are invisible to the live list and to recall.
+ *   - Step 3: the write embeds the text itself, so every row carries the seam's
+ *     vector and revision, and a stored vector ranks its own fact first.
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -35,6 +37,8 @@ import {
     type WriteExtractedMemoriesInput,
 } from '@/app-layer/usecases/agent-memory';
 import type { RequestContext } from '@/app-layer/types';
+import { StubEmbeddingProvider, stubVector } from '@/lib/ai/embeddings';
+import { rankMemories } from '@/lib/agentic/memory/similarity';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL }), transactionOptions: TENANT_TX_OPTIONS });
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -44,7 +48,13 @@ const SUITE = `amem-${randomUUID().slice(0, 8)}`;
 const TA = `t-${SUITE}-a`;
 const TB = `t-${SUITE}-b`;
 const USER = `u-${SUITE}`;
-const REV = 'inflect-local/intfloat/multilingual-e5-small@384';
+const REV = 'intfloat/multilingual-e5-small@384';
+// The write embeds its own texts (Step 3). Tests have no TEI, so the stub
+// stands in for the route; its revision is what every row should carry.
+const DIMS = 64;
+const stub = new StubEmbeddingProvider(DIMS);
+const EMBED = { embedder: () => ({ ok: true as const, provider: stub }) };
+const STUB_REV = `${stub.model}@${DIMS}`;
 
 const person = (tenantId: string): RequestContext =>
     makeRequestContext('OWNER', { tenantId, tenantSlug: tenantId, userId: USER });
@@ -56,11 +66,10 @@ function write(tenantId: string, agentId: string, facts: string[], extra: Partia
         agentId,
         sourceRunId: `run-${agentId}`,
         policyCardVersion: 1,
-        embeddingRevision: REV,
         retentionDays: 30,
-        items: facts.map((text, i) => ({ text, category: 'FACT', embedding: [1, i + 1, 0.5], guardVerdict: 'CLEAN' })),
+        items: facts.map((text) => ({ text, category: 'FACT', guardVerdict: 'CLEAN' })),
         ...extra,
-    });
+    }, EMBED);
 }
 
 async function status(p: Promise<unknown>): Promise<number> {
@@ -156,6 +165,34 @@ describeFn('agent memory: the store, its isolation and its database rules', () =
         expect(listed.memories.map((m) => m.text)).toEqual(['Evidence for A.5.15 lives in the GRC share.']);
     });
 
+    it('every row carries the seam’s vector and revision, and recall ranks its own fact first', async () => {
+        const ranker = await seedAgent(TA, 'a-ranker');
+        const res = await write(TA, ranker, [
+            'Access reviews run every quarter.',
+            'The backup window is Sunday night.',
+            'Vendor contracts sit with legal.',
+        ]);
+        const ids = res.results.map((r) => r.memoryId);
+        const recall = await runInTenantContext(person(TA), (db) =>
+            AgentMemoryRepository.listLiveForRecall(db, person(TA), ranker, new Date()),
+        );
+        const mine = recall.rows.filter((r) => ids.includes(r.id));
+        expect(mine).toHaveLength(3);
+        for (const row of mine) {
+            expect(row.embeddingRevision).toBe(STUB_REV);
+            expect(row.embeddingDims).toBe(DIMS);
+        }
+        const backup = mine.find((r) => r.id === ids[1])!;
+        expect(JSON.parse(backup.memoryEmbedding)).toEqual(stubVector('The backup window is Sunday night.', DIMS));
+
+        const ranked = rankMemories(stubVector('backup window sunday', DIMS), STUB_REV, mine, 3);
+        expect(ranked.ranked[0].id).toBe(ids[1]);
+        expect(ranked.otherRevision).toBe(0);
+        expect(ranked.unreadable).toBe(0);
+        // A query of another revision scores nothing.
+        expect(rankMemories(stubVector('backup window', DIMS), REV, mine, 3).ranked).toEqual([]);
+    });
+
     it('tenant B cannot list, delete or wipe tenant A’s memories', async () => {
         const res = await write(TA, agentA1, ['Tenant A only fact.']);
         const id = res.results[0].memoryId;
@@ -189,15 +226,14 @@ describeFn('agent memory: the store, its isolation and its database rules', () =
             agentId: agentA2,
             sourceRunId: 'r',
             policyCardVersion: 1,
-            embeddingRevision: REV,
             retentionDays: 30,
-            items: [{ text: 'smuggled', category: 'FACT', embedding: [1, 2, 3], guardVerdict: 'CLEAN' }],
-        }))).toBe(403);
+            items: [{ text: 'smuggled', category: 'FACT', guardVerdict: 'CLEAN' }],
+        }, EMBED))).toBe(403);
 
         // Nor replace one of agent two's memories from its own write.
         const target = two.memories[0].id;
         expect(await status(write(TA, agentA1, ['replacement'], {
-            items: [{ text: 'replacement', category: 'FACT', embedding: [1, 2, 3], guardVerdict: 'CLEAN', supersedesId: target }],
+            items: [{ text: 'replacement', category: 'FACT', guardVerdict: 'CLEAN', supersedesId: target }],
         }))).toBe(409);
         expect((await listAgentMemories(person(TA), agentA2)).memories.map((m) => m.id)).toEqual([target]);
 
@@ -215,7 +251,7 @@ describeFn('agent memory: the store, its isolation and its database rules', () =
         const first = await write(TA, agentA1, ['The audit window is Q1.']);
         const oldId = first.results[0].memoryId;
         const second = await write(TA, agentA1, ['The audit window is Q2.'], {
-            items: [{ text: 'The audit window is Q2.', category: 'FACT', embedding: [1, 2, 3], guardVerdict: 'CLEAN', supersedesId: oldId }],
+            items: [{ text: 'The audit window is Q2.', category: 'FACT', guardVerdict: 'CLEAN', supersedesId: oldId }],
         });
         expect(second.results[0]).toMatchObject({ outcome: 'WRITTEN', supersededId: oldId });
 
@@ -290,11 +326,10 @@ describeFn('agent memory: the store, its isolation and its database rules', () =
                 agentId: agentA2,
                 sourceRunId: 'run-later',
                 policyCardVersion: 1,
-                embeddingRevision: REV,
-                retentionDays: 30,
-                items: [{ text: 'A short-lived fact.', category: 'FACT', embedding: [1, 2, 3], guardVerdict: 'CLEAN' }],
+                    retentionDays: 30,
+                items: [{ text: 'A short-lived fact.', category: 'FACT', guardVerdict: 'CLEAN' }],
             },
-            { now: later },
+            { now: later, ...EMBED },
         );
         expect(relearned.results[0]).toMatchObject({ outcome: 'WRITTEN', supersededId: id });
     });

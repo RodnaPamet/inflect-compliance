@@ -8,8 +8,10 @@
 import { makeRequestContext } from '../helpers/make-context';
 import type { RequestContext } from '@/app-layer/types';
 import { AppError } from '@/lib/errors/types';
+import { StubEmbeddingProvider, stubVector, type EmbeddingProvider } from '@/lib/ai/embeddings';
 
 const mockDb = {
+    tenantSecuritySettings: { findUnique: jest.fn() },
     registeredAgent: { findFirst: jest.fn() },
     agentMemory: {
         findMany: jest.fn(),
@@ -54,7 +56,6 @@ function input(items: WriteExtractedMemoriesInput['items'], extra: Partial<Write
         agentId: AGENT,
         sourceRunId: 'run-1',
         policyCardVersion: 3,
-        embeddingRevision: 'inflect-local/intfloat/multilingual-e5-small@384',
         retentionDays: 30,
         items,
         ...extra,
@@ -64,7 +65,6 @@ function input(items: WriteExtractedMemoriesInput['items'], extra: Partial<Write
 const item = (text: string, extra: Record<string, unknown> = {}) => ({
     text,
     category: 'FACT' as const,
-    embedding: [0.1, 0.2, 0.3],
     guardVerdict: 'CLEAN' as const,
     ...extra,
 });
@@ -81,10 +81,25 @@ async function refusal(p: Promise<unknown>): Promise<{ status: number; reason: u
     throw new Error('expected a refusal');
 }
 
+// The write embeds its own texts (Step 3); the stub stands in for the route.
+const DIMS = 64;
+const stub = new StubEmbeddingProvider(DIMS);
+const stubEmbed = jest.fn((texts: readonly string[], opts: { inputType: 'query' | 'passage' }) => stub.embed(texts, opts));
+const provider: EmbeddingProvider = {
+    providerId: stub.providerId,
+    specifier: stub.specifier,
+    model: stub.model,
+    dimensions: DIMS,
+    embed: stubEmbed,
+};
+const embedder = jest.fn(() => ({ ok: true as const, provider }));
+const OPTS = { now: NOW, embedder };
+
 let created = 0;
 beforeEach(() => {
     jest.clearAllMocks();
     created = 0;
+    mockDb.tenantSecuritySettings.findUnique.mockResolvedValue({ aiResidency: 'EXTERNAL' });
     mockDb.registeredAgent.findFirst.mockResolvedValue({ id: AGENT, name: 'Evidence helper', status: 'ACTIVE' });
     mockDb.agentMemory.findMany.mockResolvedValue([]);
     mockDb.agentMemory.count.mockResolvedValue(0);
@@ -97,7 +112,7 @@ beforeEach(() => {
 
 describe('who may write a memory', () => {
     it('the agent’s own run writes, and the row names the agent and the card version', async () => {
-        const res = await writeExtractedMemories(runCtx(), input([item('Evidence goes to the GRC folder.')]), { now: NOW });
+        const res = await writeExtractedMemories(runCtx(), input([item('Evidence goes to the GRC folder.')]), OPTS);
         expect(res).toMatchObject({ written: 1, duplicates: 0 });
         const data = mockDb.agentMemory.create.mock.calls[0][0].data;
         expect(data).toMatchObject({
@@ -107,8 +122,9 @@ describe('who may write a memory', () => {
             sourceRunId: 'run-1',
             category: 'FACT',
             guardVerdict: 'CLEAN',
-            embeddingDims: 3,
-            memoryEmbedding: '[0.1,0.2,0.3]',
+            embeddingDims: DIMS,
+            embeddingRevision: `stub-feature-hash@1@${DIMS}`,
+            memoryEmbedding: JSON.stringify(stubVector('Evidence goes to the GRC folder.', DIMS)),
         });
         expect(data.expiresAt).toEqual(new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000));
     });
@@ -119,7 +135,7 @@ describe('who may write a memory', () => {
             runCtx({ agentId: 'agent-2' }),
             makeRequestContext('ADMIN', { actorType: 'JOB' }),
         ]) {
-            expect(await refusal(writeExtractedMemories(ctx, input([item('x fact')]), { now: NOW }))).toEqual({
+            expect(await refusal(writeExtractedMemories(ctx, input([item('x fact')]), OPTS))).toEqual({
                 status: 403,
                 reason: 'NOT_THE_AGENTS_OWN_RUN',
             });
@@ -129,7 +145,7 @@ describe('who may write a memory', () => {
 
     it('an agent that is not ACTIVE writes nothing', async () => {
         mockDb.registeredAgent.findFirst.mockResolvedValue({ id: AGENT, name: 'A', status: 'SUSPENDED' });
-        expect(await refusal(writeExtractedMemories(runCtx(), input([item('a fact')]), { now: NOW }))).toEqual({
+        expect(await refusal(writeExtractedMemories(runCtx(), input([item('a fact')]), OPTS))).toEqual({
             status: 409,
             reason: 'AGENT_NOT_ACTIVE',
         });
@@ -141,12 +157,14 @@ describe('who may write a memory', () => {
             input([item('a fact', { extra: 1 })]),
             input([item('a fact', { category: 'HEALTH' })]),
             input([item('a fact', { guardVerdict: 'FLAGGED' })]),
-            input([item('a fact', { embedding: [] })]),
+            // The caller hands text only: a vector or a revision of its own is refused.
+            input([item('a fact', { embedding: [1, 2, 3] })]),
+            { ...input([item('a fact')]), embeddingRevision: 'mine@3' } as WriteExtractedMemoriesInput,
             { ...input([item('a fact')]), tenantId: 'other' } as WriteExtractedMemoriesInput,
             input([item('a fact')], { retentionDays: 366 }),
             input(Array.from({ length: 51 }, (_, i) => item(`fact ${i}`))),
         ]) {
-            expect((await refusal(writeExtractedMemories(runCtx(), bad, { now: NOW }))).status).toBe(400);
+            expect((await refusal(writeExtractedMemories(runCtx(), bad, OPTS))).status).toBe(400);
         }
         expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
     });
@@ -154,12 +172,12 @@ describe('who may write a memory', () => {
 
 describe('what the write decides before it writes', () => {
     it('sanitises the text, and a text that sanitises to nothing is refused by name', async () => {
-        await writeExtractedMemories(runCtx(), input([item('<b>Use</b> the <script>x()</script>shared drive')]), { now: NOW });
+        await writeExtractedMemories(runCtx(), input([item('<b>Use</b> the <script>x()</script>shared drive')]), OPTS);
         const stored: string = mockDb.agentMemory.create.mock.calls[0][0].data.memoryText;
         expect(stored).not.toContain('<');
         expect(stored).not.toContain('>');
         expect(stored).toContain('shared drive');
-        expect(await refusal(writeExtractedMemories(runCtx(), input([item('<script></script>')]), { now: NOW }))).toEqual({
+        expect(await refusal(writeExtractedMemories(runCtx(), input([item('<script></script>')]), OPTS))).toEqual({
             status: 400,
             reason: 'MEMORY_TEXT_EMPTY',
         });
@@ -168,7 +186,7 @@ describe('what the write decides before it writes', () => {
     it('a fact the agent already holds live is a DUPLICATE and writes nothing', async () => {
         const digest = agentMemoryDigest('tenant-1', 'Evidence goes to the GRC folder.');
         mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'held', textDigest: digest, expiresAt: LATER }]);
-        const res = await writeExtractedMemories(runCtx(), input([item('evidence  goes to the GRC FOLDER.')]), { now: NOW });
+        const res = await writeExtractedMemories(runCtx(), input([item('evidence  goes to the GRC FOLDER.')]), OPTS);
         expect(res.results).toEqual([{ outcome: 'DUPLICATE', memoryId: 'held' }]);
         expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
         expect(mockDb.agentMemory.updateMany).not.toHaveBeenCalled();
@@ -177,13 +195,13 @@ describe('what the write decides before it writes', () => {
     it('a repeated fact never retires the memory it names', async () => {
         const digest = agentMemoryDigest('tenant-1', 'same fact');
         mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'held', textDigest: digest, expiresAt: LATER }]);
-        const res = await writeExtractedMemories(runCtx(), input([item('same fact', { supersedesId: 'other' })]), { now: NOW });
+        const res = await writeExtractedMemories(runCtx(), input([item('same fact', { supersedesId: 'other' })]), OPTS);
         expect(res.results).toEqual([{ outcome: 'DUPLICATE', memoryId: 'held' }]);
         expect(mockDb.agentMemory.updateMany).not.toHaveBeenCalled();
     });
 
     it('the same fact twice in one write is one row', async () => {
-        const res = await writeExtractedMemories(runCtx(), input([item('One fact'), item('one   FACT')]), { now: NOW });
+        const res = await writeExtractedMemories(runCtx(), input([item('One fact'), item('one   FACT')]), OPTS);
         expect(res.results).toEqual([
             { outcome: 'WRITTEN', memoryId: 'mem-1', supersededId: null },
             { outcome: 'DUPLICATE', memoryId: 'mem-1' },
@@ -194,7 +212,7 @@ describe('what the write decides before it writes', () => {
     it('an expired row with the same fact is superseded first, so the fact is learned again', async () => {
         const digest = agentMemoryDigest('tenant-1', 'old fact');
         mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'stale', textDigest: digest, expiresAt: EARLIER }]);
-        const res = await writeExtractedMemories(runCtx(), input([item('old fact')]), { now: NOW });
+        const res = await writeExtractedMemories(runCtx(), input([item('old fact')]), OPTS);
         expect(res.results).toEqual([{ outcome: 'WRITTEN', memoryId: 'mem-1', supersededId: 'stale' }]);
         const stamp = mockDb.agentMemory.updateMany.mock.calls[0][0];
         expect(stamp.where).toMatchObject({ tenantId: 'tenant-1', agentId: AGENT, supersededAt: null, id: { in: ['stale'] } });
@@ -208,7 +226,7 @@ describe('what the write decides before it writes', () => {
     it('a memory to replace must be a current memory of the same agent', async () => {
         mockDb.agentMemory.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
         expect(
-            await refusal(writeExtractedMemories(runCtx(), input([item('new fact', { supersedesId: 'gone' })]), { now: NOW })),
+            await refusal(writeExtractedMemories(runCtx(), input([item('new fact', { supersedesId: 'gone' })]), OPTS)),
         ).toEqual({ status: 409, reason: 'SUPERSEDED_TARGET_GONE' });
         expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
     });
@@ -217,14 +235,14 @@ describe('what the write decides before it writes', () => {
         mockDb.agentMemory.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'target', expiresAt: LATER }]);
         mockDb.agentMemory.count.mockResolvedValue(AGENT_MEMORY_MAX_LIVE);
         // Full, but the replacement retires one live row for the one it adds.
-        const res = await writeExtractedMemories(runCtx(), input([item('new fact', { supersedesId: 'target' })]), { now: NOW });
+        const res = await writeExtractedMemories(runCtx(), input([item('new fact', { supersedesId: 'target' })]), OPTS);
         expect(res.results).toEqual([{ outcome: 'WRITTEN', memoryId: 'mem-1', supersededId: 'target' }]);
         expect(mockDb.agentMemory.create.mock.calls[0][0].data.supersedesId).toBe('target');
     });
 
     it('a full memory refuses the whole write', async () => {
         mockDb.agentMemory.count.mockResolvedValue(AGENT_MEMORY_MAX_LIVE);
-        expect(await refusal(writeExtractedMemories(runCtx(), input([item('a'), item('b')]), { now: NOW }))).toEqual({
+        expect(await refusal(writeExtractedMemories(runCtx(), input([item('a'), item('b')]), OPTS))).toEqual({
             status: 409,
             reason: 'AGENT_MEMORY_FULL',
         });
@@ -235,7 +253,7 @@ describe('what the write decides before it writes', () => {
         const digest = agentMemoryDigest('tenant-1', 'old fact');
         mockDb.agentMemory.findMany.mockResolvedValueOnce([{ id: 'stale', textDigest: digest, expiresAt: EARLIER }]);
         mockDb.agentMemory.updateMany.mockResolvedValueOnce({ count: 0 });
-        expect(await refusal(writeExtractedMemories(runCtx(), input([item('old fact')]), { now: NOW }))).toEqual({
+        expect(await refusal(writeExtractedMemories(runCtx(), input([item('old fact')]), OPTS))).toEqual({
             status: 409,
             reason: 'CONCURRENT_CHANGE',
         });
@@ -243,10 +261,61 @@ describe('what the write decides before it writes', () => {
     });
 });
 
+describe('the write embeds the text itself (Step 3)', () => {
+    it('each distinct fact is embedded once, as a passage, on the sanitised text', async () => {
+        await writeExtractedMemories(runCtx(), input([item('One fact'), item('one   FACT'), item('<b>Two</b> fact')]), OPTS);
+        expect(stubEmbed).toHaveBeenCalledTimes(1);
+        const [texts, opts] = stubEmbed.mock.calls[0];
+        expect(texts).toEqual(['One fact', 'Two fact']);
+        expect(opts).toEqual({ inputType: 'passage' });
+        expect(embedder).toHaveBeenCalledWith({ residency: 'EXTERNAL' });
+    });
+
+    it('the row stores the seam’s vector and revision, and the audit names the revision', async () => {
+        await writeExtractedMemories(runCtx(), input([item('a fact')]), OPTS);
+        const data = mockDb.agentMemory.create.mock.calls[0][0].data;
+        expect(JSON.parse(data.memoryEmbedding)).toEqual(stubVector('a fact', DIMS));
+        expect(mockLogEvent.mock.calls[0][2].detailsJson.after.embeddingRevision).toBe(`stub-feature-hash@1@${DIMS}`);
+    });
+
+    it('a refused route writes nothing and says why', async () => {
+        embedder.mockReturnValueOnce({ ok: false, reason: 'EMBED_ROUTE_NOT_CONFIGURED' } as never);
+        let details: Record<string, unknown> | undefined;
+        try {
+            await writeExtractedMemories(runCtx(), input([item('a fact')]), OPTS);
+        } catch (err) {
+            details = (err as AppError).details as Record<string, unknown>;
+            expect((err as AppError).status).toBe(409);
+        }
+        expect(details).toEqual({
+            reason: 'MEMORY_EMBEDDING_UNAVAILABLE',
+            embedding: 'ROUTE_REFUSED',
+            route: 'EMBED_ROUTE_NOT_CONFIGURED',
+        });
+        expect(mockDb.registeredAgent.findFirst).not.toHaveBeenCalled();
+        expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
+        expect(mockLogEvent).not.toHaveBeenCalled();
+    });
+
+    it('a service failure writes nothing', async () => {
+        stubEmbed.mockResolvedValueOnce({ ok: false, reason: 'TIMEOUT' });
+        expect(await refusal(writeExtractedMemories(runCtx(), input([item('a fact')]), OPTS))).toEqual({
+            status: 409,
+            reason: 'MEMORY_EMBEDDING_UNAVAILABLE',
+        });
+        expect(mockDb.agentMemory.create).not.toHaveBeenCalled();
+    });
+
+    it('nothing is embedded for a write the run may not make', async () => {
+        await refusal(writeExtractedMemories(makeRequestContext('OWNER'), input([item('a fact')]), OPTS));
+        expect(embedder).not.toHaveBeenCalled();
+    });
+});
+
 describe('what reaches the audit row', () => {
     it('ids, digests and counts, never the text', async () => {
         const secretish = 'The vendor Acme keeps its SOC 2 report at the portal.';
-        await writeExtractedMemories(runCtx(), input([item(secretish)]), { now: NOW });
+        await writeExtractedMemories(runCtx(), input([item(secretish)]), OPTS);
         expect(mockLogEvent).toHaveBeenCalledTimes(1);
         const payload = mockLogEvent.mock.calls[0][2];
         expect(payload.action).toBe('AGENT_MEMORY_WRITTEN');
