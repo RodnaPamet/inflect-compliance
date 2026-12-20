@@ -28,6 +28,8 @@
  *   write <name> <text>   store text at /work/out/<name>
  *   big <n>               print n bytes of 'x' (an over-cap output)
  *   exit <code>           stop with that exit code
+ *   hang                  hold the exec open until the sandbox is deleted, then
+ *                         end it with UNAVAILABLE (a kill during a code call)
  *
  * and `code-runner collect` writes the base64 tar of /work/out to stdout.
  *
@@ -63,6 +65,12 @@ export class FakeOpenShellGateway {
     deletes: 'COMPLETED' | 'ACCEPTED' | 'FAIL' = 'COMPLETED';
     /** Every exec the fake answered, in order: the sandbox and the command. */
     readonly execs: Array<{ sandbox: string; command: string[] }> = [];
+    /**
+     * Execs held open by a `hang` program, by sandbox name (Step 6). Deleting
+     * the sandbox ends each with an error, as a real gateway's exec stream
+     * ends when its container is removed.
+     */
+    readonly hanging = new Map<string, any[]>();
     private pendingDeletion = new Set<string>();
     private seq = 0;
     private server: any = null;
@@ -124,6 +132,15 @@ export class FakeOpenShellGateway {
                     stdout.push(v);
                 } else if (op === 'write') sbx.files.set(`/work/out/${a}`, rest.join(' '));
                 else if (op === 'big') stdout.push('x'.repeat(Number(a)));
+                else if (op === 'hang') {
+                    // Held until the sandbox is deleted: what a kill during a
+                    // code call meets. Nothing is written, and the stream
+                    // never ends on its own.
+                    const held = this.hanging.get(sbx.name) ?? [];
+                    held.push(call);
+                    this.hanging.set(sbx.name, held);
+                    return;
+                }
                 else if (op === 'exit') {
                     exit = Number(a);
                     break;
@@ -141,6 +158,14 @@ export class FakeOpenShellGateway {
         for (const t of stderr) call.write({ stderr: { data: Buffer.from(t) } });
         call.write({ exit: { exit_code: exit } });
         call.end();
+    }
+
+    /** End every exec a `hang` program holds in `name`, as its container going away does. */
+    private endHanging(name: string): void {
+        for (const call of this.hanging.get(name) ?? []) {
+            call.emit('error', { code: grpc.status.UNAVAILABLE, details: 'the sandbox was deleted' });
+        }
+        this.hanging.delete(name);
     }
 
     private handlers(): Record<string, (call: any, cb?: any) => void> {
@@ -168,6 +193,7 @@ export class FakeOpenShellGateway {
                     // An ACCEPTED delete is performed by the first read after it.
                     this.pendingDeletion.delete(name);
                     this.sandboxes.delete(name);
+                    this.endHanging(name);
                 }
                 const sbx = this.sandboxes.get(name);
                 if (!sbx) return cb({ code: grpc.status.NOT_FOUND, details: 'no such sandbox' });
@@ -184,6 +210,7 @@ export class FakeOpenShellGateway {
                     return cb(null, { outcome: 'DELETION_OUTCOME_ACCEPTED' });
                 }
                 this.sandboxes.delete(name);
+                this.endHanging(name);
                 cb(null, { outcome: 'DELETION_OUTCOME_COMPLETED' });
             },
             ExecSandbox: (call: any) => {
