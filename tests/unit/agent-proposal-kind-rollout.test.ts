@@ -34,6 +34,7 @@ import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import { PROPOSAL_KIND_BY_PROPOSE_TOOL } from '@/lib/agentic/agent-recertification';
 import {
+    EVIDENCE_PROPOSALS_IMPLEMENTED,
     MODULE_PROPOSALS_IMPLEMENTED,
     PROCESS_MAP_PROPOSALS_IMPLEMENTED,
     withheldProposalDiff,
@@ -61,12 +62,17 @@ const ROLLOUT: Readonly<Record<PrismaAgentProposalKind, Stage>> = {
     // P11.3c3: a module's record, read by every surface in deploy 1 and
     // written by the module propose tools once its brake is released.
     MODULE: MODULE_PROPOSALS_IMPLEMENTED ? 'WRITTEN' : 'READ_ONLY',
+    // Agent code execution, Step 5: a code run's file asked to become
+    // Evidence. Composed by a person on the run page; no propose tool queues
+    // it. Read by every surface in deploy 1, written once its brake is released.
+    EVIDENCE: EVIDENCE_PROPOSALS_IMPLEMENTED ? 'WRITTEN' : 'READ_ONLY',
 };
 
 /** The brake each READ_ONLY kind carries; a READ_ONLY kind without one fails. */
 const BRAKE: Partial<Record<PrismaAgentProposalKind, boolean>> = {
     PROCESS_MAP: PROCESS_MAP_PROPOSALS_IMPLEMENTED,
     MODULE: MODULE_PROPOSALS_IMPLEMENTED,
+    EVIDENCE: EVIDENCE_PROPOSALS_IMPLEMENTED,
 };
 
 /** Every module, held: the whole catalogue, legacy and module tools alike. */
@@ -89,6 +95,10 @@ describe('every AgentProposalKind is classified', () => {
 
     it('MODULE is WRITTEN exactly while its brake is released', () => {
         expect(ROLLOUT.MODULE === 'WRITTEN').toBe(BRAKE.MODULE);
+    });
+
+    it('EVIDENCE is WRITTEN exactly while its brake is released', () => {
+        expect(ROLLOUT.EVIDENCE === 'WRITTEN').toBe(BRAKE.EVIDENCE);
     });
 });
 
@@ -138,8 +148,8 @@ describe('a brake withdraws its propose tool as well as refusing its kind (#5053
     });
 });
 
-// No kind is READ_ONLY today. The block stays for the next one; an empty table
-// is not handed to `describe.each`, which refuses it.
+// READ_ONLY kinds, when there are any (EVIDENCE in Step 5's deploy 1). An empty
+// table is not handed to `describe.each`, which refuses it.
 const describeReadOnly = READ_ONLY.length > 0 ? describe.each(READ_ONLY.map((k) => [k])) : null;
 describeReadOnly?.('a READ_ONLY kind (%s) has no writer', (kind: PrismaAgentProposalKind) => {
     it('carries a brake, and it is engaged (IMPLEMENTED=false)', () => {
@@ -184,7 +194,7 @@ describe('with the PROCESS_MAP brake engaged, the review diff withholds Approve'
 
     it('and only PROCESS_MAP: every other kind is never withheld by it', () => {
         for (const kind of Object.keys(ROLLOUT).filter((k) => k !== 'PROCESS_MAP')) {
-            expect(withheldProposalDiff(kind, false, true)).toBeNull();
+            expect(withheldProposalDiff(kind, false, true, true)).toBeNull();
         }
     });
 
@@ -202,7 +212,7 @@ describe('with the MODULE brake engaged, the review diff withholds Approve (P11.
 
     it('and only MODULE: every other kind is never withheld by it', () => {
         for (const kind of Object.keys(ROLLOUT).filter((k) => k !== 'MODULE')) {
-            expect(withheldProposalDiff(kind, true, false)).toBeNull();
+            expect(withheldProposalDiff(kind, true, false, true)).toBeNull();
         }
     });
 
@@ -215,6 +225,29 @@ describe('with the MODULE brake engaged, the review diff withholds Approve (P11.
         expect(moduleTools.length).toBeGreaterThan(0);
         expect(moduleTools.every((t) => t.kind === 'MODULE')).toBe(true);
         expect(PROPOSE_TOOLS.some((t) => t.kind === 'MODULE')).toBe(false);
+    });
+});
+
+describe('with the EVIDENCE brake engaged, the review diff withholds Approve (code execution, Step 5)', () => {
+    it('EVIDENCE is shown as KIND_NOT_APPROVABLE, which is not reviewable', () => {
+        const diff = withheldProposalDiff('EVIDENCE', true, true, false);
+        expect(diff?.status).toBe('KIND_NOT_APPROVABLE');
+        expect(isDiffReviewable(diff!)).toBe(false);
+    });
+
+    it('and only EVIDENCE: every other kind is never withheld by it', () => {
+        for (const kind of Object.keys(ROLLOUT).filter((k) => k !== 'EVIDENCE')) {
+            expect(withheldProposalDiff(kind, true, true, false)).toBeNull();
+        }
+    });
+
+    it('released, nothing is withheld', () => {
+        expect(withheldProposalDiff('EVIDENCE', true, true, true)).toBeNull();
+    });
+
+    it('no propose tool queues it: only a person on the run page composes one', () => {
+        expect(CATALOGUE.some((t) => t.kind === 'EVIDENCE')).toBe(false);
+        expect(Object.values(PROPOSAL_KIND_BY_PROPOSE_TOOL)).not.toContain('EVIDENCE');
     });
 });
 

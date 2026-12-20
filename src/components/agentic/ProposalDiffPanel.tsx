@@ -7,6 +7,7 @@ import { cn } from '@inflect/ui/lib/cn';
 import { isDiffReviewable, type ProposalDiff } from '@/lib/agentic/proposal-diff-status';
 import { proposalFieldLabelKey } from '@/lib/agentic/proposal-labels';
 import { ProcessMapProposalPreview } from '@/components/agentic/ProcessMapProposalPreview';
+import { CodeFileView } from '@/components/agentic/CodeFileView';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 
@@ -175,6 +176,19 @@ export function ProposalDiffPanel({
                 // not as two text fields (#5053). The preview carries the name
                 // and description `fields` would have listed.
                 <ProcessMapProposalPreview proposalId={proposalId} preview={diff.processMap} />
+            ) : diff.status === 'CREATE' && diff.evidenceFile ? (
+                // An evidence file is reviewed as the file approval uploads,
+                // beside its title, hash and controls (code execution, Step 5).
+                <>
+                    <ProposedOnlyList proposalId={proposalId} diff={diff} variant="create" />
+                    <CodeFileView
+                        runId={diff.evidenceFile.runId}
+                        artefactId={diff.evidenceFile.artefactId}
+                        fileName={diff.evidenceFile.fileName}
+                        display={diff.evidenceFile.display}
+                        showRunLink
+                    />
+                </>
             ) : diff.status === 'CREATE' ? (
                 <ProposedOnlyList proposalId={proposalId} diff={diff} variant="create" />
             ) : (

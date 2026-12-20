@@ -32,6 +32,8 @@ describe('the approve-permission table', () => {
             RISK: { CREATE: 'risks.create', UPDATE: 'risks.edit' },
             CONTROL: { CREATE: 'controls.create', UPDATE: 'controls.edit' },
             POLICY: { CREATE: 'policies.create', UPDATE: 'policies.edit' },
+            // Code execution, Step 5: approving uploads the file as evidence.
+            EVIDENCE: { CREATE: 'evidence.upload', UPDATE: 'evidence.upload' },
         });
         expect(approvePermissionFor('PROCESS_MAP')).toBe('processes.edit');
         expect(approvePermissionFor('FINDING')).toBe('findings.create');
@@ -41,8 +43,9 @@ describe('the approve-permission table', () => {
         expect(approvePermissionFor('RISK', 'UPDATE')).toBe('risks.edit');
         expect(approvePermissionFor('CONTROL', 'UPDATE')).toBe('controls.edit');
         expect(approvePermissionFor('POLICY')).toBe('policies.create');
+        expect(approvePermissionFor('EVIDENCE')).toBe('evidence.upload');
         // EXTERNAL_WRITE creates no record of ours.
-        for (const kind of PROPOSAL_KINDS.filter((k) => !['PROCESS_MAP', 'FINDING', 'RISK', 'CONTROL', 'POLICY'].includes(k))) {
+        for (const kind of PROPOSAL_KINDS.filter((k) => !['PROCESS_MAP', 'FINDING', 'RISK', 'CONTROL', 'POLICY', 'EVIDENCE'].includes(k))) {
             expect({ kind, key: approvePermissionFor(kind) }).toEqual({ kind, key: null });
         }
         expect(approvePermissionFor('constructor')).toBeNull();
@@ -136,5 +139,25 @@ describe('the four-eyes rules are told apart (#5919)', () => {
             const texts = keys.map((k) => messages.agents.proposals.refused[k as string]);
             expect(new Set(texts).size).toBe(3);
         }
+    });
+});
+
+describe('an EVIDENCE file is approved by somebody who uploads evidence and can open its run (code execution, Step 5)', () => {
+    it.each(['OWNER', 'ADMIN'] as const)('%s may approve one', (role) => {
+        expect(viewerMayApproveProposal(viewer(role), 'EVIDENCE')).toBe(true);
+    });
+
+    it('an EDITOR uploads evidence but cannot open the run, so may not', () => {
+        expect(getPermissionsForRole('EDITOR').evidence.upload).toBe(true);
+        expect(viewerMayApproveProposal(viewer('EDITOR'), 'EVIDENCE')).toBe(false);
+    });
+
+    it.each(['READER', 'AUDITOR', 'AI_ADMIN'] as const)('%s may not (no role-tier write)', (role) => {
+        expect(viewerMayApproveProposal(viewer(role), 'EVIDENCE')).toBe(false);
+    });
+
+    it('a writer who can open the run but not upload evidence may not', () => {
+        const perms = getPermissionsForRole('ADMIN');
+        expect(viewerMayApproveProposal(viewer('ADMIN', { ...perms, evidence: { ...perms.evidence, upload: false } }), 'EVIDENCE')).toBe(false);
     });
 });

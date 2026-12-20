@@ -71,6 +71,15 @@ import { ExternalWriteProposalPayloadSchema } from '@/lib/agentic/external-write
 import { openApprovedExternalWrite } from '@/app-layer/usecases/external-write-approval';
 import { isDiffReviewable } from '@/lib/agentic/proposal-diff';
 import { MODULE_PROPOSALS_IMPLEMENTED, PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
+import { ProposedEvidenceSchema } from '@/lib/agentic/code-execution/proposed-evidence';
+import {
+    applyApprovedEvidence,
+    assertEvidenceProposalComposedByAPerson,
+    assertEvidenceProposalsAvailable,
+    assertMayApproveEvidenceProposal,
+    prepareEvidenceApproval,
+    type PreparedEvidence,
+} from '@/app-layer/usecases/evidence-proposal';
 import { moduleProposalAction, type RegisteredProposalAction } from '@/lib/modules/agent-proposals';
 import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import {
@@ -169,6 +178,14 @@ function moduleActionOfRow(row: { sourceModule: string | null; moduleAction: str
  * the proposer may see it, and approving runs the module's usecase as the
  * approver. CREATE-only, no target, never edited at approval. It too reached
  * the database in two deploys, behind `MODULE_PROPOSALS_IMPLEMENTED`.
+ *
+ * `EVIDENCE` (agent code execution, Step 5) is one of a code run's files,
+ * asked by a PERSON on the run page to become Evidence. No propose tool queues
+ * it. The payload names the file by artefact id and SHA-256
+ * (`ProposedEvidenceSchema`); approving re-reads the bytes and uploads them as
+ * Evidence in the approver's name (`evidence-proposal.ts`). CREATE-only, never
+ * edited at approval, and reaching the database in two deploys behind
+ * `EVIDENCE_PROPOSALS_IMPLEMENTED`.
  */
 export type AgentProposalKind =
     | 'RISK'
@@ -177,7 +194,8 @@ export type AgentProposalKind =
     | 'FINDING'
     | 'EXTERNAL_WRITE'
     | 'PROCESS_MAP'
-    | 'MODULE';
+    | 'MODULE'
+    | 'EVIDENCE';
 
 /**
  * WHAT a proposal would do. Mirrors the `AgentProposalOperation` enum.
@@ -775,6 +793,8 @@ export function parseProposalPayload(
             ? ExternalWriteProposalPayloadSchema
             : kind === 'PROCESS_MAP'
               ? ProposedProcessMapSchema
+              : kind === 'EVIDENCE'
+                ? ProposedEvidenceSchema
               : operation === 'UPDATE'
                 ? UPDATE_SCHEMA_BY_KIND[kind as UpdatableProposalKind]
                 : SCHEMA_BY_KIND[kind as keyof typeof SCHEMA_BY_KIND];
@@ -875,6 +895,18 @@ async function prepareProposalState(
             'A PROCESS_MAP proposal is CREATE-shaped: it proposes a new draft map and names no existing one.',
         );
     }
+    // ═══ EVIDENCE: THE BRAKE, THEN CREATE-ONLY, THEN A PERSON (Step 5) ═══
+    //
+    // Same placement and reasoning as PROCESS_MAP's above. A code run's file
+    // is asked for by a person on the run page; no propose tool reaches this,
+    // and a context on a key or as an agent is refused whatever path it took.
+    if (input.kind === 'EVIDENCE') {
+        assertEvidenceProposalsAvailable('propose');
+        if ((input.operation ?? 'CREATE') !== 'CREATE' || input.targetEntityId) {
+            throw badRequest('An EVIDENCE proposal is CREATE-shaped: it asks for new evidence and names no existing record.');
+        }
+        assertEvidenceProposalComposedByAPerson(ctx, input.composedByUserId);
+    }
     // ═══ MODULE: THE BRAKE, THEN CREATE-ONLY, THEN THE MODULE (P11.3c3) ═══
     //
     // Same placement and reasoning as PROCESS_MAP's above. A module proposal is
@@ -959,6 +991,14 @@ async function prepareProposalState(
             throw badRequest(`Proposed ${moduleAction.itemNoun} is invalid: ${stored.error.message}`);
         }
         sanitized = stored.data;
+    }
+    if (input.kind === 'EVIDENCE') {
+        // Re-parsed after sanitising, as a map is: sanitising can empty a title.
+        const reparsed = ProposedEvidenceSchema.safeParse(sanitized);
+        if (!reparsed.success) {
+            throw badRequest(`Proposed EVIDENCE is invalid: ${reparsed.error.message}`);
+        }
+        sanitized = reparsed.data;
     }
     if (input.kind === 'PROCESS_MAP') {
         // Re-parsed AFTER sanitising, because sanitising can empty a label
@@ -1931,6 +1971,22 @@ export async function approveAgentProposal(
         preparedModule = { action, stored: stored.data };
     }
 
+    // ═══ AN EVIDENCE FILE IS APPROVED EXACTLY AS IT WAS ASKED FOR (Step 5) ═══
+    //
+    // Refused while the brake is on, for the reason a PROCESS_MAP is. Then the
+    // stored payload is re-read and the file it names is read back and checked
+    // against the SHA-256 the proposal names, its type and size against the
+    // deployment's allowlist, and its controls against the workspace: all
+    // before the signature and the claim, so a refusal leaves the row PENDING.
+    let preparedEvidence: PreparedEvidence | null = null;
+    if (proposal.kind === 'EVIDENCE') {
+        assertEvidenceProposalsAvailable('approve');
+        preparedEvidence = await prepareEvidenceApproval(ctx, {
+            payloadJson: proposal.payloadJson,
+            hasEdits: parsedEdits !== undefined,
+        });
+    }
+
     // ═══ AN EXTERNAL WRITE IS APPROVED EXACTLY AS PROPOSED (#5317) ═══
     //
     // Its arguments and prior state are bound to what the paired read returned,
@@ -2113,6 +2169,13 @@ export async function approveAgentProposal(
     // reason: a refusal here leaves the row PENDING with no signature.
     if (preparedModule) {
         await assertMayApproveModuleProposal(ctx, proposal.id, preparedModule.action.permissionKey);
+    }
+    // ═══ AN EVIDENCE FILE'S APPROVER UPLOADS IT, AND CAN OPEN IT (Step 5) ═══
+    //
+    // Approval uploads the file as the approver, so `evidence.upload`; and the
+    // file lives on the run page, so the approver must be able to read it there.
+    if (preparedEvidence) {
+        await assertMayApproveEvidenceProposal(ctx, proposal.id);
     }
 
     // ═══ RECORD THIS HUMAN'S SIGNATURE. THE DATABASE ARBITRATES. ═══
@@ -2314,6 +2377,14 @@ export async function approveAgentProposal(
                     // Prepared before the claim; `null` only for another kind.
                     if (!preparedMap) throw badRequest('This proposal carries no process map');
                     createdEntityId = await applyApprovedProcessMap(ctx, preparedMap, proposal.id);
+                    break;
+                }
+                case 'EVIDENCE': {
+                    // Prepared before the claim; `null` only for another kind.
+                    // The ordinary evidence upload, as the approver: the scan,
+                    // the allowlist and the control-link rule are its own.
+                    if (!preparedEvidence) throw badRequest('This proposal carries no evidence file');
+                    createdEntityId = await applyApprovedEvidence(ctx, preparedEvidence);
                     break;
                 }
                 case 'MODULE': {

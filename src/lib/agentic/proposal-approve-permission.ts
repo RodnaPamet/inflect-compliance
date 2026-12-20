@@ -28,6 +28,7 @@ import type { PermissionSet } from '@/lib/permissions';
 import { hasPermission, type PermissionKey } from '@/lib/security/permission-key';
 import type { PROPOSAL_KINDS } from '@/lib/agentic/proposal-labels';
 import { moduleProposalEntry } from '@/lib/agentic/module-proposal-catalogue';
+import { mayReadAgentActivity } from '@/lib/agent-inventory-read';
 
 /** A proposal's operation. A row with none is a CREATE, as the approve usecase reads it. */
 export type ProposalApproveOperation = 'CREATE' | 'UPDATE';
@@ -43,6 +44,9 @@ export const PROPOSAL_KIND_APPROVE_PERMISSION: Readonly<
     // so the queue asks BEFORE the claim, for the reason the docstring gives.
     CONTROL: { CREATE: 'controls.create', UPDATE: 'controls.edit' },
     POLICY: { CREATE: 'policies.create', UPDATE: 'policies.edit' },
+    // Agent code execution, Step 5: approving uploads the file as evidence as
+    // the approver. CREATE-only; the UPDATE entry is never reached.
+    EVIDENCE: { CREATE: 'evidence.upload', UPDATE: 'evidence.upload' },
 };
 
 /** The extra key approving a `kind` proposal of `operation` needs, or null. */
@@ -79,5 +83,9 @@ export function viewerMayApproveProposal(
         return entry !== null && hasPermission(viewer.appPermissions, entry.permissionKey);
     }
     const key = approvePermissionFor(kind, operation);
-    return key === null || hasPermission(viewer.appPermissions, key);
+    if (key !== null && !hasPermission(viewer.appPermissions, key)) return false;
+    // An EVIDENCE file lives on the agent run it came from, so its approver
+    // must be able to open it there (`assertMayApproveEvidenceProposal`).
+    if (kind === 'EVIDENCE') return mayReadAgentActivity(viewer.appPermissions.admin);
+    return true;
 }

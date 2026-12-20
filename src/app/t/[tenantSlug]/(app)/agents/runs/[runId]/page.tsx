@@ -14,6 +14,9 @@ import { projectRunSteps } from '@/lib/agentic/run-step-projection';
 import { parseMountedSkillPins } from '@/lib/agentic/flue/skills/mount-gate';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity } from '@/lib/permissions';
+import { listRunCodeFiles } from '@/app-layer/usecases/agent-run-code';
+import { RUN_CODE_STEP_TOOL } from '@/lib/agentic/code-execution/code-step-view';
+import { EVIDENCE_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
 
 import { AgentRunDetailClient, type RunStepRow } from './AgentRunDetailClient';
 
@@ -104,6 +107,13 @@ export default async function AgentRunDetailPage({
     // decision on its proposal; a decided one names who decided and when. A
     // failed read shows no deferral rather than failing the page.
     const deferral = await readRunDeferralView(ctx, run.id).catch(() => null);
+    // THE RUN'S CODE FILES (agent code execution, Step 5), read only for a run
+    // that called `run_code`: names, sizes and hashes, never the bytes, which
+    // the file route serves. A failed read shows no files rather than failing
+    // the page; the program and its output still render from the steps.
+    const codeFiles = steps.some((s) => s.tool === RUN_CODE_STEP_TOOL)
+        ? await listRunCodeFiles(ctx, run.id).catch(() => [])
+        : [];
 
     return (
         <AgentRunDetailClient
@@ -136,6 +146,11 @@ export default async function AgentRunDetailPage({
             }}
             steps={steps}
             deferral={deferral}
+            codeFiles={codeFiles}
+            // "Attach as evidence" queues an EVIDENCE proposal, which this
+            // release accepts only once the kind's brake is released (deploy 2
+            // of Step 5); the proposing usecase refuses it otherwise.
+            canAttachEvidence={EVIDENCE_PROPOSALS_IMPLEMENTED}
             // The run replayed on its agent's drawing (Phase 5.4): an agent's
             // run only, and only where the tenant has the process-canvas
             // module, whose segment the view lives in. A failed read offers

@@ -37,6 +37,8 @@ import {
 import { withheldProposalDiff } from '@/lib/agentic/proposal-kind-rollout';
 import { previewStoredProcessMap } from '@/lib/processes/proposed-map-read';
 import { moduleProposalAction } from '@/lib/modules/agent-proposals';
+import { readProposedEvidence } from '@/lib/agentic/code-execution/proposed-evidence';
+import { namesInlineImage } from '@/lib/agentic/code-execution/code-file-kind';
 import type { RequestContext } from '@/app-layer/types';
 
 /**
@@ -151,6 +153,7 @@ export async function buildProposalDiffs(
 ): Promise<Map<string, ProposalDiff>> {
     assertCanRead(ctx);
     const targets = await readTargets(ctx, proposals);
+    const evidenceControls = await readEvidenceControlLabels(ctx, proposals);
 
     const out = new Map<string, ProposalDiff>();
     for (const p of proposals) {
@@ -182,6 +185,16 @@ export async function buildProposalDiffs(
         // the same schema. Anything this release cannot read withdraws Approve.
         if (p.kind === 'MODULE') {
             out.set(p.id, moduleProposalDiff(p));
+            continue;
+        }
+        // ═══ AN EVIDENCE FILE IS REVIEWED AS THE FILE IT NAMES (Step 5) ═══
+        //
+        // CREATE-shaped: the title, description, file name, size, hash and the
+        // controls by code and name, plus the file itself (`evidenceFile`), so
+        // the reviewer sees what approval uploads. A payload this release
+        // cannot read withdraws Approve, and approval refuses it the same way.
+        if (p.kind === 'EVIDENCE') {
+            out.set(p.id, evidenceProposalDiff(p, evidenceControls));
             continue;
         }
         const isUpdate = p.operation === 'UPDATE';
@@ -253,6 +266,59 @@ function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
             .map((line) => ({ field: line.field, before: null, after: line.value, changed: true, baseHasField: true })),
         baseDigest: null,
         comparedFieldCount: 0,
+    };
+}
+
+/**
+ * The controls every EVIDENCE proposal in the batch names, as `CODE name`, in
+ * ONE read. A control since deleted or never in this tenant is simply absent:
+ * the diff shows its id, and approval refuses it.
+ */
+async function readEvidenceControlLabels(
+    ctx: RequestContext,
+    proposals: readonly DiffableProposal[],
+): Promise<Map<string, string>> {
+    const ids = new Set<string>();
+    for (const p of proposals) {
+        if (p.kind !== 'EVIDENCE') continue;
+        for (const id of readProposedEvidence(p.payloadJson)?.controlIds ?? []) ids.add(id);
+    }
+    if (ids.size === 0) return new Map();
+    const rows = await runInTenantContext(ctx, (db) =>
+        db.control.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null },
+            select: { id: true, code: true, name: true },
+            take: ids.size,
+        }),
+    );
+    return new Map(rows.map((r) => [r.id, r.code ? `${r.code} ${r.name}` : r.name]));
+}
+
+/** The review diff of an EVIDENCE proposal: CREATE-shaped, the file beside it. */
+function evidenceProposalDiff(p: DiffableProposal, controls: ReadonlyMap<string, string>): ProposalDiff {
+    const read = p.operation === 'UPDATE' ? null : readProposedEvidence(p.payloadJson);
+    if (!read) return { status: 'PAYLOAD_UNREADABLE', fields: [], baseDigest: null, comparedFieldCount: 0 };
+    const line = (field: string, after: string) => ({ field, before: null, after, changed: true, baseHasField: true });
+    return {
+        status: 'CREATE',
+        fields: [
+            line('title', read.title),
+            ...(read.description ? [line('description', read.description)] : []),
+            line('fileName', read.fileName),
+            line('byteSize', String(read.byteSize)),
+            line('sha256', read.sha256),
+            ...(read.controlIds.length > 0
+                ? [line('controlIds', read.controlIds.map((id) => controls.get(id) ?? id).join(', '))]
+                : []),
+        ],
+        baseDigest: null,
+        comparedFieldCount: 0,
+        evidenceFile: {
+            runId: read.runId,
+            artefactId: read.artefactId,
+            fileName: read.fileName,
+            display: namesInlineImage(read.fileName) ? 'IMAGE' : 'DOWNLOAD',
+        },
     };
 }
 

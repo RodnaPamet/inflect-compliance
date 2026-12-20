@@ -592,6 +592,13 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // routes, which is the plan's "no second approval path" — and
     // `vr6-execution-overlay` asserts this file exports GET and nothing else.
     't/[tenantSlug]/agent-runs/[id]/checkpoint/route.ts',
+    // Agent code execution, Step 5 — a run's CODE FILES, the bytes its
+    // `run_code` calls left in /work/out, served under the run page's gate for
+    // the timeline (a chart inline, everything else a download), and "Attach as
+    // evidence", which QUEUES an EVIDENCE proposal and writes no Evidence. The
+    // page a person opens is the run detail page, which renders both.
+    't/[tenantSlug]/agent-runs/[id]/code-files/[artefactId]/route.ts',
+    't/[tenantSlug]/agent-runs/[id]/code-files/[artefactId]/evidence-proposal/route.ts',
     't/[tenantSlug]/agent-runs/route.ts',
     // #3674 (step 3a) — agent recertification. An access review whose subjects
     // are registered agents, driven from the access-review detail page

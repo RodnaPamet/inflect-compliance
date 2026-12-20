@@ -82,6 +82,8 @@ interface Harness {
     readonly offered: OfferedToolSet<OfferedTool>;
     /** Call one offered tool as an engine would, recording its TOOL_CALL step. */
     call(name: string, args: Record<string, unknown>, verdict?: 'CLEAN' | 'FLAGGED'): Promise<{ toolUseId: string; text: string }>;
+    /** The id of the last call made, returned or not (Step 5: a flagged call records nothing). */
+    lastToolUseId(): string;
 }
 
 async function harness(
@@ -102,6 +104,7 @@ async function harness(
     });
     const ctx = makeRequestContext('OWNER', { tenantId, tenantSlug: tenantId, userId: USER, runLeaseToken: lease });
     let seq = 0;
+    let last = '';
     const origins = new Map<string, number>();
     const code = openCodeExecutionRun({
         ctx,
@@ -127,6 +130,7 @@ async function harness(
             const tool = offered.tools.find((t) => t.tool.name === name);
             if (!tool) throw new Error(`${name} was not offered; got ${offered.tools.map((t) => t.tool.name).join(', ')}`);
             const toolUseId = `toolu_${randomUUID().replace(/-/g, '')}`;
+            last = toolUseId;
             const at = ++seq;
             origins.set(toolUseId, at);
             const text = await tool.run(args, toolUseId);
@@ -140,6 +144,7 @@ async function harness(
             });
             return { toolUseId, text };
         },
+        lastToolUseId: () => last,
     };
 }
 
@@ -247,12 +252,21 @@ describeFn('the run_code tool', () => {
     it('copies in a result this run\'s own tool returned, runs the program and keeps its files encrypted', async () => {
         const h = await tracked(TA);
         const earlier = await h.call('list_controls', {});
-        const { text } = await runCode(
+        const { text, toolUseId } = await runCode(
             h,
             ['cat in/controls.json', 'write chart.csv a,b', 'eprint done'].join('\n'),
             [{ name: 'controls', toolUseId: earlier.toolUseId }],
         );
         const r = resultOf(text);
+        // Step 5: what the engine records as the step's output, once, exactly
+        // what the model was shown, and nothing for any other call.
+        const released = h.code.binding.takeReleasedResult(toolUseId);
+        expect(released).toMatchObject({ exitCode: 0, stderr: 'done\n', runnerRefused: false, filesRefusedCount: 0 });
+        expect(released?.stdout).toBe(r.stdout);
+        expect(released?.files.map((f) => f.name)).toEqual(['chart.csv']);
+        expect(released).not.toHaveProperty('sandboxLifetimeRemainingMs');
+        expect(h.code.binding.takeReleasedResult(toolUseId)).toBeUndefined();
+        expect(h.code.binding.takeReleasedResult(earlier.toolUseId)).toBeUndefined();
         expect(r.exitCode).toBe(0);
         // The staged file is exactly what the model read, under the tool's name.
         expect(JSON.parse(r.stdout as string)).toEqual({ tool: 'list_controls', text: earlier.text });
@@ -317,6 +331,8 @@ describeFn('the run_code tool', () => {
         // The program text carries only hex, so it is the OUTPUT the guard catches.
         const planted = Buffer.from(`aws_access_key_id = ${AWS_KEY}`, 'utf8').toString('hex');
         await expect(runCode(h, `unhex ${planted}`)).rejects.toThrow(/ai_guard/);
+        // Step 5: a flagged result is never recorded as the step's output.
+        expect(h.code.binding.takeReleasedResult(h.lastToolUseId())).toBeUndefined();
         expect(h.offered.review.required).toBe(true);
         expect(h.offered.review.flags[0]).toMatchObject({ tool: RUN_CODE_TOOL_NAME, slice: 'result' });
         // And the latch holds for the rest of the run.

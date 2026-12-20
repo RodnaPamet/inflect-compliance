@@ -592,6 +592,8 @@ api	agent-runs	POST	ADMIT	ADMIT	REFUSE
 api	agent-runs/[id]	GET	ADMIT	ADMIT	REFUSE
 api	agent-runs/[id]/abort	POST	ADMIT	ADMIT	REFUSE
 api	agent-runs/[id]/checkpoint	GET	ADMIT	ADMIT	REFUSE
+api	agent-runs/[id]/code-files/[artefactId]	GET	ADMIT	ADMIT	REFUSE
+api	agent-runs/[id]/code-files/[artefactId]/evidence-proposal	POST	ADMIT	ADMIT	REFUSE
 api	agent-runs/[id]/decisions	GET	ADMIT	ADMIT	REFUSE
 api	agent-runs/[id]/resume	POST	ADMIT	ADMIT	REFUSE
 api	agent-runs/[id]/steps	GET	ADMIT	ADMIT	REFUSE

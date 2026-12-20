@@ -39,7 +39,15 @@ export type ProposalRefusalKey =
     | 'moduleNotHeld'
     | 'moduleNotEditable'
     | 'moduleUnreadable'
-    | 'moduleNeedsKey';
+    | 'moduleNeedsKey'
+    | 'evidenceNotAvailable'
+    | 'evidenceNotEditable'
+    | 'evidenceUnreadable'
+    | 'evidenceFileChanged'
+    | 'evidenceFileNotStorable'
+    | 'evidenceControlNotFound'
+    | 'evidenceNeedsUpload'
+    | 'evidenceNeedsRunRead';
 
 const REFUSAL_KEY: Readonly<Record<string, ProposalRefusalKey>> = {
     COMPOSER_MAY_NOT_APPROVE: 'composer',
@@ -73,6 +81,16 @@ const REFUSAL_KEY: Readonly<Record<string, ProposalRefusalKey>> = {
     MODULE_PROPOSAL_NOT_EDITABLE: 'moduleNotEditable',
     MODULE_PROPOSAL_UNREADABLE: 'moduleUnreadable',
     MODULE_PROPOSAL_APPROVER_NEEDS_KEY: 'moduleNeedsKey',
+    // Code execution, Step 5: a code run's file, approved exactly as asked for,
+    // by somebody who may upload evidence and open the run it came from.
+    EVIDENCE_PROPOSALS_NOT_AVAILABLE: 'evidenceNotAvailable',
+    EVIDENCE_PROPOSAL_NOT_EDITABLE: 'evidenceNotEditable',
+    EVIDENCE_PROPOSAL_UNREADABLE: 'evidenceUnreadable',
+    EVIDENCE_PROPOSAL_FILE_CHANGED: 'evidenceFileChanged',
+    EVIDENCE_PROPOSAL_FILE_NOT_STORABLE: 'evidenceFileNotStorable',
+    EVIDENCE_PROPOSAL_CONTROL_NOT_FOUND: 'evidenceControlNotFound',
+    EVIDENCE_APPROVER_NEEDS_EVIDENCE_UPLOAD: 'evidenceNeedsUpload',
+    EVIDENCE_APPROVER_NEEDS_RUN_READ: 'evidenceNeedsRunRead',
 };
 
 /** The worded refusal for an error response body, or null when it is not one of ours. */

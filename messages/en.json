@@ -14095,7 +14095,8 @@
         "FINDING": "Finding",
         "EXTERNAL_WRITE": "External write",
         "PROCESS_MAP": "Process map",
-        "MODULE": "Module record"
+        "MODULE": "Module record",
+        "EVIDENCE": "Evidence file"
       },
       "moduleAction": {
         "CRM_task": "CRM follow-up task"
@@ -14163,7 +14164,13 @@
         "edges": "Arrows",
         "account": "Account",
         "deal": "Deal",
-        "due": "Due"
+        "due": "Due",
+        "runId": "Run",
+        "artefactId": "Code file",
+        "fileName": "File name",
+        "byteSize": "Size (bytes)",
+        "sha256": "SHA-256",
+        "controlIds": "Controls"
       },
       "guard": {
         "flaggedBadge": "Guard flagged",
@@ -14206,7 +14213,15 @@
         "moduleNotHeld": "This workspace does not offer that module to you, so you cannot decide this proposal.",
         "moduleNotEditable": "A module proposal is approved exactly as proposed. To change it, reject it and ask again.",
         "moduleUnreadable": "This proposal can no longer be read, so it cannot be approved. Reject it.",
-        "moduleNeedsKey": "Approving this proposal creates the record as you, so it needs the permission that record asks for. Somebody who has it can approve this one."
+        "moduleNeedsKey": "Approving this proposal creates the record as you, so it needs the permission that record asks for. Somebody who has it can approve this one.",
+        "evidenceNotAvailable": "This release shows evidence-file requests but cannot approve them yet.",
+        "evidenceNotEditable": "An evidence file is approved exactly as asked for. To change it, reject it and ask again.",
+        "evidenceUnreadable": "This release cannot read that evidence-file request. Reject it.",
+        "evidenceFileChanged": "The file this request names is gone or has changed since it was asked for. Reject it and ask again.",
+        "evidenceFileNotStorable": "This file's type or size is not allowed as evidence in this workspace.",
+        "evidenceControlNotFound": "A control this request names no longer exists. Reject it and ask again.",
+        "evidenceNeedsUpload": "Approving this file uploads it as evidence as you, so it needs permission to upload evidence.",
+        "evidenceNeedsRunRead": "Approving this file needs you to be able to open it, on the agent run it came from."
       },
       "approveWithMicrosoft": "Approve and sign in with Microsoft",
       "workIqWrite": {
@@ -14365,7 +14380,43 @@
           "run_agent_killed": "The run was stopped because a kill switch was engaged for this agent.",
           "detailLabel": "Technical detail"
         },
-        "spanDerived": "Prompt not visible to Inflect: this call ran in your Anthropic workspace, and its decision record covers what Inflect sent."
+        "spanDerived": "Prompt not visible to Inflect: this call ran in your Anthropic workspace, and its decision record covers what Inflect sent.",
+        "code": {
+          "program": "Program ({language})",
+          "programUnreadable": "The program could not be read from this step.",
+          "inputs": "Inputs: {names}",
+          "outputNotKept": "No output was kept for this step: the call was refused, or it ran before outputs were recorded.",
+          "exit": "Exit code {code}",
+          "signal": "Stopped by signal {signal}",
+          "runnerRefused": "The runner refused the program before running it.",
+          "stdout": "Output",
+          "stderr": "Errors",
+          "truncated": "Cut at 64 KiB: the program printed more.",
+          "files": "Files",
+          "filesTruncated": "The program left more files than are read back; only these were kept.",
+          "filesRefused": "{count, plural, one {# file was refused} other {# files were refused}}: a name or type the runner does not read back.",
+          "imageAlt": "Image {name} produced by the program",
+          "openRun": "Open the run",
+          "attach": {
+            "open": "Attach as evidence",
+            "title": "Attach as evidence",
+            "body": "This asks for the file to become evidence. Nothing is added until a person approves the request on the proposals page.",
+            "file": "File:",
+            "titleLabel": "Evidence title",
+            "descriptionLabel": "What it shows",
+            "controlsLabel": "Controls",
+            "controlsHint": "Up to {max} controls the evidence supports.",
+            "controlsPlaceholder": "Choose controls",
+            "controlsSearch": "Search controls…",
+            "controlsEmpty": "No control matches.",
+            "submit": "Ask for approval",
+            "cancel": "Cancel",
+            "close": "Close",
+            "failed": "The request could not be sent.",
+            "queued": "Sent for approval. The file becomes evidence when a person approves it.",
+            "openProposals": "Open the proposals page"
+          }
+        }
       },
       "awaitingApprovalNoProposals": "Paused for review — nothing is queued for approval. Open the run to see what stopped it, then Resume.",
       "approvalWindowCloses": "Approval window closes {date}",

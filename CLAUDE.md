@@ -3749,8 +3749,8 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**. Steps 1 to 4 are built, and the brake still
-refuses every call. Step 3 is the `run_code` tool
+the source of truth for intent**. Steps 1 to 4 are built, Step 5's first deploy
+is, and the brake still refuses every call. Step 3 is the `run_code` tool
 (`code-execution/run-code-tool.ts`): it rides an invocation's
 `codeExecution` binding onto the read surface, so every call is
 `offerToolSet` → `runGuardedTool` → `runReadTool` → its arm, and its result is
@@ -3825,6 +3825,37 @@ of the image that workflow scanned on `main`, read back from the registry. Three
   the rollback. Save, new version, approval and admission refuse a version
   naming `run_code` on an engine without it (`PROFILE_CODE_NOT_RUNNABLE`) and
   while the switch is off (`CODE_EXECUTION_OFF`).
+
+**The run page shows a code step, and a file becomes Evidence only through an
+`EVIDENCE` proposal** (Step 5; owner decisions D-CX-8 and D-CX-9, 2026-12-20).
+Rules that are each one careless edit from being undone:
+
+- **A `run_code` step records only what the guard released.** It is the one
+  Tool Runner step that keeps its result (`outputJson.codeResult`, encrypted):
+  the arm stashes each call's result and hands it to the ledger
+  (`takeReleasedResult`) only after the guarded call RETURNS, so a result the
+  guard threw on is never recorded. Do not record it from the arm itself.
+- **A code file is served under the run page's gate, and never as markup.**
+  `GET …/agent-runs/:id/code-files/:artefactId` (`admin.view` or
+  `admin.agent_registry_view`, then `mayReadAgentActivity` in
+  `usecases/agent-run-code.ts`) shows inline only PNG, JPEG, GIF and WebP
+  whose magic bytes match their name (`code-file-kind.ts`); everything else,
+  SVG included, is an `octet-stream` attachment, and every answer carries
+  `nosniff` and a `sandbox` CSP. Do not add SVG or HTML to the inline list:
+  the program, and so the model, wrote the bytes.
+- **`EVIDENCE` is a proposal kind of its own, in two deploys.** There was no
+  evidence proposal to reuse. `EVIDENCE_PROPOSALS_IMPLEMENTED`
+  (`proposal-kind-rollout.ts`) is the brake: false, it refuses proposing and
+  approving (`EVIDENCE_PROPOSALS_NOT_AVAILABLE`), withholds the diff and hides
+  the button. A person who may read the run asks
+  (`proposeRunCodeEvidence`, never a key, an agent or a job, `composedByUserId`
+  = the asker, so the compose rule decides whether they may also approve);
+  the payload names the file by run, artefact, name, size and SHA-256.
+  Approval (`usecases/evidence-proposal.ts`) needs `evidence.upload` and the
+  run read, refuses edits, and re-reads the artefact BEFORE the claim,
+  refusing one gone or changed (`EVIDENCE_FILE_CHANGED`), so a refusal leaves
+  the proposal pending; then `uploadEvidenceFile` writes it as the approver.
+  Nothing else turns a code file into Evidence.
 
 ### Microsoft Agent 365
 
