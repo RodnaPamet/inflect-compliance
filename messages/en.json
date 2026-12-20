@@ -21156,6 +21156,7 @@
       "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Approving a Work IQ write with a Microsoft sign-in failed",
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
       "MEMBER_MODULE_ROLE_CHANGED": "Member module role changed",
+      "MODULE_RECORDS_EXPORTED": "Module records exported",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",
       "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",

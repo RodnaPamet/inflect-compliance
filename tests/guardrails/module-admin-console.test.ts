@@ -66,6 +66,8 @@ const ADMIN_PLATFORM_ROOTS = [
     'page:admin/billing',
     'api:admin/settings',
     'api:admin/workspace-language',
+    // A module's records, exported by the workspace owner after its term (P12.2a)
+    'api:admin/module-exports',
     'page:admin/modules',
     'page:admin/audit-log',
     'page:admin/privacy',

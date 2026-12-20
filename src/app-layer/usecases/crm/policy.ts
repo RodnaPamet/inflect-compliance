@@ -63,12 +63,12 @@ export async function assertCrm(ctx: RequestContext, key: CrmKey, entity = 'CrmR
 }
 
 /** A record the caller may see: the team's, or a private one of their own. */
-export function visibleRecordWhere(ctx: RequestContext): { OR: Prisma.CrmAccountWhereInput[] } {
+export function visibleRecordWhere(ctx: Pick<RequestContext, 'userId'>): { OR: Prisma.CrmAccountWhereInput[] } {
     return { OR: [{ visibility: 'TEAM' }, { visibility: 'PRIVATE', ownerUserId: ctx.userId }] };
 }
 
 /** The same rule for people. */
-export function visiblePersonWhere(ctx: RequestContext): { OR: Prisma.CrmPersonWhereInput[] } {
+export function visiblePersonWhere(ctx: Pick<RequestContext, 'userId'>): { OR: Prisma.CrmPersonWhereInput[] } {
     return { OR: [{ visibility: 'TEAM' }, { visibility: 'PRIVATE', ownerUserId: ctx.userId }] };
 }
 
@@ -101,7 +101,7 @@ export function isRecordId(value: unknown): value is string {
 }
 
 /** A deal the caller may see: one at an account they may see (P04). */
-export function visibleDealWhere(ctx: RequestContext): Prisma.CrmDealWhereInput {
+export function visibleDealWhere(ctx: Pick<RequestContext, 'userId'>): Prisma.CrmDealWhereInput {
     return { account: visibleRecordWhere(ctx) };
 }
 

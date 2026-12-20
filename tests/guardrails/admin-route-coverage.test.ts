@@ -73,6 +73,10 @@ const ADMIN_ONLY_ROUTES = [
     // decides whether the workspace's data may be stored by Inflect's own
     // sub-processor, and the usecase refuses a key, an agent and a job.
     'admin/hosted-managed-agents/route.ts',
+    // The owner export of a module's records (Inflect Business P12.2a).
+    // `admin.tenant_lifecycle`: it hands every record of the module to one
+    // person, and the usecase refuses a key, an agent and a job.
+    'admin/module-exports/[moduleId]/route.ts',
     // The Managed Agents switch, the workspace's half (#5964). GET admin.view
     // (every admin sees whether the engine is on); PUT admin.tenant_lifecycle,
     // and the usecase refuses a key, an agent and a job.

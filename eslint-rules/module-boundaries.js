@@ -137,6 +137,11 @@ const SEAMS = [
         target: 'src/lib/modules/{m}/agent-proposals',
         reason: "P11.3c3 (U25): the one proposal queue reaches a module's records only through the module's declared proposal actions. The registry imports each module's actions; the propose tools offer one only while the workspace holds the module, and approving one runs the module's own usecase as the approver. The dependency points from the platform's queue to the module, never back.",
     },
+    {
+        importer: 'src/lib/modules/exports',
+        target: 'src/lib/modules/{m}/exports',
+        reason: "P12.2a: a workspace owner exports a module's records after the organization's right lapses or ends, through the Platform owner export, which reads them only through the module's declared exporter (its own usecase, loaded per page). The registry imports each module's exporter; the dependency points from the platform to the module, never back.",
+    },
 ];
 
 /**
