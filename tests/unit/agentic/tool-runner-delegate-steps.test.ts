@@ -215,6 +215,10 @@ describe('the tool itself', () => {
         expect(delegateTool(harness({ subagents: [] }).dc, new SerialQueue())).toBeNull();
 
         const tool = toolOf(harness({ subagents: [ANALYST, { ...ANALYST, name: 'reviewer' }] }).dc);
+        // The runnable type is a union of every client tool shape; only the
+        // custom shape carries a description and an input schema.
+        if (!('input_schema' in tool)) throw new Error('expected a custom tool');
+        expect(tool.type).toBe('custom');
         expect(tool.name).toBe('delegate');
         expect(tool.description).toContain('The sub-agents are: analyst, reviewer.');
         expect(tool.description).not.toContain(ANALYST.instructions);

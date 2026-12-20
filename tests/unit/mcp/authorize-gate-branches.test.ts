@@ -74,7 +74,6 @@ import { authorizeToolCall, type McpInvocation } from '@/lib/mcp/authorize';
 import { logger } from '@/lib/observability/logger';
 import type { McpToolAuthorization } from '@/lib/mcp/tools/types';
 import { forbidden } from '@/lib/errors/types';
-import { getPermissionsForRole } from '@/lib/permissions';
 import { makeRequestContext } from '../../helpers/make-context';
 
 const NOW = new Date('2026-12-19T12:00:00Z');
@@ -375,7 +374,7 @@ describe('the shared read/write policy', () => {
     it('judges a principal-based write by the principal\'s permissions, not the effective ones', async () => {
         const inv = invocation();
         // The effective context could write; the human it speaks for cannot.
-        inv.principal = { ...inv.principal, role: 'READER', permissions: getPermissionsForRole('READER') };
+        inv.principal = { ...inv.principal, role: 'READER', permissions: makeRequestContext('READER').permissions };
 
         await expect(
             authorizeToolCall(inv, tool({ authorize: { policy: 'write', basis: 'principal' } })),
