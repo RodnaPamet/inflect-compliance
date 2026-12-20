@@ -134,6 +134,9 @@ const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[]; module?
     // it, so ticking it is the only way to grant it.
     audits:     { labelKey: 'scopeGroup.audits',     scopes: ['audits:read', 'audits:write', 'audits:workpaper_view'] },
     reports:    { labelKey: 'scopeGroup.reports',    scopes: ['reports:read', 'reports:write'] },
+    // Agent memory (Step 4): `read` is recall, a run reading back its own
+    // agent's memories. Nothing else of the domain is a key's.
+    agent_memory: { labelKey: 'scopeGroup.agent_memory', scopes: ['agent_memory:read'] },
     // `admin:external_tools` is listed SEPARATELY from `admin:write` because it
     // is a separate action server-side, and for the reason it is: it decides
     // whether a credential may reach a tool on somebody else's MCP server. An

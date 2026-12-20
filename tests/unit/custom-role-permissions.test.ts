@@ -68,8 +68,9 @@ describe('getPermissionsForRole', () => {
             // wherever the workspace does not hold CRM. The `pm` and `pm_…`
             // domains are the PM module's role layer (owner decision 802): in
             // every set, all false, their keys from a person's module role.
+            // `agent_memory` is agent memory Step 4 (owner decisions 2026-12-20).
             expect(Object.keys(perms).sort()).toEqual([
-                'access_reviews', 'admin', 'assets', 'audits', 'comments', 'continuity',
+                'access_reviews', 'admin', 'agent_memory', 'assets', 'audits', 'comments', 'continuity',
                 'controls', 'crm', 'erp', 'evidence', 'findings', 'frameworks', 'identity_reconciliation',
                 'incidents', 'personnel',
                 'pm', 'pm_admin', 'pm_analytics', 'pm_automations', 'pm_checklists', 'pm_cycles',
