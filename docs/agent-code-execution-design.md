@@ -4,9 +4,10 @@ inflect · agentic · agent code execution · design v1 · 2026-12-19
 
 > **Status: living design** — the owner decided on 2026-12-19 that an agent
 > may write code and run it, reversing the agent-runtime half of D-L1-4 and
-> its refusal of model-written code (D-L1-17). No agent can use the
-> capability yet. The **Current state** section is true today; the **Roadmap**
-> section is the plan, one pull request per step; Steps 0 to 5 are built.
+> its refusal of model-written code (D-L1-17). The capability is on for the
+> Tool Runner since Step 6, behind the keys below. The **Current state**
+> section is true today; the **Roadmap** section is the plan, one pull request
+> per step; Steps 0 to 6 are built.
 > This document is the source
 > of truth for intent. If the code contradicts a fact here, the code wins and
 > the pull request that finds it corrects this document. If a step would have
@@ -41,25 +42,24 @@ for a report.
 | D-CX-6 | **Only this run's own results go in.** The only data Inflect copies into the sandbox is the program text and results THIS run's own tools returned, named by reference to the run's ledger and copied as the guard let them through (decided with the proposed default). A file a person attaches to a run stays a later decision | `run_code`'s `inputs` name earlier tool calls of the run by the id the model holds for them; each is checked against the run's ledger (a DONE `TOOL_CALL` of that tool, guard verdict CLEAN) before anything is staged (Step 3) |
 | D-CX-8 | **Attaching a file is a new proposal kind, `EVIDENCE`** (2026-12-20). There was no evidence proposal to reuse | `AgentProposalKind.EVIDENCE`, shipped in two deploys like `PROCESS_MAP` and `MODULE`: the readers and the attach path first, behind `EVIDENCE_PROPOSALS_IMPLEMENTED = false`, then the brake flipped in a commit of its own. Approval writes the Evidence and its file through `uploadEvidenceFile`, in the approver's name (Step 5) |
 | D-CX-9 | **Who may approve follows the compose rule** (2026-12-20) | The proposal records `composedByUserId` = the person who asked, so while `agentComposeNeedsSecondApprover` is on (its default) a second person approves it; with the setting off the asker may |
+| D-CX-5 | **A kill deletes the agent's live sandboxes** (2026-12-20, the proposed default) | `KILL_DELETES_SANDBOXES_ACTIVE = true`, flipped in a commit of its own. A code run whose sandbox survived a kill would break the rule that a kill reaches every engine (Step 6) |
+| D-CX-7 | **The Pro and Enterprise plans include the capability** (2026-12-20; the proposed default was none) | A `codeExecution` entitlement, true for PRO and ENTERPRISE, false for FREE and TRIAL; self-hosted resolves to ENTERPRISE. It is a term of the switch's one reader, so every surface refuses by it (Step 6) |
 
 The master roadmap records these as D-L1-17
 ([`ai-architecture-roadmap.md`](./ai-architecture-roadmap.md), decisions
 table), and the NemoClaw child records the amendment of D-L1-4
 ([`ai-architecture/nemoclaw.md`](./ai-architecture/nemoclaw.md)).
 
-### Decisions still owed, with the proposed default
+### Decisions still owed
 
-| Id | Question | Proposed default | Needed before |
-| --- | --- | --- | --- |
-| D-CX-5 | Flip `KILL_DELETES_SANDBOXES_ACTIVE` (`openshell/kill-deletes-sandboxes.ts`), so a kill deletes the agent's live sandboxes | Flip it. A code run whose sandbox survives a kill would break the rule that a kill reaches every engine | Step 6 |
-| D-CX-7 | Which billing plans include the capability (SaaS mode; self-hosted resolves to ENTERPRISE) | None until the owner names one, as for hosted Managed Agents (`PLAN_FEATURES`) | Step 6 |
+None. D-CX-5 and D-CX-7 were owed before Step 6 and are in the table above.
 
 ## Current state (true today)
 
-- **No Inflect agent writes or runs code.** Every engine reaches tools only
-  through `runGuardedTool`; the offered tools are the MCP read tools, the
-  `propose_*` tools, external tools on the write ladder, and the
-  engine-supplied `activate_skill`, `delegate` and `checkpoint`.
+- **An agent on the Tool Runner may write code and run it** (Step 6), where
+  every key below is on. It reaches `run_code` only through `runGuardedTool`,
+  as it reaches every tool; Managed Agents and Flue are not offered it
+  (Step 7).
 - **Flue's sandbox family is banned by import**
   (`src/lib/agentic/flue/refused-capabilities.ts`, held by
   `tests/guards/flue-refused-capabilities.test.ts`). Since D-L1-17 the ban's
@@ -103,19 +103,19 @@ table), and the NemoClaw child records the amendment of D-L1-4
   `PREVIOUS_SANDBOX_NOT_DELETED` when it cannot; an unreachable gateway is
   `SANDBOX_UNREACHABLE`. Only the `run_code` arm calls it (Step 3); the
   capacity claim and the gateway start run in its `beforeCreate` hook.
-- **The `run_code` tool exists, and refuses every call** (Step 3,
+- **The `run_code` tool** (Step 3,
   `src/lib/agentic/code-execution/run-code-tool.ts`). Its brake
-  `CODE_EXECUTION_ACTIVE` (`code-execution/brake.ts`) is a plain `false` that
-  nothing in `src/` writes (`tests/guards/code-execution-brake.test.ts`), and
-  the arm reads it first: `CODE_EXECUTION_OFF`, with nothing staged, claimed,
-  started or created. The tool is engine-neutral: an invocation carrying the
+  `CODE_EXECUTION_ACTIVE` (`code-execution/brake.ts`) is a plain literal that
+  nothing in `src/` writes (`tests/guards/code-execution-brake.test.ts`),
+  released (`true`) by Step 6 in a commit of its own; the arm reads it first,
+  and set back to false it refuses every call `CODE_EXECUTION_OFF`, with
+  nothing staged, claimed, started or created. The tool is engine-neutral: an invocation carrying the
   run's binding (`McpInvocation.codeExecution`) has it appended to its read
   surface, and every call is `offerToolSet` → `runGuardedTool` → `runReadTool`
   → the arm, so its arguments are egress-scanned and its result (exit status,
   stdout and stderr each cut at 64 KiB with a `truncated` flag, the file list)
   is scanned for secrets and injection as a read result is. Since Step 4 it is
-  offered only where all four keys below are on, and every call is still
-  refused by the brake.
+  offered only where all four keys below are on.
 - **The four keys** (Step 4). Each refuses by name and none drops the tool
   silently:
   1. **The deployment**: `AGENT_CODE_EXECUTION`, read in three states
@@ -131,7 +131,13 @@ table), and the NemoClaw child records the amendment of D-L1-4
      `codeExecutionDecisionFor` (`agent-switches-policy.ts`), read on every
      call, so a toggle takes effect at once;
      `tests/guards/code-execution-switch-single-writer.test.ts` holds the
-     reader, the one writer and the surfaces that ask.
+     reader, the one writer and the surfaces that ask. **The plan** is a term
+     of the same reader (Step 6, D-CX-7): below the operator's veto and above
+     everything else, a workspace whose plan is not Pro or Enterprise is off
+     (`PLAN_EXCLUDES`), the operator's ON included; self-hosted is
+     Enterprise. The owner's switch refuses turning it on there (409
+     `CODE_EXECUTION_NOT_ENTITLED`) and always lets it be turned off, and
+     Admin, AI features says which plans include it.
   3. **The agent**: a `run_code` grant on the register. The tool is classified
      in the leaf catalogue as RUN-BOUND (`MCP_RUN_BOUND_TOOL_NAMES`): grantable
      (`isGrantableAgentTool`), read class (autonomy 1, `mcp:read`,
@@ -231,14 +237,26 @@ table), and the NemoClaw child records the amendment of D-L1-4
   `agentic.code_execution.sandbox_reconcile`. It reads and closes code leases
   only, so a collector's sandbox is never touched, and without a gateway
   identity it deletes nothing (`TRANSPORT_ABSENT`).
-- **A kill does not yet delete a sandbox.** `KILL_DELETES_SANDBOXES_ACTIVE` is
-  `false`; the kill switch enumerates the leases and records
-  `transport-absent` with the count it would have reached.
+- **A kill deletes the sandboxes it reaches** (Step 6, D-CX-5:
+  `KILL_DELETES_SANDBOXES_ACTIVE = true`). A TENANT or PLATFORM kill reaches
+  every live sandbox of the tenant; an AGENT kill reaches that agent's code
+  sandboxes, through each lease's run (`agent-code-sandboxes-only`; a
+  collector's lease names no agent). The sweep runs AFTER the kill's
+  transaction commits: it ran inside it until Step 6, and a delete waiting up
+  to 30 s for absence would have expired that 5-second transaction and rolled
+  the kill back. It reads the leases in a short transaction, deletes each by
+  name outside any, and records `AGENT_KILL_SANDBOX_SWEEP` in a transaction of
+  its own; it never throws. The deleted exec ends with an error, the Tool
+  Runner reads the kill after the call and settles the run ABORTED, and the
+  run's close finds the sandbox absent and closes its lease. Without a gateway
+  identity it records `transport-absent` with the count it would have
+  reached.
 - **The gateway VM** (`openshell-gateway`, e2-standard-2, europe-west1-b,
   internal 10.132.0.28) is stopped by default, started by the worker on
   demand (`src/lib/sandbox-runtime/gateway-start.ts`), stopped by its idle
-  timer after about 20 minutes and by a nightly schedule, under a 5 USD/month
-  budget. A cold boot takes about 45 seconds.
+  timer after about 20 minutes and by a nightly schedule, under a 25 USD/month
+  budget (D-CX-4, raised by the operator in Step 6;
+  `deploy/openshell/README.md`). A cold boot takes about 45 seconds.
 - **The collector image pattern exists**: a Dockerfile, a workflow that
   smoke-tests the image the way the sandbox runs it, a Trivy gate at
   CRITICAL,HIGH, and a pin by digest in code
@@ -360,7 +378,11 @@ call (Step 1).
 4. **The profile**: the approved version names `run_code` among its tools,
    four-eyes as every version is.
 5. **The brake**: `CODE_EXECUTION_ACTIVE`, a source constant read by the tool's
-   arm, false until Step 6 flips it in a commit of its own.
+   arm, released by Step 6 in a commit of its own; reverting it is the
+   rollback.
+
+And a term below the deployment's veto: **the plan** (D-CX-7), Pro or
+Enterprise, read by the same function as keys 1 and 2.
 
 A refusal at any of them is named and never silently drops the tool: the
 switches are `CODE_EXECUTION_OFF`, a missing grant is `TOOL_NOT_GRANTED` at a
@@ -382,11 +404,11 @@ that does not run code is `PROFILE_CODE_NOT_RUNNABLE` (Step 4).
 
 ### The kill switch
 
-A kill aborts the exec in flight, deletes the run's sandbox and awaits its
-absence. That needs `KILL_DELETES_SANDBOXES_ACTIVE` true (D-CX-5), so the flip
-is a precondition of Step 6, made in its own commit naming the decision. The
-kill drill then exercises a real deletion in production, which is the
-evidence `H4.kill_switch_drilled` has been waiting for.
+A kill deletes the run's sandbox and awaits its absence, which ends the exec
+in flight. `KILL_DELETES_SANDBOXES_ACTIVE` is true (D-CX-5, flipped in Step 6
+in its own commit naming the decision). The kill drill exercises a real
+deletion in production, which is the evidence `H4.kill_switch_drilled` has
+been waiting for.
 
 ### Residency and sub-processors (G1, G2)
 
@@ -515,7 +537,7 @@ Built: see Current state. Step 3's two open choices were settled by the owner
 on 2026-12-20: `run_code` keeps the read class (`mcp:read`, autonomy 1,
 READ_TENANT_DATA), so an agent limited to metadata cannot be granted it and
 the four keys decide who may use it. `RUNS_CODE['tool-runner']` became true in
-a commit of its own, safe because the brake still refuses every call.
+a commit of its own, safe because the brake then refused every call.
 
 ### Step 5 — The run page
 
@@ -542,6 +564,15 @@ container read the value before any wrote it.
 **Done when** a kill during a code call deletes the sandbox and the run settles
 ABORTED, a second workspace's call is refused at capacity, and the kill drill
 records a real deletion.
+
+Built: see Current state. The E2E is a Jest integration test rather than a
+browser spec (owner decision, 2026-12-20): the real Tool Runner, kill switch
+and capacity claim over the fake gateway the real gRPC transport talks to and
+a fake Messages API (`tests/integration/code-execution-kill-and-capacity.test.ts`).
+Building it found that an AGENT kill reached no sandbox and that the sweep ran
+inside the kill's transaction; both are fixed. The capacity constants stay at
+2 and 1. The kill drill's real deletion is read from production once the
+image is deployed.
 
 ### Step 7 — The other engines, and the evidence
 

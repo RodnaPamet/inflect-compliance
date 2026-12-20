@@ -3749,14 +3749,16 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**. Steps 1 to 5 are built, and the brake still
-refuses every call. Step 3 is the `run_code` tool
+the source of truth for intent**. Steps 1 to 6 are built: the Tool Runner
+runs code where every key below is on. Step 3 is the `run_code` tool
 (`code-execution/run-code-tool.ts`): it rides an invocation's
 `codeExecution` binding onto the read surface, so every call is
 `offerToolSet` → `runGuardedTool` → `runReadTool` → its arm, and its result is
 scanned as a read result is. Its brake `CODE_EXECUTION_ACTIVE`
-(`code-execution/brake.ts`) is a plain `false` the arm reads first
-(`CODE_EXECUTION_OFF`), held by `tests/guards/code-execution-brake.test.ts`;
+(`code-execution/brake.ts`) is a plain literal the arm reads first, released
+(`true`) by Step 6 in a commit of its own: reverting it is the rollback, and
+false refuses every call `CODE_EXECUTION_OFF`. Held by
+`tests/guards/code-execution-brake.test.ts`;
 it is loadable only where the manifest lists it. Inputs are this run's own guarded results, named by `toolUseId` and
 checked against the run's ledger (D-CX-6); capacity (2 deployment-wide, 1 per
 workspace, `CODE_SANDBOX_CAPACITY`) is a SECURITY DEFINER claim taken before
@@ -3806,6 +3808,24 @@ of the image that workflow scanned on `main`, read back from the registry. Three
   (grant, profile, admission, the Tool Runner's offer, the arm) that stops
   asking. Off refuses new set-up and every call and KEEPS what exists: a grant,
   an approved version.
+- **The plan is a term of the same reader** (Step 6, owner decision D-CX-7,
+  2026-12-20). The `codeExecution` entitlement (`PLAN_FEATURES` in
+  `lib/billing/entitlements.ts`) is true for PRO and ENTERPRISE only;
+  self-hosted is ENTERPRISE. It sits below the operator's veto and above
+  everything else, the operator's ON included (`resolveCodeExecutionSwitch`,
+  basis `PLAN_EXCLUDES`), so every gated surface refuses by it with no call
+  site of its own. The owner's switch refuses turning it on where the plan
+  excludes it (409 `CODE_EXECUTION_NOT_ENTITLED`) and always allows off. Do not
+  read the plan anywhere else for code execution.
+- **A kill deletes the sandboxes it reaches, AFTER the kill commits** (Step 6,
+  D-CX-5: `KILL_DELETES_SANDBOXES_ACTIVE = true`, its guard
+  `kill-deletes-sandboxes-gate.test.ts`). An AGENT kill reaches that agent's
+  code sandboxes through each lease's run (`agent-code-sandboxes-only`); a
+  TENANT or PLATFORM kill every live sandbox of the tenant. The sweep
+  (`sweepOpenSandboxLeases`) takes a CONTEXT, reads in its own short
+  transaction, deletes outside any and records `AGENT_KILL_SANDBOX_SWEEP` in
+  another; never move it back into the kill's transaction, whose 5-second
+  timeout a 30-second deletion wait would expire, rolling the kill back.
 - **`run_code` is RUN-BOUND, not an MCP tool.** It is `MCP_RUN_BOUND_TOOL_NAMES`
   in the leaf catalogue: grantable (`isGrantableAgentTool`, read by the grant
   and the policy card), read class (owner decision 2026-12-20: autonomy 1,
