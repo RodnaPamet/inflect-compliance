@@ -3749,8 +3749,8 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**. Steps 1 to 4 are built, Step 5's first deploy
-is, and the brake still refuses every call. Step 3 is the `run_code` tool
+the source of truth for intent**. Steps 1 to 5 are built, and the brake still
+refuses every call. Step 3 is the `run_code` tool
 (`code-execution/run-code-tool.ts`): it rides an invocation's
 `codeExecution` binding onto the read surface, so every call is
 `offerToolSet` → `runGuardedTool` → `runReadTool` → its arm, and its result is
@@ -3845,9 +3845,10 @@ Rules that are each one careless edit from being undone:
   the program, and so the model, wrote the bytes.
 - **`EVIDENCE` is a proposal kind of its own, in two deploys.** There was no
   evidence proposal to reuse. `EVIDENCE_PROPOSALS_IMPLEMENTED`
-  (`proposal-kind-rollout.ts`) is the brake: false, it refuses proposing and
-  approving (`EVIDENCE_PROPOSALS_NOT_AVAILABLE`), withholds the diff and hides
-  the button. A person who may read the run asks
+  (`proposal-kind-rollout.ts`) is the brake, released in deploy 2; set back
+  to false, it refuses proposing and approving
+  (`EVIDENCE_PROPOSALS_NOT_AVAILABLE`), withholds the diff and hides the
+  button. A person who may read the run asks
   (`proposeRunCodeEvidence`, never a key, an agent or a job, `composedByUserId`
   = the asker, so the compose rule decides whether they may also approve);
   the payload names the file by run, artefact, name, size and SHA-256.

@@ -6,8 +6,8 @@ inflect · agentic · agent code execution · design v1 · 2026-12-19
 > may write code and run it, reversing the agent-runtime half of D-L1-4 and
 > its refusal of model-written code (D-L1-17). No agent can use the
 > capability yet. The **Current state** section is true today; the **Roadmap**
-> section is the plan, one pull request per step; Steps 0 to 4 are built, and
-> Step 5's first deploy is. This document is the source
+> section is the plan, one pull request per step; Steps 0 to 5 are built.
+> This document is the source
 > of truth for intent. If the code contradicts a fact here, the code wins and
 > the pull request that finds it corrects this document. If a step would have
 > to deviate from a decision below, stop and ask the owner.
@@ -201,8 +201,9 @@ table), and the NemoClaw child records the amendment of D-L1-4
   and every answer carries `nosniff` and `Content-Security-Policy:
   default-src 'none'; sandbox`.
 - **"Attach as evidence" queues an `EVIDENCE` proposal and writes no Evidence**
-  (D-CX-8; deploy 1, behind `EVIDENCE_PROPOSALS_IMPLEMENTED = false`, which
-  refuses proposing and approving and hides the button). A person (never a key,
+  (D-CX-8; released in deploy 2, `EVIDENCE_PROPOSALS_IMPLEMENTED = true`.
+  Setting it back to false refuses proposing and approving and hides the
+  button). A person (never a key,
   an agent or a job) who may read the run asks through
   `POST …/code-files/:artefactId/evidence-proposal`; the proposal names the
   file by run, artefact, name, size and SHA-256, with a title, description and
@@ -525,9 +526,10 @@ a commit of its own, safe because the brake still refuses every call.
 **Done when** a rendered test shows a run's code, output and chart, and the
 attach action opens a proposal rather than writing Evidence.
 
-Deploy 1 is built: see Current state. Deploy 2 flips
-`EVIDENCE_PROPOSALS_IMPLEMENTED` in a commit of its own, once deploy 1's image
-is published, so every container reads the value before any writes it.
+Built, in two deploys: see Current state. Deploy 1 (#6606) taught every reader
+the kind behind the brake; deploy 2 flipped `EVIDENCE_PROPOSALS_IMPLEMENTED`
+in a commit of its own, once deploy 1's image was published, so every
+container read the value before any wrote it.
 
 ### Step 6 — Turn it on for the Tool Runner
 

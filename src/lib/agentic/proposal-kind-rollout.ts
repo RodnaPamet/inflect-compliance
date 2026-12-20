@@ -47,9 +47,11 @@ export const MODULE_PROPOSALS_IMPLEMENTED: boolean = true;
  * writes none: while this is false the run page offers no attach, the proposing
  * usecase refuses (`EVIDENCE_PROPOSALS_NOT_AVAILABLE`), and
  * `approveAgentProposal` refuses the kind before any signature and before the
- * claim. Deploy 2 flips it to true in a commit of its own.
+ * claim. Deploy 2 released it (2026-12-20), in a commit of its own: the run
+ * page offers the attach, and approval uploads the file. Setting it back to
+ * false is the rollback; every reader keeps reading the rows.
  */
-export const EVIDENCE_PROPOSALS_IMPLEMENTED: boolean = false;
+export const EVIDENCE_PROPOSALS_IMPLEMENTED: boolean = true;
 
 /**
  * The diff a row of a kind this release does not approve is shown with, or
