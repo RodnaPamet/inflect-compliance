@@ -23,9 +23,14 @@ import { ShadedRow } from '@/components/ui/shaded-row';
  * Each button sends only the switch it moves, so two owners changing different
  * switches do not overwrite each other.
  */
-const GROUPS: ReadonlyArray<{ id: 'groupApprovals' | 'groupAuditors'; keys: readonly AgentOversightKey[] }> = [
+const GROUPS: ReadonlyArray<{
+    id: 'groupApprovals' | 'groupAuditors' | 'groupMemory';
+    keys: readonly AgentOversightKey[];
+}> = [
     { id: 'groupApprovals', keys: ['composeNeedsSecondApprover', 'exactParameterEditNeedsSecondApprover'] },
     { id: 'groupAuditors', keys: ['auditorReadsDecisionLog', 'auditorReadsReceipts', 'auditorReadsQuarantine'] },
+    // Agent memory, Step 2: the workspace's veto over every version's memory settings.
+    { id: 'groupMemory', keys: ['agentMemoryEnabled'] },
 ];
 
 export function AgentOversightSection() {

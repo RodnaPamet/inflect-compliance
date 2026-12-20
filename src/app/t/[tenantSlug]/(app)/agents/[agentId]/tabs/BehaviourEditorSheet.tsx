@@ -41,6 +41,11 @@
  * name (`SUBAGENT_NOT_IN_FLOW`, `FLOW_SUBAGENT_UNKNOWN`) and the flow editor
  * draws. Their tools are picked from the flow's tools.
  *
+ * MEMORY (agent memory, Step 2): whether the agent recalls and keeps memories,
+ * for how long, and of which kinds. Sent only when not Off. The workspace's
+ * switch can still keep a version that asks for memory from using it; the tab
+ * says so beside the version.
+ *
  * The actions sit at the end of the body, not in a `Sheet.Footer`: a footer's
  * last action must be a primary (`modal-action-order`) and the product-wide
  * primary ceiling has no slot to spend on it (`primary-secondary-ratio`), the
@@ -73,6 +78,12 @@ import {
     type ProfileSkillRef,
     type ProfileTrigger,
 } from '@/lib/agentic/agent-profile';
+import { AGENT_MEMORY_CATEGORIES, type AgentMemoryCategory } from '@/lib/agentic/memory/categories';
+import {
+    PROFILE_MEMORY_MODES,
+    PROFILE_MEMORY_RETENTION_DAYS,
+    type ProfileMemoryMode,
+} from '@/lib/agentic/memory/profile-memory';
 
 import { catalogueOverBudget, refusalReason, type ProfileVersionView, type ProfileView } from './behaviour-types';
 import {
@@ -82,7 +93,10 @@ import {
     type SubagentDraft,
 } from './BehaviourSubagentsSection';
 
-type Field = 'instructions' | 'tools' | 'skills' | 'subagents' | 'compaction' | 'deferral';
+type Field = 'instructions' | 'tools' | 'skills' | 'subagents' | 'compaction' | 'deferral' | 'memory';
+
+/** The retention a version that starts remembering is offered first. */
+const DEFAULT_MEMORY_RETENTION_DAYS = 90;
 
 /** The three answers to "Summarise long conversations" (Step 2g). */
 type CompactionMode = 'default' | 'off' | 'lower';
@@ -116,6 +130,13 @@ const FIELD_OF_REFUSAL: Readonly<Record<string, Field>> = {
     DEFERRED_TOOL_NOT_A_PROPOSE_TOOL: 'deferral',
     DEFERRED_TOOLS_WITH_FLOW: 'deferral',
     SUBAGENT_TOOL_DEFERRED: 'deferral',
+    MEMORY_MODE_UNKNOWN: 'memory',
+    MEMORY_RETENTION_REQUIRED: 'memory',
+    MEMORY_RETENTION_NOT_ON_LADDER: 'memory',
+    MEMORY_RETENTION_WITHOUT_REMEMBER: 'memory',
+    MEMORY_CATEGORIES_REQUIRED: 'memory',
+    MEMORY_CATEGORY_UNKNOWN: 'memory',
+    MEMORY_CATEGORIES_WITHOUT_MEMORY: 'memory',
 };
 
 const skillKey = (s: ProfileSkillRef) => `${s.origin}:${s.name}`;
@@ -175,6 +196,15 @@ export function BehaviourEditorSheet({
     // offered or sent: the picker is over the version's own propose tools.
     const [deferredTools, setDeferredTools] = useState<string[]>(from?.deferredToolNames ?? []);
     const [triggers, setTriggers] = useState<ProfileTrigger[]>(from?.allowedTriggers ?? ['TEST_RUN']);
+    // The starting version's memory settings (agent memory, Step 2). A view
+    // built before the field existed reads as Off.
+    const [memoryMode, setMemoryMode] = useState<ProfileMemoryMode>(from?.memory?.mode ?? 'OFF');
+    const [memoryRetention, setMemoryRetention] = useState<number>(
+        from?.memory?.retentionDays ?? DEFAULT_MEMORY_RETENTION_DAYS,
+    );
+    const [memoryCategories, setMemoryCategories] = useState<AgentMemoryCategory[]>(
+        from?.memory && from.memory.categories.length > 0 ? [...from.memory.categories] : [...AGENT_MEMORY_CATEGORIES],
+    );
     // The starting version's sub-agents, kept as written: a sub-agent naming
     // something the version has since lost is marked in place, never trimmed.
     const [subagents, setSubagents] = useState<SubagentDraft[]>(
@@ -221,8 +251,10 @@ export function BehaviourEditorSheet({
     const compactionMax = view.limits.compactionThreshold.maxByTier[modelTier];
     const compactionReady =
         compactionMode !== 'lower' || (compactionThreshold >= compactionMin && compactionThreshold <= compactionMax);
+    const memoryReady = memoryMode === 'OFF' || memoryCategories.length > 0;
     const canSave =
         !busy &&
+        memoryReady &&
         instructions.trim().length > 0 &&
         instructions.length <= max &&
         (flow !== null || toolNames.length > 0) &&
@@ -259,6 +291,16 @@ export function BehaviourEditorSheet({
             allowedTriggers: WRITABLE_PROFILE_TRIGGERS.filter((x) => triggers.includes(x)),
             // The calls that wait for a person (Step 2f): sent only when there are any.
             ...(deferredToSend.length > 0 ? { deferredToolNames: deferredToSend } : {}),
+            // The memory settings (agent memory, Step 2): sent only when not Off.
+            ...(memoryMode !== 'OFF'
+                ? {
+                      memory: {
+                          mode: memoryMode,
+                          retentionDays: memoryMode === 'RECALL_AND_REMEMBER' ? memoryRetention : null,
+                          categories: AGENT_MEMORY_CATEGORIES.filter((c) => memoryCategories.includes(c)),
+                      },
+                  }
+                : {}),
             // Sent only when there are any; beside a flow too since Phase 5.6.
             ...(subagents.length > 0
                 ? {
@@ -562,6 +604,81 @@ export function BehaviourEditorSheet({
                             ) : null}
                         </div>
                     ) : null}
+
+                    <div className="space-y-tight" data-testid="behaviour-editor-memory">
+                        <FormField label={t('field.memory')} description={t('editor.memoryHint')}>
+                            <RadioGroup
+                                value={memoryMode}
+                                onValueChange={(v) => setMemoryMode(v as ProfileMemoryMode)}
+                                aria-label={t('field.memory')}
+                            >
+                                {PROFILE_MEMORY_MODES.map((mode) => (
+                                    <label key={mode} htmlFor={`behaviour-memory-${mode}`} className="flex items-center gap-compact text-sm">
+                                        <RadioGroupItem id={`behaviour-memory-${mode}`} value={mode} size="sm" disabled={busy} />
+                                        <span>{t(`memory.mode.${mode}`)}</span>
+                                    </label>
+                                ))}
+                            </RadioGroup>
+                        </FormField>
+                        {memoryMode === 'RECALL_AND_REMEMBER' ? (
+                            <FormField label={t('editor.memoryRetentionLabel')} description={t('editor.memoryRetentionHint')}>
+                                <RadioGroup
+                                    value={String(memoryRetention)}
+                                    onValueChange={(v) => setMemoryRetention(Number(v))}
+                                    aria-label={t('editor.memoryRetentionLabel')}
+                                >
+                                    {PROFILE_MEMORY_RETENTION_DAYS.map((days) => (
+                                        <label key={days} htmlFor={`behaviour-memory-retention-${days}`} className="flex items-center gap-compact text-sm">
+                                            <RadioGroupItem
+                                                id={`behaviour-memory-retention-${days}`}
+                                                value={String(days)}
+                                                size="sm"
+                                                disabled={busy}
+                                            />
+                                            <span>{t('memory.days', { count: days })}</span>
+                                        </label>
+                                    ))}
+                                </RadioGroup>
+                            </FormField>
+                        ) : null}
+                        {memoryMode !== 'OFF' ? (
+                            <FormField label={t('editor.memoryCategoriesLabel')} description={t('editor.memoryCategoriesHint')} required>
+                                <div className="space-y-tight" role="group" aria-label={t('editor.memoryCategoriesLabel')}>
+                                    {AGENT_MEMORY_CATEGORIES.map((category) => (
+                                        <label
+                                            key={category}
+                                            htmlFor={`behaviour-memory-category-${category}`}
+                                            className="flex items-center gap-compact text-sm"
+                                        >
+                                            <Checkbox
+                                                id={`behaviour-memory-category-${category}`}
+                                                checked={memoryCategories.includes(category)}
+                                                disabled={busy}
+                                                onCheckedChange={(checked) =>
+                                                    setMemoryCategories((prev) =>
+                                                        checked === true
+                                                            ? [...prev.filter((x) => x !== category), category]
+                                                            : prev.filter((x) => x !== category),
+                                                    )
+                                                }
+                                            />
+                                            <span>{t(`memory.category.${category}`)}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </FormField>
+                        ) : null}
+                        {view.workspaceMemoryEnabled === false && memoryMode !== 'OFF' ? (
+                            <InlineNotice variant="info" data-testid="behaviour-editor-memory-workspace-off">
+                                {t('memory.workspaceOff')}
+                            </InlineNotice>
+                        ) : null}
+                        {fieldError('memory') ? (
+                            <p className="text-xs text-content-error" role="alert" data-testid="behaviour-editor-memory-error">
+                                {fieldError('memory')}
+                            </p>
+                        ) : null}
+                    </div>
 
                     <FormField label={t('field.triggers')} description={t('editor.triggersHint')} required>
                         <div className="space-y-tight" role="group" aria-label={t('field.triggers')}>

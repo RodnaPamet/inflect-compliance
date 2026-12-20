@@ -86,7 +86,7 @@ For an Owner, a checklist follows: **{{ui:admin.agentEngines.wiringHeading}}**, 
 
 ### {{ui:admin.agentOversight.heading}}
 
-{{ui:admin.agentOversight.intro}} Five switches, in two groups, each showing **{{ui:admin.agentOversight.on}}** or **{{ui:admin.agentOversight.off}}** with a button to change it.
+{{ui:admin.agentOversight.intro}} Six switches, in three groups, each showing **{{ui:admin.agentOversight.on}}** or **{{ui:admin.agentOversight.off}}** with a button to change it.
 
 **{{ui:admin.agentOversight.groupApprovals}}**
 
@@ -104,6 +104,14 @@ For an Owner, a checklist follows: **{{ui:admin.agentEngines.wiringHeading}}**, 
 | {{ui:admin.agentOversight.setting.auditorReadsQuarantine.name}} | {{ui:admin.agentOversight.setting.auditorReadsQuarantine.description}} | {{ui:admin.agentOversight.off}} |
 
 The Auditor switches only add readers: people who manage the agent register read all three pages whatever these say.
+
+**{{ui:admin.agentOversight.groupMemory}}**
+
+| Switch | What it does | Starts |
+| --- | --- | --- |
+| {{ui:admin.agentOversight.setting.agentMemoryEnabled.name}} | {{ui:admin.agentOversight.setting.agentMemoryEnabled.description}} | {{ui:admin.agentOversight.off}} |
+
+Each agent's own memory settings are chosen on its [behaviour](../manage/agent-detail.md#write-its-behaviour), and this switch can only take memory away from them.
 
 ## What you can do
 

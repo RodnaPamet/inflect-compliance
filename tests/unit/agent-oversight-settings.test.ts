@@ -61,6 +61,7 @@ const ALL_ON: AgentOversightSettings = {
     auditorReadsDecisionLog: true,
     auditorReadsReceipts: true,
     auditorReadsQuarantine: true,
+    agentMemoryEnabled: true,
 };
 
 beforeEach(() => {
@@ -90,6 +91,8 @@ describe('defaults', () => {
             auditorReadsDecisionLog: false,
             auditorReadsReceipts: false,
             auditorReadsQuarantine: false,
+            // Agent memory, Step 2: no agent uses memory until an owner says so.
+            agentMemoryEnabled: false,
         });
     });
 

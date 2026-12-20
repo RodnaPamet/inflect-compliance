@@ -10484,6 +10484,7 @@
       "turnOff": "Turn off",
       "groupApprovals": "Approvals",
       "groupAuditors": "Auditor access",
+      "groupMemory": "Agent memory",
       "setting": {
         "composeNeedsSecondApprover": {
           "name": "A second person approves composed requests",
@@ -10504,6 +10505,10 @@
         "auditorReadsQuarantine": {
           "name": "Auditors can read quarantined proposals",
           "description": "Lets them read the proposals the output guard refused, including the content that was attempted."
+        },
+        "agentMemoryEnabled": {
+          "name": "Agents can use memory",
+          "description": "Lets agents whose approved behaviour asks for memory recall and keep what they learn between runs. Off, no agent uses memory, whatever its behaviour says. Agents start using memory in a later release; until then this changes nothing."
         }
       }
     },
@@ -16047,6 +16052,7 @@
         "maxTurns": "Turn limit",
         "compaction": "Summarise long conversations",
         "deferral": "Wait for a person",
+        "memory": "Memory",
         "outputKind": "Output",
         "triggers": "Allowed triggers",
         "subagents": "Sub-agents: each one's tools, skills, turn limit and every word of its instructions"
@@ -16078,6 +16084,21 @@
       },
       "deferral": {
         "none": "None: every call queues its proposal and the run goes on"
+      },
+      "memory": {
+        "mode": {
+          "OFF": "Off",
+          "RECALL": "Recall only",
+          "RECALL_AND_REMEMBER": "Recall and remember"
+        },
+        "days": "{count} days",
+        "category": {
+          "FACT": "Facts",
+          "PREFERENCE": "Preferences",
+          "PROCEDURE": "Procedures",
+          "OUTCOME": "Outcomes"
+        },
+        "workspaceOff": "Memory is turned off for this workspace, so this agent does not use it. An owner turns it on under Admin → AI features."
       },
       "inForce": {
         "heading": "In force",
@@ -16161,6 +16182,11 @@
         "deferralHint": "A call to a tool ticked here waits for a person: the run stops until the proposal it queued is approved or rejected in the proposals queue, then carries on with the decision. Only the version's own propose tools can wait, and a sub-agent cannot use one.",
         "compactionThresholdLabel": "Threshold, in tokens",
         "compactionThresholdHint": "From {min} to {max} tokens.",
+        "memoryHint": "Whether the agent recalls what it learnt in earlier runs, and keeps new things it learns. Memories belong to this agent alone.",
+        "memoryRetentionLabel": "Keep each memory for",
+        "memoryRetentionHint": "A memory is deleted when this time has passed.",
+        "memoryCategoriesLabel": "Kinds of memory",
+        "memoryCategoriesHint": "What the agent recalls and keeps. Nothing about a person’s private life or health is ever kept.",
         "outputKindHint": "Proposals are never applied by the agent. A person decides each one.",
         "triggersHint": "What may start a run of this profile.",
         "cancel": "Cancel",
