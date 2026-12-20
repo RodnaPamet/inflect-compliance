@@ -42,7 +42,16 @@ import { badRequest, notFound } from '@/lib/errors/types';
 import { EXTERNAL_TOOL_PREFIX, isExternalToolName } from '@/lib/mcp/external-tool-name';
 import { a2aSendConnectionId, a2aSendToolName } from '@/lib/agentic/a2a/send-tool';
 import { A2A_PEER_PROVIDER_ID } from '@/app-layer/integrations/providers/a2a-peer-provider';
-import { isKnownMcpTool, mcpToolCapabilityClass, moduleOfMcpTool, MCP_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import {
+    isKnownMcpTool,
+    isRunBoundTool,
+    mcpToolCapabilityClass,
+    moduleOfMcpTool,
+    MCP_RUN_BOUND_TOOL_NAMES,
+    MCP_TOOL_NAMES,
+} from '@/lib/mcp/tool-catalogue';
+import { codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
+import { assertCodeExecutionOn } from '@/lib/agentic/code-execution/switch';
 import { baseDataScopeForTool } from '@/lib/mcp/tool-data-scope';
 import {
     AUTONOMY_REQUIRED_BY_CAPABILITY,
@@ -151,6 +160,10 @@ const RETIRED_AGENT_TOOLS_MESSAGE =
 
 export async function listAgentTools(ctx: RequestContext, agentId: string) {
     assertCanRead(ctx);
+    // `run_code` is grantable only while this workspace lets its agents run
+    // code (agent code execution, Step 4). Read before the transaction: the
+    // decision reads the deployment and the settings row on its own client.
+    const codeExecution = await codeExecutionDecisionFor({ tenantId: ctx.tenantId });
     return runInTenantContext(ctx, async (db) => {
         const agent = await assertAgentGrantable(db, ctx, agentId);
         const tools = await RegisteredAgentToolRepository.listForAgent(db, ctx, agentId);
@@ -195,6 +208,9 @@ export async function listAgentTools(ctx: RequestContext, agentId: string) {
             // (P11.3c): the offer never includes them elsewhere, and neither
             // does the grant (`grantAgentTool`).
             ...MCP_TOOL_NAMES.filter((n) => moduleToolHeld(ctx, n)),
+            // A tool an engine binds to a run (`run_code`), only while the
+            // code-execution switch is on; `grantAgentTool` refuses it otherwise.
+            ...(codeExecution.on ? MCP_RUN_BOUND_TOOL_NAMES : []),
             ...externalPins.map((p) => p.toolName).filter((n) => a2aSendConnectionId(n) === null),
             ...a2aSends,
         ];
@@ -423,6 +439,12 @@ export async function grantAgentTool(ctx: RequestContext, agentId: string, input
             { reason: 'MODULE_NOT_HELD' },
         );
     }
+    // `run_code` (agent code execution, Step 4, key 3): grantable only while
+    // the deployment and this workspace let its agents run code, refused by
+    // name otherwise (`CODE_EXECUTION_OFF`). Revoking it is always allowed.
+    // The rest of a grant's rules (the auditor remit, the tier, the data
+    // axis) apply to it below as to any read tool.
+    if (isRunBoundTool(toolName)) await assertCodeExecutionOn({ tenantId: ctx.tenantId });
 
     return runInTenantContext(ctx, async (db) => {
         // ── WHAT IS GRANTABLE ───────────────────────────────────────────────
@@ -436,7 +458,7 @@ export async function grantAgentTool(ctx: RequestContext, agentId: string, input
         //
         // Checked inside the tenant context because the answer is per-tenant,
         // and the prefix test runs FIRST so a nonsense name costs no query.
-        if (!isKnownMcpTool(toolName)) {
+        if (!isKnownMcpTool(toolName) && !isRunBoundTool(toolName)) {
             if (!isExternalToolName(toolName)) {
                 throw badRequest(`Unknown MCP tool "${toolName}".`);
             }

@@ -3749,16 +3749,15 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**. Steps 1 to 3 are built, and no agent can
-reach any of them. Step 3 is the `run_code` tool
+the source of truth for intent**. Steps 1 to 4 are built, and the brake still
+refuses every call. Step 3 is the `run_code` tool
 (`code-execution/run-code-tool.ts`): it rides an invocation's
 `codeExecution` binding onto the read surface, so every call is
 `offerToolSet` → `runGuardedTool` → `runReadTool` → its arm, and its result is
 scanned as a read result is. Its brake `CODE_EXECUTION_ACTIVE`
 (`code-execution/brake.ts`) is a plain `false` the arm reads first
 (`CODE_EXECUTION_OFF`), held by `tests/guards/code-execution-brake.test.ts`;
-it is loadable only where the manifest lists it, which nothing does until
-Step 4. Inputs are this run's own guarded results, named by `toolUseId` and
+it is loadable only where the manifest lists it. Inputs are this run's own guarded results, named by `toolUseId` and
 checked against the run's ledger (D-CX-6); capacity (2 deployment-wide, 1 per
 workspace, `CODE_SANDBOX_CAPACITY`) is a SECURITY DEFINER claim taken before
 the gateway start and the create; files come back into the encrypted
@@ -3790,6 +3789,42 @@ of the image that workflow scanned on `main`, read back from the registry. Three
 - **The runtime is Inflect's engines.** NemoClaw's runtime and its privacy
   router stay not adopted; the kill switch, caps, decision log and residency
   apply to a code run unchanged.
+
+**Four keys decide who is offered `run_code`, and each refuses by name**
+(Step 4). Rules that are each one careless edit from being undone:
+
+- **One reader, one writer.** `codeExecutionDecisionFor`
+  (`agent-switches-policy.ts`) reads the deployment's `AGENT_CODE_EXECUTION`
+  in three states (unset leaves it to the workspace, `1`/`true` on for every
+  workspace, any other value a veto) and only then the workspace's
+  `TenantSecuritySettings.codeExecutionEnabled` (default off). Its one writer
+  is `usecases/code-execution-switch.ts` (`PUT …/admin/code-execution`, a
+  literal `requirePermission('admin.tenant_lifecycle')`): an OWNER in person,
+  never an API key, an agent or a job, audited `CODE_EXECUTION_SWITCH_CHANGED`.
+  `tests/guards/code-execution-switch-single-writer.test.ts` refuses a second
+  read of the variable or the column, a second writer, and a gated surface
+  (grant, profile, admission, the Tool Runner's offer, the arm) that stops
+  asking. Off refuses new set-up and every call and KEEPS what exists: a grant,
+  an approved version.
+- **`run_code` is RUN-BOUND, not an MCP tool.** It is `MCP_RUN_BOUND_TOOL_NAMES`
+  in the leaf catalogue: grantable (`isGrantableAgentTool`, read by the grant
+  and the policy card), read class (owner decision 2026-12-20: autonomy 1,
+  `mcp:read`, READ_TENANT_DATA), and never in `MCP_TOOL_NAMES` or
+  `MCP_TOOL_KEY_SCOPE`, which stay equal to the registries `/api/mcp` serves.
+  Do not add it to them: `/api/mcp` would then advertise a tool only a run can
+  call, and the connect wizard leaves it out of every snippet for that reason.
+- **The engine offers it, never the registry.** The Tool Runner adds it to the
+  invocation's manifest only when the profile version names it, `RUNS_CODE`
+  holds for the engine and the switch is on; the grant and the card still
+  decide in `isToolLoadable`. A profile naming it with the switch off records
+  `CODE_EXECUTION_OFF`, never `PROFILE_TOOL_NOT_GRANTED`
+  (`McpInvocation.codeExecution.withheld`). The arm asks the switch again on
+  every call, after the brake.
+- **`RUNS_CODE`** (`agent-profile.ts`, a `Record<AgentDriver, boolean>`) is true
+  for the Tool Runner alone, flipped in a commit of its own so reverting it is
+  the rollback. Save, new version, approval and admission refuse a version
+  naming `run_code` on an engine without it (`PROFILE_CODE_NOT_RUNNABLE`) and
+  while the switch is off (`CODE_EXECUTION_OFF`).
 
 ### Microsoft Agent 365
 

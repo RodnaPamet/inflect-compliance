@@ -1,0 +1,14 @@
+-- Agent code execution, Step 4: the workspace's half of the switch
+-- (docs/agent-code-execution-design.md, "Who may use it: four keys and a brake").
+--
+-- TenantSecuritySettings."codeExecutionEnabled": an OWNER's per-workspace
+-- toggle on Admin -> AI features, default false. One writer
+-- (usecases/code-execution-switch.ts). It is read only while the operator's
+-- `AGENT_CODE_EXECUTION` is unset; `1`/`true` turns code execution on for
+-- every workspace and any other set value turns it off for every one.
+--
+-- ADDITIVE ONLY: one Boolean column with a constant default (no table rewrite
+-- on Postgres 11+). No backfill: no agent could be offered `run_code` before
+-- this column existed, so false keeps every workspace where it was. Old
+-- containers never select it, so a rolling deploy is safe in both directions.
+ALTER TABLE "TenantSecuritySettings" ADD COLUMN "codeExecutionEnabled" BOOLEAN NOT NULL DEFAULT false;

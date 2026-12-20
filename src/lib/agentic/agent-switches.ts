@@ -26,7 +26,9 @@
  * owner, not to an organization: the toggle on Admin → AI features
  * (`TenantSecuritySettings.managedAgentsEnabled`). `resolveWorkspaceAgentSwitch`
  * is its rule, beside the organization's below, so the states are named in
- * this one file.
+ * this one file. `AGENT_CODE_EXECUTION` (agent code execution, Step 4) is a
+ * fourth switch of the same kind, decided by the same rule
+ * (`TenantSecuritySettings.codeExecutionEnabled`).
  *
  * `AGENT_PROFILES_TENANTS`, the operator's list of slugs, still turns the
  * profile surface on for the workspaces it names, ahead of the veto: it is the
@@ -70,9 +72,9 @@ export type AgentSwitchBasis =
     | 'ORGANIZATION_OFF'
     /** The deployment leaves it to an organization, and this workspace has none. */
     | 'NO_ORGANIZATION'
-    /** The deployment leaves it to the workspace, whose owner turned it on (Managed Agents only). */
+    /** The deployment leaves it to the workspace, whose owner turned it on (Managed Agents, code execution). */
     | 'WORKSPACE_ON'
-    /** The deployment leaves it to the workspace, whose owner has not turned it on (Managed Agents only). */
+    /** The deployment leaves it to the workspace, whose owner has not turned it on (Managed Agents, code execution). */
     | 'WORKSPACE_OFF';
 
 export interface AgentSwitchDecision {
@@ -114,7 +116,8 @@ export interface WorkspaceAgentSwitchDecision {
 }
 
 /**
- * Decide a switch the WORKSPACE holds (#5964: the Managed Agents engine).
+ * Decide a switch the WORKSPACE holds (#5964: the Managed Agents engine; and,
+ * since agent code execution Step 4, whether its agents may run code).
  *
  * `workspace` is the owner's stored toggle. It is consulted only when the
  * deployment leaves the decision open, so a caller may pass `false` without

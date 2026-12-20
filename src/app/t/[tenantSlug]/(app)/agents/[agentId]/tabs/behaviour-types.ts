@@ -73,7 +73,19 @@ export interface ProfileVersionView {
 export interface ProfileView {
     profile: { profileId: string; currentApprovedVersion: number | null; runKey: string | null; followKey: string } | null;
     versions: ProfileVersionView[];
-    options: { tools: string[]; skills: ProfileSkillOption[] };
+    options: {
+        tools: string[];
+        skills: ProfileSkillOption[];
+        /**
+         * The server's `ProfileCodeToolStanding` (agent code execution, Step 4),
+         * when the agent holds `run_code`; `null` when it does not. Not offered,
+         * the tool is not in `tools`, and `reason` says why.
+         */
+        codeExecution?:
+            | { offered: true; reason: null }
+            | { offered: false; reason: 'CODE_EXECUTION_OFF' | 'PROFILE_CODE_NOT_RUNNABLE' }
+            | null;
+    };
     /** The server's `ProfileTestRunState` (Step 2c): available, or why not. */
     testRun:
         | { available: true; approvedVersionOnly?: true }

@@ -121,6 +121,43 @@ export function isKnownMcpTool(name: string): boolean {
 }
 
 /**
+ * TOOLS AN ENGINE BINDS TO A RUN, never served at `/api/mcp` (agent code
+ * execution, Step 4). `run_code` exists only on an invocation whose engine
+ * bound it (`McpInvocation.codeExecution`, appended by `allReadTools`), so it
+ * is in neither registry and stays out of `MCP_TOOL_NAMES`, `isKnownMcpTool`
+ * and `MCP_TOOL_KEY_SCOPE`, which mirror the registries and answer "does
+ * `/api/mcp` serve this". It is still a tool the register grants, a policy
+ * card permits and a profile names, so `isGrantableAgentTool` knows it.
+ *
+ * Its class is `read` (owner decision 2026-12-20, keeping Step 3's choice): it
+ * reads only results the run already holds, has no network and writes nothing
+ * of the tenant, so it needs autonomy 1, its data reach is the read class's
+ * READ_TENANT_DATA (a metadata-only agent cannot be granted it), and who may
+ * use it is decided by the four keys (the deployment and workspace switch,
+ * the grant, the profile version). Not in `MCP_READ_TOOL_NAMES`, which is the
+ * auditor agent's remit: an auditor is never granted it.
+ *
+ * The name is the arm's `RUN_CODE_TOOL_NAME`
+ * (`src/lib/agentic/code-execution/run-code-tool.ts`), held equal by
+ * `tests/unit/code-execution-keys.test.ts`.
+ */
+export const MCP_RUN_BOUND_TOOL_NAMES = ['run_code'] as const;
+
+/** Is this a tool an engine binds to a run (`run_code`), rather than one `/api/mcp` serves? */
+export function isRunBoundTool(name: string): boolean {
+    return (MCP_RUN_BOUND_TOOL_NAMES as readonly string[]).includes(name);
+}
+
+/**
+ * Is this a tool of this build that the register may grant, a card may permit
+ * and a profile may name: one `/api/mcp` serves, or one an engine binds to a
+ * run. External tools are judged by their own rule (a pin, a pinned peer).
+ */
+export function isGrantableAgentTool(name: string): boolean {
+    return isKnownMcpTool(name) || isRunBoundTool(name);
+}
+
+/**
  * Which AUTONOMY class a tool call falls in — `read` (rung 1) or `propose`
  * (rung 2).
  *
@@ -140,7 +177,8 @@ export function isKnownMcpTool(name: string): boolean {
  */
 export function mcpToolCapabilityClass(name: string): 'read' | 'propose' {
     return MCP_READ_TOOL_NAMES.includes(name as (typeof MCP_READ_TOOL_NAMES)[number]) ||
-        MODULE_READ_TOOL_NAME_LIST.includes(name)
+        MODULE_READ_TOOL_NAME_LIST.includes(name) ||
+        isRunBoundTool(name)
         ? 'read'
         : 'propose';
 }

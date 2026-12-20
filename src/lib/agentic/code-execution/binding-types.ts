@@ -32,4 +32,12 @@ export interface CodeExecutionBinding {
      * A call that throws keeps nothing.
      */
     aroundCall(scope: CodeExecutionCallScope, call: () => Promise<string>): Promise<string>;
+    /**
+     * Why the engine did not put the tool in this run's manifest although the
+     * run's profile names it (agent code execution, Step 4):
+     * `CODE_EXECUTION_OFF` while the deployment or the workspace switch is off.
+     * The offer records it as the omission's reason, never as an ungranted
+     * tool. Absent when the tool is offered or the profile does not name it.
+     */
+    readonly withheld?: 'CODE_EXECUTION_OFF';
 }

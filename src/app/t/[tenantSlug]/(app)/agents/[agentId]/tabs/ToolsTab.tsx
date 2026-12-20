@@ -49,7 +49,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 // Zero-import leaf module — the catalogue exists precisely so a surface can
 // learn a tool's rung without dragging the whole tool graph into the bundle.
-import { mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
+import { isRunBoundTool, mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { Button } from '@/components/ui/button';
@@ -528,7 +528,13 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                             // is inert rather than dangerous — nothing can call a
                             // tool that is gone — but it reads as authority in the
                             // register, so it says what it is.
-                            const inert = !available.includes(row.toolName);
+                            const unavailable = !available.includes(row.toolName);
+                            // `run_code` (agent code execution, Step 4) leaves
+                            // the catalogue while the code-execution switch is
+                            // off: still this build's tool, so it says that
+                            // rather than "not in this build".
+                            const codeOff = unavailable && isRunBoundTool(row.toolName);
+                            const inert = unavailable && !codeOff;
                             // A tool the MCP boundary is refusing outright: the
                             // grant is real, the authority is not exercisable
                             // until the definition below is pinned again.
@@ -544,9 +550,14 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                                             <span className="font-mono text-sm text-content-emphasis">
                                                 {row.toolName}
                                             </span>
-                                            {inert ? (
+                                            {codeOff || inert ? (
+                                                // One warning badge, worded by why the grant does
+                                                // nothing now: the code-execution switch is off, or
+                                                // the tool left this build's catalogue.
                                                 <StatusBadge variant="warning" size="sm">
-                                                    {t('agentDetail.tools.inertBadge')}
+                                                    {codeOff
+                                                        ? t('agentDetail.tools.codeExecutionOffBadge')
+                                                        : t('agentDetail.tools.inertBadge')}
                                                 </StatusBadge>
                                             ) : (
                                                 <StatusBadge variant="neutral" size="sm">
@@ -621,6 +632,11 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                                         {inert && (
                                             <p className="max-w-prose text-xs text-content-subtle">
                                                 {t('agentDetail.tools.inertHint')}
+                                            </p>
+                                        )}
+                                        {codeOff && (
+                                            <p className="max-w-prose text-xs text-content-subtle" data-testid="agent-tool-code-execution-off">
+                                                {t('agentDetail.tools.codeExecutionOffHint')}
                                             </p>
                                         )}
                                         {blocked && (

@@ -320,6 +320,28 @@ every request; setting it takes the usual restart of the process that reads
 it. The `anthropic-workspace` integration provider is registered in every
 process whatever the variable says.
 
+### Agent code execution (`AGENT_CODE_EXECUTION`), an operator override
+
+Whether a workspace's agents may run code (the `run_code` tool, on Inflect's
+own OpenShell gateway, with no network) is **that workspace's owner's
+decision** (Step 4 of `docs/agent-code-execution-design.md`): a toggle on
+Admin → AI features, off by default, which takes effect at once with no
+restart. `AGENT_CODE_EXECUTION` overrides the workspaces, in the same three
+states as `AGENT_MANAGED_AGENTS`:
+
+- **Unset** (or blank): each workspace's owner decides. This is production.
+- **`1` or `true`**: on for every workspace, whatever its owner chose.
+- **Any other value**, `0` and a typo included: off for every workspace, a
+  veto.
+
+Off, for whatever reason, refuses by name (`CODE_EXECUTION_OFF`) a new
+`run_code` grant in the agent register, saving, approving or starting a
+profile version that names the tool, and every call; a run already moving is
+not offered the tool on its next segment. Grants and versions already made are
+kept. On is never enough by itself: an agent also needs the grant and an
+approved profile version naming the tool, and the source-code brake
+`CODE_EXECUTION_ACTIVE` refuses every call until Step 6 turns it on.
+
 ---
 
 ## The production VM's Compose file is repo-canonical

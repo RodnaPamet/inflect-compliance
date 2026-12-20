@@ -25,6 +25,15 @@
  * connection), the Agent engines page and the switch's own section all ask it.
  * `tests/guards/managed-agents-switch-single-reader.test.ts` refuses a direct
  * read of the variable anywhere else in `src/`.
+ *
+ * ═══ AND THE CODE-EXECUTION SWITCH, WHICH THE WORKSPACE DECIDES TOO ═══
+ *
+ * `codeExecutionDecisionFor` (agent code execution, Step 4) is the one reader
+ * of `AGENT_CODE_EXECUTION` and of `TenantSecuritySettings.codeExecutionEnabled`,
+ * with the same three states and the same rule (`resolveWorkspaceAgentSwitch`).
+ * The grant, the profile save and approval, admission, the Tool Runner's offer
+ * and the `run_code` arm all ask it
+ * (`tests/guards/code-execution-switch-single-writer.test.ts`).
  */
 import prisma from '@/lib/prisma';
 import { env } from '@/env';
@@ -141,4 +150,47 @@ export async function managedAgentsDecisionFor(tenant: TenantRef): Promise<Works
 /** The same question, as a boolean. */
 export async function managedAgentsOnFor(tenant: TenantRef): Promise<boolean> {
     return (await managedAgentsDecisionFor(tenant)).on;
+}
+
+/**
+ * The operator's override of the code-execution switch, as one of the three
+ * states (agent code execution, Step 4).
+ */
+export function codeExecutionDeployment(): DeploymentSwitch {
+    return readDeploymentSwitch(env.AGENT_CODE_EXECUTION);
+}
+
+/**
+ * The workspace owner's stored toggle (Step 4). A workspace with no settings
+ * row, or a slug that names no workspace, has not turned it on.
+ */
+async function workspaceCodeExecutionChoice(tenant: TenantRef): Promise<boolean> {
+    const where = 'tenantId' in tenant ? { tenantId: tenant.tenantId } : { tenant: { slug: tenant.tenantSlug } };
+    const row = await prisma.tenantSecuritySettings.findFirst({ where, select: { codeExecutionEnabled: true } });
+    return row?.codeExecutionEnabled === true;
+}
+
+/**
+ * May this workspace's agents run code (`run_code`), and why (agent code
+ * execution, Step 4: keys 1 and 2 of "Who may use it")?
+ *
+ * The operator's `AGENT_CODE_EXECUTION` decides when it is set (`1`/`true` on
+ * for every workspace, any other value off for every workspace); unset, the
+ * workspace owner's toggle on Admin → AI features decides. Read on every call,
+ * so a toggle takes effect on the next grant, save, start or `run_code` call.
+ *
+ * Off means: `run_code` is granted to no agent, no profile version naming it
+ * is saved, approved or started, a run is not offered it, and every call is
+ * refused `CODE_EXECUTION_OFF`. Grants and versions already made are kept.
+ * The brake (`code-execution/brake.ts`) still refuses every call until Step 6,
+ * whatever this answers: on here is necessary, never sufficient.
+ *
+ * The one reader of the variable and of
+ * `TenantSecuritySettings.codeExecutionEnabled`
+ * (`tests/guards/code-execution-switch-single-writer.test.ts`).
+ */
+export async function codeExecutionDecisionFor(tenant: TenantRef): Promise<WorkspaceAgentSwitchDecision> {
+    const deployment = codeExecutionDeployment();
+    const workspace = deployment === 'UNSET' ? await workspaceCodeExecutionChoice(tenant) : false;
+    return resolveWorkspaceAgentSwitch({ deployment, workspace });
 }

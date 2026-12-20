@@ -27,12 +27,18 @@
  *     vault credential is the one place the key is pasted, and it is a vault.
  *   • THE PRODUCT SAYS "AGENT". Nothing here names a Claude product the
  *     customer is not using (global rule 12).
+ *
+ * A tool an engine binds to a run inside Inflect (`run_code`, agent code
+ * execution Step 4) is a grant `/api/mcp` never serves, so it is in no list or
+ * scope here: the sheet names it apart (`runBoundGrants`), never as a tool this
+ * build does not know.
  */
 import { EXTERNAL_TOOL_PREFIX } from '@/lib/mcp/external-tool-name';
 import {
     EXTERNAL_TOOL_KEY_SCOPE,
     MCP_TOOL_KEY_SCOPE,
     isKnownMcpTool,
+    isRunBoundTool,
     mcpToolCapabilityClass,
 } from '@/lib/mcp/tool-catalogue';
 
@@ -73,12 +79,22 @@ export function connectKeyScopes(grantedTools: readonly string[]): string[] {
 
 /** Grants the wizard cannot scope a key for: names this build does not know. */
 export function unscopedGrants(grantedTools: readonly string[]): string[] {
-    return grantedTools.filter((tool) => keyScopeOf(tool) === null);
+    return grantedTools.filter((tool) => keyScopeOf(tool) === null && !isRunBoundTool(tool));
 }
 
-/** The granted tools, sorted, once each: the order every snippet lists them in. */
+/**
+ * Grants that run only inside Inflect (`run_code`): a tool an engine binds to
+ * one of this agent's runs, never served at `/api/mcp`, so an agent the
+ * customer runs elsewhere cannot call it, and no key scope or tool list here
+ * names it.
+ */
+export function runBoundGrants(grantedTools: readonly string[]): string[] {
+    return [...new Set(grantedTools.filter(isRunBoundTool))].sort();
+}
+
+/** The granted tools `/api/mcp` serves, sorted, once each: the order every snippet lists them in. */
 function toolList(grantedTools: readonly string[]): string[] {
-    return [...new Set(grantedTools)].sort();
+    return [...new Set(grantedTools.filter((tool) => !isRunBoundTool(tool)))].sort();
 }
 
 /** The Agent SDK's name for each granted tool on Inflect's server: `mcp__inflect__<tool>`. */
