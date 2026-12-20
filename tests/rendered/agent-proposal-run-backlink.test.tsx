@@ -120,6 +120,13 @@ jest.mock('@/app-layer/usecases/workflow-run-deferral-views', () => ({
     readRunDeferralView: async () => null,
 }));
 
+// The run's code files (code execution, Step 5): a database read too. None
+// here; the page reads them only for a run_code step.
+jest.mock('@/app-layer/usecases/agent-run-code', () => ({
+    __esModule: true,
+    listRunCodeFiles: async () => [],
+}));
+
 // Whether the tenant has the process-canvas module, which decides whether the
 // run is offered on its agent's canvas (langflow 5.4): a database read too.
 const canvasEnabledMock = jest.fn(async () => false);

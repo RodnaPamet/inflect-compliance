@@ -62,6 +62,8 @@ import {
     type RunHeader,
 } from '@/app/t/[tenantSlug]/(app)/agents/runs/[runId]/AgentRunDetailClient';
 import { CODE_STEP_OUTPUT_KEY, type RunCodeFileSummary } from '@/lib/agentic/code-execution/code-step-view';
+import { ProposalDiffPanel } from '@/components/agentic/ProposalDiffPanel';
+import type { ProposalDiff } from '@/lib/agentic/proposal-diff-status';
 
 const EN = jest.requireActual('../../messages/en.json') as {
     agents: { runs: { detail: { code: Record<string, string> & { attach: Record<string, string> } } } };
@@ -247,5 +249,32 @@ describe('"Attach as evidence" queues a proposal and writes no evidence', () => 
         fireEvent.click(document.getElementById('attach-evidence-submit') as HTMLElement);
         await waitFor(() => expect(document.getElementById('attach-evidence-error')).not.toBeNull());
         expect(screen.queryByTestId('attach-evidence-queued')).toBeNull();
+    });
+});
+
+describe('an EVIDENCE proposal is reviewed as the file approval would upload', () => {
+    const field = (name: string, after: string) => ({ field: name, before: null, after, changed: true, baseHasField: true });
+    const diff = (display: 'IMAGE' | 'DOWNLOAD', fileName: string): ProposalDiff => ({
+        status: 'CREATE',
+        fields: [field('title', 'Quarterly access chart'), field('fileName', fileName), field('sha256', 'a'.repeat(64))],
+        baseDigest: null,
+        comparedFieldCount: 0,
+        evidenceFile: { runId: 'run-1', artefactId: 'art-9', fileName, display },
+    });
+
+    it('shows the chart inline from the run\'s file route, beside its fields and a link to the run', async () => {
+        render(<ProposalDiffPanel proposalId="p-1" diff={diff('IMAGE', 'chart.png')} approveAction={null} />);
+        // The view is loaded on demand, so it arrives after the first render.
+        const image = await screen.findByTestId('code-file-image-art-9');
+        expect(image.getAttribute('src')).toBe('/api/t/acme/agent-runs/run-1/code-files/art-9');
+        expect(screen.getByText('Quarterly access chart')).toBeTruthy();
+        expect(screen.getByRole('link', { name: C.openRun }).getAttribute('href')).toBe('/t/acme/agents/runs/run-1');
+    });
+
+    it('a file that is not an image is a download link only', async () => {
+        render(<ProposalDiffPanel proposalId="p-2" diff={diff('DOWNLOAD', 'drawing.svg')} approveAction={null} />);
+        const link = await screen.findByTestId('code-file-download-art-9');
+        expect(link.getAttribute('download')).toBe('drawing.svg');
+        expect(screen.queryByTestId('code-file-image-art-9')).toBeNull();
     });
 });
