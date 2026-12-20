@@ -21,6 +21,7 @@ const Body = z
         auditorReadsDecisionLog: z.boolean().optional(),
         auditorReadsReceipts: z.boolean().optional(),
         auditorReadsQuarantine: z.boolean().optional(),
+        agentMemoryEnabled: z.boolean().optional(),
     })
     .strict()
     .refine((body) => Object.keys(body).length > 0, {

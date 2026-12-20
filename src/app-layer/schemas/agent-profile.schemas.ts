@@ -24,6 +24,21 @@ import {
     PROFILE_OUTPUT_KINDS,
     WRITABLE_PROFILE_TRIGGERS,
 } from '@/lib/agentic/agent-profile';
+import { AGENT_MEMORY_CATEGORIES } from '@/lib/agentic/memory/categories';
+
+/**
+ * A version's memory settings (agent memory, Step 2). Bounded here only: the
+ * mode, the retention ladder, the categories and how they go together are the
+ * usecase's checks (`checkProfileMemory`), each refused BY NAME
+ * (`MEMORY_*`), never as an anonymous schema error. Absent is OFF.
+ */
+export const AgentProfileMemorySchema = z
+    .object({
+        mode: z.string().min(1).max(40),
+        retentionDays: z.number().int().min(0).max(10_000).nullable().optional(),
+        categories: z.array(z.string().min(1).max(40)).max(AGENT_MEMORY_CATEGORIES.length * 4).optional(),
+    })
+    .strict();
 
 const SkillRefSchema = z
     .object({
@@ -89,6 +104,8 @@ export const AgentProfileVersionSchema = z
         // names BY NAME (`DEFERRED_TOOL_*`, `DEFERRED_TOOLS_WITH_FLOW`,
         // `SUBAGENT_TOOL_DEFERRED`), never as an anonymous schema error.
         deferredToolNames: z.array(z.string().min(1).max(100)).max(PROFILE_MAX_TOOLS).optional(),
+        // The version's memory settings (agent memory, Step 2); absent is OFF.
+        memory: AgentProfileMemorySchema.optional(),
         outputKind: z.enum(PROFILE_OUTPUT_KINDS),
         allowedTriggers: z.array(z.enum(WRITABLE_PROFILE_TRIGGERS)).min(1).max(WRITABLE_PROFILE_TRIGGERS.length),
     })

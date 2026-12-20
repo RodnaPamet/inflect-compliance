@@ -1,5 +1,6 @@
 /**
- * AGENT OVERSIGHT SETTINGS — five switches an OWNER sets (round 15).
+ * AGENT OVERSIGHT SETTINGS — six switches an OWNER sets (round 15, and agent
+ * memory Step 2).
  *
  * Owner decisions of 2026-11-01, on the findings filed while writing the agent
  * pages' help guides:
@@ -15,6 +16,10 @@
  *   - #4896–#4898: Auditors hold the agent inventory view key but were refused
  *     the AI decision log, Agent Receipts and Quarantined proposals. Each of the
  *     three is now an Owner's switch, off by default (today's access).
+ *   - Agent memory, Step 2 (owner decision D-MEM-5, 2026-12-20): whether agents
+ *     in this workspace use memory at all (`agentMemoryEnabled`), off by
+ *     default. A profile version's own memory settings take effect only while
+ *     it is on, so it can only take memory away.
  *
  * ── WHO A "SECOND PERSON" RULE BINDS ───────────────────────────────────────
  *
@@ -34,7 +39,7 @@
  *
  * ── THIS MODULE IS THE ONLY WRITER ─────────────────────────────────────────
  *
- * The five columns on `TenantSecuritySettings` are written here and nowhere
+ * The six columns on `TenantSecuritySettings` are written here and nowhere
  * else, by a person holding `admin.tenant_lifecycle`. An API key or an agent
  * cannot change them: the rules govern what agents and their operators may
  * do, so the party they bind must not be able to switch them off.
@@ -53,6 +58,7 @@ export const AGENT_OVERSIGHT_KEYS = [
     'auditorReadsDecisionLog',
     'auditorReadsReceipts',
     'auditorReadsQuarantine',
+    'agentMemoryEnabled',
 ] as const;
 
 export type AgentOversightKey = (typeof AGENT_OVERSIGHT_KEYS)[number];
@@ -65,6 +71,7 @@ export const AGENT_OVERSIGHT_COLUMN = {
     auditorReadsDecisionLog: 'auditorReadsAiDecisionLog',
     auditorReadsReceipts: 'auditorReadsAgentReceipts',
     auditorReadsQuarantine: 'auditorReadsAgentQuarantine',
+    agentMemoryEnabled: 'agentMemoryEnabled',
 } as const satisfies Record<AgentOversightKey, string>;
 
 /**
@@ -78,6 +85,7 @@ export const AGENT_OVERSIGHT_DEFAULTS: AgentOversightSettings = {
     auditorReadsDecisionLog: false,
     auditorReadsReceipts: false,
     auditorReadsQuarantine: false,
+    agentMemoryEnabled: false,
 };
 
 const SELECT = Object.fromEntries(

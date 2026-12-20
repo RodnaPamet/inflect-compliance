@@ -36,11 +36,14 @@ table.
 | D-MEM-2 | **Per agent only** | A memory is its agent's alone. No shared pool across agents or tenants |
 | D-MEM-3 | **Committed directly, guarded and audited** | A memory is written without a proposal, by the platform after the run, never by a tool the agent calls (an agent-callable write would collide with the MCP surface's ban on write tools). Every fact passes the input guard, is sanitised and is audited by id |
 | D-MEM-4 | **Read and delete under Views** | One page, folded under the agent register's Views menu: people read an agent's memories and delete one or all. No editing |
+| D-MEM-5 | **Settings on the profile version, plus a workspace veto** | An agent's memory settings (mode, retention, kinds) live on `AgentProfileVersion` and nowhere else: the version is approved by a person other than its author and frozen, so its approval is the authority. No policy-card ceiling. The workspace's owner switch, off by default, can only take memory away |
 
 ## Current state (true today)
 
-Step 1 is built: the store. Nothing in production writes or reads it yet: there
-is no route, tool, page or job, and no policy card holds a memory mode.
+Steps 1 and 2 are built: the store, and each version's memory settings with
+the workspace's switch. Nothing in production writes or reads a memory yet:
+there is no route, tool, page or job that does, so a version that asks for
+memory and a workspace that allows it change nothing until recall and remember.
 
 - **The table** is `AgentMemory` in `prisma/schema/agentic.prisma`, migration
   `20261220130000_agent_memory`. Tenant-scoped under RLS + FORCE with the
@@ -77,6 +80,32 @@ is no route, tool, page or job, and no policy card holds a memory mode.
   `OUTCOME` (`src/lib/agentic/memory/categories.ts`, held equal to the CHECK).
   Personal and health categories do not exist.
 
+### The settings (Step 2)
+
+- **Three columns on `AgentProfileVersion`**: `memoryMode` (`OFF`, `RECALL`,
+  `RECALL_AND_REMEMBER`), `memoryRetentionDays` (7, 30, 90, 180 or 365, set
+  exactly when the version remembers) and `memoryCategories` (the kinds above,
+  empty exactly when the mode is `OFF`). Migration
+  `20261220150000_agent_profile_memory`; the CHECK
+  `AgentProfileVersion_memory_shape` holds the vocabulary and the shape, and
+  the lifecycle trigger freezes the columns with the rest of the version. They
+  are not in the content hash, as the tool list is not. Every version written
+  before Step 2 reads `OFF`.
+- **One pure rule** (`src/lib/agentic/memory/profile-memory.ts`):
+  `checkProfileMemory` refuses a broken setting by name (`MEMORY_*`) at save
+  and again at approval; `parseStoredProfileMemory` reads a stored setting back
+  strictly, so a run executes what was approved or nothing; and
+  `effectiveProfileMemory` is the one place the version and the workspace meet.
+- **The run definition** carries the setting as `ProfileRunSpec.memory`, absent
+  for `OFF`, so every existing version compiles as it did.
+- **The workspace's switch** is `TenantSecuritySettings.agentMemoryEnabled`, an
+  agent oversight setting (`usecases/agent-oversight-settings.ts`, the one
+  writer): an owner in person, off by default, audited
+  `AGENT_OVERSIGHT_SETTINGS_CHANGED`. The profile view reports it, and the
+  Behaviour tab says when it keeps a version's memory off.
+- **The editor** has a Memory block (mode, retention when remembering, kinds),
+  and each version shows its setting to the approver.
+
 ### What main already had, and the design now uses
 
 The first draft of this design was written against main 3.95.0. By 3.596.0 main
@@ -101,14 +130,11 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
    `PERMISSION_SCHEMA`, classified for every role (`ai-admin-permissions`),
    with the API-key scope `agent_memory:read` mapping to `recall` only. The
    usecases move from the register keys to these.
-4. **Authority.** On `AgentPolicyCardVersion`: `memoryMode`
-   (`OFF < RECALL < RECALL_AND_REMEMBER`) and `memoryRetentionDays`
-   (`0 < 7 < 30 < 90 < 180 < 365`), each widening one rung at a time; a run cap
-   `MEMORIES` (`0 < 1 < 5 < 10 < 25 < 50`); per-tier defaults (CRITICAL off,
-   HIGH recall only, MODERATE and LOW recall and remember); and a tenant veto,
-   `TenantSecuritySettings.agentMemoryEnabled`, false by default. The agent
-   profile version carries the memory REQUEST, which can only narrow the card:
-   that is where "memory as part of the customisation" lives.
+4. **Authority** — built as Step 2 (above), by decision D-MEM-5: the settings
+   live on the profile version, with the workspace's switch as the veto. The
+   policy-card ladders the first draft proposed are not built. What remains is
+   a per-run cap on how many memories recall returns, which belongs with
+   recall (step 5).
 5. **Recall.** `recall_memory`, one MCP read tool riding `runReadTool` (every
    gate, the guard, the review latch, the provenance block marked not an
    instruction). The agent comes from the context, never an argument.
@@ -117,8 +143,8 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
    results, refused for a flagged run, a killed or inactive agent, an AUDIT-mode
    guard and a spent budget; each fact guarded, sanitised, capped and written
    through `writeExtractedMemories`.
-7. **Customisation UI.** A compact Memory block in the agent profile editor:
-   mode (capped by the card), retention, categories.
+7. **Customisation UI** — built with Step 2: the Memory block in the profile
+   editor (mode, retention, kinds) and the setting on each version.
 8. **Retention and DSAR.** A sweep deleting expired and superseded rows; the
    DSAR erasure deletes memories naming the person (`subjectUserId`) and is
    declared in `ERASURE_DISPOSITIONS`.

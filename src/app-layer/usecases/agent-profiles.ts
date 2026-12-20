@@ -123,6 +123,15 @@ import {
     type ProfileDeferredToolRefusal,
 } from '@/lib/agentic/agent-profile';
 import { compactionThresholdFor } from '@/lib/agentic/tool-runner/compaction';
+import {
+    checkProfileMemory,
+    parseStoredProfileMemory,
+    PROFILE_MEMORY_OFF,
+    storedProfileMemory,
+    type ProfileMemory,
+    type ProfileMemoryRefusal,
+} from '@/lib/agentic/memory/profile-memory';
+import { readAgentOversightSettings } from './agent-oversight-settings';
 import { provisionApprovedProfileVersion } from './agent-profile-provision';
 import { COMPACTION_THRESHOLD_TOKENS } from '@/lib/agentic/tool-runner/params';
 import { ENGINE_RUN_CAPS } from '@/lib/agentic/run-caps';
@@ -189,7 +198,10 @@ export type AgentProfileRefusal =
     | 'SUBAGENTS_UNREADABLE'
     | 'COMPACTION_THRESHOLD_BELOW_MINIMUM'
     | 'COMPACTION_THRESHOLD_ABOVE_TIER'
-    | ProfileDeferredToolRefusal;
+    | ProfileDeferredToolRefusal
+    // The memory settings (agent memory, Step 2).
+    | ProfileMemoryRefusal
+    | 'MEMORY_SETTINGS_UNREADABLE';
 
 const REFUSAL_STATUS: Record<AgentProfileRefusal, 400 | 403 | 404 | 409> = {
     PROFILES_DISABLED: 404,
@@ -259,6 +271,15 @@ const REFUSAL_STATUS: Record<AgentProfileRefusal, 400 | 403 | 404 | 409> = {
     DEFERRED_TOOL_NOT_A_PROPOSE_TOOL: 400,
     DEFERRED_TOOLS_WITH_FLOW: 400,
     SUBAGENT_TOOL_DEFERRED: 400,
+    MEMORY_MODE_UNKNOWN: 400,
+    MEMORY_RETENTION_REQUIRED: 400,
+    MEMORY_RETENTION_NOT_ON_LADDER: 400,
+    MEMORY_RETENTION_WITHOUT_REMEMBER: 400,
+    MEMORY_CATEGORIES_REQUIRED: 400,
+    MEMORY_CATEGORY_UNKNOWN: 400,
+    MEMORY_CATEGORIES_WITHOUT_MEMORY: 400,
+    // A stored setting this build would not have written: refused at approval.
+    MEMORY_SETTINGS_UNREADABLE: 409,
 };
 
 /** A refusal carrying its reason as `details.reason`, beside a sentence for the person who asked. */
@@ -366,6 +387,8 @@ interface PreparedVersion {
     readonly compactionThresholdTokens: number | null;
     /** The propose tools whose calls wait for a person (Step 2f): sorted, checked. */
     readonly deferredToolNames: string[];
+    /** The version's memory settings (agent memory, Step 2), canonical; OFF when absent. */
+    readonly memory: ProfileMemory;
     readonly outputKind: AgentProfileVersionInput['outputKind'];
     readonly allowedTriggers: string[];
 }
@@ -406,6 +429,17 @@ function assertDeferredTools(
     const checked = checkProfileDeferredTools(names, version);
     if (!checked.ok) throw refuse(checked.reason, checked.message, checked.tool ? { tool: checked.tool } : {});
     return checked.deferredToolNames;
+}
+
+/**
+ * THE VERSION'S MEMORY SETTINGS (agent memory, Step 2): checked by the pure
+ * rule, refused by name, never dropped or guessed. Asked at save and again at
+ * approval, where the stored form must also be the one this build writes.
+ */
+function assertProfileMemory(input: Parameters<typeof checkProfileMemory>[0]): ProfileMemory {
+    const checked = checkProfileMemory(input);
+    if (!checked.ok) throw refuse(checked.reason, checked.message, { ...(checked.details ?? {}) });
+    return checked.memory;
 }
 
 /**
@@ -469,6 +503,7 @@ function prepareVersion(input: AgentProfileVersionInput): PreparedVersion {
         subagents,
         hasFlow: flow !== null,
     });
+    const memory = assertProfileMemory(input.memory);
     return {
         instructions,
         instructionsHash: profileContentHash(instructions, flowJson, subagentsJson),
@@ -485,6 +520,7 @@ function prepareVersion(input: AgentProfileVersionInput): PreparedVersion {
         maxTurns: input.maxTurns,
         compactionThresholdTokens,
         deferredToolNames,
+        memory,
         outputKind: input.outputKind,
         allowedTriggers: [...new Set(input.allowedTriggers)].sort(),
     };
@@ -830,6 +866,7 @@ async function insertVersion(db: PrismaTx, ctx: RequestContext, profileId: strin
             maxTurns: v.maxTurns,
             compactionThresholdTokens: v.compactionThresholdTokens,
             deferredToolNames: v.deferredToolNames,
+            ...storedProfileMemory(v.memory),
             outputKind: v.outputKind,
             allowedTriggers: v.allowedTriggers,
             authoredByUserId: ctx.userId,
@@ -903,6 +940,11 @@ export async function createAgentProfile(
                         maxTurns: prepared.maxTurns,
                         compactionThresholdTokens: prepared.compactionThresholdTokens,
                         deferredToolNames: prepared.deferredToolNames,
+                        memory: {
+                            mode: prepared.memory.mode,
+                            retentionDays: prepared.memory.retentionDays,
+                            categories: [...prepared.memory.categories],
+                        },
                         outputKind: prepared.outputKind,
                         allowedTriggers: prepared.allowedTriggers,
                     },
@@ -998,6 +1040,11 @@ export async function createAgentProfileVersion(
                         maxTurns: prepared.maxTurns,
                         compactionThresholdTokens: prepared.compactionThresholdTokens,
                         deferredToolNames: prepared.deferredToolNames,
+                        memory: {
+                            mode: prepared.memory.mode,
+                            retentionDays: prepared.memory.retentionDays,
+                            categories: [...prepared.memory.categories],
+                        },
                         outputKind: prepared.outputKind,
                         allowedTriggers: prepared.allowedTriggers,
                         supersededVersion: open?.version ?? null,
@@ -1039,6 +1086,10 @@ const VERSION_SELECT = {
     compactionThresholdTokens: true,
     // Read so approval can re-check the deferred tools (Step 2f).
     deferredToolNames: true,
+    // Read so approval can re-check the memory settings (agent memory, Step 2).
+    memoryMode: true,
+    memoryRetentionDays: true,
+    memoryCategories: true,
     authoredByUserId: true,
 } as const;
 
@@ -1165,6 +1216,13 @@ export async function approveAgentProfileVersion(
         if (deferred.join('\n') !== v.deferredToolNames.join('\n')) {
             throw refuse('DEFERRED_TOOL_NOT_IN_VERSION', 'The stored deferred tools are not in the form this build writes.');
         }
+        // Asked again (agent memory, Step 2), and the stored form must be the
+        // canonical one: the approver approves the memory a run will use.
+        const memory = parseStoredProfileMemory(v);
+        if (!memory) {
+            assertProfileMemory({ mode: v.memoryMode, retentionDays: v.memoryRetentionDays, categories: v.memoryCategories });
+            throw refuse('MEMORY_SETTINGS_UNREADABLE', 'The stored memory settings are not in the form this build writes.');
+        }
         await assertToolsGranted(db, ctx, agentId, v.toolNames);
         // Asked again (agent code execution, Step 4): the switch can go off,
         // and the workspace can change engine, while a version waits.
@@ -1222,6 +1280,12 @@ export async function approveAgentProfileVersion(
                     compactionThresholdTokens: v.compactionThresholdTokens,
                     // …and which calls wait for a person (Step 2f).
                     deferredToolNames: v.deferredToolNames,
+                    // …and what the agent may remember (agent memory, Step 2).
+                    memory: {
+                        mode: memory.mode,
+                        retentionDays: memory.retentionDays,
+                        categories: [...memory.categories],
+                    },
                     supersededVersion: inForce?.version ?? null,
                 },
             },
@@ -1390,6 +1454,12 @@ export interface AgentProfileVersionView {
      * of what is approved.
      */
     deferredToolNames: string[];
+    /**
+     * The version's memory settings (agent memory, Step 2). Shown to the
+     * approver; a stored setting this build cannot read shows as OFF here and
+     * is refused at approval (`MEMORY_SETTINGS_UNREADABLE`).
+     */
+    memory: ProfileMemory;
     outputKind: string;
     allowedTriggers: string[];
     author: AgentProfilePerson;
@@ -1433,6 +1503,12 @@ export interface AgentProfileView {
      * that does not depend on the version.
      */
     testRun: ProfileTestRunState;
+    /**
+     * Whether the workspace lets agents use memory at all (agent memory,
+     * Step 2): the owner's `agentMemoryEnabled` switch. A version's own memory
+     * settings take effect only while it is on (`effectiveProfileMemory`).
+     */
+    workspaceMemoryEnabled: boolean;
     limits: {
         instructionsMaxChars: number;
         maxTurns: number;
@@ -1582,6 +1658,8 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
     // read the settings page and the run path make (Step 2c).
     const engine = await getAgentDriverSetting(ctx);
     const codeDecision = await codeExecutionDecisionFor({ tenantId: ctx.tenantId });
+    // A yes/no about the workspace, read with the oversight settings' own reader.
+    const workspaceMemoryEnabled = (await readAgentOversightSettings(ctx)).agentMemoryEnabled;
     return runInTenantContext(ctx, async (db) => {
         const agent = await findAgent(db, ctx, agentId);
         const grants = await db.registeredAgentTool.findMany({
@@ -1614,7 +1692,7 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             where: { tenantId: ctx.tenantId, agentId },
             select: { id: true, currentApprovedVersion: true },
         });
-        if (!profile) return { profile: null, versions: [], options, testRun, limits };
+        if (!profile) return { profile: null, versions: [], options, testRun, workspaceMemoryEnabled, limits };
 
         const versionSelect = {
             id: true,
@@ -1631,6 +1709,9 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             maxTurns: true,
             compactionThresholdTokens: true,
             deferredToolNames: true,
+            memoryMode: true,
+            memoryRetentionDays: true,
+            memoryCategories: true,
             outputKind: true,
             allowedTriggers: true,
             authoredByUserId: true,
@@ -1696,6 +1777,7 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             maxTurns: r.maxTurns,
             compactionThresholdTokens: r.compactionThresholdTokens,
             deferredToolNames: r.deferredToolNames,
+            memory: parseStoredProfileMemory(r) ?? PROFILE_MEMORY_OFF,
             outputKind: r.outputKind,
             allowedTriggers: r.allowedTriggers,
             author: person(r.authoredByUserId),
@@ -1720,6 +1802,7 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             versions,
             options,
             testRun,
+            workspaceMemoryEnabled,
             limits,
         };
     });
