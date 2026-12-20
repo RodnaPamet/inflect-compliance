@@ -110,6 +110,7 @@ export const EXPLICIT_ADMIN_API_ROOTS: readonly string[] = [
     'api-keys',
     'av-rescan',
     'calendar',
+    'code-execution',
     'device-tokens',
     'dsar-requests',
     'entra-entitlement',
