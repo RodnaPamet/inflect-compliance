@@ -220,6 +220,9 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AgentRiskAssessmentAnswer',
         'AgentPolicyCard', 'AgentPolicyCardVersion', 'AgentProfile', 'AgentProfileVersion',
         'AgentProfileProvision', 'AgentProfileFlowLayout',
+        // An agent's memories (agent memory, Step 1): listed under the
+        // inventory read (`listAgentMemories`), the same rule.
+        'AgentMemory',
         'McpToolManifestPin', 'ExternalToolParameterSet', 'ExternalToolParameterSetApproval',
         'AgentKillSwitch', 'PlatformAgentKillSwitch', 'AgentKillSwitchDrill',
         'AgentBehaviourWindow', 'AgentCircuitBreaker', 'AgentBehaviourBaseline',
