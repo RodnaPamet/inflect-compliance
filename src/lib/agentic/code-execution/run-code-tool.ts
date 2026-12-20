@@ -111,6 +111,7 @@ import { ForbiddenError } from '@/lib/errors/types';
 import type { McpReadTool } from '@/lib/mcp/tools/types';
 
 import type { CodeExecutionBinding, CodeExecutionCallScope } from './binding-types';
+import { codeStepOutputOf, RUN_CODE_STEP_TOOL, type CodeStepOutput } from './code-step-view';
 import { CODE_EXECUTION_ACTIVE } from './brake';
 import { codeExecutionDecisionFor } from '../agent-switches-policy';
 import { codeExecutionOffMessage } from './switch';
@@ -123,7 +124,7 @@ import {
     type CodeSandboxSession,
 } from './session';
 
-export const RUN_CODE_TOOL_NAME = 'run_code';
+export const RUN_CODE_TOOL_NAME = RUN_CODE_STEP_TOOL;
 
 /** A run's sandbox lives at most this long from its create (design: "per run a 15-minute sandbox lifetime"). */
 export const CODE_SANDBOX_LIFETIME_MS = 15 * 60 * 1000;
@@ -294,6 +295,11 @@ export function openCodeExecutionRun(deps: CodeExecutionRunDeps): CodeExecutionR
     const { ctx, runId } = deps;
     const now = deps.now ?? Date.now;
     const kept = new Map<string, KeptResult>();
+    // Step 5: a call's result, held until the guard lets it through (then
+    // `released`, which the engine reads once into the step's output) or the
+    // call throws (then dropped). Only what the model was shown is recorded.
+    const produced = new Map<string, RunCodeResult>();
+    const released = new Map<string, CodeStepOutput>();
     const scope = new AsyncLocalStorage<CodeExecutionCallScope>();
     let session: CodeSandboxSession | null = null;
     let lifetimeSpent = false;
@@ -495,7 +501,7 @@ export function openCodeExecutionRun(deps: CodeExecutionRunDeps): CodeExecutionR
             }
         }
 
-        return {
+        const result: RunCodeResult = {
             exitCode: ran.exitCode,
             signal: ran.signal,
             stdout: ran.stdout,
@@ -509,6 +515,8 @@ export function openCodeExecutionRun(deps: CodeExecutionRunDeps): CodeExecutionR
             filesRefused,
             sandboxLifetimeRemainingMs: Math.max(0, remainingLifetime(s)),
         };
+        if (call) produced.set(call.toolCallId, result);
+        return result;
     };
 
     const tool: McpReadTool<RunCodeArgs> = {
@@ -532,7 +540,24 @@ export function openCodeExecutionRun(deps: CodeExecutionRunDeps): CodeExecutionR
     const binding: CodeExecutionBinding = {
         tool: tool as McpReadTool<unknown>,
         aroundCall: async (callScope, call) => {
-            const text = await scope.run(callScope, call);
+            let text: string;
+            try {
+                text = await scope.run(callScope, call);
+            } catch (e) {
+                // Refused, or flagged by the guard: nothing of it is recorded.
+                produced.delete(callScope.toolCallId);
+                throw e;
+            }
+            const result = produced.get(callScope.toolCallId);
+            produced.delete(callScope.toolCallId);
+            if (result) {
+                released.set(callScope.toolCallId, codeStepOutputOf(result));
+                while (released.size > CODE_KEPT_RESULTS_MAX) {
+                    const oldest = released.keys().next().value;
+                    if (oldest === undefined) break;
+                    released.delete(oldest);
+                }
+            }
             const bytes = Buffer.byteLength(text, 'utf8');
             kept.delete(callScope.toolCallId);
             kept.set(callScope.toolCallId, {
@@ -547,6 +572,11 @@ export function openCodeExecutionRun(deps: CodeExecutionRunDeps): CodeExecutionR
                 kept.delete(oldest);
             }
             return text;
+        },
+        takeReleasedResult: (toolCallId) => {
+            const out = released.get(toolCallId);
+            released.delete(toolCallId);
+            return out;
         },
     };
 

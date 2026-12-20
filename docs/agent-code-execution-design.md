@@ -6,7 +6,8 @@ inflect · agentic · agent code execution · design v1 · 2026-12-19
 > may write code and run it, reversing the agent-runtime half of D-L1-4 and
 > its refusal of model-written code (D-L1-17). No agent can use the
 > capability yet. The **Current state** section is true today; the **Roadmap**
-> section is the plan, one pull request per step; Steps 0 to 4 are built. This document is the source
+> section is the plan, one pull request per step; Steps 0 to 4 are built, and
+> Step 5's first deploy is. This document is the source
 > of truth for intent. If the code contradicts a fact here, the code wins and
 > the pull request that finds it corrects this document. If a step would have
 > to deviate from a decision below, stop and ask the owner.
@@ -38,6 +39,8 @@ for a report.
 | D-CX-3 | **One door.** Code runs only through Inflect's engine-neutral `run_code` tool on the OpenShell gateway | Flue's own sandbox exports (`useSandbox`, `bash`, the sandbox filesystem tools and the rest of the family) stay banned by import in `flue/refused-capabilities.ts`. The reason changes from "refused" to "a second door": every engine gets the same limits, ledger and evidence |
 | D-CX-4 | **The gateway stays on demand**, started by the first code call that needs it and stopped by its idle timer; **its monthly cap rises from 5 to 25 USD** | About 300 hours of runtime a month at the e2-standard-2 rate after the disk. The cap is raised by the operator in the step that turns the capability on (Step 6), not before, so the budget never sits wider than the work that needs it |
 | D-CX-6 | **Only this run's own results go in.** The only data Inflect copies into the sandbox is the program text and results THIS run's own tools returned, named by reference to the run's ledger and copied as the guard let them through (decided with the proposed default). A file a person attaches to a run stays a later decision | `run_code`'s `inputs` name earlier tool calls of the run by the id the model holds for them; each is checked against the run's ledger (a DONE `TOOL_CALL` of that tool, guard verdict CLEAN) before anything is staged (Step 3) |
+| D-CX-8 | **Attaching a file is a new proposal kind, `EVIDENCE`** (2026-12-20). There was no evidence proposal to reuse | `AgentProposalKind.EVIDENCE`, shipped in two deploys like `PROCESS_MAP` and `MODULE`: the readers and the attach path first, behind `EVIDENCE_PROPOSALS_IMPLEMENTED = false`, then the brake flipped in a commit of its own. Approval writes the Evidence and its file through `uploadEvidenceFile`, in the approver's name (Step 5) |
+| D-CX-9 | **Who may approve follows the compose rule** (2026-12-20) | The proposal records `composedByUserId` = the person who asked, so while `agentComposeNeedsSecondApprover` is on (its default) a second person approves it; with the setting off the asker may |
 
 The master roadmap records these as D-L1-17
 ([`ai-architecture-roadmap.md`](./ai-architecture-roadmap.md), decisions
@@ -182,6 +185,32 @@ table), and the NemoClaw child records the amendment of D-L1-4
   5 MiB, a file the run already holds unchanged not stored twice. Never
   Evidence by itself. The one writer is
   `app-layer/integrations/code-execution-artefacts.ts`.
+- **The run page shows a code step** (Step 5, deploy 1). A Tool Runner
+  `run_code` step records what the guard released to the model in its
+  encrypted `outputJson` (`codeResult`: exit status, stdout and stderr with
+  their cut flags, the file list); the arm hands the result over only after
+  the guarded call returns (`takeReleasedResult`), so a call the guard threw
+  on records nothing more. The run page renders the step as the program, its
+  inputs, the exit status, stdout, stderr and the files (`CodeStepPanel`); a
+  step recorded before this says its output was not kept. The files are served
+  by `GET /api/t/:slug/agent-runs/:id/code-files/:artefactId` under the run
+  page's own gate (`admin.view` or `admin.agent_registry_view`, and
+  `mayReadAgentActivity` in the usecase, `agent-run-code.ts`): PNG, JPEG, GIF
+  and WebP whose bytes match their name are shown inline with their own type;
+  everything else, SVG included, is an `application/octet-stream` attachment,
+  and every answer carries `nosniff` and `Content-Security-Policy:
+  default-src 'none'; sandbox`.
+- **"Attach as evidence" queues an `EVIDENCE` proposal and writes no Evidence**
+  (D-CX-8; deploy 1, behind `EVIDENCE_PROPOSALS_IMPLEMENTED = false`, which
+  refuses proposing and approving and hides the button). A person (never a key,
+  an agent or a job) who may read the run asks through
+  `POST …/code-files/:artefactId/evidence-proposal`; the proposal names the
+  file by run, artefact, name, size and SHA-256, with a title, description and
+  controls. Approval needs `evidence.upload` and the run read, refuses edits,
+  re-reads the artefact and refuses one gone or changed
+  (`EVIDENCE_FILE_CHANGED`) before the claim, then uploads it through
+  `uploadEvidenceFile` (scan, the deployment's type and size allowlist) as the
+  approver. The compose rule decides whether the asker may approve (D-CX-9).
 - **The Tool Runner binds it and closes it**: every Tool Runner segment builds
   the binding (transport from `codeSandboxTransportFromEnv()`, which is the
   refusing stub without a gateway identity; start from
@@ -276,7 +305,7 @@ call (Step 1).
 - **Files** in `/work/out` are read back by a second bounded exec, stored
   encrypted as artefacts of the run (Epic B manifest), and shown on the run
   page. A chart or a CSV never becomes Evidence by itself: attaching one goes
-  through the existing evidence proposal, which a person approves.
+  through an `EVIDENCE` proposal (D-CX-8), which a person approves.
 - **Nothing else.** No network, no shared volume, no log line carrying output.
 
 ### The sandbox
@@ -490,10 +519,15 @@ a commit of its own, safe because the brake still refuses every call.
 ### Step 5 — The run page
 
 - The program, its output and its files on the run's timeline; charts shown
-  inline; "Attach as evidence" through the existing proposal.
+  inline; "Attach as evidence" through a proposal (an `EVIDENCE` kind, D-CX-8:
+  the design first said "the existing proposal", and there was none).
 
 **Done when** a rendered test shows a run's code, output and chart, and the
 attach action opens a proposal rather than writing Evidence.
+
+Deploy 1 is built: see Current state. Deploy 2 flips
+`EVIDENCE_PROPOSALS_IMPLEMENTED` in a commit of its own, once deploy 1's image
+is published, so every container reads the value before any writes it.
 
 ### Step 6 — Turn it on for the Tool Runner
 

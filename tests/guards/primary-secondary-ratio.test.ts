@@ -707,7 +707,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // triggers, the agent sheet's "Switch on", "Switch off", "Write a new
 // version", "Approve", "Reject" and "Test run", and the risk section's
 // answers are secondary; rejecting ends in the dialog's destructive button.
-const MAX_PRIMARY_COUNT = 232;
+// 2026-12-20 — agent code execution Step 5, the run page: 232 -> 233. One
+// primary is earned: "Ask for approval" in the attach-as-evidence dialog, its
+// one commit (the dialog's last action, as modal-action-order requires). The
+// code step's "Attach as evidence" trigger and the file links are secondary,
+// and the dialog's cancel is ghost.
+const MAX_PRIMARY_COUNT = 233;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

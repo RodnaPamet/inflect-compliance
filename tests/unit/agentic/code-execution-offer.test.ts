@@ -46,6 +46,7 @@ function readTool(name: string): McpReadTool<unknown> {
 const codeBinding = (withheld?: 'CODE_EXECUTION_OFF'): CodeExecutionBinding => ({
     tool: readTool('run_code'),
     aroundCall: async (_scope, call) => call(),
+    takeReleasedResult: () => undefined,
     ...(withheld ? { withheld } : {}),
 });
 

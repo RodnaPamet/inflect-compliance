@@ -12,6 +12,7 @@
  * @module lib/agentic/code-execution/binding-types
  */
 import type { McpReadTool } from '@/lib/mcp/tools/types';
+import type { CodeStepOutput } from './code-step-view';
 
 /** One guarded tool call the offer is about to run, as the engine named it. */
 export interface CodeExecutionCallScope {
@@ -32,6 +33,13 @@ export interface CodeExecutionBinding {
      * A call that throws keeps nothing.
      */
     aroundCall(scope: CodeExecutionCallScope, call: () => Promise<string>): Promise<string>;
+    /**
+     * The result of a `run_code` call the guard let through, ONCE (Step 5): the
+     * engine records it as the step's output, so the run page shows what the
+     * program printed. Undefined for any other call, for a call that threw
+     * (refused or flagged), and on a second read.
+     */
+    takeReleasedResult(toolCallId: string): CodeStepOutput | undefined;
     /**
      * Why the engine did not put the tool in this run's manifest although the
      * run's profile names it (agent code execution, Step 4):

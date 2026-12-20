@@ -510,6 +510,33 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'forbidden.',
     },
     {
+        // Agent code execution, Step 5. A run's code files: the bytes its
+        // `run_code` calls left in /work/out, read under the run page's gate.
+        path: new RegExp(`^${T}\\/agent-runs\\/[^/]+\\/code-files\\/[^/]+$`),
+        methods: ['GET'],
+        permission: ['admin.view', 'admin.agent_registry_view'],
+        mode: 'any',
+        note:
+            "One file a run's program wrote, decrypted. The run detail page's " +
+            'gate, because it is the page\'s own data. Served inline only as a ' +
+            'verified PNG, JPEG, GIF or WebP; anything else is a download.',
+    },
+    {
+        // Agent code execution, Step 5: "Attach as evidence" QUEUES an
+        // EVIDENCE proposal and writes no Evidence. The person approving it
+        // needs `evidence.upload` (the approve table); proposing needs only to
+        // see the file.
+        path: new RegExp(`^${T}\\/agent-runs\\/[^/]+\\/code-files\\/[^/]+\\/evidence-proposal$`),
+        methods: ['POST'],
+        permission: ['admin.view', 'admin.agent_registry_view'],
+        mode: 'any',
+        note:
+            "Ask for one of a run's code files to become Evidence: an EVIDENCE " +
+            'proposal a person approves, never a write to Evidence. The run ' +
+            'page\'s gate, because the proposer must see the file; the usecase ' +
+            'refuses a key, an agent and a job.',
+    },
+    {
         path: new RegExp(`^${T}\\/agent-runs\\/[^/]+\\/steps$`),
         methods: ['GET'],
         permission: ['admin.view', 'admin.agent_registry_view'],

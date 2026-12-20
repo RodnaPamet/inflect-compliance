@@ -24,6 +24,12 @@ import { proposalKindLabelKey } from '@/lib/agentic/proposal-labels';
 import { proposalStatusLabelKey, runStatusLabelKey, stepStatusLabelKey } from '@/lib/agentic/run-labels';
 import type { RunStepFeedRow } from '@/lib/agentic/run-step-projection';
 import type { RecordedRunDriver } from '@/lib/agentic/agent-driver';
+import {
+    codeStepOf,
+    RUN_CODE_STEP_TOOL,
+    type RunCodeFileSummary,
+} from '@/lib/agentic/code-execution/code-step-view';
+import { CodeStepPanel } from './CodeStepPanel';
 
 /**
  * ONE definition, in the usecase that produces it.
@@ -337,6 +343,8 @@ export function AgentRunDetailClient({
     deferral = null,
     canOperate = false,
     replayHref = null,
+    codeFiles = [],
+    canAttachEvidence = false,
 }: {
     tenantSlug: string;
     run: RunHeader;
@@ -351,6 +359,10 @@ export function AgentRunDetailClient({
     canOperate?: boolean;
     /** The run replayed on its agent's canvas (Phase 5.4), or null. */
     replayHref?: string | null;
+    /** The files the run's `run_code` calls left (code execution, Step 5). */
+    codeFiles?: readonly RunCodeFileSummary[];
+    /** Whether "Attach as evidence" may be offered: the server's answer. */
+    canAttachEvidence?: boolean;
 }) {
     const t = useTranslations('agents');
     const tenantHref = useTenantHref();
@@ -940,8 +952,23 @@ export function AgentRunDetailClient({
                                         {formatDateTime(s.at)}
                                     </span>
                                 </div>
-                                <Payload label={t('runs.detail.inputLabel')} json={s.inputJson} />
-                                <Payload label={t('runs.detail.outputLabel')} json={s.outputJson} />
+                                {s.kind === 'TOOL_CALL' && s.tool === RUN_CODE_STEP_TOOL ? (
+                                    // A PROGRAM (code execution, Step 5): its
+                                    // code, output and files, read from the
+                                    // step and shown as text, a chart inline.
+                                    <CodeStepPanel
+                                        runId={run.id}
+                                        seq={s.seq}
+                                        step={codeStepOf(s.inputJson, s.outputJson)}
+                                        runFiles={codeFiles}
+                                        canAttach={canAttachEvidence}
+                                    />
+                                ) : (
+                                    <>
+                                        <Payload label={t('runs.detail.inputLabel')} json={s.inputJson} />
+                                        <Payload label={t('runs.detail.outputLabel')} json={s.outputJson} />
+                                    </>
+                                )}
                                 {s.proposals.length > 0 && (
                                     /* WHAT THIS STEP QUEUED. A PROPOSE step's
                                        own payload records only `{count: N}` —

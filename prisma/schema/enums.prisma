@@ -1329,6 +1329,11 @@ enum AgentProposalKind {
   EXTERNAL_WRITE
   PROCESS_MAP
   MODULE
+  /// One of a code run's files, asked to become Evidence (agent code
+  /// execution, Step 5). Composed by a person on the run page, never by an
+  /// agent; approval writes the Evidence in the approver's name. Deploy 1 of 2:
+  /// read everywhere, written by nothing until `EVIDENCE_PROPOSALS_IMPLEMENTED`.
+  EVIDENCE
 
   @@schema("public")
 }

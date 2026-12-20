@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -9,6 +10,17 @@ import { proposalFieldLabelKey } from '@/lib/agentic/proposal-labels';
 import { ProcessMapProposalPreview } from '@/components/agentic/ProcessMapProposalPreview';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+
+/**
+ * A code run's file, shown only on an EVIDENCE proposal (agent code
+ * execution, Step 5). Loaded on demand: this panel is hosted by every page
+ * that reviews a proposal or a checkpoint, and a static import put the view
+ * in all of their First Load JS for a kind most of them never show.
+ */
+const CodeFileView = dynamic(
+    () => import('@/components/agentic/CodeFileView').then((m) => m.CodeFileView),
+    { loading: () => <div aria-hidden="true" className="h-8 w-full animate-pulse rounded bg-bg-subtle" /> },
+);
 
 /**
  * The fields whose value can be catalogue text: a control, risk or policy
@@ -175,6 +187,19 @@ export function ProposalDiffPanel({
                 // not as two text fields (#5053). The preview carries the name
                 // and description `fields` would have listed.
                 <ProcessMapProposalPreview proposalId={proposalId} preview={diff.processMap} />
+            ) : diff.status === 'CREATE' && diff.evidenceFile ? (
+                // An evidence file is reviewed as the file approval uploads,
+                // beside its title, hash and controls (code execution, Step 5).
+                <>
+                    <ProposedOnlyList proposalId={proposalId} diff={diff} variant="create" />
+                    <CodeFileView
+                        runId={diff.evidenceFile.runId}
+                        artefactId={diff.evidenceFile.artefactId}
+                        fileName={diff.evidenceFile.fileName}
+                        display={diff.evidenceFile.display}
+                        showRunLink
+                    />
+                </>
             ) : diff.status === 'CREATE' ? (
                 <ProposedOnlyList proposalId={proposalId} diff={diff} variant="create" />
             ) : (

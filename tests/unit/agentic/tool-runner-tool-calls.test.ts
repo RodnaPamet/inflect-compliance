@@ -502,3 +502,65 @@ describe('a resumed segment\'s tools', () => {
         expect(run).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("a run_code step records what the program printed (code execution, Step 5)", () => {
+    const OUTPUT = {
+        exitCode: 0,
+        signal: null,
+        stdout: '42\n',
+        stdoutTruncated: false,
+        stderr: '',
+        stderrTruncated: false,
+        runnerRefused: false,
+        files: [],
+        filesTruncated: false,
+        filesRefusedCount: 0,
+    };
+
+    function codeInvocation(released: (id: string) => unknown): McpInvocation {
+        return {
+            agentId: 'agent-1',
+            codeExecution: { tool: {}, aroundCall: async (_s: unknown, call: () => Promise<string>) => call(), takeReleasedResult: released },
+        } as unknown as McpInvocation;
+    }
+
+    it('records the released result as the step output, and only for run_code', async () => {
+        const h = harness();
+        const taken: string[] = [];
+        mockOffered = [offered('run_code'), offered('list_risks')];
+        const tools = toolRunnerToolsFor(
+            codeInvocation((id) => {
+                taken.push(id);
+                return OUTPUT;
+            }),
+            h.binding,
+            { readOnly: false, observe: () => undefined },
+        ).tools as unknown as Array<BetaRunnableTool<Record<string, unknown>>>;
+        const run = (name: string, id: string) =>
+            (tools.find((t) => (t as unknown as { name: string }).name === name) as BetaRunnableTool<Record<string, unknown>>).run(
+                { language: 'python', code: 'print(42)' },
+                contextFor(id),
+            );
+        await run('run_code', 'tu-code');
+        await run('list_risks', 'tu-read');
+
+        const code = mockSteps.find((s) => s.rec.toolCalled === 'run_code');
+        expect(code?.rec.output).toEqual({ codeResult: OUTPUT });
+        expect(code?.rec.input).toEqual({ language: 'python', code: 'print(42)' });
+        const read = mockSteps.find((s) => s.rec.toolCalled === 'list_risks');
+        expect(read?.rec).not.toHaveProperty('output');
+        // Only the run_code call asked for a released result.
+        expect(taken).toEqual(['tu-code']);
+    });
+
+    it('a run_code call with nothing released records no output', async () => {
+        const h = harness();
+        mockOffered = [offered('run_code')];
+        const [tool] = toolRunnerToolsFor(codeInvocation(() => undefined), h.binding, {
+            readOnly: false,
+            observe: () => undefined,
+        }).tools as unknown as Array<BetaRunnableTool<Record<string, unknown>>>;
+        await tool.run({ language: 'python', code: 'x' }, contextFor('tu-1'));
+        expect(mockSteps.find((s) => s.rec.toolCalled === 'run_code')?.rec).not.toHaveProperty('output');
+    });
+});

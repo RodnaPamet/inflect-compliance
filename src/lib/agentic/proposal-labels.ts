@@ -34,6 +34,7 @@ export const PROPOSAL_KINDS = [
     'EXTERNAL_WRITE',
     'PROCESS_MAP',
     'MODULE',
+    'EVIDENCE',
 ] as const;
 
 /** Every key a stored proposal payload can carry. */
@@ -110,6 +111,14 @@ export const PROPOSAL_FIELD_NAMES = [
     'account',
     'deal',
     'due',
+    // A code run's file asked to become Evidence (code execution, Step 5):
+    // beside `title` and `description`, the file, its run and its controls.
+    'runId',
+    'artefactId',
+    'fileName',
+    'byteSize',
+    'sha256',
+    'controlIds',
 ] as const;
 
 const KINDS: ReadonlySet<string> = new Set(PROPOSAL_KINDS);
@@ -151,6 +160,7 @@ const KIND_NOUN: Readonly<Record<(typeof PROPOSAL_KINDS)[number], string>> = {
     EXTERNAL_WRITE: 'external write',
     PROCESS_MAP: 'process map',
     MODULE: 'module record',
+    EVIDENCE: 'evidence file',
 };
 
 export function proposalKindNoun(kind: string): string {

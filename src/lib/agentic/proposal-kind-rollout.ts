@@ -40,6 +40,18 @@ export const PROCESS_MAP_PROPOSALS_IMPLEMENTED: boolean = true;
 export const MODULE_PROPOSALS_IMPLEMENTED: boolean = true;
 
 /**
+ * The brake on the EVIDENCE proposal kind (agent code execution, Step 5), on
+ * the same two-deploy pattern. A person asks, on a run's page, for one of its
+ * code files to become Evidence; approving it uploads the file as Evidence in
+ * the approver's name. Deploy 1 adds the value and teaches every reader, and
+ * writes none: while this is false the run page offers no attach, the proposing
+ * usecase refuses (`EVIDENCE_PROPOSALS_NOT_AVAILABLE`), and
+ * `approveAgentProposal` refuses the kind before any signature and before the
+ * claim. Deploy 2 flips it to true in a commit of its own.
+ */
+export const EVIDENCE_PROPOSALS_IMPLEMENTED: boolean = false;
+
+/**
  * The diff a row of a kind this release does not approve is shown with, or
  * `null` for a kind it does.
  *
@@ -61,10 +73,13 @@ export function withheldProposalDiff(
     processMapImplemented: boolean = PROCESS_MAP_PROPOSALS_IMPLEMENTED,
     /** The MODULE brake, likewise. */
     moduleImplemented: boolean = MODULE_PROPOSALS_IMPLEMENTED,
+    /** The EVIDENCE brake, likewise. */
+    evidenceImplemented: boolean = EVIDENCE_PROPOSALS_IMPLEMENTED,
 ): ProposalDiff | null {
     if (
         (kind === 'PROCESS_MAP' && !processMapImplemented)
         || (kind === 'MODULE' && !moduleImplemented)
+        || (kind === 'EVIDENCE' && !evidenceImplemented)
     ) {
         return { status: 'KIND_NOT_APPROVABLE', fields: [], baseDigest: null, comparedFieldCount: 0 };
     }

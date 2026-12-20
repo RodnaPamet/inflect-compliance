@@ -91,6 +91,23 @@ export interface ProposalDiff {
      * the name and the description.
      */
     processMap?: ProcessMapPreview;
+    /**
+     * An EVIDENCE proposal's file (agent code execution, Step 5): which run
+     * and which of its code files, so the review surfaces can show it (an
+     * image inline) and link to the run. Set only on a reviewable EVIDENCE
+     * diff; `fields` carries the title, description, name, size, hash and
+     * controls.
+     */
+    evidenceFile?: ProposalEvidenceFile;
+}
+
+/** The file an EVIDENCE proposal names, as the review surfaces show it. */
+export interface ProposalEvidenceFile {
+    readonly runId: string;
+    readonly artefactId: string;
+    readonly fileName: string;
+    /** `IMAGE` when the name claims a PNG, JPEG, GIF or WebP (the file route checks the bytes). */
+    readonly display: 'IMAGE' | 'DOWNLOAD';
 }
 
 /** Statuses whose diff is a computed, trustworthy answer. */

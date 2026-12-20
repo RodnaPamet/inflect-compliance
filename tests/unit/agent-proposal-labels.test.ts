@@ -21,6 +21,7 @@ import {
 } from '@/lib/schemas';
 import { ExternalWriteProposalPayloadSchema } from '@/lib/agentic/external-write-proposal';
 import { ProposedProcessMapSchema } from '@/lib/agentic/process-map-proposal';
+import { ProposedEvidenceSchema } from '@/lib/agentic/code-execution/proposed-evidence';
 import { moduleProposalActions } from '@/lib/modules/agent-proposals';
 import {
     PROPOSAL_FIELD_NAMES,
@@ -67,6 +68,8 @@ const PAYLOAD_SCHEMAS = {
     ExternalWriteProposalPayloadSchema,
     // Reached through `.superRefine`: `keysOf` walks the wrapper to the shape.
     ProposedProcessMapSchema,
+    // Agent code execution, Step 5: a code run's file asked to become evidence.
+    ProposedEvidenceSchema,
     // P11.3c3: what each module proposal action stores.
     ...Object.fromEntries(moduleProposalActions().map((a) => [`${a.module}_${a.action}`, a.storedSchema])),
 };

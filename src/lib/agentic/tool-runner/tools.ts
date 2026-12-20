@@ -58,6 +58,8 @@ import {
     type ToolCallsPerTurnVerdict,
 } from '@/lib/agentic/turn-caps';
 import type { McpInvocation } from '@/lib/mcp/authorize';
+import type { CodeExecutionBinding } from '@/lib/agentic/code-execution/binding-types';
+import { CODE_STEP_OUTPUT_KEY, RUN_CODE_STEP_TOOL } from '@/lib/agentic/code-execution/code-step-view';
 import { isProposeTool, proposedItemCount } from '@/lib/mcp/tools/propose-tools';
 import { readCallProposals, type ParkTarget } from '@/lib/agentic/drivers/deferral-store';
 
@@ -263,7 +265,12 @@ export function stoppedMessage(stop: RunStop): string {
  * Put one offered tool in the runner's shape, or `null` when its input schema is
  * not a JSON Schema object (recorded as `UNCONVERTIBLE_SCHEMA` by the core).
  */
-function runnableToolFor(offered: OfferedTool, binding: ToolRunBinding, queue: SerialQueue): BetaRunnableTool<Record<string, unknown>> | null {
+function runnableToolFor(
+    offered: OfferedTool,
+    binding: ToolRunBinding,
+    queue: SerialQueue,
+    code: CodeExecutionBinding | undefined,
+): BetaRunnableTool<Record<string, unknown>> | null {
     const schema = offered.tool.inputSchema;
     if (schema?.type !== 'object') return null;
     const name = offered.tool.name;
@@ -274,7 +281,7 @@ function runnableToolFor(offered: OfferedTool, binding: ToolRunBinding, queue: S
         input_schema: schema as { type: 'object'; [key: string]: unknown },
         parse: (content: unknown) => asToolArgs(content),
         run: (args: Record<string, unknown>, context?: BetaToolRunContext) =>
-            queue.run(() => ledgeredCall(offered, binding, args, context?.toolUse.id ?? `${name}:unidentified`), context?.toolUse.id),
+            queue.run(() => ledgeredCall(offered, binding, args, context?.toolUse.id ?? `${name}:unidentified`, code), context?.toolUse.id),
     };
 }
 
@@ -284,6 +291,8 @@ async function ledgeredCall(
     binding: ToolRunBinding,
     args: Record<string, unknown>,
     toolCallId: string,
+    /** The run's code execution, when it carries one: the source of a `run_code` step's output. */
+    code?: CodeExecutionBinding,
 ): Promise<string> {
     const { ctx, runId, budget } = binding;
     const name = offered.tool.name;
@@ -345,6 +354,7 @@ async function ledgeredCall(
     try {
         const result = await offered.run(args, toolCallId);
         const verdict = binding.takeVerdict(toolCallId);
+        const codeOutput = name === RUN_CODE_STEP_TOOL ? code?.takeReleasedResult(toolCallId) : undefined;
         // THE WAIT (Step 2f): a deferred call that queued its one proposal
         // waits for it. One the funnel refused threw above; one the proposal
         // guard quarantined is never reviewed, so nothing waits on it and the
@@ -361,9 +371,14 @@ async function ledgeredCall(
             guardVerdict: verdict?.verdict,
             guardRuleIds: verdict?.ruleIds,
             // The arguments the model chose, never the result: the result is
-            // tenant content, already guarded on its way to the model.
+            // tenant content, already guarded on its way to the model. ONE
+            // exception, `run_code` (agent code execution, Step 5): its output
+            // is what the program printed and the files it left, which the run
+            // page exists to show. Recorded only as the guard let it through
+            // (`takeReleasedResult`), encrypted at rest like every step payload.
             input: args,
             ...(waitOn ? { output: { deferred: true, proposalId: waitOn } } : {}),
+            ...(codeOutput ? { output: { [CODE_STEP_OUTPUT_KEY]: codeOutput } } : {}),
             ...subagentOf(binding),
         });
         await recordExternalToolDecision(ctx, { runId, toolName: name, status: 'DONE', latencyMs: Date.now() - startedAt });
@@ -527,7 +542,7 @@ export function toolRunnerToolsFor(
     },
 ): OfferedToolSet<BetaRunnableTool<Record<string, unknown>>> {
     const queue = opts.queue ?? new SerialQueue();
-    return offerToolSet(inv, (offered) => runnableToolFor(offered, binding, queue), {
+    return offerToolSet(inv, (offered) => runnableToolFor(offered, binding, queue, inv.codeExecution), {
         sourcePrefix: opts.sourcePrefix ?? TOOL_RUNNER_GUARD_SOURCE,
         ...(opts.review ? { review: opts.review } : {}),
         observe: opts.observe,
