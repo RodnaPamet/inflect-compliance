@@ -3,13 +3,14 @@
  * (`docs/agent-code-execution-design.md`, "Who may use it: four keys and a
  * brake", item 5; Step 3).
  *
- *   1. `CODE_EXECUTION_ACTIVE` is a PLAIN `false`, in a module that imports
- *      nothing, and nothing in `src/` writes it. Not an env var, not a
- *      template, not a tenant setting. Step 6 flips it in a commit of its own.
+ *   1. `CODE_EXECUTION_ACTIVE` is a PLAIN boolean literal, in a module that
+ *      imports nothing, and nothing in `src/` writes it. Not an env var, not a
+ *      template, not a tenant setting. Step 6 released it (`true`) in a commit
+ *      of its own, so reverting that commit is the rollback.
  *   2. The `run_code` arm reads it as its FIRST act, before the inputs are
  *      resolved, the program staged, a slot claimed or the gateway asked.
  *
- * With the brake on, every call returns the same refusal and nothing
+ * With the brake set, every call returns the same refusal and nothing
  * observable distinguishes an arm that reads the brake first from one that
  * stages first and then refuses, so this file reads the SOURCE. The behaviour
  * with the brake off and on is asserted in
@@ -28,10 +29,10 @@ const BRAKE = 'src/lib/agentic/code-execution/brake.ts';
 const ARM = 'src/lib/agentic/code-execution/run-code-tool.ts';
 
 describe('the code execution brake', () => {
-    it('is the literal false, declared once', () => {
+    it('is the literal true since Step 6, declared once', () => {
         expect([...codeOf(read(BRAKE)).matchAll(/\bCODE_EXECUTION_ACTIVE\s*=/g)]).toHaveLength(1);
         const value = declarationOf(read(BRAKE), 'CODE_EXECUTION_ACTIVE').replace(/^const CODE_EXECUTION_ACTIVE\s*=\s*/, '');
-        expect(value.trim()).toBe('false;');
+        expect(value.trim()).toBe('true;');
     });
 
     it('lives in a module that imports nothing and reads no environment', () => {
