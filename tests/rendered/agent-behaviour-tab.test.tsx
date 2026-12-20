@@ -1009,3 +1009,72 @@ describe('the process canvas (Phases 2.3 and 2.4, docs/ai-architecture/langflow.
         expect(screen.getByTestId('behaviour-open-canvas')).toHaveAttribute('href', `${CANVAS}?version=ver-2`);
     });
 });
+
+describe('Memory (agent memory, Step 2)', () => {
+    const REMEMBERS = { mode: 'RECALL_AND_REMEMBER' as const, retentionDays: 90 as const, categories: ['FACT' as const, 'OUTCOME' as const] };
+
+    it('a version that does not use memory says Off, and a view built before the field existed reads Off', () => {
+        renderTab(view([version()]));
+        expect(screen.getAllByTestId('behaviour-version-1-memory')[0].textContent).toBe(copy('memory.mode.OFF'));
+        expect(screen.queryByTestId('behaviour-version-1-memory-workspace-off')).toBeNull();
+    });
+
+    it('a version that remembers shows the mode, the retention and the kinds; the workspace-off notice shows when the owner has not turned memory on', () => {
+        renderTab(view([version({ memory: REMEMBERS })], { workspaceMemoryEnabled: false }));
+        const text = screen.getAllByTestId('behaviour-version-1-memory')[0].textContent ?? '';
+        expect(text).toContain(copy('memory.mode.RECALL_AND_REMEMBER'));
+        expect(text).toContain('90');
+        expect(text).toContain(copy('memory.category.FACT'));
+        expect(text).toContain(copy('memory.category.OUTCOME'));
+        expect(screen.getAllByTestId('behaviour-version-1-memory-workspace-off')[0].textContent).toBe(copy('memory.workspaceOff'));
+    });
+
+    it('no notice while the workspace allows memory', () => {
+        renderTab(view([version({ memory: REMEMBERS })], { workspaceMemoryEnabled: true }));
+        expect(screen.queryByTestId('behaviour-version-1-memory-workspace-off')).toBeNull();
+    });
+
+    it('the editor sends no memory while Off, and offers retention only when remembering', async () => {
+        renderTab(view([version()]));
+        fireEvent.click(screen.getByTestId('behaviour-write'));
+        const editor = await screen.findByTestId('behaviour-editor');
+        const block = within(editor).getByTestId('behaviour-editor-memory');
+        expect(within(block).queryByRole('radiogroup', { name: copy('editor.memoryRetentionLabel') })).toBeNull();
+        fetchMock.mockResolvedValue(ok({ version: 2 }));
+        await act(async () => {
+            fireEvent.click(within(editor).getByTestId('behaviour-editor-save'));
+        });
+        expect('memory' in JSON.parse(fetchMock.mock.calls[0][1].body)).toBe(false);
+    });
+
+    it('the editor keeps the starting version\'s memory and sends it in canonical form', async () => {
+        renderTab(view([version({ memory: REMEMBERS })]));
+        fireEvent.click(screen.getByTestId('behaviour-write'));
+        const editor = await screen.findByTestId('behaviour-editor');
+        const block = within(editor).getByTestId('behaviour-editor-memory');
+        expect(within(block).getByRole('radiogroup', { name: copy('editor.memoryRetentionLabel') })).toBeTruthy();
+        fetchMock.mockResolvedValue(ok({ version: 2 }));
+        await act(async () => {
+            fireEvent.click(within(editor).getByTestId('behaviour-editor-save'));
+        });
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body).memory).toEqual({
+            mode: 'RECALL_AND_REMEMBER',
+            retentionDays: 90,
+            categories: ['FACT', 'OUTCOME'],
+        });
+    });
+
+    it('a memory refusal is shown beside the block, not above the form', async () => {
+        renderTab(view([version({ memory: { mode: 'RECALL', retentionDays: null, categories: ['FACT'] } })]));
+        fireEvent.click(screen.getByTestId('behaviour-write'));
+        const editor = await screen.findByTestId('behaviour-editor');
+        const message = 'A version that uses memory names at least one kind of memory.';
+        fetchMock.mockResolvedValue(refused('MEMORY_CATEGORIES_REQUIRED', message));
+        await act(async () => {
+            fireEvent.click(within(editor).getByTestId('behaviour-editor-save'));
+        });
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body).memory).toEqual({ mode: 'RECALL', retentionDays: null, categories: ['FACT'] });
+        expect(within(editor).getByTestId('behaviour-editor-memory-error').textContent).toBe(message);
+        expect(screen.queryByTestId('behaviour-editor-error')).toBeNull();
+    });
+});

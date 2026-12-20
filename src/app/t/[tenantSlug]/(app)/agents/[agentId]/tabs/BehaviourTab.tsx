@@ -272,7 +272,7 @@ export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, canva
                                 when: inForce.decidedAt ? formatDateTime(inForce.decidedAt) : '',
                             })}
                         </p>
-                        <VersionBody v={inForce} />
+                        <VersionBody v={inForce} workspaceMemoryEnabled={data?.workspaceMemoryEnabled !== false} />
                         {canvasLink('behaviour-in-force-canvas', t('canvas.open'), { version: inForce.id })}
                         {testRun(inForce)}
                         {/*
@@ -384,7 +384,7 @@ export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, canva
                             ) : null}
                         </div>
                     ) : null}
-                    <VersionBody v={open} />
+                    <VersionBody v={open} workspaceMemoryEnabled={data?.workspaceMemoryEnabled !== false} />
                     {canvasLink('behaviour-open-canvas', t('canvas.open'), { version: open.id })}
                     {open.status === 'SUBMITTED' && open.canDecide ? (
                         <p className="text-xs text-content-muted">
@@ -569,8 +569,18 @@ function subagentsText(v: ProfileVersionView): string {
 }
 
 /** One version's instructions and flow, as text, and the settings it runs with. */
-function VersionBody({ v }: { v: ProfileVersionView }) {
+function memoryText(v: ProfileVersionView, t: ReturnType<typeof useTranslations>): string {
+    const memory = v.memory;
+    if (!memory || memory.mode === 'OFF') return t('memory.mode.OFF');
+    const parts = [t(`memory.mode.${memory.mode}`)];
+    if (memory.retentionDays !== null) parts.push(t('memory.days', { count: memory.retentionDays }));
+    parts.push(memory.categories.map((c) => t(`memory.category.${c}`)).join(', '));
+    return parts.join(' · ');
+}
+
+function VersionBody({ v, workspaceMemoryEnabled }: { v: ProfileVersionView; workspaceMemoryEnabled: boolean }) {
     const t = useTranslations('agents.behaviour');
+    const asksForMemory = v.memory !== undefined && v.memory.mode !== 'OFF';
     return (
         <div className="space-y-tight">
             <p className="text-xs text-content-muted">{t('field.instructions')}</p>
@@ -627,11 +637,20 @@ function VersionBody({ v }: { v: ProfileVersionView }) {
                 <dd data-testid={`behaviour-version-${v.version}-deferral`}>
                     {(v.deferredToolNames ?? []).length > 0 ? (v.deferredToolNames ?? []).join(', ') : t('deferral.none')}
                 </dd>
+                {/* WHAT THE AGENT MAY REMEMBER (agent memory, Step 2): part
+                    of what the approver approves, so shown whatever it holds. */}
+                <dt>{t('field.memory')}</dt>
+                <dd data-testid={`behaviour-version-${v.version}-memory`}>{memoryText(v, t)}</dd>
                 <dt>{t('field.outputKind')}</dt>
                 <dd>{t(`outputKind.${v.outputKind}`)}</dd>
                 <dt>{t('field.triggers')}</dt>
                 <dd>{v.allowedTriggers.map((x) => t(`trigger.${x}`)).join(', ')}</dd>
             </dl>
+            {asksForMemory && !workspaceMemoryEnabled ? (
+                <InlineNotice variant="info" data-testid={`behaviour-version-${v.version}-memory-workspace-off`}>
+                    {t('memory.workspaceOff')}
+                </InlineNotice>
+            ) : null}
         </div>
     );
 }

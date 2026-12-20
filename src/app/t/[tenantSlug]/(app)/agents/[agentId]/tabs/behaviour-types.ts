@@ -15,6 +15,7 @@ import type {
     ProfileSubagent,
     ProfileTrigger,
 } from '@/lib/agentic/agent-profile';
+import type { ProfileMemory } from '@/lib/agentic/memory/profile-memory';
 
 export type ProfileVersionStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETIRED';
 
@@ -58,6 +59,11 @@ export interface ProfileVersionView {
      * as none, for a view built before the field existed.
      */
     deferredToolNames?: string[];
+    /**
+     * The version's memory settings (agent memory, Step 2). Absent reads as
+     * Off, for a view built before the field existed.
+     */
+    memory?: ProfileMemory;
     outputKind: ProfileOutputKind;
     allowedTriggers: ProfileTrigger[];
     author: ProfilePerson;
@@ -93,6 +99,11 @@ export interface ProfileView {
         | { available: false; reason: 'ENGINE_NOT_IN_FORCE' }
         | { available: false; reason: 'MANAGED_AGENTS_NOT_IN_FORCE' }
         | { available: false; reason: 'AGENT_NOT_READY' };
+    /**
+     * Whether the workspace lets agents use memory (the owner's switch, agent
+     * memory Step 2). Absent reads as on, so an older view shows no notice.
+     */
+    workspaceMemoryEnabled?: boolean;
     limits: {
         instructionsMaxChars: number;
         maxTurns: number;

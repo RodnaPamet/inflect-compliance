@@ -25,6 +25,7 @@ import type {
 import type { AgentDriver } from './agent-driver';
 import type { ApprovalWindow } from './approval-window';
 import type { CompiledFlow } from './agent-flow';
+import type { ProfileMemory } from './memory/profile-memory';
 
 /** Accumulated run state. `outputs` is keyed by each step's `label`. */
 export interface WorkflowContext {
@@ -346,6 +347,14 @@ export interface ProfileRunSpec {
      * as though it had none.
      */
     readonly deferredToolNames?: readonly string[];
+    /**
+     * What the version asks of memory (agent memory, Step 2;
+     * `src/lib/agentic/memory/profile-memory.ts`), or ABSENT for a version with
+     * memory off, which is every version written before it existed. A request:
+     * the workspace's `agentMemoryEnabled` can only take it away, and
+     * `effectiveProfileMemory` is the one rule that combines the two.
+     */
+    readonly memory?: ProfileMemory;
 }
 
 /**

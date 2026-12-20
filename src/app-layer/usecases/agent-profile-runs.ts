@@ -119,6 +119,7 @@ import { assertManagedAgentsOn } from '@/lib/agentic/managed-agents-switch';
 import { assertCodeExecutionOn } from '@/lib/agentic/code-execution/switch';
 import { agentProfilesOn, assertMayManageProfiles, profileContentHash } from './agent-profiles';
 import { profileIdOfRuleTarget } from '@/lib/agentic/profile-rule-target';
+import { parseStoredProfileMemory } from '@/lib/agentic/memory/profile-memory';
 
 export type ProfileRunRefusal =
     | 'PROFILES_DISABLED'
@@ -192,6 +193,9 @@ const VERSION_SELECT = {
     maxTurns: true,
     compactionThresholdTokens: true,
     deferredToolNames: true,
+    memoryMode: true,
+    memoryRetentionDays: true,
+    memoryCategories: true,
     outputKind: true,
     allowedTriggers: true,
     profile: { select: { id: true, agentId: true, currentApprovedVersion: true } },
@@ -212,6 +216,9 @@ interface VersionRow {
     maxTurns: number;
     compactionThresholdTokens: number | null;
     deferredToolNames: string[];
+    memoryMode: string;
+    memoryRetentionDays: number | null;
+    memoryCategories: string[];
     outputKind: string;
     allowedTriggers: string[];
     profile: { id: string; agentId: string; currentApprovedVersion: number | null };
@@ -290,6 +297,11 @@ function compileProfileDefinition(
         ...(subagents ? { subagents } : {}),
     });
     if (!deferredToolNames) return null;
+    // The memory settings (agent memory, Step 2), read back as strictly: a
+    // setting this build would not have written compiles to nothing, never to
+    // a version with memory off or with different memory.
+    const memory = parseStoredProfileMemory(row);
+    if (!memory) return null;
 
     const profile: ProfileRunSpec = {
         profileId: row.profile.id,
@@ -314,6 +326,10 @@ function compileProfileDefinition(
         // The calls that wait for a person (Step 2f): absent for a version that
         // defers nothing, so such a version compiles exactly as it did before.
         ...(deferredToolNames.length > 0 ? { deferredToolNames } : {}),
+        // What the version asks of memory: absent for OFF, so every version
+        // written before Step 2 compiles exactly as it did. Nothing reads it
+        // yet; recall and remember will ask `effectiveProfileMemory`.
+        ...(memory.mode !== 'OFF' ? { memory } : {}),
     };
 
     return {

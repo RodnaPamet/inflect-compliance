@@ -2259,6 +2259,11 @@ model TenantSecuritySettings {
   auditorReadsAiDecisionLog                  Boolean   @default(false)
   auditorReadsAgentReceipts                  Boolean   @default(false)
   auditorReadsAgentQuarantine                Boolean   @default(false)
+  /// AGENT MEMORY: may agents in this workspace use memory at all (agent memory,
+  /// Step 2; owner decision D-MEM-5)? Off by default. A version's own memory
+  /// settings take effect only while this is on; it can only take memory away.
+  /// An agent oversight switch: written only by `agent-oversight-settings.ts`.
+  agentMemoryEnabled                         Boolean   @default(false)
   /// HOSTED MANAGED AGENTS: has an OWNER opted this workspace in to running
   /// Managed Agents in INFLECT's own Anthropic organisation (Step 6b of
   /// `docs/claude-managed-agents-design.md`, shape MA-C1)? Default FALSE.

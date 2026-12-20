@@ -4232,6 +4232,17 @@ model AgentProfileVersion {
   /// names are not secret, so no encrypted-fields entry. A version naming any is
   /// refused at admission on an engine whose `RUNS_DEFERRALS` entry is false.
   deferredToolNames         String[]               @default([])
+  /// The version's memory settings (agent memory, Step 2; owner decision
+  /// D-MEM-5, 2026-12-20): whether the agent recalls and keeps memories, for
+  /// how long, and of which kinds (`src/lib/agentic/memory/profile-memory.ts`).
+  /// The version's approval is the authority; the workspace's
+  /// `TenantSecuritySettings.agentMemoryEnabled` can only take it away. CHECKs
+  /// hold the vocabulary and the shape (retention exactly when remembering,
+  /// categories exactly when not OFF). Frozen with the rest of the version
+  /// (trigger); not in the content hash. A version written before Step 2 reads OFF.
+  memoryMode                String                 @default("OFF")
+  memoryRetentionDays       Int?
+  memoryCategories          String[]               @default([])
   outputKind                AgentProfileOutputKind
   /// `PROFILE_TRIGGERS`: ASK, AUTOMATION, TEST_RUN; CHECK, non-empty.
   allowedTriggers           String[]
