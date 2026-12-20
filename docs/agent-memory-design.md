@@ -1,0 +1,136 @@
+inflect · agentic · agent memory · design v1 · 2026-12-20
+
+# Agent memory — what a registered agent remembers between runs
+
+> **Status: living design** — the owner approved a memory layer for agents on
+> 2026-12-20: mem0's algorithm over an IC-owned store, scoped to one agent,
+> written by the platform after a run, and read and deleted by people under the
+> agent register's Views menu. The **Current state** section is true today; the
+> **Roadmap** section is the plan, one pull request per step, and Step 1 is
+> built. This document is the source of truth for intent. If the code
+> contradicts a fact here, the code wins and the pull request that finds it
+> corrects this document. If a step would have to deviate from a decision below,
+> stop and ask the owner.
+
+## What this is
+
+An agent built in IC (a registered agent, usually with an agent profile) keeps a
+small set of facts between runs: how this tenant prefers work done, what a
+previous run found, a procedure that worked. A later run of the same agent
+recalls the facts that match its task, as data, never as an instruction.
+
+The shape is [mem0](https://github.com/mem0ai/mem0)'s: after a run, extract
+short facts from what the run saw, compare each with the nearest existing
+memories, and decide ADD, SUPERSEDE or NONE. The code is IC's own. mem0's
+`Memory` class cannot sit over an IC store: its vector store factory is a closed
+switch, its adapters create their own tables with no tenant column or RLS, keep
+plaintext payloads, look rows up by id without a scope, and its history table
+keeps raw messages after a delete. So IC keeps the algorithm and owns the
+table.
+
+## Owner decisions (2026-12-20)
+
+| Id | Decision | Effect |
+| --- | --- | --- |
+| D-MEM-1 | **mem0's algorithm, IC's store** | One RLS-protected, field-encrypted table in the primary database (`AgentMemory`). No mem0 package, no second persistence path: the refusal of `@flue/postgres` ("a second persistence path around RLS, the encrypted-field manifest and the hash-chained audit trail") binds this store too |
+| D-MEM-2 | **Per agent only** | A memory is its agent's alone. No shared pool across agents or tenants |
+| D-MEM-3 | **Committed directly, guarded and audited** | A memory is written without a proposal, by the platform after the run, never by a tool the agent calls (an agent-callable write would collide with the MCP surface's ban on write tools). Every fact passes the input guard, is sanitised and is audited by id |
+| D-MEM-4 | **Read and delete under Views** | One page, folded under the agent register's Views menu: people read an agent's memories and delete one or all. No editing |
+
+## Current state (true today)
+
+Step 1 is built: the store. Nothing in production writes or reads it yet: there
+is no route, tool, page or job, and no policy card holds a memory mode.
+
+- **The table** is `AgentMemory` in `prisma/schema/agentic.prisma`, migration
+  `20261220130000_agent_memory`. Tenant-scoped under RLS + FORCE with the
+  insert policy. Per agent by a WHERE in every read and write.
+- **Append-only, held by the database.** The trigger `agent_memory_append_only`
+  admits only the one-time `supersededAt` stamp and the key-rotation re-wrap of
+  the two encrypted columns. A change of fact is a new row naming the one it
+  replaces (`supersedesId`), and the trigger
+  `agent_memory_supersedes_own_agent` refuses one naming another agent's row. A
+  person deletes rows outright.
+- **One live row per agent and fact.** A partial unique index on
+  `(tenantId, agentId, textDigest) WHERE supersededAt IS NULL`. The digest is
+  `keyedChangeDigest('agent-memory', tenantId + NUL + normalised text)`: it
+  dedupes without the text and cannot be compared across tenants.
+- **Encrypted.** `memoryText` and `memoryEmbedding` are in the Epic B manifest,
+  under names no other model uses. The vector is encrypted too (unlike the
+  knowledge store's), because recall ranks one agent's few hundred rows in
+  process after decrypting them (`src/lib/agentic/memory/similarity.ts`) and
+  needs no ANN index.
+- **The one writer** is `AgentMemoryRepository`
+  (`tests/guards/agent-memory-single-write-seam.test.ts`), reached through
+  `src/app-layer/usecases/agent-memory.ts`:
+  - `listAgentMemories`: anyone who may read the agent inventory.
+  - `deleteAgentMemory`, `wipeAgentMemories`: a person holding
+    `admin.agent_registry`, never a key, an agent or a job.
+  - `writeExtractedMemories`: only a context whose `agentId` is the agent, so no
+    person writes a memory and no agent writes another's. The agent must be
+    ACTIVE, the write is at most 50 facts, the live set at most 500, and a full
+    memory refuses the whole write.
+- **Never in a sink.** Audit rows carry ids, counts and digests; the audit
+  extension records no value of an encrypted column. Every write names the
+  agent and the card version (`local/require-agent-attribution`).
+- **Closed vocabularies.** Categories `FACT`, `PREFERENCE`, `PROCEDURE`,
+  `OUTCOME` (`src/lib/agentic/memory/categories.ts`, held equal to the CHECK).
+  Personal and health categories do not exist.
+
+### What main already had, and the design now uses
+
+The first draft of this design was written against main 3.95.0. By 3.596.0 main
+had grown three things the draft would have built again, and one it assumed:
+
+| The draft assumed | Main has | This design now |
+| --- | --- | --- |
+| A new text-embeddings sidecar | `tei-embed` in `deploy/docker-compose.prod.yml` behind `src/lib/ai/embeddings/` (`inflect-local/…`, `intfloat/multilingual-e5-small`, 384 dimensions, routed by residency, refusing rather than falling back) | Embeds through that seam. No new container |
+| No vector store | The pgvector knowledge store behind `VectorRepository` | Not used for memory: its search filters by source model only, so one agent's recall would be a tenant-wide top-k filtered afterwards, and `KnowledgeChunk` is the only home of chunk text by decision D-L4-2 |
+| Columns `content`, `embeddingJson` | A manifest field name is encrypted on every model outside the manifest (#6123) | `memoryText`, `memoryEmbedding` |
+| A persona library (`personaUrn`) | No persona library. The customisation surface is the agent profile (`AgentProfileVersion`, approved by a second person) | Scope by agent; each memory pins the card version and the profile version its run had |
+
+## Roadmap (future direction)
+
+One pull request per step, each following `docs/new-subsystem-checklist.md`.
+
+1. **The store** — built (above).
+2. **Embedding.** A memory-side wrapper over `src/lib/ai/embeddings/` for
+   `passage` (write) and `query` (recall) inputs, recording the seam's revision
+   on every row. A refused route writes and recalls nothing.
+3. **Permission domain.** `agent_memory: ['recall', 'view', 'manage']` in
+   `PERMISSION_SCHEMA`, classified for every role (`ai-admin-permissions`),
+   with the API-key scope `agent_memory:read` mapping to `recall` only. The
+   usecases move from the register keys to these.
+4. **Authority.** On `AgentPolicyCardVersion`: `memoryMode`
+   (`OFF < RECALL < RECALL_AND_REMEMBER`) and `memoryRetentionDays`
+   (`0 < 7 < 30 < 90 < 180 < 365`), each widening one rung at a time; a run cap
+   `MEMORIES` (`0 < 1 < 5 < 10 < 25 < 50`); per-tier defaults (CRITICAL off,
+   HIGH recall only, MODERATE and LOW recall and remember); and a tenant veto,
+   `TenantSecuritySettings.agentMemoryEnabled`, false by default. The agent
+   profile version carries the memory REQUEST, which can only narrow the card:
+   that is where "memory as part of the customisation" lives.
+5. **Recall.** `recall_memory`, one MCP read tool riding `runReadTool` (every
+   gate, the guard, the review latch, the provenance block marked not an
+   instruction). The agent comes from the context, never an argument.
+6. **Remember.** After a run on IC's engines, a platform-side extraction
+   (mem0's two-call shape, ADD / SUPERSEDE / NONE) over the run's guarded tool
+   results, refused for a flagged run, a killed or inactive agent, an AUDIT-mode
+   guard and a spent budget; each fact guarded, sanitised, capped and written
+   through `writeExtractedMemories`.
+7. **Customisation UI.** A compact Memory block in the agent profile editor:
+   mode (capped by the card), retention, categories.
+8. **Retention and DSAR.** A sweep deleting expired and superseded rows; the
+   DSAR erasure deletes memories naming the person (`subjectUserId`) and is
+   declared in `ERASURE_DISPOSITIONS`.
+9. **The page.** `/agents/memory` under the register's Views menu: one list per
+   agent, delete with the undo toast, wipe behind a typed confirmation, the
+   tenant veto on Admin → Security.
+10. **Evaluation and red team.** Planted instructions in tool results stay data;
+    a recalled memory never changes a tool set; isolation across agents and
+    tenants under load.
+
+### Open items
+
+- Counsel: whether a memory naming a person needs its own Article 30 entry, and
+  whether an AUDITOR may read memories.
+- Ops: none for the store. Embedding (Step 2) reuses `tei-embed`.

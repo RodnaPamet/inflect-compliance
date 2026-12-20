@@ -151,6 +151,10 @@ const RICH_TEXT_COVERAGE: Readonly<
     // scanned, hashed and encrypted — the hash is over the sanitised text, so
     // what a reviewer approves is what is stored.
     TenantSkillVersion: { usecases: ['src/app-layer/usecases/tenant-skills.ts'], sanitizer: 'sanitizePlainText' },
+    // An agent's memory (agent memory, Step 1): a fact drawn from a run's tool
+    // results, recalled into a later run and shown to an operator. Sanitised at
+    // the single write seam before it is digested and encrypted.
+    AgentMemory: { usecases: ['src/app-layer/usecases/agent-memory.ts'], sanitizer: 'sanitizePlainText' },
     // An agent profile's instructions (#4143): what a tenant tells its agent,
     // and the operator's block in every prompt the profile runs under.
     // Sanitised at the single write seam before they are scanned, hashed and

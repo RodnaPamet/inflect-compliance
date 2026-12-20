@@ -195,6 +195,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // Agent code execution, Step 3: with RLS live, tenant B reads none of A's
     // run's code artefacts, and A reads its own decrypted.
     AgentRunCodeArtefact: "tests/integration/code-execution-run-code.test.ts",
+    // Agent memory, Step 1: through the real usecases with RLS live, tenant B
+    // cannot list, delete or wipe A's memories, and inside one tenant one
+    // agent's memories are never another's.
+    AgentMemory: "tests/integration/agent-memory-isolation.test.ts",
     // #6287 — external NIS2 assessment intake: through the real usecases and
     // the real extraction with RLS live, B cannot list, read, upload into,
     // remove from or re-read A's assessment, reads none of A's passages, and

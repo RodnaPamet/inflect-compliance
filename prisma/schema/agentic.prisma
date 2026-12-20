@@ -1027,6 +1027,9 @@ model RegisteredAgent {
   peerInboundCredentials        PeerAgentInboundCredential[]
   peerInvitations               PeerInvitation[]
   hostConsumers                 HostConsumer[]
+  /// What the agent remembers between runs (agent memory, Step 1). Per agent,
+  /// never shared; deleted with the agent.
+  memories                      AgentMemory[]
 
   /// Composite parent key so the child tables that attribute work to an agent
   /// can never point cross-tenant. Mirrors AiSystem's own shape.
@@ -3568,6 +3571,97 @@ model AgentRunCodeArtefact {
   /// The run page's read, and the dedupe read for a call that collects the
   /// same file again.
   @@index([tenantId, runId, createdAt])
+  @@schema("public")
+}
+
+/// ONE THING ONE AGENT REMEMBERS between runs (agent memory, Step 1;
+/// `docs/agent-memory-design.md`). mem0's shape, IC's store: a memory is a
+/// short fact drawn from a run's own tool results, written by the platform
+/// after the run (never by a tool the agent calls) and recalled by the same
+/// agent in a later run as DATA, never as an instruction.
+///
+/// ## Per agent, held by the WHERE
+///
+/// RLS binds every row to its tenant. Inside a tenant a memory is its agent's
+/// alone: every read and write names `agentId` (`AgentMemoryRepository`), and
+/// no read spans agents. That half is a WHERE, not a policy, so it is tested on
+/// its own.
+///
+/// ## Append-only, held by the database
+///
+/// The text, the vector and every other column are frozen at insert for every
+/// role (trigger `agent_memory_append_only`). The two admitted changes are the
+/// one-time stamp that a later memory replaced this one (`supersededAt`, never
+/// cleared or moved), and the key-rotation sweeps' re-wrap of the two encrypted
+/// columns. A change of fact is a NEW row naming the one it replaces
+/// (`supersedesId`). A person deletes a row outright; nothing else does.
+///
+/// ## Encrypted, and named for this model only
+///
+/// `memoryText` and `memoryEmbedding` are in the Epic B manifest. Their names are
+/// this model's own: a manifest field NAME is encrypted on every model outside
+/// the manifest, so a generic `content` would encrypt every other `content`.
+/// The vector is encrypted too, unlike the knowledge store's: a memory set is
+/// one agent's, a few hundred rows at most, so recall decrypts and compares in
+/// process (`src/lib/agentic/memory/similarity.ts`) and needs no ANN index.
+///
+/// ## Plain ids, no foreign keys, for the run and the person
+///
+/// `sourceRunId` and `subjectUserId` carry no FK. A run is deleted only with its
+/// agent or tenant, both of which delete its memories by cascade first; and a
+/// memory names a person by id only, for the DSAR scan (Step 8).
+///
+/// Written only by `AgentMemoryRepository` (`tests/guards/agent-memory-single-write-seam.test.ts`);
+/// `app_user` holds no UPDATE but through the trigger's admitted changes.
+model AgentMemory {
+  id                String                 @id @default(cuid())
+  tenantId          String
+  agentId           String
+  /// The policy card version in force when it was written (the run's pin).
+  policyCardVersion Int
+  /// The profile version the writing run pinned, or NULL for a run with no profile.
+  profileVersion    Int?
+  /// The run whose results it was drawn from. A plain id (see the header).
+  sourceRunId       String?
+  /// The fact, sanitised. ENCRYPTED (Epic B).
+  memoryText        String
+  /// The vector, as a JSON array of numbers. ENCRYPTED (Epic B).
+  memoryEmbedding   String
+  /// The embedding seam's revision that produced the vector. Vectors of two
+  /// revisions are never compared; a model change hides old rows from recall.
+  embeddingRevision String
+  /// The vector's length, 1 to 8192 (CHECK).
+  embeddingDims     Int
+  /// Keyed HMAC of the normalised text, bound to the tenant
+  /// (`keyedChangeDigest`): dedupe without the text, never comparable across
+  /// tenants. A partial unique index holds one live row per agent and digest.
+  textDigest        String
+  /// One of `AGENT_MEMORY_CATEGORIES` (CHECK). Personal and health categories
+  /// are not on the list at all.
+  category          String
+  provenance        AgentContentProvenance @default(THIRD_PARTY_INGESTED)
+  /// What the input guard said about the fact: CLEAN, or REDACTED when the
+  /// output guard stripped part of it (CHECK). A flagged fact is never written.
+  guardVerdict      String
+  guardRuleIds      String[]               @default([])
+  /// The person the fact is about, by id, only when a structured owner or
+  /// assignee id in the source row named them. A plain id (see the header).
+  subjectUserId     String?
+  /// The memory this one replaced, in the same agent. Set at insert only.
+  supersedesId      String?
+  /// When a later memory replaced this one. Written once (trigger).
+  supersededAt      DateTime?
+  /// When recall stops returning it: the retention in force at write time.
+  expiresAt         DateTime
+  createdAt         DateTime               @default(now())
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent  RegisteredAgent @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// Recall and the operator list: one agent's live rows.
+  @@index([tenantId, agentId, supersededAt, expiresAt])
+  @@index([tenantId, sourceRunId])
+  @@index([tenantId, subjectUserId])
   @@schema("public")
 }
 
