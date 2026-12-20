@@ -156,7 +156,9 @@ describe('what the write decides before it writes', () => {
     it('sanitises the text, and a text that sanitises to nothing is refused by name', async () => {
         await writeExtractedMemories(runCtx(), input([item('<b>Use</b> the <script>x()</script>shared drive')]), { now: NOW });
         const stored: string = mockDb.agentMemory.create.mock.calls[0][0].data.memoryText;
-        expect(stored).not.toMatch(/<script|<b>/);
+        expect(stored).not.toContain('<');
+        expect(stored).not.toContain('>');
+        expect(stored).toContain('shared drive');
         expect(await refusal(writeExtractedMemories(runCtx(), input([item('<script></script>')]), { now: NOW }))).toEqual({
             status: 400,
             reason: 'MEMORY_TEXT_EMPTY',
