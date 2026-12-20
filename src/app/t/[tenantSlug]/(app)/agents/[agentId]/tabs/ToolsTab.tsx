@@ -550,13 +550,14 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                                             <span className="font-mono text-sm text-content-emphasis">
                                                 {row.toolName}
                                             </span>
-                                            {codeOff ? (
+                                            {codeOff || inert ? (
+                                                // One warning badge, worded by why the grant does
+                                                // nothing now: the code-execution switch is off, or
+                                                // the tool left this build's catalogue.
                                                 <StatusBadge variant="warning" size="sm">
-                                                    {t('agentDetail.tools.codeExecutionOffBadge')}
-                                                </StatusBadge>
-                                            ) : inert ? (
-                                                <StatusBadge variant="warning" size="sm">
-                                                    {t('agentDetail.tools.inertBadge')}
+                                                    {codeOff
+                                                        ? t('agentDetail.tools.codeExecutionOffBadge')
+                                                        : t('agentDetail.tools.inertBadge')}
                                                 </StatusBadge>
                                             ) : (
                                                 <StatusBadge variant="neutral" size="sm">
