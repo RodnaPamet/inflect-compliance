@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ReactNode } from 'react';
 import { ModuleFrame } from '@/components/modules/ModuleFrame';
 import { redirect } from 'next/navigation';
+import { auth } from '@/auth';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,8 @@ export default async function CRMModuleLayout({
     params: Promise<{ tenantSlug: string }>;
 }) {
     const { tenantSlug } = await params;
-    const refusal = await modulePageRefusalTarget('CRM', tenantSlug);
+    const session = await auth();
+    const refusal = await modulePageRefusalTarget('CRM', tenantSlug, session?.user?.id);
     if (refusal) redirect(refusal);
     return (
         <ModuleFrame module="CRM" renderId={randomUUID()}>

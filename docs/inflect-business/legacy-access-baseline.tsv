@@ -1656,6 +1656,9 @@ org-api	maturity/trend	GET	N/A	ADMIT	REFUSE
 org-api	members	POST	N/A	ADMIT	ADMIT
 org-api	members	PUT	N/A	ADMIT	ADMIT
 org-api	members	DELETE	N/A	ADMIT	ADMIT
+org-api	module-seats	GET	N/A	ADMIT	REFUSE
+org-api	module-seats	POST	N/A	ADMIT	REFUSE
+org-api	module-seats/[seatId]/release	POST	N/A	ADMIT	REFUSE
 org-api	modules	GET	N/A	ADMIT	REFUSE
 org-api	modules	PUT	N/A	ADMIT	REFUSE
 org-api	portfolio	GET	N/A	ADMIT	REFUSE

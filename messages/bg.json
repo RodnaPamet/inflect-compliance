@@ -18217,6 +18217,11 @@
         "PAST_DUE": "Просрочено плащане",
         "SUSPENDED": "Спрян",
         "ENDED": "Прекратен"
+      },
+      "actionModuleSeatChanged": "Променено място в модул",
+      "moduleSeatAct": {
+        "ASSIGNED": "Дадено място",
+        "RELEASED": "Освободено място"
       }
     },
     "controls": {
@@ -21691,6 +21696,7 @@
       "tenant_module_role": "Роля на член в модул",
       "organization_module_subscription": "Абонамент на организация за модул",
       "module_billing_event": "Събитие по плащането за модул",
+      "organization_module_seat": "Място на организация в модул",
       "crm_account": "Клиент",
       "crm_person": "Контакт",
       "crm_account_person": "Контакт на клиент",

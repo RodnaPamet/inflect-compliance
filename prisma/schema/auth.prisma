@@ -611,6 +611,8 @@ model Organization {
   moduleSubscriptions          OrganizationModuleSubscription[]
   /// Every module billing event handed to the writer for it (P12).
   moduleBillingEvents          ModuleBillingEvent[]
+  /// The named module seats of its people (P12.1c).
+  moduleSeats                  OrganizationModuleSeat[]
   /// The organization's CRM rule templates (Inflect Business P11.3b).
   crmRuleTemplates             CrmRuleTemplate[]
 
@@ -1544,6 +1546,9 @@ model User {
   /// The evaluation nightlies this user last switched (owner decision
   /// 2026-11-27). `SET NULL` on the switch side.
   evalNightlySwitchesChanged    EvalNightlySwitch[]             @relation("EvalNightlySwitchChangedBy")
+  /// The named module seats this person holds (Inflect Business P12.1c).
+  /// `CASCADE` on the seat side.
+  moduleSeatsHeld               OrganizationModuleSeat[]        @relation("OrganizationModuleSeatHolder")
 
   // What this person made in the PM module (A1): actor stamps the module keeps.
   pmCreatedWorkItems         WorkItem[]         @relation("PmWorkItemCreator")

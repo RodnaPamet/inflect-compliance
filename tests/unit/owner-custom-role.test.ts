@@ -430,6 +430,8 @@ describe('invites redeemed as OWNER onto a membership carrying a custom role', (
                 findMany: jest.fn().mockResolvedValue([{ id: 'cr-1', baseRole: 'READER', permissionsJson: {} }]),
             },
             tenant: { findUnique: jest.fn().mockResolvedValue({ slug: 'acme' }) },
+            // The redemption claims any seat the invitation reserved (P12.1c); this one reserved none.
+            organizationModuleSeat: { findMany: jest.fn().mockResolvedValue([]) },
         };
         prismaMock.$transaction.mockImplementation(async (fn: (t: unknown) => unknown) => fn(tx));
         return tx;

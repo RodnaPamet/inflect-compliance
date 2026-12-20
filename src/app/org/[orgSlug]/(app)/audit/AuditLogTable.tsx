@@ -48,6 +48,7 @@ export const ORG_AUDIT_ACTIONS = [
     'ORG_REQUEST_FIELDS_CHANGED',
     'ORG_CRM_RULE_TEMPLATE_CHANGED',
     'ORG_MODULE_SUBSCRIPTION_CHANGED',
+    'ORG_MODULE_SEAT_CHANGED',
 ] as const;
 
 export type OrgAuditActionValue = (typeof ORG_AUDIT_ACTIONS)[number];
@@ -106,6 +107,7 @@ const ACTION_LABEL_KEY: Record<OrgAuditActionValue, string> = {
     ORG_REQUEST_FIELDS_CHANGED: 'audit.actionRequestFieldsChanged',
     ORG_CRM_RULE_TEMPLATE_CHANGED: 'audit.actionCrmRuleTemplateChanged',
     ORG_MODULE_SUBSCRIPTION_CHANGED: 'audit.actionModuleSubscriptionChanged',
+    ORG_MODULE_SEAT_CHANGED: 'audit.actionModuleSeatChanged',
 };
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
@@ -137,6 +139,7 @@ const ACTION_VARIANT: Record<OrgAuditActionValue, 'success' | 'error' | 'info' |
     ORG_REQUEST_FIELDS_CHANGED: 'info',
     ORG_CRM_RULE_TEMPLATE_CHANGED: 'info',
     ORG_MODULE_SUBSCRIPTION_CHANGED: 'info',
+    ORG_MODULE_SEAT_CHANGED: 'info',
 };
 
 function isKnownAction(action: string): action is OrgAuditActionValue {
@@ -379,6 +382,10 @@ export function summarize(t: OrgTranslate, row: AuditRow, roles: RoleWords = pag
                 from: word(t, MODULE_SUBSCRIPTION_STATUS_LABEL_KEY, d.from),
                 to: word(t, MODULE_SUBSCRIPTION_STATUS_LABEL_KEY, d.to),
             });
+        case 'ORG_MODULE_SEAT_CHANGED':
+            // Whether a seat was given or taken back, and of which module (P12.1c);
+            // the person is the row's target, by id only.
+            return `${word(t, MODULE_SEAT_ACT_LABEL_KEY, d.act)} · ${word(t, GRANTED_MODULE_LABEL_KEY, d.module)}`;
         default:
             return '';
     }
@@ -389,6 +396,12 @@ const MODULE_OFFER_LABEL_KEY: Record<string, string> = {
     CRM: 'audit.moduleCrm',
     ERP: 'audit.moduleErp',
     BUSINESS: 'audit.moduleBusiness',
+};
+
+/** What an organization admin did to a module seat (P12.1c), as words. */
+const MODULE_SEAT_ACT_LABEL_KEY: Record<string, string> = {
+    ASSIGNED: 'audit.moduleSeatAct.ASSIGNED',
+    RELEASED: 'audit.moduleSeatAct.RELEASED',
 };
 
 /** A module subscription's status (P12.1a), as words. */

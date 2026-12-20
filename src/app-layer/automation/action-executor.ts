@@ -109,12 +109,17 @@ async function resolveActorCtx(db: Db, tenantId: string, userId: string): Promis
     // P02.3), read as a request reads them: the rule then sees a module's
     // tasks only where the module is held, and holds none of the keys of a
     // module the workspace does not hold.
+    // A module bought by the seat counts only while the actor holds a seat
+    // (P12.1c), as it would for the actor's own request.
     const heldModules = membership.tenant
-        ? await readHeldModules({
-              id: tenantId,
-              slug: membership.tenant.slug,
-              organizationId: membership.tenant.organizationId,
-          })
+        ? await readHeldModules(
+              {
+                  id: tenantId,
+                  slug: membership.tenant.slug,
+                  organizationId: membership.tenant.organizationId,
+              },
+              { userId },
+          )
         : [];
     return {
         ok: true,

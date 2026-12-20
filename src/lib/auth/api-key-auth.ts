@@ -745,8 +745,10 @@ async function finaliseApiKeyAuth(
     // The modules the key's workspace holds (Inflect Business P02.2a), and
     // every key of a module it does not hold switched off (P02.2b), as for a
     // session. No query unless the release flag names the workspace.
-    // A module held read-only (P12.1b) keeps only its read keys.
-    const moduleAccess = await readModuleAccess(apiKey.tenant);
+    // A module held read-only (P12.1b) keeps only its read keys. A module
+    // bought by the seat is the key creator's only while they hold a seat
+    // (P12.1c): a key never carries a module its principal could not use.
+    const moduleAccess = await readModuleAccess(apiKey.tenant, { userId: apiKey.createdById });
     const heldModules = readableModulesOf(moduleAccess);
     const appPermissions = withHeldModules(scopedPermissions, heldModules, moduleAccess.readOnly);
 

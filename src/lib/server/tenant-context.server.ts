@@ -193,7 +193,8 @@ export async function getTenantServerContext(params: {
 
     // The granted modules: no read at all unless the release flag names this
     // workspace (every workspace in production today).
-    const held = await readHeldModuleFlags(ctx.tenant);
+    // A module bought by the seat shows only to a person holding one (P12.1c).
+    const held = await readHeldModuleFlags(ctx.tenant, { userId: params.userId });
 
     // Map to a plain serializable shape (strip Prisma model internals)
     return {

@@ -444,6 +444,8 @@ describe('redeemInvite — atomic claim + email binding', () => {
                 tenant: {
                     findUnique: jest.fn().mockResolvedValue({ slug: 'acme' }),
                 },
+                // The redemption claims any seat the invitation reserved (P12.1c); this one reserved none.
+                organizationModuleSeat: { findMany: jest.fn().mockResolvedValue([]) },
             }),
         );
 
