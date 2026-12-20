@@ -110,7 +110,9 @@
  * never written to the step ledger: it reaches only the decision row's bounded,
  * sanitised summary.
  */
-import { openCodeExecutionRun, type CodeExecutionRun } from '@/lib/agentic/code-execution/run-code-tool';
+import { openCodeExecutionRun, RUN_CODE_TOOL_NAME, type CodeExecutionRun } from '@/lib/agentic/code-execution/run-code-tool';
+import { codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
+import { namesRunCode, runsCode } from '@/lib/agentic/agent-profile';
 import { codeSandboxTransportFromEnv, startCodeGatewayFromEnv } from '@/lib/agentic/code-execution/from-env';
 import { createHash, randomUUID } from 'crypto';
 
@@ -1201,11 +1203,10 @@ async function executeToolRunnerSegment(
         : continuation
           ? Math.min(runStartMs, Date.now() - continuation.elapsedMs)
           : runStartMs;
-    // The run's code execution binding rides the invocation (Step 3). The tool
-    // is LOADABLE only where the manifest lists it and the register grants it,
-    // which nothing does until Step 4; the binding also keeps each result the
-    // guard let through for a later program (D-CX-6). `seq` is the engine's
-    // own counter, declared below and read only when a sandbox step is written.
+    // The run's code execution binding rides the invocation (Step 3); the
+    // binding also keeps each result the guard let through for a later
+    // program (D-CX-6). `seq` is the engine's own counter, declared below and
+    // read only when a sandbox step is written.
     const codeRun = openCodeExecutionRun({
         ctx,
         runId,
@@ -1214,9 +1215,21 @@ async function executeToolRunnerSegment(
         startGateway: startCodeGatewayFromEnv,
     });
     onCodeRun(codeRun);
+    // THE KEYS (agent code execution, Step 4). `run_code` enters this
+    // segment's manifest only when the run's profile version names it, this
+    // engine runs it (`RUNS_CODE`) and the deployment and the workspace let
+    // its agents run code, read now for this segment. The register's grant
+    // and the policy card are then held by `isToolLoadable` and the funnel as
+    // for any tool. A run with no profile is never offered it. A profile that
+    // names it while the switch is off records `CODE_EXECUTION_OFF` as the
+    // omission, and the arm asks the switch again on every call.
+    const codeNamed = namesRunCode(def.profile?.toolNames) && runsCode('tool-runner');
+    const codeOn = codeNamed ? (await codeExecutionDecisionFor({ tenantId: ctx.tenantId })).on : false;
+    const resolved = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
     const invocation = {
-        ...(await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId })),
-        codeExecution: codeRun.binding,
+        ...resolved,
+        offeredTools: codeOn ? [...resolved.offeredTools, RUN_CODE_TOOL_NAME] : resolved.offeredTools,
+        codeExecution: codeNamed && !codeOn ? { ...codeRun.binding, withheld: 'CODE_EXECUTION_OFF' as const } : codeRun.binding,
     };
     const caps = resolveRunCaps(invocation.policyCard?.inForce.value ?? null);
     const budget = createRunBudget({

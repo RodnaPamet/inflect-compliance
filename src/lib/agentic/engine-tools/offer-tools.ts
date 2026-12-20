@@ -68,6 +68,9 @@ export function asToolArgs(data: unknown): Record<string, unknown> {
  * nothing sent (#3872). `RETRIEVER_NOT_EVALUATED` is a read tool behind a
  * mount gate that is closed: `search_knowledge` with no passing RAG evaluation
  * record for the deployment's retriever revision (vector store Phase 3.5).
+ * `CODE_EXECUTION_OFF` is `run_code`, named by the run's profile, which the
+ * engine kept out of the manifest because the deployment or the workspace has
+ * turned agent code execution off (agent code execution, Step 4).
  */
 export type ToolOmissionReason =
     | 'SCOPE'
@@ -76,7 +79,8 @@ export type ToolOmissionReason =
     | 'READ_ONLY_WORKFLOW'
     | 'PROFILE_TOOL_NOT_GRANTED'
     | 'CONNECTION_READ_ONLY'
-    | 'RETRIEVER_NOT_EVALUATED';
+    | 'RETRIEVER_NOT_EVALUATED'
+    | 'CODE_EXECUTION_OFF';
 
 /**
  * One tool that survived the narrowing, handed to the engine to put in its own
@@ -412,6 +416,9 @@ export function offerToolSet<T>(
     // agent now: the grant was revoked, the card narrowed or the tool left the
     // exposure. Recorded, so a profile run that cannot do what its author
     // chose says why rather than looking incapable.
+    // `run_code` the ENGINE kept out of the manifest (Step 4: the switch is
+    // off) is withheld for that reason, never "not granted".
+    const codeWithheld = inv.codeExecution?.withheld;
     const lost: OfferedToolSet<T>['omitted'] =
         profileTools === null
             ? []
@@ -426,7 +433,11 @@ export function offerToolSet<T>(
                           !withheld.includes(name),
                   )
                   .sort()
-                  .map((name) => ({ name, reason: 'PROFILE_TOOL_NOT_GRANTED' as const }));
+                  .map((name) =>
+                      codeWithheld !== undefined && name === inv.codeExecution?.tool.name
+                          ? { name, reason: codeWithheld }
+                          : { name, reason: 'PROFILE_TOOL_NOT_GRANTED' as const },
+                  );
 
     return {
         tools: [...read.tools, ...propose.tools],

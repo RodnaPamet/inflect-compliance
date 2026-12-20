@@ -94,6 +94,8 @@ const FIELD_OF_REFUSAL: Readonly<Record<string, Field>> = {
     INSTRUCTIONS_TOO_LONG: 'instructions',
     INSTRUCTIONS_REFUSED: 'instructions',
     TOOL_NOT_GRANTED: 'tools',
+    CODE_EXECUTION_OFF: 'tools',
+    PROFILE_CODE_NOT_RUNNABLE: 'tools',
     SKILL_UNKNOWN: 'skills',
     SKILL_CATALOGUE_OVER_BUDGET: 'skills',
     SUBAGENTS_TOO_MANY: 'subagents',
@@ -382,6 +384,18 @@ export function BehaviourEditorSheet({
                             />
                         </FormField>
                     )}
+                    {/* `run_code` is granted but not offered here (agent code
+                        execution, Step 4): the server says why, so the editor
+                        never offers what the save would refuse. */}
+                    {view.options.codeExecution && !view.options.codeExecution.offered ? (
+                        <InlineNotice variant="info" data-testid="behaviour-editor-code-not-offered">
+                            {t(
+                                view.options.codeExecution.reason === 'CODE_EXECUTION_OFF'
+                                    ? 'editor.codeExecutionOff'
+                                    : 'editor.codeExecutionEngine',
+                            )}
+                        </InlineNotice>
+                    ) : null}
 
                     <FormField
                         label={t('field.skills')}

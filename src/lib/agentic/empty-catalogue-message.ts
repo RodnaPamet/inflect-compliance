@@ -18,7 +18,9 @@
  *   • scope, autonomy, a read-only connection, an unconvertible schema and a
  *     read-only workflow, each named in `offered.omitted`;
  *   • a profile's narrowing, named as `PROFILE_TOOL_NOT_GRANTED`;
- *   • a closed mount gate, named as `RETRIEVER_NOT_EVALUATED`.
+ *   • a closed mount gate, named as `RETRIEVER_NOT_EVALUATED`;
+ *   • `run_code` withheld while code execution is off, named as
+ *     `CODE_EXECUTION_OFF` (agent code execution, Step 4).
  *
  * The first two leave no `omitted` entry, so this RE-DERIVES them from the
  * invocation's own pinned lists (`grantedTools`, the card's `permittedTools`
@@ -75,6 +77,7 @@ const ORDER: readonly EmptyCatalogueReason[] = [
     'CONNECTION_READ_ONLY',
     'READ_ONLY_WORKFLOW',
     'RETRIEVER_NOT_EVALUATED',
+    'CODE_EXECUTION_OFF',
     'UNCONVERTIBLE_SCHEMA',
 ];
 
@@ -170,6 +173,8 @@ function clause(
                 : `propose tools, which this read-only run is not offered (${list})`;
         case 'RETRIEVER_NOT_EVALUATED':
             return `${KNOWLEDGE_SEARCH_NOT_EVALUATED} (${list})`;
+        case 'CODE_EXECUTION_OFF':
+            return `agent code execution is turned off for this workspace or deployment (${list}); an owner turns it on under Admin, AI features`;
         case 'UNCONVERTIBLE_SCHEMA':
             return `an input schema this engine cannot express (${list})`;
     }

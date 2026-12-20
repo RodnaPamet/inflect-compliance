@@ -713,6 +713,18 @@ export const env = createEnv({
         // The key is a secret; the workspace id (`wrkspc_…`) is not.
         AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID: z.string().trim().optional(),
         AGENT_MANAGED_AGENTS_HOSTED_API_KEY: z.string().trim().optional(),
+        // AGENT CODE EXECUTION — the operator's OVERRIDE of a switch each
+        // workspace decides (Step 4 of docs/agent-code-execution-design.md).
+        // Three states, as AGENT_MANAGED_AGENTS: unset leaves it to each
+        // workspace's owner (Admin → AI features), '1'/'true' turns it on for
+        // every workspace, any other value turns it off for every workspace.
+        // Off, no agent may be granted `run_code`, no profile version naming
+        // it saves, is approved or starts, and every call is refused. Read
+        // only through `codeExecutionDecisionFor`
+        // (src/lib/agentic/agent-switches-policy.ts); a guard refuses any
+        // other read. The brake `CODE_EXECUTION_ACTIVE` still refuses every
+        // call until Step 6, whatever this says.
+        AGENT_CODE_EXECUTION: z.string().optional(),
         // AUTOMATION RULES FROM WEB EVENTS (owner decision 2026-11-13) — opt-in.
         // Until #5541 no automation event emitted in the web process ever
         // reached the queue, so no rule fired from a task, risk or control
@@ -1103,6 +1115,7 @@ export const env = createEnv({
         AGENT_MANAGED_AGENTS: process.env.AGENT_MANAGED_AGENTS,
         AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID: process.env.AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID,
         AGENT_MANAGED_AGENTS_HOSTED_API_KEY: process.env.AGENT_MANAGED_AGENTS_HOSTED_API_KEY,
+        AGENT_CODE_EXECUTION: process.env.AGENT_CODE_EXECUTION,
         AUTOMATION_WEB_EVENTS_ENABLED: process.env.AUTOMATION_WEB_EVENTS_ENABLED,
         EVALS_CARD_HIDDEN_ORG_SLUGS: process.env.EVALS_CARD_HIDDEN_ORG_SLUGS,
         EVALS_SWITCH_ORG_SLUGS: process.env.EVALS_SWITCH_ORG_SLUGS,

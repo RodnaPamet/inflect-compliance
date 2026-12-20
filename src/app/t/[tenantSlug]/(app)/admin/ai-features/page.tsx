@@ -18,6 +18,8 @@
  * - "Managed Agents engine" (#5964) renders for every admin, above "Agent
  *   engines": its GET is `admin.view` and its PUT `admin.tenant_lifecycle`,
  *   so it shows an owner the toggle and anyone else the state.
+ * - "Agent code execution" (Step 4 of `docs/agent-code-execution-design.md`)
+ *   renders for every admin below it, on the same two keys.
  * - The "Agent engines" section renders for every admin (owner decision
  *   2026-10-25, #4139). It reads `GET /admin/agent-driver`, which is
  *   `admin.view`, and it decides for itself whether to offer the control.
@@ -45,6 +47,7 @@ import { AgentOversightSection } from './AgentOversightSection';
 import { Agent365TelemetrySection } from './Agent365TelemetrySection';
 import { HostedAgentsSection } from './HostedAgentsSection';
 import { ManagedAgentsSwitchSection } from './ManagedAgentsSwitchSection';
+import { CodeExecutionSwitchSection } from './CodeExecutionSwitchSection';
 
 export default function AiFeaturesPage() {
     const t = useTranslations('admin');
@@ -90,6 +93,8 @@ export default function AiFeaturesPage() {
             </RequirePermission>
 
             <ManagedAgentsSwitchSection />
+
+            <CodeExecutionSwitchSection />
 
             <AgentEnginesSection />
 

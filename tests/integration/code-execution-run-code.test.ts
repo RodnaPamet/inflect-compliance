@@ -17,6 +17,12 @@
  * flagged, artefacts encrypted at rest and readable only in their own tenant,
  * a flagged ledger step refused as an input, a stopped gateway that cannot be
  * started refused, and the close at settle.
+ *
+ * Step 4 (the keys): the arm also asks the code-execution switch on every
+ * call. Every case below runs with the deployment's override ON
+ * (`AGENT_CODE_EXECUTION=1`), except the one that proves the switch itself:
+ * unset leaves it to the workspace's own column, and a veto refuses whatever
+ * the workspace says.
  */
 let mockBrakeOn = true;
 jest.mock('@/lib/agentic/code-execution/brake', () => ({
@@ -106,7 +112,7 @@ async function harness(
         ...(opts.now ? { now: opts.now } : {}),
     });
     const base = await resolveMcpInvocation(ctx, { runId: run.id, externalCatalogues: 'NOT_READ' });
-    // What Step 4 will do for an agent that holds every key: the manifest lists the tool.
+    // What the Tool Runner does for a profile that holds every key (Step 4): the manifest lists the tool.
     const inv = { ...base, codeExecution: code.binding, offeredTools: [...base.offeredTools, RUN_CODE_TOOL_NAME] };
     const offered = offerToolSet<OfferedTool>(inv, (o) => o, {
         sourcePrefix: 'conformance',
@@ -167,8 +173,11 @@ describeFn('the run_code tool', () => {
         });
     });
 
+    const priorSwitch = process.env.AGENT_CODE_EXECUTION;
+
     beforeEach(() => {
         mockBrakeOn = true;
+        process.env.AGENT_CODE_EXECUTION = '1';
         gateway.unreachable = false;
         gateway.deletes = 'COMPLETED';
     });
@@ -180,7 +189,10 @@ describeFn('the run_code tool', () => {
     });
 
     afterAll(async () => {
+        if (priorSwitch === undefined) delete process.env.AGENT_CODE_EXECUTION;
+        else process.env.AGENT_CODE_EXECUTION = priorSwitch;
         await gateway.stop();
+        await prisma.tenantSecuritySettings.deleteMany({ where: { tenantId: { in: TENANTS } } });
         await prisma.openShellSandboxLease.deleteMany({ where: { tenantId: { in: TENANTS } } });
         await prisma.workflowRun.deleteMany({ where: { tenantId: { in: TENANTS } } });
         await deleteAuditRowsForTenants(prisma, TENANTS);
@@ -199,6 +211,37 @@ describeFn('the run_code tool', () => {
         await expect(runCode(h, 'print hello')).rejects.toThrow(/^CODE_EXECUTION_OFF/);
         expect(gateway.created.length).toBe(created);
         expect(await codeLeases(TA)).toHaveLength(0);
+    });
+
+    it('asks the switch on every call: unset leaves it to the workspace, a veto refuses whatever it says', async () => {
+        // The brake is released here, so only the switch stands between the
+        // call and the gateway.
+        delete process.env.AGENT_CODE_EXECUTION;
+        const h = await tracked(TA);
+        const created = gateway.created.length;
+
+        // No row: the workspace's default is off.
+        await expect(runCode(h, 'print hello')).rejects.toThrow(/^CODE_EXECUTION_OFF: .*turned off for this workspace/);
+        expect(gateway.created.length).toBe(created);
+
+        // The owner's choice decides while the operator leaves it unset.
+        await prisma.tenantSecuritySettings.upsert({
+            where: { tenantId: TA },
+            create: { tenantId: TA, codeExecutionEnabled: true },
+            update: { codeExecutionEnabled: true },
+        });
+        expect(resultOf((await runCode(h, 'print hello')).text).exitCode).toBe(0);
+
+        // Another workspace, whose owner chose nothing, is unaffected.
+        const other = await tracked(TB);
+        await expect(runCode(other, 'print hello')).rejects.toThrow(/^CODE_EXECUTION_OFF/);
+        expect(gateway.created.filter((c) => c.labels['inflect.dev/run'] === other.runId)).toHaveLength(0);
+
+        // A veto refuses the next call of the same run, whatever the workspace says.
+        process.env.AGENT_CODE_EXECUTION = '0';
+        await expect(runCode(h, 'print again')).rejects.toThrow(/^CODE_EXECUTION_OFF: .*every workspace/);
+
+        await prisma.tenantSecuritySettings.update({ where: { tenantId: TA }, data: { codeExecutionEnabled: false } });
     });
 
     it('copies in a result this run\'s own tool returned, runs the program and keeps its files encrypted', async () => {

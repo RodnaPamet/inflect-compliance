@@ -6,7 +6,7 @@ inflect · agentic · agent code execution · design v1 · 2026-12-19
 > may write code and run it, reversing the agent-runtime half of D-L1-4 and
 > its refusal of model-written code (D-L1-17). No agent can use the
 > capability yet. The **Current state** section is true today; the **Roadmap**
-> section is the plan, one pull request per step; Steps 0 to 3 are built. This document is the source
+> section is the plan, one pull request per step; Steps 0 to 4 are built. This document is the source
 > of truth for intent. If the code contradicts a fact here, the code wins and
 > the pull request that finds it corrects this document. If a step would have
 > to deviate from a decision below, stop and ask the owner.
@@ -110,9 +110,49 @@ table), and the NemoClaw child records the amendment of D-L1-4
   surface, and every call is `offerToolSet` → `runGuardedTool` → `runReadTool`
   → the arm, so its arguments are egress-scanned and its result (exit status,
   stdout and stderr each cut at 64 KiB with a `truncated` flag, the file list)
-  is scanned for secrets and injection as a read result is. It is offered to
-  nobody: it is loadable only where the invocation's manifest lists it and the
-  register grants it, which nothing in production does until Step 4.
+  is scanned for secrets and injection as a read result is. Since Step 4 it is
+  offered only where all four keys below are on, and every call is still
+  refused by the brake.
+- **The four keys** (Step 4). Each refuses by name and none drops the tool
+  silently:
+  1. **The deployment**: `AGENT_CODE_EXECUTION`, read in three states
+     (`readDeploymentSwitch`): unset leaves it to each workspace, `1`/`true`
+     turns it on for every workspace, any other value is a veto.
+  2. **The workspace**: `TenantSecuritySettings.codeExecutionEnabled`, default
+     off. Its one writer is `usecases/code-execution-switch.ts`, behind
+     `PUT /api/t/:slug/admin/code-execution` (a literal
+     `requirePermission('admin.tenant_lifecycle')`): a person holding the
+     OWNER key, never an API key, an agent or a job, audited
+     `CODE_EXECUTION_SWITCH_CHANGED`. The GET is `admin.view`. An owner sets it
+     on Admin, AI features. The one reader of both halves is
+     `codeExecutionDecisionFor` (`agent-switches-policy.ts`), read on every
+     call, so a toggle takes effect at once;
+     `tests/guards/code-execution-switch-single-writer.test.ts` holds the
+     reader, the one writer and the surfaces that ask.
+  3. **The agent**: a `run_code` grant on the register. The tool is classified
+     in the leaf catalogue as RUN-BOUND (`MCP_RUN_BOUND_TOOL_NAMES`): grantable
+     (`isGrantableAgentTool`), read class (autonomy 1, `mcp:read`,
+     READ_TENANT_DATA; owner decision 2026-12-20), and never served at
+     `/api/mcp`, so `MCP_TOOL_NAMES` and the key-scope map do not list it and
+     the "Connect an agent you run" sheet leaves it out. While the switch is
+     off, a new grant is refused `CODE_EXECUTION_OFF` and the Tools tab does
+     not offer it; an existing grant stays, and revoking always works.
+  4. **The profile**: the approved version names `run_code`. Save, a new
+     version and approval refuse it with `CODE_EXECUTION_OFF` while the switch
+     is off and `PROFILE_CODE_NOT_RUNNABLE` when the engine the workspace's
+     profiles ask for has no `RUNS_CODE` entry; a version already approved
+     stays. The Behaviour tab offers the tool only where the server would take
+     it (`options.codeExecution`).
+- **`RUNS_CODE`** (`agent-profile.ts`, a `Record<AgentDriver, boolean>`) is
+  true for the Tool Runner alone. Admission refuses a version naming `run_code`
+  on any other engine (`PROFILE_CODE_NOT_RUNNABLE`) and while the switch is off
+  (`CODE_EXECUTION_OFF`); the worker treats such a pinned version as
+  unavailable on an engine without the entry.
+- **The Tool Runner offers it** only to a profile run whose version names it,
+  with the switch on, by adding it to the invocation's manifest; the grant and
+  the policy card still decide in `isToolLoadable`. A profile naming it while
+  the switch is off records the omission as `CODE_EXECUTION_OFF`, never "not
+  granted". The arm reads the switch again on every call, after the brake.
 - **Inputs are this run's own results only** (D-CX-6). The offer keeps the text
   each guarded call RETURNED (`aroundCall`, in memory, one segment); an input
   names the call by the model's `toolUseId`, and is honoured only when this
@@ -292,8 +332,10 @@ call (Step 1).
 5. **The brake**: `CODE_EXECUTION_ACTIVE`, a source constant read by the tool's
    arm, false until Step 6 flips it in a commit of its own.
 
-A refusal at any of them is named (`CODE_EXECUTION_OFF`,
-`CODE_EXECUTION_NOT_GRANTED`, …) and never silently drops the tool.
+A refusal at any of them is named and never silently drops the tool: the
+switches are `CODE_EXECUTION_OFF`, a missing grant is `TOOL_NOT_GRANTED` at a
+profile save and `PROFILE_TOOL_NOT_GRANTED` in a run's omissions, and an engine
+that does not run code is `PROFILE_CODE_NOT_RUNNABLE` (Step 4).
 
 ### Capacity and the gateway
 
@@ -438,6 +480,12 @@ is the read class's.
 
 **Done when** each refusal is named and tested, and the census of the switch's
 writers has exactly one entry.
+
+Built: see Current state. Step 3's two open choices were settled by the owner
+on 2026-12-20: `run_code` keeps the read class (`mcp:read`, autonomy 1,
+READ_TENANT_DATA), so an agent limited to metadata cannot be granted it and
+the four keys decide who may use it. `RUNS_CODE['tool-runner']` became true in
+a commit of its own, safe because the brake still refuses every call.
 
 ### Step 5 — The run page
 

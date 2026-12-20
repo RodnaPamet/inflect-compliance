@@ -49,6 +49,7 @@ import {
     agentSdkTypeScript,
     connectKeyScopes,
     managedAgentConfig,
+    runBoundGrants,
     unscopedGrants,
 } from '@/lib/agentic/connect-wizard';
 
@@ -111,6 +112,7 @@ export function ConnectAgentSheet({
     const grantedTools = useMemo(() => (data?.granted ?? []).map((g) => g.toolName), [data]);
     const keyScopes = useMemo(() => connectKeyScopes(grantedTools), [grantedTools]);
     const unscoped = useMemo(() => unscopedGrants(grantedTools), [grantedTools]);
+    const runBound = useMemo(() => runBoundGrants(grantedTools), [grantedTools]);
 
     const [name, setName] = useState(() => t('agentDetail.connect.defaultKeyName', { name: agent.name }).slice(0, 100));
     const [ceiling, setCeiling] = useState(String(agent.autonomyLevel));
@@ -230,6 +232,11 @@ export function ConnectAgentSheet({
                             {unscoped.length > 0 ? (
                                 <InlineNotice variant="warning" data-testid="connect-agent-unscoped">
                                     {t('agentDetail.connect.unscoped', { tools: unscoped.join(', ') })}
+                                </InlineNotice>
+                            ) : null}
+                            {runBound.length > 0 ? (
+                                <InlineNotice variant="info" data-testid="connect-agent-run-bound">
+                                    {t('agentDetail.connect.runBound', { tools: runBound.join(', ') })}
                                 </InlineNotice>
                             ) : null}
                             <div className="flex flex-wrap justify-end gap-tight">

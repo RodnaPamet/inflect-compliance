@@ -15,7 +15,7 @@
  * approved version into a run definition is
  * `src/app-layer/usecases/agent-profile-runs.ts`.
  */
-import { MCP_PROPOSE_TOOL_NAMES, isModuleProposeTool } from '@/lib/mcp/tool-catalogue';
+import { MCP_PROPOSE_TOOL_NAMES, isModuleProposeTool, isRunBoundTool } from '@/lib/mcp/tool-catalogue';
 
 import type { AgentDriver } from './agent-driver';
 import type { FlowStepSpec } from './agent-flow';
@@ -666,6 +666,45 @@ const RUNS_DEFERRALS: Readonly<Record<AgentDriver, boolean>> = {
 
 export function runsDeferrals(driver: AgentDriver): boolean {
     return RUNS_DEFERRALS[driver];
+}
+
+/**
+ * DOES THIS ENGINE RUN `run_code` (agent code execution, Step 4,
+ * `docs/agent-code-execution-design.md`, "Engines"): bind the run's code
+ * sandbox to its invocation and offer the tool to a version that names it?
+ *
+ * Admission refuses a version naming `run_code` on an engine whose entry is
+ * false (`PROFILE_CODE_NOT_RUNNABLE`), before the run row exists, so a version
+ * is never run as though it had no code tool; a profile save and approval
+ * refuse it on the engine the workspace would run it on, and the Behaviour
+ * tab does not offer it there.
+ *
+ * The brake `CODE_EXECUTION_ACTIVE` (`code-execution/brake.ts`) is separate:
+ * true here means the engine offers the tool, and every call is still refused
+ * until Step 6 flips the brake.
+ *
+ * A `Record<AgentDriver, boolean>`, as `RUNS_SUBAGENTS` is, so a new driver is a
+ * compile error until it is classified here.
+ */
+const RUNS_CODE: Readonly<Record<AgentDriver, boolean>> = {
+    // Neither runs a profile.
+    static: false,
+    flue: false,
+    // FALSE until the commit that turns it on, which is its own so that
+    // reverting it refuses every version naming `run_code` by name rather than
+    // running it without the tool. The Tool Runner binds the sandbox (Step 3).
+    'tool-runner': false,
+    // FALSE until Step 7: the engine sends `run_code` to no session yet.
+    'managed-agents': false,
+};
+
+export function runsCode(driver: AgentDriver): boolean {
+    return RUNS_CODE[driver];
+}
+
+/** Does this tool list name `run_code`? The list a profile version or a flow segment carries. */
+export function namesRunCode(toolNames: readonly string[] | undefined): boolean {
+    return (toolNames ?? []).some((name) => isRunBoundTool(name));
 }
 
 /** Why a version's deferred tools are refused (Step 2f): each a refusal by name, at save and at approval. */

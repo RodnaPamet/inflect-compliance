@@ -2294,6 +2294,20 @@ model TenantSecuritySettings {
   /// workspace card; the connection, the engine choice and everything at
   /// Anthropic are kept, so turning it back on resumes.
   managedAgentsEnabled                       Boolean   @default(false)
+  /// AGENT CODE EXECUTION, THE WORKSPACE'S HALF (Step 4 of
+  /// `docs/agent-code-execution-design.md`): has an OWNER let this
+  /// workspace's agents run code (`run_code`)? Default FALSE. Read only while
+  /// the operator's override `AGENT_CODE_EXECUTION` is UNSET: `1`/`true` turns
+  /// it on for every workspace and any other set value off for every
+  /// workspace, whatever this says (`codeExecutionDecisionFor`,
+  /// `src/lib/agentic/agent-switches-policy.ts`). Written only by
+  /// `usecases/code-execution-switch.ts`, behind a literal
+  /// `requirePermission('admin.tenant_lifecycle')`, by a person, and audited.
+  /// OFF refuses a new `run_code` grant, a profile version naming it (save,
+  /// approval, start) and every call, by name (`CODE_EXECUTION_OFF`); grants
+  /// and versions already made are kept. The brake `CODE_EXECUTION_ACTIVE`
+  /// still refuses every call until Step 6.
+  codeExecutionEnabled                       Boolean   @default(false)
 
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt

@@ -250,8 +250,10 @@ export interface McpInvocation {
      * engine built one for this run segment. Absent on every invocation the
      * direct MCP route builds. Its tool joins the read surface
      * (`allReadTools`) and is still LOADABLE only when the manifest
-     * (`offeredTools`) lists it and the register grants it, which nothing in
-     * production does until Step 4's keys.
+     * (`offeredTools`) lists it and the register grants it. Since Step 4 only
+     * the Tool Runner adds it to the manifest, for a profile version naming it
+     * while the code-execution switch is on; otherwise the binding carries
+     * `withheld`, so the run records why the tool its profile names is absent.
      */
     codeExecution?: CodeExecutionBinding;
     /**

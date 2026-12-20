@@ -64,6 +64,11 @@
  * is false (`PROFILE_DEFERRALS_NOT_RUNNABLE`): never run as though its calls
  * did not wait for a person.
  *
+ * A version naming `run_code` (agent code execution, Step 4) is refused on an
+ * engine whose `runsCode` entry is false (`PROFILE_CODE_NOT_RUNNABLE`), and
+ * while the code-execution switch is off for the workspace
+ * (`CODE_EXECUTION_OFF`), both before the run row exists.
+ *
  * THE WORKER does not resolve by approval: it executes what admission PINNED.
  * `resolvePinnedRunDefinition` rebuilds the definition from the run's own
  * `profileVersionId` and checks the instructions still hash to
@@ -91,6 +96,8 @@ import {
     profileEngineRequestFor,
     runsDeferrals,
     flowStepKindsNotRun,
+    namesRunCode,
+    runsCode,
     runsProfiles,
     runsSubagents,
     type ProfileSkillRef,
@@ -109,6 +116,7 @@ import { operatorInstructionsLines } from '@/lib/agentic/operator-instructions';
 import { runMessage } from '@/lib/agentic/flue/run-message';
 import { readRecordedRunDriver, readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
 import { assertManagedAgentsOn } from '@/lib/agentic/managed-agents-switch';
+import { assertCodeExecutionOn } from '@/lib/agentic/code-execution/switch';
 import { agentProfilesOn, assertMayManageProfiles, profileContentHash } from './agent-profiles';
 import { profileIdOfRuleTarget } from '@/lib/agentic/profile-rule-target';
 
@@ -124,6 +132,7 @@ export type ProfileRunRefusal =
     | 'PROFILE_FLOW_NOT_RUNNABLE'
     | 'PROFILE_SUBAGENTS_NOT_RUNNABLE'
     | 'PROFILE_DEFERRALS_NOT_RUNNABLE'
+    | 'PROFILE_CODE_NOT_RUNNABLE'
     | 'PROFILE_TEST_RUN_KEY'
     | 'PROFILE_MESSAGE_KEY'
     | 'PROFILE_TRIGGER_REQUIRED'
@@ -468,6 +477,12 @@ export async function resolveRunDefinition(
     // choice, the connection and the provisioned agent are kept, so turning
     // the switch back on starts runs again.
     if (engine === 'managed-agents') await assertManagedAgentsOn({ tenantId: ctx.tenantId });
+    // THE CODE-EXECUTION SWITCH (agent code execution, Step 4): a version that
+    // names `run_code` starts only while the deployment and this workspace let
+    // its agents run code, refused by name before the run row exists
+    // (`CODE_EXECUTION_OFF`) rather than started without the tool. Whether the
+    // chosen engine runs it is asked with the engine (`PROFILE_CODE_NOT_RUNNABLE`).
+    if (namesRunCode(row.toolNames)) await assertCodeExecutionOn({ tenantId: ctx.tenantId });
     const def = compileProfileDefinition(workflowKey, row, { testRun, message: parsed.message, engine });
     if (!def) {
         throw refuse('PROFILE_VERSION_NOT_APPROVED', 'This version carries a setting this build does not recognise.');
@@ -555,6 +570,10 @@ export async function resolvePinnedRunDefinition(
     // them (Step 2f): a run admitted by a build that did continues as nothing
     // rather than as though its calls did not wait.
     if (def.profile?.deferredToolNames && !runsDeferrals(def.driver ?? 'static')) return undefined;
+    // Nor a version naming `run_code` on an engine that does not run it
+    // (agent code execution, Step 4): it continues as nothing rather than
+    // without the code tool its author chose.
+    if (namesRunCode(def.profile?.toolNames) && !runsCode(def.driver ?? 'static')) return undefined;
     return def;
 }
 
@@ -608,6 +627,16 @@ export function assertEngineRunsProfiles(driver: AgentDriver, profile: ProfileRu
             'PROFILE_DEFERRALS_NOT_RUNNABLE',
             `This version waits for a person on ${profile.deferredToolNames.join(', ')}, and the ${driver} engine ` +
                 'does not park a run on a deferred call. It is refused rather than run without the wait.',
+        );
+    }
+    // A version naming `run_code` runs only on an engine that binds the run's
+    // code sandbox (agent code execution, Step 4): never as though it had no
+    // code tool.
+    if (namesRunCode(profile.toolNames) && !runsCode(driver)) {
+        throw refuse(
+            'PROFILE_CODE_NOT_RUNNABLE',
+            `This version names run_code, and the ${driver} engine does not run agent code. It is refused rather ` +
+                'than run without the code tool.',
         );
     }
 }

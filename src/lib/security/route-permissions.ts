@@ -1217,6 +1217,30 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             + 'Anthropic workspace at all.',
     },
 
+    // ── Agent code execution, the workspace's half (Step 4) ────────
+    // Method-scoped, as managed-agents is: every admin READS whether this
+    // workspace's agents may run code and who decided; only an OWNER changes
+    // it. First match wins, so the GET rule sits above the other.
+    {
+        path: new RegExp(`^${T}\\/admin\\/code-execution$`),
+        methods: ['GET'],
+        permission: 'admin.view',
+        note:
+            'Read whether this workspace\'s agents may run code (`run_code`), '
+            + 'who decided it (the operator\'s AGENT_CODE_EXECUTION override or '
+            + 'the workspace owner\'s toggle) and the stored toggle. Every admin '
+            + 'can see it, as they see the Managed Agents switch beside it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/code-execution$`),
+        permission: 'admin.tenant_lifecycle',
+        note:
+            'Turn agent code execution on or off for this workspace (Step 4 of '
+            + 'docs/agent-code-execution-design.md). OWNER-only, and the usecase '
+            + 'also refuses an API key, an agent and a job: it decides whether '
+            + 'model-written programs may run over this workspace\'s data at all.',
+    },
+
     // ── JML identity-write authority (per direction) ────────────────
     {
         path: new RegExp(`^${T}\\/admin\\/identity-write-policy(\\/.*)?$`),

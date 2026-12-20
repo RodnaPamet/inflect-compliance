@@ -17,10 +17,16 @@
  *
  * `CODE_EXECUTION_ACTIVE` (`./brake.ts`) is false, so the arm refuses every
  * call by name (`CODE_EXECUTION_OFF`) before it stages, claims, starts or
- * creates anything. And no invocation offers the tool: it is loadable only
- * when the invocation's manifest lists it, which nothing in production does
- * until Step 4's keys (the deployment switch, the workspace OWNER switch, the
- * register grant, the profile version's tool list, `RUNS_CODE`).
+ * creates anything. Behind the brake the arm asks the code-execution switch
+ * on every call (`codeExecutionDecisionFor`: the deployment's
+ * `AGENT_CODE_EXECUTION` and the workspace owner's toggle) and refuses
+ * `CODE_EXECUTION_OFF` when it is off.
+ *
+ * The tool is offered only where Step 4's keys all hold: it is loadable only
+ * when the invocation's manifest lists it, which the Tool Runner does only for
+ * a profile version naming it, on an engine whose `RUNS_CODE` entry is true,
+ * while the switch is on; and the register must grant it, which `grantAgentTool`
+ * does only while the switch is on.
  *
  * ═══ DATA IN (D-CX-6, owner decision 2026-12-19) ═══
  *
@@ -106,6 +112,8 @@ import type { McpReadTool } from '@/lib/mcp/tools/types';
 
 import type { CodeExecutionBinding, CodeExecutionCallScope } from './binding-types';
 import { CODE_EXECUTION_ACTIVE } from './brake';
+import { codeExecutionDecisionFor } from '../agent-switches-policy';
+import { codeExecutionOffMessage } from './switch';
 import { claimCodeSandboxSlot, releaseCodeSandboxSlot } from './capacity';
 import {
     CodeSandboxRefusedError,
@@ -419,6 +427,10 @@ export function openCodeExecutionRun(deps: CodeExecutionRunDeps): CodeExecutionR
         if (!CODE_EXECUTION_ACTIVE) {
             refuse('CODE_EXECUTION_OFF', 'agent code execution is not turned on in this deployment');
         }
+        // 1b. THE SWITCH (Step 4, keys 1 and 2), read on every call, so an
+        //     owner turning it off stops the next call of a run already moving.
+        const decision = await codeExecutionDecisionFor({ tenantId: ctx.tenantId });
+        if (!decision.on) refuse('CODE_EXECUTION_OFF', codeExecutionOffMessage(decision.basis));
         if (lifetimeSpent) {
             refuse('CODE_SANDBOX_LIFETIME_EXCEEDED', `this run's sandbox reached its ${CODE_SANDBOX_LIFETIME_MS / 60_000}-minute lifetime`);
         }

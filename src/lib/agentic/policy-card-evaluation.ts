@@ -38,7 +38,7 @@
  */
 import type { AgentDataAccessScope, AgentRiskTier } from '@prisma/client';
 
-import { isKnownMcpTool, mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
+import { isGrantableAgentTool, mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
 import { baseDataScopeForTool } from '@/lib/mcp/tool-data-scope';
 import { parseExternalToolName } from '@/lib/mcp/external-tool-name';
 
@@ -318,7 +318,10 @@ export function withholdingReasonForTool(
     // `EXTERNAL_EGRESS`, which `baseDataScopeForTool` answers for any external
     // name. Whether THIS agent holds the grant is the card writer's question
     // (`updateAgentPolicyCard`), not this predicate's.
-    if (!isKnownMcpTool(toolName) && parseExternalToolName(toolName) === null) {
+    // A tool an engine binds to a run (`run_code`, agent code execution Step 4)
+    // is in this build's catalogue too, though `/api/mcp` does not serve it:
+    // a card permits it like a read tool (`isGrantableAgentTool`).
+    if (!isGrantableAgentTool(toolName) && parseExternalToolName(toolName) === null) {
         return {
             toolName,
             reason: 'NOT_IN_CATALOGUE',

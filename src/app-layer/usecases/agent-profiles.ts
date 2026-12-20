@@ -94,7 +94,11 @@ import { scanSkillText } from '@/lib/agentic/flue/skills/text-scan';
 import { mountableTenantSkillLines, repositorySkillCatalogue } from '@/lib/agentic/flue/skills/resolve';
 import { readApprovedTenantSkillsByNameIn, readMountableTenantSkillLines } from '@/lib/agentic/flue/skills/tenant-mount';
 import { catalogBytes, MAX_CATALOG_BYTES } from '@/lib/agentic/flue/skills';
-import { agentProfilesOnFor } from '@/lib/agentic/agent-switches-policy';
+import { agentProfilesOnFor, codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
+import { codeExecutionOffMessage } from '@/lib/agentic/code-execution/switch';
+import type { WorkspaceAgentSwitchDecision } from '@/lib/agentic/agent-switches';
+import { readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
+import { isRunBoundTool, MCP_RUN_BOUND_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import {
     PROFILE_COMPACTION_THRESHOLD_MIN,
     PROFILE_INSTRUCTIONS_MAX_CHARS,
@@ -104,8 +108,10 @@ import {
     checkProfileDeferredTools,
     checkProfileSubagents,
     flowStepKindsNotRun,
+    namesRunCode,
     profileEngineRequestFor,
     parseStoredProfileSubagents,
+    runsCode,
     profileNamesNoReadTool,
     profileRunKey,
     serializeProfileSubagents,
@@ -152,6 +158,8 @@ export type AgentProfileRefusal =
     | 'INSTRUCTIONS_TOO_LONG'
     | 'INSTRUCTIONS_REFUSED'
     | 'TOOL_NOT_GRANTED'
+    | 'CODE_EXECUTION_OFF'
+    | 'PROFILE_CODE_NOT_RUNNABLE'
     | 'SKILL_UNKNOWN'
     | 'SKILL_CATALOGUE_OVER_BUDGET'
     | 'NOT_DRAFT'
@@ -194,6 +202,8 @@ const REFUSAL_STATUS: Record<AgentProfileRefusal, 400 | 403 | 404 | 409> = {
     INSTRUCTIONS_TOO_LONG: 400,
     INSTRUCTIONS_REFUSED: 400,
     TOOL_NOT_GRANTED: 400,
+    CODE_EXECUTION_OFF: 409,
+    PROFILE_CODE_NOT_RUNNABLE: 409,
     SKILL_UNKNOWN: 400,
     SKILL_CATALOGUE_OVER_BUDGET: 409,
     NOT_DRAFT: 409,
@@ -663,6 +673,60 @@ async function assertToolsGranted(db: PrismaTx, ctx: RequestContext, agentId: st
 }
 
 /**
+ * Whether a version may name `run_code` here (agent code execution, Step 4,
+ * keys 1, 2 and the engine): the code-execution switch must be on for the
+ * workspace, and the engine a run of a version would be asked for
+ * (`profileEngineRequestFor`, the workspace's choice) must run code
+ * (`runsCode`). The same answer decides the Behaviour tab's options, the save
+ * and the approval, so the tab never offers what the save would refuse.
+ * Admission asks both again when a run starts.
+ */
+export type ProfileCodeToolStanding =
+    | { readonly offered: true; readonly reason: null }
+    | { readonly offered: false; readonly reason: 'CODE_EXECUTION_OFF' | 'PROFILE_CODE_NOT_RUNNABLE' };
+
+function codeToolStanding(decision: WorkspaceAgentSwitchDecision, storedMode: string | null | undefined): ProfileCodeToolStanding {
+    if (!decision.on) return { offered: false, reason: 'CODE_EXECUTION_OFF' };
+    if (!runsCode(profileEngineRequestFor(storedMode))) return { offered: false, reason: 'PROFILE_CODE_NOT_RUNNABLE' };
+    return { offered: true, reason: null };
+}
+
+/**
+ * Refuse a version naming `run_code` where it may not, by name. `decision` is
+ * read before the caller's transaction (it reads on its own client); the
+ * engine is read inside it, as admission reads it.
+ */
+async function assertCodeToolStanding(
+    db: PrismaTx,
+    ctx: RequestContext,
+    decision: WorkspaceAgentSwitchDecision | null,
+    toolNames: readonly string[],
+): Promise<void> {
+    if (!namesRunCode(toolNames)) return;
+    const read = decision ?? (await codeExecutionDecisionFor({ tenantId: ctx.tenantId }));
+    const standing = codeToolStanding(read, await readStoredDriverMode(db, ctx.tenantId));
+    if (standing.offered) return;
+    if (standing.reason === 'CODE_EXECUTION_OFF') {
+        throw refuse('CODE_EXECUTION_OFF', `This version names run_code. ${codeExecutionOffMessage(read.basis)}`, {
+            tools: [RUN_CODE_TOOL],
+            basis: read.basis,
+        });
+    }
+    throw refuse(
+        'PROFILE_CODE_NOT_RUNNABLE',
+        'This version names run_code, and the engine this workspace runs profiles on does not run agent code.',
+        { tools: [RUN_CODE_TOOL] },
+    );
+}
+
+/** The read the save and the approval make before their transaction, only when the version names `run_code`. */
+async function codeDecisionFor(ctx: RequestContext, toolNames: readonly string[]): Promise<WorkspaceAgentSwitchDecision | null> {
+    return namesRunCode(toolNames) ? codeExecutionDecisionFor({ tenantId: ctx.tenantId }) : null;
+}
+
+const RUN_CODE_TOOL = MCP_RUN_BOUND_TOOL_NAMES[0];
+
+/**
  * Every skill must be one the product ships or one of the tenant's APPROVED
  * skills, AND the catalogue they form must fit the per-run budget.
  *
@@ -793,6 +857,7 @@ export async function createAgentProfile(
 ): Promise<CreatedAgentProfileVersion> {
     await assertMayManageProfiles(ctx);
     const prepared = prepareVersion(input);
+    const codeDecision = await codeDecisionFor(ctx, prepared.toolNames);
     try {
         return await runInTenantContext(ctx, async (db) => {
             const agent = await findAgent(db, ctx, agentId);
@@ -803,6 +868,7 @@ export async function createAgentProfile(
             });
             if (existing) throw refuse('PROFILE_EXISTS', 'This agent already has a profile; edit it to write a new version.');
             await assertToolsGranted(db, ctx, agentId, prepared.toolNames);
+            await assertCodeToolStanding(db, ctx, codeDecision, prepared.toolNames);
             await assertSkillsKnownAndWithinBudget(db, ctx, prepared.skillRefs);
             const profile = await db.agentProfile.create({
                 data: { tenantId: ctx.tenantId, agentId, createdByUserId: ctx.userId },
@@ -878,12 +944,14 @@ export async function createAgentProfileVersion(
 ): Promise<CreatedAgentProfileVersion> {
     await assertMayManageProfiles(ctx);
     const prepared = prepareVersion(input);
+    const codeDecision = await codeDecisionFor(ctx, prepared.toolNames);
     try {
         return await runInTenantContext(ctx, async (db) => {
             const agent = await findAgent(db, ctx, agentId);
             assertAgentNotRetired(agent);
             const profile = await findProfile(db, ctx, agentId);
             await assertToolsGranted(db, ctx, agentId, prepared.toolNames);
+            await assertCodeToolStanding(db, ctx, codeDecision, prepared.toolNames);
             await assertSkillsKnownAndWithinBudget(db, ctx, prepared.skillRefs);
             const latest = await db.agentProfileVersion.findFirst({
                 where: { tenantId: ctx.tenantId, profileId: profile.id },
@@ -1098,6 +1166,9 @@ export async function approveAgentProfileVersion(
             throw refuse('DEFERRED_TOOL_NOT_IN_VERSION', 'The stored deferred tools are not in the form this build writes.');
         }
         await assertToolsGranted(db, ctx, agentId, v.toolNames);
+        // Asked again (agent code execution, Step 4): the switch can go off,
+        // and the workspace can change engine, while a version waits.
+        await assertCodeToolStanding(db, ctx, null, v.toolNames);
         // Re-priced at APPROVAL, not just at save (#4523): a deploy between the
         // two can lengthen a shipped skill's description, and approving a tenant
         // skill does not consider the profiles that name it. The reviewer is the
@@ -1346,7 +1417,16 @@ export interface AgentProfileView {
      * the skills it may mount. The pickers offer these and nothing else; the
      * save refuses anything outside them anyway.
      */
-    options: { tools: string[]; skills: ProfileSkillOption[] };
+    options: {
+        tools: string[];
+        skills: ProfileSkillOption[];
+        /**
+         * Whether `run_code` may be chosen (agent code execution, Step 4), when
+         * the agent holds its grant; `null` when it does not. Not offered, the
+         * tool is left out of `tools` and `reason` says why.
+         */
+        codeExecution: ProfileCodeToolStanding | null;
+    };
     /**
      * Whether a Test run can start for this agent, and why not (Step 2c). The
      * version's own `allowedTriggers` decide per version; this is everything
@@ -1501,6 +1581,7 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
     // Read outside the transaction below: it opens its own, and it is the same
     // read the settings page and the run path make (Step 2c).
     const engine = await getAgentDriverSetting(ctx);
+    const codeDecision = await codeExecutionDecisionFor({ tenantId: ctx.tenantId });
     return runInTenantContext(ctx, async (db) => {
         const agent = await findAgent(db, ctx, agentId);
         const grants = await db.registeredAgentTool.findMany({
@@ -1509,7 +1590,17 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             orderBy: { toolName: 'asc' },
             take: 500,
         });
-        const options = { tools: grants.map((g) => g.toolName), skills: await mountableSkills(db, ctx) };
+        // `run_code` (agent code execution, Step 4) is offered only where the
+        // save would take it: the switch on and the workspace's profile engine
+        // running code. A grant the tab does not offer says why.
+        const codeExecution = grants.some((g) => isRunBoundTool(g.toolName))
+            ? codeToolStanding(codeDecision, engine.mode)
+            : null;
+        const options = {
+            tools: grants.map((g) => g.toolName).filter((name) => !isRunBoundTool(name) || codeExecution?.offered === true),
+            skills: await mountableSkills(db, ctx),
+            codeExecution,
+        };
         const testRun = profileTestRunState({ mode: engine.mode, effectiveDriver: engine.effective.driver }, agent);
         const limits = {
             instructionsMaxChars: PROFILE_INSTRUCTIONS_MAX_CHARS,

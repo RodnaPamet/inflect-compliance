@@ -81,6 +81,10 @@ const ADMIN_ONLY_ROUTES = [
     // (every admin sees whether the engine is on); PUT admin.tenant_lifecycle,
     // and the usecase refuses a key, an agent and a job.
     'admin/managed-agents/route.ts',
+    // The agent code-execution switch, the workspace's half (Step 4 of
+    // docs/agent-code-execution-design.md). GET admin.view; PUT
+    // admin.tenant_lifecycle, and the usecase refuses a key, an agent and a job.
+    'admin/code-execution/route.ts',
     'admin/calendar/consent/route.ts',
     // Legacy access recertification (Step 2a). Both admin.manage: PUT decides
     // which legacy column means email and which means employeeNumber, and GET
