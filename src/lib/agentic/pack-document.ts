@@ -427,6 +427,8 @@ export function renderGovernancePackDocument(input: PackDocumentInput): string {
             policyCardVersion: number | null;
             /** Absent from a pack built before Agent Pay Phase 1.6, which reads as none recorded. */
             spendingAuthority?: { rail: string; status: string; unreviewed: boolean }[];
+            /** Absent from a pack built before agent code execution Step 7, which reads as not granted. */
+            codeExecutionGranted?: boolean;
         }[];
         legacyPlaceholderPresent: boolean;
     };
@@ -468,6 +470,12 @@ export function renderGovernancePackDocument(input: PackDocumentInput): string {
                     .map((e) => `${e.rail} ${e.status}${e.unreviewed ? ' (UNREVIEWED)' : ''}`)
                     .join(', ')}`,
             );
+        }
+        // Agent code execution, Step 7: which agents hold the `run_code`
+        // grant. Only those get the line; the count
+        // `inventory.agents_granted_code_execution` says how many.
+        if (a.codeExecutionGranted === true) {
+            invLines.push('    Code execution: granted (runs only where the workspace switch, the plan and an approved profile also allow it)');
         }
     }
     if (inv.agents.length > DOCUMENT_ROW_CAP) {

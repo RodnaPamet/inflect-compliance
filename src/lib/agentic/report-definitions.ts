@@ -213,6 +213,23 @@ export const METRIC_DEFINITIONS = {
             'withdrawn limits, and limits a second person reviewed',
         ],
     },
+    'inventory.agents_granted_code_execution': {
+        id: 'inventory.agents_granted_code_execution',
+        label: 'Agents granted code execution',
+        population: agentPopulation('holding the register\'s grant of the code execution tool (run_code)'),
+        moment: 'AS_OF_GENERATION',
+        includes: [
+            'retired agents whose grant was never revoked',
+            'agents whose grant is held while the workspace switch, the plan or the profile ' +
+                'keeps the tool from being offered — the grant is one of four keys, and this ' +
+                'counts the key, not the use',
+        ],
+        excludes: [
+            ...AGENT_ROW_EXCLUSIONS,
+            'agents that run code another way than the tool — Inflect offers no other way, ' +
+                'and an agent outside the register is the scanner\'s, not this count\'s',
+        ],
+    },
 
     // ── ASI01–ASI10 coverage ────────────────────────────────────────
     'asi.agents_in_scope': {

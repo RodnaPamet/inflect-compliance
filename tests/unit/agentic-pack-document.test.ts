@@ -647,6 +647,17 @@ describe('the register names whose code each agent is', () => {
         expect(detailLineFor(s1, 'a2')).toContain('Provenance: THIRD_PARTY');
     });
 
+    it('names which agents hold the code execution grant, row by row (agent code execution, Step 7)', () => {
+        const s1 = section1([{ ...agentWith('a1', 'FIRST_PARTY'), codeExecutionGranted: true } as ReturnType<typeof agentWith>, agentWith('a2', 'FIRST_PARTY')]);
+        const lines = s1.split('\n');
+        const rowOf = (id: string) => lines.findIndex((line) => line.includes(`[${id}]`));
+        // The grant line sits inside a1's row, before a2's row starts, and a2 has none.
+        const granted = lines.findIndex((line) => line.includes('Code execution: granted'));
+        expect(granted).toBeGreaterThan(rowOf('a1'));
+        expect(granted).toBeLessThan(rowOf('a2'));
+        expect(lines.filter((line) => line.includes('Code execution:'))).toHaveLength(1);
+    });
+
     // A third case asserting `not.toContain('Provenance: Third party')` was
     // written here and REMOVED rather than kept. The enum-code decision is real
     // — every neighbouring field on the row prints its code, and this document
