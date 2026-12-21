@@ -21,6 +21,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -296,7 +297,7 @@ export function FindReplaceModal({
                                     </p>
                                     <ul className="max-h-96 space-y-compact overflow-y-auto" id="find-replace-list">
                                         {preview.matches.map((m) => (
-                                            <li key={m.id} className="rounded-md border border-border-subtle p-2 text-sm">
+                                            <ShadedRow as="li" key={m.id} padding="sm" className="text-sm">
                                                 <label className="flex flex-wrap items-start gap-compact" htmlFor={`find-replace-pick-${m.id}`}>
                                                     <Checkbox
                                                         id={`find-replace-pick-${m.id}`}
@@ -328,7 +329,7 @@ export function FindReplaceModal({
                                                     </span>
                                                     <StatusBadge variant={STATUS_VARIANT[m.status]}>{statusLabel(m.status)}</StatusBadge>
                                                 </label>
-                                            </li>
+                                            </ShadedRow>
                                         ))}
                                     </ul>
                                     {tooMany && (
