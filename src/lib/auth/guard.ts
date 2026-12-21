@@ -851,6 +851,8 @@ export const AGENT_ADMIN_API_STATIC_SEGMENTS: readonly string[] = [
     'intake',
     'integration-scans',
     'kill-switch',
+    // Agent memory, Step 9: the Memory page's index (`agent_memory.view`).
+    'memories',
     'owner-orphan-pass',
     'parameter-sets',
     'peers',

@@ -157,6 +157,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // #3679 — the peers list hangs off the register like its siblings; one
     // peer's Back goes to the list it was opened from.
     '/agents/peers': { href: '/agents', labelKey: 'sections.agents' },
+    '/agents/memory': { href: '/agents', labelKey: 'sections.agents' },
     '/agents/peers/[peerId]': { href: '/agents/peers', labelKey: 'parentLabels.a2aPeers' },
     // #3807 — the owner-orphan pass hangs off the register like its siblings.
     '/agents/owner-orphan-pass': { href: '/agents', labelKey: 'sections.agents' },

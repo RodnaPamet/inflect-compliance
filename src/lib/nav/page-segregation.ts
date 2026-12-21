@@ -287,6 +287,9 @@ export const SUBPAGES: readonly string[] = [
     // from the list's rows.
     '/agents/peers',
     '/agents/peers/[peerId]',
+    // Agent memory, Step 9 — what each agent remembers, reached from the
+    // agents Views menu.
+    '/agents/memory',
     // #3807 — the owner-orphan pass, reached from the agents Views menu.
     '/agents/owner-orphan-pass',
     // #3807 — the pilot auditor's set-up, reached from the agents Views menu.

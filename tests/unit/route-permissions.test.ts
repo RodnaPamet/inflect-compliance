@@ -152,3 +152,21 @@ describe('ROUTE_PERMISSIONS invariants', () => {
         }
     });
 });
+
+describe('agent memory routes (agent memory, Step 9) take their own key, not the register catch-all', () => {
+    it.each([
+        ['/api/t/acme/admin/agents/memories', 'GET', 'agent_memory.view'],
+        ['/api/t/acme/admin/agents/ag-1/memories', 'GET', 'agent_memory.view'],
+        ['/api/t/acme/admin/agents/ag-1/memories', 'DELETE', 'agent_memory.manage'],
+        ['/api/t/acme/admin/agents/ag-1/memories/m-1', 'DELETE', 'agent_memory.manage'],
+    ] as const)('%s %s → %s', (path, method, key) => {
+        expect(resolveRoutePermission(path, method)?.permission).toBe(key);
+    });
+
+    it('the agent itself still falls to the register key', () => {
+        expect(resolveRoutePermission('/api/t/acme/admin/agents/ag-1', 'GET')?.permission).toEqual([
+            'admin.agent_registry_view',
+            'admin.agent_registry',
+        ]);
+    });
+});

@@ -6,7 +6,7 @@ inflect · agentic · agent memory · design v1 · 2026-12-20
 > 2026-12-20: mem0's algorithm over an IC-owned store, scoped to one agent,
 > written by the platform after a run, and read and deleted by people under the
 > agent register's Views menu. The **Current state** section is true today; the
-> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 8
+> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 9
 > are built. This document is the source of truth for intent. If the code
 > contradicts a fact here, the code wins and the pull request that finds it
 > corrects this document. If a step would have to deviate from a decision below,
@@ -45,9 +45,10 @@ table.
 
 ## Current state (true today)
 
-Steps 1 to 8 are built: the store, each version's memory settings with the
+Steps 1 to 9 are built: the store, each version's memory settings with the
 workspace's switch, the embedding, the permissions, recall, remember on both
-engines, and retention with the DSAR erasure. A run
+engines, retention with the DSAR erasure, and the Memory page where people
+read and delete what agents remember. A run
 whose version recalls can read what its agent remembers, through
 `recall_memory`, and a Tool Runner run whose version remembers writes what it
 learned when it completes. Remember sits behind a brake
@@ -321,6 +322,40 @@ both on the global client, outside any request. Owner decision D-MEM-10.
   declares `agentMemory: 'DELETE'`. Removing or deactivating a member deletes
   nothing: until the person is erased, a memory naming them stays recallable.
 
+### The Memory page (Step 9)
+
+`/t/:slug/agents/memory`, under the register's Views menu (OPERATE, beside
+Activity), by decision D-MEM-4.
+
+- **Who opens it.** `agent_memory.view` (OWNER, ADMIN and AI_ADMIN): the page,
+  its Views entry (`canReadMemories`) and its three reads all ask that key,
+  never the register key. A reader without it gets a ForbiddenPage, and an
+  API key never holds it.
+- **The index.** A table of the agents that hold memories, with how many are
+  in use (recall returns them) and how many in all, and when each last
+  remembered (`listAgentsWithMemories`, one `groupBy` over the table, at most
+  500 agents and `truncated` past them). Counts only, so it is not audited.
+- **One agent.** A row opens a side sheet (`?agent=<id>`) that reads
+  `GET …/admin/agents/:agentId/memories` (`?history=1` adds the replaced and
+  expired ones). Every such read writes `AGENT_MEMORIES_READ` with the agent,
+  the count and whether history was asked, never the text (owner decision
+  2026-12-21): the text can name people. The text renders as plain React
+  text. A memory about a member names them; one about somebody who is no
+  longer a member says so and never shows their id.
+- **Deleting.** `agent_memory.manage`, a person only. One memory goes through
+  the undo toast (the DELETE leaves when the window closes); all of an
+  agent's memories go after its name is typed exactly. Both were already
+  audited (`AGENT_MEMORY_DELETED`, `AGENT_MEMORIES_WIPED`). Nothing edits a
+  memory.
+- **Routes.** `GET …/admin/agents/memories`, `GET` and `DELETE
+  …/admin/agents/:agentId/memories`, `DELETE
+  …/admin/agents/:agentId/memories/:memoryId`, each a literal
+  `requirePermission` and a rule above the register's catch-all.
+  `memories` is in `AGENT_ADMIN_API_STATIC_SEGMENTS`, so the one-agent read
+  never takes it for an agent id.
+- **The workspace's switch** is the one Step 2 built, on Admin → AI features
+  (`agentMemoryEnabled`); the page adds none.
+
 ### What main already had, and the design now uses
 
 The first draft of this design was written against main 3.95.0. By 3.596.0 main
@@ -354,9 +389,11 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
 8. **Retention and DSAR** — built as Step 8 (above): the daily sweep of
    expired and replaced memories, the workspace's keep period for replaced
    ones, and the DSAR erasure of memories naming the person (D-MEM-10).
-9. **The page.** `/agents/memory` under the register's Views menu: one list per
-   agent, delete with the undo toast, wipe behind a typed confirmation, the
-   tenant veto on Admin → Security.
+9. **The page** — built as Step 9 (above): `/agents/memory` under the
+   register's Views menu, one list per agent, delete with the undo toast,
+   delete all behind a typed confirmation, each read audited. The workspace's
+   switch this line once placed on Admin → Security is Step 2's, on Admin → AI
+   features.
 10. **Evaluation and red team.** Planted instructions in tool results stay data;
     a recalled memory never changes a tool set; isolation across agents and
     tenants under load.

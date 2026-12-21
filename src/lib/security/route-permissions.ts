@@ -1037,6 +1037,32 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'falls to the register key below and the usecase adds evidence.edit.',
     },
     {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/memories$`),
+        methods: ['GET'],
+        permission: 'agent_memory.view',
+        note:
+            'The Memory page\'s index (agent memory, Step 9): which agents hold ' +
+            'memories and how many. Its own key, not the register\'s: what an ' +
+            'agent remembers can name people, so reading it is decided apart ' +
+            'from administering the register (D-MEM-6).',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories$`),
+        methods: ['GET'],
+        permission: 'agent_memory.view',
+        note:
+            'Read one agent\'s memories (Step 9). Each read is audited ' +
+            'AGENT_MEMORIES_READ with ids and a count, never the text.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories(\\/[^/]+)?$`),
+        methods: ['DELETE'],
+        permission: 'agent_memory.manage',
+        note:
+            'Delete one memory, or every memory of an agent (Step 9). A person ' +
+            'only: the usecase refuses a key, an agent and a job.',
+    },
+    {
         path: new RegExp(`^${T}\\/admin\\/agents(\\/.*)?$`),
         permission: 'admin.agent_registry',
         note:

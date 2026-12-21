@@ -1898,6 +1898,7 @@
   "Your administrator has not yet authorised calendar access for this organisation.": "Администраторът ви все още не е разрешил достъп до календара за тази организация.",
   "Your membership in a client this person owns carries a custom role, which an Owner cannot hold. Remove it first.": "Членството ви в клиент, който този човек притежава, носи персонализирана роля, която собственик не може да има. Първо я премахнете.",
   "`action` must be `rotate-secret` or `revoke`": "`action` трябва да е `rotate-secret` или `revoke`",
+  "`history` must be 0 or 1.": "`history` трябва да е 0 или 1.",
   "`section` must be one of: {0}": "`section` трябва да е едно от: {0}",
   "`{0}` is required.": "`{0}` е задължително.",
   "`{0}` is required. A kill with no stated reason cannot be reviewed afterwards.": "`{0}` е задължително. Авариен стоп без посочена причина не може да бъде прегледан след това.",

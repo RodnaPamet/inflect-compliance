@@ -1566,7 +1566,10 @@ D-MEM-10): the `data-lifecycle` job's `purgeRetiredAgentMemories` (a row past
 `agentMemoryReplacedKeepDays` has passed: 0, 7, 30 or 90, default 0, an owner's
 agent oversight setting), attested per tenant and basis by a COUNT; and the DSAR
 erasure, which deletes every memory whose `subjectUserId` is the subject inside
-its transaction. Removing a member deletes none.
+its transaction. Removing a member deletes none. A person reads and deletes
+them on the Memory page (`/agents/memory`, Step 9; `agent_memory.view` to read,
+`agent_memory.manage` and a person to delete), and every read of one agent's
+memories writes `AGENT_MEMORIES_READ` with ids and a count, never the text.
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 
