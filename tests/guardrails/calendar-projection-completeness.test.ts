@@ -110,6 +110,10 @@ const EXCLUSIONS: Record<string, string> = {
         'Lifetime of a CRM customer link to one stored offer PDF (Inflect Business P06.3a), a bounded exposure window on an unauthenticated URL like `AuditPackShare.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link, and the quote page lists each link with its expiry.',
     'ErpTaxRegistration.validTo':
         'The last day a customer\'s or supplier\'s VAT or company registration is recorded as in force (Inflect Business P14.1a), a fact about the counterparty taken from the register, not a date this workspace must act by. Ending it is the recorded outcome, and the next registration starts the day after; nobody is asked to renew another company\'s registration, so a calendar entry would be noise. The record page shows each registration with its dates.',
+    'ErpNapAuthority.validTo':
+        'The last day a НАП filing authority is valid (Inflect Business P14.2b). The compliance calendar is the GRC product\'s and an ERP-only workspace does not reach it, so ERP reads the renewal where the authorities are kept: every authority read carries `remindersDue`, the nearest of the 30, 14 and 7 day thresholds crossed (`expiryRemindersDue`), and the authority reads EXPIRED from the day after, refusing every handoff. Renewal is a new authority, requested and activated by two people.',
+    'ErpNapAuthority.activationCodeExpiresAt':
+        'Lifetime of a one-time activation code for a requested НАП authority (Inflect Business P14.2b), a bounded window like a link expiry. Lapsing IS the designed outcome: the authority stays requested and the remedy is a new request. Nobody is asked to act by it.',
     'CrmBookingLink.expiresAt':
         'Lifetime of a CRM customer link to confirm, move or cancel one booking (Inflect Business P08.3b), a bounded exposure window on an unauthenticated URL like `CrmQuoteDocumentLink.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link the seller issues from the booking, which shows each link\'s state.',
     'WorkItem.dueDate':

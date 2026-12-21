@@ -22478,7 +22478,15 @@
       "ERP_PERIOD_CLOSED": "Fiscal period closed",
       "ERP_POLICY_DRAFTED": "Accounting policy revision drafted",
       "ERP_POLICY_APPROVED": "Accounting policy revision approved",
-      "ERP_POLICY_REJECTED": "Accounting policy revision rejected"
+      "ERP_POLICY_REJECTED": "Accounting policy revision rejected",
+      "ERP_FILING_ADDED": "Tax filing added",
+      "ERP_FILING_HANDED_OFF": "Tax filing handed off",
+      "ERP_FILING_FILED": "Tax filing filed",
+      "ERP_FILING_NOT_REQUIRED": "Tax filing not required",
+      "ERP_NAP_AUTHORITY_REQUESTED": "NRA authority requested",
+      "ERP_NAP_AUTHORITY_ACTIVATED": "NRA authority activated",
+      "ERP_NAP_AUTHORITY_REVOKED": "NRA authority revoked",
+      "ERP_NAP_AUTHORITY_CHECKED": "NRA authority checked"
     },
     "entity": {
       "access_review": "Access review",
@@ -22995,6 +23003,8 @@
       "erp_book": "ERP book",
       "erp_fiscal_period": "Fiscal period",
       "erp_accounting_policy": "Accounting policy",
+      "erp_filing_obligation": "Tax filing",
+      "erp_nap_authority": "NRA authority",
       "time_entry": "Time entry",
       "billable_rate": "Billable rate",
       "timesheet": "Timesheet",

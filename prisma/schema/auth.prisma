@@ -437,6 +437,8 @@ model Tenant {
   erpBooks                      ErpBook[]
   erpFiscalPeriods              ErpFiscalPeriod[]
   erpAccountingPolicies         ErpAccountingPolicy[]
+  erpFilingObligations          ErpFilingObligation[]
+  erpNapAuthorities             ErpNapAuthority[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]

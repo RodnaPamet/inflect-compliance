@@ -4110,3 +4110,45 @@ enum ErpPolicyStatus {
 
   @@schema("public")
 }
+
+/// A НАП service ERP's filing register tracks (P14.2b).
+enum ErpFilingService {
+  VAT_RETURN
+  VIES_RETURN
+  CIT_ANNUAL_RETURN
+  SOCIAL_INSURANCE_DECLARATION
+  SAF_T
+
+  @@schema("public")
+}
+
+/// How a filing reaches НАП (P14.2b). Direct submission stays off until a
+/// service's channel is independently verified (U17).
+enum ErpFilingChannel {
+  PORTAL_HANDOFF
+  NAP_DIRECT
+
+  @@schema("public")
+}
+
+/// A filing obligation's state (P14.2b): open, handed off through the
+/// portal under a live authority, filed with its receipt, or found not
+/// required. One way.
+enum ErpFilingStatus {
+  OPEN
+  HANDED_OFF
+  FILED
+  NOT_REQUIRED
+
+  @@schema("public")
+}
+
+/// A НАП authority's stored state (P14.2b). Expiry is read from `validTo`,
+/// never swept.
+enum ErpNapAuthorityStatus {
+  REQUESTED
+  ACTIVE
+  REVOKED
+
+  @@schema("public")
+}

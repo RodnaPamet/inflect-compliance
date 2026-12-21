@@ -899,6 +899,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpFiscalPeriod:
         'usecases/erp/books.ts reads one book\'s periods (equality on tenantId and bookId, ORDER BY startsOn, take 1200), ' +
         'served by [tenantId, bookId, startsOn].',
+    ErpFilingObligation:
+        'usecases/erp/filings.ts::listErpFilings lists a workspace\'s register (equality on tenantId, optional bookId/status, ORDER BY deadline, take 200); ' +
+        '@@index([tenantId, status, deadline]) leads on tenantId, and a workspace holds a few dozen obligations a year.',
+    ErpNapAuthority:
+        'usecases/erp/filings.ts::listNapAuthorities lists a workspace\'s authorities (equality on tenantId, ORDER BY validTo, take 200); ' +
+        '@@index([tenantId, taxpayerId, status]) leads on tenantId, and a workspace holds a handful of authorities.',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
