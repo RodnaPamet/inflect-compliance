@@ -2101,6 +2101,31 @@ As built (A10b2, field sets in the browser):
   `pm_admin.manage`); a project's field manager sets each field's rule per
   type.
 
+As built (A10c1, questions on the server):
+- **The answer** is one comment of the item (`WorkItem.answerCommentId`), keyed
+  `(answerCommentId, id, tenantId)` to the comment, so another item's comment
+  cannot be stored; NO ACTION, so an item's purge takes its comments. There is
+  no Question type in code: any type whose field set shows the answer is
+  question-like.
+- **Marking** (`PUT .../work-items/<id>/answer`, `pm_work_items.edit`) is a
+  person's act, never an API key's, an agent's or a job's (403 `NOT_A_PERSON`). An open
+  item moves, in the same versioned write, to the team's first live Done state
+  or the one the person chose, which clears whom it waits on; a closed item
+  keeps its state. **Clearing** (`DELETE`) removes the answer only and never
+  reopens. Both are audited with the comment's id, never its text.
+- **The marked comment is locked**: neither its author nor an administrator
+  edits or deletes it until the answer is cleared (409 `ANSWER_LOCKED`), and the
+  trigger `comment_answer_not_deleted` refuses the soft delete for any writer.
+  Marking, editing and deleting take the item's row first, so they follow each
+  other; Islestone's delete takes no lock.
+- **The asker watches**: the creator of an item whose type shows the answer
+  becomes its watcher in the create's transaction, on every create path.
+- **"Add the Question type"** (`POST .../work-item-types/question-preset`,
+  `pm_admin.manage`): a type with its due date and waiting on required and its
+  answer shown, in one transaction. Nothing is seeded.
+- **Left out**: telling the watchers that the item was answered (A12), the
+  automation event (A35), and the review that may hold a move to Done (A13).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
