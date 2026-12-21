@@ -5,6 +5,7 @@
  *   1. purgeSoftDeletedOlderThan  — bulk purge soft-deleted records across all models
  *   2. purgeExpiredEvidenceOlderThan — hard-delete archived evidence past grace period
  *   3. runRetentionSweep — cross-model sweep that marks expired records
+ *   4. purgeRetiredAgentMemories — agent memories expired or replaced (Step 8)
  *
  * All operations are:
  *   - Tenant-scoped (never cross-tenant in one pass)
@@ -23,6 +24,12 @@ import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import { purgeEvidenceBlobs } from '../services/evidence-blob-purge';
 import { deleteKnowledgeOfPurgedRow } from '../services/knowledge-purge';
+import { AgentMemoryRepository } from '../repositories/AgentMemoryRepository';
+import {
+    DEFAULT_AGENT_MEMORY_REPLACED_KEEP_DAYS,
+    readAgentMemoryReplacedKeepDays,
+} from '@/lib/agentic/memory/replaced-keep-days';
+import { recordAgentMemoryPurge } from '@/lib/observability/integration-metrics';
 
 /** Minimal delegate interface for dynamic model access by string key */
 interface ModelDelegate {
@@ -855,6 +862,131 @@ export async function purgeLegacyAccessSnapshotsOlderThan(
             },
         ];
     });
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// Agent memories past their retention, and replaced ones past the keep period
+// ══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Delete the agent memories nobody can recall any more (agent memory, Step 8;
+ * owner decision D-MEM-10, 2026-12-21; `docs/agent-memory-design.md`):
+ *
+ *   EXPIRED   `expiresAt < now`. The retention the writing version set, at most
+ *             365 days. Recall stopped returning the row at `expiresAt`, and
+ *             the next sweep deletes it, whatever the tenant's settings say.
+ *   REPLACED  `supersededAt <= now - keepDays`, for a row not already expired.
+ *             Recall stopped returning it when a newer memory replaced it. How
+ *             long it is kept after that is the tenant's
+ *             `agentMemoryReplacedKeepDays` (0, 7, 30 or 90; default 0, the
+ *             next sweep). A value off the list reads as 0.
+ *
+ * The two bases are DISJOINT by construction (a REPLACED row is not expired),
+ * so no row is counted twice and each attestation names its own basis.
+ *
+ * ── PER TENANT, COUNTS ONLY ──
+ *
+ * One `DATA_PURGED` row per tenant and basis, carrying the count, the days and
+ * the cutoff, never an id or a text: a memory can name a person, and an audit
+ * row naming the memory would outlive it. The deletes go through
+ * `AgentMemoryRepository`, the table's one write seam.
+ *
+ * `blocked` is 0: nothing references `AgentMemory` by a foreign key, and
+ * `supersedesId` is a plain id, so deleting a replaced row leaves the memory
+ * that replaced it alone.
+ */
+export async function purgeRetiredAgentMemories(options: PurgeOptions = {}): Promise<PurgeResult[]> {
+    return runJob('purge-agent-memories', async () => {
+        const now = options.now ?? new Date();
+        const dryRun = options.dryRun ?? false;
+        const db = options.db ?? defaultPrisma;
+        const scope = options.tenantId ? { tenantId: options.tenantId } : {};
+
+        // ── EXPIRED: one read, then one delete per tenant ──
+        const expiredByTenant = await db.agentMemory.groupBy({
+            by: ['tenantId'],
+            where: { ...scope, expiresAt: { lt: now } },
+            _count: { _all: true },
+        });
+
+        // ── REPLACED: the tenants holding any, their keep periods, then one
+        // read with an OR arm per tenant carrying that tenant's own cutoff ──
+        const replacedTenantIds = (
+            await db.agentMemory.groupBy({
+                by: ['tenantId'],
+                where: { ...scope, supersededAt: { not: null }, expiresAt: { gte: now } },
+                _count: { _all: true },
+            })
+        ).map((g) => g.tenantId);
+        const keepRows = replacedTenantIds.length === 0
+            ? []
+            : await db.tenantSecuritySettings.findMany({
+                where: { tenantId: { in: replacedTenantIds } },
+                select: { tenantId: true, agentMemoryReplacedKeepDays: true },
+            });
+        const keepByTenant = new Map(
+            keepRows.map((r) => [r.tenantId, readAgentMemoryReplacedKeepDays(r.agentMemoryReplacedKeepDays)]),
+        );
+        // A tenant with no settings row has never opened the page: it reads the
+        // default, never "keep forever".
+        const keepDaysFor = (tenantId: string): number =>
+            keepByTenant.get(tenantId) ?? DEFAULT_AGENT_MEMORY_REPLACED_KEEP_DAYS;
+        const replacedCutoff = (tenantId: string): Date =>
+            new Date(now.getTime() - keepDaysFor(tenantId) * 86_400_000);
+        const replacedByTenant = replacedTenantIds.length === 0
+            ? []
+            : await db.agentMemory.groupBy({
+                by: ['tenantId'],
+                where: {
+                    OR: replacedTenantIds.map((tenantId) => ({
+                        tenantId,
+                        supersededAt: { not: null, lte: replacedCutoff(tenantId) },
+                        expiresAt: { gte: now },
+                    })),
+                },
+                _count: { _all: true },
+            });
+
+        const expiredScanned = expiredByTenant.reduce((n, g) => n + g._count._all, 0);
+        const replacedScanned = replacedByTenant.reduce((n, g) => n + g._count._all, 0);
+        let expiredPurged = 0;
+        let replacedPurged = 0;
+
+        if (!dryRun) {
+            for (const g of expiredByTenant) {
+                const purged = await AgentMemoryRepository.purgeExpired(db, g.tenantId, now);
+                expiredPurged += purged;
+                if (purged > 0) {
+                    await writePurgeAttestation(db, g.tenantId, 'AgentMemory', purged, 0, now, 'EXPIRED');
+                }
+            }
+            for (const g of replacedByTenant) {
+                const cutoff = replacedCutoff(g.tenantId);
+                const purged = await AgentMemoryRepository.purgeReplaced(db, g.tenantId, cutoff);
+                replacedPurged += purged;
+                if (purged > 0) {
+                    await writePurgeAttestation(
+                        db, g.tenantId, 'AgentMemory', purged, keepDaysFor(g.tenantId), cutoff, 'REPLACED',
+                    );
+                }
+            }
+            recordAgentMemoryPurge({ basis: 'expired', count: expiredPurged });
+            recordAgentMemoryPurge({ basis: 'replaced', count: replacedPurged });
+        }
+
+        logger.info('agent memory retention purge', {
+            component: 'job',
+            dryRun,
+            tenants: new Set([...expiredByTenant, ...replacedByTenant].map((g) => g.tenantId)).size,
+            expired: dryRun ? expiredScanned : expiredPurged,
+            replaced: dryRun ? replacedScanned : replacedPurged,
+        });
+
+        return [
+            { model: 'AgentMemory:EXPIRED', scanned: expiredScanned, purged: expiredPurged, blocked: 0, dryRun },
+            { model: 'AgentMemory:REPLACED', scanned: replacedScanned, purged: replacedPurged, blocked: 0, dryRun },
+        ];
+    }, { tenantId: options.tenantId });
 }
 
 async function writePurgeAttestation(

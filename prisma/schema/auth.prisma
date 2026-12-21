@@ -2264,6 +2264,12 @@ model TenantSecuritySettings {
   /// settings take effect only while this is on; it can only take memory away.
   /// An agent oversight switch: written only by `agent-oversight-settings.ts`.
   agentMemoryEnabled                         Boolean   @default(false)
+  /// AGENT MEMORY: how many days a memory that a newer one REPLACED is kept
+  /// before the daily sweep deletes it (agent memory, Step 8; owner decision
+  /// D-MEM-10). 0, 7, 30 or 90 (CHECK), default 0: the next sweep. Recall never
+  /// returns a replaced memory, whatever this says. An agent oversight setting:
+  /// written only by `agent-oversight-settings.ts`.
+  agentMemoryReplacedKeepDays                Int       @default(0)
   /// HOSTED MANAGED AGENTS: has an OWNER opted this workspace in to running
   /// Managed Agents in INFLECT's own Anthropic organisation (Step 6b of
   /// `docs/claude-managed-agents-design.md`, shape MA-C1)? Default FALSE.

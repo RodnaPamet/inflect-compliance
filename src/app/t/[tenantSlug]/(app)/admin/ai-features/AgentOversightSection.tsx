@@ -12,8 +12,17 @@ import { SettingRow } from '@/components/layout/SettingRow';
 import { apiRefusalMessage } from '@/lib/api-error';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import type { AgentOversightKey, AgentOversightSettings } from '@/app-layer/usecases/agent-oversight-settings';
+import type {
+    AgentOversightKey,
+    AgentOversightSettingKey,
+    AgentOversightSettings,
+} from '@/app-layer/usecases/agent-oversight-settings';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { ToggleGroup } from '@/components/ui/toggle-group';
+import {
+    AGENT_MEMORY_REPLACED_KEEP_DAYS,
+    isAgentMemoryReplacedKeepDays,
+} from '@/lib/agentic/memory/replaced-keep-days';
 
 /**
  * The OWNER's agent oversight switches (round 15: #4895, #4900, #4896–#4898).
@@ -36,13 +45,13 @@ const GROUPS: ReadonlyArray<{
 export function AgentOversightSection() {
     const t = useTranslations('admin');
     const apiUrl = useTenantApiUrl();
-    const [saving, setSaving] = useState<AgentOversightKey | null>(null);
+    const [saving, setSaving] = useState<AgentOversightSettingKey | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
     const { data, error, isLoading, mutate } = useTenantSWR<{ settings: AgentOversightSettings }>(
         '/admin/agent-oversight',
     );
 
-    async function change(key: AgentOversightKey, next: boolean) {
+    async function change(key: AgentOversightSettingKey, next: boolean | number) {
         setSaving(key);
         setFailed(null);
         try {
@@ -123,6 +132,45 @@ export function AgentOversightSection() {
                                 </ShadedRow>
                             );
                         })}
+                        {group.id === 'groupMemory' && (
+                            // Agent memory, Step 8 (D-MEM-10): how long a replaced
+                            // memory is kept before the daily sweep deletes it.
+                            <ShadedRow padding="xl" data-testid="agent-oversight-agentMemoryReplacedKeepDays">
+                                <SettingRow
+                                    title={
+                                        <span className="text-sm font-medium text-content-emphasis">
+                                            {t('agentOversight.setting.agentMemoryReplacedKeepDays.name')}
+                                        </span>
+                                    }
+                                    description={t('agentOversight.setting.agentMemoryReplacedKeepDays.description')}
+                                    control={
+                                        <ToggleGroup
+                                            size="sm"
+                                            ariaLabel={t('agentOversight.setting.agentMemoryReplacedKeepDays.name')}
+                                            options={AGENT_MEMORY_REPLACED_KEEP_DAYS.map((days) => ({
+                                                value: String(days),
+                                                label:
+                                                    days === 0
+                                                        ? t('agentOversight.keepDaysNextSweep')
+                                                        : t('agentOversight.keepDays', { days }),
+                                                disabled: isLoading || !data || saving !== null,
+                                            }))}
+                                            selected={data ? String(data.settings.agentMemoryReplacedKeepDays) : null}
+                                            selectAction={(value) => {
+                                                const days = Number(value);
+                                                if (
+                                                    !isAgentMemoryReplacedKeepDays(days)
+                                                    || days === data?.settings.agentMemoryReplacedKeepDays
+                                                ) {
+                                                    return;
+                                                }
+                                                void change('agentMemoryReplacedKeepDays', days);
+                                            }}
+                                        />
+                                    }
+                                />
+                            </ShadedRow>
+                        )}
                     </div>
                 ))
             )}

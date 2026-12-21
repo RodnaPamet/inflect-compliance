@@ -54,6 +54,7 @@ const receipt: ErasureReceipt = {
     auditRowsTolerated: 3,
     requestCompleted: REQUEST,
     registerRequestsCleared: 1,
+    agentMemoriesDeleted: 0,
 };
 
 function deps(

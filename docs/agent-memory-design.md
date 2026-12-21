@@ -6,7 +6,7 @@ inflect · agentic · agent memory · design v1 · 2026-12-20
 > 2026-12-20: mem0's algorithm over an IC-owned store, scoped to one agent,
 > written by the platform after a run, and read and deleted by people under the
 > agent register's Views menu. The **Current state** section is true today; the
-> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 7
+> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 8
 > are built. This document is the source of truth for intent. If the code
 > contradicts a fact here, the code wins and the pull request that finds it
 > corrects this document. If a step would have to deviate from a decision below,
@@ -40,12 +40,14 @@ table.
 | D-MEM-7 | **Recall is a granted run-bound tool, 10 a call and 50 a run** (2026-12-21) | `recall_memory` is granted on the Tools tab and named by the version like `run_code`, so the funnel takes no exception; both engines that run profiles bind it (the Tool Runner and Managed Agents); a call returns at most 10 memories and a run at most 50 distinct ones |
 | D-MEM-8 | **Remember on the Tool Runner, people linked or dropped, no Test or A2A runs** (2026-12-21) | Step 6 remembers on the Tool Runner only; Managed Agents followed in Step 7 (D-MEM-9). A fact may name a person only by address, and is kept only when that address is exactly one ACTIVE member's (`subjectUserId`); any other fact naming a person is dropped. A Test run and a run an A2A peer started never remember |
 | D-MEM-9 | **Managed Agents remembers through a Messages call on the run's own workspace** (2026-12-21) | After the session ends cleanly, the engine makes the two memory calls with the same workspace key and the run's model, through a second client that may send ONE kind of request: a Messages call with one user message. The Messages API keeps nothing, so nothing new is stored at Anthropic, and Inflect sees each call's whole prompt, so its Art 12 row is a full one |
+| D-MEM-10 | **Retention and erasure** (2026-12-21) | A daily sweep deletes a memory past its `expiresAt` and a memory a newer one replaced once the workspace's keep period has passed: 0, 7, 30 or 90 days, set by an owner on Admin → AI features → Memory, default 0 (the next sweep). A DSAR erasure deletes every memory naming the person, in its own transaction. Removing or deactivating a member deletes nothing |
 | D-MEM-5 | **Settings on the profile version, plus a workspace veto** | An agent's memory settings (mode, retention, kinds) live on `AgentProfileVersion` and nowhere else: the version is approved by a person other than its author and frozen, so its approval is the authority. No policy-card ceiling. The workspace's owner switch, off by default, can only take memory away |
 
 ## Current state (true today)
 
-Steps 1 to 6 are built: the store, each version's memory settings with the
-workspace's switch, the embedding, the permissions, recall and remember. A run
+Steps 1 to 8 are built: the store, each version's memory settings with the
+workspace's switch, the embedding, the permissions, recall, remember on both
+engines, and retention with the DSAR erasure. A run
 whose version recalls can read what its agent remembers, through
 `recall_memory`, and a Tool Runner run whose version remembers writes what it
 learned when it completes. Remember sits behind a brake
@@ -282,6 +284,43 @@ switch and breaker before each call, the tokens charged to the run, and a pass
 that never makes a COMPLETED run fail. A hosted workspace is reached the same
 way, with Inflect's key.
 
+### Retention and erasure (Step 8)
+
+Two deletes no person makes, both on the repository seam
+(`AgentMemoryRepository.purgeExpired`, `purgeReplaced`, `deleteNamingPerson`),
+both on the global client, outside any request. Owner decision D-MEM-10.
+
+- **The daily sweep** is `purgeRetiredAgentMemories` in
+  `src/app-layer/jobs/data-lifecycle.ts`, run by the `data-lifecycle` job
+  before the tenant purge. Two disjoint bases:
+  - `EXPIRED`: `expiresAt < now`, whatever the workspace's settings say.
+  - `REPLACED`: `supersededAt <= now - keepDays` for a row not already
+    expired. `keepDays` is the workspace's
+    `TenantSecuritySettings.agentMemoryReplacedKeepDays`, 0, 7, 30 or 90
+    (CHECK `TenantSecuritySettings_agent_memory_replaced_keep_days`, migration
+    `20261221130000_agent_memory_replaced_keep_days`), default 0, the next
+    sweep. A workspace with no settings row, or a value off the list, reads 0.
+
+  The reads are hoisted (two `groupBy` and one settings read, with one OR arm
+  per tenant for its own cutoff); the deletes are per tenant. Each tenant and
+  basis gets one `DATA_PURGED` audit row carrying the count, the days and the
+  cutoff, never an id or a text. `supersedesId` is a plain id, so deleting a
+  replaced row leaves the memory that replaced it alone. Metric
+  `agent_memory.purge` { basis }, its value the number of rows.
+- **The setting** is an agent oversight setting, the one that is not a switch:
+  written only by `usecases/agent-oversight-settings.ts` (an owner in person,
+  `admin.tenant_lifecycle`, never a key or an agent), audited in
+  `AGENT_OVERSIGHT_SETTINGS_CHANGED` as `{ from, to }`, and chosen in the
+  Memory group on Admin → AI features. The vocabulary is
+  `src/lib/agentic/memory/replaced-keep-days.ts`, held equal to the CHECK.
+- **The DSAR erasure** (`eraseUser` in `src/app-layer/jobs/dsar-erasure.ts`)
+  deletes every memory whose `subjectUserId` is the subject, in every tenant,
+  inside its transaction, after the register is cleared and before the audit
+  trail is pseudonymized. A refused erasure rolls it back. The receipt and the
+  operator command report `agentMemoriesDeleted`, a count. The erasure probe
+  declares `agentMemory: 'DELETE'`. Removing or deactivating a member deletes
+  nothing: until the person is erased, a memory naming them stays recallable.
+
 ### What main already had, and the design now uses
 
 The first draft of this design was written against main 3.95.0. By 3.596.0 main
@@ -312,9 +351,9 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
    on Managed Agents, by a Messages call on the run's own workspace (D-MEM-9).
 7. **Customisation UI** — built with Step 2: the Memory block in the profile
    editor (mode, retention, kinds) and the setting on each version.
-8. **Retention and DSAR.** A sweep deleting expired and superseded rows; the
-   DSAR erasure deletes memories naming the person (`subjectUserId`) and is
-   declared in `ERASURE_DISPOSITIONS`.
+8. **Retention and DSAR** — built as Step 8 (above): the daily sweep of
+   expired and replaced memories, the workspace's keep period for replaced
+   ones, and the DSAR erasure of memories naming the person (D-MEM-10).
 9. **The page.** `/agents/memory` under the register's Views menu: one list per
    agent, delete with the undo toast, wipe behind a typed confirmation, the
    tenant veto on Admin → Security.

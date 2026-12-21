@@ -48,6 +48,9 @@ import {
     readErasureRequest,
 } from './dsar-erasure-request';
 import type { ErasureRequestWriteDb } from './dsar-erasure-request';
+import { AgentMemoryRepository } from '../repositories/AgentMemoryRepository';
+import type { AgentMemoryErasureDb } from '../repositories/AgentMemoryRepository';
+import { recordAgentMemoryPurge } from '@/lib/observability/integration-metrics';
 
 /** Hours that must elapse after VERIFIED before erasure may fire. */
 export const COOLING_OFF_HOURS = DSAR_COOLING_OFF_HOURS;
@@ -103,6 +106,12 @@ export interface ErasureDb {
      * only by `fulfilErasureRequestWithin`.
      */
     dataSubjectRequest: ErasureRequestWriteDb['dataSubjectRequest'];
+    /**
+     * Agent memories naming the subject (agent memory, Step 8, D-MEM-10):
+     * deleted in this transaction, in every tenant, through
+     * `AgentMemoryRepository.deleteNamingPerson`, the table's one write seam.
+     */
+    agentMemory: AgentMemoryErasureDb['agentMemory'];
 }
 
 /**
@@ -160,6 +169,11 @@ export interface ErasureReceipt {
      * were cleared. Their `userId` goes to NULL at the delete (FK SET NULL).
      */
     registerRequestsCleared: number;
+    /**
+     * Agent memories naming the subject (`subjectUserId`), deleted in every
+     * tenant in this transaction (agent memory, Step 8). A count only.
+     */
+    agentMemoriesDeleted: number;
 }
 
 /**
@@ -303,6 +317,8 @@ export async function eraseUser(
         const { runInGlobalContext } = await import('@/lib/db-context');
         erased = await runInGlobalContext((db) => eraseUserWithin(db as unknown as ErasureDb, userId, request));
     }
+
+    recordAgentMemoryPurge({ basis: 'erased', count: erased.receipt.agentMemoriesDeleted });
 
     // ── AFTER THE TRANSACTION HAS COMMITTED (Step 5c, #4166) ───────────
     //
@@ -583,6 +599,15 @@ async function eraseUserWithin(
             now: request?.now ?? new Date(),
         });
 
+        // ── AGENT MEMORIES NAMING THE SUBJECT (agent memory, Step 8) ─
+        //
+        // Owner decision D-MEM-10: a memory is kept naming a person only by
+        // their id (`subjectUserId`, D-MEM-8), so this one WHERE finds every
+        // memory that names them, in every tenant. Deleted outright, in this
+        // transaction: a refused erasure rolls it back with everything else.
+        // The column has no foreign key, so the plan above never sees it.
+        const agentMemoriesDeleted = await AgentMemoryRepository.deleteNamingPerson(tx, userId);
+
         // ── PSEUDONYMIZE ───────────────────────────────────────────
         //
         // `where` carries the subject id and nothing else: the trigger grades
@@ -679,6 +704,7 @@ async function eraseUserWithin(
                 auditRowsTolerated,
                 requestCompleted: register.requestCompleted ? request!.id : null,
                 registerRequestsCleared: register.requestsCleared,
+                agentMemoriesDeleted,
             },
             // THE TENANTS WHERE THE SUBJECT HELD A MEMBERSHIP, for the
             // after-commit clean-up above: `readErasureWorkspaces`, read

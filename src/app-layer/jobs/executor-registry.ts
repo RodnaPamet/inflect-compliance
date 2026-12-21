@@ -527,6 +527,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeExpiredEvidenceOlderThan,
         purgeIdentityArtefactsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
+        purgeRetiredAgentMemories,
         runRetentionSweep,
     } = await import('./data-lifecycle');
 
@@ -554,6 +555,14 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     // BEFORE `purgeSoftDeletedTenants` below, with the rest, and after the
     // per-row sweeps for the same reason they are ordered that way.
     const legacySnapshotPurge = await purgeLegacyAccessSnapshotsOlderThan({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+
+    // Agent memory, Step 8 (D-MEM-10): memories past their retention, and
+    // replaced ones past the tenant's keep period. Before the tenant purge,
+    // which cascades whatever is left of a purged tenant's memories.
+    const agentMemoryPurge = await purgeRetiredAgentMemories({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -630,12 +639,14 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + evidencePurge.scanned
         + identityPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
+        + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
         + tenantPurge.length;
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
         + evidencePurge.purged
         + identityPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
+        + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
 
@@ -643,7 +654,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         'data-lifecycle', startedAt, startMs,
         totalScanned, totalActioned, 0,
         {
-            purgeResults, evidencePurge, identityPurge, legacySnapshotPurge,
+            purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
         },
     );

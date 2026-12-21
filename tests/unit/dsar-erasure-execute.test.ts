@@ -52,6 +52,8 @@ interface FakeDb {
     calls: string[];
     /** What SURVIVED the transaction. A rollback leaves this untouched. */
     committed: { auditRowsNulled: number; userDeleted: boolean; requestCompleted: boolean };
+    /** Agent memories naming the subject that the erasure deleted, once committed (Step 8). */
+    memories: { deleted: number };
     db: Parameters<typeof eraseUser>[1] extends { db?: infer D } ? D : never;
 }
 
@@ -92,6 +94,8 @@ function makeFakeDb(
          */
         requestRow?: Record<string, unknown> | null;
         soleOwnerTenants?: number;
+        /** Agent memories naming the subject (agent memory, Step 8). */
+        memoriesNamingSubject?: number;
     } = {},
 ): FakeDb {
     const {
@@ -109,6 +113,8 @@ function makeFakeDb(
     const calls: string[] = [];
     const committed = { auditRowsNulled: 0, userDeleted: false, requestCompleted: false };
     let staged = { auditRowsNulled: 0, userDeleted: false, requestCompleted: false };
+    let stagedMemories = 0;
+    const memories = { deleted: 0 };
 
     const delegates = {
         user: {
@@ -156,6 +162,15 @@ function makeFakeDb(
                 // the `findMany` above could not. Defaults to agreeing.
                 staged.auditRowsNulled = updatedRows;
                 return { count: updatedRows };
+            },
+        },
+        // Agent memory, Step 8: every memory naming the subject is deleted.
+        agentMemory: {
+            async deleteMany(args: { where: { subjectUserId: string } }) {
+                calls.push(`agentMemory:deleteMany:${JSON.stringify(args)}`);
+                const count = args.where.subjectUserId === SUBJECT ? (options.memoriesNamingSubject ?? 0) : 0;
+                stagedMemories = count;
+                return { count };
             },
         },
         // The DSAR register (#5940): the subject's requests are cleared, and
@@ -223,7 +238,9 @@ function makeFakeDb(
         async $transaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
             calls.push('$transaction');
             staged = { auditRowsNulled: 0, userDeleted: false, requestCompleted: false };
+            stagedMemories = 0;
             const result = await fn(db);
+            memories.deleted = stagedMemories;
             committed.auditRowsNulled = staged.auditRowsNulled;
             committed.userDeleted = staged.userDeleted;
             committed.requestCompleted = staged.requestCompleted;
@@ -231,7 +248,7 @@ function makeFakeDb(
         },
     };
 
-    return { calls, committed, db: db as FakeDb['db'] };
+    return { calls, committed, memories, db: db as FakeDb['db'] };
 }
 
 beforeEach(() => {
@@ -298,6 +315,8 @@ describe('eraseUser — the cascade', () => {
             // carry `userId`: the subject's requests cleared (no request
             // named here, so nothing is completed).
             'dataSubjectRequest:updateMany',
+            // Agent memory, Step 8 — the memories naming the subject.
+            'agentMemory:deleteMany',
             'auditLog:findMany',
             'auditLog:updateMany',
             ...RAW_APPEND,
@@ -378,6 +397,8 @@ describe('eraseUser — the cascade', () => {
             // fake holds no request of the subject to clear.
             requestCompleted: null,
             registerRequestsCleared: 0,
+            // Agent memory, Step 8: none named the subject in this fixture.
+            agentMemoriesDeleted: 0,
         });
         expect(receipt.erasureRecordIds).toHaveLength(2);
         expect(fake.committed).toEqual({ auditRowsNulled: 7, userDeleted: true, requestCompleted: false });
@@ -707,5 +728,30 @@ describe('eraseUser — the DSAR register request it fulfils (#5940)', () => {
         const fake = makeFakeDb({ requestRow: row({ userId: 'someone-else' }) });
         await expect(eraseUser(SUBJECT, { db: fake.db, request: { id: REQUEST_ID, now: NOW } })).rejects.toThrow(/not this subject's/);
         expect(fake.committed.userDeleted).toBe(false);
+    });
+});
+
+describe('eraseUser — agent memories naming the subject (agent memory, Step 8, D-MEM-10)', () => {
+    it('deletes them in the transaction, by the subject id alone, before the subject is deleted', async () => {
+        const fake = makeFakeDb({ memoriesNamingSubject: 4 });
+        const receipt = await eraseUser(SUBJECT, { db: fake.db });
+
+        expect(receipt.agentMemoriesDeleted).toBe(4);
+        expect(fake.memories.deleted).toBe(4);
+        const memoryCall = fake.calls.find((c) => c.startsWith('agentMemory:deleteMany:'));
+        expect(JSON.parse(memoryCall!.slice('agentMemory:deleteMany:'.length))).toEqual({
+            where: { subjectUserId: SUBJECT },
+        });
+        const order = fake.calls.map((c) => c.split(':').slice(0, 2).join(':'));
+        expect(order.indexOf('$transaction')).toBeLessThan(order.indexOf('agentMemory:deleteMany'));
+        expect(order.indexOf('agentMemory:deleteMany')).toBeLessThan(order.indexOf('user:delete'));
+    });
+
+    it('a refused erasure rolls the memory delete back with everything else', async () => {
+        const refusal = Object.assign(new Error('fk'), { code: 'P2003' });
+        const fake = makeFakeDb({ memoriesNamingSubject: 4, deleteError: refusal });
+        await expect(eraseUser(SUBJECT, { db: fake.db })).rejects.toThrow();
+        expect(fake.calls.some((c) => c.startsWith('agentMemory:deleteMany:'))).toBe(true);
+        expect(fake.memories.deleted).toBe(0);
     });
 });

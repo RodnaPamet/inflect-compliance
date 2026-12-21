@@ -1,6 +1,6 @@
 /**
- * AGENT OVERSIGHT SETTINGS — six switches an OWNER sets (round 15, and agent
- * memory Step 2).
+ * AGENT OVERSIGHT SETTINGS — six switches and one keep period an OWNER sets
+ * (round 15, agent memory Steps 2 and 8).
  *
  * Owner decisions of 2026-11-01, on the findings filed while writing the agent
  * pages' help guides:
@@ -20,6 +20,10 @@
  *     in this workspace use memory at all (`agentMemoryEnabled`), off by
  *     default. A profile version's own memory settings take effect only while
  *     it is on, so it can only take memory away.
+ *   - Agent memory, Step 8 (owner decision D-MEM-10, 2026-12-21): how many days
+ *     a memory a newer one replaced is kept before the daily sweep deletes it
+ *     (`agentMemoryReplacedKeepDays`): 0, 7, 30 or 90, default 0 (the next
+ *     sweep). The one setting here that is not a switch.
  *
  * ── WHO A "SECOND PERSON" RULE BINDS ───────────────────────────────────────
  *
@@ -39,7 +43,7 @@
  *
  * ── THIS MODULE IS THE ONLY WRITER ─────────────────────────────────────────
  *
- * The six columns on `TenantSecuritySettings` are written here and nowhere
+ * The seven columns on `TenantSecuritySettings` are written here and nowhere
  * else, by a person holding `admin.tenant_lifecycle`. An API key or an agent
  * cannot change them: the rules govern what agents and their operators may
  * do, so the party they bind must not be able to switch them off.
@@ -47,7 +51,13 @@
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { appendAuditEntry } from '@/lib/audit';
-import { forbidden } from '@/lib/errors/types';
+import { badRequest, forbidden } from '@/lib/errors/types';
+import {
+    DEFAULT_AGENT_MEMORY_REPLACED_KEEP_DAYS,
+    isAgentMemoryReplacedKeepDays,
+    readAgentMemoryReplacedKeepDays,
+    type AgentMemoryReplacedKeepDays,
+} from '@/lib/agentic/memory/replaced-keep-days';
 import { logger } from '@/lib/observability/logger';
 import type { PermissionSet } from '@/lib/permissions';
 import { logEvent } from '../events/audit';
@@ -61,8 +71,23 @@ export const AGENT_OVERSIGHT_KEYS = [
     'agentMemoryEnabled',
 ] as const;
 
+/** The six switches. */
 export type AgentOversightKey = (typeof AGENT_OVERSIGHT_KEYS)[number];
-export type AgentOversightSettings = Readonly<Record<AgentOversightKey, boolean>>;
+
+/** The one setting that is not a switch (agent memory, Step 8). */
+export const AGENT_MEMORY_REPLACED_KEEP_DAYS_KEY = 'agentMemoryReplacedKeepDays' as const;
+
+/** Every setting this module writes: the six switches and the keep period. */
+export type AgentOversightSettingKey = AgentOversightKey | typeof AGENT_MEMORY_REPLACED_KEEP_DAYS_KEY;
+
+export type AgentOversightSettings = Readonly<Record<AgentOversightKey, boolean>> & {
+    readonly agentMemoryReplacedKeepDays: AgentMemoryReplacedKeepDays;
+};
+
+/** A change: any of the switches, and the keep period. */
+export type AgentOversightPatch = Readonly<
+    Partial<Record<AgentOversightKey, boolean>> & { agentMemoryReplacedKeepDays?: AgentMemoryReplacedKeepDays }
+>;
 
 /** The column each key is stored in. */
 export const AGENT_OVERSIGHT_COLUMN = {
@@ -86,22 +111,29 @@ export const AGENT_OVERSIGHT_DEFAULTS: AgentOversightSettings = {
     auditorReadsReceipts: false,
     auditorReadsQuarantine: false,
     agentMemoryEnabled: false,
+    agentMemoryReplacedKeepDays: DEFAULT_AGENT_MEMORY_REPLACED_KEEP_DAYS,
 };
 
-const SELECT = Object.fromEntries(
-    AGENT_OVERSIGHT_KEYS.map((key) => [AGENT_OVERSIGHT_COLUMN[key], true]),
-) as Record<(typeof AGENT_OVERSIGHT_COLUMN)[AgentOversightKey], true>;
+const SELECT = {
+    ...(Object.fromEntries(AGENT_OVERSIGHT_KEYS.map((key) => [AGENT_OVERSIGHT_COLUMN[key], true])) as Record<
+        (typeof AGENT_OVERSIGHT_COLUMN)[AgentOversightKey],
+        true
+    >),
+    agentMemoryReplacedKeepDays: true,
+} as const;
 
 /** Build the settings from a row (or its absence). Pure; exported for tests. */
 export function oversightSettingsFrom(
     row: Readonly<Record<string, unknown>> | null | undefined,
 ): AgentOversightSettings {
-    return Object.fromEntries(
+    const switches = Object.fromEntries(
         AGENT_OVERSIGHT_KEYS.map((key) => {
             const stored = row?.[AGENT_OVERSIGHT_COLUMN[key]];
             return [key, typeof stored === 'boolean' ? stored : AGENT_OVERSIGHT_DEFAULTS[key]];
         }),
-    ) as AgentOversightSettings;
+    ) as Record<AgentOversightKey, boolean>;
+    // A keep period off the list reads as 0, the side that keeps nothing.
+    return { ...switches, agentMemoryReplacedKeepDays: readAgentMemoryReplacedKeepDays(row?.agentMemoryReplacedKeepDays) };
 }
 
 /**
@@ -142,22 +174,33 @@ export async function getAgentOversightSettings(ctx: RequestContext): Promise<Ag
  */
 export async function setAgentOversightSettings(
     ctx: RequestContext,
-    patch: Readonly<Partial<Record<AgentOversightKey, boolean>>>,
-): Promise<{ settings: AgentOversightSettings; changed: AgentOversightKey[] }> {
+    patch: AgentOversightPatch,
+): Promise<{ settings: AgentOversightSettings; changed: AgentOversightSettingKey[] }> {
     assertOwnerPerson(ctx);
+    const keepDays = patch.agentMemoryReplacedKeepDays;
+    if (keepDays !== undefined && !isAgentMemoryReplacedKeepDays(keepDays)) {
+        throw badRequest('A replaced memory is kept for 0, 7, 30 or 90 days.', {
+            reason: 'AGENT_MEMORY_REPLACED_KEEP_DAYS_UNKNOWN',
+        });
+    }
 
     const outcome = await runInTenantContext(ctx, async (db) => {
         const before = oversightSettingsFrom(
             await db.tenantSecuritySettings.findUnique({ where: { tenantId: ctx.tenantId }, select: SELECT }),
         );
-        const changed = AGENT_OVERSIGHT_KEYS.filter(
+        const changed: AgentOversightSettingKey[] = AGENT_OVERSIGHT_KEYS.filter(
             (key) => patch[key] !== undefined && patch[key] !== before[key],
         );
+        const keepDaysMoved = keepDays !== undefined && keepDays !== before.agentMemoryReplacedKeepDays;
+        if (keepDaysMoved) changed.push(AGENT_MEMORY_REPLACED_KEEP_DAYS_KEY);
         if (changed.length === 0) return { settings: before, changed };
 
-        const columns = Object.fromEntries(
-            changed.map((key) => [AGENT_OVERSIGHT_COLUMN[key], patch[key] as boolean]),
+        const columns: Record<string, boolean | number> = Object.fromEntries(
+            changed
+                .filter((key): key is AgentOversightKey => key !== AGENT_MEMORY_REPLACED_KEEP_DAYS_KEY)
+                .map((key) => [AGENT_OVERSIGHT_COLUMN[key], patch[key] as boolean]),
         );
+        if (keepDaysMoved) columns.agentMemoryReplacedKeepDays = keepDays;
         const row = await db.tenantSecuritySettings.upsert({
             where: { tenantId: ctx.tenantId },
             create: { tenantId: ctx.tenantId, ...columns },
@@ -166,11 +209,11 @@ export async function setAgentOversightSettings(
         });
 
         // One structured field carries the whole change, so the audit row
-        // names exactly which switches moved and from what to what, and holds
-        // nothing else: the settings are booleans, so no free text can reach
-        // the trail through here.
+        // names exactly which settings moved and from what to what, and holds
+        // nothing else: the settings are booleans and one number from a closed
+        // list, so no free text can reach the trail through here.
         const switches = Object.fromEntries(
-            changed.map((key) => [key, { from: before[key], to: patch[key] as boolean }]),
+            changed.map((key) => [key, { from: before[key], to: patch[key] }]),
         );
         await logEvent(db, ctx, {
             action: 'AGENT_OVERSIGHT_SETTINGS_CHANGED',

@@ -367,3 +367,15 @@ records of platform activity (audit, compliance) after the user is erased. The
 erasure flow distinguishes **PII identifying the user** (erased / pseudonymized)
 from **data they authored** (retained, attribution anonymized). Only the former
 is in scope for Art. 17.
+
+## Agent memories naming the person
+
+An agent's memory (`AgentMemory`, `docs/agent-memory-design.md`) is not content
+the person authored: it is a fact an agent drew from a run, and it names a
+person only by their id (`subjectUserId`, owner decision D-MEM-8). The erasure
+**deletes** every memory naming the subject, in every workspace, inside its own
+transaction (owner decision D-MEM-10, agent memory Step 8), through
+`AgentMemoryRepository.deleteNamingPerson`, the table's one write seam. A
+refused erasure rolls the delete back with everything else. The receipt and
+the operator command report the count (`agentMemoriesDeleted`), never a memory.
+The column has no foreign key, so `planErasure` never lists it as a blocker.

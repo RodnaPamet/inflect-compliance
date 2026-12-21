@@ -10,7 +10,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
 
 /*
-    The Owner's agent oversight switches (round 15). A PARTIAL body, `.strict()`
+    The Owner's agent oversight settings (round 15, agent memory Steps 2 and 8). A PARTIAL body, `.strict()`
     so a mistyped key is a 400 rather than a silent no-op, and an empty body is
     refused for the same reason.
 */
@@ -22,6 +22,10 @@ const Body = z
         auditorReadsReceipts: z.boolean().optional(),
         auditorReadsQuarantine: z.boolean().optional(),
         agentMemoryEnabled: z.boolean().optional(),
+        // Agent memory, Step 8: days a replaced memory is kept (D-MEM-10).
+        agentMemoryReplacedKeepDays: z
+            .union([z.literal(0), z.literal(7), z.literal(30), z.literal(90)])
+            .optional(),
     })
     .strict()
     .refine((body) => Object.keys(body).length > 0, {
