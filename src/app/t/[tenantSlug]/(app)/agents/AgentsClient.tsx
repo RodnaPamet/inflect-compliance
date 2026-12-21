@@ -130,6 +130,8 @@ interface Props {
      * own pages on. Defaults to `canWrite`.
      */
     canInvestigate?: boolean;
+    /** `agent_memory.view`: the Views menu's Memory entry (Step 9). */
+    canReadMemories?: boolean;
     /**
      * The table holds the first page of a longer register. The KPI cards still
      * count the whole of it, so without a notice the two disagree silently.
@@ -228,6 +230,7 @@ function AgentsInner({
     canSetCapacity = canWrite,
     canScheduleChecks = false,
     canInvestigate = canWrite,
+    canReadMemories = false,
     truncated = false,
     truncationCap = 200,
     canListVendors = true,
@@ -660,6 +663,7 @@ function AgentsInner({
                                 // `admin.agent_registry` — the same key the
                                 // three assurance surfaces gate themselves on.
                                 canInvestigate={canInvestigate}
+                                canReadMemories={canReadMemories}
                                 // The governance pack asks the INVENTORY read
                                 // (#3710), which this page already required.
                                 canReadReports

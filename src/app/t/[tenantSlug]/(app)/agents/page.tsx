@@ -181,6 +181,8 @@ export default async function AgentRegisterPage({
             canReviewProposals={mayReadAgentActivity(ctx.appPermissions?.admin)}
             canCompose={Boolean(ctx.appPermissions?.admin?.view)}
             canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+            // The Memory page's own key (agent memory, Step 9).
+            canReadMemories={ctx.appPermissions?.agent_memory?.view === true}
         />
     );
 }

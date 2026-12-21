@@ -1,0 +1,360 @@
+'use client';
+
+/**
+ * One agent's memories, in a side sheet (agent memory, Step 9; D-MEM-4).
+ *
+ * Read through `GET …/admin/agents/:agentId/memories`, which audits each read
+ * (`AGENT_MEMORIES_READ`, ids and a count). The text is rendered as React text,
+ * never as markdown or HTML: an agent wrote it from what a run saw.
+ *
+ * A holder of `agent_memory.manage` deletes one memory with the Epic 67 undo
+ * toast (the DELETE is sent when the window closes; Undo shows the row again),
+ * or every memory of the agent after typing the agent's name. Nothing here
+ * edits a memory: D-MEM-4.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormField } from '@/components/ui/form-field';
+import { useToastWithUndo } from '@/components/ui/hooks';
+import { InlineNotice } from '@/components/ui/inline-notice';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { Sheet } from '@/components/ui/sheet';
+import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
+import { Switch } from '@/components/ui/switch';
+import { Book2 } from '@inflect/ui/components/ui/icons/glyphs';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
+import { apiErrorMessage } from '@/lib/api-error';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import {
+    agentMemoriesPath,
+    wipeConfirmed,
+    type AgentMemoriesWire,
+    type AgentMemoryWire,
+    type AgentWithMemoriesWire,
+} from './memory-ui';
+
+const STATE_VARIANT: Record<AgentMemoryWire['state'], StatusBadgeVariant> = {
+    LIVE: 'success',
+    SUPERSEDED: 'neutral',
+    EXPIRED: 'neutral',
+};
+
+const STATE_LABEL_KEY = {
+    LIVE: 'memory.state.LIVE',
+    SUPERSEDED: 'memory.state.SUPERSEDED',
+    EXPIRED: 'memory.state.EXPIRED',
+} as const;
+
+const CATEGORY_LABEL_KEY: Readonly<Record<string, 'behaviour.memory.category.FACT' | 'behaviour.memory.category.PREFERENCE' | 'behaviour.memory.category.PROCEDURE' | 'behaviour.memory.category.OUTCOME'>> = {
+    FACT: 'behaviour.memory.category.FACT',
+    PREFERENCE: 'behaviour.memory.category.PREFERENCE',
+    PROCEDURE: 'behaviour.memory.category.PROCEDURE',
+    OUTCOME: 'behaviour.memory.category.OUTCOME',
+};
+
+type Load =
+    | { kind: 'loading' }
+    | { kind: 'error'; message: string }
+    | { kind: 'ready'; data: AgentMemoriesWire };
+
+export function AgentMemorySheet({
+    tenantSlug,
+    agent,
+    canManage,
+    onClose,
+    onChanged,
+}: {
+    tenantSlug: string;
+    agent: AgentWithMemoriesWire;
+    canManage: boolean;
+    onClose: () => void;
+    /** A delete committed: the index reads its counts again. */
+    onChanged: () => void;
+}) {
+    const t = useTranslations('agents');
+    const tCommon = useTranslations('common');
+    const apiUrl = useTenantApiUrl();
+    const triggerUndoToast = useToastWithUndo();
+    const [history, setHistory] = useState(false);
+    const [load, setLoad] = useState<Load>({ kind: 'loading' });
+    /** Memories taken off on screen while their Undo window is open. */
+    const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+    const [notice, setNotice] = useState<string | null>(null);
+    const [wiping, setWiping] = useState(false);
+    const [typed, setTyped] = useState('');
+    const [wipeBusy, setWipeBusy] = useState(false);
+    const [wipeError, setWipeError] = useState<string | null>(null);
+
+    // Sets state only after the request answers; the caller that changes what
+    // is read (the history switch) shows the loading state itself.
+    const read = useCallback(async () => {
+        try {
+            const res = await fetch(apiUrl(agentMemoriesPath(agent.agentId, history)));
+            const body = await res.json().catch(() => null);
+            if (!res.ok) {
+                setLoad({ kind: 'error', message: apiErrorMessage(body, t('memory.sheet.readFailed')) });
+                return;
+            }
+            setLoad({ kind: 'ready', data: body as AgentMemoriesWire });
+        } catch {
+            setLoad({ kind: 'error', message: t('memory.sheet.readFailed') });
+        }
+    }, [agent.agentId, apiUrl, history, t]);
+
+    useEffect(() => {
+        // The read sets state only once the request answers (after an await),
+        // never synchronously in this effect.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        void read();
+    }, [read]);
+
+    const unhide = (id: string) =>
+        setHidden((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+        });
+
+    const deleteMemory = (memory: AgentMemoryWire) => {
+        setNotice(null);
+        setHidden((prev) => new Set(prev).add(memory.id));
+        triggerUndoToast({
+            message: t('memory.sheet.deletedToast'),
+            undoMessage: t('memory.sheet.undo'),
+            action: async () => {
+                const res = await fetch(
+                    apiUrl(`${agentMemoriesPath(agent.agentId, false)}/${encodeURIComponent(memory.id)}`),
+                    { method: 'DELETE' },
+                );
+                if (!res.ok) {
+                    const body = await res.json().catch(() => null);
+                    throw new Error(apiErrorMessage(body, t('memory.sheet.deleteFailed')));
+                }
+                onChanged();
+            },
+            undoAction: () => unhide(memory.id),
+            onError: (error) => {
+                unhide(memory.id);
+                setNotice(error instanceof Error ? error.message : t('memory.sheet.deleteFailed'));
+            },
+        });
+    };
+
+    const closeWipe = () => {
+        if (wipeBusy) return;
+        setWiping(false);
+        setTyped('');
+        setWipeError(null);
+    };
+
+    const wipe = async () => {
+        if (!wipeConfirmed(typed, agent.name) || wipeBusy) return;
+        setWipeBusy(true);
+        setWipeError(null);
+        try {
+            const res = await fetch(apiUrl(agentMemoriesPath(agent.agentId, false)), { method: 'DELETE' });
+            const body = await res.json().catch(() => null);
+            if (!res.ok) {
+                setWipeError(apiErrorMessage(body, t('memory.sheet.wipeFailed')));
+                return;
+            }
+            setWiping(false);
+            setTyped('');
+            setHidden(new Set());
+            onChanged();
+            await read();
+        } catch {
+            setWipeError(t('memory.sheet.wipeFailed'));
+        } finally {
+            setWipeBusy(false);
+        }
+    };
+
+    const memories = load.kind === 'ready' ? load.data.memories.filter((m) => !hidden.has(m.id)) : [];
+    const title = t('memory.sheet.title', { name: agent.name });
+
+    return (
+        <Sheet open onOpenChange={(next) => !next && !wipeBusy && onClose()} size="lg" title={title}>
+            <Sheet.Header title={title} description={t('memory.sheet.description')} />
+            <Sheet.Body>
+                <div className="space-y-default" data-testid="agent-memory-sheet">
+                    <div className="flex flex-wrap items-center justify-between gap-compact">
+                        <label className="flex items-center gap-compact text-sm text-content-default">
+                            <Switch
+                                checked={history}
+                                onCheckedChange={(next: boolean) => {
+                                    setLoad({ kind: 'loading' });
+                                    setHistory(next);
+                                }}
+                                data-testid="agent-memory-history"
+                                aria-label={t('memory.sheet.showHistory')}
+                            />
+                            {t('memory.sheet.showHistory')}
+                        </label>
+                        <Link
+                            href={`/t/${tenantSlug}/agents/${agent.agentId}`}
+                            className="text-sm text-content-link hover:underline"
+                        >
+                            {t('memory.sheet.openAgent')}
+                        </Link>
+                    </div>
+
+                    {notice && (
+                        <InlineNotice variant="error" icon={null}>
+                            {notice}
+                        </InlineNotice>
+                    )}
+
+                    {load.kind === 'loading' && (
+                        <p className="text-sm text-content-muted" data-testid="agent-memory-loading">
+                            {t('memory.sheet.loading')}
+                        </p>
+                    )}
+                    {load.kind === 'error' && (
+                        <InlineNotice variant="error" icon={null} data-testid="agent-memory-error">
+                            {load.message}
+                        </InlineNotice>
+                    )}
+                    {load.kind === 'ready' && load.data.truncated && (
+                        <InlineNotice variant="warning" icon={null} data-testid="agent-memory-truncated">
+                            {t('memory.sheet.truncated')}
+                        </InlineNotice>
+                    )}
+                    {load.kind === 'ready' && memories.length === 0 && (
+                        <EmptyState
+                            icon={Book2}
+                            title={t('memory.sheet.emptyTitle')}
+                            description={history ? t('memory.sheet.emptyHistoryDesc') : t('memory.sheet.emptyDesc')}
+                        />
+                    )}
+
+                    {memories.length > 0 && (
+                        <ul className="space-y-default" data-testid="agent-memory-list">
+                            {memories.map((m) => (
+                                <ShadedRow
+                                    as="li"
+                                    key={m.id}
+                                    padding="none"
+                                    className="space-y-compact p-default"
+                                    data-testid={`agent-memory-${m.id}`}
+                                >
+                                    <div className="flex flex-wrap items-center gap-compact">
+                                        <StatusBadge variant={STATE_VARIANT[m.state]} size="sm">
+                                            {t(STATE_LABEL_KEY[m.state])}
+                                        </StatusBadge>
+                                        <StatusBadge variant="info" size="sm">
+                                            {CATEGORY_LABEL_KEY[m.category] ? t(CATEGORY_LABEL_KEY[m.category]) : m.category}
+                                        </StatusBadge>
+                                        {m.guardVerdict !== 'CLEAN' && (
+                                            <StatusBadge variant="warning" size="sm">
+                                                {t('memory.sheet.redacted')}
+                                            </StatusBadge>
+                                        )}
+                                    </div>
+                                    {/* Plain text: an agent wrote it. */}
+                                    <p className="whitespace-pre-wrap break-words text-sm text-content-default">{m.text}</p>
+                                    <dl className="grid grid-cols-1 gap-x-default gap-y-tight text-xs text-content-muted sm:grid-cols-2">
+                                        <div>
+                                            <dt className="inline">{t('memory.sheet.remembered')}: </dt>
+                                            <dd className="inline">{formatDateTime(m.createdAt)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="inline">{t('memory.sheet.expires')}: </dt>
+                                            <dd className="inline">{formatDate(m.expiresAt)}</dd>
+                                        </div>
+                                        {m.subjectUserId !== null && (
+                                            <div>
+                                                <dt className="inline">{t('memory.sheet.about')}: </dt>
+                                                <dd className="inline">{m.subjectName ?? t('memory.sheet.formerMember')}</dd>
+                                            </div>
+                                        )}
+                                        {m.sourceRunId !== null && (
+                                            <div>
+                                                <dt className="inline">{t('memory.sheet.source')}: </dt>
+                                                <dd className="inline">
+                                                    <Link
+                                                        href={`/t/${tenantSlug}/agents/runs/${m.sourceRunId}`}
+                                                        className="text-content-link hover:underline"
+                                                    >
+                                                        {t('memory.sheet.sourceRun')}
+                                                    </Link>
+                                                </dd>
+                                            </div>
+                                        )}
+                                    </dl>
+                                    {canManage && (
+                                        <div className="flex justify-end">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => deleteMemory(m)}
+                                                data-testid={`agent-memory-delete-${m.id}`}
+                                                text={t('memory.sheet.delete')}
+                                            />
+                                        </div>
+                                    )}
+                                </ShadedRow>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            </Sheet.Body>
+            {canManage && (
+                <Sheet.Footer>
+                    <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => setWiping(true)}
+                        disabled={load.kind !== 'ready' || load.data.memories.length === 0}
+                        data-testid="agent-memory-wipe-open"
+                        text={t('memory.sheet.wipeOpen')}
+                    />
+                </Sheet.Footer>
+            )}
+
+            <Modal showModal={wiping} setShowModal={(o) => (o ? setWiping(true) : closeWipe())}>
+                <Modal.Header title={t('memory.wipe.title', { name: agent.name })} />
+                <Modal.Body>
+                    <div className="space-y-default" data-testid="agent-memory-wipe-modal">
+                        <p className="text-sm text-content-default">{t('memory.wipe.body')}</p>
+                        <FormField label={t('memory.wipe.typeToConfirm', { name: agent.name })} required>
+                            <Input
+                                value={typed}
+                                onChange={(e) => setTyped(e.target.value)}
+                                autoComplete="off"
+                                autoFocus
+                                placeholder={agent.name}
+                                data-testid="agent-memory-wipe-input"
+                            />
+                        </FormField>
+                        {wipeError && (
+                            <InlineNotice variant="error" icon={null}>
+                                {wipeError}
+                            </InlineNotice>
+                        )}
+                    </div>
+                </Modal.Body>
+                <Modal.Footer>
+                    <Button type="button" variant="ghost" size="sm" onClick={closeWipe} text={tCommon('cancel')} />
+                    <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        disabled={!wipeConfirmed(typed, agent.name) || wipeBusy}
+                        onClick={() => void wipe()}
+                        data-testid="agent-memory-wipe-commit"
+                        text={t('memory.wipe.confirm')}
+                    />
+                </Modal.Footer>
+            </Modal>
+        </Sheet>
+    );
+}

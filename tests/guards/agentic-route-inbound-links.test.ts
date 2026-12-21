@@ -119,6 +119,9 @@ const AGENTIC_ROUTES: readonly string[] = [
     // linked from the list's rows.
     '/agents/peers',
     '/agents/peers/[peerId]',
+    // Agent memory, Step 9 — what each agent remembers. Linked from the Views
+    // menu's OPERATE group beside Activity, for a holder of agent_memory.view.
+    '/agents/memory',
     // #3807 — the owner-orphan pass's mode and its recorded passes. Linked from
     // the Views menu's OPERATE group for an OWNER, the only role its route
     // admits (`admin.tenant_lifecycle`).
@@ -334,6 +337,12 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // #4629 — "Use for Ask" on the agent's page designates or clears the agent
     // that answers questions on Ask, under the register key.
     't/[tenantSlug]/admin/agents/[agentId]/interactive/route.ts',
+    // Agent memory, Step 9 — the Memory page's reads and deletes: the index of
+    // agents that remember, one agent's memories (each read audited), delete
+    // one, delete all. `agent_memory.view` / `.manage`, never the register key.
+    't/[tenantSlug]/admin/agents/memories/route.ts',
+    't/[tenantSlug]/admin/agents/[agentId]/memories/route.ts',
+    't/[tenantSlug]/admin/agents/[agentId]/memories/[memoryId]/route.ts',
     // #4143 (Claude agents 1a) — agent profiles: what an agent should do,
     // approved by a second person. API-only and behind AGENT_PROFILES until the
     // builder page lands in Step 1b, which links them; no engine runs a profile

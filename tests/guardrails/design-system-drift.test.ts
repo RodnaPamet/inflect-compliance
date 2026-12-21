@@ -572,6 +572,12 @@ const MIGRATED_PAGES = [
     'agents/peers/PeersClient.tsx',
     'agents/peers/[peerId]/page.tsx',
     'agents/peers/[peerId]/PeerDetailClient.tsx',
+    // Agent memory, Step 9 — the Memory page. Promoted on landing for the same
+    // reason: semantic tokens only; EntityListPage + DataTable + StatusBadge +
+    // Sheet + ShadedRow + Modal + FormField + InlineNotice primitives, no raw
+    // palette greys, no legacy btn/badge/glass-card.
+    'agents/memory/page.tsx',
+    'agents/memory/MemoryClient.tsx',
     // ── The seven redirect shims (#2427/#2428/#2437) ───────────────────────
     //
     // Listed as MIGRATED rather than counted as unmigrated, and that is not a

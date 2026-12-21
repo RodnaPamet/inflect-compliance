@@ -341,6 +341,12 @@ const ADMIN_ONLY_ROUTES = [
     // The assessor-facing governance pack — read-only, gated by the same
     // `admin/agents` subtree rule as the register itself.
     'admin/agents/reports/route.ts',
+    // Agent memory, Step 9 — the Memory page. Each has its own rule above the
+    // register's catch-all: agent_memory.view to read, agent_memory.manage to
+    // delete.
+    'admin/agents/memories/route.ts',
+    'admin/agents/[agentId]/memories/route.ts',
+    'admin/agents/[agentId]/memories/[memoryId]/route.ts',
     // Filing that pack into the evidence library (#2467). The SAME
     // `admin/agents` subtree rule gates it — the rules are path-only, so they
     // cover this POST exactly as they cover the GET above. Listed separately

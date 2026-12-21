@@ -28,6 +28,9 @@ export const AGENT_MEMORY_MAX_LIVE = 500;
 /** The most rows the operator list returns per page. */
 export const AGENT_MEMORY_LIST_MAX = 200;
 
+/** The most agents the Memory page's index lists (Step 9). */
+export const AGENT_MEMORY_AGENTS_MAX = 500;
+
 /** The columns an operator read returns: never the vector. */
 const LIST_SELECT = {
     id: true,
@@ -134,6 +137,54 @@ export class AgentMemoryRepository {
             take: AGENT_MEMORY_MAX_LIVE + 1,
         });
         return { rows: rows.slice(0, AGENT_MEMORY_MAX_LIVE), truncated: rows.length > AGENT_MEMORY_MAX_LIVE };
+    }
+
+    /**
+     * Per agent of the tenant: how many memories it holds, how many of them
+     * are live, and when it last remembered (Step 9, the Memory page). Counts
+     * only: no text is read. At most `AGENT_MEMORY_AGENTS_MAX` agents, read one
+     * past and reported as `truncated`.
+     */
+    static async countByAgent(
+        db: PrismaTx,
+        ctx: RequestContext,
+        now: Date,
+    ): Promise<{
+        rows: { agentId: string; total: number; live: number; lastRememberedAt: Date | null }[];
+        truncated: boolean;
+    }> {
+        const all = await db.agentMemory.groupBy({
+            by: ['agentId'],
+            where: { tenantId: ctx.tenantId },
+            _count: { _all: true },
+            _max: { createdAt: true },
+            orderBy: { agentId: 'asc' },
+            take: AGENT_MEMORY_AGENTS_MAX + 1,
+        });
+        const kept = all.slice(0, AGENT_MEMORY_AGENTS_MAX);
+        if (kept.length === 0) return { rows: [], truncated: false };
+        const live = await db.agentMemory.groupBy({
+            by: ['agentId'],
+            where: {
+                tenantId: ctx.tenantId,
+                agentId: { in: kept.map((r) => r.agentId) },
+                supersededAt: null,
+                expiresAt: { gt: now },
+            },
+            _count: { _all: true },
+            orderBy: { agentId: 'asc' },
+            take: AGENT_MEMORY_AGENTS_MAX,
+        });
+        const liveBy = new Map(live.map((r) => [r.agentId, r._count._all]));
+        return {
+            truncated: all.length > AGENT_MEMORY_AGENTS_MAX,
+            rows: kept.map((r) => ({
+                agentId: r.agentId,
+                total: r._count._all,
+                live: liveBy.get(r.agentId) ?? 0,
+                lastRememberedAt: r._max.createdAt ?? null,
+            })),
+        };
     }
 
     /** How many live memories the agent holds. */

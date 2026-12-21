@@ -84,6 +84,8 @@ const ENTRY_IDS = [
     'agents-view-compose',
     'agents-view-proposals',
     'agents-view-runs',
+    // Agent memory, Step 9 — OPERATE, beside Activity, on `agent_memory.view`.
+    'agents-view-memory',
     'agents-view-receipts',
     'agents-view-quarantine',
     'agents-view-decisions',
@@ -104,6 +106,7 @@ async function openMenu(
         canCompose?: boolean;
         canInvestigate?: boolean;
         canReadReports?: boolean;
+        canReadMemories?: boolean;
         proposalsAwaitingReview?: number | null;
     } = {},
 ) {
@@ -116,6 +119,7 @@ async function openMenu(
             canCompose={opts.canCompose}
             canInvestigate={opts.canInvestigate ?? true}
             canReadReports={opts.canReadReports}
+            canReadMemories={opts.canReadMemories}
             proposalsAwaitingReview={opts.proposalsAwaitingReview ?? null}
         />,
     );
@@ -127,7 +131,7 @@ async function openMenu(
 /** The rendered menu-item rows, in DOM order. */
 const items = () => screen.queryAllByRole('menuitem');
 
-describe('twelve entries in two labelled groups', () => {
+describe('thirteen entries in two labelled groups', () => {
     it('renders exactly those, in order', async () => {
         await openMenu();
         // The ids, as an exact ordered list — a count would pass for six rows
@@ -143,6 +147,7 @@ describe('twelve entries in two labelled groups', () => {
             '/t/acme/agents/compose',
             '/t/acme/agents/proposals',
             '/t/acme/agents/runs',
+            '/t/acme/agents/memory',
             '/t/acme/agents/receipts',
             '/t/acme/agents/quarantine',
             '/t/acme/agents/decisions',
@@ -167,6 +172,7 @@ describe('twelve entries in two labelled groups', () => {
             VIEWS.compose,
             VIEWS.proposals,
             VIEWS.runs,
+            VIEWS.memory,
             VIEWS.receipts,
             VIEWS.quarantine,
             VIEWS.decisions,
@@ -184,6 +190,7 @@ describe('`selected` marks the current route', () => {
     it.each([
         ['proposals', 'agents-view-proposals'],
         ['runs', 'agents-view-runs'],
+        ['memory', 'agents-view-memory'],
         ['receipts', 'agents-view-receipts'],
         ['quarantine', 'agents-view-quarantine'],
         ['decisions', 'agents-view-decisions'],
@@ -212,6 +219,7 @@ describe('a permission-absent entry is NOT RENDERED', () => {
     it('drops the two operate entries without admin.view', async () => {
         await openMenu({ canReviewProposals: false });
         expect(items().map((el) => el.id)).toEqual([
+            'agents-view-memory',
             'agents-view-receipts',
             'agents-view-quarantine',
             'agents-view-decisions',
@@ -280,6 +288,25 @@ describe('a view-key reader (#3710) gets exactly the entries whose pages admit i
         cleanup();
         await openMenu({ canReviewProposals: false, canInvestigate: false });
         expect(items()).toEqual([]);
+    });
+});
+
+describe('the Memory entry asks agent_memory.view (agent memory, Step 9)', () => {
+    it('is absent without the key, even with the register key', async () => {
+        await openMenu({ canInvestigate: true, canReadMemories: false });
+        expect(document.getElementById('agents-view-memory')).toBeNull();
+        // Paired positive over the same render: the rest of the menu is there.
+        expect(items().length).toBe(ENTRY_IDS.length - 1);
+    });
+
+    it('is present with the key, even without the register key', async () => {
+        await openMenu({ canInvestigate: false, canReadMemories: true });
+        expect(items().map((el) => el.id)).toEqual([
+            'agents-view-compose',
+            'agents-view-proposals',
+            'agents-view-runs',
+            'agents-view-memory',
+        ]);
     });
 });
 

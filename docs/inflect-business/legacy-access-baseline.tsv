@@ -74,6 +74,7 @@ page	agents/audit-pilot	-	ADMIT	ADMIT	REFUSE
 page	agents/compose	-	ADMIT	ADMIT	REFUSE
 page	agents/decisions	-	ADMIT	ADMIT	REFUSE
 page	agents/external-tools	-	ADMIT	ADMIT	REFUSE
+page	agents/memory	-	ADMIT	ADMIT	REFUSE
 page	agents/owner-orphan-pass	-	ADMIT	ADMIT	REFUSE
 page	agents/parameter-sets	-	ADMIT	ADMIT	REFUSE
 page	agents/peers	-	ADMIT	ADMIT	REFUSE
@@ -276,6 +277,9 @@ api	admin/agents/[agentId]/circuit-breaker	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/coverage	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/interactive	PUT	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/interactive	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/memories	GET	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/memories	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/memories/[memoryId]	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/ownership-transfer	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/ownership-transfer	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/ownership-transfer	DELETE	ADMIT	ADMIT	REFUSE
@@ -339,6 +343,7 @@ api	admin/agents/integration-scans	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/kill-switch	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/kill-switch	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/kill-switch	PATCH	ADMIT	ADMIT	REFUSE
+api	admin/agents/memories	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/owner-orphan-pass	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/owner-orphan-pass	PUT	ADMIT	ADMIT	REFUSE
 api	admin/agents/parameter-sets	GET	ADMIT	ADMIT	REFUSE

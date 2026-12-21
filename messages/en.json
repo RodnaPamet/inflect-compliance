@@ -13992,7 +13992,8 @@
       "peers": "Peer agents",
       "ownerOrphanPass": "Owner departures",
       "auditPilot": "Audit pilot set-up",
-      "parameterSets": "Saved parameters"
+      "parameterSets": "Saved parameters",
+      "memory": "Memory"
     },
     "reviewQuality": {
       "accessTitle": "Agent register access required",
@@ -16261,6 +16262,72 @@
       "adding": "Adding…",
       "added": "ML-DSA-65 half added",
       "addFailed": "The ML-DSA-65 half could not be added."
+    },
+    "memory": {
+      "breadcrumb": "Memory",
+      "title": "Agent memory",
+      "description": "What each agent remembers between runs. Open an agent to read its memories; people who manage agent memory can delete them.",
+      "forbiddenTitle": "Agent memory is not yours to read",
+      "forbiddenMessage": "Reading what agents remember needs the agent memory permission. Owners, admins and AI admins hold it.",
+      "searchPlaceholder": "Search agents…",
+      "filters": {
+        "status": "Agent status",
+        "statusDesc": "The agent's status in the register"
+      },
+      "status": {
+        "DRAFT": "Draft",
+        "ACTIVE": "Active",
+        "SUSPENDED": "Suspended",
+        "RETIRED": "Retired"
+      },
+      "state": {
+        "LIVE": "In use",
+        "SUPERSEDED": "Replaced",
+        "EXPIRED": "Expired"
+      },
+      "colAgent": "Agent",
+      "colStatus": "Status",
+      "colLive": "In use",
+      "colTotal": "All memories",
+      "colLastRemembered": "Last remembered",
+      "resourceSingular": "agent",
+      "resourcePlural": "agents",
+      "emptyTitle": "No agent remembers anything yet",
+      "emptyDesc": "An agent remembers when its approved behaviour version turns memory on and a run completes.",
+      "emptyMatchingTitle": "No agents match",
+      "emptyMatchingDesc": "Change the search or the status filter.",
+      "indexTruncated": "More agents hold memories than this page lists. The first 500 are shown.",
+      "sheet": {
+        "title": "What {name} remembers",
+        "description": "Memories are facts the agent kept from its runs. Recall returns only the ones in use.",
+        "showHistory": "Show replaced and expired",
+        "openAgent": "Open the agent",
+        "loading": "Reading the memories…",
+        "readFailed": "The memories could not be read.",
+        "truncated": "This agent holds more memories than are shown. The newest 200 are listed.",
+        "emptyTitle": "Nothing to show",
+        "emptyDesc": "This agent holds no memory in use.",
+        "emptyHistoryDesc": "This agent holds no memories.",
+        "redacted": "Redacted when written",
+        "remembered": "Remembered",
+        "expires": "Expires",
+        "about": "About",
+        "formerMember": "a person no longer in this workspace",
+        "source": "From",
+        "sourceRun": "the run",
+        "delete": "Delete",
+        "deletedToast": "Memory deleted",
+        "undo": "Undo",
+        "deleteFailed": "The memory could not be deleted.",
+        "wipeOpen": "Delete all memories",
+        "wipeFailed": "The memories could not be deleted."
+      },
+      "wipe": {
+        "title": "Delete every memory of {name}?",
+        "body": "Every memory this agent holds is deleted, replaced and expired ones included. Its runs start again with nothing remembered. This cannot be undone.",
+        "typeToConfirm": "Type {name} to confirm",
+        "confirm": "Delete all memories"
+      }
     }
   },
   "agentTemplates": {
@@ -21264,6 +21331,7 @@
       "AGENT365_WORK_IQ_TOOLS_READ": "Work IQ tools read with a Microsoft sign-in",
       "AGENT365_WORK_IQ_TOOLS_READ_FAILED": "Reading Work IQ tools with a Microsoft sign-in failed",
       "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Approving a Work IQ write with a Microsoft sign-in failed",
+      "AGENT_MEMORIES_READ": "Agent memories read",
       "AGENT_MEMORIES_WIPED": "Agent memories deleted",
       "AGENT_MEMORY_DELETED": "Agent memory deleted",
       "AGENT_MEMORY_WRITTEN": "Agent memories written",

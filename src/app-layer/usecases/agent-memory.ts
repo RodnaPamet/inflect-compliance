@@ -27,8 +27,11 @@
  *                          kinds, the workspace's switch and the run's limit.
  *
  * Recall is reached through `recall_memory` (Step 5), the write through remember
- * (Step 6). Nothing calls the list or the removals in production yet: no route
- * or page (Step 9).
+ * (Step 6). The list, the index (`listAgentsWithMemories`) and the removals are
+ * reached through the Memory page under the register's Views menu (Step 9,
+ * `/agents/memory`, and its routes under `/api/t/:slug/admin/agents/…/memories`).
+ * Reading one agent's memories writes `AGENT_MEMORIES_READ`, ids and a count
+ * only (owner decision 2026-12-21): the text can name people.
  *
  * ## What never leaves
  *
@@ -176,6 +179,8 @@ export interface AgentMemoryView {
     readonly profileVersion: number | null;
     readonly sourceRunId: string | null;
     readonly subjectUserId: string | null;
+    /** The person's display name while they are a member here; null otherwise (Step 9). */
+    readonly subjectName: string | null;
     readonly supersedesId: string | null;
     readonly supersededAt: Date | null;
     readonly expiresAt: Date;
@@ -197,11 +202,33 @@ export async function listAgentMemories(
     assertMayReadMemories(ctx);
     const now = options.now ?? new Date();
     return runInTenantContext(ctx, async (db) => {
-        await findAgent(db, ctx, agentId);
-        const { rows, truncated } = await AgentMemoryRepository.listForAgent(db, ctx, agentId, {
+        const agent = await findAgent(db, ctx, agentId);
+        const includeHistory = options.includeHistory === true;
+        const read = await AgentMemoryRepository.listForAgent(db, ctx, agentId, {
             now,
-            includeHistory: options.includeHistory === true,
+            includeHistory,
             limit: options.limit ?? AGENT_MEMORY_LIST_MAX,
+        });
+        const { rows, truncated } = read;
+        const names = await readSubjectNames(db, ctx, rows.map((r) => r.subjectUserId));
+        // The read is audited (owner decision 2026-12-21): the agent and how
+        // many were shown, never the text, which can name people.
+        await logEvent(db, ctx, {
+            action: 'AGENT_MEMORIES_READ',
+            entityType: 'RegisteredAgent',
+            entityId: agent.id,
+            details: `Read the memories of agent ${agent.name} (${rows.length})`,
+            detailsJson: {
+                category: 'access',
+                entityName: 'AgentMemory',
+                operation: 'read',
+                agentId: agent.id,
+                count: rows.length,
+                // Members, not bare locals: the prompt-logging rule names the
+                // field a member reads, and an opaque identifier is a hole.
+                includeHistory: options.includeHistory === true,
+                truncated: read.truncated,
+            },
         });
         return {
             truncated,
@@ -216,6 +243,7 @@ export async function listAgentMemories(
                 profileVersion: r.profileVersion,
                 sourceRunId: r.sourceRunId,
                 subjectUserId: r.subjectUserId,
+                subjectName: r.subjectUserId !== null ? names.get(r.subjectUserId) ?? null : null,
                 supersedesId: r.supersedesId,
                 supersededAt: r.supersededAt,
                 expiresAt: r.expiresAt,
@@ -223,6 +251,76 @@ export async function listAgentMemories(
                 state: r.supersededAt !== null ? 'SUPERSEDED' : r.expiresAt <= now ? 'EXPIRED' : 'LIVE',
             })),
         };
+    });
+}
+
+/**
+ * The display names of the people some memories name, read in one query, for
+ * the ones who are members of this workspace now. A former member reads as
+ * absent: the page says so rather than showing a bare id.
+ */
+async function readSubjectNames(
+    db: PrismaTx,
+    ctx: RequestContext,
+    userIds: readonly (string | null)[],
+): Promise<Map<string, string>> {
+    const ids = [...new Set(userIds.filter((id): id is string => id !== null && id !== ''))];
+    if (ids.length === 0) return new Map();
+    const members = await db.tenantMembership.findMany({
+        where: { tenantId: ctx.tenantId, userId: { in: ids } },
+        select: { userId: true, user: { select: { name: true } } },
+        take: ids.length,
+    });
+    const out = new Map<string, string>();
+    for (const m of members) {
+        const name = m.user?.name?.trim();
+        if (name) out.set(m.userId, name);
+    }
+    return out;
+}
+
+export interface AgentWithMemories {
+    readonly agentId: string;
+    readonly name: string;
+    readonly status: string;
+    /** Every memory the agent holds, replaced and expired ones included. */
+    readonly total: number;
+    /** The ones recall returns now. */
+    readonly live: number;
+    readonly lastRememberedAt: Date | null;
+}
+
+/**
+ * The agents of this workspace that hold memories, with how many and when they
+ * last remembered (Step 9, the Memory page's index). Counts only: no memory
+ * text is read, so nothing is audited here; opening one agent's memories is.
+ * A retired agent is listed while it still holds memories.
+ */
+export async function listAgentsWithMemories(
+    ctx: RequestContext,
+    options: { readonly now?: Date } = {},
+): Promise<{ agents: AgentWithMemories[]; truncated: boolean }> {
+    assertMayReadMemories(ctx);
+    const now = options.now ?? new Date();
+    return runInTenantContext(ctx, async (db) => {
+        const counts = await AgentMemoryRepository.countByAgent(db, ctx, now);
+        if (counts.rows.length === 0) return { agents: [], truncated: counts.truncated };
+        const agents = await db.registeredAgent.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: counts.rows.map((r) => r.agentId) }, deletedAt: null },
+            select: { id: true, name: true, status: true },
+            take: counts.rows.length,
+        });
+        const byId = new Map(agents.map((a) => [a.id, a]));
+        const out: AgentWithMemories[] = [];
+        for (const row of counts.rows) {
+            const agent = byId.get(row.agentId);
+            // An agent row this workspace no longer holds (or soft-deleted) is not
+            // listed: `listAgentMemories` could not open it either.
+            if (!agent) continue;
+            out.push({ ...row, name: agent.name, status: agent.status });
+        }
+        out.sort((a, b) => (b.lastRememberedAt?.getTime() ?? 0) - (a.lastRememberedAt?.getTime() ?? 0) || a.name.localeCompare(b.name));
+        return { agents: out, truncated: counts.truncated };
     });
 }
 

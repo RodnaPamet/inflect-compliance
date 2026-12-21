@@ -49,6 +49,7 @@ import { useTranslations } from 'next-intl';
 
 import {
     BadgeCheck,
+    Book2,
     Gauge6,
     Globe,
     PenWriting,
@@ -74,7 +75,8 @@ export type AgentsViewRoute =
     | 'peers'
     | 'compose'
     | 'owner-orphan-pass'
-    | 'audit-pilot';
+    | 'audit-pilot'
+    | 'memory';
 
 export interface AgentsViewsMenuProps {
     current: AgentsViewRoute;
@@ -115,6 +117,13 @@ export interface AgentsViewsMenuProps {
      * `canInvestigate`, the gate those three entries had before.
      */
     oversightReads?: Readonly<{ decisions: boolean; receipts: boolean; quarantine: boolean }>;
+    /**
+     * `agent_memory.view` — the Memory page's gate (agent memory, Step 9).
+     * Defaults to `canInvestigate`: the built-in roles that hold the register
+     * key are exactly the ones that hold this key (OWNER, ADMIN, AI_ADMIN); the
+     * register and the Memory page pass the key itself.
+     */
+    canReadMemories?: boolean;
 }
 
 export function AgentsViewsMenu({
@@ -127,6 +136,7 @@ export function AgentsViewsMenu({
     proposalsAwaitingReview = null,
     canSetOrphanPass = false,
     oversightReads,
+    canReadMemories = canInvestigate,
 }: AgentsViewsMenuProps) {
     const reads = oversightReads ?? {
         decisions: canInvestigate,
@@ -179,6 +189,17 @@ export function AgentsViewsMenu({
                             icon: <Workflow className="size-4" />,
                             href: href('/agents/runs'),
                             selected: current === 'runs',
+                        },
+                        canReadMemories && {
+                            // What each agent remembers between runs (Step 9):
+                            // read it, and delete one or all. OPERATE, beside
+                            // Activity: it is the agents' own working state.
+                            // `agent_memory.view`, as its page asks.
+                            id: 'agents-view-memory',
+                            label: t('views.memory'),
+                            icon: <Book2 className="size-4" />,
+                            href: href('/agents/memory'),
+                            selected: current === 'memory',
                         },
                         canSetOrphanPass && {
                             // The owner-orphan pass (#3670): whether a nightly

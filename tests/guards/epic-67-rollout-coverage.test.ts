@@ -31,6 +31,15 @@ interface SiteContract {
 
 const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     {
+        // Agent memory, Step 9 — deleting one memory an agent holds. The
+        // DELETE is sent when the window closes; Undo shows the memory again.
+        // (Deleting ALL of an agent's memories is the typed-confirmation
+        // modal beside it, not this toast.)
+        file: 'src/app/t/[tenantSlug]/(app)/agents/memory/AgentMemorySheet.tsx',
+        name: 'Agent memory deletion (Memory page, agent sheet)',
+        handlers: ['deleteMemory'],
+    },
+    {
         // Inflect Business P09.1b — taking a person off a CRM marketing list.
         // The remove is sent when the window closes; Undo shows the row again.
         file: 'src/app/t/[tenantSlug]/(app)/crm/marketing/lists/[listId]/MembersTab.tsx',
