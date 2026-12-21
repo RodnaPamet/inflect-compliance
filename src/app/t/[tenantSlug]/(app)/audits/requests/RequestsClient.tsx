@@ -12,7 +12,8 @@
  * Someone not doing audit fieldwork lands on "My requests". Drafts are listed
  * only for people doing fieldwork; the API leaves them out for everyone else.
  *
- * Exporting takes one audit: choose it in the audit filter.
+ * "Export to Excel" saves the requests on screen with their details (4Un);
+ * the CSV export takes one audit: choose it in the audit filter.
  */
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -27,7 +28,6 @@ import {
     RequestViewTabs,
     groupRequestsByAudit,
     useRequestListSwitches,
-    withoutFinished,
     type RequestListView,
 } from '@/components/evidence-requests/RequestGroups';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -52,7 +52,6 @@ import {
     useRequestStatusLabel,
     type EvidenceRequestListPayload,
     type EvidenceRequestRow,
-    type PersonRef,
 } from './_components/request-types';
 import { REQUEST_FILTER_KEYS, buildRequestFilters, type FirmFieldFilter, type PrimaryPeopleFilter } from './filter-defs';
 import { requestFormHref } from './_components/RequestFormPage';
@@ -60,48 +59,15 @@ import { ReleaseModal } from './_components/ReleaseFields';
 import { useToast } from '@/components/ui/hooks';
 import type { MyDay } from '@/app-layer/usecases/evidence-request-my-day';
 import { MyDayRail, MyDaySummary } from '@/components/evidence-requests/MyDayPanel';
-
-/** Finished requests: out of the list until "Show accepted and cancelled" is on. */
-const FINISHED_STATUSES = ['ACCEPTED', 'CANCELLED'] as const;
+import { ExportExcelButton } from '@/components/evidence-requests/ExportExcelButton';
+import { filterRequests, listExportQuery, primaryOf } from '@/lib/audit-evidence-requests/list-filter';
 
 /**
- * Narrow rows by the filter state, the search text, whose requests are shown
- * ("My requests": the viewer asks or is asked) and the finished switch.
- * Exported for tests.
+ * The list's narrowing (filters, search, My/Team, "Show accepted and
+ * cancelled") is shared with the Excel export (4Un), so the file holds exactly
+ * the requests on screen. Re-exported for tests.
  */
-export function filterRequests(
-    rows: readonly EvidenceRequestRow[],
-    state: Partial<Record<(typeof REQUEST_FILTER_KEYS)[number], string[]>>,
-    search: string,
-    me: string,
-    options: { view: RequestListView; showFinished: boolean } = { view: 'TEAM', showFinished: true },
-): EvidenceRequestRow[] {
-    const audits = state.audit ?? [];
-    const statuses = state.status ?? [];
-    const overdue = (state.overdue ?? []).length > 0;
-    const fieldPicks = ([1, 2, 3] as const).map((slot) => ({ slot, ids: state[`field${slot}`] ?? [] }));
-    const tagPicks = state.tag ?? [];
-    const ownerPicks = state.owner ?? [];
-    const requesteePicks = state.requestee ?? [];
-    const needle = search.trim().toLowerCase();
-    const matched = rows.filter(
-        (r) =>
-            (audits.length === 0 || audits.includes(r.auditId)) &&
-            (statuses.length === 0 || statuses.includes(r.status)) &&
-            (options.view !== 'MINE' ||
-                r.requesters.some((p) => p.id === me) ||
-                r.requestees.some((p) => p.id === me)) &&
-            (!overdue || r.overdue) &&
-            fieldPicks.every(
-                (f) => f.ids.length === 0 || f.ids.includes(r.firmFields?.find((x) => x.slot === f.slot)?.value?.id ?? ''),
-            ) &&
-            (tagPicks.length === 0 || (r.tags ?? []).some((x) => tagPicks.includes(x.key))) &&
-            (ownerPicks.length === 0 || ownerPicks.includes(primaryOf(r.requesters)?.id ?? '')) &&
-            (requesteePicks.length === 0 || requesteePicks.includes(primaryOf(r.requestees)?.id ?? '')) &&
-            (!needle || `${r.label} ${r.title} ${r.auditTitle} ${r.description ?? ''}`.toLowerCase().includes(needle)),
-    );
-    return withoutFinished(matched, options.showFinished, FINISHED_STATUSES, statuses);
-}
+export { filterRequests, primaryOf };
 
 /**
  * The firm's named fields (4Ug) as the rows carry them, each with the values
@@ -124,11 +90,6 @@ export function firmFieldFilters(rows: readonly EvidenceRequestRow[]): FirmField
             name,
             values: [...seen].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
         }));
-}
-
-/** A side's primary (4Ui): the one marked, else the first. */
-export function primaryOf(people: readonly PersonRef[]): PersonRef | undefined {
-    return people.find((p) => p.primary) ?? people[0];
 }
 
 /** The primary owners and primary requestees the rows carry (4Ui), each once, by name. Exported for tests. */
@@ -474,7 +435,7 @@ function RequestsInner({
                 title: t('evidenceRequests.title'),
                 count: t('evidenceRequests.count', { total: allRows.length }),
                 actions:
-                    exportAudit || mayImport ? (
+                    exportAudit || mayImport || allRows.length > 0 ? (
                         <div className="flex flex-wrap gap-tight">
                             {/* Somebody doing fieldwork asks for evidence from here
                                 too, choosing the audit on the form's page (3d, 4Uc). */}
@@ -506,6 +467,21 @@ function RequestsInner({
                                 >
                                     {t('evidenceRequests.exportCsv')}
                                 </a>
+                            )}
+                            {/* The requests on screen, with their details (4Un). */}
+                            {allRows.length > 0 && (
+                                <ExportExcelButton
+                                    id="evidence-requests-export-xlsx"
+                                    disabled={rows.length === 0}
+                                    href={apiUrl(
+                                        `${EVIDENCE_REQUESTS_ENDPOINT}/export/xlsx?${listExportQuery(REQUEST_FILTER_KEYS, {
+                                            state,
+                                            search,
+                                            view: switches.view,
+                                            showFinished: switches.showFinished,
+                                        })}`,
+                                    )}
+                                />
                             )}
                         </div>
                     ) : undefined,

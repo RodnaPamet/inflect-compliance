@@ -18,7 +18,7 @@ On the [{{ui:nav.audits}}](audits.md) page, click **{{ui:audits.hub.evidenceRequ
 | See drafts | People doing audit fieldwork |
 | Create, import, edit and send requests; accept, return, reopen or cancel them | The requesters: people doing audit fieldwork (Owner, Admin, Editor, Auditor) |
 | Answer a request: link or upload evidence and submit | The people the request asks |
-| Export an audit's requests | Everyone who can see audits |
+| Export the requests on the list, or one audit's as CSV | Everyone who can see audits |
 
 If your workspace uses custom roles, these follow the permissions your custom role gives you.
 
@@ -108,9 +108,16 @@ Separate several email addresses in one cell with `;`. Each person must be an ac
 
 Each row is checked on its own. The result lists the rows skipped because the audit already has a request with that title, so importing the same file twice creates nothing new, and the rows refused, each with its reason. A refused row never stops the others.
 
-### Export an audit's requests
+### Export the requests
 
-Choose one audit in the **{{ui:audits.evidenceRequests.filterAudit}}** filter, then click **{{ui:audits.evidenceRequests.exportCsv}}**. The file names people, not their email addresses. Drafts are in it only for people doing audit fieldwork.
+**{{ui:evidenceRequestExport.label}}** saves the requests the list shows as a spreadsheet: every filter, the search text, **{{ui:requestGroups.mine}}** or **{{ui:requestGroups.team}}**, and whether accepted and cancelled requests are shown all apply, so filter first and then export. The file is in your language and has two sheets:
+
+- **Requests**, one row per request: its audit, number, title, description, status, due date, who asks and who is asked (the primary first), the firm's fields, and how much evidence is linked. In an audit firm's client workspace it also has the request's tags, the client's documents and template files, the release date and the restrictions on the client. People doing audit fieldwork also get how many notes each request has; the notes themselves stay on the request.
+- **Documents**, one row per document on those requests: linked evidence, the client's uploads and web links with their descriptions, and template files.
+
+The button is off while the list shows nothing. One export reads at most 500 requests: in a workspace with more, the export is refused rather than saving part of the list.
+
+To export one audit's requests as a CSV file instead, choose that audit in the **{{ui:audits.evidenceRequests.filterAudit}}** filter, then click **{{ui:audits.evidenceRequests.exportCsv}}**. The file names people, not their email addresses. Drafts are in it only for people doing audit fieldwork.
 
 ## Staying informed
 
