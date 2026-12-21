@@ -42,6 +42,8 @@ export interface WorkItemRow {
     milestoneId: string | null;
     /** The member an open item waits on (A10a), or nobody; absent on a row built before A10a. */
     waitingOnUserId?: string | null;
+    /** The comment marked as the item's answer (A10c), or none; absent on a row built before A10c. */
+    answerCommentId?: string | null;
     /** The repeat this item is an occurrence of (A7d), or none; absent on a row built before A7d. */
     recurrenceId?: string | null;
     /** The occurrence's date, when the item is one (A7d). */
@@ -75,6 +77,8 @@ export interface WorkItemDetailData extends WorkItemRow {
     parent: { id: string; key: string; title: string } | null;
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
+    /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
+    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; editedAt: string | null; createdAt: string } | null;
 }
 
 export interface ViewProject {
@@ -311,7 +315,8 @@ export interface CommentRow {
     body: ItemTextDocument | null;
     editedAt: string | null;
     createdAt: string;
-    affordances?: { edit: boolean; delete: boolean };
+    /** What the reader may do with it, the marked answer (A10c) being locked; asked on the server. */
+    affordances?: { edit: boolean; delete: boolean; markAnswer: boolean; isAnswer: boolean };
 }
 
 export interface CommentsPage {

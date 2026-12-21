@@ -320,6 +320,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — the Finding this vulnerability was converted into (#4465), not content (heuristic matched "finding").',
     'KriReading.remediationTaskId':
         'FK — remediation Task id, not content (heuristic matched "remediation").',
+    'WorkItem.answerCommentId':
+        'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
     'TreatmentMilestone.treatmentPlanId':
         'FK — RiskTreatmentPlan id, not content (heuristic matched "treatment").',
 
