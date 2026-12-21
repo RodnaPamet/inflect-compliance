@@ -429,7 +429,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `docs/agent-harness-scanner-onboarding.md` and before
         // `docs/agent-skill-standard.md` ('agent-h' < 'agent-m' < 'agent-s'),
         // +3/-0, recomputed with the guard's own `keyOrderSha`.
-        keyOrderSha: 'd65214a4f14bc9c9b29d08f5130d302297b44d2db531ecc3612ba6a427f341ae',
+        //
+        // Moved 2026-12-21 by one sorted ADDITION,
+        // docs/agent-code-execution-dpia.md (agent code execution, Step 7),
+        // after `docs/agent-code-execution-design.md` ('des' < 'dpi'), +3/-0,
+        // recomputed with the guard's own `keyOrderSha`.
+        keyOrderSha: 'da888ae19ea97e7bbccd1667ac37b0a845508606edb043f6aeda22b77b26090a',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

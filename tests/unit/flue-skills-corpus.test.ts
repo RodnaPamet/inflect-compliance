@@ -73,6 +73,10 @@ describe('the Flue skill corpus', () => {
             // result without presenting it as a clearance.
             'sap-transaction-review',
             'soa-authoring',
+            // Agent code execution, Step 7: computes exact figures over this
+            // run's own tool results with `run_code`, and never states a figure
+            // over an empty population.
+            'tool-result-analysis',
         ]);
     });
 

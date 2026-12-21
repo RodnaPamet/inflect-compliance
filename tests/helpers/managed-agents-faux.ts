@@ -57,7 +57,17 @@
  */
 
 export interface FauxScriptedTurn {
-    readonly toolCalls?: ReadonlyArray<{ readonly name: string; readonly args: Record<string, unknown> }>;
+    /**
+     * `argsFrom`, when present, builds the call's input from the ids of every
+     * custom call the faux has emitted so far, in order (agent code execution,
+     * Step 7: a `run_code` input names an earlier call by its id, which only
+     * the faux knows).
+     */
+    readonly toolCalls?: ReadonlyArray<{
+        readonly name: string;
+        readonly args: Record<string, unknown>;
+        readonly argsFrom?: (priorCallIds: readonly string[]) => Record<string, unknown>;
+    }>;
     readonly text?: string;
 }
 
@@ -157,6 +167,8 @@ export class ManagedAgentsFaux {
     readonly sessionCreates: Array<Record<string, unknown>> = [];
     /** What each model call received, serialised, in call order. */
     readonly modelInputs: string[] = [];
+    /** Every custom call the faux emitted, in order, across sessions. */
+    readonly customCalls: Array<{ id: string; name: string }> = [];
     /** Every custom tool result received, in order. */
     readonly toolResults: Array<{ id: string; isError: boolean; text: string }> = [];
     /** Results for a call that was not pending: a second answer, or an answer to nothing. */
@@ -680,7 +692,10 @@ export class ManagedAgentsFaux {
         if (turn.text !== undefined) this.emit(s, { type: 'agent.message', content: [{ type: 'text', text: turn.text }] });
         const calls: string[] = [];
         for (const c of turn.toolCalls ?? []) {
-            calls.push(this.emit(s, { type: 'agent.custom_tool_use', name: c.name, input: c.args }).id);
+            const input = c.argsFrom ? c.argsFrom(this.customCalls.map((call) => call.id)) : c.args;
+            const id = this.emit(s, { type: 'agent.custom_tool_use', name: c.name, input }).id;
+            this.customCalls.push({ id, name: c.name });
+            calls.push(id);
         }
         if (this.builtinToolUseOnTurn === n) {
             this.emit(s, { type: 'agent.tool_use', name: 'bash', input: { command: 'ls' }, evaluated_permission: 'allow' });

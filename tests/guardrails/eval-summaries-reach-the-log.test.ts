@@ -16,7 +16,10 @@
  *      the log, after the summary is written.
  *
  * skills-evaluate.yml writes no step summary; its script prints each skill's
- * verdict to the log itself, and the rule holds it if it ever gains one.
+ * verdict to the log itself, with each case of a run that did not pass and each
+ * written record byte for byte (`scripts/skills-evaluate-log.ts`, tested in
+ * `tests/unit/skills-evaluate-log.test.ts`), and the rule holds it if it ever
+ * gains one.
  * (load-test.yml is not an evaluation; k6's handleSummary already prints its
  * text summary to stdout.)
  */

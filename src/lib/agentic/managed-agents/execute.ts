@@ -135,7 +135,16 @@ import type {
 import { computeInputDigest } from '@/app-layer/ai/decision-log';
 import { guardEgress } from '@/app-layer/ai/guard';
 import type { RequestContext } from '@/app-layer/types';
+import { namesRunCode, runsCode } from '@/lib/agentic/agent-profile';
+import { codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
 import { latchOnGuardBlock, readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
+import { codeSandboxTransportFromEnv, startCodeGatewayFromEnv } from '@/lib/agentic/code-execution/from-env';
+import {
+    CODE_SANDBOX_PARKED_STATUSES,
+    openCodeExecutionRun,
+    RUN_CODE_TOOL_NAME,
+    type CodeExecutionRun,
+} from '@/lib/agentic/code-execution/run-code-tool';
 import {
     failRun,
     haltRunAtCap,
@@ -236,6 +245,12 @@ import type { ManagedAgentsWorkspaceKind } from './workspace';
 import { logWorkspaceHeaderTally, workspaceMismatchSeen, type RefusedAnswer } from './workspace-header';
 
 const RANK: Record<StepGuardObservation['verdict'], number> = { CLEAN: 0, FLAGGED: 1, QUARANTINED: 2 };
+
+/** What a segment leaves for its closer: the code run it opened, and whether the run was handed on. */
+interface SegmentCodeHooks {
+    codeRun: CodeExecutionRun | null;
+    handedOver: boolean;
+}
 
 /** The resume window, in whole hours, for the sentence that names it. */
 const PAUSED_SESSION_RESUME_WINDOW_HOURS = Math.floor(PAUSED_SESSION_RESUME_WINDOW_MS / 3_600_000);
@@ -522,8 +537,21 @@ export async function executeManagedAgentsRun(
     client: Anthropic,
     route: ManagedAgentsRoute,
 ): Promise<RunDriverOutcome> {
+    // THE RUN'S CODE SANDBOX CLOSES WHEREVER THE SEGMENT SETTLES OR PARKS
+    // (agent code execution, Step 7), as on the Tool Runner. A run handed on to
+    // another execution (a successor's takeover, a person's resume) closes it
+    // as PARKED: the continuation reconnects to the session, not the sandbox,
+    // and makes its own. A segment that THROWS leaves it: the next segment
+    // deletes it before it creates its own, and the daily reconciliation takes
+    // it once the run stops running. A no-op when the segment made none.
+    const segment: SegmentCodeHooks = { codeRun: null, handedOver: false };
     try {
-        return await driveManagedAgentsRun(ctx, runId, def, fromSeq, runStartMs, client, route);
+        const outcome = await driveManagedAgentsRun(ctx, runId, def, fromSeq, runStartMs, client, route, segment);
+        const opened = segment.codeRun;
+        if (opened) {
+            await opened.close(segment.handedOver || CODE_SANDBOX_PARKED_STATUSES.has(outcome.status) ? 'RUN_PARKED' : 'RUN_SETTLED');
+        }
+        return outcome;
     } finally {
         // The segment's client is finished with, however the segment ended
         // (settled, refused early, or thrown): one tally line for it (#5962).
@@ -539,6 +567,7 @@ async function driveManagedAgentsRun(
     runStartMs: number,
     client: Anthropic,
     route: ManagedAgentsRoute,
+    segment: SegmentCodeHooks,
 ): Promise<RunDriverOutcome> {
     // Log fields are read off this object, so each value's name is its own.
     const run = { runId } as const;
@@ -589,14 +618,42 @@ async function driveManagedAgentsRun(
     // go through the funnel. It is in the manifest only while the version
     // recalls and the workspace's memory switch is on, read now.
     const recall = await memoryRecallForRun(ctx, runId, def.profile, 'managed-agents');
+    // The run's code execution binding rides the invocation (agent code
+    // execution, Step 7), exactly as on the Tool Runner: the binding keeps each
+    // result the guard let through for a later program (D-CX-6). `seq` is the
+    // engine's own counter, declared below and read only when a sandbox step
+    // is written.
+    const codeRun = openCodeExecutionRun({
+        ctx,
+        runId,
+        nextSeq: () => seq++,
+        transport: codeSandboxTransportFromEnv,
+        startGateway: startCodeGatewayFromEnv,
+    });
+    segment.codeRun = codeRun;
+    // THE KEYS (Step 4): `run_code` enters this segment's manifest only when
+    // the run's profile version names it, this engine runs it (`RUNS_CODE`)
+    // and the deployment, the plan and the workspace let its agents run code,
+    // read now for this segment. The agent at Anthropic was provisioned
+    // declaring it, so a call made while it is withheld is answered as a tool
+    // this run does not offer.
+    const codeNamed = namesRunCode(def.profile?.toolNames) && runsCode('managed-agents');
+    const codeOn = codeNamed ? (await codeExecutionDecisionFor({ tenantId: ctx.tenantId })).on : false;
     const resolved = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
-    const invocation = recall
-        ? {
-              ...resolved,
-              offeredTools: recall.offered ? [...resolved.offeredTools, RECALL_MEMORY_TOOL_NAME] : resolved.offeredTools,
-              memoryRecall: recall.binding,
-          }
-        : resolved;
+    const invocation = {
+        ...resolved,
+        // Unchanged unless the engine adds a run-bound tool.
+        offeredTools:
+            codeOn || recall?.offered
+                ? [
+                      ...resolved.offeredTools,
+                      ...(codeOn ? [RUN_CODE_TOOL_NAME] : []),
+                      ...(recall?.offered ? [RECALL_MEMORY_TOOL_NAME] : []),
+                  ]
+                : resolved.offeredTools,
+        codeExecution: codeNamed && !codeOn ? { ...codeRun.binding, withheld: 'CODE_EXECUTION_OFF' as const } : codeRun.binding,
+        ...(recall ? { memoryRecall: recall.binding } : {}),
+    };
     const caps = resolveRunCaps(invocation.policyCard?.inForce.value ?? null);
     const budget = createRunBudget({
         caps,
@@ -1650,7 +1707,10 @@ async function driveManagedAgentsRun(
 
     // Handed over: nothing lands (every write is fenced), and the worker
     // reports the lost lease (`executeFrom`), not this status.
-    if (state.handedOver) return { status: 'ABORTED', stepFailures };
+    if (state.handedOver) {
+        segment.handedOver = true;
+        return { status: 'ABORTED', stepFailures };
+    }
     if (state.operatorAborted) return { status: 'ABORTED', stepFailures };
     if (state.killVerdict) {
         const beside: CapBesideKill | null = state.capHalt

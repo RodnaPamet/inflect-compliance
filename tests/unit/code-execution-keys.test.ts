@@ -24,7 +24,7 @@ jest.mock('@/lib/prisma', () => ({
 }));
 
 import { AGENT_DRIVERS } from '@/lib/agentic/agent-driver';
-import { namesRunCode, runsCode } from '@/lib/agentic/agent-profile';
+import { namesRunCode, runsCode, runsProfiles } from '@/lib/agentic/agent-profile';
 import { resolveCodeExecutionSwitch, resolveWorkspaceAgentSwitch } from '@/lib/agentic/agent-switches';
 import { codeExecutionDecisionFor, codeExecutionDeployment } from '@/lib/agentic/agent-switches-policy';
 import { AUDITOR_TOOL_REMIT } from '@/lib/agentic/audit-procedure-library';
@@ -175,21 +175,31 @@ describe('3. RUNS_CODE and admission', () => {
             allowedTriggers: ['ASK'],
         }) as ProfileRunSpec;
 
-    it('is classified for every driver: the Tool Runner alone runs code', () => {
+    it('is classified for every driver: the Tool Runner and Managed Agents run code (Step 7); Flue does not, by decision', () => {
         expect(AGENT_DRIVERS.map((d) => [d, typeof runsCode(d)])).toEqual(AGENT_DRIVERS.map((d) => [d, 'boolean']));
-        expect(AGENT_DRIVERS.filter((d) => runsCode(d))).toEqual(['tool-runner']);
+        expect(AGENT_DRIVERS.filter((d) => runsCode(d))).toEqual(['tool-runner', 'managed-agents']);
     });
 
-    it('a version naming run_code is refused by name on an engine that runs profiles but not code', () => {
-        // Managed Agents runs profiles and sends run_code to no session yet (Step 7).
-        expect(() => assertEngineRunsProfiles('managed-agents', profile(['list_risks', 'run_code']))).toThrow(
-            /PROFILE_CODE_NOT_RUNNABLE/,
-        );
-        expect(() => assertEngineRunsProfiles('managed-agents', profile(['list_risks']))).not.toThrow();
+    it('every engine that runs profiles runs code, so the refusal is the brake a revert of the flip restores', () => {
+        expect(AGENT_DRIVERS.filter((d) => runsProfiles(d) && !runsCode(d))).toEqual([]);
     });
 
-    it('the Tool Runner admits it', () => {
+    it('a version naming run_code is refused by name on an engine whose entry is false (the brake a revert restores)', () => {
+        jest.isolateModules(() => {
+            jest.doMock('@/lib/agentic/agent-profile', () => ({
+                ...jest.requireActual('@/lib/agentic/agent-profile'),
+                runsCode: () => false,
+            }));
+            const { assertEngineRunsProfiles: assertWithCodeOff } = require('@/app-layer/usecases/agent-profile-runs');
+            expect(() => assertWithCodeOff('managed-agents', profile(['list_risks', 'run_code']))).toThrow(/PROFILE_CODE_NOT_RUNNABLE/);
+            expect(() => assertWithCodeOff('managed-agents', profile(['list_risks']))).not.toThrow();
+        });
+        jest.dontMock('@/lib/agentic/agent-profile');
+    });
+
+    it('both engines that run code admit a version naming it', () => {
         expect(() => assertEngineRunsProfiles('tool-runner', profile(['list_risks', 'run_code']))).not.toThrow();
+        expect(() => assertEngineRunsProfiles('managed-agents', profile(['list_risks', 'run_code']))).not.toThrow();
     });
 
     it('names run_code only when the list does', () => {

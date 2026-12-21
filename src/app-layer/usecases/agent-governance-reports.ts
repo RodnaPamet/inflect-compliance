@@ -95,6 +95,7 @@ import { getWorkpaperReviewRate } from './audit-workpaper-sample-review';
 import { effectiveSamplePercent } from '@/lib/agentic/workpaper-review-sampling';
 import { listToolManifests } from './mcp-tool-manifest';
 import { SPENDING_RAILS } from '@/lib/agentic/spending-authority';
+import { MCP_RUN_BOUND_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import type { RequestContext } from '../types';
 
 /** Default lookback for the two window-scoped reports. A quarter. */
@@ -214,6 +215,13 @@ export interface InventoryRow {
      * reference stay on the register page, which reads under the register key.
      */
     spendingAuthority: InventorySpendingEnvelope[];
+    /**
+     * The agent holds the register's grant of `run_code` (agent code
+     * execution, Step 7). A grant is one of four keys, not proof the agent
+     * ran code: the workspace switch, the plan and an approved profile
+     * version naming the tool decide whether it is offered.
+     */
+    codeExecutionGranted: boolean;
 }
 
 /** One rail of an agent's spending authority, as the inventory reports it. */
@@ -272,6 +280,7 @@ export async function buildAgentInventoryReport(
         killState: a.killState,
         breakerState: a.breakerState,
         spendingAuthority: a.spendingAuthority,
+        codeExecutionGranted: a.codeExecutionGranted,
     }));
 
     const total = rows.length;
@@ -295,6 +304,7 @@ export async function buildAgentInventoryReport(
             'inventory.agents_with_spending_authority': count((r) => r.spendingAuthority.length > 0),
             'inventory.agents_with_unreviewed_spending_authority': count((r) =>
                 r.spendingAuthority.some((e) => e.unreviewed)),
+            'inventory.agents_granted_code_execution': count((r) => r.codeExecutionGranted),
         },
         { agents: rows, legacyPlaceholderPresent },
     );
@@ -1309,6 +1319,7 @@ interface LoadedAgent {
     killState: 'RUNNING' | 'KILLED_BY_AGENT_SCOPE' | 'KILLED_BY_TENANT_SCOPE';
     breakerState: string | null;
     spendingAuthority: InventorySpendingEnvelope[];
+    codeExecutionGranted: boolean;
 }
 
 interface VendorRow {
@@ -1381,7 +1392,7 @@ async function loadAgents(ctx: RequestContext): Promise<{
             ...new Set(real.map((r) => r.vendorId).filter((v): v is string => v !== null)),
         ];
 
-        const [cards, toolCounts, assessments, kills, breakers, vendors, envelopes] = await Promise.all([
+        const [cards, toolCounts, assessments, kills, breakers, vendors, envelopes, codeGrants] = await Promise.all([
             db.agentPolicyCard.findMany({
                 where: { tenantId: ctx.tenantId, agentId: { in: ids } },
                 take: AGENT_ROW_CAP,
@@ -1424,7 +1435,15 @@ async function loadAgents(ctx: RequestContext): Promise<{
                 take: ids.length * SPENDING_RAILS.length,
                 select: { agentId: true, rail: true, status: true, reviewedAt: true },
             }),
+            // Agent code execution, Step 7: who holds the `run_code` grant. One
+            // grant per (agent, tool), so this cap reads every one.
+            db.registeredAgentTool.findMany({
+                where: { tenantId: ctx.tenantId, agentId: { in: ids }, toolName: { in: [...MCP_RUN_BOUND_TOOL_NAMES] } },
+                take: ids.length * MCP_RUN_BOUND_TOOL_NAMES.length,
+                select: { agentId: true },
+            }),
         ]);
+        const codeGranted = new Set(codeGrants.map((g) => g.agentId));
         const envelopesByAgent = new Map<string, InventorySpendingEnvelope[]>();
         for (const e of envelopes) {
             const list = envelopesByAgent.get(e.agentId) ?? [];
@@ -1490,6 +1509,7 @@ async function loadAgents(ctx: RequestContext): Promise<{
                       : 'RUNNING',
                 breakerState: breakerState.get(r.id) ?? null,
                 spendingAuthority: envelopesByAgent.get(r.id) ?? [],
+                codeExecutionGranted: codeGranted.has(r.id),
             };
         });
 

@@ -899,6 +899,26 @@ describe('agent inventory', () => {
         }
     });
 
+    it('reports which agents hold the code execution grant (agent code execution, Step 7)', async () => {
+        const before = await buildAgentInventoryReport(ctxFor(T1));
+        // None holds it: a measured zero over five agents, and no row says so.
+        expectMeasured(before.metrics['inventory.agents_granted_code_execution'], 0);
+        expect(before.body.agents.filter((a) => a.codeExecutionGranted)).toEqual([]);
+        const ops = before.body.agents.find((a) => a.name === 'Ops agent')!.agentId;
+        try {
+            await prisma.registeredAgentTool.create({
+                data: { tenantId: T1, agentId: ops, toolName: 'run_code', grantedByUserId: seeded[T1].ownerUserId },
+            });
+            const report = await buildAgentInventoryReport(ctxFor(T1));
+            expectMeasured(report.metrics['inventory.agents_granted_code_execution'], 1);
+            expect(report.body.agents.filter((a) => a.codeExecutionGranted).map((a) => a.agentId)).toEqual([ops]);
+            // Another workspace's register is not counted here.
+            expectMeasured((await buildAgentInventoryReport(ctxFor(T2))).metrics['inventory.agents_granted_code_execution'], 0);
+        } finally {
+            await prisma.registeredAgentTool.deleteMany({ where: { tenantId: T1, agentId: ops, toolName: 'run_code' } });
+        }
+    });
+
     it('and sees only T2’s single agent from T2', async () => {
         const report = await buildAgentInventoryReport(ctxFor(T2));
         const m = report.metrics;

@@ -29,6 +29,9 @@
         "docs/agent-code-execution-design.md": {
             "class": "living"
         },
+        "docs/agent-code-execution-dpia.md": {
+            "class": "authoritative"
+        },
         "docs/agent-harness-contract.md": {
             "class": "authoritative"
         },
