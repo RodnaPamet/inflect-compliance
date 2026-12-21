@@ -154,6 +154,7 @@
     "flat:mcp": {"owner": "GRC", "note": "Two doors under one root: mcp (the endpoint and its token) and integration-inbound (the Entra grant and service-principal endpoints); the baseline records each route's own door."},
     "flat:notifications": {"owner": "PLATFORM"},
     "flat:org": {"owner": "PLATFORM"},
+    "flat:pm-intake": {"owner": "PM", "note": "A9b: a public PM intake form's submit and its requester's address confirmation. The form or the emailed token names the workspace; the usecase refuses one that does not hold PM."},
     "flat:readyz": {"owner": "PLATFORM"},
     "flat:risk-templates": {"owner": "GRC", "shared": ["AUDIT"], "note": "Global risk template library; no workspace, no session."},
     "flat:scim": {"owner": "PLATFORM"},

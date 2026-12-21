@@ -4,8 +4,11 @@
  * decisions 86, 92 and 93). Built in the module's settings under
  * `pm_intake.manage`; read under `pm_intake.view`; the open forms a member may
  * send a request through are read by anyone who sees projects. A form is for
- * signed-in members (`MEMBERS`); a public form (`PUBLIC`) is A9's, so making
- * one is refused until then (409 `PUBLIC_FORMS_CLOSED`).
+ * signed-in members (`MEMBERS`) or, from A9b, for anyone with its link
+ * (`PUBLIC`, Islestone's decision 86): a form can be made public only while
+ * public forms are open on the deployment (`isPmPublicIntakeOpen`, 409
+ * `PUBLIC_FORMS_CLOSED` otherwise); a public form's link is its `publicId`,
+ * answered only for a public form.
  *
  * - The definition is validated by `IntakeFormDefinitionSchema` and every
  *   piece of its text is sanitised before it is stored.
@@ -36,6 +39,7 @@ import {
     readDefinition,
     type IntakeFormDefinition,
 } from '@/lib/pm/intake/form-definition';
+import { isPmPublicIntakeOpen } from '@/lib/pm/intake/public-switch';
 import type { IntakeFormData, IntakeFormSummary, OpenIntakeForm } from '@/lib/pm/intake/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
@@ -62,10 +66,10 @@ function formPreconditionRequired(): AppError {
     return new AppError('Send the version you edited in an If-Match header: a form change must name it.', 'PRECONDITION_REQUIRED', 428);
 }
 
-/** Public forms are A9's: until then a form is for members only. */
+/** A form is made public only while public forms are open on the deployment (Islestone's decision 86). */
 function assertAccessAllowed(access: IntakeFormAccess | undefined): void {
-    if (access === 'PUBLIC') {
-        throw new ConflictError('Public forms are not available yet: a form takes requests from members.', { reason: 'PUBLIC_FORMS_CLOSED' });
+    if (access === 'PUBLIC' && !isPmPublicIntakeOpen()) {
+        throw new ConflictError('Public forms are switched off on this deployment.', { reason: 'PUBLIC_FORMS_CLOSED' });
     }
 }
 
