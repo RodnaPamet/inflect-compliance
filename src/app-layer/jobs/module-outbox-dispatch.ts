@@ -9,7 +9,7 @@
  *   claim (FOR UPDATE SKIP LOCKED) ─ held now? ─ enqueue(jobName, ids) ─ stamp publishedAt
  *                                  └ not held / read-only / no consumer ─ stamp heldBackAt + code
  *
- * Six rules, each one careless edit from being undone:
+ * Seven rules, each one careless edit from being undone:
  *
  *   - **Published once, while the module is held.** The claim and the stamp
  *     share one transaction holding the rows' locks, and the queue's job id is
@@ -39,6 +39,10 @@
  *     consumed within an hour is counted (`stale_unconsumed`) and logged by id:
  *     its consumer failed for good, or the queue lost it. Nothing re-publishes
  *     it, because whether its effect happened is the consumer's to say.
+ *   - **A held module's events wait, unstamped** (P13.2a). While a
+ *     `ModuleDispatchHold` is open for the workspace and module (placed after
+ *     a database restore), its events are neither published nor held back:
+ *     they are published once the module's checks release the hold.
  *   - **Only consumed events are deleted**, after 30 days. A held-back event and
  *     a published one never consumed stay as the record of what did not happen.
  */
@@ -183,6 +187,11 @@ export async function dispatchModuleOutbox(
                  WHERE "publishedAt" IS NULL AND "heldBackAt" IS NULL
                    AND "policyRevision" <= ${MODULE_POLICY_REVISION}
                    AND ${knownContractSql()}
+                   AND NOT EXISTS (
+                       SELECT 1 FROM "ModuleDispatchHold" h
+                        WHERE h."tenantId" = "ModuleOutboxEvent"."tenantId"
+                          AND h."module" = "ModuleOutboxEvent"."module"
+                          AND h."releasedAt" IS NULL)
                    ${tenantId ? Prisma.sql`AND "tenantId" = ${tenantId}` : Prisma.empty}
                  ORDER BY "createdAt" ASC
                  LIMIT ${limit}

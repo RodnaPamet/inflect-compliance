@@ -14,6 +14,7 @@ const mockPrisma = {
     organizationModuleGrant: { findMany: jest.fn() },
     tenantModuleOptOut: { findMany: jest.fn() },
     organizationModuleSubscription: { findMany: jest.fn() },
+    moduleDispatchHold: { findFirst: jest.fn() },
 };
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: mockPrisma, prisma: mockPrisma }));
 
@@ -69,6 +70,7 @@ beforeEach(() => {
     grants(['CRM', 'ERP']);
     subscriptions([]);
     mockPrisma.tenant.findUnique.mockResolvedValue({ ...ACME, deletedAt: null });
+    mockPrisma.moduleDispatchHold.findFirst.mockResolvedValue(null);
 });
 afterEach(() => setAllowlists(undefined, undefined));
 
@@ -195,6 +197,27 @@ describe('the commercial term (P12.1b)', () => {
             admitted: true,
             heldModules: ['ERP'],
         });
+    });
+});
+
+describe('a dispatch hold after a restore (P13.2a)', () => {
+    beforeEach(() => setAllowlists('acme', 'acme'));
+
+    it('refuses a held module\'s job as DISPATCH_HELD, asking only that workspace and module, and admits another', async () => {
+        mockPrisma.moduleDispatchHold.findFirst.mockImplementation(async (args: { where: { module: string } }) =>
+            args.where.module === 'CRM' ? { id: 'h1' } : null,
+        );
+        expect(await readModuleJobAdmission('CRM', { tenantId: 't-acme' })).toEqual({ admitted: false, reason: 'DISPATCH_HELD' });
+        expect(mockPrisma.moduleDispatchHold.findFirst.mock.calls[0][0]).toMatchObject({
+            where: { tenantId: 't-acme', module: 'CRM', releasedAt: null },
+        });
+        expect(await readModuleJobAdmission('ERP', { tenantId: 't-acme' })).toEqual({ admitted: true, heldModules: ['CRM', 'ERP'] });
+    });
+
+    it('does not read the hold for a module the workspace does not hold in full', async () => {
+        grants(['ERP']);
+        expect(await readModuleJobAdmission('CRM', { tenantId: 't-acme' })).toEqual({ admitted: false, reason: 'MODULE_NOT_HELD' });
+        expect(mockPrisma.moduleDispatchHold.findFirst).not.toHaveBeenCalled();
     });
 });
 

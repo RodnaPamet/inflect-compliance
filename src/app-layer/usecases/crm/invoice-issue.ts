@@ -44,6 +44,7 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
+import { assertModuleDispatchOpen } from '@/app-layer/automation/module-dispatch-hold';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { writesRefusal } from '@/lib/crm/accounting/capabilities';
 import type { AccountingAdapter, AccountingInvoiceDraft, AccountingInvoiceRecord } from '@/lib/crm/accounting/contract';
@@ -65,7 +66,7 @@ import { assertCrmFinanceReviewer, isRecordId } from './policy';
 import { CRM_COMMAND_KEY } from './deals';
 import { dayText, quoteText, utcToday } from './quote-values';
 import { revisionWithQuoteSelect } from './quote-decisions';
-import { assertConnectionInUse, readConnection, type ConnectionRow } from './accounting-connections';
+import { assertConnectionInUse, connectionSelect, readConnection, type ConnectionRow } from './accounting-connections';
 import { parseSourceTimestamp } from './invoice-links';
 import {
     CRM_INVOICE_INTENT_NOTE_MAX,
@@ -441,6 +442,10 @@ async function prepareAttempt(
         if (!CRM_ACCOUNTING_WRITES_ACTIVE) {
             throw new ConflictError('Issuing through accounting connections is paused.', { reason: 'CRM_ACCOUNTING_WRITES_PAUSED' });
         }
+        // After a database restore nothing is sent to a book until CRM's
+        // restore checks release the hold (P13.2a). A replay above answers
+        // what was already recorded and sends nothing.
+        await assertModuleDispatchOpen(db, ctx.tenantId, 'CRM');
 
         await readVisibleIntent(db, ctx, intentId);
         await lockIntent(db, ctx, intentId);
@@ -754,6 +759,70 @@ async function searchBook(adapter: AccountingAdapter, from: Date): Promise<BookS
         page = result.value.nextPage;
     }
     return done(true, null);
+}
+
+export interface CrmBookTagReconciliation {
+    connectionId: string;
+    complete: boolean;
+    incompleteReason: BookSearch['incompleteReason'];
+    /** Invoices in the book carrying an attempt tag no attempt in the database holds. */
+    unrecordedTags: number;
+}
+
+/**
+ * After a database restore (P13.2b): every book the workspace issues through
+ * (writes on, or named by an attempt) searched from `since`, and the
+ * invoices that carry an `inflect:` tag the restored database holds no
+ * attempt for. Such an invoice was made in the lost timeline; issuing its
+ * intent again would bill the customer twice. A book that cannot be read in
+ * full is reported, never read as empty. Asked by the restore checks, which
+ * gate the caller.
+ */
+export async function findUnrecordedBookTags(ctx: RequestContext, since: Date): Promise<CrmBookTagReconciliation[]> {
+    const connections = await runInTenantContext(ctx, async (db) => {
+        const used = await db.crmInvoiceAttempt.findMany({
+            where: { tenantId: ctx.tenantId },
+            distinct: ['connectionId'],
+            select: { connectionId: true },
+            take: 100,
+        });
+        return db.crmAccountingConnection.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                OR: [{ writesEnabled: true }, { id: { in: used.map((u) => u.connectionId) } }],
+            },
+            select: connectionSelect,
+            orderBy: { id: 'asc' },
+            take: 100,
+        });
+    });
+    const out: CrmBookTagReconciliation[] = [];
+    // One attempt read per book, after that book's own network search; at most 100 books.
+    for (const connection of connections) { // guardrail-allow: n+1
+        const search = await searchBook(adapterFor(ctx, connection), new Date(since.getTime() - CRM_INVOICE_SEARCH_OVERLAP_MS));
+        if (!search.complete) {
+            out.push({ connectionId: connection.id, complete: false, incompleteReason: search.incompleteReason, unrecordedTags: 0 });
+            continue;
+        }
+        const tags = [...new Set(search.records.flatMap((r) => r.tags.filter((t) => t.startsWith('inflect:'))))];
+        const known = tags.length === 0
+            ? []
+            : await runInTenantContext(ctx, (db) =>
+                  db.crmInvoiceAttempt.findMany({
+                      where: { tenantId: ctx.tenantId, connectionId: connection.id, attemptReference: { in: tags } },
+                      select: { attemptReference: true },
+                      take: tags.length,
+                  }),
+              );
+        const knownTags = new Set(known.map((k) => k.attemptReference));
+        out.push({
+            connectionId: connection.id,
+            complete: true,
+            incompleteReason: null,
+            unrecordedTags: tags.filter((t) => !knownTags.has(t)).length,
+        });
+    }
+    return out;
 }
 
 function searchFrom(attempt: AttemptRow): Date {

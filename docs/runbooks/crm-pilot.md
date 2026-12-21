@@ -66,3 +66,51 @@ end on synthetic workspaces.
 
 Deals, leads, quotes, timelines and documents are reconciled by count and
 total. The CSV import carries accounts and people only.
+
+## 3. After a database restore: the CRM restore hold
+
+A restored database is older than the providers CRM talks to. A mailbox, a
+book and the marketing sink remember what was sent, deleted and suppressed
+after the backup; the restored rows do not. So nothing of CRM leaves Inflect
+until a person has reconciled the two.
+
+1. **Before any worker or web process starts on the restored database**,
+   write the restore manifest (`crm-restore-manifest/1`,
+   `src/lib/crm/restore-hold.ts`) from sources the restore did not touch:
+   - `deleted.accounts`, `deleted.people`, `deleted.leads`: record ids
+     deleted after the restore point (the erasure register, the provider's
+     own deletions);
+   - `suppressed`: `{ channel, contactHash }` for each contact point
+     suppressed after it. The hash is the keyed lookup hash, never the
+     address or the number.
+2. Preflight, then place the hold for each workspace:
+
+   ```bash
+   npx tsx scripts/crm-restore-hold.ts --tenant <slug> --restored-from <ISO time> --manifest <file.json>
+   npx tsx scripts/crm-restore-hold.ts --tenant <slug> --restored-from <ISO time> --manifest <file.json> --confirm
+   ```
+
+   From then on, in that workspace: no CRM event is published, every CRM
+   job pauses (`DISPATCH_HELD`), handoffs and invoice issuing refuse
+   (`MODULE_DISPATCH_HELD`), and every reply still waiting to leave becomes
+   UNKNOWN (`RESTORE_UNCERTAIN`): it is never sent again on a guess.
+3. Start the workers and the web tier. Everything else in CRM, and every
+   other module, works as before.
+4. A sales manager, in person (`crm.team_manage`, never a key), runs the four
+   checks: `POST /api/t/:slug/crm/restore-hold/checks`.
+   - **DELETIONS**: no record the manifest names is in the database.
+   - **SUPPRESSIONS**: the marketing sink's stops are replayed first; every
+     contact point named is suppressed.
+   - **PROVIDER_RECORDS**: no reply made uncertain is unresolved, no invoice
+     attempt is unsettled, and every book was read in full and holds no
+     invoice tagged by an attempt the database does not know.
+   - **OBJECTS**: every stored quote document and delivery note exists and
+     matches its stored SHA-256. A missing object fails the drill.
+5. Fix what a check names (apply the deletion again, record the suppression,
+   record what the mailbox shows for each uncertain reply, reconcile each
+   unsettled attempt), then release:
+   `POST /api/t/:slug/crm/restore-hold/release` with `{ "expectedVersion": n }`.
+   The checks run again and the hold is released only when all four pass.
+   Events published before the restore and never consumed are queued again;
+   a consumer applies each event once, so none is applied twice.
+6. Record the restore time and the checksums the drill read.

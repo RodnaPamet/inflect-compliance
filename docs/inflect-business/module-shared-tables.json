@@ -14,6 +14,12 @@
       ],
       "reason": "Stored offer and delivery-note PDFs are registered in the platform's file register beside CRM's own document row (quote-documents, delivery-notes). As a service, CRM would call the storage service's register-a-file API."
     },
+    "ModuleDispatchHold": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "After a database restore (P13.2), CRM reads its own module's dispatch hold (the row policy shows the workspace's rows; CRM asks only module CRM) to report it, run its checks and release it; placing and releasing are the platform outbox's writer. As a service, the hold would move with the outbox."
+    },
     "ModuleOutboxEvent": {
       "kinds": [
         "read"

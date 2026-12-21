@@ -136,7 +136,9 @@ export type ModuleJobRefusal =
     /** The workspace holds the module read-only now: its commercial term lapsed or is suspended (P12.1b). */
     | 'MODULE_READ_ONLY'
     /** The work was written under newer module rules than this worker enforces (P02.3b). */
-    | 'NEWER_POLICY';
+    | 'NEWER_POLICY'
+    /** The module's dispatch is held in the workspace after a database restore (P13.2a). */
+    | 'DISPATCH_HELD';
 
 /** The refusal code every server gate uses for a module the workspace does not hold. */
 export const MODULE_NOT_GRANTED = 'MODULE_NOT_GRANTED' as const;

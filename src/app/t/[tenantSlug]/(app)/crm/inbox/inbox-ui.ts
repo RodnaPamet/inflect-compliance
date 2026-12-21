@@ -71,6 +71,7 @@ export const CRM_MAIL_REPLY_OUTCOME_VALUES = [
     'TIMEOUT',
     'UNEXPECTED_ANSWER',
     'STALLED',
+    'RESTORE_UNCERTAIN',
 ] as const;
 export type CrmMailReplyOutcomeValue = (typeof CRM_MAIL_REPLY_OUTCOME_VALUES)[number];
 
