@@ -119,6 +119,17 @@ The button is off while the list shows nothing. One export reads at most 500 req
 
 To export one audit's requests as a CSV file instead, choose that audit in the **{{ui:audits.evidenceRequests.filterAudit}}** filter, then click **{{ui:audits.evidenceRequests.exportCsv}}**. The file names people, not their email addresses. Drafts are in it only for people doing audit fieldwork.
 
+### Find and replace across an audit's requests
+
+In an audit firm's client workspace, change a text across one audit's request titles and descriptions at once, for example last year's date in every request copied forward. On the [{{ui:nav.audits}}](audits.md) page, click the audit's row to open it beside the list, then click **{{ui:audits.evidenceRequests.panel.findReplace}}** under **{{ui:audits.hub.evidenceRequests}}**. It is offered to people doing audit fieldwork while the audit is not completed or cancelled.
+
+1. Type the text in **{{ui:audits.evidenceRequests.findReplace.find}}** and what it becomes in **{{ui:audits.evidenceRequests.findReplace.replacement}}**. The text is found exactly as typed, not as a pattern. Capital letters are ignored unless you switch on **{{ui:audits.evidenceRequests.findReplace.matchCase}}**. Untick **{{ui:audits.evidenceRequests.findReplace.inTitles}}** or **{{ui:audits.evidenceRequests.findReplace.inDescriptions}}** to leave one of them alone.
+2. Click **{{ui:audits.evidenceRequests.findReplace.preview}}**. Each request the text is in is listed with its new title, and the changed part of its description before and after. Nothing has changed yet.
+3. A request you cannot change says why and cannot be ticked. You change only the requests you ask for yourself, while they are drafts, open or returned. A title that would become empty or too long is left as it is too. Untick any other request you want left alone.
+4. Click the replace button, which shows how many requests are ticked. The result lists what changed and what was left as it is.
+
+If somebody edits a request between your preview and your replacement, that request is left as it is, so nothing is changed that you did not see. Preview again to include it. Changing the text or the options after a preview asks for a new preview. Each change is recorded in the request's history. Nobody is notified: the client sees the new wording when they next open the request.
+
 ## Staying informed
 
 - **The bell.** When a request moves, the people it concerns hear of it, never the person who moved it. The people asked hear when it is sent to them, returned, or reopened; the requesters hear when an answer is submitted; both sides hear when it is accepted or cancelled. Someone added to a request that is already out hears of it as if it had just been sent. A draft tells nobody, and choosing **{{ui:audits.evidenceRequests.email.skip}}** skips only the email, never the bell.
