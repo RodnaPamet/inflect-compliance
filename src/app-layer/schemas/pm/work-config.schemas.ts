@@ -2,13 +2,15 @@
  * Request schemas for the PM module's teams, workflow states, projects, work
  * item types and labels (Islestone module A2; Islestone's
  * `src/lib/schemas/work-config.ts`, same licensor; estimate units, due dates,
- * templates, initiatives and field sets arrive with their areas). Every body
+ * templates and initiatives arrive with their areas; the field-set rules are
+ * A10b's). Every body
  * is strict: a field the route does not take is a 400.
  */
 import { z } from 'zod';
 
 import { WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { COLOR_PATTERN, WORK_ITEM_TYPE_ICONS } from '@/app-layer/domain/pm/work-item-type-icons';
+import { CONFIGURABLE_BUILT_IN_FIELDS, FIELD_REQUIREMENTS } from '@/lib/pm/work-items/field-sets';
 
 const Id = z.string().min(1).max(64);
 const Name = z.string().trim().min(1).max(100);
@@ -55,6 +57,12 @@ export const UpdateWorkItemTypeSchema = z
         position: PositionSchema.optional(),
     })
     .strict();
+
+/** One built-in field's rule for a type (A10b). The usecase refuses REQUIRED for the answer. */
+export const SetTypeFieldSchema = z.object({ field: z.enum(CONFIGURABLE_BUILT_IN_FIELDS), requirement: z.enum(FIELD_REQUIREMENTS) }).strict();
+
+/** One custom field's rule for a type, in the field's project (A10b). */
+export const SetProjectTypeFieldSchema = z.object({ typeId: Id, customFieldId: Id, requirement: z.enum(FIELD_REQUIREMENTS) }).strict();
 
 export const CreateLabelSchema = z.object({ name: Name, teamId: Id.nullish(), color: Color.nullish() }).strict();
 export const UpdateLabelSchema = z.object({ name: Name.optional(), color: Color.nullable().optional() }).strict();

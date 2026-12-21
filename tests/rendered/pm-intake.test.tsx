@@ -123,6 +123,7 @@ const CONFIG: WorkItemViewConfig = {
     customFields: [],
     cycles: [],
     milestones: [],
+    fieldSetEntries: [],
 };
 const ITEMS: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
 const TRIAGE: IntakeAffordances = { view: true, triage: true, createItems: true, manage: false };

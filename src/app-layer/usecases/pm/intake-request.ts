@@ -421,7 +421,8 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                     dueDate: input.dueDate ?? null,
                     customFields: plan.customFields,
                 },
-                { metadata: { intakeRequestId: r.id, intakeChannel: r.channel } },
+                // An answer mapped to a field the type hides is skipped and named, never a refusal (A10b).
+                { projected: 'customFields', metadata: { intakeRequestId: r.id, intakeChannel: r.channel } },
             );
 
             await claim(db, ctx, r, 'accept', { decidedAt: new Date(), decidedByUserId: ctx.userId, workItemId: created.id, snoozedUntil: null, snoozedByUserId: null });

@@ -2049,6 +2049,36 @@ As built (A10a, waiting on):
   public API field (A37). Islestone's My Work section "Waiting on me" and the
   `waitingOnId=me` filter are its sub-phase 2.7a, which no area lists yet.
 
+As built (A10b1, field sets on the server):
+- **A rule** (`WorkItemTypeField`) says whether one field is required,
+  optional or hidden for a type. A built-in field's rule is the workspace's,
+  set under `pm_admin.manage`; a custom field's is its project's, set under
+  `pm_projects.edit`; everyone who reads projects reads both. No row means the
+  default: optional, and the answer hidden. The table's CHECKs hold the shape,
+  the ten field names and "the answer is never required"; two partial uniques
+  hold one rule per type and field. The rules are evaluated in one place
+  (`src/lib/pm/work-items/field-sets.ts`), which the server and every form use.
+- **What a write is asked** (`usecases/pm/field-set.ts`): a create of an open
+  item fills every required field and names no hidden one; a write that
+  empties a required field of an open item is refused; a change of type is
+  checked against the new type's whole set; a bulk write is all or nothing and
+  names the item. A closed item is never refused for a missing field, an
+  archived custom field is never required, and an existing item is not
+  rewritten when a rule changes. Refusals are 400s with the reason
+  (`FIELD_SET_UNMET`, `FIELD_HIDDEN`), the field keys and their names.
+- **What A7 and A8 left for this**: a hidden value an item template, a project
+  template, a repeat's source or an intake answer brings is skipped and named
+  (`templateSkipped`, and `fieldSetSkipped` in the audit row), while a
+  required field they leave empty refuses the create, sub-items and starter
+  items included. A repeat whose copy would be refused goes on hold with
+  `FIELD_SET_UNMET` instead of failing each night, and makes that occurrence
+  once resumed. Accepting an intake request is checked as any create. A project
+  template carries the project's custom-field rules by name; one saved before
+  this reads as before.
+- **Left out**: the goal (A16) and the estimate (A19), which widen the CHECK
+  and the list with their areas; the API's own refusal shape (A37) and the
+  imports' use of the checks (A39, A40).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
