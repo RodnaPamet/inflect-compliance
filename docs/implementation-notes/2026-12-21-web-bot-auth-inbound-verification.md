@@ -83,7 +83,7 @@ asks for more is `REFUSED` with reason `ROBOTS`.
 | `src/app-layer/services/vendor-monitoring/tls-provider.ts` | waits its turn |
 | `src/app-layer/automation/webhook-safety.ts` | `EgressPolicy.publicOnly` |
 | `src/lib/trust-center/signed-visit.ts`, `agent-visits.ts` | the label, and the count |
-| `prisma/migrations/20261221150000_trust_center_agent_visit_day/` | the table, its CHECKs, RLS and grants |
+| `prisma/migrations/20261221190000_trust_center_agent_visit_day/` | the table, its CHECKs, RLS and grants |
 | `src/app-layer/jobs/data-lifecycle.ts` | the 365-day purge |
 | `usecases/trust-center.ts`, `AgentVisitsAdmin.tsx` | the admin section |
 | `evals/web-bot-auth/` | vectors, and the record of Cloudflare's validator |
