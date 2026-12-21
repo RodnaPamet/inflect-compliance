@@ -7,8 +7,7 @@ inflect · agentic · agent code execution · design v1 · 2026-12-19
 > its refusal of model-written code (D-L1-17). The capability is on for the
 > Tool Runner since Step 6 and for Managed Agents since Step 7, behind the
 > keys below. The **Current state** section is true today; the **Roadmap**
-> section is the plan, one pull request per step; Steps 0 to 6 are built, and
-> Step 7's engine half.
+> section is the plan, one pull request per step; Steps 0 to 7 are built.
 > This document is the source
 > of truth for intent. If the code contradicts a fact here, the code wins and
 > the pull request that finds it corrects this document. If a step would have
@@ -432,7 +431,8 @@ been waiting for.
   `LOCAL_ONLY` workspace keeps its route; executing code is internal either
   way.
 - **The DPIA gains a section** (Step 7): a new processing operation over
-  tenant data, inside the deployment.
+  tenant data, inside the deployment. It is its own assessment,
+  [`agent-code-execution-dpia.md`](./agent-code-execution-dpia.md).
 
 ### Engines
 
@@ -596,16 +596,28 @@ image is deployed.
 **Done when** the driver conformance suite's code scenarios pass for every
 engine whose `RUNS_CODE` entry is true.
 
-The engine half is built: Managed Agents runs code (`RUNS_CODE` true, in a
+Built. Managed Agents runs code (`RUNS_CODE` true, in a
 commit of its own), and the code scenarios
 (`tests/helpers/driver-conformance-code.ts`: a program reads this run's own
 result, an input from elsewhere is refused, a kill during a program deletes
 its sandbox) pass for the Tool Runner and Managed Agents over a real database,
 their real drivers and the fake gateway
 (`tests/integration/driver-conformance-code.test.ts`, which fails for an
-engine whose entry is true and that has no adapter). The evidence half (the
-DPIA section, the skill and its record, the governance pack's inventory) is
-the next pull request.
+engine whose entry is true and that has no adapter).
+
+The evidence half is in the same pull request:
+
+- The assessment is its own document,
+  [`agent-code-execution-dpia.md`](./agent-code-execution-dpia.md), signed by
+  the owner's merge as the harness scanner's is.
+- The skill is `tool-result-analysis`: exact figures over this run's own tool
+  results, with numerator and denominator, exclusions counted, and no figure
+  over an empty population. Its evaluation set's task cases have exact
+  answers computed from fixture rows; its record comes from the "Skill
+  evaluation records" workflow.
+- The governance pack's inventory carries `codeExecutionGranted` per agent and
+  the measure `inventory.agents_granted_code_execution`, which counts the
+  grant, one key of four, not the use.
 
 ### Step H — Hardening
 

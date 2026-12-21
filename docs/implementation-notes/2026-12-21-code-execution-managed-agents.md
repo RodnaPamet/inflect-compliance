@@ -1,4 +1,4 @@
-# 2026-12-21 — Agent code execution, Step 7: Managed Agents runs code
+# 2026-12-21 — Agent code execution, Step 7: Managed Agents runs code, and the evidence
 
 **Commit:** see the pull request for Step 7's engine half (#6552).
 
@@ -44,6 +44,9 @@ Tool Runner's fake Messages API and the faux Managed Agents workspace).
 | `tests/helpers/managed-agents-faux.ts` | A scripted call may build its input from earlier call ids; `customCalls` lists them |
 | `tests/helpers/driver-conformance-code.ts` | The code scenarios |
 | `tests/integration/driver-conformance-code.test.ts` | The two adapters and the "every code engine has one" check |
+| `docs/agent-code-execution-dpia.md` | The assessment of the processing, signed by the owner's merge |
+| `src/lib/agentic/flue/skills/tool-result-analysis/` | The data-analysis skill, its evaluation set and the record the workflow made |
+| `src/app-layer/usecases/agent-governance-reports.ts`, `report-definitions.ts`, `pack-document.ts` | The inventory's `codeExecutionGranted` and `inventory.agents_granted_code_execution` |
 
 ## Decisions
 
@@ -63,3 +66,13 @@ Tool Runner's fake Messages API and the faux Managed Agents workspace).
 - **The definition is shared, not copied.** Provisioning reads
   `RUN_CODE_TOOL_DEFINITION`, the object the tool itself is built from, so the
   agent's declared schema cannot drift from what the arm parses.
+- **The assessment is its own document**, not a section of the harness
+  scanner's: the processing, its data and its safeguards share nothing with the
+  scanner's, and a separate document is reopened on its own triggers.
+- **The skill's task cases are exact arithmetic over fixture rows**, each with
+  the likely wrong answer forbidden (summing across currencies, counting an
+  empty value as zero, a percentage over an empty population), because the
+  record is made with no tools: the cases test what the skill teaches about
+  stating a figure, not the tool call.
+- **The inventory counts the grant, not the use.** A grant is one key of four;
+  the definition says so, so the figure is never read as agents that ran code.

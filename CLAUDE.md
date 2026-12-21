@@ -3749,8 +3749,7 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**. Steps 1 to 6 are built, and Step 7's engine
-half: the Tool Runner and Managed Agents run code where every key below is on;
+the source of truth for intent**. Steps 1 to 7 are built: the Tool Runner and Managed Agents run code where every key below is on;
 Flue is not offered it (D-CX-10: it runs only Inflect's own workflows, none
 needing code). Step 3 is the `run_code` tool
 (`code-execution/run-code-tool.ts`): it rides an invocation's
@@ -3859,6 +3858,13 @@ of the image that workflow scanned on `main`, read back from the registry. Three
   conformance suite** (`tests/helpers/driver-conformance-code.ts`, run by
   `tests/integration/driver-conformance-code.test.ts`, which fails for such an
   engine with no adapter).
+- **The evidence** (Step 7): the processing is assessed in
+  `docs/agent-code-execution-dpia.md` (reopened when what may be copied in, the
+  network, `RUNS_CODE`, where the output goes or where the gateway runs
+  changes); the `tool-result-analysis` skill teaches exact figures with their
+  denominator and no figure over an empty population; the governance pack's
+  inventory names each agent holding the `run_code` grant
+  (`inventory.agents_granted_code_execution`, which counts the key, not the use).
 
 **The run page shows a code step, and a file becomes Evidence only through an
 `EVIDENCE` proposal** (Step 5; owner decisions D-CX-8 and D-CX-9, 2026-12-20).
