@@ -31,7 +31,7 @@ flowchart LR
   P0["Phase 0 · sets and judge<br/>seed-policies set, four case kinds<br/>rag-record schema<br/>D-EV-2 decided"]:::done
   P1["Phase 1 · harness and weekly run<br/>corpus, retrieval figures,<br/>in-process answers, judge<br/>two records committed"]:::done
   P2["Phase 2 · floors and the gate<br/>search_knowledge only<br/>with a passing record"]:::done
-  P3["Phase 3 · drift and distractors<br/>re-run on every revision"]:::todo
+  P3["Phase 3 · drift and distractors<br/>one run per new revision,<br/>figures on /agents/reports"]:::done
   WV["weaviate P2<br/>an index to evaluate"]:::ext
   RT["nemotron-retriever P1"]:::ext
   WV3["weaviate P3<br/>the mount gate"]:::ext
@@ -156,6 +156,9 @@ flowchart LR
 - **A new retriever revision, set or seed corpus is measured once, without
   waiting for Sunday** (3.2, 2026-12-21): see "The run a new revision starts"
   below.
+- **The operator reads the figures in the product** (3.3, 2026-12-21): the
+  Evaluations tab of `/agents/reports`, from the committed records. See "The
+  figures on the reports page" below.
 - **Python runs nowhere in the app image** (G5). An eval harness in Python is
   a CI image, like the garak and ZAP containers.
 
@@ -183,6 +186,34 @@ seed policy leaves a record valid about the text it measured), so a stale
 corpus never takes `search_knowledge` away; it only asks for a measurement.
 The distractor documents, the judge and the answering model are not terms
 either: no floor and no gate reads what they change.
+
+### The figures on the reports page
+
+`/agents/reports?tab=evaluations` shows what each committed record measured:
+the retriever, the models and the spend of every run, and each figure per run
+against its floor. `src/lib/ai/evals/rag-history.ts` reads
+`evals/rag/records` and `evals/rag/sets`, which the runtime image already
+carries for the mount gate, recomputes every figure with
+`checkRagEvaluationRecord` and holds it to the gate's own floors. It calls no
+model and reads no workspace data, and only the figures reach the browser.
+
+- **Who sees it.** The figures are about the deployment, not the workspace, so
+  the tab is offered to a workspace of an operator organization
+  (`EVALS_SWITCH_ORG_SLUGS`, the list that decides who may switch the
+  nightlies), to a member who may open the page. Anybody else is shown the
+  assessor pack. Unset, the list names nobody.
+- **When there is a trend.** A line is drawn for a figure once **three**
+  complete runs measured it the same way: the same questions, judge, answer
+  model, corpus text and probe corpus. With fewer, or across a change of
+  judge, the values stand in a list and nothing is drawn. Two records are
+  committed, so no line is drawn yet.
+- **One run per retriever revision.** A record is named by its revision, and a
+  new record for the same revision replaces the old one, so the history grows
+  when the retriever changes and not every Sunday.
+- **Nothing is hidden.** No record is an alert, a record that cannot be read
+  is named with its reason, a run the budget stopped shows no figure, and a
+  figure a run did not measure (noise sensitivity in both committed records)
+  says so.
 
 ### The nightly's switch
 
@@ -525,8 +556,11 @@ G10.
       on a push to `main` ("The run a new revision starts" above). Never on
       every push, never twice for one key, never on a Sunday, at most one a
       day, behind the same switch and share.
-- [ ] 3.3 Per-metric trend on `/agents/reports` (operator view) read from the
-      committed records, not from a live judge.
+- [x] 3.3 The figures on `/agents/reports` (2026-12-21): the Evaluations tab,
+      offered to the operator's own workspaces, read from the committed records
+      and never from a live judge ("The figures on the reports page" above). A
+      trend line needs three comparable runs, so with today's two records the
+      tab shows the values and draws none.
 
 ## Evals for this framework
 
