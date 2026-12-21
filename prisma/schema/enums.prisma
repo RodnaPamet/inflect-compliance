@@ -4084,3 +4084,37 @@ enum ErpImportKind {
 
   @@schema("public")
 }
+
+/// An ERP book's state (P14.2): open for entries, or archived (read only).
+enum ErpBookStatus {
+  OPEN
+  ARCHIVED
+
+  @@schema("public")
+}
+
+/// An ERP fiscal period's state (P14.2). A closed period never reopens.
+enum ErpPeriodStatus {
+  OPEN
+  CLOSED
+
+  @@schema("public")
+}
+
+/// A book's VAT status under an accounting policy (P14.2).
+enum ErpVatStatus {
+  REGISTERED
+  NOT_REGISTERED
+
+  @@schema("public")
+}
+
+/// An accounting policy revision's state (P14.2). Drafted by one person and
+/// approved or rejected by another; an approved revision is never changed.
+enum ErpPolicyStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}

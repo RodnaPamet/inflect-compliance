@@ -22480,7 +22480,13 @@
       "WORK_ITEMS_WAITING_ON_CLEARED_ON_MEMBER_REMOVAL": "Изчистен изчакван човек при премахване на член",
       "EVIDENCE_REQUEST_RELATED": "Свързване на заявки за доказателства",
       "EVIDENCE_REQUEST_UNRELATED": "Премахване на връзка между заявки за доказателства",
-      "EVIDENCE_REQUESTS_REPLACED": "Намиране и замяна в заявки за доказателства"
+      "EVIDENCE_REQUESTS_REPLACED": "Намиране и замяна в заявки за доказателства",
+      "ERP_BOOK_OPENED": "Открита счетоводна книга",
+      "ERP_PERIOD_OPENED": "Открит отчетен период",
+      "ERP_PERIOD_CLOSED": "Приключен отчетен период",
+      "ERP_POLICY_DRAFTED": "Изготвена редакция на счетоводната политика",
+      "ERP_POLICY_APPROVED": "Одобрена редакция на счетоводната политика",
+      "ERP_POLICY_REJECTED": "Отхвърлена редакция на счетоводната политика"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22994,6 +23000,9 @@
       "erp_supplier": "Доставчик в счетоводството",
       "erp_tax_registration": "Данъчна регистрация",
       "erp_unit": "Мерна единица",
+      "erp_book": "Счетоводна книга",
+      "erp_fiscal_period": "Отчетен период",
+      "erp_accounting_policy": "Счетоводна политика",
       "time_entry": "Запис за време",
       "billable_rate": "Ставка за фактуриране",
       "timesheet": "Отчет за работното време",

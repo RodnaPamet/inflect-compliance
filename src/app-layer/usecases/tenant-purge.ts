@@ -133,6 +133,14 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'AuditWorkpaperFinding',
     'AuditWorkpaperNarrative',
     'AuditWorkpaperSampleReview',
+    // Inflect Business P14.2 (U21): an ERP book, its fiscal periods and its
+    // accounting policy revisions are statutory accounting records, kept ten
+    // years (`ERP_STATUTORY_RETENTION_YEARS`). The periods and policies
+    // cascade only from the book, which is retained with them; people are
+    // plain ids, so nothing the purge deletes reaches them.
+    'ErpAccountingPolicy',
+    'ErpBook',
+    'ErpFiscalPeriod',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

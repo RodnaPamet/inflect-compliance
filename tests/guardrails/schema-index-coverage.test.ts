@@ -893,6 +893,15 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpCrmMapping:
         'usecases/erp/record-mappings.ts reads the mappings in force for one CRM or ERP record (served by the partial uniques ' +
         'and [tenantId, crmEntity, crmRecordId]) and lists a workspace\'s mappings bounded at take 200 over [tenantId, ...].',
+    ErpBook:
+        'usecases/erp/books.ts::listErpBooks lists a workspace\'s books (equality on tenantId, ORDER BY createdAt, take 100), ' +
+        'served by [tenantId, status] and the unique [tenantId, code]: a workspace keeps a handful of books.',
+    ErpFiscalPeriod:
+        'usecases/erp/books.ts reads one book\'s periods (equality on tenantId and bookId, ORDER BY startsOn, take 1200), ' +
+        'served by [tenantId, bookId, startsOn].',
+    ErpAccountingPolicy:
+        'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
+        'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
