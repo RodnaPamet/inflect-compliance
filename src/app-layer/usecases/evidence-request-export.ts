@@ -24,7 +24,6 @@
 import { runInTenantContext } from '@/lib/db-context';
 import { ConflictError } from '@/lib/errors/types';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
-import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 import {
     CLIENT_REQUEST_FILTER_KEYS,
     REQUEST_FILTER_KEYS,
@@ -114,7 +113,8 @@ export async function exportEvidenceRequestsWorkbook(
     if (requests.length === 0) throw nothingToExport();
 
     const auditEdition = (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT';
-    const fieldwork = mayDoAuditFieldwork(ctx);
+    // The list counts notes only for someone who may read them (4Ue); null for anybody else.
+    const fieldwork = requests.some((r) => r.noteCount !== null && r.noteCount !== undefined);
     const restrictions = auditEdition ? await readRestrictions(ctx, requests.map((r) => r.id)) : new Map<string, RequestRestrictions>();
     const w = requestExportWording(locale);
     const c = w.columns;
