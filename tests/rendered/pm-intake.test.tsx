@@ -159,6 +159,9 @@ const detail = (r: IntakeRequestRow, extra: Partial<IntakeRequestDetail> = {}): 
     workItemKey: null,
     mergedIntoWorkItemKey: null,
     mergedRequestCount: 0,
+    requesterName: null,
+    requesterEmail: null,
+    requesterUpdates: 'NONE',
     ...extra,
 });
 const CRASH = row('r-1', 'Crash on save');
