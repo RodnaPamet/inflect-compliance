@@ -76,6 +76,32 @@ export function AssigneePicker({ value, onChange, ...common }: PickerCommon & { 
     );
 }
 
+/**
+ * Whom an open item waits on (A10a; Islestone's 2.4b): an active member, or
+ * nobody. The assignee's roster (its owner decision 103); it never makes the
+ * person accountable.
+ */
+export function WaitingOnPicker({ value, onChange, ...common }: PickerCommon & { value: string | null; onChange: (userId: string | null) => void }) {
+    const tWaiting = useTranslations('modules.pm.workItems');
+    const { members, isLoading } = useMembers();
+    const options = useMemo<ComboboxOption[]>(
+        () => [{ value: '', label: tWaiting('detail.waitingOnNobody') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tWaiting('detail.unknownMember') }))],
+        [members, tWaiting],
+    );
+    return (
+        <Combobox
+            id={common.id}
+            disabled={common.disabled}
+            selected={options.find((o) => o.value === (value ?? '')) ?? null}
+            setSelected={(o) => o && (o.value || null) !== value && onChange(o.value || null)}
+            options={isLoading ? undefined : options}
+            caret
+            searchPlaceholder={tWaiting('detail.searchMembers')}
+            buttonProps={common.label ? { 'aria-label': common.label } : undefined}
+        />
+    );
+}
+
 export function PriorityPicker({ value, onChange, ...common }: PickerCommon & { value: WorkItemPriority; onChange: (p: WorkItemPriority) => void }) {
     const tPriority = useTranslations('modules.pm.workItems');
     const options = useMemo<ComboboxOption[]>(() => PRIORITY_ORDER.map((p) => ({ value: p, label: tPriority(`priority.${p}`) })), [tPriority]);

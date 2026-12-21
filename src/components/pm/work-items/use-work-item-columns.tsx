@@ -68,6 +68,8 @@ export function useWorkItemColumns() {
                 header: tCols('col.milestone'),
                 cell: ({ row }) => (row.original.milestoneId ? config.milestoneById.get(row.original.milestoneId)?.name ?? '' : ''),
             },
+            // A10a: whom an open item waits on.
+            { id: 'waitingOn', header: tCols('col.waitingOn'), cell: ({ row }) => (row.original.waitingOnUserId ? (memberName(row.original.waitingOnUserId) ?? tCols('detail.formerMember')) : '') },
             ...config.customFields
                 .filter((f) => !f.archived)
                 .map((field): ColumnDef<WorkItemRow> => ({
@@ -107,6 +109,7 @@ export function useWorkItemColumnChoices() {
             { id: 'type', label: tChoice('col.type'), defaultVisible: false },
             { id: 'cycle', label: tChoice('col.cycle'), defaultVisible: false },
             { id: 'milestone', label: tChoice('col.milestone'), defaultVisible: false },
+            { id: 'waitingOn', label: tChoice('col.waitingOn'), defaultVisible: false },
             ...config.customFields.filter((f) => !f.archived).map((f) => ({ id: `cf:${f.id}`, label: f.name, defaultVisible: false })),
         ],
         [tChoice, config],

@@ -13,8 +13,8 @@ import type { PrismaTx } from '@/lib/db-context';
 
 export class WorkItemMemberRepository {
     /**
-     * Lock every item that names `userId` (its assignee, or a person value of
-     * one of its fields), deleted ones included, in id order, in one
+     * Lock every item that names `userId` (its assignee, the person it waits
+     * on, or a person value of one of its fields), deleted ones included, in id order, in one
      * statement, so the removal takes its item locks in a single order.
      */
     static async lockItemsNamingMember(db: PrismaTx, tenantId: string, userId: string): Promise<string[]> {
@@ -23,6 +23,8 @@ export class WorkItemMemberRepository {
              WHERE w."tenantId" = ${tenantId}
                AND w."id" IN (
                    SELECT a."id" FROM pm."WorkItem" a WHERE a."tenantId" = ${tenantId} AND a."assigneeId" = ${userId}
+                   UNION
+                   SELECT b."id" FROM pm."WorkItem" b WHERE b."tenantId" = ${tenantId} AND b."waitingOnUserId" = ${userId}
                    UNION
                    SELECT v."workItemId" FROM pm."CustomFieldValue" v WHERE v."tenantId" = ${tenantId} AND v."userId" = ${userId})
              ORDER BY w."id"
@@ -41,6 +43,17 @@ export class WorkItemMemberRepository {
             UPDATE pm."WorkItem"
                SET "assigneeId" = NULL, "version" = "version" + 1, "updatedAt" = now()
              WHERE "tenantId" = ${tenantId} AND "assigneeId" = ${userId}`;
+    }
+
+    /**
+     * Clear `userId` from every item that waits on them (A10a), each version
+     * increased. The predicate decides the rows, as `unassignAll`'s does.
+     */
+    static async clearWaitingOnAll(db: PrismaTx, tenantId: string, userId: string): Promise<number> {
+        return db.$executeRaw`
+            UPDATE pm."WorkItem"
+               SET "waitingOnUserId" = NULL, "version" = "version" + 1, "updatedAt" = now()
+             WHERE "tenantId" = ${tenantId} AND "waitingOnUserId" = ${userId}`;
     }
 
     /**

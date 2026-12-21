@@ -343,8 +343,9 @@ export interface AcceptIntakeInput {
     assigneeId?: string | null;
     labelIds?: string[];
     cycleId?: string | null;
-    /** A milestone of the target project (A7a), and dates. */
+    /** A milestone of the target project (A7a), who the item waits on (A10a), and dates. */
     milestoneId?: string | null;
+    waitingOnUserId?: string | null;
     startDate?: string | null;
     dueDate?: string | null;
     /** Overrides the request's title or text for the item. */
@@ -415,6 +416,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                     labelIds: input.labelIds,
                     cycleId: input.cycleId ?? null,
                     milestoneId: input.milestoneId ?? null,
+                    waitingOnUserId: input.waitingOnUserId ?? null,
                     startDate: input.startDate ?? null,
                     dueDate: input.dueDate ?? null,
                     customFields: plan.customFields,
