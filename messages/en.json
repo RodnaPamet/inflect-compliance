@@ -22006,6 +22006,7 @@
       "WORKFLOW_STATE_UPDATED": "Workflow state updated",
       "WORKFLOW_STATE_DELETED": "Workflow state deleted",
       "WORK_ITEM_TYPE_CREATED": "Work item type created",
+      "WORK_ITEM_TYPE_FIELD_SET": "Field rule changed for a work item type",
       "WORK_ITEM_TYPE_UPDATED": "Work item type updated",
       "LABEL_CREATED": "Label created",
       "LABEL_UPDATED": "Label updated",
@@ -22539,6 +22540,7 @@
       "project_key_prefix": "Project key prefix",
       "project_key_sequence": "Project key sequence",
       "work_item_type": "Work item type",
+      "work_item_type_field": "Field rule of a work item type",
       "work_item": "Work item",
       "work_item_key_alias": "Work item key alias",
       "work_item_relation": "Work item relation",
@@ -29112,7 +29114,8 @@
             "SOURCE_DELETED": "On hold: this work item was deleted.",
             "PROJECT_ARCHIVED": "On hold: the project is archived.",
             "ENDED": "Ended: the last copy has been made.",
-            "HELD_BY_MEMBER": "On hold. Resume it to make copies again."
+            "HELD_BY_MEMBER": "On hold. Resume it to make copies again.",
+            "FIELD_SET_UNMET": "On hold: a copy would break its type's field set (a required field it cannot fill). Change the item or the type's fields, then resume it."
           },
           "dialogTitle": "Repeat",
           "dialogDescription": "Copies of this work item are made on a schedule, counted from its due date, as you.",

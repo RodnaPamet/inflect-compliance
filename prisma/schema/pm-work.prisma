@@ -110,6 +110,8 @@ model Project {
   /// A5a: the project's custom fields and its saved views.
   customFields CustomField[]
   savedViews   SavedView[]
+  /// A10b: the project's custom-field rules per type.
+  typeFields   WorkItemTypeField[]
   /// A7a: the project's milestones.
   milestones   Milestone[]
   /// A7c: the project's item templates.
@@ -184,6 +186,8 @@ model WorkItemType {
   workItems WorkItem[]
   /// A7c: the item templates of this type (RESTRICT: a type an active template names is not deleted).
   templates WorkItemTemplate[]
+  /// A10b: which fields the type requires or hides.
+  fields    WorkItemTypeField[]
 
   @@unique([tenantId, name])
   @@unique([id, tenantId])
