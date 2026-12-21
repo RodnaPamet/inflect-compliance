@@ -56,6 +56,7 @@ import {
 } from '@/lib/agentic/a2a/host-consumer';
 import { tryAdmitHostConsumer } from '@/app-layer/usecases/a2a-host-consumer-admission';
 import { issueHostConsumerToken } from '@/app-layer/usecases/a2a-host-consumer-token';
+import { A2A_WITHHELD_ANSWER_TEXT } from '@/app-layer/usecases/a2a-run-answer';
 
 const prisma: PrismaClient = prismaTestClient();
 
@@ -801,6 +802,70 @@ describe('a host consumer message, end to end (#5317)', () => {
         }).toEqual({ kind: undefined, state: 'TASK_STATE_COMPLETED', role: 'ROLE_AGENT', part: ['text'], artifactPart: ['data'] });
         const v03 = await tasksGet(T1, run.id, 'rpc-v03-get');
         expect(JSON.parse(v03.body).result).toMatchObject({ kind: 'task', status: { state: 'completed', message: { role: 'agent' } } });
+    });
+
+    it('an answer the egress guard flags is withheld with its WORDS, in every shape a host reads it', async () => {
+        const { handleInboundA2a } = await import('@/app-layer/usecases/a2a-inbound');
+        // A key SHAPE minted here, so no such string is in the repository.
+        const secret = ['AK', 'IA'].join('') + crypto.randomBytes(16).reduce((k, b) => k + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[b % 32], '');
+        const settledRun = async (key: string, answer: string) => {
+            const run = await prisma.workflowRun.create({
+                data: {
+                    tenantId: T1,
+                    workflowKey: 'sap-transaction-review',
+                    status: 'COMPLETED',
+                    inboundHostConsumerId: world[T1].consumerId,
+                    inboundHostMessageId: `hc-msg-${key}`,
+                },
+            });
+            await prisma.aiDecisionLog.create({
+                data: {
+                    tenantId: T1,
+                    feature: 'agentic-run:sap-transaction-review',
+                    provider: 'anthropic',
+                    inputDigest: `digest-${key}`,
+                    outputSummary: answer,
+                    sessionRef: run.id,
+                },
+            });
+            return run.id;
+        };
+        const read = async (method: string, id: string, rpcId: string, protocolVersion: string | null) => {
+            const res = await handleInboundA2a({
+                tenantSlug: T1,
+                authorization: `Bearer ${tokenFor(T1)}`,
+                receiptHeader: null,
+                protocolVersion,
+                body: JSON.stringify({ jsonrpc: '2.0', id: rpcId, method, params: { id } }),
+                requestId: `req-${rpcId}`,
+            });
+            expect(res.status).toBe(200);
+            return res.stream ? new Response(res.stream).text() : res.body;
+        };
+
+        const leaking = await settledRun('leaking', `Document 4500012345 carries the reference ${secret}.`);
+        const reads = [
+            ['tasks/get', null, 'completed'],
+            ['GetTask', '1.0', 'TASK_STATE_COMPLETED'],
+            ['SubscribeToTask', '1.0', 'TASK_STATE_COMPLETED'],
+        ] as const;
+        for (const [method, version, state] of reads) {
+            const body = await read(method, leaking, `rpc-leak-${method}`, version);
+            // The key's own characters nowhere in the bytes that leave; the
+            // task still says how it ended, and says that words were withheld.
+            expect({ method, leaked: body.includes(secret) }).toEqual({ method, leaked: false });
+            expect({ method, tells: body.includes(A2A_WITHHELD_ANSWER_TEXT), state: body.includes(`"${state}"`) }).toEqual({
+                method,
+                tells: true,
+                state: true,
+            });
+        }
+
+        // The control: an ordinary answer leaves whole, so nothing above is a
+        // guard that withholds everything.
+        const ordinary = 'Document 4500012345 breaches CTL-SOD-01: creator and approver are the same user.';
+        const clean = await read('tasks/get', await settledRun('clean', ordinary), 'rpc-clean', null);
+        expect(JSON.parse(clean).result.status.message.parts[0].text).toBe(ordinary);
     });
 
     it('a write failure that is not a unique violation is thrown, not answered REPLAY', async () => {
