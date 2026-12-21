@@ -531,6 +531,7 @@ model Tenant {
   pmCustomFieldOptions  CustomFieldOption[]
   pmCustomFieldValues   CustomFieldValue[]
   pmSavedViews          SavedView[]
+  pmWorkItemTypeFields  WorkItemTypeField[]
   // A6: cycles, cycle schedules and the transition record.
   pmCycleSchedules      CycleSchedule[]
   pmCycles              Cycle[]

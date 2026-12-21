@@ -9,7 +9,10 @@
 //  `sortKey`s, the one-column CHECK and the text cap on `CustomFieldValue`,
 //  its two partial uniques, row-level security with `module_visibility`, and
 //  the grants. The list's sorts and field filters (the priority rank, the sort
-//  indexes) are A5b's.
+//  indexes) are A5b's. The field sets (`WorkItemTypeField`) are A10b's:
+//  migration `20261222110100_pm_field_sets` holds its CHECKs, its two partial
+//  uniques, its row-level security and its grant
+//  (tests/integration/pm-field-sets.test.ts).
 // ─────────────────────────────────────────────────────────────────
 
 /// A typed field a project defines ("Field" in the UI). The type never
@@ -31,8 +34,12 @@ model CustomField {
   project Project             @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
   options CustomFieldOption[]
   values  CustomFieldValue[]
+  /// A10b: the types that require this field or hide it.
+  typeFields WorkItemTypeField[]
 
   @@unique([id, tenantId])
+  /// Target of the field rule's composite FK (A10b): a rule sits in its field's project.
+  @@unique([id, projectId, tenantId])
   /// Target of the value's composite FK: a value carries its field's type and
   /// project, so neither can disagree with the field.
   @@unique([id, type, projectId, tenantId])
@@ -144,6 +151,36 @@ model SavedView {
   @@schema("pm")
 }
 
+/// One rule of a type's field set (A10b; Islestone's owner decisions 101 and
+/// 108 to 112): whether one field is required, optional or hidden for a type.
+/// A built-in field's rule is the workspace's (`builtInField`, no project); a
+/// custom field's is its project's (`customFieldId` and `projectId`). A field
+/// with no row takes its default: optional, and the answer hidden. The CHECKs
+/// (one field, its scope, the known names, the answer never required) and the
+/// two partial uniques (one rule per type and field) are in SQL.
+model WorkItemTypeField {
+  id            String           @id @default(cuid())
+  tenantId      String
+  typeId        String
+  projectId     String?
+  /// One of `CONFIGURABLE_BUILT_IN_FIELDS` (`src/lib/pm/work-items/field-sets.ts`).
+  builtInField  String?
+  customFieldId String?
+  requirement   FieldRequirement
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type        WorkItemType @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  project     Project?     @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  customField CustomField? @relation(fields: [customFieldId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: Cascade)
+
+  @@index([tenantId, typeId])
+  @@index([tenantId, projectId, typeId])
+  @@index([tenantId, customFieldId])
+  @@schema("pm")
+}
+
 /// The type of a custom field; it never changes.
 enum CustomFieldType {
   TEXT
@@ -172,6 +209,15 @@ enum ViewLayout {
 enum SavedViewVisibility {
   PERSONAL
   SHARED
+
+  @@schema("pm")
+}
+
+/// What a type asks of one field (A10b).
+enum FieldRequirement {
+  REQUIRED
+  OPTIONAL
+  HIDDEN
 
   @@schema("pm")
 }

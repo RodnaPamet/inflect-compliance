@@ -81,6 +81,7 @@ const CONFIG: WorkItemViewConfig = {
     customFields: [],
     cycles: [],
     milestones: [],
+    fieldSetEntries: [],
 };
 const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: false };
 const SAVE: SavedViewAffordances = { savePersonal: true, saveShared: false, moderate: false };
