@@ -1,9 +1,10 @@
 /**
  * Whether a push to `main` made the committed evaluation records stale, and so
- * whether the weekly Ragas run should run once now (Ragas roadmap 3.2,
+ * whether a Ragas measurement is due before the weekly run (Ragas roadmap 3.2,
  * `docs/ai-architecture/ragas.md`). Called by
- * `.github/workflows/rag-eval-on-revision.yml`, which dispatches
- * `rag-eval.yml` when the decision is STALE and does nothing otherwise.
+ * `.github/workflows/rag-eval-on-revision.yml`, which opens an issue saying so
+ * when the decision is STALE and does nothing otherwise. It never starts the
+ * run: that spends money, so a person does.
  *
  * What a record is ABOUT is three things, and its EVALUATION KEY is a hash of
  * them:
@@ -27,15 +28,15 @@
  *
  *   CURRENT      a COMPLETE committed record carries this key
  *   ALREADY_RUN  a run measured this key, or was started for it, before,
- *                whatever became of it. ONE paid run a key, ever: a run that
- *                failed is started again by a person, never by the next push
+ *                whatever became of it. Nobody is asked twice to pay for one
+ *                key: whoever started a run that failed knows it failed
  *   DAY_SPENT    it is Sunday (the weekly run's day, whose shared cap garak
  *                draws on too), or a Ragas run was already started today (UTC).
  *                At most one share a day; the next weekly run measures it
- *   STALE        none of these: run it once
+ *   STALE        none of these: a measurement is due
  *
- * An unreadable record, set or configuration THROWS: the job fails and nothing
- * is spent. Reads files only; the caller passes in the list of past runs.
+ * An unreadable record, set or configuration THROWS: the job fails and says
+ * nothing about what is due. Reads files only; the caller passes in the list of past runs.
  *
  *   npx tsx scripts/rag-eval/rerun.ts --key              # this tree's key, alone
  *   npx tsx scripts/rag-eval/rerun.ts --runs runs.json   # [{displayTitle, createdAt}], from gh run list

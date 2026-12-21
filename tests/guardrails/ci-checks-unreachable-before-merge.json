@@ -156,7 +156,7 @@
     },
     "rag-eval-on-revision.yml:decide": {
         "kind": "never",
-        "reason": "Decides on a push to main whether the retriever revision, the evaluation set or the seed policies moved past every committed Ragas record, and starts rag-eval.yml once if so. It answers a question about main, compared with the runs already started; on a pull request it would pay for a revision nobody has merged.",
+        "reason": "Decides on a push to main whether the retriever revision, the evaluation set or the seed policies moved past every committed Ragas record, and opens an issue saying a measurement is due if so. It answers a question about main, compared with the runs already started; on a pull request it would ask for a measurement of a revision nobody has merged.",
         "coveredBy": "tests/unit/rag-eval-rerun.test.ts, on every PR: the key and the decision, this workflow's configuration held equal to rag-eval.yml's, its paths held to the script's import closure, and its two shell steps run with a stand-in gh. Accepted as post-merge: the GitHub calls themselves."
     },
     "release.yml:release": {

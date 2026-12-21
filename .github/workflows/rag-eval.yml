@@ -15,12 +15,12 @@ run-name: RAG eval (Ragas, weekly) ${{ inputs.evaluation_key }}
 #     settings page's Evaluations card, and stays off on any failure or any
 #     answer but true. A dispatch runs once and asks nothing.
 #
-#   - AND ONCE FOR A NEW EVALUATION KEY (Ragas 3.2).
-#     rag-eval-on-revision.yml dispatches this workflow when a push to main
-#     leaves no committed record about the retriever revision, the set and the
-#     seed corpus the tree now has: one run a key, never on a Sunday, at most
-#     one a day. It passes the key as `evaluation_key`, which names the run and
-#     makes it ask the switch as a scheduled run does. Two runs never overlap.
+#   - A NEW EVALUATION KEY ASKS FOR A PERSON (Ragas 3.2).
+#     rag-eval-on-revision.yml opens an issue when a push to main leaves no
+#     committed record about the retriever revision, the set and the seed corpus
+#     the tree now has. It starts nothing. A person who starts a run for it
+#     passes the key as `evaluation_key`, which names the run, so the next push
+#     knows the key was measured. Two runs never overlap.
 #
 #   - THREE STAGES. (1) CORPUS: scripts/rag-eval/corpus.ts builds, through the
 #     product's own usecases and index job, an answer tenant (the three seeded
@@ -115,7 +115,7 @@ on:
         type: boolean
         default: true
       evaluation_key:
-        description: Set by rag-eval-on-revision.yml, to name the run it started; leave empty
+        description: The key an issue "Ragas measurement due" names, so that this run answers it; otherwise empty
         type: string
         default: ''
   schedule:
@@ -213,9 +213,7 @@ jobs:
         id: key
         env:
           KEY: ${{ secrets.RAGAS_ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY }}
-          # A run rag-eval-on-revision.yml started was asked for by nobody, so
-          # it answers to the switch as a scheduled one does.
-          EVENT: ${{ inputs.evaluation_key && 'schedule' || github.event_name }}
+          EVENT: ${{ github.event_name }}
           # The production switch endpoint (a repository VARIABLE: a URL, not a
           # secret) and the bearer token it checks (a secret, read only here).
           SWITCH_URL: ${{ vars.EVALS_SWITCH_URL }}

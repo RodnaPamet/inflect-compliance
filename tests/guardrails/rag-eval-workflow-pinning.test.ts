@@ -5,9 +5,8 @@
  *      marker, compared here with the real clock (the DAST lesson: a marker
  *      nobody parses never turns red). `continue-on-error` stands only on the
  *      judge step, and only while the marker stands.
- *   2. Off unless switched on: a scheduled run, or one the revision workflow
- *      started (Ragas 3.2), does nothing unless the product's switch for
- *      "ragas" answers true (owner decision 2026-11-27); every later step reads
+ *   2. Off unless switched on: a scheduled run does nothing unless the
+ *      product's switch for "ragas" answers true (owner decision 2026-11-27); every later step reads
  *      the first step's decision. Schedule and dispatch only, one at a time.
  *   3. The model key reaches ONE process, the metering proxy: it is read in the
  *      first step (presence only) and the judge step (which hands it to the
@@ -127,9 +126,7 @@ describe('off unless switched on', () => {
         expect(first.env?.NIGHTLY).toBe('ragas');
         expect(first.env?.SWITCH_URL).toBe('${{ vars.EVALS_SWITCH_URL }}');
         expect(first.env?.SWITCH_TOKEN).toBe('${{ secrets.EVALS_SWITCH_READ_TOKEN }}');
-        // A run started for a new evaluation key answers to the switch as a
-        // scheduled one does; a person's dispatch carries no key and asks nothing.
-        expect(first.env?.EVENT).toBe("${{ inputs.evaluation_key && 'schedule' || github.event_name }}");
+        expect(first.env?.EVENT).toBe('${{ github.event_name }}');
         expect(first.run).toContain('if [ "$EVENT" = "schedule" ] && [ "$ENABLED" != "true" ]; then');
         for (const s of JOB.steps.slice(1)) expect([s.name, s.if ?? '']).toEqual([s.name, expect.stringContaining("steps.key.outputs.present == 'true'")]);
     });

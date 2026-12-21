@@ -31,7 +31,7 @@ flowchart LR
   P0["Phase 0 · sets and judge<br/>seed-policies set, four case kinds<br/>rag-record schema<br/>D-EV-2 decided"]:::done
   P1["Phase 1 · harness and weekly run<br/>corpus, retrieval figures,<br/>in-process answers, judge<br/>two records committed"]:::done
   P2["Phase 2 · floors and the gate<br/>search_knowledge only<br/>with a passing record"]:::done
-  P3["Phase 3 · drift and distractors<br/>one run per new revision,<br/>figures on /agents/reports"]:::done
+  P3["Phase 3 · drift and distractors<br/>an issue per new revision,<br/>figures on /agents/reports"]:::done
   WV["weaviate P2<br/>an index to evaluate"]:::ext
   RT["nemotron-retriever P1"]:::ext
   WV3["weaviate P3<br/>the mount gate"]:::ext
@@ -153,16 +153,16 @@ flowchart LR
   recomputed like the rest. The set, its hash, the measured corpus, the floors
   and both committed records are untouched, so nothing had to be measured
   again to add it.
-- **A new retriever revision, set or seed corpus is measured once, without
-  waiting for Sunday** (3.2, 2026-12-21): see "The run a new revision starts"
-  below.
+- **A new retriever revision, set or seed corpus is reported as due for a
+  measurement, and a person starts the run** (3.2, 2026-12-21): see "When a new
+  revision is due for a measurement" below.
 - **The operator reads the figures in the product** (3.3, 2026-12-21): the
   Evaluations tab of `/agents/reports`, from the committed records. See "The
   figures on the reports page" below.
 - **Python runs nowhere in the app image** (G5). An eval harness in Python is
   a CI image, like the garak and ZAP containers.
 
-### The run a new revision starts
+### When a new revision is due for a measurement
 
 `.github/workflows/rag-eval-on-revision.yml` runs on a push to `main` that
 touches a file the evaluation key is computed from. It holds no model key and
@@ -174,15 +174,18 @@ committed record, and decides:
 | Decision | When | What happens |
 | --- | --- | --- |
 | `CURRENT` | a COMPLETE committed record carries this key | nothing |
-| `ALREADY_RUN` | a run measured this key or was started for it, whatever became of it | nothing: one paid run a key, and a failed one is started again by a person |
+| `ALREADY_RUN` | a run measured this key or was started for it, whatever became of it | nothing: nobody is asked twice to pay for one key |
 | `DAY_SPENT` | it is Sunday, or a Ragas run was already started today (UTC) | nothing: the next weekly run measures it |
-| `STALE` | none of these | `rag-eval.yml` is started once |
+| `STALE` | none of these | an issue, `Ragas measurement due: <key>`, with the command that starts the run |
 
-The run it starts is the weekly run in every other respect: the same USD 10.00
-share through the same proxy, the same floors, and the product's switch asked
-first. An unreadable record, set, configuration or list of runs fails the job
-and starts nothing. The corpus is not a term of the mount gate (a reworded
-seed policy leaves a record valid about the text it measured), so a stale
+**It starts no run.** A run outside Sunday costs about USD 4.70, so a person
+starts each one, or closes the issue and leaves the key to the weekly run; a
+key has one issue, open or closed, so nobody is asked again. The workflow may
+read the past runs and write an issue, and cannot dispatch anything. The run a
+person starts carries the key in its title and is the weekly run in every
+other respect: the same USD 10.00 share through the same proxy, and the same
+floors. An unreadable record, set, configuration or list of runs fails the
+job. The corpus is not a term of the mount gate (a reworded seed policy leaves a record valid about the text it measured), so a stale
 corpus never takes `search_knowledge` away; it only asks for a measurement.
 The distractor documents, the judge and the answering model are not terms
 either: no floor and no gate reads what they change.
@@ -225,8 +228,7 @@ org owner of an operator organization (named in `EVALS_SWITCH_ORG_SLUGS`)
 gets the switch; every change is audited `ORG_EVAL_NIGHTLY_SWITCHED` on that
 organization's chain.
 
-On each scheduled run, and on a run a new revision started, the first step of
-`rag-eval.yml` asks production,
+On each scheduled run the first step of `rag-eval.yml` asks production,
 `GET` on the repository variable `EVALS_SWITCH_URL` with
 `Authorization: Bearer` the secret `EVALS_SWITCH_READ_TOKEN`, and runs only
 when the answer's `ragas` is `true`. It fails closed: an unset URL or token, a
@@ -551,11 +553,11 @@ G10.
       is recorded and shown, and floored the way D-EV-12 set the others once
       three COMPLETE records carry it. The first weekly run after this lands
       gives the first figure.
-- [x] 3.2 One run per new evaluation key (2026-12-21): the retriever revision,
-      the set and the seed corpus's text, compared with the committed records
-      on a push to `main` ("The run a new revision starts" above). Never on
-      every push, never twice for one key, never on a Sunday, at most one a
-      day, behind the same switch and share.
+- [x] 3.2 A new evaluation key asks for a measurement (2026-12-21): the
+      retriever revision, the set and the seed corpus's text, compared with the
+      committed records on a push to `main` ("When a new revision is due for a
+      measurement" above). One issue a key, never on every push; the run is a
+      person's to start, because it costs money outside the weekly schedule.
 - [x] 3.3 The figures on `/agents/reports` (2026-12-21): the Evaluations tab,
       offered to the operator's own workspaces, read from the committed records
       and never from a live judge ("The figures on the reports page" above). A

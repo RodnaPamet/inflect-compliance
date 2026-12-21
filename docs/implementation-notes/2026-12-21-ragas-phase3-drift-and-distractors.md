@@ -1,7 +1,8 @@
-# 2026-12-21 — Ragas Phase 3: a distractor pass, one run per new revision, and the figures in the product
+# 2026-12-21 — Ragas Phase 3: a distractor pass, an issue per new revision, and the figures in the product
 
 **Commits:** `feat(evals): distractor pass and one run per new revision (Ragas 3.1, 3.2)`,
-`feat(evals): Ragas figures over time on the agent reports page (Ragas 3.3)`
+`feat(evals): Ragas figures over time on the agent reports page (Ragas 3.3)`,
+`feat(evals): a new revision opens an issue instead of starting a paid run (Ragas 3.2)`
 
 ## Design
 
@@ -22,7 +23,7 @@ distractorPass: { distractorsHash, mode: 'irrelevant', status, asked[],
 many answers had a distractor among their passages). The copy replaces the
 record only when the pass and the TypeScript check both accept it.
 
-**The event run (3.2).**
+**A new revision asks for a measurement (3.2).**
 
 ```
 push to main touching a term of the key
@@ -30,8 +31,8 @@ push to main touching a term of the key
       → rerun.ts --key            this tree's evaluation key
       → past runs, by run title and by artifact name
       → rerun.ts --runs           CURRENT | ALREADY_RUN | DAY_SPENT | STALE
-  STALE → rag-eval.yml dispatched once, titled with the key
-      → asks the product's switch, spends the same share
+  STALE → one issue a key, with the command that starts rag-eval.yml
+      → a person starts the run, titled with the key, or closes the issue
 ```
 
 The evaluation key is a hash of the retriever revision, the set's hash and the
@@ -64,8 +65,8 @@ not carry.
 | `evals/rag/inflect_rag/noise.py` | the judge half of the pass |
 | `scripts/rag-eval/{corpus,answer,check}.ts` | the third tenant, `--pass distractors`, the accepted copy |
 | `scripts/rag-eval/rerun.ts` | the evaluation key and the decision |
-| `.github/workflows/rag-eval.yml` | runs the pass, names its artifact by the key, answers to the switch on an event run |
-| `.github/workflows/rag-eval-on-revision.yml` | decides on a push, starts at most one run |
+| `.github/workflows/rag-eval.yml` | runs the pass, takes the key a person answers, names its artifact by the key |
+| `.github/workflows/rag-eval-on-revision.yml` | decides on a push, opens at most one issue a key |
 | `src/lib/ai/evals/rag-history.ts` | the committed records as figures over time |
 | `src/lib/ai/evals/rag-history-view.ts` | what reaches the browser, types only |
 | `src/lib/evals/eval-operator-workspace.ts` | is this workspace the operator's |
@@ -92,15 +93,20 @@ not carry.
   uploaded and held to its floors first; the run then goes red. Swallowing the
   failure would read as "not measured" for ever.
 - **The mount gate does not read the corpus hash.** A reworded seed policy
-  does not make the retriever worse. The event run measures the new text; it
-  does not withdraw the tool.
+  does not make the retriever worse. The issue asks for the new text to be
+  measured; it does not withdraw the tool.
+- **The push asks; a person spends.** The first version of 3.2 started the run
+  itself, once a key, behind the product's switch. A run costs about USD 4.70,
+  and one started by a push is recurring spend nobody approved, so the workflow
+  opens an issue with the exact command instead and holds no permission to
+  dispatch. Starting the run from the push again is a small change if the owner
+  asks for it.
 - **A past run counts by its title OR by its artifact name.** The weekly run's
   title carries no key, so with titles alone a key the weekly run had already
-  measured, whose record nobody had committed yet, was paid for a second time
-  by the next push.
-- **One attempt per key, whatever became of it.** A run that failed, or that
-  the switch held off, is not started again by the next push. The weekly run
-  still measures it.
+  measured, whose record nobody had committed yet, would be asked for again by
+  the next push.
+- **One issue per key, open or closed.** Closing it is an answer, so the next
+  push does not ask again. The weekly run still measures the key.
 - **What is left.** GitHub's `paths` filter reads at most 300 changed files, so
   a push larger than that can miss the event; a dispatched run measures
   `main`'s head, which may be newer than the push that asked for it. Both are

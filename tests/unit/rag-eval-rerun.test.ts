@@ -1,16 +1,17 @@
 /**
- * RUN THE RAGAS EVALUATION ONCE WHEN WHAT IT MEASURED CHANGED (Ragas 3.2,
- * docs/ai-architecture/ragas.md; `scripts/rag-eval/rerun.ts` and
- * `.github/workflows/rag-eval-on-revision.yml`). Each run is a paid one, so:
+ * SAY ONCE THAT A RAGAS MEASUREMENT IS DUE WHEN WHAT IT MEASURED CHANGED
+ * (Ragas 3.2, docs/ai-architecture/ragas.md; `scripts/rag-eval/rerun.ts` and
+ * `.github/workflows/rag-eval-on-revision.yml`). Each run is a paid one, so a
+ * person starts it:
  *
  *   1. The key moves with the retriever revision, the set and the seed
  *      policies' text, and with nothing else.
- *   2. The decision is STALE once per key: never while a COMPLETE record
- *      carries it, never twice, never on Sunday (the weekly run's day) or on a
+ *   2. The decision is STALE only for a key nothing measured: never while a
+ *      COMPLETE record carries it, never after a run of it, never on Sunday (the weekly run's day) or on a
  *      day that already had a run.
  *   3. The workflow computes the key the evaluation would be measured under,
- *      is triggered by every file the key is computed from, and starts a run
- *      only on STALE.
+ *      is triggered by every file the key is computed from, and only on STALE
+ *      opens one issue a key. It cannot start a run.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -128,7 +129,7 @@ describe('2. the decision', () => {
         expect(decide({ records: [] })).toBe('STALE');
     });
 
-    it('ALREADY_RUN once a run was started for the key: one paid run a key, on any later day', () => {
+    it('ALREADY_RUN once a run was started for the key, on any later day', () => {
         expect(decide({ runs: [lastWeek, { displayTitle: title(NEW), createdAt: '2026-12-15T09:00:00Z' }] })).toBe('ALREADY_RUN');
         // Another key's run is not this one's.
         expect(decide({ runs: [{ displayTitle: title('e'.repeat(16)), createdAt: '2026-12-15T09:00:00Z' }] })).toBe('STALE');
@@ -248,13 +249,15 @@ describe('3. the workflow', () => {
     });
 
     // ── What it may do ──
-    it('holds no model key, and starts the evaluation only on STALE', () => {
+    it('holds no model key, may not start a run, and speaks only on STALE', () => {
         const secrets = [...read(RERUN).matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
         expect(new Set(secrets)).toEqual(new Set(['GITHUB_TOKEN']));
-        expect(rerun.permissions).toEqual({ contents: 'read', actions: 'write' });
-        const starts = job.steps.filter((s) => /gh workflow run/.test(s.run ?? ''));
-        expect(starts).toHaveLength(1);
-        expect(starts[0].if).toBe("steps.decide.outputs.decision == 'STALE'");
+        // Dispatching a workflow needs `actions: write`.
+        expect(rerun.permissions).toEqual({ contents: 'read', actions: 'read', issues: 'write' });
+        expect(job).not.toHaveProperty('permissions');
+        const writes = job.steps.filter((s) => /gh issue (create|comment|edit)/.test(s.run ?? ''));
+        expect(writes).toHaveLength(1);
+        expect(writes[0].if).toBe("steps.decide.outputs.decision == 'STALE'");
     });
 
     // ── The two steps, run with a stand-in `gh` and `npx` ──
@@ -264,7 +267,7 @@ describe('3. the workflow', () => {
     const run = HAVE_TOOLS ? it : it.skip;
 
     /** Runs one step; `gh` answers each subcommand from `gh`, `npx` prints the key and keeps the runs file it is given. */
-    function runStep(script: string, gh: { runs?: unknown; artifacts?: unknown } = {}) {
+    function runStep(script: string, gh: { runs?: unknown; artifacts?: unknown; issues?: unknown } = {}) {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rag-rerun-'));
         try {
             fs.mkdirSync(path.join(dir, 'bin'));
@@ -272,22 +275,27 @@ describe('3. the workflow', () => {
                 fs.writeFileSync(path.join(dir, 'bin', name), ['#!/usr/bin/env bash', ...lines].join('\n'), { mode: 0o755 });
             fs.writeFileSync(path.join(dir, 'runs-answer'), JSON.stringify(gh.runs ?? []));
             fs.writeFileSync(path.join(dir, 'artifacts-answer'), JSON.stringify(gh.artifacts ?? { artifacts: [] }));
+            fs.writeFileSync(path.join(dir, 'issues-answer'), JSON.stringify(gh.issues ?? []));
             program('gh', [
+                // One line a call; a created issue's body goes to its own file.
+                `if [ "$1 $2" = "issue create" ]; then printf '%s' "$6" > "${dir}/body"; printf '%s\\n' "issue create $4" >> "${dir}/gh-calls"; exit 0; fi`,
                 `printf '%s\\n' "$*" >> "${dir}/gh-calls"`,
                 `case "$1 $2" in`,
                 `  "run list") cat "${dir}/runs-answer";;`,
+                `  "issue list") jq -r "\${10}" "${dir}/issues-answer";;`,
                 `  api*) jq "$4" "${dir}/artifacts-answer";;`,
                 `esac`,
             ]);
             program('npx', [`case "$3" in --key) echo ${KEY};; --runs) cp "$4" "${dir}/runs-given"; echo decided;; esac`]);
             const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
                 encoding: 'utf8',
-                env: { NODE_ENV: 'test', PATH: `${dir}/bin:${process.env.PATH}`, KEY, RUNNER_TEMP: dir, GITHUB_REPOSITORY: 'o/r', GITHUB_STEP_SUMMARY: path.join(dir, 'summary') },
+                env: { NODE_ENV: 'test', PATH: `${dir}/bin:${process.env.PATH}`, KEY, RUNNER_TEMP: dir, GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'c0ffee', GITHUB_STEP_SUMMARY: path.join(dir, 'summary') },
             });
             expect({ status: res.status, stderr: res.stderr }).toEqual({ status: 0, stderr: '' });
             const given = path.join(dir, 'runs-given');
             return {
                 calls: fs.readFileSync(path.join(dir, 'gh-calls'), 'utf8').trim().split('\n'),
+                body: fs.existsSync(path.join(dir, 'body')) ? fs.readFileSync(path.join(dir, 'body'), 'utf8') : null,
                 runs: fs.existsSync(given) ? (JSON.parse(fs.readFileSync(given, 'utf8')) as PastRun[]) : null,
             };
         } finally {
@@ -296,9 +304,22 @@ describe('3. the workflow', () => {
     }
     const later = new Date('2026-12-21T12:00:00Z');
 
-    run('the run it starts carries the key in its title, where the next decision looks for it', () => {
-        const start = job.steps.find((s) => /gh workflow run/.test(s.run ?? ''))!;
-        expect(runStep(start.run!).calls).toEqual([`workflow run rag-eval.yml --ref main -f evaluation_key=${KEY}`]);
+    const say = job.steps.find((s) => /gh issue create/.test(s.run ?? ''))!;
+    const TITLE = `Ragas measurement due: ${KEY}`;
+
+    run('opens one issue a key, and none while one stands, open or closed', () => {
+        const first = runStep(say.run!, { issues: [{ number: 7, title: 'Ragas measurement due: 0000000000000000' }] });
+        expect(first.calls).toHaveLength(2);
+        expect(first.calls[0]).toContain('issue list --state all ');
+        expect(first.calls[1]).toBe(`issue create ${TITLE}`);
+        const again = runStep(say.run!, { issues: [{ number: 8, title: TITLE }] });
+        expect(again.calls).toHaveLength(1);
+        expect(again.body).toBeNull();
+    });
+
+    run('the run its issue asks a person for carries the key in its title, where the next decision looks for it', () => {
+        const body = runStep(say.run!).body!;
+        expect(body.split('\n')).toContain(`gh workflow run rag-eval.yml --ref main -f evaluation_key=${KEY}`);
         expect(Object.keys(evaluation.on.workflow_dispatch!.inputs)).toContain('evaluation_key');
         const titled = evaluation['run-name']!.replace('${{ inputs.evaluation_key }}', KEY);
         expect(titled).not.toBe(evaluation['run-name']);
