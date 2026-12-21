@@ -1061,6 +1061,9 @@ api	crm/reports/metrics	GET	REFUSE	REFUSE	REFUSE
 api	crm/reports/metrics/[metricId]/export	GET	REFUSE	REFUSE	REFUSE
 api	crm/reports/metrics/[metricId]/records	GET	REFUSE	REFUSE	REFUSE
 api	crm/reports/pipeline	GET	REFUSE	REFUSE	REFUSE
+api	crm/restore-hold	GET	REFUSE	REFUSE	REFUSE
+api	crm/restore-hold/checks	POST	REFUSE	REFUSE	REFUSE
+api	crm/restore-hold/release	POST	REFUSE	REFUSE	REFUSE
 api	crm/search	GET	REFUSE	REFUSE	REFUSE
 api	crm/stock-refresh	POST	REFUSE	REFUSE	REFUSE
 api	crm/tasks	GET	REFUSE	REFUSE	REFUSE
