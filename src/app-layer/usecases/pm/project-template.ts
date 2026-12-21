@@ -1,8 +1,8 @@
 /**
  * The PM module's project templates (Islestone module A7c2; Islestone's
  * `usecases/project-template.ts`, same licensor; its owner decisions 71 and
- * 73), without the project's due date, estimates and checklists, which join
- * the content with their areas (A15, A19, A33).
+ * 73), without estimates and checklists, which join the content with their
+ * areas (A19, A33).
  *
  * - A project template belongs to the workspace: a name (unique in it) and
  *   its content, one versioned document (`ProjectTemplateContentSchema`)
@@ -10,7 +10,8 @@
  *   before it is serialised.
  * - Made from an existing project ("Save as template", `pm_admin.manage`):
  *   its live fields and options with their rules per type (A10b), its
- *   milestones (due dates turned into offsets from today), its live item templates and, if asked, its open items with
+ *   milestones (due dates turned into offsets from today), the project's own
+ *   due date as such an offset (A14), its live item templates and, if asked, its open items with
  *   their open sub-items. People are not carried: a template names no member.
  * - Renamed, archived and deleted under `pm_admin.manage`; listed and used
  *   under `pm_projects.create`. Its content is not edited in the browser:
@@ -104,6 +105,7 @@ export function sanitizedContent(content: ProjectTemplateContent): ProjectTempla
                       .filter((r) => r.typeName && r.fieldName),
               }
             : {}),
+        ...(content.projectDueInDays !== undefined ? { projectDueInDays: content.projectDueInDays } : {}),
     };
 }
 
@@ -158,7 +160,13 @@ export async function listProjectTemplates(ctx: RequestContext, opts: { includeA
 // ─── Save as template ─────────────────────────────────────────────────────
 
 /** Build a content document from a project as it is (live fields, milestones, item templates, open items). */
-async function captureProject(db: PrismaTx, ctx: RequestContext, projectId: string, includeItems: boolean): Promise<ProjectTemplateContent> {
+async function captureProject(
+    db: PrismaTx,
+    ctx: RequestContext,
+    projectId: string,
+    includeItems: boolean,
+    projectDueDate: Date | null,
+): Promise<ProjectTemplateContent> {
     const v = await visibleProjects(ctx, db);
     const on = cycleToday();
     const [fields, rules, milestones, itemTemplates, types, labels] = await Promise.all([
@@ -223,6 +231,8 @@ async function captureProject(db: PrismaTx, ctx: RequestContext, projectId: stri
             const ofType = typeName.get(r.typeId);
             return fieldName && ofType && r.requirement !== 'OPTIONAL' ? [{ typeName: ofType, fieldName, requirement: r.requirement }] : [];
         }),
+        // The project's due date as an offset from today (A14; Islestone's decision 188).
+        projectDueInDays: offset(projectDueDate),
     });
 }
 
@@ -238,7 +248,7 @@ export async function saveProjectAsTemplate(
         // Saves and renames take turns (the name and the order).
         await ProjectTemplateRepository.lockSaves(db, ctx);
         if (await ProjectTemplateRepository.nameTaken(db, ctx, name)) nameTaken(name);
-        const content = ProjectTemplateContentSchema.parse(await captureProject(db, ctx, project.id, input.includeItems ?? false));
+        const content = ProjectTemplateContentSchema.parse(await captureProject(db, ctx, project.id, input.includeItems ?? false, project.dueDate));
         const contentJson = JSON.stringify(content);
         if (Buffer.byteLength(contentJson, 'utf8') > TEMPLATE_LIMITS.contentBytes) {
             throw new ConflictError('This project holds too much to save as a template. Save it without its items.', { reason: 'TEMPLATE_TOO_LARGE' });
@@ -319,6 +329,8 @@ export interface AppliedTemplate {
     counts: { customFields: number; milestones: number; itemTemplates: number; items: number };
     /** What the content named that the workspace does not hold (`type:<name>`, `label:<name>`, `field:<name>`, …). */
     skipped: string[];
+    /** The project's due date the template gave it (A14); absent when it gave none or the request named one. */
+    projectDueDate?: Date;
 }
 
 /**
@@ -329,7 +341,7 @@ export interface AppliedTemplate {
 export async function applyProjectTemplateInTx(
     db: PrismaTx,
     ctx: RequestContext,
-    project: { id: string; teamId: string; keyPrefix: string },
+    project: { id: string; teamId: string; keyPrefix: string; dueDateNamed?: boolean },
     templateId: string,
 ): Promise<AppliedTemplate> {
     const template = await ProjectTemplateRepository.getById(db, ctx, templateId);
@@ -415,6 +427,13 @@ export async function applyProjectTemplateInTx(
     if (rules.length > 0) {
         await FieldSetRepository.createMany(db, ctx, rules);
         await audit('WORK_ITEM_TYPE_FIELD_SET', 'Project', project.id, `Set ${rules.length} field rule(s) in ${project.keyPrefix} from a template`);
+    }
+
+    // The project's due date, dated from today (A14; Islestone's decision 188), unless the request named one.
+    let projectDueDate: Date | undefined;
+    if (!project.dueDateNamed && content.projectDueInDays !== undefined && content.projectDueInDays !== null) {
+        projectDueDate = addDays(on, content.projectDueInDays);
+        await ProjectRepository.setDueDateAtCreate(db, ctx, project.id, projectDueDate);
     }
 
     // Milestones, dated from today.
@@ -528,5 +547,5 @@ export async function applyProjectTemplateInTx(
             counts.items++;
         }
     }
-    return { projectTemplateId: template.id, counts, skipped: [...new Set(skipped)] };
+    return { projectTemplateId: template.id, counts, skipped: [...new Set(skipped)], ...(projectDueDate ? { projectDueDate } : {}) };
 }

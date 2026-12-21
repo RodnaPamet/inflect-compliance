@@ -250,6 +250,7 @@ describe('owners', () => {
             'schemaFiles.pm-fields.prisma',
             'schemaFiles.pm-intake.prisma',
             'schemaFiles.pm-planning.prisma',
+            'schemaFiles.pm-scheduling.prisma',
             'schemaFiles.pm-work.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });

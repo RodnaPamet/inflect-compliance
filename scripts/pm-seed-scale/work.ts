@@ -27,6 +27,9 @@
  * through the field usecase), and each item a value of each with
  * Islestone's chance (`RATIOS.customFieldFill`, 0.6), drawn from streams of
  * their own so the items' draws are unchanged.
+ *
+ * A14: the workspace's working calendar and the first team's, each with
+ * twelve holidays around today, as Islestone's seed writes them.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -36,6 +39,7 @@ import { createCustomField, listCustomFields } from '@/app-layer/usecases/pm/cus
 import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
+import { addTeamHolidays, addWorkspaceHolidays, setTeamWorkingCalendar, setWorkspaceWorkingCalendar } from '@/app-layer/usecases/pm/working-calendar';
 import { keysBetween } from '@/app-layer/domain/pm/fractional-index';
 import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
@@ -158,6 +162,7 @@ async function ensureConfiguration(tenantId: string, slug: string, projects: num
         }
         teams.push({ id: team.id, states: new Map(states.map((s) => [s.name, { id: s.id, category: s.category }])), labels, cycles: await ensureCycles(tenantId, team.id) });
     }
+    await ensureCalendars(ctx, teams[0]!.id);
     const out: World['projects'] = [];
     for (const p of PROJECTS.slice(0, projects)) {
         // guardrail-allow: n+1 — five projects, once.
@@ -186,6 +191,20 @@ async function ensureConfiguration(tenantId: string, slug: string, projects: num
     }
     const types = await prisma.workItemType.findMany({ where: { tenantId }, select: { id: true }, orderBy: { sortKey: 'asc' }, take: 10 });
     return { tenantId, ctx, writerIds, teams, projects: out, typeIds: types.map((t) => t.id) };
+}
+
+/** A14: the workspace's working calendar and a team's, each with a holiday a month around today, made once. */
+async function ensureCalendars(ctx: RequestContext, teamId: string): Promise<void> {
+    if (await prisma.workingCalendar.findFirst({ where: { tenantId: ctx.tenantId, teamId: null }, select: { id: true } })) return;
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const holidays = (from: number, name: string) =>
+        Array.from({ length: 12 }, (_, i) => ({ day: new Date(from + (i - 6) * 30 * DAY).toISOString().slice(0, 10), name: `${name} ${i + 1}` }));
+    const week = { timeZone: 'Europe/Sofia', workingWeekdays: [1, 2, 3, 4, 5] };
+    await setWorkspaceWorkingCalendar(ctx, week);
+    await addWorkspaceHolidays(ctx, { holidays: holidays(today, 'Public holiday') });
+    await setTeamWorkingCalendar(ctx, teamId, week);
+    await addTeamHolidays(ctx, teamId, { holidays: holidays(today + 3 * DAY, 'Team day off') });
 }
 
 /**
@@ -518,6 +537,10 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         const planned = await prisma.workItem.count({ where: { tenantId, cycleId: { not: null } } });
         const milestones = await prisma.milestone.count({ where: { tenantId } });
         if (milestones !== projects * MILESTONES_PER_PROJECT) problems.push(`${slug} has ${milestones} milestones, the seed ${projects * MILESTONES_PER_PROJECT}`);
+        // A14: the workspace's working calendar and one team's, each with its twelve holidays.
+        const calendars = await prisma.workingCalendar.count({ where: { tenantId } });
+        const holidays = await prisma.workingCalendarHoliday.count({ where: { tenantId } });
+        if (calendars !== 2 || holidays !== 24) problems.push(`${slug} has ${calendars} working calendars with ${holidays} holidays, the seed 2 with 24`);
         const aimed = await prisma.workItem.count({ where: { tenantId, milestoneId: { not: null } } });
         if (aimed < count * IN_MILESTONE * 0.8 || aimed > count * IN_MILESTONE * 1.2) problems.push(`${slug} has ${aimed} items in a milestone, about ${Math.round(count * IN_MILESTONE)} expected`);
         // A10a: about a tenth of the open items wait on somebody, and no closed one does (the CHECK).

@@ -193,8 +193,8 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
         const items = await WorkItemRepository.listByIds(db, ctx, v, locked);
         for (const item of items) assertProjectWritable(item.project);
         await assertBulkFieldWrite(db, ctx, items, { dueDate });
-        const reversed = dueDate ? items.find((i) => i.startDate && i.startDate.getTime() > dueDate.getTime()) : undefined;
-        if (reversed) assertStartNotAfterDue(reversed.startDate, dueDate);
+        const reversed = dueDate ? items.filter((i) => i.startDate && i.startDate.getTime() > dueDate.getTime()) : [];
+        if (reversed.length > 0) assertStartNotAfterDue(reversed[0]!.startDate, dueDate, reversed.map((i) => i.id));
         await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, items.map((i) => i.id)), { dueDate });
         for (const item of items) {
             await logEvent(db, ctx, {

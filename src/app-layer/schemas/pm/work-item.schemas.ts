@@ -11,9 +11,10 @@ import { badRequest } from '@/lib/errors/types';
 import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
 import { isListOrder } from '@/lib/pm/work-items/list-sorts';
 import { CustomFieldValuesInputSchema } from './custom-field.schemas';
+import { DateOnly } from './date-only.schemas';
 import { PositionSchema } from './work-config.schemas';
 
-export { PositionSchema };
+export { DateOnly, PositionSchema };
 
 export const WORK_ITEM_PRIORITIES = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
 
@@ -25,11 +26,6 @@ export function itemTextInputSchema(maxString: number) {
     return z.union([z.string().max(maxString), z.record(z.string(), z.unknown())]);
 }
 const Description = itemTextInputSchema(100_000);
-
-export const DateOnly = z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date in the form YYYY-MM-DD.')
-    .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s), 'Not a real date.');
 
 export const CreateWorkItemSchema = z
     .object({

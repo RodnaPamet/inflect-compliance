@@ -546,6 +546,9 @@ model Tenant {
   pmIntakeNotifyMembers  IntakeNotifyMember[]
   pmIntakeForms          IntakeForm[]
   pmIntakeRequests       IntakeRequest[]
+  // A14: working calendars.
+  pmWorkingCalendars        WorkingCalendar[]
+  pmWorkingCalendarHolidays WorkingCalendarHoliday[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
