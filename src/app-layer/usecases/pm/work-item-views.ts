@@ -21,6 +21,7 @@ import { runInPmReadContext } from '@/lib/pm/db-context';
 import { viewCyclesInTx } from './cycle';
 import { fieldSetEntriesForViewsInTx } from './field-set';
 import { viewMilestonesInTx } from './milestone';
+import { dateOnly } from './work-item-shared';
 import type { Member, WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
 /**
@@ -47,7 +48,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         // A7b: the visible projects' milestones, in each project's order ([] without `pm_projects.view`).
         const milestones = await viewMilestonesInTx(db, ctx, projects.map((p) => p.id));
         return {
-            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null })),
+            projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate) })),
             teams: teams.map((t) => ({ id: t.id, name: t.name })),
             states: states.map((s) => ({ id: s.id, teamId: s.teamId, name: s.name, category: s.category, isDefault: s.isDefault })),
             types: types.map((t) => ({ id: t.id, name: t.name, icon: t.icon, color: t.color })),
