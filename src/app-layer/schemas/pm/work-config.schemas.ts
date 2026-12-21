@@ -1,16 +1,18 @@
 /**
  * Request schemas for the PM module's teams, workflow states, projects, work
  * item types and labels (Islestone module A2; Islestone's
- * `src/lib/schemas/work-config.ts`, same licensor; estimate units, due dates,
- * templates and initiatives arrive with their areas; the field-set rules are
- * A10b's). Every body
- * is strict: a field the route does not take is a 400.
+ * `src/lib/schemas/work-config.ts`, same licensor; the field-set rules joined
+ * with A10b and a project's due date with A14, and estimate units and
+ * initiatives arrive with their areas). Every body is strict: a field the
+ * route does not take is a 400.
  */
 import { z } from 'zod';
 
 import { WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { COLOR_PATTERN, WORK_ITEM_TYPE_ICONS } from '@/app-layer/domain/pm/work-item-type-icons';
 import { CONFIGURABLE_BUILT_IN_FIELDS, FIELD_REQUIREMENTS } from '@/lib/pm/work-items/field-sets';
+
+import { DateOnly } from './date-only.schemas';
 
 const Id = z.string().min(1).max(64);
 const Name = z.string().trim().min(1).max(100);
@@ -38,9 +40,13 @@ export const DeleteWorkflowStateSchema = z.object({ moveToStateId: Id.optional()
 
 const KeyPrefix = z.string().trim().min(2).max(10);
 
-/** A project, optionally from a project template of the workspace (A7c2). */
-export const CreateProjectSchema = z.object({ teamId: Id, name: Name, keyPrefix: KeyPrefix, templateId: Id.optional() }).strict();
-export const UpdateProjectSchema = z.object({ name: Name.optional(), keyPrefix: KeyPrefix.optional(), teamId: Id.optional() }).strict();
+/** A project, optionally from a project template of the workspace (A7c2) and with a due date (A14). */
+export const CreateProjectSchema = z
+    .object({ teamId: Id, name: Name, keyPrefix: KeyPrefix, templateId: Id.optional(), dueDate: DateOnly.nullable().optional() })
+    .strict();
+export const UpdateProjectSchema = z
+    .object({ name: Name.optional(), keyPrefix: KeyPrefix.optional(), teamId: Id.optional(), dueDate: DateOnly.nullable().optional() })
+    .strict();
 export const ArchiveProjectSchema = z.object({ archived: z.boolean() }).strict();
 export const ListProjectsQuery = z
     .object({ teamId: Id.optional(), includeArchived: z.enum(['true', 'false']).optional() })

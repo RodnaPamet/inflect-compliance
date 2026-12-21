@@ -25,8 +25,8 @@
 //      every table; key bookkeeping takes no DELETE.
 //
 //  Columns later feature areas own (a cycle, a milestone, waiting on, an
-//  answer, a goal, an estimate, the priority's sort rank, a project's due date
-//  and initiative) arrive with them; waiting on's CHECK
+//  answer, a goal, an estimate, the priority's sort rank, a project's
+//  initiative) arrive with them; waiting on's CHECK
 //  (`WorkItem_waiting_on_open_only`: a closed item names nobody) is in
 //  `20261222100000_pm_waiting_on`.
 // ─────────────────────────────────────────────────────────────────
@@ -48,6 +48,8 @@ model Team {
   /// A6: the team's cycles and its cycle schedule.
   cycles         Cycle[]
   cycleSchedule  CycleSchedule?
+  /// A14: the team's own working calendar (at most one: a partial unique in SQL).
+  workingCalendars WorkingCalendar[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, name])
@@ -96,6 +98,10 @@ model Project {
   /// The current prefix of the project's keys (`ISL` in `ISL-123`). Every
   /// prefix it has had is in `ProjectKeyPrefix`; no prefix is ever reused.
   keyPrefix       String
+  /// A14: a deadline for the schedule and nothing else (Islestone's owner
+  /// decision 188): optional, date-only, never refused against its items'
+  /// or milestones' dates.
+  dueDate         DateTime? @db.Date
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?

@@ -812,6 +812,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/MilestoneRepository.ts lists a project's milestones (equality on tenantId and projectId, ORDER BY "
         + 'sortKey, id, take 200), served by [tenantId, projectId, sortKey], and the views\' milestones of a set of projects '
         + '(projectId IN, take 2,000) by the same index; a project holds a handful (A7a).',
+    WorkingCalendar:
+        "repositories/pm/WorkingCalendarRepository.ts lists the workspace's calendars (equality on tenantId, ORDER BY teamId, id, take "
+        + '1,000), one per team and one for the workspace, served by [tenantId, teamId] (A14).',
     CycleSchedule:
         "repositories/pm/CycleRepository.ts lists the workspace's schedules (equality on tenantId, take 500), one per team, "
         + 'served by [tenantId, teamId] (A6a).',
