@@ -14,7 +14,7 @@ CREATE TABLE "AuditEvidenceRequestRelation" (
     CONSTRAINT "AuditEvidenceRequestRelation_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "AuditEvidenceRequestRelation_tenantId_firstRequestId_secondRequestId_key" ON "AuditEvidenceRequestRelation"("tenantId", "firstRequestId", "secondRequestId");
+CREATE UNIQUE INDEX "AuditEvidenceRequestRelation_tenantId_firstRequestId_second_key" ON "AuditEvidenceRequestRelation"("tenantId", "firstRequestId", "secondRequestId");
 
 CREATE INDEX "AuditEvidenceRequestRelation_tenantId_secondRequestId_idx" ON "AuditEvidenceRequestRelation"("tenantId", "secondRequestId");
 
