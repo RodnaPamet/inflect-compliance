@@ -8,7 +8,8 @@
  * description in a folding panel, then tabs for the documents (the evidence
  * linked, the response note, what the client provided), the discussion and
  * the history. The documents begin with the template files the firm
- * attached for the client (4Uf). The header carries the status, the due date and the next step,
+ * attached for the client (4Uf). In an audit firm's client workspace a
+ * Related tab lists the requests linked to this one (4Uo). The header carries the status, the due date and the next step,
  * with everything else in a "More" menu (decision 107). The buttons come from
  * the request's own `actions`, so this page offers exactly what the server
  * would take from this viewer. A draft the viewer may not see reads as not
@@ -31,10 +32,11 @@ import { RequestItemList } from '@/components/evidence-requests/RequestItemList'
 import { RequestHistoryList, RequestPageBody } from '@/components/evidence-requests/RequestPageBody';
 import { RequestPeople, type RequestPerson } from '@/components/evidence-requests/RequestPeople';
 import { useToast } from '@/components/ui/hooks';
-import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useStoredEdition, useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { EvidenceLinker } from '../_components/EvidenceLinker';
 import { RequestNotesPanel } from '../_components/RequestNotesPanel';
+import { RequestRelatedPanel } from '../_components/RequestRelatedPanel';
 import { RequestTemplatesSection } from '../_components/RequestTemplatesSection';
 import { RequestTagsField } from '../_components/RequestTagsField';
 import { RequestActions } from '../_components/RequestActions';
@@ -60,6 +62,8 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
     const [optimistic, setOptimistic] = useState<EvidenceRequestRow | null>(null);
     const push = useGuardedPush();
     const r = optimistic ?? data;
+    // Related requests are the audit firm's (4Uo): in an audit firm's client workspace only.
+    const auditEdition = useStoredEdition() === 'AUDIT';
 
     const onChanged = (row: EvidenceRequestRow) => {
         setOptimistic(null);
@@ -316,6 +320,15 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                     />
                                 ),
                             },
+                            ...(auditEdition
+                                ? [
+                                      {
+                                          key: 'related' as const,
+                                          label: tp('tabs.related'),
+                                          content: <RequestRelatedPanel tenantSlug={tenantSlug} requestId={r.id} />,
+                                      },
+                                  ]
+                                : []),
                         ]}
                     />
                 </>

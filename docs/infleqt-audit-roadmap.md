@@ -445,6 +445,10 @@ only the requests asked of their company and a dashboard of them.
 | 157 | (4Un) It holds exactly what the list shows: every filter, the search text, My or Team and Show accepted, across audits, in the list's order. A list too long for one export is refused with a reason, never cut short. |
 | 158 | (4Un) A client user exports their own list too, as their scope and the request's restrictions let them see it. Never the firm's notes, tags or drafts. |
 | 159 | (4Un) The firm's notes go in as a count per request; their text stays on the request page. |
+| 160 | (4Uo) Any two requests of one client workspace can be related, whatever their audits (this year's beside last year's). Never across workspaces. |
+| 161 | (4Uo) Related requests are the firm's working tool, like tags and notes: a client user never sees them, on any page, export, email or bell. Anybody at the firm doing fieldwork links and unlinks, at any status. |
+| 162 | (4Uo) A link is two-way and carries no label: it shows on both requests, and unlinking from either side removes it. At most 20 a request; every link and unlink is audited. |
+| 163 | (4Uo) Copying requests forward never copies their links: a link belongs to one year's fieldwork. |
 
 ## Rules every step obeys
 
@@ -550,7 +554,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 | 4Ul | Per-request restrictions on the client: only the people asked see it, client users download only their own files, clients add no colleagues (decisions 148-151). |
 | 4Um | A description on each item a client adds, upload or web link, up to 500 characters; its adder changes it until the item is accepted, which copies it into the evidence register (decisions 152-155). |
 | 4Un | Export of the request list with its details, as a spreadsheet (decisions 156-159). |
-| 4Uo | Related requests, linked to each other and shown as a tab. |
+| 4Uo | Related requests, linked to each other and shown as a tab (decisions 160-163). |
 | 4Up | Find and replace across an audit's request titles and descriptions. |
 | 4UH | Hardening: every new screen on a 360 px phone and in both languages; each feature's refusals proved for a client user and for another client's workspace; a browser test of the redesigned exchange; Inflect Compliance unchanged. |
 

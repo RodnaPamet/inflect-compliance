@@ -30,9 +30,9 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { cn } from '@inflect/ui/lib/cn';
 import type { RequestHistoryEntry } from '@/lib/audit-evidence-requests/history';
 
-export type RequestTabKey = 'documents' | 'discussion' | 'history';
+export type RequestTabKey = 'documents' | 'discussion' | 'history' | 'related';
 
-export const REQUEST_TAB_KEYS: readonly RequestTabKey[] = ['documents', 'discussion', 'history'];
+export const REQUEST_TAB_KEYS: readonly RequestTabKey[] = ['documents', 'discussion', 'history', 'related'];
 
 export interface RequestFact {
     key: string;

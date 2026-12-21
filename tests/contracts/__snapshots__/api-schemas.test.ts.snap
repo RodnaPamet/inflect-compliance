@@ -3283,6 +3283,24 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestOpenReques
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: EvidenceRequestRelationRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    }
+  },
+  "required": [
+    "requestId"
+  ],
+  "additionalProperties": false,
+  "description": "Relate another evidence request of this workspace to this one; never shown to the client."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: EvidenceRequestReleaseRequest 1`] = `
 "{
   "type": "object",

@@ -1,0 +1,189 @@
+'use client';
+/**
+ * Related requests (Infleqt Audit 4Uo, #6458; owner decisions 160-163), the
+ * Related tab of the auditor's request page.
+ *
+ * The requests linked to this one, from any audit of the workspace, each a
+ * link to its own page. Somebody doing fieldwork links another request by
+ * picking it, and unlinks one behind a few seconds' Undo (Epic 67). A link is
+ * two-way, so it shows on the other request too. Firm only: the page renders
+ * this tab only in an audit firm's client workspace, and the routes ask again.
+ */
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+
+import { Button } from '@/components/ui/button';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
+import { InlineNotice } from '@/components/ui/inline-notice';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { formatDate } from '@inflect/ui/lib/format-date';
+
+import {
+    EVIDENCE_REQUESTS_ENDPOINT,
+    STATUS_VARIANT,
+    refusalMessage,
+    useRequestStatusLabel,
+    type EvidenceRequestListPayload,
+    type RelatedRequestRow,
+    type RelatedRequestsPayload,
+} from './request-types';
+
+/** The requests the picker offers: every other request the viewer sees, not already related. Exported for tests. */
+export function relatableOptions(
+    all: ReadonlyArray<{ id: string; label: string; title: string; auditTitle: string }>,
+    requestId: string,
+    related: readonly RelatedRequestRow[],
+): ComboboxOption[] {
+    const taken = new Set([requestId, ...related.map((r) => r.id)]);
+    return all
+        .filter((r) => !taken.has(r.id))
+        .map((r) => ({ value: r.id, label: `${r.label} · ${r.title} · ${r.auditTitle}` }));
+}
+
+export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: string; requestId: string }) {
+    const t = useTranslations('requestPage.related');
+    const statusLabel = useRequestStatusLabel();
+    const toast = useToast();
+    const triggerUndoToast = useToastWithUndo();
+    const apiUrl = useTenantApiUrl();
+    const base = `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}/related`;
+    const { data, error, isLoading, mutate } = useTenantSWR<RelatedRequestsPayload>(base);
+    const related = useMemo(() => data?.related ?? [], [data]);
+    const editable = data?.editable ?? false;
+    const full = data ? related.length >= data.cap : false;
+
+    // The workspace's requests, for the picker; only fetched when links can change.
+    const all = useTenantSWR<EvidenceRequestListPayload>(editable ? EVIDENCE_REQUESTS_ENDPOINT : null);
+    const options = useMemo(
+        () => relatableOptions(all.data?.requests ?? [], requestId, related),
+        [all.data, requestId, related],
+    );
+    const [picked, setPicked] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const link = async () => {
+        if (!picked) return;
+        setBusy(true);
+        try {
+            const res = await fetch(apiUrl(base), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ requestId: picked }),
+            });
+            if (!res.ok) {
+                toast.error(await refusalMessage(res, t('failed')));
+                return;
+            }
+            await mutate((await res.json()) as RelatedRequestsPayload, { revalidate: false });
+            setPicked('');
+            toast.success(t('linked'));
+        } catch {
+            toast.error(t('failed'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const unlinkRelated = (row: RelatedRequestRow) => {
+        const snapshot = data;
+        if (snapshot) void mutate({ ...snapshot, related: snapshot.related.filter((r) => r.id !== row.id) }, { revalidate: false });
+        triggerUndoToast({
+            message: t('unlinked'),
+            undoMessage: t('undo'),
+            action: async () => {
+                const res = await fetch(apiUrl(`${base}/${encodeURIComponent(row.id)}`), { method: 'DELETE' });
+                if (!res.ok) throw new Error(await refusalMessage(res, t('failed')));
+                await mutate((await res.json()) as RelatedRequestsPayload, { revalidate: false });
+            },
+            undoAction: () => {
+                if (snapshot) void mutate(snapshot, { revalidate: false });
+            },
+            onError: () => {
+                if (snapshot) void mutate(snapshot, { revalidate: false });
+                toast.error(t('failed'));
+            },
+        });
+    };
+
+    return (
+        <div className="space-y-default text-sm" id="evidence-request-related">
+            <p className="text-xs text-content-muted">{t('firmOnly')}</p>
+            {error && <InlineNotice variant="error">{t('loadFailed')}</InlineNotice>}
+            {!error && !isLoading && related.length === 0 && (
+                <p className="text-content-muted" id="evidence-request-related-empty">
+                    {t('empty')}
+                </p>
+            )}
+            {related.length > 0 && (
+                <ul className="space-y-tight" id="evidence-request-related-list">
+                    {related.map((r) => (
+                        <ShadedRow as="li" padding="sm" key={r.id} data-related-id={r.id}>
+                            <div className="flex flex-wrap items-center justify-between gap-tight">
+                                <div className="min-w-0 space-y-tight">
+                                    <Link
+                                        href={`/t/${tenantSlug}/audits/requests/${encodeURIComponent(r.id)}`}
+                                        className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
+                                        id={`evidence-request-related-${r.id}`}
+                                    >
+                                        {r.label} · {r.title}
+                                    </Link>
+                                    <div className="flex flex-wrap items-center gap-x-compact gap-y-tight text-xs text-content-muted">
+                                        <StatusBadge variant={STATUS_VARIANT[r.status]}>{statusLabel(r.status)}</StatusBadge>
+                                        <span>{r.auditTitle}</span>
+                                        {r.dueDate && <span className="tabular-nums">{t('due', { date: formatDate(r.dueDate) })}</span>}
+                                    </div>
+                                </div>
+                                {editable && (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => unlinkRelated(r)}
+                                        id={`evidence-request-unlink-related-${r.id}`}
+                                    >
+                                        {t('unlink')}
+                                    </Button>
+                                )}
+                            </div>
+                        </ShadedRow>
+                    ))}
+                </ul>
+            )}
+            {editable && !full && (
+                <div className="flex flex-wrap items-end gap-tight">
+                    <div className="min-w-0 flex-1 basis-64">
+                        <Combobox
+                            id="evidence-request-related-pick"
+                            options={options}
+                            selected={options.find((o) => o.value === picked) ?? null}
+                            setSelected={(o) => setPicked(o?.value ?? '')}
+                            placeholder={t('pickPlaceholder')}
+                            loading={all.isLoading}
+                            matchTriggerWidth
+                            buttonProps={{ className: 'w-full', 'aria-label': t('pick') }}
+                            caret
+                        />
+                    </div>
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void link()}
+                        disabled={busy || !picked}
+                        id="evidence-request-related-link"
+                    >
+                        {t('link')}
+                    </Button>
+                </div>
+            )}
+            {editable && full && (
+                <p className="text-xs text-content-muted" id="evidence-request-related-full">
+                    {t('full', { cap: data?.cap ?? 0 })}
+                </p>
+            )}
+        </div>
+    );
+}
