@@ -100,7 +100,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // The module's section of the admin console (A4a; decision 822): its own
     // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config
     // routes above, which take `pm_admin.manage`.
-    adminPages: ['admin/pm', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/work-item-types'],
+    adminPages: ['admin/pm', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]'],
     adminApis: [],
     adminNavigation: [
         { href: 'admin/pm', labelKey: 'pm.settings.nav.overview', permission: 'pm_admin.view' },

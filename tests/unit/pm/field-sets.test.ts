@@ -13,6 +13,7 @@ import {
     CONFIGURABLE_BUILT_IN_FIELDS,
     FIELD_REQUIREMENTS,
     allowedRequirements,
+    fieldOfMember,
     fieldSetGaps,
     hiddenFieldsSet,
     isClosedCategory,
@@ -77,6 +78,11 @@ describe('emptiness', () => {
 
 describe('gaps and hidden values', () => {
     const set = resolveFieldSet([builtIn('q', 'dueDate', 'REQUIRED'), builtIn('q', 'waitingOn', 'REQUIRED'), builtIn('q', 'priority', 'HIDDEN')], 'q');
+
+    it("a write's member names its field; one no rule covers names none", () => {
+        expect(['description', 'assigneeId', 'waitingOnUserId', 'priority', 'labelIds', 'startDate', 'dueDate', 'cycleId', 'milestoneId', 'answerCommentId'].map(fieldOfMember)).toEqual([...CONFIGURABLE_BUILT_IN_FIELDS]);
+        expect(['title', 'typeId', 'projectId', 'stateId', 'customFields'].map(fieldOfMember)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    });
 
     it('names the required fields left empty, or only those a write names', () => {
         expect(fieldSetGaps(set, { dueDate: null, waitingOnUserId: 'u1' })).toEqual(['dueDate']);
