@@ -9,7 +9,8 @@
  * so a change made in either is the other's at once, and in every list.
  *
  * The type's field set (A10b): a hidden field with no value is not offered, a
- * required one is marked, and an open item lists what it lacks.
+ * required one is marked, and an open item lists what it lacks. The marked
+ * answer (A10c) is pinned under the description.
  *
  * Every field write is optimistic, versioned (`If-Match`) and rolled back on
  * refusal; a delete leaves every view at once and is sent when the undo window
@@ -41,6 +42,7 @@ import { toRow, useWorkItemMutations } from './data/use-work-item-mutations';
 import { useProjectCustomFields } from './data/use-custom-fields';
 import { useFieldSet } from './data/use-field-sets';
 import { CustomFieldInput } from './fields/CustomFieldInput';
+import { PinnedAnswer, useMarkAnswer } from './detail/AnswerControls';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
 import { RepeatControl } from './detail/RepeatControl';
@@ -125,6 +127,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const [description, setDescription] = useState<string | null>(null);
 
     const row = useMemo<WorkItemRow | null>(() => (item ? toRow(item) : null), [item]);
+    const markAnswer = useMarkAnswer(row);
     const openItem = (target: { id: string; key: string }) => {
         if (onOpenItem) onOpenItem(target);
         else push(tenantHref(workItemPagePath(target.key)));
@@ -153,6 +156,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
               dueDate: item.dueDate,
               cycleId: item.cycleId,
               milestoneId: item.milestoneId,
+              answerCommentId: item.answerCommentId ?? null,
               customFields: item.customFields ?? {},
           }
         : {};
@@ -319,6 +323,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                                 )}
                             </section>
                         )}
+                        <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
                         <WatchersPanel workItemId={item.id} canEdit={mayEdit} />
                     </div>
                 );
@@ -332,7 +337,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     </div>
                 );
             case 'comments':
-                return <CommentsPanel workItemId={item.id} canComment={can.comment && !archived} />;
+                return <CommentsPanel workItemId={item.id} canComment={can.comment && !archived} answer={{ commentId: item.answerCommentId ?? null, onMark: markAnswer.mark }} />;
             case 'activity':
                 return <ActivityPanel workItemId={item.id} />;
         }
@@ -381,6 +386,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                 </div>
                 <ToggleGroup ariaLabel={t('detail.sections')} options={tabs.map((x) => ({ value: x.key, label: x.label }))} selected={tab} selectAction={(v) => setTab(v as DetailTab)} />
                 {sectionFor(tab)}
+                {markAnswer.dialog}
             </div>
         );
     }
@@ -400,6 +406,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             rail={properties || undefined}
         >
             {sectionFor(tab)}
+            {markAnswer.dialog}
         </EntityDetailLayout>
     );
 }

@@ -82,6 +82,8 @@ export const SETTINGS_PATHS = {
     labels: '/pm/labels',
     label: (labelId: string) => `/pm/labels/${encodeURIComponent(labelId)}`,
     type: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}`,
+    /** "Add the Question type" (A10c). */
+    questionType: '/pm/work-item-types/question-preset',
     /** A type's built-in field rules (A10b). */
     typeFields: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}/fields`,
     projects: '/pm/projects?includeArchived=true',

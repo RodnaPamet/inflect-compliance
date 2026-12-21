@@ -12,6 +12,10 @@
  * page. The description is plain text until the module's editor (A12); a
  * template's description is sent only when the person changed it, so a
  * formatted one is kept. Custom-field values are set through the API.
+ *
+ * "Add a Question template" (A10c, Islestone's owner decision 116) fills the
+ * form for the first type whose field set shows the answer, due in five days;
+ * the person reviews it and saves through the ordinary template route.
  */
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
@@ -24,6 +28,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { itemTextPlainText } from '@/lib/pm/item-text';
 import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
+import { QUESTION_TEMPLATE_DUE_IN_DAYS, typeShowsAnswer } from '@/lib/pm/work-items/question-preset';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { WorkItemPriority, WorkItemTemplateData } from '@/lib/pm/work-items/types';
 
@@ -90,6 +95,12 @@ export function ItemTemplatesManager({
     const startEdit = (t: WorkItemTemplateData | null) => {
         setEditing(t);
         setDraft(draftOf(t, defaultTypeId));
+        setError(null);
+    };
+    const questionTypeId = config.types.find((type) => typeShowsAnswer(config.fieldSetEntries, type.id))?.id ?? null;
+    const startQuestion = (typeId: string) => {
+        const name = tManager('questionName');
+        setDraft({ ...draftOf(null, typeId), name, title: name, dueInDays: String(QUESTION_TEMPLATE_DUE_IN_DAYS) });
         setError(null);
     };
 
@@ -180,9 +191,12 @@ export function ItemTemplatesManager({
                         )}
                     </section>
                     <form onSubmit={submit} className="space-y-default" aria-labelledby="pm-tpl-form-heading">
-                        <Heading level={2} id="pm-tpl-form-heading">
-                            {editing ? tManager('editHeading', { name: editing.name }) : tManager('createHeading')}
-                        </Heading>
+                        <div className="flex flex-wrap items-center justify-between gap-tight">
+                            <Heading level={2} id="pm-tpl-form-heading">
+                                {editing ? tManager('editHeading', { name: editing.name }) : tManager('createHeading')}
+                            </Heading>
+                            {!editing && questionTypeId && <Button id="pm-tpl-question-btn" type="button" variant="secondary" size="sm" text={tManager('addQuestion')} onClick={() => startQuestion(questionTypeId)} />}
+                        </div>
                         <FormField label={tManager('name')} required>
                             <Input id="pm-tpl-name" value={draft.name} maxLength={TEMPLATE_LIMITS.nameLength} onChange={(e) => set('name', e.target.value)} />
                         </FormField>
