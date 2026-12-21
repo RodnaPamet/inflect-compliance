@@ -5,8 +5,8 @@
 Production is one GCP VM in one zone, running the Compose stack in
 `deploy/docker-compose.prod.yml` ([`docs/deployment.md`](deployment.md)).
 Nothing is replicated to another zone or region. If the VM, its disk, its zone
-or its region is lost, recovery is a manual restore of the newest daily disk
-snapshot, described in [`docs/disaster-recovery.md`](disaster-recovery.md).
+or its region is lost, recovery is a manual restore of the newest nightly
+database dump, described in [`docs/disaster-recovery.md`](disaster-recovery.md).
 
 ## Current state (true today)
 
@@ -19,14 +19,14 @@ snapshot, described in [`docs/disaster-recovery.md`](disaster-recovery.md).
 | **Cache and queue** | The `redis` service (`redis:7-alpine`): BullMQ jobs, rate-limit counters and the cache. AOF persistence, on a Docker volume on the same disk. |
 | **Evidence files** | `STORAGE_PROVIDER=local`: a Docker volume on the same disk. There is no object store. |
 | **Secrets and keys** | Host env files on the same disk, including the master KEK (`DATA_ENCRYPTION_KEY`). There is no managed secret store and no cloud KMS key. |
-| **App-layer encryption (Epic B)** | The master KEK wraps a per-tenant DEK on `Tenant.encryptedDek`, and the manifest's fields are encrypted per row. See `docs/epic-b-encryption.md`. The ciphertext lives in the database, so every snapshot carries it. |
-| **Backups** | One crash-consistent snapshot of the disk a day, kept 14 days, stored in the `eu` multi-region. A drill in another repository restores a snapshot and checks the database. On 2026-10-19 no scheduled run of that drill had succeeded yet (`docs/disaster-recovery.md`). |
+| **App-layer encryption (Epic B)** | The master KEK wraps a per-tenant DEK on `Tenant.encryptedDek`, and the manifest's fields are encrypted per row. See `docs/epic-b-encryption.md`. The ciphertext lives in the database, so every dump carries it. The key does not travel with it. |
+| **Backups** | One `pg_dump` of the database a night, kept 30 days in an `eu` multi-region bucket. Evidence files and the host env files are not in it. The `Restore drill` workflow restores the newest dump and checks it (`docs/disaster-recovery.md`). |
 
 **Stateful and stateless.** Everything stateful is on the VM's one disk: the
 Postgres volume (with `Tenant.encryptedDek` and the Epic B ciphertext), the
 Redis volume, the evidence volume, Caddy's certificate volume and the host env
-files holding the master KEK. One snapshot captures all of it at one moment,
-and loses all of it together. The stateless services start again from their
+files holding the master KEK. Losing the disk loses all of it together, and
+only the database has a copy elsewhere. The stateless services start again from their
 images: `app` and `worker` (from GHCR), `pgbouncer`, `clamav` (it downloads its
 signatures again) and `watchtower`.
 
@@ -35,14 +35,13 @@ signatures again) and `watchtower`.
 `docs/slos.md` commits to an RPO of 24 hours (SLO 6) and an RTO of 4 hours
 (SLO 7). These hold for every tenant, and there is no other tier.
 
-- **RPO 24 hours.** The recovery point is the newest snapshot, so a restore
-  loses up to a day of writes.
+- **RPO 24 hours, for the database.** The recovery point is the newest dump, so
+  a restore loses up to a day of writes. Evidence files have no recovery point.
 - **RTO 2–4 hours, estimated.** The restore in `docs/disaster-recovery.md`
-  creates a disk from the snapshot in another zone, boots a VM on it and moves
-  DNS. It has never been run end to end or timed.
+  builds a VM in another zone, restores the dump and moves DNS. It has never been run end to end or timed.
 
 A zone loss and a region loss take the same path. The only difference is where
-the new disk and VM go.
+the new VM goes.
 
 ## Roadmap (future direction)
 
@@ -202,5 +201,5 @@ These must be answered **before Phase 1**. A recommendation is given for each:
    blanket default.
 5. **How does the restore drill evolve?** — *Recommend a separate
    cross-region drill beside the existing one.* The existing drill restores a
-   disk snapshot and checks the database. A standby needs its own check of
+   database dump and checks it. A standby needs its own check of
    replica integrity and of promotion.

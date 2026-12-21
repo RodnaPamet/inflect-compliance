@@ -7132,6 +7132,26 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (409 `MODULE_EXPORT_NOTHING_TO_EXPORT`), PM is not governed. Nothing is
   purged when a window closes. `tests/guards/module-owner-export-single-seam.test.ts`
   holds the seam.
+- **A payment nobody can confirm holds the subscription until the operator
+  reconciles it** (P12.2b, `OrganizationModuleSubscription.paymentHeldSince`,
+  `planModuleBillingEvent`). A `PAYMENT_UNCERTAIN` event (the kind was
+  declared with the enum in P12.1a, so no deploy meets it unknown) holds the
+  subscription from the event's time and changes nothing anybody holds: a
+  module in use stays in use, a read-only one stays read-only. While held,
+  an event that would give more (`raises`: ACTIVE from another status, more
+  seats, NULL being unlimited) is REFUSED `PAYMENT_HELD` and logged, whoever
+  sends it, the operator's own ACTIVATED included; an event that gives less
+  applies and keeps the hold. Only the operator's payment result
+  (`RECONCILING_PROVIDER`, PAYMENT_SUCCEEDED or PAYMENT_FAILED) ends it, in
+  the same write as its usual effect. The doubt reaches the hold's modules:
+  the writer counts the organization's other held subscriptions whose offer
+  shares a module (`heldOnSharedModule`), and while one exists an offer may
+  neither be created nor give more (`PAYMENT_HELD_FOR_MODULE`; a Business
+  trial must not reopen a held ERP) unless the event is the operator's
+  payment result. An offer sharing no module (CRM beside a held ERP) is not
+  touched. The forward-only trigger holds the same for any writer: no raise
+  while held, a hold keeps its start, only an `OPERATOR` write clears it, and
+  a CHECK keeps the hold no later than `lastEventAt`.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

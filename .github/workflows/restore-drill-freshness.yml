@@ -1,15 +1,14 @@
 # ───────────────────────────────────────────────────────────────
 #  Restore Drill Freshness
 #
-#  The restore drill for THIS database does not live in this repo. It is
-#  `RodnaPamet/agri-saas`, workflow `restore-test.yml`, matrix leg
-#  "Restore Test (inflect-compliance)" — it restores the newest snapshot of
-#  disk `inflect-compliance` and validates the result.
+#  Asks weekly whether the production restore drill
+#  (`.github/workflows/restore-drill.yml`) has passed recently.
 #
-#  That arrangement is fine until somebody tidies it up. agri-saas's own
-#  workflow header says "if that repo grows its own drill, drop this entry",
-#  and nothing here would notice: no test, no doc and no workflow in this
-#  repository referenced it. This job is the reference.
+#  The drill waits for the owner's approval on every run, so the way it lapses
+#  is silence: a monthly run nobody approves restores nothing and turns nothing
+#  red. This is what says so. Until 2026-12-21 it watched a drill in another
+#  repository, which that repository removed on 2026-12-04; this check is what
+#  noticed.
 #
 #  WHY THIS IS A WORKFLOW AND NOT A JEST GUARD. Recency is not a property of
 #  the source tree. `tests/guards/restore-drill-freshness.test.ts` asserts
@@ -33,28 +32,27 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: restore-drill-freshness
   cancel-in-progress: true
 
 env:
-  DRILL_REPO: RodnaPamet/agri-saas
-  DRILL_WORKFLOW: restore-test.yml
-  # The matrix leg, not the workflow. That workflow is `fail-fast: false` over
-  # `agrent` and `inflect-compliance`, so its RUN-level conclusion is `failure`
-  # when either leg fails and tells you nothing about ours. Descending to jobs
-  # is mandatory, not tidiness.
-  DRILL_LEG: Restore Test (inflect-compliance)
+  DRILL_REPO: ${{ github.repository }}
+  DRILL_WORKFLOW: restore-drill.yml
+  # The JOB, not the workflow. The same workflow also runs a read-only
+  # preflight, whose run-level conclusion is `success` without a restore.
+  DRILL_LEG: Restore drill (drill)
   # One missed monthly drill passes silently; two consecutive go red. 30 would
   # be red on day 31 of every healthy month and would be muted within two
-  # quarters. Also note 45 days exceeds the 14-day snapshot retention, so by
-  # then every snapshot the last successful run validated has aged out.
+  # quarters. Also note 45 days exceeds the bucket's 30-day retention, so by
+  # then every backup the last successful run restored has aged out.
   MAX_AGE_DAYS: '45'
 
 jobs:
   freshness:
-    name: "Restore drill freshness (cross-repo)"
+    name: "Restore drill freshness"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -71,11 +69,11 @@ jobs:
           die() { echo "::error title=Restore drill freshness UNKNOWN::$*"; exit 1; }
 
           runs_json=$(gh api \
-            "repos/${DRILL_REPO}/actions/workflows/${DRILL_WORKFLOW}/runs?status=completed&per_page=50" \
+            "repos/${DRILL_REPO}/actions/workflows/${DRILL_WORKFLOW}/runs?status=completed&branch=main&per_page=50" \
             2>/dev/null) || die "cannot read ${DRILL_REPO} workflow runs. This is NOT evidence the drill is stale — it means this check could not observe it. Fix the access, then re-run."
 
           ids=$(echo "$runs_json" | jq -r '.workflow_runs[].id')
-          [ -n "$ids" ] || die "${DRILL_WORKFLOW} in ${DRILL_REPO} reported zero completed runs. Either the workflow was renamed or the repo is unreadable; both are UNKNOWN, not stale."
+          [ -n "$ids" ] || die "${DRILL_WORKFLOW} in ${DRILL_REPO} reported zero completed runs. Either no drill has been run yet, or the workflow was renamed; both are UNKNOWN, not stale."
 
           latest=""
           for id in $ids; do
@@ -87,7 +85,7 @@ jobs:
           done
 
           if [ -z "$latest" ]; then
-            echo "::error title=Restore drill has never passed::No successful \"${DRILL_LEG}\" job in the last 50 completed runs of ${DRILL_WORKFLOW}. The workflow runs; this leg has not passed."
+            echo "::error title=Restore drill has never passed::No successful \"${DRILL_LEG}\" job in the last 50 completed runs of ${DRILL_WORKFLOW}. The workflow runs; no restore has passed."
             exit 1
           fi
 
@@ -134,7 +132,7 @@ jobs:
           script: |
             const title = 'Restore drill freshness check is failing';
             const body = [
-              `The weekly freshness check for the cross-repo restore drill did not pass.`,
+              `The weekly freshness check for the production restore drill did not pass.`,
               ``,
               `- Watching: \`${process.env.DRILL_REPO}\` → \`${process.env.DRILL_WORKFLOW}\` → \`${process.env.DRILL_LEG}\``,
               `- Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
@@ -142,8 +140,8 @@ jobs:
               `Read the run before assuming the backups are stale. This check fails for two`,
               `different reasons and they need opposite responses:`,
               ``,
-              `- **stale** — the drill genuinely has not passed inside the threshold. Act on the backups.`,
-              `- **UNKNOWN** — the check could not observe the drill (repo renamed, token scope, workflow moved).`,
+              `- **stale** — the drill has not passed inside the threshold. Look for a run waiting for approval first, then read the last drill.`,
+              `- **UNKNOWN** — the check could not observe the drill (token scope, workflow renamed, no run yet).`,
               `  That is a broken observer, not a broken backup, and fixing the backups would be the wrong move.`,
             ].join('\n');
             const { data: open } = await github.rest.issues.listForRepo({

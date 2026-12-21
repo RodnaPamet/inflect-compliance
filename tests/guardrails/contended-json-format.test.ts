@@ -218,7 +218,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // before `collector-image.yml` ('cod' < 'col'). Two mid-file inserts,
         // +10/-0, no existing key moved.
         // Both inserts above, merged: the hash is over the file holding all three.
-        keyOrderSha: 'ed7a150d10035b3a0770ec0605c213c7fa21d2deb854b3710e2d2c8bba0c52b3',
+        // Updated 2026-12-21 for `restore-drill.yml:restore-drill` (#6096), the
+        // monthly restore of the production backup. A mid-file insert before
+        // `retriever-benchmark.yml:bench` ('res' < 'ret'), +5/-0; the two
+        // freshness entries above it were reworded and no other key moved.
+        keyOrderSha: '07e20df07fb1a2906ec63257b8d4251d4b8f1eeb8c62dfb0ae56e0dfaf86104e',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

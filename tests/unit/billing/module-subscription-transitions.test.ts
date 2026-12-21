@@ -6,7 +6,9 @@ import { MODULE_PLAN_DEFAULTS } from '@/lib/billing/module-plans';
 import {
     FUTURE_SKEW_MS,
     MODULE_BILLING_EVENT_KINDS,
+    RECONCILING_PROVIDER,
     planModuleBillingEvent,
+    raises,
     type CurrentModuleSubscription,
     type ModuleBillingEventFacts,
 } from '@/lib/billing/module-subscription-transitions';
@@ -23,6 +25,7 @@ function current(over: Partial<CurrentModuleSubscription>): CurrentModuleSubscri
         graceEndsAt: null,
         endedAt: null,
         exportUntil: null,
+        paymentHeldSince: null,
         lastEventAt: at(-10),
         ...over,
     };
@@ -45,6 +48,7 @@ describe('with no subscription', () => {
                 graceEndsAt: at(12),
                 endedAt: null,
                 exportUntil: null,
+                paymentHeldSince: null,
             },
         });
     });
@@ -123,7 +127,7 @@ describe('the transitions', () => {
         expect(planModuleBillingEvent(ended, event('ACTIVATED'), NOW)).toEqual({
             outcome: 'APPLIED',
             create: false,
-            next: { status: 'ACTIVE', seats: 5, trialEndsAt: null, graceEndsAt: null, endedAt: null, exportUntil: null },
+            next: { status: 'ACTIVE', seats: 5, trialEndsAt: null, graceEndsAt: null, endedAt: null, exportUntil: null, paymentHeldSince: null },
         });
     });
 
@@ -183,7 +187,7 @@ describe('the transitions', () => {
         expect(planModuleBillingEvent(current({}), event('ENDED', { exitWindowDays: 10 }), NOW)).toEqual({
             outcome: 'APPLIED',
             create: false,
-            next: { status: 'ENDED', seats: 5, trialEndsAt: null, graceEndsAt: null, endedAt: at(-1), exportUntil: at(9) },
+            next: { status: 'ENDED', seats: 5, trialEndsAt: null, graceEndsAt: null, endedAt: at(-1), exportUntil: at(9), paymentHeldSince: null },
         });
     });
 
@@ -192,5 +196,174 @@ describe('the transitions', () => {
             outcome: 'REFUSED',
             code: 'UNKNOWN_STATUS',
         });
+    });
+});
+
+describe('a held payment (P12.2b)', () => {
+    const HELD = at(-5);
+    const held = (over: Partial<CurrentModuleSubscription> = {}) => current({ paymentHeldSince: HELD, lastEventAt: at(-5), ...over });
+    const operator = { provider: RECONCILING_PROVIDER };
+
+    it('holds the subscription from the event and changes nothing anybody holds', () => {
+        for (const status of ['TRIALING', 'ACTIVE', 'PAST_DUE', 'SUSPENDED', 'ENDED']) {
+            const before = current({
+                status,
+                trialEndsAt: status === 'TRIALING' ? at(2) : null,
+                graceEndsAt: status === 'TRIALING' || status === 'PAST_DUE' ? at(4) : null,
+                endedAt: status === 'ENDED' ? at(-3) : null,
+                exportUntil: status === 'ENDED' ? at(27) : null,
+            });
+            expect(planModuleBillingEvent(before, event('PAYMENT_UNCERTAIN'), NOW)).toEqual({
+                outcome: 'APPLIED',
+                create: false,
+                next: {
+                    status,
+                    seats: 5,
+                    trialEndsAt: before.trialEndsAt,
+                    graceEndsAt: before.graceEndsAt,
+                    endedAt: before.endedAt,
+                    exportUntil: before.exportUntil,
+                    paymentHeldSince: at(-1),
+                },
+            });
+        }
+    });
+
+    it('keeps the first hold’s moment when another uncertain payment is reported', () => {
+        expect(planModuleBillingEvent(held(), event('PAYMENT_UNCERTAIN'), NOW)).toMatchObject({
+            outcome: 'IGNORED',
+            code: 'ALREADY_HELD',
+            next: { paymentHeldSince: HELD },
+        });
+    });
+
+    it('needs a subscription to hold', () => {
+        expect(planModuleBillingEvent(null, event('PAYMENT_UNCERTAIN'), NOW)).toEqual({ outcome: 'REFUSED', code: 'NO_SUBSCRIPTION' });
+    });
+
+    it('refuses every event that would give more, from any provider, the operator’s activation included', () => {
+        const cases: Array<[CurrentModuleSubscription, ModuleBillingEventFacts]> = [
+            [held({ status: 'SUSPENDED' }), event('PAYMENT_SUCCEEDED', { provider: 'SANDBOX' })],
+            [held({ status: 'PAST_DUE', graceEndsAt: at(2) }), event('PAYMENT_SUCCEEDED', { provider: 'STRIPE' })],
+            [held({ status: 'TRIALING', trialEndsAt: at(1), graceEndsAt: at(3) }), event('ACTIVATED', { provider: 'SANDBOX' })],
+            [held({ status: 'SUSPENDED' }), event('ACTIVATED', operator)],
+            [held({ status: 'ENDED', endedAt: at(-6), exportUntil: at(24) }), event('ACTIVATED', operator)],
+            [held(), event('SEATS_CHANGED', { seats: 6, ...operator })],
+            [held(), event('SEATS_CHANGED', { seats: null, provider: 'SANDBOX' })],
+            [held(), event('ACTIVATED', { seats: 50, provider: 'SANDBOX' })],
+        ];
+        for (const [before, e] of cases) {
+            expect(planModuleBillingEvent(before, e, NOW)).toEqual({ outcome: 'REFUSED', code: 'PAYMENT_HELD' });
+        }
+    });
+
+    it('applies every event that gives less, and keeps the hold through it', () => {
+        expect(planModuleBillingEvent(held(), event('PAYMENT_FAILED', { provider: 'SANDBOX' }), NOW)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { status: 'PAST_DUE', paymentHeldSince: HELD },
+        });
+        expect(planModuleBillingEvent(held(), event('SUSPENDED'), NOW)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { status: 'SUSPENDED', paymentHeldSince: HELD },
+        });
+        expect(planModuleBillingEvent(held(), event('SEATS_CHANGED', { seats: 2 }), NOW)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { seats: 2, paymentHeldSince: HELD },
+        });
+        expect(planModuleBillingEvent(held(), event('ENDED', operator), NOW)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { status: 'ENDED', paymentHeldSince: HELD },
+        });
+        expect(planModuleBillingEvent(held({ seats: null }), event('SEATS_CHANGED', { seats: 40 }), NOW)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { seats: 40, paymentHeldSince: HELD },
+        });
+    });
+
+    it('lets an event that changes nothing through, still held', () => {
+        expect(planModuleBillingEvent(held(), event('PAYMENT_SUCCEEDED', { provider: 'SANDBOX' }), NOW)).toMatchObject({
+            outcome: 'IGNORED',
+            code: 'ALREADY_ACTIVE',
+            next: { status: 'ACTIVE', paymentHeldSince: HELD },
+        });
+    });
+
+    it('ends the hold only on the operator’s payment result, which applies as it would have', () => {
+        expect(planModuleBillingEvent(held({ status: 'SUSPENDED' }), event('PAYMENT_SUCCEEDED', operator), NOW)).toEqual({
+            outcome: 'APPLIED',
+            create: false,
+            next: { status: 'ACTIVE', seats: 5, trialEndsAt: null, graceEndsAt: null, endedAt: null, exportUntil: null, paymentHeldSince: null },
+        });
+        expect(planModuleBillingEvent(held(), event('PAYMENT_FAILED', { graceDays: 4, ...operator }), NOW)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { status: 'PAST_DUE', graceEndsAt: at(3), paymentHeldSince: null },
+        });
+        // Nothing else moves, but the hold does: the result is APPLIED.
+        const ended = held({ status: 'ENDED', endedAt: at(-6), exportUntil: at(24) });
+        expect(planModuleBillingEvent(ended, event('PAYMENT_SUCCEEDED', operator), NOW)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { status: 'ENDED', exportUntil: at(24), paymentHeldSince: null },
+        });
+        expect(planModuleBillingEvent(held({ status: 'PAST_DUE', graceEndsAt: at(2) }), event('PAYMENT_FAILED', operator), NOW)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { status: 'PAST_DUE', graceEndsAt: at(2), paymentHeldSince: null },
+        });
+    });
+
+    it('lets a stale reconciliation change nothing', () => {
+        expect(planModuleBillingEvent(held(), event('PAYMENT_SUCCEEDED', { occurredAt: at(-6), ...operator }), NOW)).toEqual({
+            outcome: 'STALE',
+            code: 'OLDER_THAN_LAST_EVENT',
+        });
+    });
+
+    it('reads “more” as ACTIVE from another status or more seats, unlimited the most', () => {
+        expect(raises({ status: 'SUSPENDED', seats: 5 }, { status: 'ACTIVE', seats: 5 })).toBe(true);
+        expect(raises({ status: 'ACTIVE', seats: 5 }, { status: 'ACTIVE', seats: 6 })).toBe(true);
+        expect(raises({ status: 'ACTIVE', seats: 5 }, { status: 'ACTIVE', seats: null })).toBe(true);
+        expect(raises({ status: 'ACTIVE', seats: null }, { status: 'ACTIVE', seats: 100 })).toBe(false);
+        expect(raises({ status: 'ACTIVE', seats: 5 }, { status: 'PAST_DUE', seats: 5 })).toBe(false);
+        expect(raises({ status: 'ACTIVE', seats: 5 }, { status: 'ACTIVE', seats: 5 })).toBe(false);
+    });
+});
+
+describe('a payment held on an offer sharing a module (P12.2b)', () => {
+    const shared = { heldOnSharedModule: true };
+    const operator = { provider: RECONCILING_PROVIDER };
+
+    it('creates nothing, a trial included: a Business trial must not reopen a held ERP', () => {
+        expect(planModuleBillingEvent(null, event('TRIAL_STARTED'), NOW, shared)).toEqual({
+            outcome: 'REFUSED',
+            code: 'PAYMENT_HELD_FOR_MODULE',
+        });
+        expect(planModuleBillingEvent(null, event('ACTIVATED', operator), NOW, shared)).toEqual({
+            outcome: 'REFUSED',
+            code: 'PAYMENT_HELD_FOR_MODULE',
+        });
+    });
+
+    it('refuses every event that would give more, and applies the rest', () => {
+        const suspended = current({ status: 'SUSPENDED' });
+        expect(planModuleBillingEvent(suspended, event('PAYMENT_SUCCEEDED', { provider: 'SANDBOX' }), NOW, shared)).toEqual({
+            outcome: 'REFUSED',
+            code: 'PAYMENT_HELD_FOR_MODULE',
+        });
+        expect(planModuleBillingEvent(current({}), event('SEATS_CHANGED', { seats: 8, ...operator }), NOW, shared).outcome).toBe('REFUSED');
+        expect(planModuleBillingEvent(current({}), event('SUSPENDED'), NOW, shared)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { status: 'SUSPENDED' },
+        });
+        expect(planModuleBillingEvent(current({}), event('SEATS_CHANGED', { seats: 3 }), NOW, shared).outcome).toBe('APPLIED');
+    });
+
+    it('leaves the operator’s payment result to the operator', () => {
+        expect(planModuleBillingEvent(current({ status: 'SUSPENDED' }), event('PAYMENT_SUCCEEDED', operator), NOW, shared)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { status: 'ACTIVE' },
+        });
+    });
+
+    it('changes nothing without the context: a held payment elsewhere is the writer’s to name', () => {
+        expect(planModuleBillingEvent(null, event('TRIAL_STARTED'), NOW).outcome).toBe('APPLIED');
     });
 });
