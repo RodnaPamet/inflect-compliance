@@ -1866,6 +1866,9 @@ async function executeToolRunnerSegment(
                 runId,
                 def,
                 client,
+                guardSource: TOOL_RUNNER_GUARD_SOURCE,
+                recordDecision: (request, usage, model, latencyMs) =>
+                    recordToolRunnerDecision(ctx, runId, def, request, null, usage, model, latencyMs),
                 budget,
                 runner: params,
                 policyCardVersion: invocation.policyCard?.inForce.version ?? null,

@@ -32,6 +32,49 @@ import { logger } from '@/lib/observability/logger';
  */
 export const MANAGED_AGENTS_SPAN_PROVIDER = 'anthropic-managed-agents:span-derived';
 
+/**
+ * The `provider` of a REMEMBER call's row (agent memory, Step 7): a Messages
+ * call Inflect made itself, to the run's workspace, so its prompt WAS visible
+ * and the row's digest covers the exact request. Not span-derived.
+ */
+export const MANAGED_AGENTS_MESSAGES_PROVIDER = 'anthropic-managed-agents';
+
+/** One Art 12 row for one of a run's two memory calls, with no output summary. */
+export async function recordManagedAgentsRememberDecision(
+    ctx: RequestContext,
+    runId: string,
+    def: WorkflowDefinition,
+    request: unknown,
+    usage: { tokensIn: number; tokensOut: number },
+    model: string,
+    latencyMs: number | null,
+): Promise<void> {
+    try {
+        await runInTenantContext(ctx, async (db) => {
+            await logAiDecision(db, ctx, {
+                feature: `agentic-run:${def.key}`,
+                provider: MANAGED_AGENTS_MESSAGES_PROVIDER,
+                model,
+                sanitizedInput: request,
+                sessionRef: runId,
+                // The answer carries the facts: a memory is deletable, the log is not.
+                outputSummary: null,
+                latencyMs,
+                tokensIn: usage.tokensIn || null,
+                tokensOut: usage.tokensOut || null,
+                aiSystemId: ctx.agentId ? await aiSystemIdFor(db, ctx) : null,
+            });
+        });
+    } catch (err) {
+        logger.error('managed-agents: could not record the Art 12 decision row of a memory call', {
+            component: 'agentic',
+            tenantId: ctx.tenantId,
+            workflow: def.key,
+            error: err instanceof Error ? err.message : 'a non-Error value was thrown',
+        });
+    }
+}
+
 /** What Inflect had sent to the session when a model call ended: the decision row's input. */
 export interface InflectSentInput {
     readonly basis: 'INFLECT_SENT';

@@ -1,6 +1,7 @@
 /**
- * REMEMBER — what a Tool Runner run leaves its agent (agent memory, Step 6;
- * `docs/agent-memory-design.md`, owner decision D-MEM-8 of 2026-12-21).
+ * REMEMBER — what a run leaves its agent (agent memory, Step 6, and Step 7
+ * for the Managed Agents engine; `docs/agent-memory-design.md`, owner
+ * decisions D-MEM-8 and D-MEM-9 of 2026-12-21).
  *
  * After the parent's loop ends as a COMPLETED run would, and before the run
  * settles, a run whose version remembers extracts short facts from what it saw
@@ -69,16 +70,29 @@ import { recordAgentMemoryRemember } from '@/lib/observability/integration-metri
 import { logger } from '@/lib/observability/logger';
 
 import { lastRequestShape } from './client';
-import { recordToolRunnerDecision } from './model-decision';
 import { MEMORY_DECISION_INSTRUCTION, MEMORY_EXTRACTION_INSTRUCTION, rememberParams } from './params';
-import { TOOL_RUNNER_GUARD_SOURCE } from './tools';
 
-/** What the engine lends the pass: the run's own client, budget, ledger counter and stops. */
+/**
+ * What the engine lends the pass: a client, the run's budget, ledger counter
+ * and stops, and the engine's own guard source and decision recorder. The Tool
+ * Runner lends its run's client; the Managed Agents engine (Step 7) a remember
+ * client on the run's workspace, which sends nothing but a Messages call to the
+ * run's model.
+ */
 export interface RememberRuntime {
     readonly ctx: RequestContext;
     readonly runId: string;
     readonly def: WorkflowDefinition;
     readonly client: Anthropic;
+    /** The prefix of every guard source the pass scans under: the engine's own. */
+    readonly guardSource: string;
+    /** Write the call's Art 12 row, with no output summary: the engine's own recorder. */
+    recordDecision(
+        request: unknown,
+        usage: { tokensIn: number; tokensOut: number },
+        model: string,
+        latencyMs: number | null,
+    ): Promise<void>;
     readonly budget: RunBudget;
     /** The parent runner's parameters: the run's model, and its fallbacks where it had them. */
     readonly runner: Pick<BetaToolRunnerParams, 'model' | 'fallbacks' | 'betas'>;
@@ -157,7 +171,16 @@ interface PassCall {
  */
 export async function rememberAfterRun(
     rt: RememberRuntime,
-    conversation: { readonly messages: readonly ConversationMessage[]; readonly finalText: string },
+    conversation: {
+        readonly messages: readonly ConversationMessage[];
+        readonly finalText: string;
+        /**
+         * Why the engine could not read what the run saw (the Managed Agents
+         * session's history, Step 7): the pass then writes nothing, skipped by
+         * this code once every earlier refusal has been asked.
+         */
+        readonly unreadable?: string;
+    },
     deps: RememberDeps = {},
 ): Promise<RememberResult> {
     const memory = rt.def.profile?.memory;
@@ -239,9 +262,10 @@ export async function rememberAfterRun(
             stepsLeft: rt.budget.remaining('STEPS'),
             tokensLeft: rt.budget.remaining('TOKENS'),
             tokenReserve: rememberTokenReserve(material.text.length),
-            materialEmpty: material.empty,
+            materialEmpty: conversation.unreadable === undefined && material.empty,
         });
         if (refusal) return await settle(result('skipped', { reason: refusal }));
+        if (conversation.unreadable !== undefined) return await settle(result('skipped', { reason: conversation.unreadable }));
         const agentId = rt.ctx.agentId;
         if (!agentId) return await settle(result('skipped', { reason: 'NOT_AN_AGENT_RUN' }));
 
@@ -267,7 +291,7 @@ export async function rememberAfterRun(
                 droppedCategory += 1;
                 continue;
             }
-            const source = `${TOOL_RUNNER_GUARD_SOURCE}-memory-fact:${rt.runId}:${i}`;
+            const source = `${rt.guardSource}-memory-fact:${rt.runId}:${i}`;
             const [injection, egress] = await Promise.all([
                 guardUntrustedInput(rt.ctx, fact.text, { source }),
                 guardEgress(rt.ctx, fact.text, { source }),
@@ -435,16 +459,7 @@ async function call(
         output: failure === null ? {} : { failed: failure },
     });
     // The Art 12 row, with no output summary: the answer carries the facts.
-    await recordToolRunnerDecision(
-        rt.ctx,
-        rt.runId,
-        rt.def,
-        request,
-        null,
-        { tokensIn: usage.tokensIn, tokensOut: usage.tokensOut },
-        reply.model,
-        rt.sinceActivity(),
-    );
+    await rt.recordDecision(request, { tokensIn: usage.tokensIn, tokensOut: usage.tokensOut }, reply.model, rt.sinceActivity());
 
     // The kill switch again, and the run's token cap: a kill engaged during the
     // call settles the run as a kill; the reserve keeps the cap out of reach.

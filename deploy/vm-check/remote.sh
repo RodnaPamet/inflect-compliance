@@ -539,7 +539,7 @@ END { for (k in n) printf "%s\t%d\n", k, n[k] }
 # REFUSE_MISSING_WORKSPACE_HEADER on.
 #
 # PUBLIC LOG DISCIPLINE. A line reaches this program only through the grep for
-# its message, and the program prints SUMS: for each of the engine's thirteen
+# its message, and the program prints SUMS: for each of the engine's fourteen
 # endpoint names (a fixed list, held equal to MANAGED_AGENTS_ENDPOINT_NAMES in
 # src/lib/agentic/tool-runner/client.ts by tests/guards/vm-check-workflow.test.ts)
 # it reads the three counts that follow that name, digits only, at most nine,
@@ -551,7 +551,7 @@ END { for (k in n) printf "%s\t%d\n", k, n[k] }
 # may not read.
 MANAGED_AGENTS_TALLY_SUMMER='
 BEGIN {
-    count = split("agents.create agents.retrieve agents.update environments.create environments.retrieve sessions.create sessions.list sessions.retrieve sessions.delete sessions.events.list sessions.events.send sessions.events.stream agents.archive", names, " ")
+    count = split("agents.create agents.retrieve agents.update environments.create environments.retrieve sessions.create sessions.list sessions.retrieve sessions.delete sessions.events.list sessions.events.send sessions.events.stream agents.archive messages.create", names, " ")
     kinds[1] = "OWN"; kinds[2] = "HOSTED"; kinds[3] = "(other)"
     total = 0
 }

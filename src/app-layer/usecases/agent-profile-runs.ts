@@ -678,8 +678,8 @@ export function assertEngineRunsProfiles(driver: AgentDriver, profile: ProfileRu
         );
     }
     // A version that remembers runs only on an engine that extracts its
-    // memories after the run (agent memory, Step 6, owner decision D-MEM-8:
-    // the Tool Runner alone, for now).
+    // memories after the run (agent memory, Steps 6 and 7, owner decisions
+    // D-MEM-8 and D-MEM-9: `RUNS_MEMORY_REMEMBER`).
     if (remembers(profile.memory) && !runsMemoryRemember(driver)) {
         throw refuse(
             'PROFILE_MEMORY_REMEMBER_NOT_RUNNABLE',

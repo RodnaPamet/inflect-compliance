@@ -91,6 +91,19 @@ function runtime(
         runId: 'run-1',
         def: over.definition ?? def(),
         client: { beta: { messages: { create } } } as unknown as RememberRuntime['client'],
+        // The Tool Runner's own binding, as `execute.ts` lends it.
+        guardSource: 'tool-runner',
+        recordDecision: (request, usage, model, latencyMs) =>
+            recordToolRunnerDecision(
+                makeRequestContext('ADMIN'),
+                'run-1',
+                over.definition ?? def(),
+                request,
+                null,
+                usage,
+                model,
+                latencyMs,
+            ),
         budget: { remaining: () => 1_000_000, charge: jest.fn(() => null), used: () => 0 } as unknown as RememberRuntime['budget'],
         runner: { model: 'claude-test' },
         policyCardVersion: 4,

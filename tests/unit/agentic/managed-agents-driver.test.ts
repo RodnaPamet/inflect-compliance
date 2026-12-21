@@ -78,6 +78,8 @@ const mockState = {
     provisions: [] as Array<Record<string, unknown>>,
     /** What `recordManagedAgentsWorkspaceHeader` counted, provisioning included. */
     workspaceHeader: [] as Array<{ endpoint: string; answered: string; response: string }>,
+    /** Agent memory, Step 7: the version's memory setting, absent for one that keeps none. */
+    memory: null as null | { mode: 'RECALL' | 'RECALL_AND_REMEMBER'; retentionDays: number; categories: string[] },
 };
 
 function mockAborted(): boolean {
@@ -92,6 +94,19 @@ function mockKilled(): boolean {
 }
 
 jest.mock('@/env', () => ({ env: { NODE_ENV: 'test' } }));
+
+// AGENT MEMORY, Step 7: the pass itself is the Tool Runner's, tested in
+// `tool-runner-remember.test.ts`. Here it is a spy, so what the ENGINE lends it
+// (the material, the client, the gates) is observed. The engine's entry in
+// `RUNS_MEMORY_REMEMBER` is read as on, whatever the source says, so these
+// cases hold the wiring independently of the release.
+jest.mock('@/lib/agentic/tool-runner/remember', () => ({
+    rememberAfterRun: jest.fn(async () => ({ outcome: 'skipped', reason: 'TEST' })),
+}));
+jest.mock('@/lib/agentic/agent-profile', () => ({
+    ...jest.requireActual('@/lib/agentic/agent-profile'),
+    runsMemoryRemember: () => true,
+}));
 
 jest.mock('@/lib/agentic/kill-switch', () => ({
     KILL_SWITCH_DRILL_AGENT_ID: 'kill-switch-drill',
@@ -333,7 +348,9 @@ import { ENGINE_CAPS } from '@/lib/agentic/workflow-types';
 import { runManagedAgentsDriver } from '@/lib/agentic/managed-agents/driver';
 import { provisionManagedAgent } from '@/lib/agentic/managed-agents/provision';
 import { agentToolsFor, sessionBudgetFor, toolsHashOf, writtenEnvironmentHash } from '@/lib/agentic/managed-agents/definition';
-import { MANAGED_AGENTS_SPAN_PROVIDER } from '@/lib/agentic/managed-agents/model-decision';
+import { MANAGED_AGENTS_MESSAGES_PROVIDER, MANAGED_AGENTS_SPAN_PROVIDER } from '@/lib/agentic/managed-agents/model-decision';
+import { managedAgentsModelFor } from '@/lib/agentic/managed-agents/definition';
+import { rememberAfterRun, type RememberRuntime } from '@/lib/agentic/tool-runner/remember';
 import { NOT_OFFERED_TOOL_RESULT, STOPPED_TOOL_RESULT } from '@/lib/agentic/managed-agents/execute';
 import { MANAGED_AGENTS_ENDPOINT_NAMES, managedAgentsClientFor, managedAgentsEndpointOf } from '@/lib/agentic/tool-runner/client';
 import { toolRunnerSuppliedToolNamesFor } from '@/lib/agentic/tool-runner/supplied-tools';
@@ -383,6 +400,7 @@ function definitionFor(toolNames: readonly string[], skills: boolean): WorkflowD
             maxTurns: 20,
             outputKind: 'ANSWER_ONLY',
             allowedTriggers: ['TEST_RUN'],
+            ...(mockState.memory ? { memory: mockState.memory } : {}),
         },
     } as unknown as WorkflowDefinition;
 }
@@ -427,6 +445,7 @@ function reset(run: ConformanceRun): void {
     mockState.connections = 1;
     mockState.provisions = [];
     mockState.workspaceHeader = [];
+    mockState.memory = null;
 }
 
 const skillsMounted = (run: ConformanceRun) => (run.skills?.repository?.length ?? 0) + (run.skills?.tenant?.length ?? 0) > 0;
@@ -1311,5 +1330,155 @@ describe('a run writes ONE workspace-header tally line, counts by endpoint and n
         } finally {
             info.mockRestore();
         }
+    });
+});
+
+
+// ─── Agent memory, Step 7: remember on this engine (D-MEM-9) ────────
+
+describe('agent memory, Step 7: a version that remembers, on this engine', () => {
+    const remember = rememberAfterRun as jest.MockedFunction<typeof rememberAfterRun>;
+    const REMEMBERS = { mode: 'RECALL_AND_REMEMBER' as const, retentionDays: 30, categories: ['FACT'] };
+    const asRemembering = { before: () => { mockState.memory = REMEMBERS; } };
+    const RUN_MODEL = managedAgentsModelFor('balanced');
+    const messagesReply = { id: 'msg_1', type: 'message', role: 'assistant', model: RUN_MODEL, stop_reason: 'end_turn', content: [{ type: 'text', text: '{"facts":[]}' }], usage: { input_tokens: 40, output_tokens: 8 } };
+    const rememberRequest = (over: Record<string, unknown> = {}) => ({
+        stream: false as const,
+        model: RUN_MODEL,
+        max_tokens: 100,
+        system: 'extract',
+        messages: [{ role: 'user' as const, content: 'material' }],
+        ...over,
+    });
+
+    beforeEach(() => {
+        remember.mockClear();
+        remember.mockImplementation(async () => ({ outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } }));
+    });
+
+    it('after a clean end, the pass gets what the session saw: the task, every result Inflect answered with, and the final answer', async () => {
+        await drive({ tools: [LIST_RISKS], turns: [callRisks, { text: 'Two risks are open.' }] }, asRemembering);
+        expect(mockState.settlement?.status).toBe('COMPLETED');
+        expect(remember).toHaveBeenCalledTimes(1);
+        const [rt, conversation] = remember.mock.calls[0];
+        expect(conversation.unreadable).toBeUndefined();
+        expect(conversation.finalText).toBe('Two risks are open.');
+        const results = conversation.messages.slice(1).map((m) => (m.content as Array<{ content: string }>)[0].content);
+        expect(results).toEqual([LIST_RISKS.result]);
+        expect(String(conversation.messages[0].content).length).toBeGreaterThan(0);
+        expect(rt.guardSource).toBe('managed-agents');
+        expect(rt.runner).toEqual({ model: RUN_MODEL });
+    });
+
+    it('the history is read BEFORE the session is deleted, and nothing more is sent to the session after it', async () => {
+        await drive({ tools: [LIST_RISKS], turns: [callRisks, { text: 'done' }] }, asRemembering);
+        const order = faux.requests.map((r) => `${r.method} ${r.path}`);
+        const historyRead = order.findIndex((r) => /^GET \/v1\/sessions\/[^/]+\/events$/.test(r));
+        const deleted = order.findIndex((r) => r.startsWith('DELETE /v1/sessions/'));
+        expect(historyRead).toBeGreaterThanOrEqual(0);
+        expect(historyRead).toBeLessThan(deleted);
+        expect(faux.deletes).toHaveLength(1);
+        expect(order.slice(deleted + 1).filter((r) => r.startsWith('POST /v1/sessions/'))).toEqual([]);
+    });
+
+    it('the remember client sends a Messages call to the run\'s model on the same workspace, recorded as a full decision row, not span-derived', async () => {
+        faux.messagesReplies = [messagesReply];
+        remember.mockImplementationOnce(async (rt: RememberRuntime) => {
+            const request = rememberRequest();
+            await rt.client.beta.messages.create(request);
+            await rt.recordDecision(request, { tokensIn: 40, tokensOut: 8 }, RUN_MODEL, 5);
+            return { outcome: 'nothing', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } };
+        });
+        await drive({ tools: [LIST_RISKS], turns: [callRisks, { text: 'done' }] }, asRemembering);
+        expect(mockState.settlement?.status).toBe('COMPLETED');
+        expect(faux.messageCalls).toHaveLength(1);
+        expect(Object.keys(faux.messageCalls[0]).sort()).toEqual(['max_tokens', 'messages', 'model', 'stream', 'system']);
+        const sent = faux.requests.find((r) => r.path === '/v1/messages')!;
+        expect(sent.headers.get('anthropic-workspace-id')).toBe('wrkspc_faux');
+        expect(mockState.decisionRows.map((r) => r.provider)).toContain(MANAGED_AGENTS_MESSAGES_PROVIDER);
+        expect(mockState.decisionRows.filter((r) => r.provider === MANAGED_AGENTS_MESSAGES_PROVIDER)).toHaveLength(1);
+    });
+
+    it('the remember client refuses every other request: another model, a tool, a stream, a session call', async () => {
+        const refused: string[] = [];
+        remember.mockImplementationOnce(async (rt: RememberRuntime) => {
+            const attempts: Array<() => Promise<unknown>> = [
+                () => rt.client.beta.messages.create(rememberRequest({ model: 'claude-other' })),
+                () => rt.client.beta.messages.create({ ...rememberRequest(), tools: [{ name: 't', input_schema: { type: 'object' } }] } as never),
+                () => rt.client.beta.messages.create(rememberRequest({ messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }] })),
+                () => rt.client.beta.messages.create(rememberRequest({ stream: true }) as never),
+                () => rt.client.beta.sessions.list({ agent_id: 'agent_x' } as never),
+            ];
+            for (const attempt of attempts) {
+                await attempt().then(
+                    () => refused.push('SENT'),
+                    (err: { details?: { reason?: string } }) => refused.push(err.details?.reason ?? 'unknown'),
+                );
+            }
+            return { outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } };
+        });
+        await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, asRemembering);
+        expect(refused).toEqual(['MODEL_NOT_THE_RUNS', 'MEMBER_NOT_ALLOWED', 'NOT_ONE_USER_MESSAGE', 'NOT_A_REMEMBER_CALL', 'NOT_A_REMEMBER_CALL']);
+        expect(faux.messageCalls).toHaveLength(0);
+    });
+
+    it('a run\'s own client refuses a Messages call', async () => {
+        const choice = managedAgentsClientFor({ apiKey: 'sk-ant-faux-workspace-key', workspaceId: 'wrkspc_faux', workspaceKind: 'TENANT' }); // pragma: allowlist secret
+        if (!choice.ok) throw new Error(choice.reason);
+        await expect(choice.client.beta.messages.create(rememberRequest())).rejects.toMatchObject({ details: { reason: 'NOT_A_MANAGED_AGENTS_CALL' } });
+        expect(faux.messageCalls).toHaveLength(0);
+    });
+
+    it('a version that does not remember reads no history for it and calls no pass', async () => {
+        await drive({ tools: [LIST_RISKS], turns: [callRisks, { text: 'done' }] });
+        expect(remember).not.toHaveBeenCalled();
+        expect(faux.requests.some((r) => r.method === 'GET' && /^\/v1\/sessions\/[^/]+\/events$/.test(r.path))).toBe(false);
+    });
+
+    it('a run that was stopped (a kill) never remembers', async () => {
+        const outcome = await drive({ tools: [LIST_RISKS], turns: [callRisks, { text: 'done' }], killAfterModelCalls: 1 }, asRemembering);
+        expect(outcome.status).toBe('ABORTED');
+        expect(remember).not.toHaveBeenCalled();
+    });
+
+    it('a kill read before a memory call settles the run as a kill, and the call is not sent', async () => {
+        remember.mockImplementationOnce(async (rt: RememberRuntime) => {
+            mockState.killAfterModelCalls = 0;
+            expect(await rt.beforeModelCall()).toBe(true);
+            return { outcome: 'skipped', reason: 'RUN_STOPPED', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } };
+        });
+        const outcome = await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, asRemembering);
+        expect(outcome.status).toBe('ABORTED');
+        expect(mockState.settlement?.reason).toMatch(/^managed_agents_run_agent_killed/);
+        expect(faux.messageCalls).toHaveLength(0);
+    });
+
+    it('a memory call answered from another workspace fails the run by name', async () => {
+        faux.messagesReplies = [messagesReply];
+        remember.mockImplementationOnce(async (rt: RememberRuntime) => {
+            await rt.client.beta.messages.create(rememberRequest()).catch(() => undefined);
+            return { outcome: 'failed', reason: 'EXTRACTION_ERROR', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } };
+        });
+        const outcome = await drive(
+            { tools: [LIST_RISKS], turns: [{ text: 'done' }] },
+            { before: () => { mockState.memory = REMEMBERS; faux.answerWorkspace = { answer: 'OTHER', path: /^\/v1\/messages$/ }; } },
+        );
+        expect(outcome.status).toBe('FAILED');
+        expect(mockState.settlement?.reason).toMatch(/^managed_agents_workspace_mismatch: /);
+    });
+
+    it('a history that cannot be read is passed on as unreadable: the pass writes nothing', async () => {
+        const outcome = await drive(
+            { tools: [LIST_RISKS], turns: [{ text: 'done' }] },
+            {
+                before: () => {
+                    mockState.memory = REMEMBERS;
+                    faux.failEventsList = 500;
+                },
+            },
+        );
+        expect(outcome.status).toBe('COMPLETED');
+        expect(remember).toHaveBeenCalledTimes(1);
+        expect(remember.mock.calls[0][1].unreadable).toBe('MATERIAL_UNREADABLE');
     });
 });

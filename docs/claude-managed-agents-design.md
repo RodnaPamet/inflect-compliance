@@ -297,7 +297,7 @@ puts at Anthropic:
     backend, so the counter above goes nowhere there. Each answer is also
     counted on the client, and when a run segment, a provisioning or a clean-up
     pass is done with its client it writes ONE log line,
-    `managed-agents: workspace-header tally`: per endpoint (the thirteen names
+    `managed-agents: workspace-header tally`: per endpoint (the fourteen names
     the counter uses), how many responses matched, named no workspace or named
     another, and whether the workspace was the customer's own (`OWN`) or
     Inflect's (`HOSTED`), with no workspace, run or tenant id and no key. The

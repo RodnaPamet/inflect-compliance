@@ -982,7 +982,7 @@ esac
         const program = read('deploy/vm-check/remote.sh').split("MANAGED_AGENTS_TALLY_SUMMER='")[1].split("\n'\n")[0];
         const lists = [...program.matchAll(/split\("([^"]+)", names, " "\)/g)].map((m) => m[1].split(' '));
         expect(lists).toEqual([[...MANAGED_AGENTS_ENDPOINT_NAMES]]);
-        expect(MANAGED_AGENTS_ENDPOINT_NAMES).toHaveLength(13);
+        expect(MANAGED_AGENTS_ENDPOINT_NAMES).toHaveLength(14);
     });
 
     it('its message is the one the engine writes', () => {

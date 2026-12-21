@@ -303,7 +303,7 @@ describe('the engine\'s client has one constructor', () => {
         expect(codeOf(functionBodyOf(source, 'managedAgentsClientFor')).match(/new Anthropic\(/g)).toHaveLength(1);
         expect(codeOf(functionBodyOf(source, 'clientForRun')).match(/new Anthropic\(/g)).toHaveLength(1);
         // The engine's client carries the engine's middleware, and only that one.
-        expect(codeOf(functionBodyOf(source, 'managedAgentsClientFor'))).toMatch(/middleware: \[managedAgentsOnlyFor\(/);
+        expect(codeOf(functionBodyOf(source, 'managedAgentsClientFor'))).toMatch(/middleware: \[\s*managedAgentsOnlyFor\(/);
         expect(codeOf(functionBodyOf(source, 'managedAgentsClientFor'))).not.toMatch(/messagesOnlyFor/);
     });
 
