@@ -19,6 +19,7 @@ Click a request on [{{ui:audits.evidenceRequests.title}}](audit-evidence-request
 | Edit, send, accept, return, reopen or cancel | The requesters |
 | Attach or remove template files | The requesters, while it is a draft, open or returned |
 | Put tags on or take them off | People doing audit fieldwork, at any status, until the audit is completed or cancelled |
+| Relate it to other requests, or unlink one | People doing audit fieldwork, at any status, until either request's audit is completed or cancelled |
 | Discuss it | Everyone who can see it |
 
 The buttons on the page are exactly what you can do now. A button you do not see is something the request's status, or your part in it, does not allow. Nobody accepts their own answer: if a requester also submitted it, another requester accepts it.
@@ -38,6 +39,7 @@ The buttons on the page are exactly what you can do now. A button you do not see
 - **{{ui:requestPage.tabs.documents}}**: first the **{{ui:requestTemplates.heading}}**, files your firm attached for the company to download and fill in, then what the company provided through its own pages (**{{ui:audits.evidenceRequests.detail.clientItemsHeading}}**), the **{{ui:audits.evidenceRequests.detail.evidenceHeading}}** linked to the request, and **{{ui:audits.evidenceRequests.detail.responseHeading}}** given with the answer. Linking evidence to a request lets the people who can see the request download it. An item the company provided may carry a description, up to 500 characters, under its name: what the person who added it says it is. Only that person can change it, until your firm accepts the request; accepting copies it into the new evidence record's description.
 - **{{ui:requestPage.tabs.discussion}}**: a thread for questions about the request. The company's users asked see it too.
 - **{{ui:requestPage.tabs.history}}**: when the request was created, sent, submitted and decided, and by whom, with the **{{ui:requestPage.returnReason}}** when it was returned.
+- **{{ui:requestPage.tabs.related}}**: in an audit firm's client workspace, the other requests your firm has related to this one, from any audit of the workspace, each with its status and audit. See [Relate it to other requests](#relate-it-to-other-requests).
 
 ## What you can do
 
@@ -83,6 +85,12 @@ In an audit firm's client workspace, the request's details show **{{ui:audits.ev
 - **{{ui:audits.evidenceRequests.restrictions.option.colleagues}}**: no company user adds colleagues to the request. Only your firm changes who it is asked of.
 
 All three are off until somebody turns one on. Anyone who can change the request can change them, at any status until it is accepted, including while an answer waits for your decision; you can also set them in the request's form. Your firm keeps seeing and downloading everything. The company users see which restrictions apply, and cannot change them. Each change is recorded in the audit log, and the restrictions come along when the request is copied to next year's audit.
+
+### Relate it to other requests
+
+On the **{{ui:requestPage.tabs.related}}** tab, choose a request under **{{ui:requestPage.related.pick}}** and click **{{ui:requestPage.related.link}}**. The request can be in any audit of the workspace, so this year's bank statements can sit beside last year's. A link works both ways: the other request lists this one too. Click **{{ui:requestPage.related.unlink}}** to take a link off (you can undo it for a few seconds).
+
+Related requests are your firm's own working links: the company's users never see them. A request has up to 20 related requests. Once either request's audit is completed or cancelled, that link no longer changes. Links are not copied when requests are copied to next year's audit. Each link and unlink is recorded in the audit log.
 
 ### Change or cancel it
 

@@ -21538,7 +21538,9 @@
       "WORK_ITEM_WATCHER_REMOVED": "Work item watcher removed",
       "WORK_ITEM_LINKED": "Link added to a work item",
       "WORK_ITEM_UNLINKED": "Link removed from a work item",
-      "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet"
+      "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
+      "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
+      "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related"
     },
     "entity": {
       "access_review": "Access review",
@@ -21986,7 +21988,8 @@
       "crm_automation_firing": "CRM idle-deal follow-up",
       "crm_rule_template": "CRM rule template",
       "crm_rule_template_version": "CRM rule template version",
-      "crm_rule_template_application": "CRM rule template application"
+      "crm_rule_template_application": "CRM rule template application",
+      "audit_evidence_request_relation": "Related evidence requests"
     }
   },
   "workspaceText": {
@@ -28126,7 +28129,8 @@
     "tabs": {
       "documents": "Documents",
       "discussion": "Discussion",
-      "history": "History"
+      "history": "History",
+      "related": "Related"
     },
     "fact": {
       "audit": "Audit",
@@ -28158,7 +28162,22 @@
       "CANCELLED": "Cancelled by {name}"
     },
     "noValue": "—",
-    "primaryFailed": "The primary could not be changed."
+    "primaryFailed": "The primary could not be changed.",
+    "related": {
+      "firmOnly": "The firm’s own links between requests. The client never sees them.",
+      "empty": "No related requests yet.",
+      "loadFailed": "The related requests could not be loaded.",
+      "pick": "Request to relate",
+      "pickPlaceholder": "Choose a request from any audit…",
+      "link": "Relate",
+      "linked": "Request related",
+      "unlink": "Unlink",
+      "unlinked": "Request unlinked",
+      "undo": "Undo",
+      "failed": "The related requests could not be changed.",
+      "due": "Due {date}",
+      "full": "This request already has {cap} related requests, the most it can have."
+    }
   },
   "myDay": {
     "title": "My day",

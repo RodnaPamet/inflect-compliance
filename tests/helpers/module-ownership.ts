@@ -466,6 +466,16 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
         scope: 'method',
         reaches: /\bsetRequestStatusBells\(/,
     },
+    {
+        name: 'evidence-request-relations',
+        refusedIn: 'src/app-layer/usecases/evidence-request-relations.ts',
+        inFunction: 'assertInEdition',
+        refusal: /\(await readTenantEdition\(\{ tenantId: ctx\.tenantId \}\)\) !== 'AUDIT'\)\s*\{\s*throw forbidden\(NOT_IN_EDITION/,
+        entries: ['listRelatedRequests', 'linkRelatedRequest', 'unlinkRelatedRequest'],
+        call: 'await assertInEdition(ctx)',
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/evidence-request-relations['"]/,
+    },
 ];
 
 /**
@@ -525,6 +535,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/client-people.ts': reader('GATE', 'Client people, audit edition only'),
     'src/app-layer/usecases/custom-roles.ts': reader('ROLE', 'A custom role is based only on a role the edition admits'),
     'src/app-layer/usecases/entra-grant-auth.ts': reader('DOOR', 'integration-inbound'),
+    'src/app-layer/usecases/evidence-request-relations.ts': reader('GATE', 'Related evidence requests (Infleqt Audit 4Uo) are the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/evidence-request-export.ts': reader('BEHAVIOUR', 'The request list export (Infleqt Audit 4Un) adds the audit edition’s columns there; it reaches nobody the list does not'),
     'src/app-layer/usecases/evidence-requestee-eligibility.ts': reader('NARROWS', 'Only a Client is asked an evidence request in the audit edition'),
     'src/app-layer/usecases/firm-client-team.ts': reader('GATE', 'Client team assignment, audit edition only'),
@@ -575,6 +586,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/roles/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/security/page.tsx': reader('BEHAVIOUR', 'Shows a firm-only section'),
+    'src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx': reader('BEHAVIOUR', 'Offers the Related tab only in the audit edition; the server refuses it elsewhere'),
     'src/app/t/[tenantSlug]/(app)/audits/requests/_components/AuditRequestsPanel.tsx': reader('BEHAVIOUR', 'Offers copy forward only where the gate admits it'),
     'src/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestFormPage.tsx': reader('BEHAVIOUR', 'Offers the client restrictions on a new request only in the audit edition; the server refuses them elsewhere'),
     'src/app/t/[tenantSlug]/(app)/layout.tsx': reader('RULE', 'The (app) layout applies editionAdmitsTenantPath'),
