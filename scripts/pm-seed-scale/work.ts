@@ -75,6 +75,8 @@ const IN_CYCLE = 0.35;
 /** A7a: each project's milestones, and the share of items aimed at one (Islestone's `milestonesPerProject`, `inMilestone`). */
 const MILESTONES_PER_PROJECT = 3;
 const IN_MILESTONE = 0.4;
+/** A10a: the share of open items that wait on somebody (Islestone's `RATIOS.waitingOn`). */
+const WAITING_ON = 0.1;
 const CUSTOMERS = ['Acme', 'Globex', 'Initech', 'Umbrella', 'Hooli', 'Stark', 'Wayne', 'Wonka'] as const;
 /** Items of the project the deleted groups are cut from (its last 200). */
 const DELETED_IN = 2;
@@ -237,6 +239,8 @@ interface Row {
     id: string;
     /** A7a: the milestone the item is aimed at, or none. */
     milestoneId: string | null;
+    /** A10a: whom the open item waits on, or nobody. */
+    waitingOnUserId: string | null;
     /** A6a: the cycle the item is planned in, or none. */
     cycleId: string | null;
     projectId: string;
@@ -295,6 +299,7 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
         const fieldRng = stream(slug, `fields:${p}`);
         const cycleRng = stream(slug, `cycles:${p}`);
         const milestoneRng = stream(slug, `milestones:${p}`);
+        const waitingRng = stream(slug, `waiting:${p}`);
         const past = team.cycles.filter((c) => c.past);
         const open = team.cycles.filter((c) => !c.past);
         for (const [j, i] of indices.entries()) {
@@ -331,6 +336,7 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
                 id: ids[j]!,
                 cycleId,
                 milestoneId,
+                waitingOnUserId: !closed && waitingRng.chance(WAITING_ON) ? waitingRng.pick(w.writerIds) : null,
                 projectId: project.id,
                 teamId: team.id,
                 number: j + 1,
@@ -364,21 +370,21 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
     await prisma.$executeRaw`
         INSERT INTO "pm"."WorkItem" ("id", "tenantId", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory",
             "priority", "assigneeId", "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt",
-            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId")
+            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId")
         SELECT t."id", ${tenantId}, t."projectId", t."teamId", t."number", t."typeId", t."title", t."stateId",
                t."stateCategory"::"pm"."WorkflowStateCategory", t."priority"::"pm"."WorkItemPriority", t."assigneeId",
                t."createdByUserId", t."parentId", t."sortKey", t."dueDate"::date, t."startedAt", t."completedAt", t."cancelledAt",
-               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId", t."milestoneId"
+               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId", t."milestoneId", t."waitingOnUserId"
           FROM unnest(${col('id')}::text[], ${col('projectId')}::text[], ${col('teamId')}::text[], ${col('number')}::int[],
                       ${col('typeId')}::text[], ${col('title')}::text[], ${col('stateId')}::text[], ${col('stateCategory')}::text[],
                       ${col('priority')}::text[], ${col('assigneeId')}::text[], ${col('createdByUserId')}::text[], ${col('parentId')}::text[],
                       ${col('sortKey')}::text[], ${col('dueDate')}::timestamptz[], ${col('startedAt')}::timestamptz[],
                       ${col('completedAt')}::timestamptz[], ${col('cancelledAt')}::timestamptz[], ${col('createdAt')}::timestamptz[],
                       ${col('deletedAt')}::timestamptz[], ${col('deletedByUserId')}::text[], ${col('deletionId')}::text[],
-                      ${col('cycleId')}::text[], ${col('milestoneId')}::text[])
+                      ${col('cycleId')}::text[], ${col('milestoneId')}::text[], ${col('waitingOnUserId')}::text[])
             AS t("id", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory", "priority", "assigneeId",
                  "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt", "createdAt",
-                 "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId")`;
+                 "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId")`;
     const labelled = rows.filter((r) => r.labelId);
     if (labelled.length > 0) {
         await prisma.$executeRaw`
@@ -514,6 +520,10 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         if (milestones !== projects * MILESTONES_PER_PROJECT) problems.push(`${slug} has ${milestones} milestones, the seed ${projects * MILESTONES_PER_PROJECT}`);
         const aimed = await prisma.workItem.count({ where: { tenantId, milestoneId: { not: null } } });
         if (aimed < count * IN_MILESTONE * 0.8 || aimed > count * IN_MILESTONE * 1.2) problems.push(`${slug} has ${aimed} items in a milestone, about ${Math.round(count * IN_MILESTONE)} expected`);
+        // A10a: about a tenth of the open items wait on somebody, and no closed one does (the CHECK).
+        const openItems = await prisma.workItem.count({ where: { tenantId, stateCategory: { in: ['BACKLOG', 'UNSTARTED', 'STARTED'] } } });
+        const waiting = await prisma.workItem.count({ where: { tenantId, waitingOnUserId: { not: null } } });
+        if (waiting < openItems * WAITING_ON * 0.7 || waiting > openItems * WAITING_ON * 1.3) problems.push(`${slug} has ${waiting} items waiting on somebody, about ${Math.round(openItems * WAITING_ON)} expected`);
         if (planned < count * IN_CYCLE * 0.8 || planned > count * IN_CYCLE * 1.2) problems.push(`${slug} has ${planned} items in a cycle, about ${Math.round(count * IN_CYCLE)} expected`);
         // A6b: the back-dated record, ending on every item's picture.
         problems.push(...(await verifyHistory(tenantId, slug, count)));

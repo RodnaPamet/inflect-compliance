@@ -7,7 +7,7 @@
  * member assigned any item could not be removed. Platform's
  * `removeTenantMember` runs this hook in its own transaction, twice: before
  * it locks the membership and after (Islestone's `clearRowsNamingMember`,
- * issue #113, owner decision 280). Each pass locks the items assigned to the
+ * issue #113, owner decision 280). Each pass locks the items that name the
  * person in id order, unassigns them, each version increased, and writes one
  * audit entry by count, never a title.
  *
@@ -15,9 +15,9 @@
  *
  * Since A5a each pass also clears the person values of custom fields naming
  * the member (`CustomFieldValue.userId`, a NO ACTION key), after the same
- * lock (Islestone's `clearPersonValuesInTx`). Later areas add the other
- * columns that name a member (waiting on, a template's assignee, a goal's
- * lead, a reviewer) to these passes, as Islestone's `clearRowsNamingMember`
+ * lock (Islestone's `clearPersonValuesInTx`). Since A10a it also clears the
+ * items that wait on the member. Later areas add the other columns that name
+ * a member (a goal's lead, a reviewer) to these passes, as Islestone's `clearRowsNamingMember`
  * does.
  *
  * The rows are reached whether or not the workspace still holds PM, because
@@ -52,11 +52,12 @@ export async function clearPmRowsNamingMember(
     ctx: RequestContext,
     member: RemovedMember,
     pass: 1 | 2,
-): Promise<{ unassigned: number; personValuesCleared: number; templatesCleared: number }> {
-    const { unassigned, personValuesCleared, templatesCleared } = await withPmRowsVisible(db, async () => {
+): Promise<{ unassigned: number; waitingOnCleared: number; personValuesCleared: number; templatesCleared: number }> {
+    const { unassigned, waitingOnCleared, personValuesCleared, templatesCleared } = await withPmRowsVisible(db, async () => {
         await WorkItemMemberRepository.lockItemsNamingMember(db, member.tenantId, member.userId);
         return {
             unassigned: await WorkItemMemberRepository.unassignAll(db, member.tenantId, member.userId),
+            waitingOnCleared: await WorkItemMemberRepository.clearWaitingOnAll(db, member.tenantId, member.userId),
             personValuesCleared: await WorkItemMemberRepository.clearPersonValues(db, member.tenantId, member.userId),
             // A7c: an item template's assignee (no key), cleared in both passes.
             templatesCleared: await WorkItemMemberRepository.clearTemplateAssignee(db, member.tenantId, member.userId),
@@ -76,6 +77,22 @@ export async function clearPmRowsNamingMember(
             },
             // The person, by id only (#5950).
             metadata: { targetUserId: member.userId, unassignedCount: unassigned, ...(pass === 2 ? { afterMembershipLock: true } : {}) },
+        });
+    }
+    if (waitingOnCleared > 0) {
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEMS_WAITING_ON_CLEARED_ON_MEMBER_REMOVAL',
+            entityType: 'TenantMembership',
+            entityId: member.membershipId,
+            details: `Cleared who ${waitingOnCleared} work item(s) wait on before removing a member`,
+            detailsJson: {
+                category: 'entity_lifecycle',
+                entityName: 'WorkItem',
+                operation: 'updated',
+                changedFields: ['waitingOnUserId'],
+            },
+            // The person, by id only (#5950).
+            metadata: { targetUserId: member.userId, itemCount: waitingOnCleared, ...(pass === 2 ? { afterMembershipLock: true } : {}) },
         });
     }
     if (personValuesCleared > 0) {
@@ -110,7 +127,7 @@ export async function clearPmRowsNamingMember(
             metadata: { targetUserId: member.userId, templateCount: templatesCleared, ...(pass === 2 ? { afterMembershipLock: true } : {}) },
         });
     }
-    return { unassigned, personValuesCleared, templatesCleared };
+    return { unassigned, waitingOnCleared, personValuesCleared, templatesCleared };
 }
 
 export const pmMemberRemovalHook: MemberRemovalHook = {

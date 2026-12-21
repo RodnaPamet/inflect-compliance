@@ -1,8 +1,8 @@
 /**
  * The PM board's pure model (Islestone module A3c; Islestone's
- * `board/board-model.ts`, same licensor, cut to A2's fields: no cycle,
- * milestone or waiting-on lanes until their areas arrive; custom-field
- * lanes since A5c3).
+ * `board/board-model.ts`, same licensor, cut to A2's fields; cycle lanes
+ * since A6c, milestone lanes since A7b, waiting-on lanes since A10a,
+ * custom-field lanes since A5c3).
  * Columns for a scope, lanes for a grouping, a drop's placement between
  * neighbours, and the keyboard's moves. No React and no DOM, so every rule
  * here is unit-tested (`tests/unit/pm/board-model.test.ts`).
@@ -31,7 +31,7 @@ import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { WORKFLOW_STATE_CATEGORIES, type ViewCustomField, type ViewState, type WorkflowStateCategory, type WorkItemRow } from '@/lib/pm/work-items/types';
 import { customFieldLaneKey } from '../fields/custom-field-format';
 
-export const LANE_BY_VALUES = ['none', 'assignee', 'priority', 'type', 'label', 'project', 'cycle', 'milestone'] as const;
+export const LANE_BY_VALUES = ['none', 'assignee', 'priority', 'type', 'label', 'project', 'cycle', 'milestone', 'waitingOn'] as const;
 
 export type BuiltInLaneBy = (typeof LANE_BY_VALUES)[number];
 
@@ -68,7 +68,7 @@ export function laneByOf(value: string | null | undefined, fields: readonly Pick
 }
 
 /** Built-in lanes whose value a drop may change (a field's: `isMovableFieldLane`). */
-export const MOVABLE_LANES: ReadonlySet<LaneBy> = new Set<LaneBy>(['none', 'assignee', 'priority', 'type', 'cycle', 'milestone']);
+export const MOVABLE_LANES: ReadonlySet<LaneBy> = new Set<LaneBy>(['none', 'assignee', 'priority', 'type', 'cycle', 'milestone', 'waitingOn']);
 
 /**
  * Whether a drop across lanes may change the lane's value on this board: a
@@ -156,6 +156,8 @@ export function laneKeyOf(row: WorkItemRow, laneBy: LaneBy, ctx: LaneContext): s
             return row.cycleId ?? '';
         case 'milestone':
             return row.milestoneId ?? '';
+        case 'waitingOn':
+            return row.waitingOnUserId ?? '';
     }
 }
 

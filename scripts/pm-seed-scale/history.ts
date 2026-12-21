@@ -9,22 +9,24 @@
  * product; `app_user` holds SELECT alone), with explicit `at` and
  * `fromStateCategory`:
  *
- *   - every item is created, leaves the backlog, joins its cycle, is started,
- *     goes to review (about 60 % of done items, a quarter of those sent back
- *     once), is reopened once (about 8 % of done items), moves from another
- *     project (about 3 %), and ends on its CURRENT picture: its project,
- *     team, state, cycle, milestone and deletion exactly as the item row holds them
- *     (`verifyHistory` checks every item's last row against its row);
+ *   - every item is created, leaves the backlog, joins its cycle, waits on
+ *     somebody for a spell (about 30 %, a quarter of those twice; A10a), is
+ *     started, goes to review (about 60 % of done items, a quarter of those
+ *     sent back once), is reopened once (about 8 % of done items), moves from
+ *     another project (about 3 %), and ends on its CURRENT picture: its
+ *     project, team, state, cycle, milestone, waiting on and deletion exactly
+ *     as the item row holds them (`verifyHistory` checks every item's last
+ *     row against its row);
  *   - closings follow a non-stationary year: growth across the year, a slow
  *     quarter, and a holiday dip in late December; open items were created
  *     in the last half year;
  *   - each item's rows are strictly increasing in time and end before the
- *     seed ran; about four rows per item.
+ *     seed ran; about five rows per item.
  *
  * Deterministic for a given run: one stream per item, named by its key.
  * Islestone's `scripts/seed-scale/history.ts` (same licensor), cut to the
- * columns the module's record holds today (no waiting on or estimate: those
- * join when their areas land, with their trigger columns).
+ * columns the module's record holds today (no estimate: it joins when its
+ * area lands, with its trigger column).
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
@@ -46,6 +48,7 @@ interface ItemRow {
     stateCategory: WorkflowStateCategory;
     cycleId: string | null;
     milestoneId: string | null;
+    waitingOnUserId: string | null;
     deletedAt: Date | null;
 }
 
@@ -56,6 +59,7 @@ interface Picture {
     stateCategory: WorkflowStateCategory;
     cycleId: string | null;
     milestoneId: string | null;
+    waitingOnUserId: string | null;
     deleted: boolean;
 }
 
@@ -95,6 +99,8 @@ export function itemHistory(
         weeks: ReadonlyArray<readonly [number, number]>;
         statesOf: (teamId: string) => Partial<Record<OpenCategory, string>>;
         otherProject: (projectId: string) => { projectId: string; teamId: string } | null;
+        /** The people an item may wait on. */
+        members: readonly string[];
     },
 ): HistoryRow[] {
     const anchor = ctx.anchor.getTime();
@@ -105,6 +111,7 @@ export function itemHistory(
         stateCategory: item.stateCategory,
         cycleId: item.cycleId,
         milestoneId: item.milestoneId,
+        waitingOnUserId: item.waitingOnUserId,
         deleted: item.deletedAt !== null,
     };
     const closed = item.stateCategory === 'DONE' || item.stateCategory === 'CANCELLED';
@@ -134,6 +141,7 @@ export function itemHistory(
         cycleId: null,
         // A milestone is its project's: an item moved in joins it on the move.
         milestoneId: moved ? null : final.milestoneId,
+        waitingOnUserId: null,
         deleted: false,
     };
     start.stateId = (moved ? ctx.statesOf(moved.teamId) : states)[start.stateCategory as 'BACKLOG' | 'UNSTARTED'] ?? final.stateId;
@@ -143,6 +151,15 @@ export function itemHistory(
     // Triage: out of the backlog before any work.
     if (start.stateCategory === 'BACKLOG' && item.stateCategory !== 'BACKLOG' && states.UNSTARTED) events.push({ at: at(0.1 + 0.05 * rng.next()), patch: { stateCategory: 'UNSTARTED', stateId: states.UNSTARTED } });
     if (final.cycleId) events.push({ at: at(0.2 + 0.1 * rng.next()), patch: { cycleId: final.cycleId } });
+    // Waiting on (Islestone's decision 107): one spell on about 30 %, a second on a quarter of those.
+    if (rng.chance(0.3) && ctx.members.length > 0) {
+        events.push({ at: at(0.3 + 0.1 * rng.next()), patch: { waitingOnUserId: rng.pick(ctx.members) } });
+        events.push({ at: at(0.45 + 0.05 * rng.next()), patch: { waitingOnUserId: null } });
+        if (rng.chance(0.25)) {
+            events.push({ at: at(0.6 + 0.06 * rng.next()), patch: { waitingOnUserId: rng.pick(ctx.members) } });
+            events.push({ at: at(0.68), patch: { waitingOnUserId: null } });
+        }
+    }
     const startedFinal = item.stateCategory === 'STARTED';
     const goesThroughStarted = startedFinal || (item.stateCategory === 'DONE' && rng.chance(0.85)) || (item.stateCategory === 'CANCELLED' && rng.chance(0.3));
     if (goesThroughStarted && states.STARTED) {
@@ -188,7 +205,7 @@ export function itemHistory(
 /** Replace a workspace's record with its back-dated history, ending at `anchor`; returns the rows written. */
 export async function seedHistory(tenantId: string, slug: string, anchor: Date): Promise<number> {
     const items = await prisma.$queryRaw<ItemRow[]>`
-        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."milestoneId", w."deletedAt"
+        SELECT w."id", w."number", p."keyPrefix", w."projectId", w."teamId", w."stateId", w."stateCategory", w."cycleId", w."milestoneId", w."waitingOnUserId", w."deletedAt"
           FROM "pm"."WorkItem" w JOIN "pm"."Project" p ON p."id" = w."projectId"
          WHERE w."tenantId" = ${tenantId}
          ORDER BY p."keyPrefix", w."number"`;
@@ -196,6 +213,8 @@ export async function seedHistory(tenantId: string, slug: string, anchor: Date):
         SELECT "id", "teamId", "category" FROM "pm"."WorkflowState" WHERE "tenantId" = ${tenantId} AND "archivedAt" IS NULL ORDER BY "teamId", "sortKey"`;
     const projects = await prisma.$queryRaw<Array<{ id: string; teamId: string }>>`
         SELECT "id", "teamId" FROM "pm"."Project" WHERE "tenantId" = ${tenantId} AND "deletedAt" IS NULL ORDER BY "id"`;
+    const members = await prisma.$queryRaw<Array<{ userId: string }>>`
+        SELECT "userId" FROM "TenantMembership" WHERE "tenantId" = ${tenantId} AND "status" = 'ACTIVE' ORDER BY "userId"`;
 
     const states = new Map<string, Partial<Record<OpenCategory, string>>>();
     for (const s of stateRows) {
@@ -215,6 +234,7 @@ export async function seedHistory(tenantId: string, slug: string, anchor: Date):
             const others = projects.filter((p) => p.id !== projectId);
             return others.length ? { projectId: others[0]!.id, teamId: others[0]!.teamId } : null;
         },
+        members: members.map((m) => m.userId),
     };
 
     const rows: HistoryRow[] = [];
@@ -243,7 +263,7 @@ export async function verifyHistory(tenantId: string, slug: string, count: numbe
          WHERE w."tenantId" = ${tenantId}
            AND (l."id" IS NULL OR l."projectId" <> w."projectId" OR l."teamId" <> w."teamId" OR l."stateId" <> w."stateId"
                 OR l."stateCategory" <> w."stateCategory" OR l."cycleId" IS DISTINCT FROM w."cycleId"
-                OR l."milestoneId" IS DISTINCT FROM w."milestoneId"
+                OR l."milestoneId" IS DISTINCT FROM w."milestoneId" OR l."waitingOnUserId" IS DISTINCT FROM w."waitingOnUserId"
                 OR l."deleted" <> (w."deletedAt" IS NOT NULL))`;
     if (lastRowMismatches > 0) problems.push(`${slug} has ${lastRowMismatches} items whose last transition is not their picture`);
     const chainMismatches = await n`

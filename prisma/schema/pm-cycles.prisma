@@ -105,6 +105,8 @@ model WorkItemTransition {
   cycleId           String?
   /// A7a: the item's milestone after the change.
   milestoneId       String?
+  /// A10a: the person the item waits on after the change.
+  waitingOnUserId   String?
   deleted           Boolean
   at                DateTime               @default(now())
 

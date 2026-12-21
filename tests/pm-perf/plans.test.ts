@@ -130,6 +130,7 @@ const RUNNERS: Record<string, Runner> = {
     },
     'counts: milestones': async (db, c) => WorkItemRepository.countsByMilestone(db, c, await visibleProjects(c, db), w.milestoneIds),
     'milestone delete: its items': (db, c) => WorkItemRepository.idsInMilestoneIncludingDeleted(db, c, w.milestoneId, 5_001),
+    'list: workspace, waiting on a person': (db, c) => list({ waitingOnId: w.heavyUserId, stateCategory: open })(db, c),
     'templates: open items of a project': async (db, c) => WorkItemRepository.openItemsForTemplate(db, c, await visibleProjects(c, db), w.projectId, null, 200),
     "cycles: the burn-up's items and rows": async (db, c) => {
         const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, c, w.cycleId);

@@ -22086,6 +22086,8 @@
       "INTAKE_REQUESTS_WOKEN": "Snoozed intake requests woken",
       "INTAKE_REQUESTS_PURGED": "Decided intake requests purged",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
+      "WORK_ITEM_WAITING_ON_CHANGED": "Who a work item waits on changed",
+      "WORK_ITEMS_WAITING_ON_CLEARED_ON_MEMBER_REMOVAL": "Waiting on cleared on member removal",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
       "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
       "EVIDENCE_REQUESTS_REPLACED": "Find and replace across evidence requests"
@@ -28737,7 +28739,9 @@
           "openFullPage": "Open full page",
           "sections": "Sections",
           "loadingAria": "Loading the work item",
-          "linkUrlPlaceholder": "https://"
+          "linkUrlPlaceholder": "https://",
+          "waitingOnNobody": "Nobody",
+          "waitingOnClosed": "A closed item waits on nobody."
         },
         "filters": {
           "category": "Category",
@@ -28755,7 +28759,9 @@
           "currentCycle": "Current cycle",
           "noCycle": "No cycle",
           "milestone": "Milestone",
-          "noMilestone": "No milestone"
+          "noMilestone": "No milestone",
+          "waitingOn": "Waiting on",
+          "waitingOnNobody": "Waiting on nobody"
         },
         "col": {
           "key": "Key",
@@ -28768,7 +28774,8 @@
           "updated": "Updated",
           "type": "Type",
           "cycle": "Cycle",
-          "milestone": "Milestone"
+          "milestone": "Milestone",
+          "waitingOn": "Waiting on"
         },
         "bulk": {
           "setState": "Set state",
@@ -28826,7 +28833,8 @@
           "cycle": "Cycle",
           "milestone": "Milestone",
           "template": "Template",
-          "repeat": "Repeat"
+          "repeat": "Repeat",
+          "waitingOn": "Waiting on"
         },
         "projects": {
           "title": "Projects",
@@ -28888,7 +28896,8 @@
           "teamLacksState": "The work item’s team has no state in {column}.",
           "announcements": "Board announcements",
           "noCycle": "No cycle",
-          "noMilestone": "No milestone"
+          "noMilestone": "No milestone",
+          "noWaitingOn": "Waiting on nobody"
         },
         "layout": {
           "label": "Layout",
@@ -28905,7 +28914,8 @@
           "project": "By project",
           "field": "By {field}",
           "cycle": "By cycle",
-          "milestone": "By milestone"
+          "milestone": "By milestone",
+          "waitingOn": "By waiting on"
         },
         "myWork": {
           "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
