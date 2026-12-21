@@ -62,6 +62,9 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/teams/[teamId]/cycle-schedule',
         'pm/teams/[teamId]/workflow-states',
         'pm/teams/[teamId]/workflow-states/[stateId]',
+        'pm/teams/[teamId]/working-calendar',
+        'pm/teams/[teamId]/working-calendar/holidays',
+        'pm/teams/[teamId]/working-calendar/holidays/[holidayId]',
         'pm/views',
         'pm/views/[viewId]',
         'pm/work-item-types',
@@ -98,6 +101,9 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/bulk/state',
         'pm/work-items/by-key/[key]',
         'pm/work-items/deleted',
+        'pm/working-calendar',
+        'pm/working-calendar/holidays',
+        'pm/working-calendar/holidays/[holidayId]',
     ],
     // The module's section of the admin console (A4a; decision 822): its own
     // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config
