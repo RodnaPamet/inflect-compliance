@@ -61,7 +61,7 @@
     # rather than "everything but the uploads": a new upload route is then never
     # held to it by accident. tests/guards/edge-body-cap-public-routes.test.ts
     # reads this list against the routes on disk, both ways.
-    @publicApi path /api/auth/* /api/invites/* /api/org/invite/* /api/audit/shared/* /api/vendor-assessment/* /api/trust/* /api/crm-intake/* /api/crm-booking/* /api/t/*/devices/report /api/mcp/token /api/csp-report /api/security/csp-report /api/telemetry/vitals
+    @publicApi path /api/auth/* /api/invites/* /api/org/invite/* /api/audit/shared/* /api/vendor-assessment/* /api/trust/* /api/crm-intake/* /api/crm-booking/* /api/pm-intake/* /api/t/*/devices/report /api/mcp/token /api/csp-report /api/security/csp-report /api/telemetry/vitals
     request_body @publicApi {
         max_size 2MB
     }

@@ -22099,6 +22099,7 @@
       "INTAKE_REQUEST_MOVED": "Преместена заявка за прием",
       "INTAKE_REQUEST_UPDATED": "Променена заявка за прием",
       "INTAKE_REQUEST_REOPENED": "Отново отворена заявка за прием",
+      "INTAKE_REQUEST_REQUESTER_CONFIRMED": "Потвърден адрес на подателя на заявка за прием",
       "INTAKE_REQUESTS_WOKEN": "Събудени отложени заявки за прием",
       "INTAKE_REQUESTS_PURGED": "Изчистени решени заявки за прием",
       "WORKING_CALENDAR_SET": "Запазен работен календар",

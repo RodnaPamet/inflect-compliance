@@ -123,6 +123,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // reported them (the sender's keyed hash is the same address), and the
     // synthetic mailbox's. Listed voluntarily: none is named like an address.
     CrmMailMessage: ['senderAddress', 'senderHash', 'recipientAddresses'],
+    // Islestone module A9b — a PM public form's requester, as they gave
+    // themselves: the name, the address and the address's keyed hash.
+    IntakeRequest: ['requesterDisplayName', 'requesterAddress', 'requesterAddressHash'],
     CrmChannelFixtureMessage: ['fixtureSender', 'fixtureRecipients'],
     // P08.2 — the address a reply is sent to, taken from the conversation's
     // latest inbound message, and its keyed hash (the same address).

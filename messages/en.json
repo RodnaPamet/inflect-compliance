@@ -22099,6 +22099,7 @@
       "INTAKE_REQUEST_MOVED": "Intake request moved",
       "INTAKE_REQUEST_UPDATED": "Intake request changed",
       "INTAKE_REQUEST_REOPENED": "Intake request reopened",
+      "INTAKE_REQUEST_REQUESTER_CONFIRMED": "Intake requester's address confirmed",
       "INTAKE_REQUESTS_WOKEN": "Snoozed intake requests woken",
       "INTAKE_REQUESTS_PURGED": "Decided intake requests purged",
       "WORKING_CALENDAR_SET": "Working calendar saved",
