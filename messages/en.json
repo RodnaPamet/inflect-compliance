@@ -16185,7 +16185,7 @@
         "deferralHint": "A call to a tool ticked here waits for a person: the run stops until the proposal it queued is approved or rejected in the proposals queue, then carries on with the decision. Only the version's own propose tools can wait, and a sub-agent cannot use one.",
         "compactionThresholdLabel": "Threshold, in tokens",
         "compactionThresholdHint": "From {min} to {max} tokens.",
-        "memoryHint": "Whether the agent recalls what it learnt in earlier runs, and keeps new things it learns. Memories belong to this agent alone.",
+        "memoryHint": "Whether the agent recalls what it learnt in earlier runs, and keeps new things it learns. Memories belong to this agent alone. A version that uses memory also ticks recall_memory under Tools, which the agent must be granted.",
         "memoryRetentionLabel": "Keep each memory for",
         "memoryRetentionHint": "A memory is deleted when this time has passed.",
         "memoryCategoriesLabel": "Kinds of memory",

@@ -23,6 +23,8 @@
  *
  * Pure and client-safe: the profile editor imports it.
  */
+import { RECALL_MEMORY_TOOL } from '@/lib/mcp/tool-catalogue';
+
 import { AGENT_MEMORY_CATEGORIES, isAgentMemoryCategory, type AgentMemoryCategory } from './categories';
 
 export const PROFILE_MEMORY_MODES = ['OFF', 'RECALL', 'RECALL_AND_REMEMBER'] as const;
@@ -62,7 +64,10 @@ export type ProfileMemoryRefusal =
     | 'MEMORY_RETENTION_WITHOUT_REMEMBER'
     | 'MEMORY_CATEGORIES_REQUIRED'
     | 'MEMORY_CATEGORY_UNKNOWN'
-    | 'MEMORY_CATEGORIES_WITHOUT_MEMORY';
+    | 'MEMORY_CATEGORIES_WITHOUT_MEMORY'
+    // The memory and the version's tools (Step 5).
+    | 'MEMORY_RECALL_TOOL_REQUIRED'
+    | 'MEMORY_RECALL_TOOL_WITHOUT_RECALL';
 
 export type ProfileMemoryCheck =
     | { readonly ok: true; readonly memory: ProfileMemory }
@@ -152,6 +157,36 @@ export function checkProfileMemory(input: ProfileMemoryInput | null | undefined)
         };
     }
     return { ok: true, memory: { mode, retentionDays: retention, categories } };
+}
+
+/**
+ * THE MEMORY AND THE TOOLS AGREE (agent memory, Step 5). A version recalls
+ * through `recall_memory`, a tool it names like any other (so the grant, the
+ * policy card and the Managed Agents provisioning treat it as one). The two
+ * say the same thing, so they must agree: a version whose mode recalls names
+ * the tool, and a version that names the tool recalls. Asked at save and again
+ * at approval, after `checkProfileMemory`.
+ */
+export function checkProfileMemoryTools(
+    memory: ProfileMemory,
+    toolNames: readonly string[],
+): { readonly ok: true } | { readonly ok: false; readonly reason: ProfileMemoryRefusal; readonly message: string } {
+    const names = toolNames.includes(RECALL_MEMORY_TOOL);
+    if (memory.mode !== 'OFF' && !names) {
+        return {
+            ok: false,
+            reason: 'MEMORY_RECALL_TOOL_REQUIRED',
+            message: 'A version that uses memory names the recall_memory tool. Grant it on the agent’s Tools tab, then add it to this version’s tools.',
+        };
+    }
+    if (memory.mode === 'OFF' && names) {
+        return {
+            ok: false,
+            reason: 'MEMORY_RECALL_TOOL_WITHOUT_RECALL',
+            message: 'This version names recall_memory with memory off. Turn memory on, or take the tool off the version.',
+        };
+    }
+    return { ok: true };
 }
 
 /** Sorted in the list's own order, deduplicated. */

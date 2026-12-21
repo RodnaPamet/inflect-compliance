@@ -140,10 +140,19 @@ export function isKnownMcpTool(name: string): boolean {
  * The name is the arm's `RUN_CODE_TOOL_NAME`
  * (`src/lib/agentic/code-execution/run-code-tool.ts`), held equal by
  * `tests/unit/code-execution-keys.test.ts`.
+ *
+ * `recall_memory` (agent memory, Step 5) is the second: the run's own agent
+ * recalls its memories (`McpInvocation.memoryRecall`). Read class too: it reads
+ * only the agent's own memories, inside its run. Who may use it is the grant,
+ * the profile version's memory mode (which must recall) and the workspace's
+ * memory switch. Ask `namesRunCode` or compare with `RUN_CODE_TOOL`, never
+ * `isRunBoundTool`, for a rule that is about code execution alone.
  */
-export const MCP_RUN_BOUND_TOOL_NAMES = ['run_code'] as const;
+export const RUN_CODE_TOOL = 'run_code';
+export const RECALL_MEMORY_TOOL = 'recall_memory';
+export const MCP_RUN_BOUND_TOOL_NAMES = [RUN_CODE_TOOL, RECALL_MEMORY_TOOL] as const;
 
-/** Is this a tool an engine binds to a run (`run_code`), rather than one `/api/mcp` serves? */
+/** Is this a tool an engine binds to a run (`run_code`, `recall_memory`), rather than one `/api/mcp` serves? */
 export function isRunBoundTool(name: string): boolean {
     return (MCP_RUN_BOUND_TOOL_NAMES as readonly string[]).includes(name);
 }

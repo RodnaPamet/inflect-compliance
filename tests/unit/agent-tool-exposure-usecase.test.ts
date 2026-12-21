@@ -57,7 +57,10 @@ const ctxHoldingEveryModule = makeRequestContext('ADMIN', {
     heldModules: ['CRM', 'ERP', 'PM'],
 });
 /** The legacy product's tools: what a workspace holding no module is offered. */
-const LEGACY_TOOL_NAMES = MCP_TOOL_NAMES.filter((n) => moduleOfMcpTool(n) === null);
+// The legacy product's tools, then `recall_memory` (agent memory, Step 5): a
+// run-bound tool grantable whatever the code switch says. `run_code` is not
+// offered here, the code switch being off.
+const LEGACY_TOOL_NAMES = [...MCP_TOOL_NAMES.filter((n) => moduleOfMcpTool(n) === null), 'recall_memory'];
 
 interface DbOptions {
     /** The agent the tenant-scoped lookup resolves, or null for "not ours". */

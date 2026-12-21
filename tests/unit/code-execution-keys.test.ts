@@ -58,8 +58,8 @@ beforeEach(() => {
 });
 
 describe('1. run_code in the catalogue', () => {
-    it('is the one run-bound tool, by the name the arm registers', () => {
-        expect([...MCP_RUN_BOUND_TOOL_NAMES]).toEqual([RUN_CODE_TOOL_NAME]);
+    it('is a run-bound tool, by the name the arm registers, beside recall_memory (agent memory, Step 5)', () => {
+        expect([...MCP_RUN_BOUND_TOOL_NAMES]).toEqual([RUN_CODE_TOOL_NAME, 'recall_memory']);
         expect(isRunBoundTool('run_code')).toBe(true);
         expect(isRunBoundTool('list_risks')).toBe(false);
     });
@@ -178,6 +178,8 @@ describe('3. RUNS_CODE and admission', () => {
         expect(namesRunCode(['list_risks', 'run_code'])).toBe(true);
         expect(namesRunCode(['list_risks'])).toBe(false);
         expect(namesRunCode(undefined)).toBe(false);
+        // The other run-bound tool is not code.
+        expect(namesRunCode(['recall_memory'])).toBe(false);
     });
 });
 

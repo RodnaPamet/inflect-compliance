@@ -171,8 +171,11 @@ function allReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool<unknown>> {
     // surface, like an external tool, and only on an invocation whose engine
     // bound it. Loadable only where the manifest and the register say so.
     const code = inv.codeExecution ? [inv.codeExecution.tool] : [];
-    if (inv.externalTools.length === 0 && code.length === 0) return mounted;
-    return [...mounted, ...(inv.externalTools as ReadonlyArray<McpReadTool<unknown>>), ...code];
+    // `recall_memory` (agent memory, Step 5) likewise, only where the engine
+    // bound the run's agent memory to it.
+    const memory = inv.memoryRecall ? [inv.memoryRecall.tool] : [];
+    if (inv.externalTools.length === 0 && code.length === 0 && memory.length === 0) return mounted;
+    return [...mounted, ...(inv.externalTools as ReadonlyArray<McpReadTool<unknown>>), ...code, ...memory];
 }
 
 /**

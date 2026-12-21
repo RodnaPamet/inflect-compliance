@@ -32,6 +32,7 @@ import { AgentMemoryRepository } from '@/app-layer/repositories/AgentMemoryRepos
 import {
     deleteAgentMemory,
     listAgentMemories,
+    recallAgentMemories,
     wipeAgentMemories,
     writeExtractedMemories,
     type WriteExtractedMemoriesInput,
@@ -191,6 +192,40 @@ describeFn('agent memory: the store, its isolation and its database rules', () =
         expect(ranked.unreadable).toBe(0);
         // A query of another revision scores nothing.
         expect(rankMemories(stubVector('backup window', DIMS), REV, mine, 3).ranked).toEqual([]);
+    });
+
+    it('recall (Step 5) reads the run’s own agent only, the asked kinds only, and ranks by the query', async () => {
+        const mine = await seedAgent(TA, 'a-recaller');
+        const other = await seedAgent(TA, 'a-neighbour');
+        await write(TA, mine, ['The backup window is Sunday night.', 'Vendor contracts sit with legal.']);
+        await write(TA, mine, ['Send reports as PDF.'], {
+            items: [{ text: 'Send reports as PDF.', category: 'PREFERENCE', guardVerdict: 'CLEAN' }],
+        });
+        await write(TA, other, ['The backup window of the neighbour is Monday.']);
+
+        const facts = await recallAgentMemories(
+            run(TA, mine),
+            { query: 'backup window sunday', limit: 10, categories: ['FACT'] },
+            EMBED,
+        );
+        expect(facts.memories[0].text).toBe('The backup window is Sunday night.');
+        // Its own two facts: never the neighbour's, never its own preference.
+        expect(facts.memories.map((m) => m.text).sort()).toEqual([
+            'The backup window is Sunday night.',
+            'Vendor contracts sit with legal.',
+        ]);
+
+        const both = await recallAgentMemories(run(TA, mine), { query: 'reports', limit: 10, categories: ['FACT', 'PREFERENCE'] }, EMBED);
+        expect(both.memories).toHaveLength(3);
+
+        // The neighbour's run recalls only the neighbour's memory.
+        const theirs = await recallAgentMemories(run(TA, other), { query: 'backup window', limit: 10, categories: ['FACT'] }, EMBED);
+        expect(theirs.memories.map((m) => m.text)).toEqual(['The backup window of the neighbour is Monday.']);
+
+        // Tenant B's context, naming tenant A's agent, finds no such agent.
+        expect(await status(recallAgentMemories(run(TB, mine), { query: 'backup', limit: 3, categories: ['FACT'] }, EMBED))).toBe(404);
+        // A person's context is not an agent's run.
+        expect(await status(recallAgentMemories(person(TA), { query: 'backup', limit: 3, categories: ['FACT'] }, EMBED))).toBe(403);
     });
 
     it('tenant B cannot list, delete or wipe tenant A’s memories', async () => {

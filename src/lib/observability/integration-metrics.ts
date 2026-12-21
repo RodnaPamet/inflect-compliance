@@ -2570,3 +2570,22 @@ export function recordAgentMemoryEmbed(attrs: { inputType: string; outcome: stri
         reason: (attrs.reason ?? 'none').toLowerCase(),
     });
 }
+
+let _agentMemoryRecall: Counter | null = null;
+
+/**
+ * One `recall_memory` call (agent memory, Step 5), by how it ended: `recalled`
+ * (with `reason` `none`, or `run_cap_reached` when the run's limit cut the
+ * answer), or a refusal named in `reason` (`memory_off`, `run_cap_reached`,
+ * `embedding_unavailable`, `agent_not_active`, …). No tenant, agent or query
+ * label: a dashboard can tell "memory is off" and "the embedding service is
+ * down" from an agent that simply recalls nothing.
+ */
+export function recordAgentMemoryRecall(attrs: { outcome: 'recalled' | 'refused'; reason?: string }): void {
+    const meter = getMeter();
+    _agentMemoryRecall ??= meter.createCounter('agent_memory.recall', {
+        description: 'Agent memory recall calls, by outcome and reason',
+        unit: '1',
+    });
+    _agentMemoryRecall.add(1, { outcome: attrs.outcome, reason: (attrs.reason ?? 'none').toLowerCase() });
+}

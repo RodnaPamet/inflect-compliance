@@ -124,6 +124,7 @@
   "A quote that needs approval must be at an account the team can see.": "Оферта, която изисква одобрение, трябва да е към клиент, видим за екипа.",
   "A reason is required when protecting an account.": "При защита на акаунт е необходима причина.",
   "A reason of at least {0} characters is required to clear a quarantine.": "За премахване на карантина е необходима причина от поне {0} знака.",
+  "A recall returns between 1 and 10 memories.": "Едно припомняне връща между 1 и 10 спомена.",
   "A registration for this agent is already in progress. Try again in a few minutes.": "Регистрацията на този агент вече е в ход. Опитайте отново след няколко минути.",
   "A rejection reason is required.": "Необходима е причина за отхвърлянето.",
   "A release date can be at most a year ahead.": "Датата на изпращане може да е най-много една година напред.",

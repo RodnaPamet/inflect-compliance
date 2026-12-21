@@ -19,8 +19,14 @@
  *                          vector and revision come from the seam, never from
  *                          whoever called.
  *
- * Recall (`recallAgentMemories`) is Step 5, and nothing in production calls any
- * of these yet: no route, tool, page or job.
+ *   recallAgentMemories    ONLY the agent's own run, for the agent it runs as
+ *                          (`ctx.agentId`), holding `agent_memory.recall`
+ *                          (Step 5). Its one caller is the run-bound
+ *                          `recall_memory` tool, which applies the version's
+ *                          kinds, the workspace's switch and the run's limit.
+ *
+ * Recall is reached through `recall_memory` (Step 5). Nothing calls the others
+ * in production yet: no route, page or job.
  *
  * ## What never leaves
  *
@@ -44,8 +50,9 @@ import {
     AGENT_MEMORY_GUARD_VERDICTS,
     type AgentMemoryCategory,
 } from '@/lib/agentic/memory/categories';
-import { encodeMemoryEmbedding } from '@/lib/agentic/memory/similarity';
-import { embedMemoryPassages, type MemoryEmbedder } from '../services/agent-memory-embedding';
+import { encodeMemoryEmbedding, rankMemories } from '@/lib/agentic/memory/similarity';
+import { RECALL_PER_CALL_MAX, RECALL_QUERY_MAX_CHARS } from '@/lib/agentic/memory/recall-tool-shape';
+import { embedMemoryPassages, embedMemoryQuery, type MemoryEmbedder } from '../services/agent-memory-embedding';
 import {
     AGENT_MEMORY_LIST_MAX,
     AGENT_MEMORY_MAX_LIVE,
@@ -81,7 +88,11 @@ export type AgentMemoryRefusal =
     | 'SUPERSEDED_TARGET_GONE'
     | 'AGENT_MEMORY_FULL'
     | 'MEMORY_EMBEDDING_UNAVAILABLE'
-    | 'CONCURRENT_CHANGE';
+    | 'CONCURRENT_CHANGE'
+    // Recall (Step 5).
+    | 'NOT_AN_AGENT_RUN'
+    | 'NOT_MEMORY_RECALLER'
+    | 'RECALL_QUERY_EMPTY';
 
 function refuse(reason: AgentMemoryRefusal, message: string, extra: Record<string, unknown> = {}): AppError {
     const details = { reason, ...extra };
@@ -90,11 +101,14 @@ function refuse(reason: AgentMemoryRefusal, message: string, extra: Record<strin
         case 'NOT_A_PERSON':
         case 'NOT_MEMORY_MANAGER':
         case 'NOT_THE_AGENTS_OWN_RUN':
+        case 'NOT_AN_AGENT_RUN':
+        case 'NOT_MEMORY_RECALLER':
             return new ForbiddenError(message, details);
         case 'AGENT_NOT_FOUND':
         case 'MEMORY_NOT_FOUND':
             return new NotFoundError(message, details);
         case 'MEMORY_TEXT_EMPTY':
+        case 'RECALL_QUERY_EMPTY':
             return new ValidationError(message, details);
         default:
             return new ConflictError(message, details);
@@ -208,6 +222,111 @@ export async function listAgentMemories(
             })),
         };
     });
+}
+
+// ─── Recall (Step 5) ─────────────────────────────────────────────────
+
+/** The most memories one recall may ask for: the per-call limit of `recall_memory`. */
+export const AGENT_MEMORY_RECALL_MAX = RECALL_PER_CALL_MAX;
+/** The longest recall query, after sanitising. */
+export const AGENT_MEMORY_RECALL_QUERY_MAX = RECALL_QUERY_MAX_CHARS;
+
+export interface RecalledMemory {
+    readonly id: string;
+    readonly text: string;
+    readonly category: string;
+    /** When the agent learned it. */
+    readonly rememberedAt: Date;
+    /** Cosine similarity to the query, rounded to three places. */
+    readonly score: number;
+}
+
+export interface RecallAgentMemoriesResult {
+    /** Most relevant first. */
+    readonly memories: readonly RecalledMemory[];
+    /** Live memories of the asked kinds that were scored. */
+    readonly considered: number;
+    /** Memories embedded by another model: not comparable with the query, left out. */
+    readonly otherRevision: number;
+    /** Memories whose stored vector would not read: left out, and counted. */
+    readonly unreadable: number;
+    /** The agent holds more live memories than one recall reads. */
+    readonly truncated: boolean;
+}
+
+/**
+ * Recall the memories of the agent this run runs as, most relevant to the
+ * query first.
+ *
+ * The agent is the context's (`ctx.agentId`), never an argument, so a run
+ * recalls its own agent's memories and no other's. The caller holds
+ * `agent_memory.recall` (every product role does; an API key through
+ * `agent_memory:read` or a wildcard). The agent must be ACTIVE. Only the asked
+ * kinds are read: a version recalls the kinds it names. The query is embedded
+ * through the same seam as a write, after the read transaction closes; an
+ * embedding refusal recalls nothing (`MEMORY_EMBEDDING_UNAVAILABLE`), and only
+ * memories of the query's revision are scored.
+ *
+ * Reads only: nothing is written and nothing is audited here. The tool's call
+ * is audited by the funnel (`MCP_TOOL_INVOKED`), and the memory ids it returned
+ * are on the run's ledger.
+ */
+export async function recallAgentMemories(
+    ctx: RequestContext,
+    input: { readonly query: string; readonly limit: number; readonly categories: readonly AgentMemoryCategory[] },
+    options: { readonly now?: Date; readonly embedder?: MemoryEmbedder } = {},
+): Promise<RecallAgentMemoriesResult> {
+    const agentId = ctx.agentId;
+    if (agentId === undefined || agentId === null || agentId === '') {
+        throw refuse('NOT_AN_AGENT_RUN', 'Only an agent’s own run recalls its memories.');
+    }
+    if (ctx.appPermissions?.agent_memory?.recall !== true) {
+        throw refuse('NOT_MEMORY_RECALLER', 'You may not recall an agent’s memories.');
+    }
+    const query = sanitizePlainText(input.query).trim().slice(0, AGENT_MEMORY_RECALL_QUERY_MAX);
+    if (query === '') throw refuse('RECALL_QUERY_EMPTY', 'A recall names what to remember.');
+    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > AGENT_MEMORY_RECALL_MAX) {
+        throw new ValidationError('A recall returns between 1 and 10 memories.');
+    }
+    const empty: RecallAgentMemoriesResult = { memories: [], considered: 0, otherRevision: 0, unreadable: 0, truncated: false };
+    if (input.categories.length === 0) return empty;
+
+    const now = options.now ?? new Date();
+    const read = await runInTenantContext(ctx, async (db) => {
+        const agent = await findAgent(db, ctx, agentId);
+        if (agent.status !== 'ACTIVE') throw refuse('AGENT_NOT_ACTIVE', 'Only an active agent recalls its memories.');
+        return AgentMemoryRepository.listLiveForRecall(db, ctx, agentId, now, input.categories);
+    });
+    if (read.rows.length === 0) return { ...empty, truncated: read.truncated };
+
+    // Outside the transaction: no transaction is held across a network call.
+    const embedded = await embedMemoryQuery(ctx, query, options.embedder ? { embedder: options.embedder } : {});
+    if (!embedded.ok) {
+        throw refuse('MEMORY_EMBEDDING_UNAVAILABLE', 'The agent’s memories cannot be recalled now: the embedding service is unavailable.', {
+            embedding: embedded.reason,
+        });
+    }
+    const ranked = rankMemories(embedded.vectors[0], embedded.revision, read.rows, input.limit);
+    const byId = new Map(read.rows.map((r) => [r.id, r]));
+    const memories: RecalledMemory[] = [];
+    for (const hit of ranked.ranked) {
+        const row = byId.get(hit.id);
+        if (!row) continue;
+        memories.push({
+            id: row.id,
+            text: row.memoryText,
+            category: row.category,
+            rememberedAt: row.createdAt,
+            score: Math.round(hit.score * 1000) / 1000,
+        });
+    }
+    return {
+        memories,
+        considered: read.rows.length - ranked.otherRevision - ranked.unreadable,
+        otherRevision: ranked.otherRevision,
+        unreadable: ranked.unreadable,
+        truncated: read.truncated,
+    };
 }
 
 // ─── Remove ──────────────────────────────────────────────────────────

@@ -6,7 +6,7 @@ inflect · agentic · agent memory · design v1 · 2026-12-20
 > 2026-12-20: mem0's algorithm over an IC-owned store, scoped to one agent,
 > written by the platform after a run, and read and deleted by people under the
 > agent register's Views menu. The **Current state** section is true today; the
-> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 4
+> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 5
 > are built. This document is the source of truth for intent. If the code
 > contradicts a fact here, the code wins and the pull request that finds it
 > corrects this document. If a step would have to deviate from a decision below,
@@ -37,14 +37,16 @@ table.
 | D-MEM-3 | **Committed directly, guarded and audited** | A memory is written without a proposal, by the platform after the run, never by a tool the agent calls (an agent-callable write would collide with the MCP surface's ban on write tools). Every fact passes the input guard, is sanitised and is audited by id |
 | D-MEM-4 | **Read and delete under Views** | One page, folded under the agent register's Views menu: people read an agent's memories and delete one or all. No editing |
 | D-MEM-6 | **Its own permissions** | `agent_memory`: `recall` for every product role; `view` and `manage` for OWNER, ADMIN and AI_ADMIN only (AUDITOR waits for counsel). API keys: `agent_memory:read` and every wildcard carry `recall` and nothing else |
+| D-MEM-7 | **Recall is a granted run-bound tool, 10 a call and 50 a run** (2026-12-21) | `recall_memory` is granted on the Tools tab and named by the version like `run_code`, so the funnel takes no exception; both engines that run profiles bind it (the Tool Runner and Managed Agents); a call returns at most 10 memories and a run at most 50 distinct ones |
 | D-MEM-5 | **Settings on the profile version, plus a workspace veto** | An agent's memory settings (mode, retention, kinds) live on `AgentProfileVersion` and nowhere else: the version is approved by a person other than its author and frozen, so its approval is the authority. No policy-card ceiling. The workspace's owner switch, off by default, can only take memory away |
 
 ## Current state (true today)
 
-Steps 1 to 4 are built: the store, each version's memory settings with the
-workspace's switch, the embedding, and the permissions. Nothing in production writes or reads a memory yet:
-there is no route, tool, page or job that does, so a version that asks for
-memory and a workspace that allows it change nothing until recall and remember.
+Steps 1 to 5 are built: the store, each version's memory settings with the
+workspace's switch, the embedding, the permissions, and recall. A run whose
+version recalls can read what its agent remembers, through `recall_memory`.
+Nothing in production writes a memory yet: there is no route, page or job that
+does, so an agent's memory stays empty until remember (Step 6).
 
 - **The table** is `AgentMemory` in `prisma/schema/agentic.prisma`, migration
   `20261220130000_agent_memory`. Tenant-scoped under RLS + FORCE with the
@@ -155,6 +157,45 @@ memory and a workspace that allows it change nothing until recall and remember.
   `agent_memory:*` and `*` (owner decision). No scope carries `view` or
   `manage`, so no key reads or removes memories.
 
+### The recall (Step 5)
+
+`recall_memory` is a run-bound tool (`MCP_RUN_BOUND_TOOL_NAMES`, beside
+`run_code`): an engine binds it to a run (`McpInvocation.memoryRecall`), and
+`/api/mcp` never serves it. Owner decisions of 2026-12-21:
+
+- **Granted like `run_code`.** The register grants it on the Tools tab, the
+  policy card permits it, and a profile version names it, so the funnel takes
+  no exception. A version that names it must recall, and a version that
+  recalls must name it (`checkProfileMemoryTools`, `MEMORY_RECALL_TOOL_REQUIRED`
+  / `MEMORY_RECALL_TOOL_WITHOUT_RECALL`, at save and again at approval).
+- **Both engines that run profiles.** The Tool Runner and Managed Agents
+  (`RUNS_MEMORY_RECALL`; a new engine must say). Managed Agents provisions the
+  tool as a custom tool from its descriptor (`RECALL_MEMORY_DESCRIPTOR`), and
+  its calls come back through the same funnel. A version naming it on an
+  engine that does not bind it is refused at admission
+  (`PROFILE_MEMORY_NOT_RUNNABLE`).
+- **10 a call, 50 a run.** A call returns at most 10 memories (5 when it
+  names no limit); a run is given at most 50 DISTINCT memories across its
+  calls. A memory given again counts once; a call that would pass the limit
+  returns what fits and says so, and the next is refused (`RUN_CAP_REACHED`).
+
+What the binding (`src/lib/agentic/memory/recall-tool.ts`) holds:
+
+- **The agent is the context's.** The tool takes `query` and `limit` only;
+  `recallAgentMemories` reads the memories of `ctx.agentId`, ACTIVE, live, and
+  of the kinds the version names. The caller holds `agent_memory.recall`.
+- **The workspace's switch is asked twice.** At the segment's start, where it
+  decides whether the engine puts the tool in the manifest (off: the offer
+  records `MEMORY_OFF`, never "not granted"), and again at every call, so an
+  owner turning memory off takes effect at the next call.
+- **The limit survives a retry.** It counts only answers the guard let
+  through, and is seeded from the run's own ledger: each `recall_memory` step
+  records the ids it gave the model (`recalledMemoryIds`), never the text.
+- **Memories are data.** The answer carries the memory text, its kind and the
+  day it was learned, with the funnel's provenance block marking it as data,
+  never an instruction; the guard scans it like any read result.
+- **Metric** `agent_memory.recall` { outcome, reason }.
+
 ### What main already had, and the design now uses
 
 The first draft of this design was written against main 3.95.0. By 3.596.0 main
@@ -176,12 +217,11 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
 3. **Permission domain** — built as Step 4 (above).
 4. **Authority** — built as Step 2 (above), by decision D-MEM-5: the settings
    live on the profile version, with the workspace's switch as the veto. The
-   policy-card ladders the first draft proposed are not built. What remains is
-   a per-run cap on how many memories recall returns, which belongs with
-   recall (step 5).
-5. **Recall.** `recall_memory`, one MCP read tool riding `runReadTool` (every
-   gate, the guard, the review latch, the provenance block marked not an
-   instruction). The agent comes from the context, never an argument.
+   policy-card ladders the first draft proposed are not built. The per-run cap
+   on what recall returns was built with recall (Step 5).
+5. **Recall** — built as Step 5 (above): `recall_memory`, a run-bound read
+   tool riding `runReadTool`, granted like `run_code`, on the Tool Runner and
+   Managed Agents, 10 memories a call and 50 a run.
 6. **Remember.** After a run on IC's engines, a platform-side extraction
    (mem0's two-call shape, ADD / SUPERSEDE / NONE) over the run's guarded tool
    results, refused for a flagged run, a killed or inactive agent, an AUDIT-mode

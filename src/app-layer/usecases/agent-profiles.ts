@@ -98,7 +98,7 @@ import { agentProfilesOnFor, codeExecutionDecisionFor } from '@/lib/agentic/agen
 import { codeExecutionOffMessage } from '@/lib/agentic/code-execution/switch';
 import type { WorkspaceAgentSwitchDecision } from '@/lib/agentic/agent-switches';
 import { readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
-import { isRunBoundTool, MCP_RUN_BOUND_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { RECALL_MEMORY_TOOL, RUN_CODE_TOOL } from '@/lib/mcp/tool-catalogue';
 import {
     PROFILE_COMPACTION_THRESHOLD_MIN,
     PROFILE_INSTRUCTIONS_MAX_CHARS,
@@ -125,6 +125,7 @@ import {
 import { compactionThresholdFor } from '@/lib/agentic/tool-runner/compaction';
 import {
     checkProfileMemory,
+    checkProfileMemoryTools,
     parseStoredProfileMemory,
     PROFILE_MEMORY_OFF,
     storedProfileMemory,
@@ -278,6 +279,8 @@ const REFUSAL_STATUS: Record<AgentProfileRefusal, 400 | 403 | 404 | 409> = {
     MEMORY_CATEGORIES_REQUIRED: 400,
     MEMORY_CATEGORY_UNKNOWN: 400,
     MEMORY_CATEGORIES_WITHOUT_MEMORY: 400,
+    MEMORY_RECALL_TOOL_REQUIRED: 400,
+    MEMORY_RECALL_TOOL_WITHOUT_RECALL: 400,
     // A stored setting this build would not have written: refused at approval.
     MEMORY_SETTINGS_UNREADABLE: 409,
 };
@@ -436,9 +439,13 @@ function assertDeferredTools(
  * rule, refused by name, never dropped or guessed. Asked at save and again at
  * approval, where the stored form must also be the one this build writes.
  */
-function assertProfileMemory(input: Parameters<typeof checkProfileMemory>[0]): ProfileMemory {
+function assertProfileMemory(input: Parameters<typeof checkProfileMemory>[0], toolNames: readonly string[]): ProfileMemory {
     const checked = checkProfileMemory(input);
     if (!checked.ok) throw refuse(checked.reason, checked.message, { ...(checked.details ?? {}) });
+    // The mode and the version's tools agree (Step 5): a version that recalls
+    // names `recall_memory`, and one that names it recalls.
+    const tools = checkProfileMemoryTools(checked.memory, toolNames);
+    if (!tools.ok) throw refuse(tools.reason, tools.message, { tools: [RECALL_MEMORY_TOOL] });
     return checked.memory;
 }
 
@@ -503,7 +510,7 @@ function prepareVersion(input: AgentProfileVersionInput): PreparedVersion {
         subagents,
         hasFlow: flow !== null,
     });
-    const memory = assertProfileMemory(input.memory);
+    const memory = assertProfileMemory(input.memory, toolNames);
     return {
         instructions,
         instructionsHash: profileContentHash(instructions, flowJson, subagentsJson),
@@ -760,7 +767,6 @@ async function codeDecisionFor(ctx: RequestContext, toolNames: readonly string[]
     return namesRunCode(toolNames) ? codeExecutionDecisionFor({ tenantId: ctx.tenantId }) : null;
 }
 
-const RUN_CODE_TOOL = MCP_RUN_BOUND_TOOL_NAMES[0];
 
 /**
  * Every skill must be one the product ships or one of the tenant's APPROVED
@@ -1220,9 +1226,11 @@ export async function approveAgentProfileVersion(
         // canonical one: the approver approves the memory a run will use.
         const memory = parseStoredProfileMemory(v);
         if (!memory) {
-            assertProfileMemory({ mode: v.memoryMode, retentionDays: v.memoryRetentionDays, categories: v.memoryCategories });
+            assertProfileMemory({ mode: v.memoryMode, retentionDays: v.memoryRetentionDays, categories: v.memoryCategories }, v.toolNames);
             throw refuse('MEMORY_SETTINGS_UNREADABLE', 'The stored memory settings are not in the form this build writes.');
         }
+        // A version saved before Step 5 asked nothing of its tools: asked here.
+        assertProfileMemory({ mode: memory.mode, retentionDays: memory.retentionDays, categories: memory.categories }, v.toolNames);
         await assertToolsGranted(db, ctx, agentId, v.toolNames);
         // Asked again (agent code execution, Step 4): the switch can go off,
         // and the workspace can change engine, while a version waits.
@@ -1671,11 +1679,11 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
         // `run_code` (agent code execution, Step 4) is offered only where the
         // save would take it: the switch on and the workspace's profile engine
         // running code. A grant the tab does not offer says why.
-        const codeExecution = grants.some((g) => isRunBoundTool(g.toolName))
+        const codeExecution = grants.some((g) => g.toolName === RUN_CODE_TOOL)
             ? codeToolStanding(codeDecision, engine.mode)
             : null;
         const options = {
-            tools: grants.map((g) => g.toolName).filter((name) => !isRunBoundTool(name) || codeExecution?.offered === true),
+            tools: grants.map((g) => g.toolName).filter((name) => name !== RUN_CODE_TOOL || codeExecution?.offered === true),
             skills: await mountableSkills(db, ctx),
             codeExecution,
         };

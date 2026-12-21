@@ -96,7 +96,9 @@ import {
     profileEngineRequestFor,
     runsDeferrals,
     flowStepKindsNotRun,
+    namesRecallMemory,
     namesRunCode,
+    runsMemoryRecall,
     runsCode,
     runsProfiles,
     runsSubagents,
@@ -134,6 +136,7 @@ export type ProfileRunRefusal =
     | 'PROFILE_SUBAGENTS_NOT_RUNNABLE'
     | 'PROFILE_DEFERRALS_NOT_RUNNABLE'
     | 'PROFILE_CODE_NOT_RUNNABLE'
+    | 'PROFILE_MEMORY_NOT_RUNNABLE'
     | 'PROFILE_TEST_RUN_KEY'
     | 'PROFILE_MESSAGE_KEY'
     | 'PROFILE_TRIGGER_REQUIRED'
@@ -590,6 +593,9 @@ export async function resolvePinnedRunDefinition(
     // (agent code execution, Step 4): it continues as nothing rather than
     // without the code tool its author chose.
     if (namesRunCode(def.profile?.toolNames) && !runsCode(def.driver ?? 'static')) return undefined;
+    // Nor a version naming `recall_memory` on an engine that does not bind it
+    // (agent memory, Step 5).
+    if (namesRecallMemory(def.profile?.toolNames) && !runsMemoryRecall(def.driver ?? 'static')) return undefined;
     return def;
 }
 
@@ -653,6 +659,15 @@ export function assertEngineRunsProfiles(driver: AgentDriver, profile: ProfileRu
             'PROFILE_CODE_NOT_RUNNABLE',
             `This version names run_code, and the ${driver} engine does not run agent code. It is refused rather ` +
                 'than run without the code tool.',
+        );
+    }
+    // A version naming `recall_memory` runs only on an engine that binds the
+    // agent's memory to its run (agent memory, Step 5).
+    if (namesRecallMemory(profile.toolNames) && !runsMemoryRecall(driver)) {
+        throw refuse(
+            'PROFILE_MEMORY_NOT_RUNNABLE',
+            `This version names recall_memory, and the ${driver} engine does not recall an agent's memories. ` +
+                'It is refused rather than run without its memory.',
         );
     }
 }

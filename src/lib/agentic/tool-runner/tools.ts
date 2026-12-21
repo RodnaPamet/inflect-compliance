@@ -60,6 +60,7 @@ import {
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import type { CodeExecutionBinding } from '@/lib/agentic/code-execution/binding-types';
 import { CODE_STEP_OUTPUT_KEY, RUN_CODE_STEP_TOOL } from '@/lib/agentic/code-execution/code-step-view';
+import type { MemoryRecallBinding } from '@/lib/agentic/memory/recall-binding-types';
 import { isProposeTool, proposedItemCount } from '@/lib/mcp/tools/propose-tools';
 import { readCallProposals, type ParkTarget } from '@/lib/agentic/drivers/deferral-store';
 
@@ -270,6 +271,7 @@ function runnableToolFor(
     binding: ToolRunBinding,
     queue: SerialQueue,
     code: CodeExecutionBinding | undefined,
+    memory: MemoryRecallBinding | undefined,
 ): BetaRunnableTool<Record<string, unknown>> | null {
     const schema = offered.tool.inputSchema;
     if (schema?.type !== 'object') return null;
@@ -281,7 +283,7 @@ function runnableToolFor(
         input_schema: schema as { type: 'object'; [key: string]: unknown },
         parse: (content: unknown) => asToolArgs(content),
         run: (args: Record<string, unknown>, context?: BetaToolRunContext) =>
-            queue.run(() => ledgeredCall(offered, binding, args, context?.toolUse.id ?? `${name}:unidentified`, code), context?.toolUse.id),
+            queue.run(() => ledgeredCall(offered, binding, args, context?.toolUse.id ?? `${name}:unidentified`, code, memory), context?.toolUse.id),
     };
 }
 
@@ -293,6 +295,8 @@ async function ledgeredCall(
     toolCallId: string,
     /** The run's code execution, when it carries one: the source of a `run_code` step's output. */
     code?: CodeExecutionBinding,
+    /** The run's agent memory, when it carries one: the source of a `recall_memory` step's ids. */
+    memory?: MemoryRecallBinding,
 ): Promise<string> {
     const { ctx, runId, budget } = binding;
     const name = offered.tool.name;
@@ -355,6 +359,10 @@ async function ledgeredCall(
         const result = await offered.run(args, toolCallId);
         const verdict = binding.takeVerdict(toolCallId);
         const codeOutput = name === RUN_CODE_STEP_TOOL ? code?.takeReleasedResult(toolCallId) : undefined;
+        // `recall_memory` (agent memory, Step 5): the ids of the memories the
+        // guard let through, never their text. The run's limit is counted from
+        // them, also by a later segment of this run.
+        const recalled = memory && name === memory.tool.name ? memory.takeRecalled(toolCallId) : undefined;
         // THE WAIT (Step 2f): a deferred call that queued its one proposal
         // waits for it. One the funnel refused threw above; one the proposal
         // guard quarantined is never reviewed, so nothing waits on it and the
@@ -379,6 +387,7 @@ async function ledgeredCall(
             input: args,
             ...(waitOn ? { output: { deferred: true, proposalId: waitOn } } : {}),
             ...(codeOutput ? { output: { [CODE_STEP_OUTPUT_KEY]: codeOutput } } : {}),
+            ...(recalled ? { output: recalled } : {}),
             ...subagentOf(binding),
         });
         await recordExternalToolDecision(ctx, { runId, toolName: name, status: 'DONE', latencyMs: Date.now() - startedAt });
@@ -542,7 +551,7 @@ export function toolRunnerToolsFor(
     },
 ): OfferedToolSet<BetaRunnableTool<Record<string, unknown>>> {
     const queue = opts.queue ?? new SerialQueue();
-    return offerToolSet(inv, (offered) => runnableToolFor(offered, binding, queue, inv.codeExecution), {
+    return offerToolSet(inv, (offered) => runnableToolFor(offered, binding, queue, inv.codeExecution, inv.memoryRecall), {
         sourcePrefix: opts.sourcePrefix ?? TOOL_RUNNER_GUARD_SOURCE,
         ...(opts.review ? { review: opts.review } : {}),
         observe: opts.observe,

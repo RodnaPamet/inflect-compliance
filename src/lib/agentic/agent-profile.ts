@@ -15,7 +15,7 @@
  * approved version into a run definition is
  * `src/app-layer/usecases/agent-profile-runs.ts`.
  */
-import { MCP_PROPOSE_TOOL_NAMES, isModuleProposeTool, isRunBoundTool } from '@/lib/mcp/tool-catalogue';
+import { MCP_PROPOSE_TOOL_NAMES, RECALL_MEMORY_TOOL, RUN_CODE_TOOL, isModuleProposeTool } from '@/lib/mcp/tool-catalogue';
 
 import type { AgentDriver } from './agent-driver';
 import type { FlowStepSpec } from './agent-flow';
@@ -704,9 +704,32 @@ export function runsCode(driver: AgentDriver): boolean {
     return RUNS_CODE[driver];
 }
 
+/**
+ * Does this engine bind `recall_memory` to a profile's run (agent memory,
+ * Step 5)? Both engines that run profiles do: the Tool Runner, and Managed
+ * Agents, whose provisioned agent carries the tool as a custom tool and whose
+ * calls come back through the same funnel. A new engine must say.
+ */
+const RUNS_MEMORY_RECALL: Readonly<Record<AgentDriver, boolean>> = {
+    // Neither runs a profile.
+    static: false,
+    flue: false,
+    'tool-runner': true,
+    'managed-agents': true,
+};
+
+export function runsMemoryRecall(driver: AgentDriver): boolean {
+    return RUNS_MEMORY_RECALL[driver];
+}
+
+/** Does this tool list name `recall_memory`? */
+export function namesRecallMemory(toolNames: readonly string[] | undefined): boolean {
+    return (toolNames ?? []).includes(RECALL_MEMORY_TOOL);
+}
+
 /** Does this tool list name `run_code`? The list a profile version or a flow segment carries. */
 export function namesRunCode(toolNames: readonly string[] | undefined): boolean {
-    return (toolNames ?? []).some((name) => isRunBoundTool(name));
+    return (toolNames ?? []).some((name) => name === RUN_CODE_TOOL);
 }
 
 /** Why a version's deferred tools are refused (Step 2f): each a refusal by name, at save and at approval. */

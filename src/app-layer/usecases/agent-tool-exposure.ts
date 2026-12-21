@@ -49,6 +49,7 @@ import {
     moduleOfMcpTool,
     MCP_RUN_BOUND_TOOL_NAMES,
     MCP_TOOL_NAMES,
+    RUN_CODE_TOOL,
 } from '@/lib/mcp/tool-catalogue';
 import { codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
 import { assertCodeExecutionOn } from '@/lib/agentic/code-execution/switch';
@@ -208,9 +209,12 @@ export async function listAgentTools(ctx: RequestContext, agentId: string) {
             // (P11.3c): the offer never includes them elsewhere, and neither
             // does the grant (`grantAgentTool`).
             ...MCP_TOOL_NAMES.filter((n) => moduleToolHeld(ctx, n)),
-            // A tool an engine binds to a run (`run_code`), only while the
-            // code-execution switch is on; `grantAgentTool` refuses it otherwise.
-            ...(codeExecution.on ? MCP_RUN_BOUND_TOOL_NAMES : []),
+            // A tool an engine binds to a run: `run_code` only while the
+            // code-execution switch is on (`grantAgentTool` refuses it
+            // otherwise); `recall_memory` always (agent memory, Step 5): a grant
+            // gives nothing until a profile version that recalls names it, and
+            // the workspace's memory switch is asked at every call.
+            ...MCP_RUN_BOUND_TOOL_NAMES.filter((n) => n !== RUN_CODE_TOOL || codeExecution.on),
             ...externalPins.map((p) => p.toolName).filter((n) => a2aSendConnectionId(n) === null),
             ...a2aSends,
         ];
@@ -444,7 +448,7 @@ export async function grantAgentTool(ctx: RequestContext, agentId: string, input
     // name otherwise (`CODE_EXECUTION_OFF`). Revoking it is always allowed.
     // The rest of a grant's rules (the auditor remit, the tier, the data
     // axis) apply to it below as to any read tool.
-    if (isRunBoundTool(toolName)) await assertCodeExecutionOn({ tenantId: ctx.tenantId });
+    if (toolName === RUN_CODE_TOOL) await assertCodeExecutionOn({ tenantId: ctx.tenantId });
 
     return runInTenantContext(ctx, async (db) => {
         // ── WHAT IS GRANTABLE ───────────────────────────────────────────────

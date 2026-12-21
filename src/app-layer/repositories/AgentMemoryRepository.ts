@@ -120,9 +120,14 @@ export class AgentMemoryRepository {
         ctx: RequestContext,
         agentId: string,
         now: Date,
+        /** Only these kinds (Step 5: the run's version names the kinds it recalls). Absent: every kind. */
+        categories?: readonly string[],
     ): Promise<{ rows: AgentMemoryRecallRow[]; truncated: boolean }> {
         const rows = await db.agentMemory.findMany({
-            where: liveWhere(ctx, agentId, now),
+            where: {
+                ...liveWhere(ctx, agentId, now),
+                ...(categories !== undefined ? { category: { in: [...categories] } } : {}),
+            },
             select: RECALL_SELECT,
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: AGENT_MEMORY_MAX_LIVE + 1,
