@@ -277,6 +277,7 @@ model ErpBook {
 
   periods  ErpFiscalPeriod[]
   policies ErpAccountingPolicy[]
+  filings  ErpFilingObligation[]
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
@@ -344,3 +345,93 @@ model ErpAccountingPolicy {
   @@schema("public")
 }
 
+// ─── НАП filing register and authorities (P14.2b) ─────────────────────────
+//
+// The register lists what a book's taxpayer must file with НАП, by service,
+// period, deadline and channel, under which authority. An authority is the
+// record that a representative may file a service for a taxpayer: it holds a
+// REFERENCE to the signing secret in an approved vault (never the secret),
+// the delegation evidence, validity of at most 365 days and its last check.
+// It is requested by one person and activated by ANOTHER with a one-time
+// code; expired or revoked, it blocks every handoff at once.
+//
+// Both are regulatory records (who filed what, under whose mandate): the
+// tenant purge retains them, and their only foreign keys are to the Tenant
+// tombstone, the book and each other.
+
+/// One НАП obligation of a book's taxpayer.
+model ErpFilingObligation {
+  id                String           @id @default(cuid())
+  tenantId          String
+  bookId            String
+  service           ErpFilingService
+  /// `YYYY-MM`, or `YYYY` for an annual service.
+  periodLabel       String
+  /// The last day to file.
+  deadline          DateTime         @db.Date
+  channel           ErpFilingChannel @default(PORTAL_HANDOFF)
+  status            ErpFilingStatus  @default(OPEN)
+  /// The authority the filing is (to be) made under.
+  authorityId       String?
+  version           Int              @default(1)
+  handedOffAt       DateTime?
+  handedOffByUserId String?
+  /// The portal's incoming number or receipt reference.
+  filingReference   String?
+  filedOn           DateTime?        @db.Date
+  recordedByUserId  String?
+  createdByUserId   String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  book      ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  authority ErpNapAuthority? @relation(fields: [authorityId], references: [id], onDelete: Restrict)
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, service, periodLabel])
+  @@index([tenantId, status, deadline])
+  @@index([tenantId, authorityId])
+  @@schema("public")
+}
+
+/// A representative's authority to file НАП services for a taxpayer.
+model ErpNapAuthority {
+  id                     String                @id @default(cuid())
+  tenantId               String
+  /// ЕИК / БУЛСТАТ of the taxpayer filed for, digits only.
+  taxpayerId             String
+  /// Who files: a role or firm reference, never a person's name.
+  representativeRef      String
+  /// The services covered, sorted.
+  services               ErpFilingService[]
+  channel                ErpFilingChannel      @default(PORTAL_HANDOFF)
+  /// `vault://<store>/<path>`: where the signing secret lives. Never the secret.
+  secretRef              String
+  /// The delegation evidence: the authorization's incoming number or document id.
+  delegationEvidenceRef  String
+  validFrom              DateTime              @db.Date
+  validTo                DateTime              @db.Date
+  status                 ErpNapAuthorityStatus @default(REQUESTED)
+  /// SHA-256 of the one-time activation code; NULL once spent.
+  activationCodeHash     String?
+  activationCodeExpiresAt DateTime?
+  requestedByUserId      String
+  activatedByUserId      String?
+  activatedAt            DateTime?
+  lastCheckedAt          DateTime?
+  /// `OK`, `MISMATCH` or `UNREACHABLE`, recorded by a person.
+  lastCheckOutcome       String?
+  revokedAt              DateTime?
+  revokedByUserId        String?
+  /// A closed code when REVOKED.
+  revocationCode         String?
+  version                Int                   @default(1)
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  filings ErpFilingObligation[]
+  tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, taxpayerId, status])
+  @@schema("public")
+}

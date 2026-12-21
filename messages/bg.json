@@ -22486,7 +22486,15 @@
       "ERP_PERIOD_CLOSED": "Приключен отчетен период",
       "ERP_POLICY_DRAFTED": "Изготвена редакция на счетоводната политика",
       "ERP_POLICY_APPROVED": "Одобрена редакция на счетоводната политика",
-      "ERP_POLICY_REJECTED": "Отхвърлена редакция на счетоводната политика"
+      "ERP_POLICY_REJECTED": "Отхвърлена редакция на счетоводната политика",
+      "ERP_FILING_ADDED": "Добавена данъчна декларация",
+      "ERP_FILING_HANDED_OFF": "Предадена данъчна декларация",
+      "ERP_FILING_FILED": "Подадена данъчна декларация",
+      "ERP_FILING_NOT_REQUIRED": "Данъчната декларация не е задължителна",
+      "ERP_NAP_AUTHORITY_REQUESTED": "Заявено пълномощие за НАП",
+      "ERP_NAP_AUTHORITY_ACTIVATED": "Активирано пълномощие за НАП",
+      "ERP_NAP_AUTHORITY_REVOKED": "Оттеглено пълномощие за НАП",
+      "ERP_NAP_AUTHORITY_CHECKED": "Проверено пълномощие за НАП"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -23003,6 +23011,8 @@
       "erp_book": "Счетоводна книга",
       "erp_fiscal_period": "Отчетен период",
       "erp_accounting_policy": "Счетоводна политика",
+      "erp_filing_obligation": "Данъчна декларация",
+      "erp_nap_authority": "Пълномощие за НАП",
       "time_entry": "Запис за време",
       "billable_rate": "Ставка за фактуриране",
       "timesheet": "Отчет за работното време",

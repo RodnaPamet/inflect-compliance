@@ -141,6 +141,12 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpAccountingPolicy',
     'ErpBook',
     'ErpFiscalPeriod',
+    // P14.2b: the НАП filing register and the authorities a filing was
+    // handed off under are the record of what was filed, when and by whose
+    // mandate. An obligation cascades only from its retained book; an
+    // authority from nothing but the Tenant tombstone.
+    'ErpFilingObligation',
+    'ErpNapAuthority',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',
