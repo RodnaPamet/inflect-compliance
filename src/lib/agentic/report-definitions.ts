@@ -216,7 +216,7 @@ export const METRIC_DEFINITIONS = {
     'inventory.agents_granted_code_execution': {
         id: 'inventory.agents_granted_code_execution',
         label: 'Agents granted code execution',
-        population: agentPopulation('holding the register\'s grant of the code execution tool (run_code)'),
+        population: agentPopulation('holding the register’s grant of the code execution tool (run_code)'),
         moment: 'AS_OF_GENERATION',
         includes: [
             'retired agents whose grant was never revoked',
@@ -227,7 +227,7 @@ export const METRIC_DEFINITIONS = {
         excludes: [
             ...AGENT_ROW_EXCLUSIONS,
             'agents that run code another way than the tool — Inflect offers no other way, ' +
-                'and an agent outside the register is the scanner\'s, not this count\'s',
+                'and an agent outside the register is the scanner’s, not this count’s',
         ],
     },
 

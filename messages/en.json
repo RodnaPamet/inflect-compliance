@@ -22831,6 +22831,12 @@
         "population": "the agents in this workspace’s register with a spending limit that is declared and not yet reviewed, or that a kill asked to suspend before anybody reviewed it",
         "includes": "a limit a kill asked to suspend before anybody reviewed it — the same rule that holds the agent back from activation",
         "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; withdrawn limits, and limits a second person reviewed"
+      },
+      "agents_granted_code_execution": {
+        "label": "Agents granted code execution",
+        "population": "the agents in this workspace’s register holding the register’s grant of the code execution tool (run_code)",
+        "includes": "retired agents whose grant was never revoked; agents whose grant is held while the workspace switch, the plan or the profile keeps the tool from being offered — the grant is one of four keys, and this counts the key, not the use",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; agents that run code another way than the tool — Inflect offers no other way, and an agent outside the register is the scanner’s, not this count’s"
       }
     },
     "asi": {
