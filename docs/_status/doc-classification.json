@@ -548,6 +548,9 @@
         "docs/runbooks/calendar-vendor-verification.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/crm-pilot.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/dsar-erasure.md": {
             "class": "authoritative"
         },
