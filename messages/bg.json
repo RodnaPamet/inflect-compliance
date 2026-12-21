@@ -21782,7 +21782,13 @@
       "WORK_ITEM_UNLINKED": "Премахната връзка от работен елемент",
       "EVIDENCE_REQUESTS_EXPORTED": "Експорт на искания за доказателства като електронна таблица",
       "EVIDENCE_REQUEST_RELATED": "Свързване на искания за доказателства",
-      "EVIDENCE_REQUEST_UNRELATED": "Премахване на връзка между искания за доказателства"
+      "EVIDENCE_REQUEST_UNRELATED": "Премахване на връзка между искания за доказателства",
+      "ERP_BOOK_OPENED": "Открита счетоводна книга",
+      "ERP_PERIOD_OPENED": "Открит отчетен период",
+      "ERP_PERIOD_CLOSED": "Приключен отчетен период",
+      "ERP_POLICY_DRAFTED": "Изготвена редакция на счетоводната политика",
+      "ERP_POLICY_APPROVED": "Одобрена редакция на счетоводната политика",
+      "ERP_POLICY_REJECTED": "Отхвърлена редакция на счетоводната политика"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22239,7 +22245,10 @@
       "erp_record": "Счетоводен запис",
       "erp_supplier": "Доставчик в счетоводството",
       "erp_tax_registration": "Данъчна регистрация",
-      "erp_unit": "Мерна единица"
+      "erp_unit": "Мерна единица",
+      "erp_book": "Счетоводна книга",
+      "erp_fiscal_period": "Отчетен период",
+      "erp_accounting_policy": "Счетоводна политика"
     }
   },
   "workspaceText": {

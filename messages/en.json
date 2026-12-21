@@ -21782,7 +21782,13 @@
       "WORK_ITEM_UNLINKED": "Link removed from a work item",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
-      "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related"
+      "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
+      "ERP_BOOK_OPENED": "ERP book opened",
+      "ERP_PERIOD_OPENED": "Fiscal period opened",
+      "ERP_PERIOD_CLOSED": "Fiscal period closed",
+      "ERP_POLICY_DRAFTED": "Accounting policy revision drafted",
+      "ERP_POLICY_APPROVED": "Accounting policy revision approved",
+      "ERP_POLICY_REJECTED": "Accounting policy revision rejected"
     },
     "entity": {
       "access_review": "Access review",
@@ -22239,7 +22245,10 @@
       "erp_record": "ERP record",
       "erp_supplier": "ERP supplier",
       "erp_tax_registration": "Tax registration",
-      "erp_unit": "Unit of measure"
+      "erp_unit": "Unit of measure",
+      "erp_book": "ERP book",
+      "erp_fiscal_period": "Fiscal period",
+      "erp_accounting_policy": "Accounting policy"
     }
   },
   "workspaceText": {
