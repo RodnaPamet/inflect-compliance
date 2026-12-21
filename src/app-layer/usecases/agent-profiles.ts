@@ -134,6 +134,7 @@ import {
 } from '@/lib/agentic/memory/profile-memory';
 import { readAgentOversightSettings } from './agent-oversight-settings';
 import { personaByKey, personaProfileInput } from '@/lib/agentic/personas';
+import { AGENT_PERSONAS_ACTIVE } from '@/lib/agentic/personas/brake';
 import {
     personaComparableHash,
     storedPersonaMark,
@@ -1626,6 +1627,13 @@ export interface AgentProfileView {
      * settings take effect only while it is on (`effectiveProfileMemory`).
      */
     workspaceMemoryEnabled: boolean;
+    /**
+     * Whether this caller may start the profile from a persona now (agent
+     * personas, Step 4): personas are on, a person asks, the agent is not
+     * retired and has no profile. What `listPersonasForAgent` answers as
+     * `blocked: null`, so the tab offers no picker the server would refuse.
+     */
+    personasOffered: boolean;
     limits: {
         instructionsMaxChars: number;
         maxTurns: number;
@@ -1825,7 +1833,10 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             where: { tenantId: ctx.tenantId, agentId },
             select: { id: true, currentApprovedVersion: true },
         });
-        if (!profile) return { profile: null, versions: [], options, testRun, workspaceMemoryEnabled, limits };
+        if (!profile) {
+            const personasOffered = AGENT_PERSONAS_ACTIVE && isPersonContext(ctx) && agent.status !== 'RETIRED';
+            return { profile: null, versions: [], options, testRun, workspaceMemoryEnabled, personasOffered, limits };
+        }
 
         const versionSelect = {
             id: true,
@@ -1940,6 +1951,7 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             options,
             testRun,
             workspaceMemoryEnabled,
+            personasOffered: false,
             limits,
         };
     });

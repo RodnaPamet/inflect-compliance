@@ -161,6 +161,11 @@ export interface BehaviourTabProps extends AgentTabProps {
      */
     onOpenRuns?: () => void;
     /**
+     * Open the Tools tab (agent personas, Step 4): a persona may name tools the
+     * agent is not granted, and a person grants each there.
+     */
+    onOpenTools?: () => void;
+    /**
      * Where this agent opens on the process canvas, or null where the tenant
      * does not have the process-canvas module (Phase 2.3 of
      * `docs/ai-architecture/langflow.md`). The tab asks for one version on it,
