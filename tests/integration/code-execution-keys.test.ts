@@ -12,6 +12,9 @@
  *   2. the workspace switch           CODE_EXECUTION_OFF at the grant, save, approval and start
  *   3. the register grant             TOOL_NOT_GRANTED at save
  *   4. the profile's engine           PROFILE_CODE_NOT_RUNNABLE where it runs no code
+ *                                     (since Step 7 every engine that runs a profile runs
+ *                                     code, so this is the brake a revert of a flip restores;
+ *                                     its refusal is tested in the unit suite)
  *
  * and off keeps the set-up: an existing grant and an approved version stay, and
  * revoking always works. Another workspace is never affected. The brake and the
@@ -356,16 +359,13 @@ describeFn('the four keys to run_code (real DB)', () => {
             await createAgentProfile(ownerA(), AGENTS.plain, version({ toolNames: ['list_risks'] }));
         });
 
-        it("where the workspace's profiles run on an engine without RUNS_CODE, the save is refused by name", async () => {
+        it("where the workspace's profiles run on Managed Agents, run_code is offered too (Step 7)", async () => {
             await setCodeExecutionSwitch(ownerA(), true);
             await prisma.tenantSecuritySettings.update({ where: { tenantId: TA }, data: { agentDriver: 'MANAGED_AGENTS' } });
             try {
-                expect(await refusalOf(createAgentProfile(ownerA(), AGENTS.coder, version()))).toMatchObject({
-                    reason: 'PROFILE_CODE_NOT_RUNNABLE',
-                });
                 const view = await getAgentProfile(ownerA(), AGENTS.coder);
-                expect(view.options.tools).not.toContain('run_code');
-                expect(view.options.codeExecution).toEqual({ offered: false, reason: 'PROFILE_CODE_NOT_RUNNABLE' });
+                expect(view.options.tools).toContain('run_code');
+                expect(view.options.codeExecution).toEqual({ offered: true, reason: null });
             } finally {
                 await prisma.tenantSecuritySettings.update({ where: { tenantId: TA }, data: { agentDriver: 'STATIC' } });
             }

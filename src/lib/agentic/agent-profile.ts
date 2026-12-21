@@ -680,24 +680,34 @@ export function runsDeferrals(driver: AgentDriver): boolean {
  * tab does not offer it there.
  *
  * The brake `CODE_EXECUTION_ACTIVE` (`code-execution/brake.ts`) is separate:
- * true here means the engine offers the tool, and every call is still refused
- * until Step 6 flips the brake.
+ * true here means the engine offers the tool; the brake, released in Step 6,
+ * refuses every call again when set back to false.
+ *
+ * Flue stays false by decision (owner, 2026-12-20): it runs only Inflect's own
+ * repository workflows, none of which needs to run code, and it runs no
+ * profile. Its own sandbox family stays banned by import as a second door
+ * (D-CX-3).
  *
  * A `Record<AgentDriver, boolean>`, as `RUNS_SUBAGENTS` is, so a new driver is a
  * compile error until it is classified here.
  */
 const RUNS_CODE: Readonly<Record<AgentDriver, boolean>> = {
-    // Neither runs a profile.
+    // Neither runs a profile; Flue stays off by decision (above).
     static: false,
     flue: false,
     // The Tool Runner binds the run's sandbox (Step 3) and offers the tool
     // under the four keys (Step 4). Turned on in a commit of its own, so that
     // reverting it refuses every version naming `run_code` by name rather than
-    // running it without the tool. Every call is still refused by the brake
-    // until Step 6.
+    // running it without the tool.
     'tool-runner': true,
-    // FALSE until Step 7: the engine sends `run_code` to no session yet.
-    'managed-agents': false,
+    // TRUE since Step 7: approval provisions the agent declaring `run_code`
+    // (the same definition the Tool Runner offers), and the driver binds the
+    // run's sandbox and offers the tool under the four keys, closing it when
+    // the segment settles, parks or is handed on. The program runs on
+    // Inflect's gateway, never in Anthropic's container. Turned on in a commit
+    // of its own, so that reverting it refuses every version naming
+    // `run_code` on this engine by name.
+    'managed-agents': true,
 };
 
 export function runsCode(driver: AgentDriver): boolean {
