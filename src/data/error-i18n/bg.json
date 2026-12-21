@@ -239,6 +239,7 @@
   "Add at least one file that has been read before evaluating.": "Добавете поне един прочетен файл, преди да анализирате.",
   "Admin only": "Само за администратори",
   "Agent action receipt not found": "Разписката за действие на агент не е намерена",
+  "Agent code execution is not included in this workspace's plan. The Pro and Enterprise plans include it.": "Планът на това работно пространство не включва изпълнение на код от агенти. Плановете Pro и Enterprise го включват.",
   "Agent not found": "Агентът не е намерен",
   "Agent oversight settings are changed by a person in their own session, never by an API key or an agent.": "Настройките за надзор на агентите се променят от човек в собствената му сесия, никога от API ключ или агент.",
   "Agent risk assessment not found": "Оценката на риска на агента не е намерена",

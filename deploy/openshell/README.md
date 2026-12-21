@@ -1101,7 +1101,8 @@ list is an exact equality rather than a floor.
 ## The VM, and the 5 USD/month cap it runs under
 
 Provisioned 2026-10-29 on the owner's instruction, with a hard **5 USD/month**
-cap. It is an owner cost decision, and the cap is the binding constraint on
+cap, raised to **25 USD/month** for agent code execution (D-CX-4, Step 6; see
+the budget control below). It is an owner cost decision, and the cap is the binding constraint on
 every shape choice below.
 
 ```
@@ -1183,6 +1184,13 @@ The projection above rests entirely on the VM not being left running, and
    This is the backstop for the case where the idle timer itself is broken.
 3. **A budget** — `OpenShell gateway VM - 5 USD cap (#3924)`, 5 USD/month with
    alerts at 50/80/100/120%, scoped to the label `component=openshell-gateway`.
+   **Raised to 25 USD/month for agent code execution** (owner decision D-CX-4,
+   `docs/agent-code-execution-design.md`, Step 6, 2026-12-20): about 300 hours
+   of runtime a month after the disk. The operator raises the amount (and
+   renames the budget to say 25) when Step 6 is merged, not before, so the
+   budget is never wider than the work that needs it; the thresholds and the
+   label scope stay. Every other figure in this section is the 5 USD
+   arithmetic it was provisioned under.
    **The boot disk had to be labelled separately**: a disk does not inherit its
    instance's labels, so the budget would have silently excluded the single
    largest always-on charge in the table above.

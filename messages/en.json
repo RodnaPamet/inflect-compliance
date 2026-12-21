@@ -10190,6 +10190,7 @@
       "operatorOff": "This deployment's operator has turned agent code execution off for every workspace, so it stays off whatever is chosen here.",
       "storedOn": "The choice saved for this workspace is on. It applies once the operator leaves the decision to each workspace.",
       "storedOff": "The choice saved for this workspace is off. It applies once the operator leaves the decision to each workspace.",
+      "planExcludes": "This workspace's plan does not include agent code execution, so it stays off whatever is chosen here. The Pro and Enterprise plans include it.",
       "ownerOnly": "Only a workspace owner can turn agent code execution on or off.",
       "saveFailedHeading": "The change was not saved",
       "saveFailedBody": "The setting could not be saved. Try again.",

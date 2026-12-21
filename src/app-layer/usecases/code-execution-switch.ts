@@ -26,15 +26,20 @@
  *
  * ON IS NECESSARY, NEVER SUFFICIENT. An agent also needs the register's grant,
  * an approved profile version naming the tool on an engine that runs code
- * (`RUNS_CODE`), and the brake `CODE_EXECUTION_ACTIVE`, which refuses every
- * call until Step 6.
+ * (`RUNS_CODE`), a plan that includes the capability (D-CX-7: PRO and
+ * ENTERPRISE; turning it on is refused `CODE_EXECUTION_NOT_ENTITLED` on any
+ * other), and the brake `CODE_EXECUTION_ACTIVE`, the deployment's rollback.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
-import type { DeploymentSwitch, WorkspaceAgentSwitchBasis } from '@/lib/agentic/agent-switches';
-import { codeExecutionDecisionFor, codeExecutionDeployment } from '@/lib/agentic/agent-switches-policy';
+import type { CodeExecutionBasis, DeploymentSwitch } from '@/lib/agentic/agent-switches';
+import {
+    codeExecutionDecisionFor,
+    codeExecutionDeployment,
+    codeExecutionPlanIncludes,
+} from '@/lib/agentic/agent-switches-policy';
 import { runInTenantContext } from '@/lib/db-context';
-import { forbidden } from '@/lib/errors/types';
+import { ConflictError, forbidden } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 
 /** What the section shows. */
@@ -43,8 +48,10 @@ export interface CodeExecutionSwitchSetting {
     readonly enabled: boolean;
     /** The operator's `AGENT_CODE_EXECUTION`, as one of the three states. */
     readonly deployment: DeploymentSwitch;
+    /** Whether this workspace's plan includes the capability (D-CX-7: PRO and ENTERPRISE). */
+    readonly planIncludes: boolean;
     /** Whether code execution is on for this workspace now, and who decided. */
-    readonly effective: { readonly on: boolean; readonly basis: WorkspaceAgentSwitchBasis };
+    readonly effective: { readonly on: boolean; readonly basis: CodeExecutionBasis };
 }
 
 /** OWNER-tier, and a person in their own session. */
@@ -70,10 +77,14 @@ async function readSetting(ctx: RequestContext): Promise<CodeExecutionSwitchSett
     const row = await runInTenantContext(ctx, (db) =>
         db.tenantSecuritySettings.findUnique({ where: { tenantId: ctx.tenantId }, select: { codeExecutionEnabled: true } }),
     );
-    const decision = await codeExecutionDecisionFor({ tenantId: ctx.tenantId });
+    const [decision, planIncludes] = await Promise.all([
+        codeExecutionDecisionFor({ tenantId: ctx.tenantId }),
+        codeExecutionPlanIncludes({ tenantId: ctx.tenantId }),
+    ]);
     return {
         enabled: row?.codeExecutionEnabled === true,
         deployment: codeExecutionDeployment(),
+        planIncludes,
         effective: { on: decision.on, basis: decision.basis },
     };
 }
@@ -92,6 +103,19 @@ export async function setCodeExecutionSwitch(ctx: RequestContext, enabled: boole
     assertOwnerPerson(ctx);
     const before = await readSetting(ctx);
     if (before.enabled === enabled) return before;
+    /*
+        A plan that does not include the capability (D-CX-7) refuses turning it
+        ON, as the hosted Managed Agents opt-in refuses an unentitled workspace:
+        a stored "on" that no plan honours would read as a promise. Turning it
+        OFF is always allowed, so a workspace that moved to a smaller plan can
+        still clear its choice.
+    */
+    if (enabled && !before.planIncludes) {
+        throw new ConflictError(
+            'Agent code execution is not included in this workspace\'s plan. The Pro and Enterprise plans include it.',
+            { reason: 'CODE_EXECUTION_NOT_ENTITLED' },
+        );
+    }
 
     await runInTenantContext(ctx, (db) =>
         db.tenantSecuritySettings.upsert({

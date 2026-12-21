@@ -27,6 +27,7 @@ import {
     closeSandboxLease,
     listOpenSandboxLeases,
     maintainSandboxLease,
+    openCodeSandboxLease,
     openSandboxLease,
     sweepOpenSandboxLeases,
 } from '@/app-layer/integrations/openshell-sandbox-leases';
@@ -162,9 +163,67 @@ describe('the row exists exactly while the sandbox does', () => {
     });
 });
 
+// ─── Step 6: an agent's code sandboxes ─────────────────────────────
+
+const AGENT_RUN_IDS: string[] = [];
+const AI_SYSTEM_IDS: string[] = [];
+async function makeAgents(ids: string[]): Promise<string[]> {
+    const owner = `u-lease-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await prisma.user.create({ data: { id: owner, email: `${owner}@example.test`, emailHash: `h-${owner}` } });
+    const out: string[] = [];
+    for (const id of ids) {
+        const agentId = `${id}-${owner}`;
+        // One AI system per agent: the register holds that unique.
+        const sys = await prisma.aiSystem.create({ data: { tenantId, name: `sys ${agentId}` }, select: { id: true } });
+        AI_SYSTEM_IDS.push(sys.id);
+        await prisma.registeredAgent.create({
+            data: {
+                id: agentId,
+                tenantId,
+                aiSystemId: sys.id,
+                name: agentId,
+                autonomyLevel: 1,
+                dataAccessScope: 'READ_TENANT_DATA',
+                reversibility: 'REVERSIBLE',
+                provenance: 'FIRST_PARTY',
+                ownerUserId: owner,
+                status: 'ACTIVE',
+                riskTier: 'LOW',
+                riskTierScoredAt: new Date(),
+            },
+        });
+        out.push(agentId);
+    }
+    return out;
+}
+
+/** A run of `agentId` holding a live code sandbox, as the session opens one. Returns the sandbox id. */
+async function codeLeaseFor(sandboxId: string, agentId: string): Promise<string> {
+    const run = await prisma.workflowRun.create({
+        data: { tenantId, agentId, workflowKey: 'agent-profile:p@v1', status: 'RUNNING', driver: 'TOOL_RUNNER' },
+        select: { id: true },
+    });
+    AGENT_RUN_IDS.push(run.id);
+    await inTenant(tenantId, (db) =>
+        openCodeSandboxLease(db, { tenantId, runId: run.id, sandboxId, sandboxName: nameOf(sandboxId) }),
+    );
+    return sandboxId;
+}
+
+async function dropAgents(): Promise<void> {
+    await prisma.openShellSandboxLease.deleteMany({ where: { tenantId } });
+    await prisma.workflowRun.deleteMany({ where: { id: { in: AGENT_RUN_IDS.splice(0) } } });
+    const agents = await prisma.registeredAgent.findMany({ where: { tenantId }, select: { ownerUserId: true } });
+    await prisma.registeredAgent.deleteMany({ where: { tenantId } });
+    await prisma.aiSystem.deleteMany({ where: { id: { in: AI_SYSTEM_IDS.splice(0) } } });
+    await prisma.user.deleteMany({ where: { id: { in: [...new Set(agents.map((a) => a.ownerUserId))] } } });
+}
+
 describe('what a kill reaches, and what it says it reached', () => {
     const sweep = (agentId: string | null, deleteSandbox?: (id: string) => Promise<void>) =>
-        inTenant(tenantId, (db) => sweepOpenSandboxLeases(db, { tenantId, agentId, deleteSandbox }));
+        // A context, never a client: the sweep reads in its own transaction and
+        // deletes outside it (Step 6), so it cannot be run inside the kill's.
+        sweepOpenSandboxLeases(buildSystemContext({ tenantId, job: 'lease-test' }), { tenantId, agentId, deleteSandbox });
 
     it('reports transport-absent WITH the count it would have reached', async () => {
         // Production today. `0 deleted` with no qualifier would read as "there
@@ -209,17 +268,28 @@ describe('what a kill reaches, and what it says it reached', () => {
         expect(res.coverage).toBe('running-work-only');
     });
 
-    it('an AGENT-scoped kill says it has no subjects rather than reporting zero', async () => {
-        // A lease's owner today is a posture collection, not a registered
-        // agent, so there is no attribution to filter on. A bare zero would
-        // read as "that agent had no sandboxes"; the named coverage says "this
-        // scope cannot reach them", which is the true statement.
+    it("an AGENT-scoped kill reaches that agent's CODE sandboxes, and only those (Step 6)", async () => {
+        // A code lease names its run and the run names its agent: that is the
+        // attribution. A collector lease names no agent, so an agent kill does
+        // not reach it, and another agent's code sandbox is not touched either.
+        const agents = await makeAgents(['ag-kill', 'ag-other']);
+        const killed = await codeLeaseFor('sbx-code-1', agents[0]);
+        await codeLeaseFor('sbx-code-2', agents[1]);
         await open('sbx-13');
-        const res = await sweep('agent-1');
-        expect(res.coverage).toBe('agent-scoped-no-subjects');
-        expect(res.attempted).toBe(0);
-        // And it did not delete the tenant's live sandbox on the way past.
-        expect(await live()).toHaveLength(1);
+        const seen: string[] = [];
+        const res = await sweep(agents[0], async (name) => {
+            seen.push(name);
+        });
+        expect(seen).toEqual([nameOf(killed)]);
+        expect(res).toEqual({ attempted: 1, deleted: 1, failed: 0, coverage: 'agent-code-sandboxes-only' });
+        // No transport: the count it would have reached, never a bare zero.
+        expect(await sweep(agents[0])).toEqual({ attempted: 1, deleted: 0, failed: 0, coverage: 'transport-absent' });
+        // An agent with no code sandbox reaches nothing, and says which scope it was.
+        const none = await sweep('ag-never-ran', async () => {
+            throw new Error('must not be called');
+        });
+        expect(none).toEqual({ attempted: 0, deleted: 0, failed: 0, coverage: 'agent-code-sandboxes-only' });
+        await dropAgents();
     });
 
     it('the sweep does not close leases itself — the delete decision does', async () => {

@@ -19,6 +19,13 @@
  * the operator decided, and disables the button: pressing it would change a
  * stored choice and nothing that runs.
  *
+ * ═══ WHEN THE PLAN DOES NOT INCLUDE IT ═══
+ *
+ * Owner decision D-CX-7: the Pro and Enterprise plans include agent code
+ * execution. On any other plan the section says so and offers no Turn on (the
+ * server refuses it, `CODE_EXECUTION_NOT_ENTITLED`); a stored "on" can still be
+ * turned off.
+ *
  * On is one of four keys, never the only one: the description says an agent
  * also needs the tool granted in the register and named by an approved
  * profile version.
@@ -36,19 +43,21 @@ import { SettingRow } from '@/components/layout/SettingRow';
 import { apiRefusalMessage } from '@/lib/api-error';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { usePermissions, useTenantApiUrl } from '@/lib/tenant-context-provider';
-import type { DeploymentSwitch, WorkspaceAgentSwitchBasis } from '@/lib/agentic/agent-switches';
+import type { CodeExecutionBasis, DeploymentSwitch } from '@/lib/agentic/agent-switches';
 
 /** The response of `GET /api/t/{slug}/admin/code-execution`. */
 export interface CodeExecutionSwitchPayload {
     setting: {
         enabled: boolean;
         deployment: DeploymentSwitch;
-        effective: { on: boolean; basis: WorkspaceAgentSwitchBasis };
+        /** Whether the workspace's plan includes the capability (D-CX-7: Pro and Enterprise). */
+        planIncludes: boolean;
+        effective: { on: boolean; basis: CodeExecutionBasis };
     };
 }
 
 /** Which control a viewer gets. */
-export type CodeExecutionSwitchControl = 'read-only' | 'operator-decides' | 'editable';
+export type CodeExecutionSwitchControl = 'read-only' | 'operator-decides' | 'plan-excludes' | 'editable';
 
 export function codeExecutionSwitchControl(
     setting: CodeExecutionSwitchPayload['setting'],
@@ -57,6 +66,8 @@ export function codeExecutionSwitchControl(
     if (!canChange) return 'read-only';
     // The toggle is read only while the variable is unset.
     if (setting.deployment !== 'UNSET') return 'operator-decides';
+    // The plan refuses turning it on; a stored "on" can still be turned off.
+    if (!setting.planIncludes && !setting.enabled) return 'plan-excludes';
     return 'editable';
 }
 
@@ -119,7 +130,7 @@ export function CodeExecutionSwitchSection() {
                             <Button
                                 variant="secondary"
                                 onClick={() => void change(!setting.enabled)}
-                                disabled={isLoading || saving || control === 'operator-decides'}
+                                disabled={isLoading || saving || control === 'operator-decides' || control === 'plan-excludes'}
                                 data-testid="code-execution-switch-toggle"
                             >
                                 {setting.enabled ? t('turnOff') : t('turnOn')}
@@ -131,6 +142,15 @@ export function CodeExecutionSwitchSection() {
                 {failed && (
                     <InlineNotice variant="error" title={t('saveFailedHeading')}>
                         <span data-testid="code-execution-switch-save-failed">{failed}</span>
+                    </InlineNotice>
+                )}
+
+                {/* The plan does not include it (D-CX-7): say which plans do. */}
+                {!setting.planIncludes && setting.deployment !== 'OFF' && (
+                    <InlineNotice variant="info">
+                        <span data-testid="code-execution-switch-plan" className="block">
+                            {t('planExcludes')}
+                        </span>
                     </InlineNotice>
                 )}
 

@@ -202,8 +202,9 @@ export async function engageKillSwitch(
      * Still optional and still third, so every existing caller is unchanged
      * and a test can drive the sweep's arms. What changed is that there is
      * now a PRODUCTION supplier behind it — see the call site, where
-     * `killSandboxDeleterFromEnv()` fills it in and returns `undefined`
-     * while `KILL_DELETES_SANDBOXES_ACTIVE` is false, which it is.
+     * `killSandboxDeleterFromEnv()` fills it in: a real deleter since
+     * `KILL_DELETES_SANDBOXES_ACTIVE` went on (D-CX-5, 2026-12-20), and
+     * `undefined` on a deploy with no gateway identity.
      */
     deps?: { readonly deleteSandbox?: (sandboxName: string) => Promise<void> },
 ): Promise<KillSwitchRecord> {
@@ -238,7 +239,7 @@ export async function engageKillSwitch(
         // must get "yes, it is stopped" rather than a unique-violation 500. The
         // partial unique index is still the authority; this is what makes the
         // common case pleasant, not what makes it correct.
-        if (existing) return { record: toRecord(existing), agent, suspensions: [] };
+        if (existing) return { record: toRecord(existing), agent, suspensions: [], engagedNow: false };
 
         const row = await db.agentKillSwitch.create({
             data: {
@@ -281,70 +282,6 @@ export async function engageKillSwitch(
                     killScope: scope,
                     agentId,
                     engagedByUserId: ctx.userId,
-                },
-            },
-        });
-
-        /*
-            WHAT THE KILL REACHED IN THE SANDBOX RUNTIME — #4568.
-
-            After the row exists, because the kill is already in force by then
-            and this is cleanup after it. `sweepOpenSandboxLeases` NEVER throws:
-            a kill that failed because a gateway was unreachable would be the
-            safety control failing for a reason outside its own job.
-
-            The coverage is written verbatim rather than as a bare count,
-            because the owner decision owes exactly that: the guarantee is
-            "sandboxes of currently-running work", not "sandboxes", and a row
-            reading the latter is the overclaim this phase keeps catching. With
-            no transport configured — production today — it reports
-            `transport-absent` WITH the number it would have reached, so
-            "0 deleted" cannot be read as "there were none".
-        */
-        const sweep = await sweepOpenSandboxLeases(db, {
-            tenantId: ctx.tenantId,
-            agentId,
-            /*
-                An injected deleter still wins, so a test drives the arms
-                exactly as before. Otherwise the production supplier, which is
-                `undefined` unless the source constant is flipped AND the deploy
-                holds a client identity — so today this is still a sweep that
-                enumerates and deletes nothing, recorded as `transport-absent`
-                with the count it would have reached (#6207).
-            */
-            deleteSandbox: deps?.deleteSandbox ?? killSandboxDeleterFromEnv(),
-        });
-        /*
-            Resolved into locals BEFORE the sink, the same reason the engage
-            row above does it: `no-raw-prompt-logging` classifies an expression
-            at a value position as "a helper this rule cannot open", and a
-            PROPERTY ACCESS at a value position is exactly that. The engage row
-            above interpolates `scope`, a local scalar, and is fine — so the
-            template is not the problem, reading `sweep.deleted` inside it is.
-            An intermediate attempt replaced the template with `String(...)`
-            concatenation and made it WORSE, 218 to 223: every one of those
-            calls is another helper the rule cannot open.
-        */
-        const sweptDeleted = sweep.deleted;
-        const sweptAttempted = sweep.attempted;
-        const sweptFailed = sweep.failed;
-        const sweptCoverage = sweep.coverage;
-        const sweepSummary = `Sandbox sweep: ${sweptDeleted} deleted of ${sweptAttempted} live (${sweptCoverage})`;
-        await logEvent(db, ctx, {
-            action: 'AGENT_KILL_SANDBOX_SWEEP',
-            entityType: 'AgentKillSwitch',
-            entityId: row.id,
-            detailsJson: {
-                category: 'access',
-                entityName: 'AgentKillSwitch',
-                operation: 'update',
-                summary: sweepSummary,
-                after: {
-                    killScope: scope,
-                    sandboxesAttempted: sweptAttempted,
-                    sandboxesDeleted: sweptDeleted,
-                    sandboxesFailed: sweptFailed,
-                    sandboxCoverage: sweptCoverage,
                 },
             },
         });
@@ -397,11 +334,109 @@ export async function engageKillSwitch(
             });
         }
 
-        return { record: toRecord(row), agent, suspensions };
+        return { record: toRecord(row), agent, suspensions, engagedNow: true };
     });
 
+    if (engaged.engagedNow) {
+        await sweepSandboxesAfterCommit(ctx, {
+            killSwitchId: engaged.record.id,
+            agentId,
+            /*
+                An injected deleter still wins, so a test drives the arms
+                exactly as before. Otherwise the production supplier, which is
+                `undefined` unless the source constant is on (it is, D-CX-5) AND
+                the deploy holds a client identity. Without one the sweep
+                enumerates and deletes nothing, recorded as `transport-absent`
+                with the count it would have reached (#6207).
+            */
+            deleteSandbox: deps?.deleteSandbox ?? killSandboxDeleterFromEnv(),
+        });
+    }
     await openSuspensionTasksAfterCommit(ctx, engaged.agent, engaged.suspensions, engaged.record.id);
     return engaged.record;
+}
+
+/**
+ * WHAT THE KILL REACHED IN THE SANDBOX RUNTIME — #4568, moved after the commit
+ * in agent code execution Step 6.
+ *
+ * AFTER the kill's transaction commits, because the kill is in force from that
+ * moment and this is cleanup after it. It used to run inside that transaction,
+ * whose Prisma timeout is 5 s, while a delete may wait 30 s for absence: once
+ * `KILL_DELETES_SANDBOXES_ACTIVE` went on, a slow gateway would have expired
+ * the transaction and rolled the KILL back. The kill row and its audit row now
+ * commit first; the sweep reads the leases, deletes outside any transaction,
+ * and records what it reached in a transaction of its own.
+ *
+ * NEVER THROWS: a kill that failed because a gateway or the sweep's own record
+ * failed would be the safety control failing for a reason outside its job. A
+ * failure is logged at `error`, and the daily reconciliation still deletes a
+ * code sandbox whose run is no longer RUNNING.
+ *
+ * The coverage is written verbatim rather than as a bare count, because the
+ * owner decision owes exactly that: the guarantee is "sandboxes of
+ * currently-running work", not "sandboxes", and a row reading the latter is the
+ * overclaim this phase keeps catching. An AGENT kill reaches that agent's code
+ * sandboxes only (`agent-code-sandboxes-only`). With no transport configured it
+ * reports `transport-absent` WITH the number it would have reached, so
+ * "0 deleted" cannot be read as "there were none".
+ */
+async function sweepSandboxesAfterCommit(
+    ctx: RequestContext,
+    input: {
+        readonly killSwitchId: string;
+        readonly agentId: string | null;
+        readonly deleteSandbox: ((sandboxName: string) => Promise<void>) | undefined;
+    },
+): Promise<void> {
+    try {
+        const scope = killScopeOf(input.agentId);
+        const sweep = await sweepOpenSandboxLeases(ctx, {
+            tenantId: ctx.tenantId,
+            agentId: input.agentId,
+            deleteSandbox: input.deleteSandbox,
+        });
+        /*
+            Resolved into locals BEFORE the sink: `no-raw-prompt-logging`
+            classifies an expression at a value position as "a helper this rule
+            cannot open", and a PROPERTY ACCESS at a value position is exactly
+            that. An intermediate attempt replaced the template with `String(...)`
+            concatenation and made it WORSE, 218 to 223: every one of those
+            calls is another helper the rule cannot open.
+        */
+        const sweptDeleted = sweep.deleted;
+        const sweptAttempted = sweep.attempted;
+        const sweptFailed = sweep.failed;
+        const sweptCoverage = sweep.coverage;
+        const sweepSummary = `Sandbox sweep: ${sweptDeleted} deleted of ${sweptAttempted} live (${sweptCoverage})`;
+        await runInTenantContext(ctx, (db) =>
+            logEvent(db, ctx, {
+                action: 'AGENT_KILL_SANDBOX_SWEEP',
+                entityType: 'AgentKillSwitch',
+                entityId: input.killSwitchId,
+                detailsJson: {
+                    category: 'access',
+                    entityName: 'AgentKillSwitch',
+                    operation: 'update',
+                    summary: sweepSummary,
+                    after: {
+                        killScope: scope,
+                        sandboxesAttempted: sweptAttempted,
+                        sandboxesDeleted: sweptDeleted,
+                        sandboxesFailed: sweptFailed,
+                        sandboxCoverage: sweptCoverage,
+                    },
+                },
+            }),
+        );
+    } catch (err) {
+        logger.error('agent kill switch: the sandbox sweep failed after the kill committed', {
+            requestId: ctx.requestId,
+            tenantId: ctx.tenantId,
+            killSwitchId: input.killSwitchId,
+            error: err instanceof Error ? err.message : 'non-Error thrown',
+        });
+    }
 }
 
 /** The agent fields the spending suspension task names. */

@@ -243,9 +243,10 @@ export function transportFromEnv(benchmarkId: string | undefined): SandboxTransp
  * nothing without one. This is the production supplier, and it hands back
  * `undefined` unless BOTH hold:
  *
- *   - `KILL_DELETES_SANDBOXES_ACTIVE`, the source constant, is true. It is
- *     false, so this returns `undefined` today and the sweep keeps recording
- *     `transport-absent` with the count it would have reached.
+ *   - `KILL_DELETES_SANDBOXES_ACTIVE`, the source constant, is true. It is,
+ *     since owner decision D-CX-5 (2026-12-20); set back to false, this
+ *     returns `undefined` and the sweep records `transport-absent` with the
+ *     count it would have reached.
  *   - the deploy has a client identity, i.e. the same four variables
  *     `gatewayTransportIsConfigured()` asks for.
  *

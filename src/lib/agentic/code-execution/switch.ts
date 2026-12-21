@@ -26,21 +26,21 @@
  */
 import { ConflictError } from '@/lib/errors/types';
 
-import type { WorkspaceAgentSwitchBasis, WorkspaceAgentSwitchDecision } from '../agent-switches';
+import type { CodeExecutionBasis, CodeExecutionDecision } from '../agent-switches';
 import { codeExecutionDecisionFor } from '../agent-switches-policy';
 
 /** The name every code-execution refusal carries while the switch is off. */
 export const CODE_EXECUTION_OFF = 'CODE_EXECUTION_OFF';
 
 /** The sentence for an OFF answer, naming who can change it. */
-export function codeExecutionOffMessage(basis: WorkspaceAgentSwitchBasis): string {
-    return basis === 'DEPLOYMENT_OFF'
-        ? 'Agent code execution is turned off for every workspace by this deployment\'s operator.'
-        : 'Agent code execution is turned off for this workspace. An owner turns it on under Admin, AI features.';
+export function codeExecutionOffMessage(basis: CodeExecutionBasis): string {
+    if (basis === 'DEPLOYMENT_OFF') return 'Agent code execution is turned off for every workspace by this deployment\'s operator.';
+    if (basis === 'PLAN_EXCLUDES') return 'Agent code execution is not included in this workspace\'s plan. The Pro and Enterprise plans include it.';
+    return 'Agent code execution is turned off for this workspace. An owner turns it on under Admin, AI features.';
 }
 
 /** The refusal, for a decision that is off. */
-export function codeExecutionOffError(decision: WorkspaceAgentSwitchDecision): ConflictError {
+export function codeExecutionOffError(decision: CodeExecutionDecision): ConflictError {
     return new ConflictError(`${CODE_EXECUTION_OFF}: ${codeExecutionOffMessage(decision.basis)}`, {
         reason: CODE_EXECUTION_OFF,
         basis: decision.basis,

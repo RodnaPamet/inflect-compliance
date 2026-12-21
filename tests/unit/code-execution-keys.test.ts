@@ -25,7 +25,7 @@ jest.mock('@/lib/prisma', () => ({
 
 import { AGENT_DRIVERS } from '@/lib/agentic/agent-driver';
 import { namesRunCode, runsCode } from '@/lib/agentic/agent-profile';
-import { resolveWorkspaceAgentSwitch } from '@/lib/agentic/agent-switches';
+import { resolveCodeExecutionSwitch, resolveWorkspaceAgentSwitch } from '@/lib/agentic/agent-switches';
 import { codeExecutionDecisionFor, codeExecutionDeployment } from '@/lib/agentic/agent-switches-policy';
 import { AUDITOR_TOOL_REMIT } from '@/lib/agentic/audit-procedure-library';
 import { RUN_CODE_TOOL_NAME } from '@/lib/agentic/code-execution/run-code-tool';
@@ -100,6 +100,24 @@ describe('2. the switch: the operator overrides, the workspace decides', () => {
         }
         expect(resolveWorkspaceAgentSwitch({ deployment: 'UNSET', workspace: true })).toEqual({ on: true, basis: 'WORKSPACE_ON' });
         expect(resolveWorkspaceAgentSwitch({ deployment: 'UNSET', workspace: false })).toEqual({ on: false, basis: 'WORKSPACE_OFF' });
+    });
+
+    it('the plan (D-CX-7) sits below the veto and above everything else', () => {
+        for (const workspace of [true, false]) {
+            // The veto first, whatever the plan.
+            for (const planIncludes of [true, false]) {
+                expect(resolveCodeExecutionSwitch({ deployment: 'OFF', planIncludes, workspace })).toEqual({ on: false, basis: 'DEPLOYMENT_OFF' });
+            }
+            // A plan without it is off, the operator's ON included.
+            for (const deployment of ['ON', 'UNSET'] as const) {
+                expect(resolveCodeExecutionSwitch({ deployment, planIncludes: false, workspace })).toEqual({ on: false, basis: 'PLAN_EXCLUDES' });
+                // A plan with it is the workspace switch's rule, unchanged.
+                expect(resolveCodeExecutionSwitch({ deployment, planIncludes: true, workspace })).toEqual(
+                    resolveWorkspaceAgentSwitch({ deployment, workspace }),
+                );
+            }
+        }
+        expect(codeExecutionOffError({ on: false, basis: 'PLAN_EXCLUDES' }).message).toMatch(/^CODE_EXECUTION_OFF: .*Pro and Enterprise/);
     });
 
     it('reads the variable in three states, a typo being a veto', () => {

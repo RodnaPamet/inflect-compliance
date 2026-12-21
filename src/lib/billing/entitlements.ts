@@ -116,8 +116,15 @@ const PLAN_LIMITS: Record<Plan, Record<GatedResource, number | null>> = {
  *     `docs/claude-managed-agents-design.md`, shape MA-C1), for a tenant with
  *     no Anthropic workspace of its own. Inflect pays for every session-hour
  *     and token of those runs, so they sit behind an entitlement.
+ *
+ *   codeExecution — agents writing a program and running it in a sandbox on
+ *     Inflect's gateway (`docs/agent-code-execution-design.md`, Step 6). Inflect
+ *     pays for the gateway's runtime. Owner decision D-CX-7 (2026-12-20): the
+ *     PRO and ENTERPRISE plans include it, FREE and TRIAL do not. Read by
+ *     `codeExecutionDecisionFor` (`lib/agentic/agent-switches-policy.ts`), the
+ *     switch's one reader, so every surface that asks the switch asks this.
  */
-export type GatedFeature = 'hostedManagedAgents';
+export type GatedFeature = 'hostedManagedAgents' | 'codeExecution';
 
 /**
  * Which plans include which feature. **No plan includes
@@ -125,13 +132,13 @@ export type GatedFeature = 'hostedManagedAgents';
  * included: which plans are entitled is a product and pricing decision that
  * belongs to the owner, and until it is made the safe default is that hosted
  * runs are refused (`HOSTED_NOT_ENTITLED`). Opening a plan is a reviewed
- * one-line diff here.
+ * one-line diff here. `codeExecution` is in PRO and ENTERPRISE (D-CX-7).
  */
 const PLAN_FEATURES: Record<Plan, Record<GatedFeature, boolean>> = {
-    FREE: { hostedManagedAgents: false },
-    TRIAL: { hostedManagedAgents: false },
-    PRO: { hostedManagedAgents: false },
-    ENTERPRISE: { hostedManagedAgents: false },
+    FREE: { hostedManagedAgents: false, codeExecution: false },
+    TRIAL: { hostedManagedAgents: false, codeExecution: false },
+    PRO: { hostedManagedAgents: false, codeExecution: true },
+    ENTERPRISE: { hostedManagedAgents: false, codeExecution: true },
 };
 
 /** Does `plan` include `feature`? Pure. */

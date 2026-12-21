@@ -135,6 +135,37 @@ export function resolveWorkspaceAgentSwitch(input: {
         : { on: false, basis: 'WORKSPACE_OFF' };
 }
 
+/**
+ * Why agent code execution is on or off for a workspace (agent code execution,
+ * Step 6). The workspace switch's four answers, plus the plan's: owner decision
+ * D-CX-7 (2026-12-20) includes the capability in the PRO and ENTERPRISE plans
+ * only, so a workspace on another plan is off whatever its owner chose.
+ */
+export type CodeExecutionBasis = WorkspaceAgentSwitchBasis | 'PLAN_EXCLUDES';
+
+export interface CodeExecutionDecision {
+    readonly on: boolean;
+    readonly basis: CodeExecutionBasis;
+}
+
+/**
+ * Decide agent code execution for a workspace. The operator's veto first, then
+ * the plan, then the workspace switch's own rule (the operator's override,
+ * else the owner's toggle). The plan sits below the veto and above the
+ * operator's ON: a deployment that turns the capability on for every workspace
+ * does not give it to a plan that does not include it. A self-hosted
+ * deployment resolves to ENTERPRISE, which includes it.
+ */
+export function resolveCodeExecutionSwitch(input: {
+    readonly deployment: DeploymentSwitch;
+    readonly planIncludes: boolean;
+    readonly workspace: boolean;
+}): CodeExecutionDecision {
+    if (input.deployment === 'OFF') return { on: false, basis: 'DEPLOYMENT_OFF' };
+    if (!input.planIncludes) return { on: false, basis: 'PLAN_EXCLUDES' };
+    return resolveWorkspaceAgentSwitch({ deployment: input.deployment, workspace: input.workspace });
+}
+
 /** Who holds a switch for a workspace, as the Agent engines checklist names it. */
 export type AgentSwitchActor = 'operator' | 'organization' | 'tenant';
 
