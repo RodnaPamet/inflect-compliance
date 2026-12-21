@@ -41,6 +41,7 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { CUSTOM_FIELD_LIMITS, CUSTOM_FIELD_TYPE_SPECS } from '@/lib/pm/work-items/custom-fields';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
+import { assertFieldWrite } from './field-set';
 import { assertActiveMember, getWorkItem } from './work-item';
 import { assertProjectWritable, keyOf, loadWritableItem, parseDateOnly, throwWriteConflict } from './work-item-shared';
 
@@ -446,6 +447,8 @@ export async function setWorkItemCustomFieldValue(ctx: RequestContext, workItemI
         const parsed = parseCustomFieldValue(field.type, sanitizedRaw(field.type, rawValue));
         const held = CUSTOM_FIELD_TYPE_SPECS[field.type].hasOptions ? await CustomFieldRepository.heldOptionIds(db, ctx, item.id, field.id) : new Set<string>();
         const rows = await valueRows(db, ctx, field, parsed, held);
+        // The item's type may require this field or hide it (A10b).
+        await assertFieldWrite(db, ctx, item, { customFields: { [field.id]: rows.length > 0 ? 'set' : null } });
         // The version first: its WHERE is the version check.
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, expectedVersion, {});
         if (count === 0) await throwWriteConflict(db, ctx, v, item.id);

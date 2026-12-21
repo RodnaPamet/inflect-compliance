@@ -1219,6 +1219,8 @@ api	pm/projects/[projectId]/milestones/[milestoneId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/milestones/[milestoneId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/type-fields	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/type-fields	PUT	REFUSE	REFUSE	REFUSE
 api	pm/teams	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams	POST	REFUSE	REFUSE	REFUSE
 api	pm/teams/[teamId]	GET	REFUSE	REFUSE	REFUSE
@@ -1238,6 +1240,8 @@ api	pm/views/[viewId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types/[typeId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/work-item-types/[typeId]/fields	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-item-types/[typeId]/fields	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]	GET	REFUSE	REFUSE	REFUSE

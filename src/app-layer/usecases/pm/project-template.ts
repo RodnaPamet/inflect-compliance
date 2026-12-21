@@ -1,23 +1,24 @@
 /**
  * The PM module's project templates (Islestone module A7c2; Islestone's
  * `usecases/project-template.ts`, same licensor; its owner decisions 71 and
- * 73), without the field rules (A10), the project's due date, estimates (A13)
- * and checklists, which join the content with their areas.
+ * 73), without the project's due date, estimates and checklists, which join
+ * the content with their areas (A15, A19, A33).
  *
  * - A project template belongs to the workspace: a name (unique in it) and
  *   its content, one versioned document (`ProjectTemplateContentSchema`)
  *   ENCRYPTED as a whole under the workspace key, sanitised field by field
  *   before it is serialised.
  * - Made from an existing project ("Save as template", `pm_admin.manage`):
- *   its live fields and options, its milestones (due dates turned into offsets
- *   from today), its live item templates and, if asked, its open items with
+ *   its live fields and options with their rules per type (A10b), its
+ *   milestones (due dates turned into offsets from today), its live item templates and, if asked, its open items with
  *   their open sub-items. People are not carried: a template names no member.
  * - Renamed, archived and deleted under `pm_admin.manage`; listed and used
  *   under `pm_projects.create`. Its content is not edited in the browser:
  *   save a project again.
  * - Used by `createProject` in its own transaction (`applyProjectTemplateInTx`):
- *   the fields, milestones (dates counted from creation), item templates and
- *   starter items with their sub-items. No team and no workflow is created;
+ *   the fields and their rules, milestones (dates counted from creation),
+ *   item templates and starter items with their sub-items, each checked by
+ *   its type's field set. No team and no workflow is created;
  *   types and labels are matched by name, and a name that matches nothing is
  *   reported, never created and never silently dropped. Starter items go
  *   through `templateToCreateInput`, the one projection from a template.
@@ -35,6 +36,7 @@ import { templateToCreateInput } from '@/app-layer/domain/pm/work-item-template'
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanManageProjectTemplates, assertCanUseProjectTemplates, mayManageProjectTemplates } from '@/app-layer/policies/pm/template';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
+import { FieldSetRepository } from '@/app-layer/repositories/pm/FieldSetRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { MilestoneRepository } from '@/app-layer/repositories/pm/MilestoneRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
@@ -50,6 +52,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { PROJECT_TEMPLATE_CONTENT_VERSION, TEMPLATE_LIMITS, type ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { cycleToday } from './cycle';
+import { loadFieldSets } from './field-set';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS } from './item-text';
 import { insertTemplateItemInTx } from './work-item';
 import { toWorkItemTemplateData } from './work-item-template';
@@ -94,6 +97,13 @@ export function sanitizedContent(content: ProjectTemplateContent): ProjectTempla
         milestones: content.milestones.map((m) => ({ ...m, name: clean(m.name) })),
         itemTemplates: content.itemTemplates.map((t) => ({ ...item(t), name: clean(t.name) })),
         items: content.items.map(item),
+        ...(content.fieldSetEntries
+            ? {
+                  fieldSetEntries: content.fieldSetEntries
+                      .map((r) => ({ typeName: clean(r.typeName), fieldName: clean(r.fieldName), requirement: r.requirement }))
+                      .filter((r) => r.typeName && r.fieldName),
+              }
+            : {}),
     };
 }
 
@@ -151,8 +161,9 @@ export async function listProjectTemplates(ctx: RequestContext, opts: { includeA
 async function captureProject(db: PrismaTx, ctx: RequestContext, projectId: string, includeItems: boolean): Promise<ProjectTemplateContent> {
     const v = await visibleProjects(ctx, db);
     const on = cycleToday();
-    const [fields, milestones, itemTemplates, types, labels] = await Promise.all([
+    const [fields, rules, milestones, itemTemplates, types, labels] = await Promise.all([
         CustomFieldRepository.listFields(db, ctx, projectId),
+        FieldSetRepository.listForProject(db, ctx, projectId),
         MilestoneRepository.listForProject(db, ctx, projectId),
         WorkItemTemplateRepository.list(db, ctx, projectId),
         WorkItemTypeRepository.list(db, ctx, { includeArchived: true }),
@@ -162,6 +173,7 @@ async function captureProject(db: PrismaTx, ctx: RequestContext, projectId: stri
     const labelName = new Map(labels.map((l) => [l.id, l.name]));
     const offset = (d: Date | null) => (d ? Math.max(0, Math.min(TEMPLATE_LIMITS.dueInDaysMax, daysBetween(on, d))) : null);
     const milestoneIndex = new Map(milestones.slice(0, TEMPLATE_LIMITS.milestones).map((m, i) => [m.id, i]));
+    const carried = fields.slice(0, TEMPLATE_LIMITS.fields);
     const names = (ids: readonly string[]) => ids.flatMap((id) => (labelName.has(id) ? [labelName.get(id)!] : []));
 
     let items: ProjectTemplateContent['items'] = [];
@@ -185,7 +197,7 @@ async function captureProject(db: PrismaTx, ctx: RequestContext, projectId: stri
 
     return sanitizedContent({
         version: PROJECT_TEMPLATE_CONTENT_VERSION,
-        customFields: fields.slice(0, TEMPLATE_LIMITS.fields).map((f) => ({
+        customFields: carried.map((f) => ({
             name: f.name,
             type: f.type,
             options: f.options.filter((o) => !o.archivedAt).slice(0, TEMPLATE_LIMITS.options).map((o) => ({ name: o.name, color: o.color })),
@@ -205,6 +217,12 @@ async function captureProject(db: PrismaTx, ctx: RequestContext, projectId: stri
             };
         }),
         items,
+        // The project's rules for the live fields the template carries (A10b).
+        fieldSetEntries: rules.flatMap((r) => {
+            const fieldName = carried.find((f) => f.id === r.customFieldId)?.name;
+            const ofType = typeName.get(r.typeId);
+            return fieldName && ofType && r.requirement !== 'OPTIONAL' ? [{ typeName: ofType, fieldName, requirement: r.requirement }] : [];
+        }),
     });
 }
 
@@ -356,13 +374,12 @@ export async function applyProjectTemplateInTx(
 
     // Custom fields and their options.
     let fieldKey: string | null = null;
-    const fieldNames = new Set<string>();
+    const fieldIdByName = new Map<string, string>();
     for (const f of content.customFields) {
-        if (!f.name || fieldNames.has(f.name)) {
+        if (!f.name || fieldIdByName.has(f.name)) {
             skipped.push(`field:${f.name}`);
             continue;
         }
-        fieldNames.add(f.name);
         fieldKey = keyBetween(fieldKey, null);
         let optionKey: string | null = null;
         const seen = new Set<string>();
@@ -374,8 +391,30 @@ export async function applyProjectTemplateInTx(
         });
         // guardrail-allow: n+1 — a template's fields, at most TEMPLATE_LIMITS.fields (50).
         const field = await CustomFieldRepository.createField(db, ctx, { projectId: project.id, name: f.name, type: f.type, sortKey: fieldKey, options });
+        fieldIdByName.set(f.name, field.id);
         await audit('CUSTOM_FIELD_CREATED', 'CustomField', field.id, `Created field ${f.name} in ${project.keyPrefix} from a template`);
         counts.customFields++;
+    }
+
+    // The fields' rules per type (A10b), by name: a type the workspace no
+    // longer has, or a field the template does not carry, is skipped and named.
+    const rules: Array<{ typeId: string; projectId: string; customFieldId: string; requirement: 'REQUIRED' | 'HIDDEN' }> = [];
+    const ruled = new Set<string>();
+    for (const r of content.fieldSetEntries ?? []) {
+        const typeId = typeByName.get(r.typeName);
+        const customFieldId = fieldIdByName.get(r.fieldName);
+        if (!typeId || !customFieldId) {
+            skipped.push(`fieldRule:${r.typeName}/${r.fieldName}`);
+            continue;
+        }
+        const pair = `${typeId}:${customFieldId}`;
+        if (ruled.has(pair)) continue;
+        ruled.add(pair);
+        rules.push({ typeId, projectId: project.id, customFieldId, requirement: r.requirement });
+    }
+    if (rules.length > 0) {
+        await FieldSetRepository.createMany(db, ctx, rules);
+        await audit('WORK_ITEM_TYPE_FIELD_SET', 'Project', project.id, `Set ${rules.length} field rule(s) in ${project.keyPrefix} from a template`);
     }
 
     // Milestones, dated from today.
@@ -431,7 +470,10 @@ export async function applyProjectTemplateInTx(
         counts.itemTemplates++;
     }
 
-    // Starter items and their sub-items, through the one projection.
+    // Starter items and their sub-items, through the one projection; each
+    // type's field set is read once (the rules above included).
+    const starterTypes = [...new Set(content.items.map((i) => (i.typeName ? (typeByName.get(i.typeName) ?? fallbackTypeId) : fallbackTypeId)))];
+    const fieldSets = await loadFieldSets(db, ctx, starterTypes, project.id);
     const use = { today: on, usableLabelIds: new Set(labelByName.values()), activeMemberIds: new Set<string>(), liveFields: new Map() };
     for (const item of content.items) {
         const typeId = typeOf(item.typeName);
@@ -453,29 +495,36 @@ export async function applyProjectTemplateInTx(
             use,
         );
         // guardrail-allow: n+1 — a template's starter items, at most TEMPLATE_LIMITS.items (200), each numbered in order.
-        const { row } = await insertTemplateItemInTx(db, ctx, project, {
-            parentId: null,
-            typeId,
-            title: projected.title,
-            description: projected.description,
-            priority: projected.priority,
-            labelIds: projected.labelIds,
-            dueDate: projected.dueDate,
-            milestoneId: projected.milestoneId,
-            templateId: null,
-            projectTemplateId: template.id,
-        });
-        counts.items++;
-        for (const sub of projected.subItems) {
-            // guardrail-allow: n+1 — a starter item's sub-items, at most TEMPLATE_LIMITS.subItems (50).
-            await insertTemplateItemInTx(db, ctx, project, {
-                parentId: row.id,
+        const made = await insertTemplateItemInTx(
+            db,
+            ctx,
+            project,
+            {
+                parentId: null,
                 typeId,
-                title: sub.title,
+                title: projected.title,
+                description: projected.description,
+                priority: projected.priority,
+                labelIds: projected.labelIds,
+                dueDate: projected.dueDate,
                 milestoneId: projected.milestoneId,
                 templateId: null,
                 projectTemplateId: template.id,
-            });
+            },
+            fieldSets.get(typeId),
+        );
+        skipped.push(...made.skipped);
+        counts.items++;
+        for (const sub of projected.subItems) {
+            // guardrail-allow: n+1 — a starter item's sub-items, at most TEMPLATE_LIMITS.subItems (50).
+            const madeSub = await insertTemplateItemInTx(
+                db,
+                ctx,
+                project,
+                { parentId: made.row.id, typeId, title: sub.title, milestoneId: made.row.milestoneId, templateId: null, projectTemplateId: template.id },
+                fieldSets.get(typeId),
+            );
+            skipped.push(...madeSub.skipped);
             counts.items++;
         }
     }
