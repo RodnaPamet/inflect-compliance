@@ -113,9 +113,9 @@ flowchart LR
     direction TB
     AG["AI Guard (ours)<br/>injection + egress"]:::done
     MO["NVIDIA Morpheus<br/>CPU detector built, off by default"]:::partial
-    NG["NeMo Guardrails<br/>provider seam built; no server"]:::partial
+    NG["NeMo Guardrails<br/>provider seam built; no server;<br/>parked 2026-12-21"]:::partial
     NC["NemoClaw<br/>reference only; runtime declined"]:::partial
-    PR["Microsoft Presidio<br/>EN + BG record; PiiDetector seam"]:::partial
+    PR["Microsoft Presidio<br/>EN + BG record; PiiDetector seam;<br/>parked 2026-12-21"]:::partial
     WB["Web Bot Auth (added)<br/>vendor monitor signs, honours robots.txt;<br/>no inbound verifier"]:::partial
     MA["Mastercard Agent Pay (added)<br/>spending authority on the register;<br/>paying agents discovered"]:::partial
   end
@@ -1017,8 +1017,8 @@ completion.
 
 | Framework | Layer | Child roadmap | Wave | Status | Phase on `main` | Complete at | Decisions open |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Presidio | 1 | [`presidio.md`](./ai-architecture/presidio.md) | 3 | Phase 0 done: D-L1-1's scope, an EN + BG fixture corpus, Bulgarian recognisers, the first precision/recall record ([note](./implementation-notes/2026-11-11-pii-redaction-decision.md)); Phase 1.2–1.4 built: the `PiiDetector` seam on the in-deployment dial, fail-closed egress use, record mount gate; 1.1 (the `presidio` container) open, held by C1; no detector deployed | 0 | 3 | — |
-| NeMo Guardrails | 1 | [`nemo-guardrails.md`](./ai-architecture/nemo-guardrails.md) | 3 | Phase 0's done-when met: F5 closed, D-L1-2 decided; 0.2 (the rail-by-rail list) and 0.3 (the garak baseline) open. Phase 1 seam built (1.1, 1.2, 1.4, 1.5: `GuardProvider`, worst-of, a fail-closed NeMo client); 1.3, the server and its rails, held by C1; nothing runs | 0 | 3, LLM-backed rails by API key | — |
+| Presidio | 1 | [`presidio.md`](./ai-architecture/presidio.md) | 3 | Phase 0 done: D-L1-1's scope, an EN + BG fixture corpus, Bulgarian recognisers, the first precision/recall record ([note](./implementation-notes/2026-11-11-pii-redaction-decision.md)); Phase 1.2–1.4 built: the `PiiDetector` seam on the in-deployment dial, fail-closed egress use, record mount gate; 1.1 (the `presidio` container) open; no detector deployed. **Parked by the owner 2026-12-21 (D-L1-18)** | 0 | 3 | — |
+| NeMo Guardrails | 1 | [`nemo-guardrails.md`](./ai-architecture/nemo-guardrails.md) | 3 | Phase 0's done-when met: F5 closed, D-L1-2 decided; 0.2 (the rail-by-rail list) and 0.3 (the garak baseline) open. Phase 1 seam built (1.1, 1.2, 1.4, 1.5: `GuardProvider`, worst-of, a fail-closed NeMo client); 1.3 (the server and its rails) open; nothing runs. **Parked by the owner 2026-12-21 (D-L1-18)** | 0 | 3, LLM-backed rails by API key | — |
 | Morpheus | 1 | [`morpheus.md`](./ai-architecture/morpheus.md) | 3 / optional (GPU, Phase 2) | Phase 0 — signal defined; seeded check (0.2) open. Phase 1's sub-phases built (1.1–1.4): the `agent-fingerprint` CPU detector, off by default under three keys, and its surface with a person's "accept as new normal" (1.3, 2026-11-12); the done-when waits on thresholds measured on the seed tenant | — | 1, the CPU detector | — |
 | NemoClaw | 1 | [`nemoclaw.md`](./ai-architecture/nemoclaw.md) | 3 | Phase 0 done; reference-only, runtime and router declined (D-L1-4, 2026-11-11, [note](./implementation-notes/2026-11-11-ai-roadmap-decision-completions.md)); the runtime half and the code refusal reversed in Inflect's own form (D-L1-17, 2026-12-19, [design](./agent-code-execution-design.md)); Phase 1 — two collector-policy tightenings | 0 | 1 | — |
 | Web Bot Auth (added 2026-10-30, not in v6) | 1 | [`web-bot-auth.md`](./ai-architecture/web-bot-auth.md) | 1 (sign the crawler) / 3 (verify at the door) | Phase 0's sub-phases done; its done-when waits for the outcome metric to be observed in production. Phase 1 partly (1.1, 1.3, 1.5): the deployment Ed25519 key, set in production 2026-11-13, and the signed key directory; 1.2 and 1.4 open. Phase 2 partly (2.1–2.3, 2026-11-12): the vendor monitor signs through `botFetch`, honours robots.txt on every hop, and names itself on `/bots/vendor-monitor`; the conformance record's request half is recomputed in CI. 2.4 (registration, after `content-digest` and D-L1-13's crawl-delay) and 2.5 (the 14-day measurement) open | — | 3 | — |
@@ -1080,8 +1080,8 @@ timeline
            : Agent-flow canvas 1-4, view every agent, author, preview, 1-2 done, 3-4 built
            : Agent Pay 0-1, spending authority on the register, 1 partly built
   section Guards
-    Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built
-           : NeMo Guardrails 0-3, LLM rails by API key, 0 met, 1 seam built
+    Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built, parked
+           : NeMo Guardrails 0-3, LLM rails by API key, 0 met, 1 seam built, parked
            : Garak 2-3, blocking since 2026-12-21, inbound A2A open
            : Morpheus 0-1, CPU detector, 1 partly built
            : NemoClaw 1, two policy tightenings, 0 done
@@ -1246,6 +1246,7 @@ D-L1-15, D-L1-16, D-L4-7, D-EV-6 and D-EV-11 by name.
 | D-L1-15 | The vendor monitor's TLS-fetch outcome taxonomy | web-bot-auth | **decided 2026-11-12** (owner): a DNS failure is `UNREACHABLE`, not `BLOCKED`; every 4xx is `REFUSED`, not only 403, 429 and a challenge |
 | D-L1-16 | A `flag` verdict on run input at admission: refuse the run, or park it for review | nemo-guardrails | **decided 2026-11-12** (owner): keep refusing; no parked run |
 | D-L1-17 | Agent code execution: reverse D-L1-4's runtime half and its refusal of model-written code | nemoclaw ([design](./agent-code-execution-design.md)) | **decided 2026-12-19** (owner): adopt, on four terms. The runtime is Inflect's own engines (the Tool Runner first), never NemoClaw's; the program has no network; one door, Inflect's `run_code` tool, with Flue's sandbox family kept banned as a second door; the gateway stays on demand, its monthly cap rising from 5 to 25 USD when the capability is turned on. Three follow-ups (the kill flip, the data copied in, the plans) are D-CX-5 to D-CX-7 in the design |
+| D-L1-18 | Whether Presidio and NeMo Guardrails, the two largest pieces left, are built now | presidio, nemo-guardrails | **decided 2026-12-21** (owner): **parked for now.** Their open steps are not worked on until the owner says so, and they do not hold the rest of the roadmap. What is on `main` stays as it is: both seams are built and default to doing nothing, nothing is deployed, and no surface claims redaction or a second guard. Presidio resumes at 1.1 (the container), NeMo Guardrails at 0.2 and 1.3 (the rail list, then the server) |
 | D-CX-6 | Agent code execution: what data may be copied into the sandbox | nemoclaw ([design](./agent-code-execution-design.md)) | **decided 2026-12-19** (owner), with the proposed default: only the program text and results THIS run's own tools returned, named by reference to the run's ledger and copied as the guard let them through. A file a person attaches to a run stays a later decision |
 | D-L2-1 | Langflow's box: the visual canvas is the product's own, editing the agent profile; Langflow not adopted | langflow | **decided 2026-10-29** (owner) |
 | D-L2-2 | Reasoning engines enforce flow checkpoints, or the canvas offers no checkpoint node | langflow | **decided 2026-11-11** (owner): enforcement first; no checkpoint node until it lands. Landed 2026-12-10 (5.1) |
