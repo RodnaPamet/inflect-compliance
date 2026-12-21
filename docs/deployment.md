@@ -275,7 +275,10 @@ answers `{ "garak": bool, "ragas": bool, "inspect": bool }`, and runs only on
 `true` for its own key. Any failure (unset URL or token, network error, a
 status other than 200, an answer that is not a boolean) leaves the nightly off
 with a warning. A manual dispatch runs once and asks nothing. Production holds
-no GitHub credential.
+no GitHub credential. A Ragas run that `rag-eval-on-revision.yml` starts after
+a push to `main` (a retriever revision, evaluation set or seed corpus no
+committed record is about) asks the switch as a scheduled one does, so
+switching Ragas off stops both.
 
 Setup, once, by the operator:
 

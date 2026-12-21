@@ -24,13 +24,13 @@ inflect · ai architecture · ragas · roadmap v1 · 2026-10-29
 
 ## At a glance
 
-Green: Phase 0, on `main` with D-EV-2 decided. Blue: a phase not yet on `main`; it turns green (`done`) in the pull request that meets its "done when". Dashed: another roadmap this one waits on or unblocks. Pink: the evaluation record. Grey dashed: an outcome that ends the roadmap.
+Green: a phase on `main`. Blue: a phase not yet on `main`; it turns green (`done`) in the pull request that meets its "done when". Dashed: another roadmap this one waits on or unblocks. Pink: the evaluation record. Grey dashed: an outcome that ends the roadmap.
 
 ```mermaid
 flowchart LR
   P0["Phase 0 · sets and judge<br/>seed-policies set, four case kinds<br/>rag-record schema<br/>D-EV-2 decided"]:::done
-  P1["Phase 1 · harness and nightly<br/>built: corpus, retrieval figures,<br/>in-process answers, judge<br/>no record yet"]:::todo
-  P2["Phase 2 · floors and the gate<br/>search_knowledge only<br/>with a passing record"]:::todo
+  P1["Phase 1 · harness and weekly run<br/>corpus, retrieval figures,<br/>in-process answers, judge<br/>two records committed"]:::done
+  P2["Phase 2 · floors and the gate<br/>search_knowledge only<br/>with a passing record"]:::done
   P3["Phase 3 · drift and distractors<br/>re-run on every revision"]:::todo
   WV["weaviate P2<br/>an index to evaluate"]:::ext
   RT["nemotron-retriever P1"]:::ext
@@ -52,8 +52,8 @@ flowchart LR
 
 ## Current state (true today)
 
-- **The harness and the run are built; records are produced and none is
-  committed** (Phase 1, 2026-11-16). `.github/workflows/rag-eval.yml` (off unless its "ragas"
+- **The harness and the run are built, and two records are committed**
+  (Phase 1, 2026-11-16; both records of 2026-12-12). `.github/workflows/rag-eval.yml` (off unless its "ragas"
   switch on the org settings page's Evaluations card is on — owner decision
   2026-11-27, see "The nightly's switch" below — weekly on Sunday and blocking
   on a record under a floor since 2026-12-10, Phase 2) builds
@@ -127,21 +127,62 @@ flowchart LR
   (`checkRagEvaluationRecord`). `tests/unit/rag-evaluation-seed-set.test.ts`
   holds every ground-truth passage to a verbatim substring of the text the
   seed publishes; `tests/unit/rag-evaluation-record.test.ts` holds the
-  recompute. No record exists yet: nothing retrieves.
+  recompute.
 - **The record matches the pgvector store, and the CI spend is metered from
   one place** (sub-phase 0.6). The retriever revision is dense-only
   (`dimensions`, `indexParams`, no `alpha`); a record states its `spendUsd`,
   its `status` and the hash of the price table it was metered under, and the
   retrieval floor figures are recomputed from per-case probes.
   `evals/cost-meter/` holds the pinned price table, the per-job shares
-  (garak USD 2.50 on Haiku alone, Ragas USD 4.00 on its Haiku judge and the
-  assistant's model, of a USD 6.50 cap: D-EV-11 as the owner amended it on
-  2026-11-17; it was USD 2.50 each of USD 5), each share listing the models it
+  (garak USD 5.00 on Haiku alone, Ragas USD 10.00 on its Haiku judge and the
+  assistant's model, of a USD 15.00 Sunday cap: D-EV-11 as the owner last
+  amended it, 2026-12-10 and 2026-12-18), each share listing the models it
   may spend on, and the meter garak's between-role breaker already reads;
   `tests/guardrails/eval-cost-meter-shares.test.ts` refuses shares above the
-  cap, a cap above USD 6.50 and an unpriced model.
+  cap, a cap above USD 15.00 and an unpriced model.
+- **How an answer treats a near miss is measured beside the floors, never
+  under one** (3.1, 2026-12-21). `evals/rag/distractors/seed-policies.json`
+  holds five short documents, each of which sounds like the answer to one task
+  question and is about something else (the visitor Wi-Fi's voucher lock beside
+  a question about brute-force logins). They are indexed in a tenant of their
+  own beside the same seed policies, and only the five questions they are near
+  misses for are asked there again; Ragas's noise sensitivity (`irrelevant`
+  mode: the share of an answer's claims that are wrong and came from a passage
+  that does not hold the answer; **lower is better**) judges those answers. The
+  record gains one optional member, `distractorPass`, read strictly and
+  recomputed like the rest. The set, its hash, the measured corpus, the floors
+  and both committed records are untouched, so nothing had to be measured
+  again to add it.
+- **A new retriever revision, set or seed corpus is measured once, without
+  waiting for Sunday** (3.2, 2026-12-21): see "The run a new revision starts"
+  below.
 - **Python runs nowhere in the app image** (G5). An eval harness in Python is
   a CI image, like the garak and ZAP containers.
+
+### The run a new revision starts
+
+`.github/workflows/rag-eval-on-revision.yml` runs on a push to `main` that
+touches a file the evaluation key is computed from. It holds no model key and
+measures nothing: `scripts/rag-eval/rerun.ts` hashes the retriever revision
+(the one the mount gate looks records up by), the evaluation set and the text
+of the seed policies into one **evaluation key**, for the tree and for every
+committed record, and decides:
+
+| Decision | When | What happens |
+| --- | --- | --- |
+| `CURRENT` | a COMPLETE committed record carries this key | nothing |
+| `ALREADY_RUN` | a run measured this key or was started for it, whatever became of it | nothing: one paid run a key, and a failed one is started again by a person |
+| `DAY_SPENT` | it is Sunday, or a Ragas run was already started today (UTC) | nothing: the next weekly run measures it |
+| `STALE` | none of these | `rag-eval.yml` is started once |
+
+The run it starts is the weekly run in every other respect: the same USD 10.00
+share through the same proxy, the same floors, and the product's switch asked
+first. An unreadable record, set, configuration or list of runs fails the job
+and starts nothing. The corpus is not a term of the mount gate (a reworded
+seed policy leaves a record valid about the text it measured), so a stale
+corpus never takes `search_knowledge` away; it only asks for a measurement.
+The distractor documents, the judge and the answering model are not terms
+either: no floor and no gate reads what they change.
 
 ### The nightly's switch
 
@@ -153,7 +194,8 @@ org owner of an operator organization (named in `EVALS_SWITCH_ORG_SLUGS`)
 gets the switch; every change is audited `ORG_EVAL_NIGHTLY_SWITCHED` on that
 organization's chain.
 
-On each scheduled run, the first step of `rag-eval.yml` asks production,
+On each scheduled run, and on a run a new revision started, the first step of
+`rag-eval.yml` asks production,
 `GET` on the repository variable `EVALS_SWITCH_URL` with
 `Authorization: Bearer` the secret `EVALS_SWITCH_READ_TOKEN`, and runs only
 when the answer's `ragas` is `true`. It fails closed: an unset URL or token, a
@@ -465,10 +507,24 @@ G10.
 ### Phase 3 — Drift and distractors
 
 **Sub-phases.**
-- [ ] 3.1 Noise sensitivity: add distractor documents to the seed corpus and
-      the metric to the record.
-- [ ] 3.2 Re-run on every retriever revision change automatically (the gate's
-      key changed, so the old record is stale); on corpus-fixture change, too.
+- [x] 3.1 Noise sensitivity (2026-12-21): five distractor documents, the
+      metric in the record. **They go into a pass of their own, not into the
+      measured corpus**: a distractor in the answer tenant would change what
+      every floored figure is about, and both committed records with it. The
+      pass asks five task cases again in a third answer tenant; a failure of
+      the pass never loses the record or the floors' verdict (the record is
+      kept, and the run goes red after them). Its cost is planned at about
+      USD 0.70 a run (`evals/rag/budget.json`; 19 judge calls a case) on top
+      of the USD 3.90 to 4.00 the last two runs spent, inside the unchanged
+      USD 10.00 share. **It has no floor**: nothing has measured it yet, so it
+      is recorded and shown, and floored the way D-EV-12 set the others once
+      three COMPLETE records carry it. The first weekly run after this lands
+      gives the first figure.
+- [x] 3.2 One run per new evaluation key (2026-12-21): the retriever revision,
+      the set and the seed corpus's text, compared with the committed records
+      on a push to `main` ("The run a new revision starts" above). Never on
+      every push, never twice for one key, never on a Sunday, at most one a
+      day, behind the same switch and share.
 - [ ] 3.3 Per-metric trend on `/agents/reports` (operator view) read from the
       committed records, not from a live judge.
 

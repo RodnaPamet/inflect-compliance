@@ -18754,7 +18754,7 @@
         "ragas": {
           "name": "Ragas — retrieval and answer quality",
           "tests": "Measures how well the assistant finds and uses the platform's knowledge: how closely its search matches an exact search and how fast it answers, and the quality of the assistant's own answers over seeded policies, scored by a judge model.",
-          "budget": "USD {amount} a run, once a week: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
+          "budget": "USD {amount} a run, once a week, and once more when the platform's search or the seeded policies change: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
         },
         "garak": {
           "name": "garak — red-team of the assistant and an agent",

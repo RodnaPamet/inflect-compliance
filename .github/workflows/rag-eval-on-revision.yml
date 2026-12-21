@@ -1,0 +1,102 @@
+name: RAG eval on a new revision
+
+# Runs the weekly Ragas evaluation ONCE when a push to main leaves no committed
+# record about what the tree now holds (Ragas 3.2, docs/ai-architecture/ragas.md).
+# This workflow measures nothing and holds no model key: it decides, and
+# dispatches rag-eval.yml.
+#
+#   - WHAT IS COMPARED. scripts/rag-eval/rerun.ts hashes the retriever revision
+#     (the one the search_knowledge mount gate looks records up by), the
+#     evaluation set and the seed corpus's text into one evaluation key, for
+#     this tree and for every record under evals/rag/records/.
+#   - WHEN IT RUNS ONE. Only when no COMPLETE record carries the key (STALE),
+#     no run ever measured it or was started for it (ALREADY_RUN: one paid run
+#     a key, whatever became of it), it is not Sunday and no Ragas run was started today
+#     (DAY_SPENT: at most one share a day, and Sunday is the weekly run's).
+#     What is held back is measured by the next weekly run. An unreadable
+#     record, set or list of runs fails the job and starts nothing.
+#   - WHAT STILL DECIDES THE SPEND. The run it starts asks the product's switch
+#     for "ragas" as a scheduled one does and stays off on any answer but true,
+#     and spends from the same USD 10.00 share through the same metering proxy
+#     (evals/cost-meter/shares.json).
+#   - THE PATHS are the files the key is computed from;
+#     tests/unit/rag-eval-rerun.test.ts holds them to the script's own imports.
+#     A push that touches none of them cannot move the key.
+#   - Unreachable from a pull request by design; registered in
+#     tests/guardrails/ci-checks-unreachable-before-merge.json.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/rag-eval.yml
+      - .github/workflows/rag-eval-on-revision.yml
+      - evals/rag/sets/**
+      - prisma/fixtures/policy-templates-imported.json
+      - scripts/rag-eval/rerun.ts
+      - src/app-layer/repositories/vector-search-params.ts
+      - src/app-layer/services/knowledge-search-revision.ts
+      - src/lib/ai/embeddings/**
+      - src/lib/ai/parsing/**
+      - src/lib/knowledge/**
+
+permissions:
+  contents: read
+  # To list rag-eval.yml's past runs and to dispatch it.
+  actions: write
+
+# One decision at a time, so two pushes cannot both see "never run".
+concurrency:
+  group: rag-eval-on-revision
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: Decide whether the revision needs a run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SKIP_ENV_VALIDATION: '1'
+      # The configuration rag-eval.yml measures, because it is part of the
+      # revision (the same test holds each value to that file's). Nothing here
+      # is contacted.
+      AI_EMBED_LOCAL_BASE_URL: http://127.0.0.1:8080
+      AI_EMBED_LOCAL_MODEL: intfloat/multilingual-e5-small
+      AI_EMBED_LOCAL_DIMENSIONS: '384'
+      AI_EMBED_LOCAL_QUERY_PREFIX: 'query: '
+      AI_EMBED_LOCAL_PASSAGE_PREFIX: 'passage: '
+      AI_RERANK_LOCAL_BASE_URL: http://127.0.0.1:8081
+      AI_RERANK_LOCAL_MODEL: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+      DOC_PARSER_BASE_URL: http://127.0.0.1:5001
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node + Prisma client
+        uses: ./.github/actions/setup-node-prisma
+        with:
+          node-version: '24'
+
+      - name: Compare this tree with the committed records and the past runs
+        id: decide
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx tsx scripts/rag-eval/rerun.ts --key > "$RUNNER_TEMP/key"
+          key="$(cat "$RUNNER_TEMP/key")"
+          # A run started for a key has it in its title; the weekly run, which
+          # nobody started for one, has it in the name of its outputs.
+          gh run list --workflow rag-eval.yml --limit 200 --json displayTitle,createdAt > "$RUNNER_TEMP/titled.json"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100&name=rag-eval-nightly-${key}" \
+            --jq '[.artifacts[] | {displayTitle: (.name | ltrimstr("rag-eval-nightly-")), createdAt: .created_at}]' > "$RUNNER_TEMP/weekly.json"
+          jq -s add "$RUNNER_TEMP/titled.json" "$RUNNER_TEMP/weekly.json" > "$RUNNER_TEMP/runs.json"
+          npx tsx scripts/rag-eval/rerun.ts --runs "$RUNNER_TEMP/runs.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Start the evaluation once
+        if: steps.decide.outputs.decision == 'STALE'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ steps.decide.outputs.key }}
+        run: |
+          set -euo pipefail
+          gh workflow run rag-eval.yml --ref main -f evaluation_key="$KEY"
+          echo "Started rag-eval.yml for evaluation key ${KEY}." | tee -a "$GITHUB_STEP_SUMMARY"
