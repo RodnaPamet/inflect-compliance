@@ -5198,7 +5198,8 @@
         "new": "Request",
         "viewAll": "View all",
         "none": "No evidence requests yet.",
-        "copyForward": "Copy from a prior audit"
+        "copyForward": "Copy from a prior audit",
+        "findReplace": "Find and replace"
       },
       "import": {
         "crumb": "Import",
@@ -5272,6 +5273,34 @@
         "unnamed": "a person with no name",
         "done": "Done",
         "failed": "The requests could not be copied. Try again."
+      },
+      "findReplace": {
+        "title": "Find and replace",
+        "description": "Change a text across this audit's request titles and descriptions. Preview what changes before anything is saved.",
+        "find": "Find",
+        "replacement": "Replace with",
+        "inTitles": "Titles",
+        "inDescriptions": "Descriptions",
+        "matchCase": "Match case",
+        "preview": "Preview",
+        "none": "The text is in none of this audit's requests.",
+        "summary": "{requests, plural, one {# request} other {# requests}} will change, {occurrences, plural, one {# occurrence} other {# occurrences}} in all.",
+        "titleBecomes": "Title becomes: {title}",
+        "tooMany": "At most {max} requests can be changed at once. Untick some and apply again.",
+        "apply": "Replace ({count})",
+        "changed": "Requests changed: {count}",
+        "skippedHeading": "Left as they are: {count}",
+        "done": "Done",
+        "failed": "The find and replace could not be done. Try again.",
+        "skip": {
+          "NOT_A_REQUESTER": "Not one of your requests: only its requesters change it.",
+          "WRONG_STATUS": "Submitted, accepted or cancelled: it can no longer be edited.",
+          "CHANGED": "Changed since the preview: preview again.",
+          "NO_MATCH": "The text is no longer in it.",
+          "TITLE_EMPTY": "Its title would be empty.",
+          "TITLE_TOO_LONG": "Its title would be longer than 200 characters.",
+          "DESCRIPTION_TOO_LONG": "Its description would be longer than 5000 characters."
+        }
       },
       "chooseAudit": {
         "placeholder": "Choose an audit…",
@@ -21540,7 +21569,8 @@
       "WORK_ITEM_UNLINKED": "Link removed from a work item",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
-      "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related"
+      "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
+      "EVIDENCE_REQUESTS_REPLACED": "Find and replace across evidence requests"
     },
     "entity": {
       "access_review": "Access review",

@@ -3345,6 +3345,123 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestReleaseReq
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: EvidenceRequestReplacePreviewRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "auditId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "find": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "replacement": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "matchCase": {
+      "type": "boolean"
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "title",
+          "description"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 2
+    }
+  },
+  "required": [
+    "auditId",
+    "find",
+    "replacement",
+    "matchCase",
+    "fields"
+  ],
+  "additionalProperties": false,
+  "description": "Infleqt Audit only: preview replacing a text, found literally (case ignored unless matchCase), in one audit's request titles and descriptions. Lists each request it occurs in, what it becomes and why one would be left as it is. Changes nothing."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: EvidenceRequestReplaceRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "auditId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "find": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "replacement": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "matchCase": {
+      "type": "boolean"
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "title",
+          "description"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 2
+    },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "id",
+          "fingerprint"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 500
+    }
+  },
+  "required": [
+    "auditId",
+    "find",
+    "replacement",
+    "matchCase",
+    "fields",
+    "requests"
+  ],
+  "additionalProperties": false,
+  "description": "Infleqt Audit only: apply a previewed find and replace to the requests named, each with the fingerprint its preview gave. A request changed since, or one the caller may no longer edit, is reported skipped."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: EvidenceRequestRestrictionsRequest 1`] = `
 "{
   "type": "object",
