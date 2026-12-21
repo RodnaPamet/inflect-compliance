@@ -139,6 +139,8 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/marketing/suppressions',
         'crm/marketing/suppressions/[suppressionId]/lift',
         'crm/marketing/suppressions/check',
+        'crm/migration/export',
+        'crm/migration/summary',
         'crm/orders',
         'crm/orders/[orderId]',
         'crm/orders/[orderId]/availability',

@@ -1025,6 +1025,8 @@ api	crm/marketing/suppressions	GET	REFUSE	REFUSE	REFUSE
 api	crm/marketing/suppressions	POST	REFUSE	REFUSE	REFUSE
 api	crm/marketing/suppressions/[suppressionId]/lift	POST	REFUSE	REFUSE	REFUSE
 api	crm/marketing/suppressions/check	POST	REFUSE	REFUSE	REFUSE
+api	crm/migration/export	GET	REFUSE	REFUSE	REFUSE
+api	crm/migration/summary	GET	REFUSE	REFUSE	REFUSE
 api	crm/orders	GET	REFUSE	REFUSE	REFUSE
 api	crm/orders	POST	REFUSE	REFUSE	REFUSE
 api	crm/orders/[orderId]	GET	REFUSE	REFUSE	REFUSE
