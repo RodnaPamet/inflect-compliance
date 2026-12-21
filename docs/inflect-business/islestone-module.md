@@ -1139,7 +1139,7 @@ sub-phases it brings and its rough size.
 | A9 | Public forms and inbound email (off in production) | 2.6b–c | M |
 | A10 (built) | Waiting on, field sets, questions | 2.4b | M |
 | A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
-| A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists | 2.7c–e | L |
+| A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
 | A13 | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
 | A15 | Timeline and date changes (SVAR) | 3.1b–c | L |
@@ -2566,3 +2566,12 @@ product while it builds.
 - *Decided, as recommended: A.* The action is `audit-entity-index`
   (`deploy/vm-apply/remote.sh`), shipped before the release that carries the
   migration; `docs/deployment.md` names it.
+
+**849. Where My Work's "Waiting on me" is built.** Islestone's section of the
+items waiting on the reader, and the list's `waitingOnId=me`, belong to its
+sub-phase 2.7a, which no area of this map named.
+- A. In A12, beside the notices to the person waited on.
+- B. As a small extra part of A10.
+- C. In A41.
+- *Decided, as recommended: A.* Until then the list's "Waiting on" filter
+  covers it.
