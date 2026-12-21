@@ -29,7 +29,7 @@ export const CreateIntakeFormSchema = z
         /** Validated by `IntakeFormDefinitionSchema` in the usecase, after sanitising. */
         definition: z.unknown(),
         published: z.boolean().optional(),
-        /** `PUBLIC` is refused until A9 (409 `PUBLIC_FORMS_CLOSED`). */
+        /** `PUBLIC` (anyone with the link, A9b) only while public forms are open on the deployment. */
         access: z.enum(['MEMBERS', 'PUBLIC']).optional(),
     })
     .strict();

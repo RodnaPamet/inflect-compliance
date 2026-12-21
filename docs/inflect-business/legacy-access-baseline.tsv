@@ -1699,6 +1699,8 @@ flat	org	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	GET	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]/start-signin	GET	UNGATED	UNGATED	UNGATED
+flat	pm-intake/confirm	POST	REFUSE	REFUSE	REFUSE
+flat	pm-intake/forms/[publicId]	POST	REFUSE	REFUSE	REFUSE
 flat	readyz	GET	UNGATED	UNGATED	UNGATED
 flat	risk-templates	GET	UNGATED	UNGATED	UNGATED
 flat	scim/v2/Groups	GET	UNGATED	UNGATED	UNGATED

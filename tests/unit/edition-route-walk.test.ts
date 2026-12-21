@@ -441,6 +441,8 @@ const API_DIRS: Record<string, string> = {
         'Public CRM quote customer link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P06.3a).',
     'crm-booking':
         'Public CRM booking link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P08.3b).',
+    'pm-intake':
+        'Public PM intake form by its publicId, and its requester’s emailed token: a module surface, refused (404) unless the form’s workspace holds PM, which no audit-edition workspace can (Islestone module A9b).',
     webhooks: 'Side door: `integration-inbound`.',
     integrations: 'Side door: `integration-inbound`, except the calendar callbacks, which the edition keeps.',
     audit: 'Public audit-pack share link: Audits are in the edition.',

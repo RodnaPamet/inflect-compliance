@@ -10,7 +10,9 @@
  *     the list names active members only, the keys;
  *   - forms: a name unique in the project, the definition validated and
  *     sanitised, a mapped custom field of the right type, versioned edits,
- *     publish and archive, public forms refused until A9, the open forms;
+ *     publish and archive, a public form refused while the deployment keeps
+ *     them closed (A9b; the public surface itself is
+ *     `pm-intake-public.test.ts`), the open forms;
  *   - requests: sent through an open form only, answers checked by the form's
  *     schema, the views; triage: accept (the item through the create path,
  *     answers filling fields or the description, the requester watching),
@@ -180,13 +182,20 @@ describeFn('the PM intake', () => {
                 'IntakeForm_daily_cap_range',
                 'IntakeForm_name_length',
                 'IntakeRequest_accepted_has_item',
+                'IntakeRequest_address_with_hash',
+                'IntakeRequest_confirmed_was_requested',
                 'IntakeRequest_decided_when_decided',
                 'IntakeRequest_declined_has_reason',
                 'IntakeRequest_internal_has_requester',
                 'IntakeRequest_merged_has_one_target',
                 'IntakeRequest_not_merged_into_itself',
+                'IntakeRequest_outside_names_no_member',
+                'IntakeRequest_public_has_form',
+                'IntakeRequest_public_tokens',
+                'IntakeRequest_requester_from_outside',
                 'IntakeRequest_snoozed_has_date',
                 'IntakeRequest_title_length',
+                'IntakeRequest_updates_need_address',
             ]);
             const base = { tenantId: A, projectId, channel: 'INTERNAL_FORM' as const, title: 'X', requesterUserId: users.member };
             for (const [data, name] of [
@@ -196,6 +205,15 @@ describeFn('the PM intake', () => {
                 [{ ...base, status: 'DECLINED', decidedAt: new Date() }, 'declined_has_reason'],
                 [{ ...base, status: 'MERGED', decidedAt: new Date() }, 'merged_has_one_target'],
                 [{ ...base, title: '' }, 'title_length'],
+                // A9b: a request from outside.
+                [{ ...base, channel: 'PUBLIC_FORM', requesterUserId: null }, 'public_has_form'],
+                [{ ...base, channel: 'EMAIL' }, 'outside_names_no_member'],
+                [{ ...base, requesterDisplayName: 'Ada' }, 'requester_from_outside'],
+                [{ ...base, channel: 'EMAIL', requesterUserId: null, requesterAddress: 'a@example.com' }, 'address_with_hash'],
+                [{ ...base, updatesRequested: true }, 'updates_need_address'],
+                [{ ...base, updatesConfirmedAt: new Date() }, 'confirmed_was_requested'],
+                [{ ...base, formTokenNonce: 'n'.repeat(22) }, 'public_tokens'],
+                [{ ...base, confirmTokenHash: 'h'.repeat(64) }, 'public_tokens'],
             ] as Array<[Record<string, unknown>, string]>) {
                 expect(await refusal(prisma.intakeRequest.create({ data: data as never }))).toContain(name);
             }
@@ -241,9 +259,16 @@ describeFn('the PM intake', () => {
     });
 
     describe('forms', () => {
-        it('create: a name unique in the project, the definition sanitised, a mapped field of the right type; public refused until A9', async () => {
+        it('create: a name unique in the project, the definition sanitised, a mapped field of the right type; public refused while closed', async () => {
             expect(await reason(createIntakeForm(member(), { projectId, name: 'Bugs', definition: DEFINITION(null) }))).toBe('PM_INTAKE_MANAGE_REQUIRED');
-            expect(await reason(createIntakeForm(owner(), { projectId, name: 'Public', definition: DEFINITION(null), access: 'PUBLIC' }))).toBe('PUBLIC_FORMS_CLOSED');
+            const savedSwitch = process.env.PM_INTAKE_PUBLIC_FORMS;
+            process.env.PM_INTAKE_PUBLIC_FORMS = '0';
+            try {
+                expect(await reason(createIntakeForm(owner(), { projectId, name: 'Public', definition: DEFINITION(null), access: 'PUBLIC' }))).toBe('PUBLIC_FORMS_CLOSED');
+            } finally {
+                if (savedSwitch === undefined) delete process.env.PM_INTAKE_PUBLIC_FORMS;
+                else process.env.PM_INTAKE_PUBLIC_FORMS = savedSwitch;
+            }
             const form = await createIntakeForm(owner(), { projectId, name: '  Bug   reports ', definition: DEFINITION(areaFieldId) });
             formId = form.id;
             expect(form).toMatchObject({ name: 'Bug reports', access: 'MEMBERS', published: true, archived: false, publicId: null, definitionVersion: 1, version: 1 });

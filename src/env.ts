@@ -978,6 +978,13 @@ export const env = createEnv({
         // air-gapped deployments that cannot reach services.nvd.nist.gov.
         // Anything else (or unset) keeps it on.
         NVD_SYNC_ENABLED: z.enum(['0', '1']).optional(),
+
+        // The PM module's public intake forms (Islestone module A9b; its
+        // decision 86): '1' opens them, '0' closes them, unset closes them in
+        // production and opens them elsewhere. Closed, every public form page,
+        // its submit and the confirmation link answer the one 404 an unknown
+        // form answers, and no form can be made public.
+        PM_INTAKE_PUBLIC_FORMS: z.enum(['0', '1']).optional(),
         // Optional NVD API key. Without it NVD throttles to ~5 req / 30s;
         // with it, ~50 req / 30s. The sync paces itself to respect both.
         NVD_API_KEY: z.string().optional(),
@@ -1184,6 +1191,7 @@ export const env = createEnv({
         VENDOR_MONITOR_BREACH_PROVIDER: process.env.VENDOR_MONITOR_BREACH_PROVIDER,
         VENDOR_MONITOR_TLS_PROVIDER: process.env.VENDOR_MONITOR_TLS_PROVIDER,
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
+        PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
         NVD_API_KEY: process.env.NVD_API_KEY,
         PLATFORM_ADMIN_API_KEY: process.env.PLATFORM_ADMIN_API_KEY,
         PLATFORM_ADMIN_API_KEY_PREVIOUS: process.env.PLATFORM_ADMIN_API_KEY_PREVIOUS,
