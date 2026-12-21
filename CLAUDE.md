@@ -3749,7 +3749,10 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**. Steps 1 to 7 are built: the Tool Runner and Managed Agents run code where every key below is on;
+the source of truth for intent**. Steps 1 to 7 and H are built: the Tool Runner and Managed Agents run code where every key below is on;
+the gateway VM reaches nothing inside the network (`deny-openshell-gateway-egress-internal`,
+`infra/network/`) and has no service account, and its CA key stays on it until a
+purchased CA (D-CX-11, a residual the escape tabletop records);
 Flue is not offered it (D-CX-10: it runs only Inflect's own workflows, none
 needing code). Step 3 is the `run_code` tool
 (`code-execution/run-code-tool.ts`): it rides an invocation's

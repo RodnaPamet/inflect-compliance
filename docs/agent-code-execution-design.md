@@ -7,7 +7,8 @@ inflect · agentic · agent code execution · design v1 · 2026-12-19
 > its refusal of model-written code (D-L1-17). The capability is on for the
 > Tool Runner since Step 6 and for Managed Agents since Step 7, behind the
 > keys below. The **Current state** section is true today; the **Roadmap**
-> section is the plan, one pull request per step; Steps 0 to 7 are built.
+> section is the plan, one pull request per step; Steps 0 to 7 and H are
+> built, the CA move of Step H deferred by D-CX-11.
 > This document is the source
 > of truth for intent. If the code contradicts a fact here, the code wins and
 > the pull request that finds it corrects this document. If a step would have
@@ -45,6 +46,7 @@ for a report.
 | D-CX-5 | **A kill deletes the agent's live sandboxes** (2026-12-20, the proposed default) | `KILL_DELETES_SANDBOXES_ACTIVE = true`, flipped in a commit of its own. A code run whose sandbox survived a kill would break the rule that a kill reaches every engine (Step 6) |
 | D-CX-7 | **The Pro and Enterprise plans include the capability** (2026-12-20; the proposed default was none) | A `codeExecution` entitlement, true for PRO and ENTERPRISE, false for FREE and TRIAL; self-hosted resolves to ENTERPRISE. It is a term of the switch's one reader, so every surface refuses by it (Step 6) |
 | D-CX-10 | **Flue is not offered `run_code`** (2026-12-20), amending the plan's third engine | Flue runs only Inflect's own repository workflows, none of which needs to run code, and runs no profile, so `RUNS_CODE.flue` stays false and Step 7's code scenarios run for the Tool Runner and Managed Agents. Flue's own sandbox family stays banned by import (D-CX-3) |
+| D-CX-11 | **The gateway's CA stays on the gateway VM for now; a purchased CA comes later** (2026-12-21), reversing the same day's choice of an offline CA on the owner's machine | Step H's CA move is deferred. The residual (an escape to the host could mint certificates the gateway and the app trust) is accepted, and bounded by the egress rule: the gateway VM reaches nothing in the network, and only the app VM reaches its port 17670. Recorded in the escape tabletop with its owner |
 
 The master roadmap records these as D-L1-17
 ([`ai-architecture-roadmap.md`](./ai-architecture-roadmap.md), decisions
@@ -65,6 +67,15 @@ None. D-CX-5 and D-CX-7 were owed before Step 6 and are in the table above.
   (`RUN_CODE_TOOL_DEFINITION`, the definition the Tool Runner offers), and the
   call comes back to Inflect's funnel like every custom call. Flue is not
   offered it (D-CX-10).
+- **The gateway VM reaches nothing inside the network** (Step H). The VPC rule
+  `deny-openshell-gateway-egress-internal` denies its egress to every private
+  range, proved with the rule on and off and by the data plane's DENY entries
+  (`infra/network/openshell-gateway-egress-internal-deny.md`). It has no
+  service account. Its CA stays on it by D-CX-11. Two workspaces running code
+  at once keep to their own inputs, sandboxes, leases and files
+  (`tests/integration/code-execution-two-tenants.test.ts`), and an escape is
+  walked through in
+  [`agent-code-execution-escape-tabletop.md`](./agent-code-execution-escape-tabletop.md).
 - **Flue's sandbox family is banned by import**
   (`src/lib/agentic/flue/refused-capabilities.ts`, held by
   `tests/guards/flue-refused-capabilities.test.ts`). Since D-L1-17 the ban's
@@ -457,7 +468,7 @@ new engine must be classified, and admission refuses a profile naming
 | --- | --- |
 | A prompt-injected run writes hostile code | No network, so nothing can be sent anywhere; the sandbox holds only this run's own results; the output is scanned before the model reads it; nothing the program does writes tenant data |
 | One tenant's program reads another's data | One sandbox per run, never reused; deletion awaited and recorded; at most one code sandbox per workspace at a time |
-| Escape from the sandbox to the gateway VM | The gateway is a separate VM from the application, so an escape reaches no encryption key, database or Redis. Hardening (Step H) narrows the VM further: a VPC firewall leaving it nothing to reach inside the network, the gateway's CA key moved off the VM, and a service account with no scopes |
+| Escape from the sandbox to the gateway VM | The gateway is a separate VM from the application, so an escape reaches no encryption key, database or Redis. Hardening (Step H) narrows the VM further: a VPC firewall leaving it nothing to reach inside the network, and no service account. The gateway's CA key stays on the VM by D-CX-11, a residual the tabletop records |
 | Resource exhaustion | Per-call deadline, per-run lifetime, memory and CPU limits, deployment and workspace capacity |
 | Supply chain in the libraries | One image, pinned by digest, Trivy-gated, rebuilt on a schedule; no installs at run time |
 | A program's output carries a secret or an instruction | The guard's secret and injection scan, and the review latch, exactly as for a read result |
@@ -621,12 +632,20 @@ The evidence half is in the same pull request:
 
 ### Step H — Hardening
 
+Built 2026-12-21:
+
 - A VPC firewall rule leaving the gateway VM no destination inside the network
-  but the image registry path it pulls from.
-- The gateway's CA key off the VM: certificates signed offline, only the
-  certificate and the server key on the host.
-- The gateway's service account with no scopes.
-- A two-tenant test running code at once, and a tabletop of an escape.
+  (`deny-openshell-gateway-egress-internal`); the internet stays open, so it
+  still pulls its images.
+- The gateway's service account: verified absent, so no scope to narrow.
+- A two-tenant test running code at once
+  (`tests/integration/code-execution-two-tenants.test.ts`), and a tabletop of
+  an escape (`agent-code-execution-escape-tabletop.md`).
+
+Deferred by D-CX-11:
+
+- The gateway's CA key off the VM. A purchased CA comes later; until then the
+  key stays on the host, and the tabletop records what that leaves open.
 
 ## Evals
 
