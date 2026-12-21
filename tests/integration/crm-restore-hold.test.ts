@@ -26,6 +26,8 @@ import { syncCrmMailbox } from '@/app-layer/usecases/crm/mail-sync';
 import { assignCrmMailThread } from '@/app-layer/usecases/crm/mail-threads';
 import { queueCrmMailReply, resolveCrmMailReply } from '@/app-layer/usecases/crm/mail-replies';
 import { recordCrmConsentWithdrawal } from '@/app-layer/usecases/crm/consent';
+import { createCrmIntakeForm, publishCrmIntakeForm } from '@/app-layer/usecases/crm/intake-forms';
+import { submitCrmIntake } from '@/app-layer/usecases/crm/intake-public';
 import { crmEmailHash } from '@/app-layer/usecases/crm/records';
 import { placeCrmRestoreHold, readCrmRestoreHold } from '@/app-layer/usecases/crm/restore-hold';
 import { releaseCrmRestoreHold, runCrmRestoreChecks } from '@/app-layer/usecases/crm/restore-checks';
@@ -125,6 +127,9 @@ afterAll(async () => {
     await prisma.crmConsentEvent.deleteMany(inTenants);
     await prisma.crmSuppression.deleteMany(inTenants);
     await prisma.crmTimelineEvent.deleteMany(inTenants);
+    await prisma.crmIntakeSubmission.deleteMany(inTenants);
+    await prisma.crmIntakeForm.deleteMany(inTenants);
+    await prisma.crmLead.deleteMany(inTenants);
     await prisma.crmAccount.deleteMany(inTenants);
     await prisma.tenant.updateMany({ where: { id: { in: TENANTS } }, data: { deletedAt: new Date() } });
     await prisma.tenantMembership.deleteMany(inTenants);
@@ -247,6 +252,28 @@ describe('a restore hold', () => {
         await prisma.crmTimelineEvent.deleteMany({ where: { tenantId: T1, accountId: gone.id } });
         await prisma.crmAccount.delete({ where: { id: gone.id } });
         await recordCrmConsentWithdrawal(manager, { channel: 'EMAIL', value: customer('ana'), purposeKey: '*', code: 'UNSUBSCRIBED' });
+        // A form sent in after it does not lift it, so the release below passes.
+        const owner = await ctxOf(T1, user.owner);
+        const form = await createCrmIntakeForm(owner, { title: `Restore ${SUITE}` });
+        const published = await publishCrmIntakeForm(owner, form.id, {
+            expectedVersion: form.version,
+            definition: {
+                fields: [
+                    { field: 'personName', required: true },
+                    { field: 'email', required: true },
+                ],
+                consents: [{ key: 'newsletter', channel: 'EMAIL', label: 'Send me news.' }],
+                sourceCode: 'website-newsletter',
+                assigneeUserIds: [user.seller],
+            } as never,
+        });
+        await submitCrmIntake(published.form.publicId, {
+            submissionKey: `sub-${randomUUID()}`,
+            formVersion: 1,
+            fields: { personName: 'Ana Restored', email: customer('ana') },
+            consents: { newsletter: true },
+        });
+        expect(await prisma.crmConsentEvent.count({ where: { tenantId: T1, contactHash: crmEmailHash(customer('ana'))!, kind: 'GRANTED' } })).toBe(1);
         const unknown = await prisma.crmMailReply.findUniqueOrThrow({ where: { id: queued.reply.id } });
         await resolveCrmMailReply(seller, unknown.id, { expectedVersion: unknown.version, outcome: 'SENT' });
 

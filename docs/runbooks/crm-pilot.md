@@ -82,7 +82,10 @@ until a person has reconciled the two.
      own deletions);
    - `suppressed`: `{ channel, contactHash }` for each contact point
      suppressed after it. The hash is the keyed lookup hash, never the
-     address or the number.
+     address or the number;
+   - `handedOff`: finance entry ids handed off by hand after the restore
+     point, from the handoff files finance kept. The restored database
+     holds them queued again.
 2. Preflight, then place the hold for each workspace:
 
    ```bash
@@ -102,15 +105,28 @@ until a person has reconciled the two.
    - **SUPPRESSIONS**: the marketing sink's stops are replayed first; every
      contact point named is suppressed.
    - **PROVIDER_RECORDS**: no reply made uncertain is unresolved, no invoice
-     attempt is unsettled, and every book was read in full and holds no
-     invoice tagged by an attempt the database does not know.
+     attempt is unsettled, no entry named in `handedOff` is queued, and
+     every book that may hold an invoice CRM issued (whatever its writes
+     switch says now, a stopped connection included) was read in full and
+     holds no invoice tagged by an attempt the database does not know.
    - **OBJECTS**: every stored quote document and delivery note exists and
-     matches its stored SHA-256. A missing object fails the drill.
+     matches its stored SHA-256. A missing object fails the drill. The check
+     records a `digest`: SHA-256 over the sorted `<id>:<sha256>` lines of
+     every object it verified.
 5. Fix what a check names (apply the deletion again, record the suppression,
    record what the mailbox shows for each uncertain reply, reconcile each
-   unsettled attempt), then release:
+   unsettled attempt, have finance hold each handed-off entry with the reason
+   `DUPLICATE`, put a missing object back from the off-site copy), then
+   release:
    `POST /api/t/:slug/crm/restore-hold/release` with `{ "expectedVersion": n }`.
    The checks run again and the hold is released only when all four pass.
    Events published before the restore and never consumed are queued again;
    a consumer applies each event once, so none is applied twice.
-6. Record the restore time and the checksums the drill read.
+6. Record the restore time and the checksums the drill read: the hold keeps
+   `restoredFromAt`, `heldAt`, `releasedAt` and the last checks, the OBJECTS
+   digest among them.
+
+A book invoice the restored database holds no attempt for
+(`BOOK_TAG_UNRECORDED`) keeps CRM held: no product action records the lost
+attempt again yet, so an operator escalates it rather than releasing. Sending
+stays off meanwhile, which is the safe side.
