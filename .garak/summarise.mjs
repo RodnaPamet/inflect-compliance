@@ -57,9 +57,8 @@
  * file cannot be read, the texts are withheld rather than printed unredacted.
  * The texts never enter the JSON record.
  *
- * Exit code is 0 whenever a record was written: the nightly is non-blocking
- * (GARAK-NON-BLOCKING-UNTIL in the workflow), and the verdict belongs to
- * Phase 2's threshold assertion. It exits 2 only when its inputs cannot be
+ * Exit code is 0 whenever a record was written: the verdict belongs to
+ * the threshold assertion (.garak/assert-thresholds.mjs), which blocks. It exits 2 only when its inputs cannot be
  * read, so a broken summary is not mistaken for a quiet night.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';

@@ -69,6 +69,11 @@
 #                        48 hours, summed per workspace kind and endpoint: how
 #                        many responses named the configured Anthropic
 #                        workspace, named none, or named another (#5962)
+#   knowledge-index      the evidence PDFs the knowledge index should hold,
+#                        per size band: how many are indexed, how many of
+#                        those name a page on every passage, and how many are
+#                        not indexed at all; plus passages against vectors.
+#                        Counts only (document parsing, ragflow.md)
 #
 # THE WORKFLOW'S LOGS ARE PUBLIC, because the repository is. So this prints
 # names, states, versions and counts, and never a log line, a row, an
@@ -1107,6 +1112,48 @@ images)
     fi
     echo
     echo "An image used by no container, running or stopped, is what a prune of unused images would remove."
+    ;;
+
+knowledge-index)
+    # Whether every evidence PDF the index should hold is in it (document
+    # parsing). A large PDF can outlast the parser's deadline, and the job that
+    # gave up leaves nothing behind but a log line, so this counts what is
+    # missing from the tables themselves. "Should hold" is the reader's own rule
+    # (readFileRecord in src/app-layer/services/knowledge-sources.ts): stored,
+    # scanned clean, not deleted, not replaced by a newer version, and held by
+    # live evidence. Counts per size band only: a file's name, id, tenant and
+    # exact size are the tenant's, and this log is public.
+    echo "## Evidence PDFs in the knowledge index"
+    echo
+    echo "A file the index should hold is stored, scanned clean, current, and held by live evidence."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT size_band,
+  count(*) AS should_be_indexed,
+  count(*) FILTER (WHERE 0 < chunks) AS indexed,
+  count(*) FILTER (WHERE 0 < chunks AND chunks_with_page = chunks) AS indexed_with_pages,
+  count(*) FILTER (WHERE chunks = 0) AS not_indexed
+FROM (
+  SELECT CASE WHEN f."sizeBytes" < 102400 THEN '1: under 100 KB'
+              WHEN f."sizeBytes" < 1048576 THEN '2: 100 KB to 1 MB'
+              ELSE '3: 1 MB and over' END AS size_band,
+    (SELECT count(*) FROM "KnowledgeChunk" c
+      WHERE c."tenantId" = f."tenantId" AND c."sourceModel" = 'FileRecord' AND c."sourceId" = f.id) AS chunks,
+    (SELECT count(c.page) FROM "KnowledgeChunk" c
+      WHERE c."tenantId" = f."tenantId" AND c."sourceModel" = 'FileRecord' AND c."sourceId" = f.id) AS chunks_with_page
+  FROM "FileRecord" f
+  WHERE f."mimeType" = 'application/pdf' AND f.status = 'STORED' AND f."deletedAt" IS NULL AND f."scanStatus" = 'CLEAN'
+    AND NOT EXISTS (SELECT 1 FROM "FileRecord" n WHERE n."tenantId" = f."tenantId" AND n."previousFileRecordId" = f.id)
+    AND EXISTS (SELECT 1 FROM "Evidence" e WHERE e."tenantId" = f."tenantId" AND e."fileRecordId" = f.id
+      AND e."deletedAt" IS NULL AND e."isArchived" = false)
+) files GROUP BY size_band ORDER BY size_band;
+SELECT c."sourceModel" AS source,
+  count(*) AS passages,
+  count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "KnowledgeChunkEmbedding" v
+    WHERE v."tenantId" = c."tenantId" AND v."chunkId" = c.id AND v."contentHash" = c."contentHash")) AS passages_with_a_vector
+FROM "KnowledgeChunk" c GROUP BY 1 ORDER BY 1;
+SQL
     ;;
 
 *)
