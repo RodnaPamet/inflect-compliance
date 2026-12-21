@@ -37,6 +37,7 @@ import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
+import { CommentRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import {
     LIST_ORDERS,
@@ -65,9 +66,10 @@ import {
     type SortSpec,
 } from '@/lib/pm/pagination';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
-import type { FieldKey, FieldValues } from '@/lib/pm/work-items/field-sets';
+import { requirementOf, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
 import { resolveListCustomFields } from './list-custom-fields';
@@ -291,9 +293,11 @@ export async function listDeletedWorkItems(ctx: RequestContext) {
     });
 }
 
-async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
+export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
     const item = await WorkItemRepository.getById(db, ctx, v, id);
     if (!item) throw notFound('Work item not found');
+    // The marked answer, pinned on the detail (A10c); live by the trigger.
+    const answer = item.answerCommentId ? await CommentRepository.getWithBody(db, ctx, item.id, item.answerCommentId) : null;
     return {
         ...toWorkItemDto(item),
         // The item-text document: the stored one while its projection is the stored text.
@@ -308,6 +312,9 @@ async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibil
         labels: item.labels.map((l) => l.label),
         counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
         customFields: customFieldsOf(item.customFieldValues),
+        answer: answer
+            ? { id: answer.id, authorUserId: answer.authorUserId, body: itemTextFromStored(answer.body, answer.bodyJson), editedAt: answer.editedAt, createdAt: answer.createdAt }
+            : null,
     };
 }
 
@@ -440,6 +447,7 @@ function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepo
         dueDate: dto.dueDate,
         cycleId: dto.cycleId,
         milestoneId: dto.milestoneId,
+        answerCommentId: dto.answerCommentId,
         customFields: customFieldsOf(row.customFieldValues),
     };
 }
@@ -461,6 +469,21 @@ function createValues(plan: CreateWorkItemInput, description: ItemText | null): 
         milestoneId: plan.milestoneId ?? null,
         customFields: plan.customFields ?? {},
     };
+}
+
+/**
+ * The creator of an item whose type shows the answer watches it (A10c;
+ * Islestone's decision 117), so the asker hears when it is answered (the
+ * notice itself arrives with A12). Never the workspace's system user, who
+ * holds no membership. The creator's membership is read `FOR KEY SHARE` after
+ * the item's own row: a removal of the creator in flight is waited for and the
+ * watch skipped.
+ */
+async function watchIfAnswerShown(db: PrismaTx, ctx: RequestContext, fieldSet: LoadedFieldSet, workItemId: string): Promise<boolean> {
+    if (requirementOf(fieldSet.set, 'answer') === 'HIDDEN' || isTenantSystemUserId(ctx.userId)) return false;
+    if (!(await PmMemberRepository.lockActiveUserIds(db, ctx, [ctx.userId])).has(ctx.userId)) return false;
+    await WorkItemWatcherRepository.add(db, ctx, workItemId, ctx.userId);
+    return true;
 }
 
 /** What only an in-process caller passes to a create: the repeat job (A7d), the intake accept (A8). */
@@ -610,6 +633,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // The values after the row: a person value's membership is locked after the item (a removal's order).
     const customFieldIds = await writeInitialCustomFieldValues(db, ctx, { id: row.id, projectId: project.id }, plan.customFields ?? {});
     const key = formatKey(project.keyPrefix, number);
+    const creatorWatching = await watchIfAnswerShown(db, ctx, fieldSet, row.id);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
@@ -627,6 +651,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             ...(customFieldIds.length ? { customFieldIds } : {}),
             ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
             ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
+            ...(creatorWatching ? { creatorWatching: true } : {}),
             ...opts.metadata,
         },
     });
@@ -680,8 +705,9 @@ export async function insertTemplateItemInTx(
     const title = sanitizePlainText(sub.title).trim();
     if (!title) throw badRequest('A template item needs a title.');
     let descriptionText = itemTextFromInput(sub.description, { field: 'description', mentions: NO_MENTIONS });
+    const loaded = fieldSet ?? (await loadFieldSet(db, ctx, sub.typeId, project.id));
     const checked = checkCreate(
-        fieldSet ?? (await loadFieldSet(db, ctx, sub.typeId, project.id)),
+        loaded,
         {
             description: descriptionText?.plainText ?? null,
             assigneeId: null,
@@ -731,6 +757,7 @@ export async function insertTemplateItemInTx(
     });
     if (sub.labelIds && sub.labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, [...sub.labelIds]);
     const key = formatKey(project.keyPrefix, number);
+    const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, row.id);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
@@ -745,6 +772,7 @@ export async function insertTemplateItemInTx(
             ...(sub.templateId ? { templateId: sub.templateId } : {}),
             ...(sub.projectTemplateId ? { projectTemplateId: sub.projectTemplateId } : {}),
             ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
+            ...(creatorWatching ? { creatorWatching: true } : {}),
         },
     });
     return { row, key, skipped: checked.skipped };

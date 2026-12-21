@@ -4,17 +4,21 @@
  * and Chore the first time it creates a team or a project, so every workspace
  * gets them without a hook into workspace creation. An archived type is
  * refused for new items and kept on existing ones. The Question preset
- * arrives with A10.
+ * (`addQuestionType`, A10c) makes a type and its field set in one
+ * transaction; it is offered, never seeded.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { keyBetween, keysBetween } from '@/app-layer/domain/pm/fractional-index';
 import { DEFAULT_WORK_ITEM_TYPES } from '@/app-layer/domain/pm/workflow-state';
 import { assertCanManageWorkConfig, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
+import { FieldSetRepository } from '@/app-layer/repositories/pm/FieldSetRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { defaultRequirement } from '@/lib/pm/work-items/field-sets';
+import { QUESTION_TYPE_PRESET } from '@/lib/pm/work-items/question-preset';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { placeAmong, type Position } from './placement';
@@ -53,6 +57,45 @@ export async function createWorkItemType(ctx: RequestContext, input: { name: str
             details: `Created work item type ${name}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemType', operation: 'created' },
         });
+        return type;
+    });
+}
+
+/**
+ * "Add the Question type" (A10c; Islestone's owner decision 116): a type,
+ * named Question unless the administrator gives another name, with its field
+ * set (due date and waiting on required, the answer shown), in one
+ * transaction. A name already taken is a 409 `TYPE_NAME_TAKEN`. The type is an
+ * ordinary one afterwards.
+ */
+export async function addQuestionType(ctx: RequestContext, input: { name?: string } = {}) {
+    await assertCanManageWorkConfig(ctx);
+    const name = sanitizePlainText(input.name ?? QUESTION_TYPE_PRESET.name).trim();
+    if (!name) throw badRequest('A type needs a name.');
+    return runInPmContext(ctx, async (db) => {
+        if (await WorkItemTypeRepository.nameTaken(db, ctx, name)) throw typeNameTaken(name);
+        const sortKey = keyBetween(await WorkItemTypeRepository.lastSortKey(db, ctx), null);
+        const type = await WorkItemTypeRepository.create(db, ctx, { name, icon: null, color: null, sortKey });
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_TYPE_CREATED',
+            entityType: 'WorkItemType',
+            entityId: type.id,
+            details: `Created work item type ${name} from the Question preset`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemType', operation: 'created' },
+            metadata: { preset: 'question' },
+        });
+        for (const { field, requirement } of QUESTION_TYPE_PRESET.fields) {
+            // guardrail-allow: n+1 — the preset's three rules, each a delete then an insert.
+            await FieldSetRepository.setBuiltIn(db, ctx, type.id, field, requirement === defaultRequirement(field) ? null : requirement);
+            await logEvent(db, ctx, {
+                action: 'WORK_ITEM_TYPE_FIELD_SET',
+                entityType: 'WorkItemType',
+                entityId: type.id,
+                details: `Set ${field} to ${requirement} for the type ${name}`,
+                detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemTypeField', operation: 'updated', changedFields: ['requirement'] },
+                metadata: { field, requirement, preset: 'question' },
+            });
+        }
         return type;
     });
 }
