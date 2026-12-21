@@ -1137,7 +1137,7 @@ sub-phases it brings and its rough size.
 | A7 (built) | Milestones, templates, repeats | 2.5b–d | M |
 | A8 | Intake: internal forms and triage | 2.6a | M |
 | A9 | Public forms and inbound email (off in production) | 2.6b–c | M |
-| A10 | Waiting on, field sets, questions | 2.4b | M |
+| A10 (built) | Waiting on, field sets, questions | 2.4b | M |
 | A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
 | A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists | 2.7c–e | L |
 | A13 | Reviews | 2.8 | L |
@@ -2108,11 +2108,12 @@ As built (A10c1, questions on the server):
   no Question type in code: any type whose field set shows the answer is
   question-like.
 - **Marking** (`PUT .../work-items/<id>/answer`, `pm_work_items.edit`) is a
-  person's act, never an API key's, an agent's or a job's (403 `NOT_A_PERSON`). An open
-  item moves, in the same versioned write, to the team's first live Done state
-  or the one the person chose, which clears whom it waits on; a closed item
-  keeps its state. **Clearing** (`DELETE`) removes the answer only and never
-  reopens. Both are audited with the comment's id, never its text.
+  person's act, never an API key's, an agent's or a job's (403
+  `NOT_A_PERSON`). An open item moves, in the same versioned write, to the
+  team's first live Done state or the one the person chose, which clears whom
+  it waits on; a closed item keeps its state. **Clearing** (`DELETE`) removes
+  the answer only and never reopens. Both are audited with the comment's id,
+  never its text.
 - **The marked comment is locked**: neither its author nor an administrator
   edits or deletes it until the answer is cleared (409 `ANSWER_LOCKED`), and the
   trigger `comment_answer_not_deleted` refuses the soft delete for any writer.
@@ -2125,6 +2126,18 @@ As built (A10c1, questions on the server):
   answer shown, in one transaction. Nothing is seeded.
 - **Left out**: telling the watchers that the item was answered (A12), the
   automation event (A35), and the review that may hold a move to Done (A13).
+
+As built (A10c2, questions in the browser):
+- **The comments** say what each offers (`affordances`, asked on the server):
+  "Mark as answer" where the type shows the answer, to someone who may edit the
+  item. One Done state is taken at once; with several the person chooses, the
+  first preselected; a closed item keeps its state.
+- **The answer** is pinned under the description with its author, its comment
+  is badged and locked, and "Clear answer" goes through the undo toast.
+- **The preset**: Settings → Work item types offers "Add the Question type",
+  its name filled in the reader's language and changeable; a project's
+  templates offer "Add a Question template" once a type shows the answer, due
+  in five days, saved through the ordinary template route.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

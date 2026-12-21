@@ -28695,7 +28695,8 @@
           "watcherRemoved": "Watcher removed",
           "labelRemoved": "Label removed",
           "relationRemoved": "Relation removed",
-          "linkRemoved": "Link removed"
+          "linkRemoved": "Link removed",
+          "answerCleared": "Answer of {key} cleared"
         },
         "detail": {
           "unassigned": "Unassigned",
@@ -29070,7 +29071,9 @@
           "create": "Create template",
           "save": "Save template",
           "cancelEdit": "Cancel",
-          "done": "Done"
+          "done": "Done",
+          "addQuestion": "Add a Question template",
+          "questionName": "Question"
         },
         "repeat": {
           "badgeRepeats": "Repeats",
@@ -29189,6 +29192,15 @@
             "hidden": "These fields are hidden for this type: {fields}.",
             "hiddenItem": "{item}: these fields are hidden for its type: {fields}."
           }
+        },
+        "answer": {
+          "title": "Answer",
+          "clear": "Clear answer",
+          "locked": "This is the answer. Clear the answer to edit or delete it.",
+          "mark": "Mark as answer",
+          "markCommentBy": "Mark the comment by {name} as the answer",
+          "dialogDescription": "Marking the answer moves this work item to a Done state. Choose which one.",
+          "doneState": "Done state"
         }
       },
       "settings": {
@@ -29315,7 +29327,13 @@
           },
           "created": "Type {name} created",
           "resource": "type",
-          "resourcePlural": "types"
+          "resourcePlural": "types",
+          "question": {
+            "add": "Add the Question type",
+            "name": "Question",
+            "submit": "Add type",
+            "description": "A type whose items need a due date and someone they wait on, and whose comments can be marked as the answer. You can change its name and fields afterwards."
+          }
         },
         "labels": {
           "title": "Labels",
