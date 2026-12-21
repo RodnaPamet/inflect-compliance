@@ -1436,8 +1436,8 @@ As built (A3d, My Work and the home):
   (open, overdue or due within `DUE_SOON_DAYS`), each its own read of the
   shared list query under one filter toolbar, with its count, its own empty
   state and an explicit "Load more". Closed categories are hidden unless the
-  category filter names some. "To review" and "Waiting on me" arrive with
-  reviews and waiting on.
+  category filter names some. "To review" and "Waiting on me" are Islestone's
+  2.7a, which builds on reviews (A13) and waiting on (A10a).
 - **Copy** is `modules.pm.workItems.myWork.*`, English and Bulgarian.
 
 As built (A4a, settings: teams, workflows, types and labels):
@@ -2018,6 +2018,36 @@ As built (A8d, the Intake pages):
 - **Not yet**: the field set's extra fields on accept (with the field sets),
   "Block this sender" (A9), the rail's count of new requests (with A12's
   bells).
+
+As built (A10a, waiting on):
+- **The person an item waits on**: `WorkItem.waitingOnUserId`, beside the
+  assignee and never instead of them, keyed `(waitingOnUserId, tenantId)` to
+  the membership (Restrict). A person who holds PM and is active, or the
+  write is refused (400). Set by whoever may edit items, not only by who may
+  assign (`PUT .../work-items/<id>/waiting-on`, versioned and audited), on
+  create and on accepting an intake request.
+- **A closed item waits on nobody**: every path into a DONE or CANCELLED
+  state clears it (`stateTransitionEffects`: the state change, the board's
+  move, the bulk change, a team move), a CHECK holds it, and setting it on a
+  closed item is a 409 `ITEM_CLOSED`. Reopening does not bring it back.
+- **Leaving**: removing a member clears the items that wait on them, each
+  version increased, in the removal's transaction, with an audit row that
+  counts them, as their assignments are.
+- **The transition record** (`WorkItemTransition`, A6a) also carries whom the
+  item waited on: a change of it writes a row, and rows from before the
+  column stay as they were.
+- **Repeats** copy it when the person still holds PM and the team's default
+  state is open; otherwise the copy waits on nobody and the run's report
+  names the skipped person. Templates have no waiting on, as in Islestone.
+- **Pages**: a Waiting on row under the assignee in the detail (a closed item
+  says it waits on nobody), a picker in the create dialog while the chosen
+  state is open, a list column hidden until turned on, a filter (`waitingOnId`,
+  people and nobody, saved in views and there on My Work too), and board
+  lanes, where a drop sets the person except into a closed column.
+- **Left out**: the notice to the person waited on, their watching the item,
+  and the due reminders that name them (A12); the automation event (A35); the
+  public API field (A37). Islestone's My Work section "Waiting on me" and the
+  `waitingOnId=me` filter are its sub-phase 2.7a, which no area lists yet.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

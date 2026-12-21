@@ -7,7 +7,7 @@
  * are `src/app-layer/schemas/pm/saved-view.schemas.ts`.
  *
  * A later area widens a list here when its views arrive (cycles A6,
- * milestones A7, the timeline A15, the calendar A17).
+ * milestones A7, waiting on A10, the timeline A15, the calendar A17).
  * A stored configuration that no longer parses reads as the defaults, never as
  * a failed list (`toSavedViewDto`), so a narrowing never breaks a page.
  *
@@ -20,13 +20,13 @@ import { z } from 'zod';
 import { isListOrder, LIST_SORTS } from './list-sorts';
 
 /** The filter keys a view stores: the work-item filters (`filter-defs.ts`) or a field's `cf.<fieldId>`. */
-export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'due'] as const;
+export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'due'] as const;
 
 /** The named list orders a view stores (the list route's `order`); a field's `cf:<fieldId>` is accepted too. */
 export const VIEW_ORDERS = LIST_SORTS;
 
 /** The board's lanes a view stores (`LANE_BY_VALUES`, `board/board-model.ts`); a field's `cf:<fieldId>` too (A5c3). */
-export const VIEW_LANES = ['none', 'assignee', 'priority', 'type', 'label', 'project', 'cycle', 'milestone'] as const;
+export const VIEW_LANES = ['none', 'assignee', 'priority', 'type', 'label', 'project', 'cycle', 'milestone', 'waitingOn'] as const;
 
 const FIELD_LANE = /^cf:[A-Za-z0-9_-]{1,64}$/;
 
