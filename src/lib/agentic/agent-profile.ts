@@ -733,18 +733,22 @@ export function runsMemoryRecall(driver: AgentDriver): boolean {
 }
 
 /**
- * WHICH ENGINES REMEMBER (agent memory, Step 6, owner decision D-MEM-8 of
- * 2026-12-21): the Tool Runner alone. It holds the run's whole conversation at
- * the end and extracts facts with the run's own client and model. Managed
- * Agents keeps its conversation at Anthropic, so a version that remembers is
- * refused there at admission (`PROFILE_MEMORY_REMEMBER_NOT_RUNNABLE`) until a
- * later step builds it. A new engine must say.
+ * WHICH ENGINES REMEMBER (agent memory; owner decisions D-MEM-8 and D-MEM-9 of
+ * 2026-12-21). The Tool Runner holds the run's whole conversation at the end
+ * and extracts facts with the run's own client and model (Step 6). Managed
+ * Agents (Step 7) reads the session's history before the session is settled
+ * and makes the two calls through a remember client on the run's workspace,
+ * which sends nothing but a Messages call to the run's model. A version that
+ * remembers is refused at admission on an engine whose entry is false
+ * (`PROFILE_MEMORY_REMEMBER_NOT_RUNNABLE`). Each engine's entry is flipped in a
+ * commit of its own, so reverting it is that engine's rollback. A new engine
+ * must say.
  */
 const RUNS_MEMORY_REMEMBER: Readonly<Record<AgentDriver, boolean>> = {
     static: false,
     flue: false,
     'tool-runner': true,
-    'managed-agents': false,
+    'managed-agents': true,
 };
 
 export function runsMemoryRemember(driver: AgentDriver): boolean {

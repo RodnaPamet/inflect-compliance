@@ -382,7 +382,15 @@ export type ManagedAgentsRequestRefusal =
      * (#5854): anything but `user.message`, `user.custom_tool_result` and
      * `user.interrupt`, such as a `user.tool_confirmation`.
      */
-    | 'EVENT_NOT_ENGINE_SENT';
+    | 'EVENT_NOT_ENGINE_SENT'
+    /**
+     * A REMEMBER client's request (agent memory, Step 7) that is not one
+     * Messages call to the run's own model with one user message: another
+     * route, another model, a stream, or a member beyond the five it sends.
+     */
+    | 'NOT_A_REMEMBER_CALL'
+    | 'MODEL_NOT_THE_RUNS'
+    | 'NOT_ONE_USER_MESSAGE';
 
 /** Archiving an agent: the one POST the engine sends without a body (Step 5c). */
 const ARCHIVE_AGENT = /^\/v1\/agents\/[A-Za-z0-9_-]+\/archive$/;
@@ -415,17 +423,81 @@ const MANAGED_AGENTS_ROUTES: ReadonlyArray<{ readonly name: string; readonly met
 ];
 
 /**
+ * THE ONE ROUTE A REMEMBER CLIENT CALLS (agent memory, Step 7; owner decision
+ * 2026-12-21): a Messages call, to the same workspace with the same key, for a
+ * run's two memory calls. Never on a run's client: a run's client refuses it
+ * (`NOT_A_MANAGED_AGENTS_CALL`), and a remember client refuses every other
+ * route. The Messages API keeps nothing, so no new data is stored at Anthropic.
+ */
+const MANAGED_AGENTS_REMEMBER_ROUTES: ReadonlyArray<{ readonly name: string; readonly method: string; readonly path: RegExp }> = [
+    { name: 'messages.create', method: 'POST', path: /^\/v1\/messages$/ },
+];
+
+/**
  * Every name a response is counted under, in route order: the endpoints the
  * workspace-header tally line carries and the `VM check` action
  * `managed-agents-workspace-header` reads (#5962), which a guard holds equal to
- * this list.
+ * this list. A remember client's route is last.
  */
-export const MANAGED_AGENTS_ENDPOINT_NAMES: readonly string[] = MANAGED_AGENTS_ROUTES.map((r) => r.name);
+export const MANAGED_AGENTS_ENDPOINT_NAMES: readonly string[] = [
+    ...MANAGED_AGENTS_ROUTES.map((r) => r.name),
+    ...MANAGED_AGENTS_REMEMBER_ROUTES.map((r) => r.name),
+];
 
 /** The name of the engine route a request takes, or null for one the engine never calls. */
 export function managedAgentsEndpointOf(method: string, pathname: string): string | null {
     const m = method.toUpperCase();
+    return (
+        [...MANAGED_AGENTS_ROUTES, ...MANAGED_AGENTS_REMEMBER_ROUTES].find((r) => r.method === m && r.path.test(pathname))
+            ?.name ?? null
+    );
+}
+
+/** A run's own routes only: what `managedAgentsRequestRefusal` admits. */
+function managedAgentsRunEndpointOf(method: string, pathname: string): string | null {
+    const m = method.toUpperCase();
     return MANAGED_AGENTS_ROUTES.find((r) => r.method === m && r.path.test(pathname))?.name ?? null;
+}
+
+/** The members a remember call sends (`rememberParams` with the run's model only). */
+const REMEMBER_MESSAGE_MEMBERS: ReadonlySet<string> = new Set(['model', 'max_tokens', 'system', 'messages', 'stream']);
+
+/**
+ * The reason a request may not leave a REMEMBER client, or null when it may
+ * (agent memory, Step 7). One Messages call, not streamed, to the run's own
+ * model, carrying a string `system` and exactly one user message whose content
+ * is a string: no tools, no thinking, no container, no MCP, nothing stored.
+ */
+export function managedAgentsRememberRequestRefusal(
+    request: { method?: string; url: string; body?: unknown },
+    model: string,
+    origin: string = ANTHROPIC_API_BASE_URL,
+): ManagedAgentsRequestRefusal | null {
+    const url = new URL(request.url);
+    const method = (request.method ?? 'GET').toUpperCase();
+    if (url.origin !== origin) return 'NOT_THE_PINNED_ORIGIN';
+    if (!MANAGED_AGENTS_REMEMBER_ROUTES.some((r) => r.method === method && r.path.test(url.pathname))) {
+        return 'NOT_A_REMEMBER_CALL';
+    }
+    let members: Record<string, unknown>;
+    try {
+        const parsed: unknown = typeof request.body === 'string' ? JSON.parse(request.body) : null;
+        if (!isRecord(parsed)) return 'BODY_UNREADABLE';
+        members = parsed;
+    } catch {
+        return 'BODY_UNREADABLE';
+    }
+    if (!onlyMembers(members, REMEMBER_MESSAGE_MEMBERS)) return 'MEMBER_NOT_ALLOWED';
+    if (members.stream !== undefined && members.stream !== false) return 'NOT_A_REMEMBER_CALL';
+    if (members.model !== model) return 'MODEL_NOT_THE_RUNS';
+    if (typeof members.system !== 'string' || typeof members.max_tokens !== 'number') return 'BODY_UNREADABLE';
+    const messages = members.messages;
+    if (!Array.isArray(messages) || messages.length !== 1) return 'NOT_ONE_USER_MESSAGE';
+    const only: unknown = messages[0];
+    if (!isRecord(only) || !onlyMembers(only, new Set(['role', 'content'])) || only.role !== 'user' || typeof only.content !== 'string') {
+        return 'NOT_ONE_USER_MESSAGE';
+    }
+    return null;
 }
 
 /**
@@ -479,7 +551,7 @@ export function managedAgentsRequestRefusal(
     const url = new URL(request.url);
     const method = (request.method ?? 'GET').toUpperCase();
     if (url.origin !== origin) return 'NOT_THE_PINNED_ORIGIN';
-    if (managedAgentsEndpointOf(method, url.pathname) === null) return 'NOT_A_MANAGED_AGENTS_CALL';
+    if (managedAgentsRunEndpointOf(method, url.pathname) === null) return 'NOT_A_MANAGED_AGENTS_CALL';
     // A session list must name a recorded agent: the clean-up never lists a
     // customer's whole workspace (Step 5c).
     if (method === 'GET' && url.pathname === '/v1/sessions') {
@@ -567,13 +639,21 @@ function managedAgentsOnlyFor(run: {
     /** The workspace the client was built for: every response must name it (#5854). */
     readonly workspaceId: string;
     readonly latch: WorkspaceHeaderLatch;
+    /**
+     * A REMEMBER client (agent memory, Step 7): the run's model, and the
+     * Messages call is the only request it may send. Absent on a run's client.
+     */
+    readonly rememberModel?: string;
 }): Middleware {
     return async (request, next) => {
         const url = new URL(request.url);
         // Log fields are read off this object, so each value's name is its own.
         const verdict = {
             method: (request.method ?? 'GET').toUpperCase(),
-            refusal: managedAgentsRequestRefusal(request, run.origin),
+            refusal:
+                run.rememberModel === undefined
+                    ? managedAgentsRequestRefusal(request, run.origin)
+                    : managedAgentsRememberRequestRefusal(request, run.rememberModel, run.origin),
         };
         logger.info('managed-agents: request', {
             component: 'agentic',
@@ -632,6 +712,13 @@ export function managedAgentsClientFor(input: {
     /** Whose workspace it is: the tally line names it (#5962). */
     readonly workspaceKind: ManagedAgentsWorkspaceKind;
     readonly runId?: string;
+    /**
+     * Agent memory, Step 7 (owner decision 2026-12-21): a client for a run's
+     * two memory calls, which may send ONE kind of request, a Messages call to
+     * this model (`managedAgentsRememberRequestRefusal`). Absent, the client is
+     * a run's, and refuses a Messages call.
+     */
+    readonly rememberModel?: string;
 }): ManagedAgentsClientChoice {
     const apiKey = input.apiKey.trim();
     if (!apiKey) return { ok: false, reason: 'WORKSPACE_KEY_MISSING' };
@@ -646,7 +733,15 @@ export function managedAgentsClientFor(input: {
         logLevel: 'warn',
         logger: sdkLogger,
         openTelemetry: { propagation: false, traces: { enabled: true, contentMode: 'metadata_only' } },
-        middleware: [managedAgentsOnlyFor({ runId: input.runId, origin, workspaceId: input.workspaceId, latch })],
+        middleware: [
+            managedAgentsOnlyFor({
+                runId: input.runId,
+                origin,
+                workspaceId: input.workspaceId,
+                latch,
+                ...(input.rememberModel !== undefined ? { rememberModel: input.rememberModel } : {}),
+            }),
+        ],
     });
     bindWorkspaceHeaderLatch(client, latch);
     return { ok: true, client };

@@ -189,6 +189,8 @@ export class ManagedAgentsFaux {
     failEventsFrom: { nth: number; status: number } | null = null;
     /** The delete answers with this status. */
     failDelete: number | null = null;
+    /** Every read of a session's event history (`GET …/events`) answers with this status while set. */
+    failEventsList: number | null = null;
     /** `sessions.create` is refused with this status and error message. */
     failSessionCreate: { status: number; message: string } | null = null;
     /**
@@ -227,6 +229,13 @@ export class ManagedAgentsFaux {
      * as it sent (#5854).
      */
     beforeEventsPost: ((sessionId: string, events: ReadonlyArray<Record<string, unknown>>) => Promise<'DROP' | void>) | null = null;
+    /**
+     * AGENT MEMORY, Step 7: what a REMEMBER client's Messages calls are
+     * answered with, in order (a plain `messages.create` reply each). Every
+     * body is kept in `messageCalls`. With none left a call is a 500.
+     */
+    messagesReplies: Array<Record<string, unknown>> = [];
+    readonly messageCalls: Array<Record<string, unknown>> = [];
     private modelCallCount = 0;
     private eventPosts = 0;
     private readonly originalFetch = global.fetch;
@@ -302,6 +311,11 @@ export class ManagedAgentsFaux {
             return apiError(this.authStatus, this.authStatus === 401 ? 'authentication_error' : this.authStatus === 403 ? 'permission_error' : 'api_error', 'refused');
         }
         const p = url.pathname;
+        if (method === 'POST' && p === '/v1/messages') {
+            this.messageCalls.push(body ?? {});
+            const next = this.messagesReplies.shift();
+            return next ? json(next) : apiError(500, 'api_error', 'no scripted reply');
+        }
         if (method === 'GET' && p === '/v1/sessions') return this.listSessions(url.searchParams);
         const archive = /^\/v1\/agents\/([^/]+)\/archive$/.exec(p);
         if (archive && method === 'POST') return this.archiveAgent(archive[1]);
@@ -332,6 +346,7 @@ export class ManagedAgentsFaux {
         if (m && method === 'DELETE') return this.deleteSession(m[1]);
         m = /^\/v1\/sessions\/([^/]+)\/events$/.exec(p);
         if (m && method === 'GET') {
+            if (this.failEventsList !== null) return apiError(this.failEventsList, 'api_error', 'history refused');
             const s = this.sessions.get(m[1]);
             if (!s) return apiError(404, 'not_found_error', 'no such session');
             const limit = Number(url.searchParams.get('limit') ?? '0');

@@ -6,7 +6,7 @@ inflect · agentic · agent memory · design v1 · 2026-12-20
 > 2026-12-20: mem0's algorithm over an IC-owned store, scoped to one agent,
 > written by the platform after a run, and read and deleted by people under the
 > agent register's Views menu. The **Current state** section is true today; the
-> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 6
+> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 7
 > are built. This document is the source of truth for intent. If the code
 > contradicts a fact here, the code wins and the pull request that finds it
 > corrects this document. If a step would have to deviate from a decision below,
@@ -38,7 +38,8 @@ table.
 | D-MEM-4 | **Read and delete under Views** | One page, folded under the agent register's Views menu: people read an agent's memories and delete one or all. No editing |
 | D-MEM-6 | **Its own permissions** | `agent_memory`: `recall` for every product role; `view` and `manage` for OWNER, ADMIN and AI_ADMIN only (AUDITOR waits for counsel). API keys: `agent_memory:read` and every wildcard carry `recall` and nothing else |
 | D-MEM-7 | **Recall is a granted run-bound tool, 10 a call and 50 a run** (2026-12-21) | `recall_memory` is granted on the Tools tab and named by the version like `run_code`, so the funnel takes no exception; both engines that run profiles bind it (the Tool Runner and Managed Agents); a call returns at most 10 memories and a run at most 50 distinct ones |
-| D-MEM-8 | **Remember on the Tool Runner, people linked or dropped, no Test or A2A runs** (2026-12-21) | Only the Tool Runner remembers; a Managed Agents version that remembers is refused at admission until a later step. A fact may name a person only by address, and is kept only when that address is exactly one ACTIVE member's (`subjectUserId`); any other fact naming a person is dropped. A Test run and a run an A2A peer started never remember |
+| D-MEM-8 | **Remember on the Tool Runner, people linked or dropped, no Test or A2A runs** (2026-12-21) | Step 6 remembers on the Tool Runner only; Managed Agents followed in Step 7 (D-MEM-9). A fact may name a person only by address, and is kept only when that address is exactly one ACTIVE member's (`subjectUserId`); any other fact naming a person is dropped. A Test run and a run an A2A peer started never remember |
+| D-MEM-9 | **Managed Agents remembers through a Messages call on the run's own workspace** (2026-12-21) | After the session ends cleanly, the engine makes the two memory calls with the same workspace key and the run's model, through a second client that may send ONE kind of request: a Messages call with one user message. The Messages API keeps nothing, so nothing new is stored at Anthropic, and Inflect sees each call's whole prompt, so its Art 12 row is a full one |
 | D-MEM-5 | **Settings on the profile version, plus a workspace veto** | An agent's memory settings (mode, retention, kinds) live on `AgentProfileVersion` and nowhere else: the version is approved by a person other than its author and frozen, so its approval is the authority. No policy-card ceiling. The workspace's owner switch, off by default, can only take memory away |
 
 ## Current state (true today)
@@ -246,6 +247,41 @@ what it saw and writes them through `writeExtractedMemories`
 - **Never in a sink.** No fact text reaches a step, a decision row, a log line, a
   metric or an audit row. Metric `agent_memory.remember` { outcome, reason }.
 
+### Remember on Managed Agents (Step 7)
+
+The Managed Agents engine runs the same pass (`rememberAfterRun`, which takes
+the engine's guard source and decision recorder), with three differences that
+follow from the session living at Anthropic. Owner decision D-MEM-9.
+
+- **The material is the session's own history.** The engine never holds the
+  whole conversation: a segment that reconnected to its session never saw the
+  turns an earlier attempt drove. So once the session ends cleanly, and before
+  it is settled, the engine reads its history once, paged and bounded as a
+  reconnect reads it, and `rememberConversationFromSession`
+  (`src/lib/agentic/managed-agents/remember-material.ts`) keeps the first user
+  message (the task), each tool result that was not an error, and the text of
+  the final turn. A history that cannot be read in full is passed on as
+  `MATERIAL_UNREADABLE` or `MATERIAL_TRUNCATED`, and the pass writes nothing.
+  Nothing more is sent to the session: it is settled as before.
+- **The calls go to a remember client.** `managedAgentsClientFor` with
+  `rememberModel` builds a second client on the run's workspace, with its key
+  and its workspace header, whose allowlist
+  (`managedAgentsRememberRequestRefusal`) admits one request: a non-streamed
+  `POST /v1/messages` to the run's own model, with a string `system` and
+  exactly one user message, and no other member. A run's own client refuses
+  that route. Every response must still name the workspace: one naming another
+  fails the run by name, as on the run's client, and the route is counted on
+  the workspace-header tally as `messages.create`.
+- **The rows are full ones.** Each call's Art 12 row is written with provider
+  `anthropic-managed-agents` (not the span-derived marker), because Inflect
+  sent the whole prompt itself; it carries no output summary.
+
+Everything else is the Tool Runner's: the refusals, the guards, the people
+rule, the neighbours, the decision, the write, a STEPS charge and the kill
+switch and breaker before each call, the tokens charged to the run, and a pass
+that never makes a COMPLETED run fail. A hosted workspace is reached the same
+way, with Inflect's key.
+
 ### What main already had, and the design now uses
 
 The first draft of this design was written against main 3.95.0. By 3.596.0 main
@@ -272,10 +308,8 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
 5. **Recall** — built as Step 5 (above): `recall_memory`, a run-bound read
    tool riding `runReadTool`, granted like `run_code`, on the Tool Runner and
    Managed Agents, 10 memories a call and 50 a run.
-6. **Remember** — built as Step 6 (above), on the Tool Runner. Managed Agents
-   remember is the next item: its conversation is at Anthropic, so it needs the
-   tool results collected in Inflect during the session and its own decision on
-   which key the extraction call uses.
+6. **Remember** — built as Step 6 (above) on the Tool Runner, and as Step 7
+   on Managed Agents, by a Messages call on the run's own workspace (D-MEM-9).
 7. **Customisation UI** — built with Step 2: the Memory block in the profile
    editor (mode, retention, kinds) and the setting on each version.
 8. **Retention and DSAR.** A sweep deleting expired and superseded rows; the

@@ -211,7 +211,7 @@ describe('5. the decisions', () => {
     });
 });
 
-describe('6. admission: only the Tool Runner remembers (owner decision D-MEM-8)', () => {
+describe('6. admission: the engines that remember (owner decisions D-MEM-8 and D-MEM-9)', () => {
     const profile = (mode: 'RECALL' | 'RECALL_AND_REMEMBER'): ProfileRunSpec =>
         ({
             profileId: 'p',
@@ -230,18 +230,21 @@ describe('6. admission: only the Tool Runner remembers (owner decision D-MEM-8)'
             memory: { mode, retentionDays: mode === 'RECALL_AND_REMEMBER' ? 30 : null, categories: ['FACT'] },
         }) as ProfileRunSpec;
 
-    it('says for every engine, and only the Tool Runner is true', () => {
-        expect(AGENT_DRIVERS.filter((d) => runsMemoryRemember(d))).toEqual(['tool-runner']);
+    it('says for every engine, and only the Tool Runner and Managed Agents are true (Steps 6 and 7)', () => {
+        expect(AGENT_DRIVERS.filter((d) => runsMemoryRemember(d))).toEqual(['tool-runner', 'managed-agents']);
         expect(remembers({ mode: 'RECALL_AND_REMEMBER' })).toBe(true);
         expect(remembers({ mode: 'RECALL' })).toBe(false);
         expect(remembers(undefined)).toBe(false);
     });
 
-    it('refuses a version that remembers on Managed Agents by name, and admits it on the Tool Runner', () => {
+    it('admits a version that remembers on both engines that run profiles (Steps 6 and 7)', () => {
         expect(() => assertEngineRunsProfiles('tool-runner', profile('RECALL_AND_REMEMBER'))).not.toThrow();
-        expect(() => assertEngineRunsProfiles('managed-agents', profile('RECALL'))).not.toThrow();
-        expect(() => assertEngineRunsProfiles('managed-agents', profile('RECALL_AND_REMEMBER'))).toThrow(
-            /PROFILE_MEMORY_REMEMBER_NOT_RUNNABLE/,
+        expect(() => assertEngineRunsProfiles('managed-agents', profile('RECALL_AND_REMEMBER'))).not.toThrow();
+        // `PROFILE_MEMORY_REMEMBER_NOT_RUNNABLE` stays for an engine that runs
+        // profiles and does not remember; none does today, so every engine that
+        // runs no profile is refused before it, by its own rule.
+        expect(() => assertEngineRunsProfiles('flue', profile('RECALL_AND_REMEMBER'))).toThrow(
+            /PROFILE_ENGINE_CANNOT_RUN_PROFILES/,
         );
     });
 });

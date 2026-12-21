@@ -74,6 +74,8 @@ function runtime(agentId: string, replies: unknown[]): { rt: RememberRuntime; cr
             runId: `run-${agentId}`,
             def: DEF,
             client: { beta: { messages: { create } } } as unknown as RememberRuntime['client'],
+            guardSource: 'tool-runner',
+            recordDecision: async () => undefined,
             budget: { remaining: () => 1_000_000, charge: () => null, used: () => 0 } as unknown as RememberRuntime['budget'],
             runner: { model: 'claude-test' },
             policyCardVersion: 1,

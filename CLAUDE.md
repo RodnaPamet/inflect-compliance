@@ -4810,6 +4810,16 @@ that are each one careless edit from being undone:
   events POST may carry only `user.message`, `user.custom_tool_result` and
   `user.interrupt`. A member the engine starts sending is listed there in the
   same diff; never turn a list back into "refuse what we know is bad".
+- **A remember client sends one request, and a run's client never sends it**
+  (agent memory, Step 7, owner decision D-MEM-9 of 2026-12-21). A version that
+  remembers gets a second client from `managedAgentsClientFor` with
+  `rememberModel`, on the same workspace and key, whose allowlist
+  (`managedAgentsRememberRequestRefusal`) admits only a non-streamed
+  `POST /v1/messages` to the run's own model with a string `system` and exactly
+  one user message. The run's client refuses that route. The two memory calls
+  are made after the session ends cleanly, from its history read before it is
+  settled, and nothing more is sent to the session. Each call's Art 12 row is a
+  full one (provider `anthropic-managed-agents`), not span-derived.
 - **Every RESPONSE must name the client's workspace** (#5854 finding 4, owner
   decision 2026-11-25). The middleware compares each response's
   `anthropic-workspace-id` with the workspace the client was built for, through

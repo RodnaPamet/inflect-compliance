@@ -135,7 +135,7 @@ import type {
 import { computeInputDigest } from '@/app-layer/ai/decision-log';
 import { guardEgress } from '@/app-layer/ai/guard';
 import type { RequestContext } from '@/app-layer/types';
-import { namesRunCode, runsCode } from '@/lib/agentic/agent-profile';
+import { namesRunCode, remembers, runsCode } from '@/lib/agentic/agent-profile';
 import { codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
 import { latchOnGuardBlock, readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
 import { codeSandboxTransportFromEnv, startCodeGatewayFromEnv } from '@/lib/agentic/code-execution/from-env';
@@ -180,6 +180,8 @@ import {
 } from '@/lib/agentic/kill-switch';
 import { createRunBudget, resolveRunCaps, type RunCapHalt } from '@/lib/agentic/run-caps';
 import { lostRunDestination } from '@/lib/agentic/run-lease';
+import type { ManagedAgentsClientChoice } from '@/lib/agentic/tool-runner/client';
+import { rememberAfterRun } from '@/lib/agentic/tool-runner/remember';
 import { activateSkillTool, skillCatalogueText, type RunSkills } from '@/lib/agentic/tool-runner/skills';
 import {
     SerialQueue,
@@ -213,7 +215,8 @@ import {
     writtenEnvironmentHash,
 } from './definition';
 import { listCrashWindow } from './cleanup';
-import { recordManagedAgentsDecision, type InflectSentInput } from './model-decision';
+import { recordManagedAgentsDecision, recordManagedAgentsRememberDecision, type InflectSentInput } from './model-decision';
+import { rememberConversationFromSession } from './remember-material';
 import {
     CALL_START_NOT_RECORDED_MESSAGE,
     answerOpenCalls,
@@ -526,6 +529,14 @@ export interface ManagedAgentsRoute {
     readonly keepSessions: boolean;
     readonly provision: ProvisionRecord;
     readonly model: string;
+    /**
+     * AGENT MEMORY, Step 7 (owner decision D-MEM-9, 2026-12-21): the client
+     * for a run's two memory calls, on this run's workspace with its key, which
+     * sends nothing but a Messages call to `model`. Built only when asked for,
+     * after the session ended cleanly. Absent for a version that does not
+     * remember.
+     */
+    readonly rememberClient?: () => ManagedAgentsClientChoice;
 }
 
 export async function executeManagedAgentsRun(
@@ -1252,6 +1263,8 @@ async function driveManagedAgentsRun(
     let end: SessionEnd | null = null;
     let streamLost = false;
     let failure: string | null = null;
+    /** What the run saw, read from the session's history for remember (Step 7). Null when not read. */
+    let rememberRead: { messages: ReturnType<typeof rememberConversationFromSession>['messages']; finalText: string; unreadable?: string } | null = null;
     /** The first MODEL_CALL a reconnected segment records says so (#5854). */
     let reconnectMark: { sessionId: string; afterEventId: string | null } | null = null;
     /** The reconnect's history replay is still to run (once, before anything is sent). */
@@ -1690,6 +1703,24 @@ async function driveManagedAgentsRun(
                 if (!draining.idleAwaiting) break;
             }
         }
+
+        // ── AGENT MEMORY (Step 7): what the run saw, before the session goes ─
+        // Read once from the session's own history (a reconnected segment never
+        // saw the turns an earlier attempt drove), only for a version that
+        // remembers and a session that ended cleanly. The pass itself runs
+        // after the settle, on its own client: nothing more is sent to the
+        // session.
+        if (route.rememberClient && remembers(def.profile?.memory) && end === 'end_turn' && !isStopped() && !streamLost) {
+            const history = await readSessionHistory(client, sessionId, new AbortController().signal);
+            rememberRead =
+                history.kind === 'READ'
+                    ? rememberConversationFromSession(history.events as ReadonlyArray<{ type: string }>)
+                    : {
+                          messages: [],
+                          finalText: '',
+                          unreadable: history.kind === 'TRUNCATED' ? 'MATERIAL_TRUNCATED' : 'MATERIAL_UNREADABLE',
+                      };
+        }
     } catch (err) {
         const code = providerCodeOf(err);
         failure = code.status !== null ? `provider status ${code.status}${code.type ? ` (${code.type})` : ''}` : 'the session could not be driven';
@@ -1700,6 +1731,76 @@ async function driveManagedAgentsRun(
         // settle asks again before it touches the session, for a takeover this
         // execution never read.
         if (!state.handedOver) await settleSession(ctx, runId, client, sessionId, route, binding, end === null);
+    }
+
+    // ── AGENT MEMORY (Step 7): remember, as a run that completes would ──────
+    // Only after a clean end and with nothing latched: the pass charges a step
+    // and its tokens to the run like any model call, reads the kill switch
+    // around each call, and never makes a COMPLETED run fail.
+    let rememberClient: Anthropic | null = null;
+    if (
+        rememberRead !== null &&
+        route.rememberClient &&
+        !state.handedOver &&
+        failure === null &&
+        !streamLost &&
+        end === 'end_turn' &&
+        modelCalls > 0 &&
+        !isStopped()
+    ) {
+        const choice = route.rememberClient();
+        rememberClient = choice.ok ? choice.client : null;
+        const remembering = new AbortController();
+        const runtimeLeft = budget.remaining('RUNTIME_MS');
+        const runtimeTimer = setTimeout(() => remembering.abort(), Math.max(0, runtimeLeft - 1_000));
+        runtimeTimer.unref?.();
+        let lastActivity = Date.now();
+        try {
+            await rememberAfterRun(
+                {
+                    ctx,
+                    runId,
+                    def,
+                    // A client that could not be built is never called: the
+                    // pass skips on `unreadable` before its first call.
+                    client: rememberClient ?? client,
+                    guardSource: MANAGED_AGENTS_GUARD_SOURCE,
+                    recordDecision: (request, usage, model, latencyMs) =>
+                        recordManagedAgentsRememberDecision(ctx, runId, def, request, usage, model, latencyMs),
+                    budget,
+                    runner: { model: route.model },
+                    policyCardVersion: invocation.policyCard?.inForce.version ?? null,
+                    signal: remembering.signal,
+                    beforeModelCall: async () => {
+                        if (isStopped()) return true;
+                        if (await checkKill()) return true;
+                        if (await checkBreaker()) return true;
+                        const halt = budget.charge('STEPS', 1);
+                        if (halt) {
+                            binding.stopAtCap(halt);
+                            return true;
+                        }
+                        return false;
+                    },
+                    checkKill,
+                    stopped: () => isStopped(),
+                    stopAtCap: (halt) => binding.stopAtCap(halt),
+                    addTokens: (n) => {
+                        costTokens += n;
+                        return costTokens;
+                    },
+                    nextSeq: () => binding.nextSeq(),
+                    sinceActivity: () => Date.now() - lastActivity,
+                    markActivity: () => {
+                        lastActivity = Date.now();
+                    },
+                },
+                choice.ok ? rememberRead : { messages: [], finalText: '', unreadable: 'REMEMBER_CLIENT_UNAVAILABLE' },
+            );
+        } finally {
+            clearTimeout(runtimeTimer);
+            if (rememberClient) logWorkspaceHeaderTally(rememberClient);
+        }
     }
 
     // ── Settlement ──────────────────────────────────────────────────────────
@@ -1725,7 +1826,7 @@ async function driveManagedAgentsRun(
     }
     // Any answer from another workspace, the settle's own included (#5854
     // finding 4): what was read after it may be somebody else's.
-    const mismatch = mismatched();
+    const mismatch = mismatched() ?? (rememberClient ? workspaceMismatchSeen(rememberClient) : null);
     if (mismatch) {
         const status = await failRun(ctx, runId, workspaceMismatchMessage(mismatch));
         return { status, stepFailures: stepFailures + 1 };

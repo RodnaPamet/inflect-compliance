@@ -24,6 +24,7 @@
  * constructor (`managedAgentsClientFor`).
  */
 import type { RequestContext } from '@/app-layer/types';
+import { remembers, runsMemoryRemember } from '@/lib/agentic/agent-profile';
 import { failRun } from '@/lib/agentic/drivers/run-settlement';
 import type { RunDriverOutcome } from '@/lib/agentic/drivers/types';
 import {
@@ -211,6 +212,7 @@ export async function runManagedAgentsDriver(
         workspaceKind: connection.kind,
     });
 
+    const model = managedAgentsModelFor(def.profile.modelTier);
     return executeManagedAgentsRun(ctx, runId, def, fromSeq, runStartMs, choice.client, {
         providerId: MANAGED_AGENTS_PROVIDER_ID,
         externalAiAcknowledgement: postures.acknowledgement,
@@ -218,6 +220,21 @@ export async function runManagedAgentsDriver(
         workspaceKind: connection.kind,
         keepSessions: connection.keepSessions,
         provision,
-        model: managedAgentsModelFor(def.profile.modelTier),
+        model,
+        // AGENT MEMORY, Step 7 (D-MEM-9): a version that remembers gets a
+        // second client on the same workspace and key, for its two memory
+        // calls only: a Messages call to the run's model and nothing else.
+        ...(remembers(def.profile.memory) && runsMemoryRemember('managed-agents')
+            ? {
+                  rememberClient: () =>
+                      managedAgentsClientFor({
+                          apiKey: connection.apiKey,
+                          workspaceId: connection.workspaceId,
+                          workspaceKind: connection.kind,
+                          runId,
+                          rememberModel: model,
+                      }),
+              }
+            : {}),
     });
 }
