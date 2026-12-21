@@ -1141,7 +1141,7 @@ sub-phases it brings and its rough size.
 | A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
 | A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists | 2.7c–e | L |
 | A13 | Reviews | 2.8 | L |
-| A14 | Scheduling engine and working calendars | 3.1a | M |
+| A14 (built) | Scheduling engine and working calendars | 3.1a | M |
 | A15 | Timeline and date changes (SVAR) | 3.1b–c | L |
 | A16 | Goals, initiatives, roadmap | 3.2 | L |
 | A17 | Calendar view | 3.3a | M |
@@ -2194,6 +2194,27 @@ As built (A14b, working calendars and a project's due date, server side):
   change now also names the items (`details.workItemIds`), as 3.1a had it.
 - The scale seed has a calendar for the workspace and one team, and the read
   for arithmetic a plan check.
+
+As built (A14c, the calendars' pages and a project's due date in the browser):
+- **Settings → Working calendars** (`/admin/pm/working-calendars`, a page of
+  the module's admin section behind `pm_admin.view`; `WorkingCalendarsSettings`):
+  the workspace's calendar (its default until saved), its holidays, and the
+  teams with their own calendar or the workspace's. A team's page
+  (`/admin/pm/working-calendars/[teamId]`) gives the team its own calendar and
+  takes it back. "Copy {year}'s holidays" and "Copy the workspace's holidays"
+  are the browser's work over the add route; removals go through the undo
+  toast. The writes are offered on `manageWorkConfig`, asked on the server;
+  the settings landing page links to it.
+- **A project's due date**: on the project page's header (`ProjectDueDate`,
+  changed on `mayEditProject`, read-only on an archived project), in the
+  project create dialog, and as a column of the Projects list and of
+  settings → Projects, which changes it too.
+- **Copy**: Islestone's says the schedule and review steps count on the
+  calendars and that the schedule shows what misses a due date; neither exists
+  here yet, so the sentences leave them out until A13 and A15 add them.
+- Tests: Islestone's rendered tests of both, the pages' gate, and the
+  registries. Islestone's end-to-end test (`working-calendars.spec.ts`) is not
+  ported: the module has no end-to-end tests here yet.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

@@ -113,6 +113,7 @@ import type { TemplateAffordances } from '@/lib/pm/work-items/types';
 import { IncludeArchivedQuery } from '@/app-layer/schemas/pm/work-config.schemas';
 import { managedFieldsPath } from '@/components/pm/work-items/data/use-custom-fields';
 import { CustomFieldsManager } from '@/components/pm/work-items/fields/CustomFieldsManager';
+import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
 import { ProjectsList } from '@/components/pm/work-items/ProjectsList';
 import { SettingsOverview } from '@/components/pm/settings/SettingsOverview';
 import type { PmSettingsAffordances } from '@/components/pm/settings/settings-data';
@@ -202,7 +203,7 @@ describe('the landing page', () => {
         const { container } = renderPage(<SettingsOverview affordances={ALL} />);
         expect(screen.getByRole('heading', { level: 1, name: 'Islestone settings' })).toBeInTheDocument();
         const nav = screen.getByRole('navigation', { name: 'Settings sections' });
-        for (const name of ['Teams', 'Work item types', 'Labels', 'Projects', 'Project templates', 'Intake']) {
+        for (const name of ['Teams', 'Work item types', 'Labels', 'Projects', 'Project templates', 'Intake', 'Working calendars']) {
             expect(within(nav).getByRole('heading', { level: 2, name })).toBeInTheDocument();
         }
         expect(within(nav).getByRole('link', { name: 'Manage teams' })).toHaveAttribute('href', '/t/acme/admin/pm/teams');
@@ -218,6 +219,7 @@ describe('the landing page', () => {
         // Intake has no count here: which projects take requests is read on its own page.
         expect(within(nav).getByRole('link', { name: 'Manage intake' })).toHaveAttribute('href', '/t/acme/admin/pm/intake');
         expect(screen.queryByTestId('pm-settings-count-intake')).toBeNull();
+        expect(within(nav).getByRole('link', { name: 'Manage working calendars' })).toHaveAttribute('href', '/t/acme/admin/pm/working-calendars');
         expect(screen.queryByText(/You can read these settings/)).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
     });
@@ -558,6 +560,22 @@ describe('Projects', () => {
         expect(screen.queryByRole('button', { name: 'Fields of Islands' })).toBeNull();
     });
 
+    it("shows each project's due date, and changes one through the project route (A14c)", async () => {
+        mockReads['/pm/projects?includeArchived=true'] = [{ ...PROJECTS[0], dueDate: '2027-03-14' }, PROJECTS[1]];
+        mockSend.mockResolvedValue({});
+        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
+        const row = (await screen.findByRole('link', { name: 'Islands' })).closest('tr')!;
+        expect(within(row).getByText('2027-03-14')).toBeInTheDocument();
+        // An archived project's date is read-only.
+        expect(screen.queryByRole('button', { name: 'Change the due date of Old' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Change the due date of Islands' }));
+        const dialog = screen.getByRole('dialog', { name: 'Due date of Islands' });
+        expect(await axe(dialog)).toHaveNoViolations();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/projects/p-1', { dueDate: '2027-03-14' }));
+        expect(mockToasts).toContainEqual({ kind: 'success', message: 'Due date of Islands saved' });
+    });
+
     it('saves a project as a template, with its open items when asked (A7c3b)', async () => {
         mockSend.mockResolvedValue(KIT);
         renderPage(<ProjectsSettings affordances={ALL} templates={TEMPLATES} />);
@@ -678,6 +696,42 @@ describe('the Projects page (pm_projects.create)', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Project' }));
         expect(await within(screen.getByRole('dialog')).findByText(/Ask an Islestone admin to create one/)).toBeInTheDocument();
         expect(within(screen.getByRole('dialog')).queryByRole('link', { name: 'Create a team first' })).toBeNull();
+    });
+});
+
+describe("a project's due date (A14c)", () => {
+    it('shows the date and sends a change through the project route', async () => {
+        mockSend.mockResolvedValue({ id: 'p-1', dueDate: '2027-03-14' });
+        renderPage(<ProjectDueDate projectId="p-1" projectName="Islands" dueDate="2027-03-14" canEdit />);
+        expect(screen.getByText('Due 2027-03-14')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Change due date' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Due date of Islands' });
+        expect(await axe(dialog)).toHaveNoViolations();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/projects/p-1', { dueDate: '2027-03-14' }));
+        await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    });
+
+    it("keeps the dialog open with the server's reason on a refusal", async () => {
+        mockSend.mockRejectedValue(refusal('This project is archived.'));
+        renderPage(<ProjectDueDate projectId="p-1" projectName="Islands" dueDate="2027-03-14" canEdit />);
+        fireEvent.click(screen.getByRole('button', { name: 'Change due date' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Due date of Islands' });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+        expect(await within(dialog).findByText('This project is archived.')).toBeInTheDocument();
+        expect(mockRefresh).not.toHaveBeenCalled();
+    });
+
+    it('says when there is none, and offers no change unless the server does', () => {
+        renderPage(<ProjectDueDate projectId="p-1" projectName="Islands" dueDate={null} canEdit={false} />);
+        expect(screen.getByText('No due date')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Change due date' })).toBeNull();
+    });
+
+    it('is a column of the Projects list', () => {
+        renderPage(<ProjectsList title="Projects" projects={[{ id: 'p-1', teamId: 'team-1', name: 'Islands', keyPrefix: 'ISL', archived: false, dueDate: '2027-03-14' }]} teams={TEAMS} />);
+        expect(screen.getByRole('columnheader', { name: 'Due date' })).toBeInTheDocument();
+        expect(within(screen.getByRole('link', { name: 'Islands' }).closest('tr')!).getByText('2027-03-14')).toBeInTheDocument();
     });
 });
 
