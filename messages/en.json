@@ -22100,6 +22100,9 @@
       "INTAKE_REQUEST_REOPENED": "Intake request reopened",
       "INTAKE_REQUESTS_WOKEN": "Snoozed intake requests woken",
       "INTAKE_REQUESTS_PURGED": "Decided intake requests purged",
+      "WORKING_CALENDAR_SET": "Working calendar saved",
+      "WORKING_CALENDAR_HOLIDAYS_CHANGED": "Working calendar's holidays changed",
+      "WORKING_CALENDAR_REMOVED": "Team's working calendar removed",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "WORK_ITEM_ANSWER_CLEARED": "Work item answer cleared",
       "WORK_ITEM_ANSWER_MARKED": "Work item answer marked",
@@ -22574,6 +22577,8 @@
       "intake_notify_member": "Intake notify list member",
       "intake_form": "Intake form",
       "intake_request": "Intake request",
+      "working_calendar": "Working calendar",
+      "working_calendar_holiday": "Working calendar holiday",
       "audit_evidence_request_relation": "Related evidence requests"
     }
   },

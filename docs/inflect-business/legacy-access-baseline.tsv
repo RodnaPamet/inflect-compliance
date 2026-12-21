@@ -1233,6 +1233,11 @@ api	pm/teams/[teamId]/workflow-states	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams/[teamId]/workflow-states	POST	REFUSE	REFUSE	REFUSE
 api	pm/teams/[teamId]/workflow-states/[stateId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/teams/[teamId]/workflow-states/[stateId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/teams/[teamId]/working-calendar	GET	REFUSE	REFUSE	REFUSE
+api	pm/teams/[teamId]/working-calendar	PUT	REFUSE	REFUSE	REFUSE
+api	pm/teams/[teamId]/working-calendar	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/teams/[teamId]/working-calendar/holidays	POST	REFUSE	REFUSE	REFUSE
+api	pm/teams/[teamId]/working-calendar/holidays/[holidayId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/views	GET	REFUSE	REFUSE	REFUSE
 api	pm/views	POST	REFUSE	REFUSE	REFUSE
 api	pm/views/[viewId]	GET	REFUSE	REFUSE	REFUSE
@@ -1288,6 +1293,10 @@ api	pm/work-items/bulk/due	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/state	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/by-key/[key]	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/deleted	GET	REFUSE	REFUSE	REFUSE
+api	pm/working-calendar	GET	REFUSE	REFUSE	REFUSE
+api	pm/working-calendar	PUT	REFUSE	REFUSE	REFUSE
+api	pm/working-calendar/holidays	POST	REFUSE	REFUSE	REFUSE
+api	pm/working-calendar/holidays/[holidayId]	DELETE	REFUSE	REFUSE	REFUSE
 api	policies	GET	ADMIT	ADMIT	REFUSE
 api	policies	POST	ADMIT	ADMIT	REFUSE
 api	policies/[id]	GET	ADMIT	ADMIT	REFUSE

@@ -459,6 +459,7 @@
     "pm-intake.prisma": "PM",
     "pm-fields.prisma": "PM",
     "pm-planning.prisma": "PM",
+    "pm-scheduling.prisma": "PM",
     "pm-work.prisma": "PM",
     "policy.prisma": "GRC",
     "processes.prisma": "GRC",

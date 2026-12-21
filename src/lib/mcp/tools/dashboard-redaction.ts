@@ -367,7 +367,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'WorkItemWatcher', 'WorkItemLink', 'CycleSchedule', 'Cycle', 'WorkItemTransition', 'CustomField',
     'CustomFieldOption', 'CustomFieldValue', 'SavedView', 'Milestone', 'WorkItemTemplate',
     'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence', 'WorkItemTypeField', 'ProjectIntake',
-    'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest',
+    'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];

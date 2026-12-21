@@ -95,6 +95,16 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'list: workspace, waiting on a person', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_waitingOnUserId_stateCategory_dueDate_idx'], maxBuffers: 200, maxBuffers100k: 550 },
     // A7c2: "Save as template" reads a project's open top-level items (Islestone's budgets).
     { name: 'templates: open items of a project', methods: ['WorkItemRepository.openItemsForTemplate'], indexes: ['WorkItem_tenantId_parentId_sortKey_idx|WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 1700, maxBuffers100k: 3400 },
+    // A14: the calendars the timeline (A15) will read, one team's and every team's (Islestone's entry and budget).
+    {
+        name: 'timeline: working calendars',
+        methods: [],
+        indexes: [],
+        noIndexBecause:
+            'a workspace holds one calendar per team and its holidays (at most 500 each): a sequential scan of a few pages is the cheapest plan at every workspace size; the budget holds it small',
+        maxBuffers: 100,
+        maxBuffers100k: 100,
+    },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */

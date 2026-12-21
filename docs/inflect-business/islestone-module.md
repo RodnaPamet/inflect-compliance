@@ -2163,6 +2163,38 @@ c, their pages):
   results under eight process time zones; and 5,000 items with 10,000
   relations at Islestone's budget (p95 50 ms; the test fails at four times it).
 
+As built (A14b, working calendars and a project's due date, server side):
+- **`WorkingCalendar` and `WorkingCalendarHoliday`** (migration
+  `20261223100000_pm_working_calendars`; `prisma/schema/pm-scheduling.prisma`;
+  Islestone's decisions 189 to 193): one calendar for the workspace (no team)
+  and at most one per team, which replaces the workspace's for the team's
+  items, held by two partial uniques. A name, a time zone, working weekdays
+  (non-empty, ascending, unique, 1 to 7, by CHECK) and holidays, one per date.
+  A workspace that saved none counts Monday to Friday, with no holidays, in
+  `NOTIFICATIONS_TZ`; the first change saves it.
+- **Routes**: `GET` and `PUT /pm/working-calendar`, `POST` its `/holidays`
+  (dates already there are skipped and named) and `DELETE`
+  `/holidays/:holidayId`; the same under `/pm/teams/:teamId/working-calendar`,
+  whose `DELETE` gives the team back the workspace's. Read under
+  `pm_projects.view`, written under `pm_admin.manage`. Audited as
+  `WORKING_CALENDAR_SET`, `WORKING_CALENDAR_HOLIDAYS_CHANGED` (dates, never
+  names) and `WORKING_CALENDAR_REMOVED`. No plaintext person data; a holiday's
+  name is configuration.
+- **`resolveWorkingCalendars`** reads the calendars for arithmetic in one
+  statement. Its callers wait: review steps' due days and reminders (A13),
+  which 3.1a moved onto the calendars in Islestone; the timeline (A15);
+  workload and time off (A21). Changing a calendar moves no stored date.
+- **`Project.dueDate`** (migration `20261223110000_pm_project_due_date`;
+  Islestone's decision 188): a deadline, `YYYY-MM-DD`, on a project's create,
+  change and every read, audited as a changed field. It moves no date; the
+  schedule reads it from A15. A project template keeps it as
+  `projectDueInDays`, days from when the template is used; a create that names
+  a due date, `null` included, wins.
+- **`START_AFTER_DUE`** was refused on every write already (A2b, A7d1). A bulk
+  change now also names the items (`details.workItemIds`), as 3.1a had it.
+- The scale seed has a calendar for the workspace and one team, and the read
+  for arithmetic a plan check.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

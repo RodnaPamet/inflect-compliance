@@ -22100,6 +22100,9 @@
       "INTAKE_REQUEST_REOPENED": "Отново отворена заявка за прием",
       "INTAKE_REQUESTS_WOKEN": "Събудени отложени заявки за прием",
       "INTAKE_REQUESTS_PURGED": "Изчистени решени заявки за прием",
+      "WORKING_CALENDAR_SET": "Запазен работен календар",
+      "WORKING_CALENDAR_HOLIDAYS_CHANGED": "Променени почивни дни в работен календар",
+      "WORKING_CALENDAR_REMOVED": "Премахнат работен календар на екип",
       "EVIDENCE_REQUESTS_EXPORTED": "Експорт на искания за доказателства като електронна таблица",
       "WORK_ITEM_ANSWER_CLEARED": "Изчистен отговор на работен елемент",
       "WORK_ITEM_ANSWER_MARKED": "Отбелязан отговор на работен елемент",
@@ -22574,6 +22577,8 @@
       "intake_notify_member": "Член на списъка за известяване при прием",
       "intake_form": "Форма за прием",
       "intake_request": "Заявка за прием",
+      "working_calendar": "Работен календар",
+      "working_calendar_holiday": "Почивен ден в работен календар",
       "audit_evidence_request_relation": "Свързани искания за доказателства"
     }
   },
