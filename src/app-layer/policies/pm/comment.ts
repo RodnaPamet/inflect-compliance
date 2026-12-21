@@ -5,6 +5,12 @@
  * (`pm_admin.manage`) deletes, an administrator's delete of another person's
  * comment being moderation, audited as such. Pages ask `commentAffordances`
  * for every button; never restate the rule in a component.
+ *
+ * The marked answer (A10c, Islestone's owner decision 113): while a comment is
+ * its item's answer, neither its author nor an administrator edits or deletes
+ * it; the answer is cleared first (an administrator moderates by clearing,
+ * then deleting). Marking one is offered to a person who may edit the item,
+ * where its type's field set shows the answer (decision 118).
  */
 import type { RequestContext } from '@/app-layer/types';
 import { holdsPmKey } from '@/app-layer/usecases/pm/policy';
@@ -20,6 +26,22 @@ export function commentDeleteBasis(ctx: Viewer, comment: CommentRef): 'author' |
     return holdsPmKey(ctx, 'pm_admin', 'manage') ? 'moderation' : null;
 }
 
-export function commentAffordances(ctx: Viewer, comment: CommentRef) {
-    return { edit: mayEditComment(ctx, comment), delete: commentDeleteBasis(ctx, comment) !== null };
+/** Is this comment its item's marked answer? Then it is locked until the answer is cleared. */
+export const isMarkedAnswer = (comment: { id: string }, item: { answerCommentId: string | null }) => item.answerCommentId === comment.id;
+
+/**
+ * What a reader may do with one comment, for the page's buttons.
+ *
+ * @param item what the item says of its answer: the comment marked, and
+ *             whether this reader may mark one (they may edit the item, and
+ *             its type's field set shows the answer)
+ */
+export function commentAffordances(ctx: Viewer, comment: CommentRef & { id: string }, item: { answerCommentId: string | null; mayMark: boolean }) {
+    const isAnswer = isMarkedAnswer(comment, item);
+    return {
+        edit: !isAnswer && mayEditComment(ctx, comment),
+        delete: !isAnswer && commentDeleteBasis(ctx, comment) !== null,
+        markAnswer: !isAnswer && item.mayMark,
+        isAnswer,
+    };
 }

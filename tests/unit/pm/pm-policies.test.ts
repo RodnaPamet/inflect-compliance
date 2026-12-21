@@ -75,6 +75,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'comment.ts mayEditComment',
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
+    'comment.ts isMarkedAnswer',
     'saved-view.ts maySaveSavedView',
     'saved-view.ts mayChangeSavedView',
     'saved-view.ts savedViewDeleteBasis',
@@ -129,9 +130,10 @@ describe("the PM module's policies", () => {
 });
 
 describe("the PM module's comment rules", () => {
-    const { commentAffordances, commentDeleteBasis, mayEditComment } = jest.requireActual('@/app-layer/policies/pm/comment') as typeof import('@/app-layer/policies/pm/comment');
-    const own = { authorUserId: 'u-1' };
-    const other = { authorUserId: 'u-2' };
+    const { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } = jest.requireActual('@/app-layer/policies/pm/comment') as typeof import('@/app-layer/policies/pm/comment');
+    const own = { id: 'c-own', authorUserId: 'u-1' };
+    const other = { id: 'c-other', authorUserId: 'u-2' };
+    const noAnswer = { answerCommentId: null, mayMark: true };
 
     it('only the author edits, whatever their role', () => {
         expect(mayEditComment(OWNER, own)).toBe(true);
@@ -148,9 +150,18 @@ describe("the PM module's comment rules", () => {
     });
 
     it('the buttons follow the same rules', () => {
-        expect(commentAffordances(OWNER, other)).toEqual({ edit: false, delete: true });
-        expect(commentAffordances(ctxOf('MEMBER'), own)).toEqual({ edit: true, delete: true });
-        expect(commentAffordances(ctxOf('MEMBER'), other)).toEqual({ edit: false, delete: false });
+        expect(commentAffordances(OWNER, other, noAnswer)).toEqual({ edit: false, delete: true, markAnswer: true, isAnswer: false });
+        expect(commentAffordances(ctxOf('MEMBER'), own, noAnswer)).toEqual({ edit: true, delete: true, markAnswer: true, isAnswer: false });
+        expect(commentAffordances(ctxOf('MEMBER'), other, { answerCommentId: null, mayMark: false })).toEqual({ edit: false, delete: false, markAnswer: false, isAnswer: false });
+    });
+
+    it('the marked answer is locked for its author and for an admin; the other comments are not (A10c)', () => {
+        const marked = { answerCommentId: 'c-own', mayMark: true };
+        expect(isMarkedAnswer(own, marked)).toBe(true);
+        expect(isMarkedAnswer(other, marked)).toBe(false);
+        expect(isMarkedAnswer(own, noAnswer)).toBe(false);
+        expect(commentAffordances(OWNER, own, marked)).toEqual({ edit: false, delete: false, markAnswer: false, isAnswer: true });
+        expect(commentAffordances(OWNER, other, marked)).toEqual({ edit: false, delete: true, markAnswer: true, isAnswer: false });
     });
 });
 

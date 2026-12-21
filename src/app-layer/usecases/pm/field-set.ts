@@ -51,6 +51,7 @@ import {
     type FieldValues,
     type ResolvedFieldSet,
 } from '@/lib/pm/work-items/field-sets';
+import { typeShowsAnswer } from '@/lib/pm/work-items/question-preset';
 
 import { assertProjectWritable } from './work-item-shared';
 
@@ -87,6 +88,12 @@ export async function loadFieldSets(db: PrismaTx, ctx: RequestContext, typeIds: 
 
 export async function loadFieldSet(db: PrismaTx, ctx: RequestContext, typeId: string, projectId: string): Promise<LoadedFieldSet> {
     return (await loadFieldSets(db, ctx, [typeId], projectId)).get(typeId)!;
+}
+
+/** Does the item's type show the answer (A10c)? Read from its built-in rules alone. */
+export async function answerShownInTx(db: PrismaTx, ctx: RequestContext, item: { typeId: string; projectId: string }): Promise<boolean> {
+    const rules = (await FieldSetRepository.listForTypesInProject(db, ctx, [item.typeId], item.projectId)).map(toEntry);
+    return typeShowsAnswer(rules, item.typeId);
 }
 
 function listNames(keys: readonly FieldKey[], names: ReadonlyMap<string, string>): string {

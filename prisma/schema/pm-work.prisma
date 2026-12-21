@@ -264,6 +264,12 @@ model WorkItem {
   /// clears it first. NULL on a closed item (a CHECK; every move into DONE or
   /// CANCELLED clears it through `stateTransitionEffects`).
   waitingOnUserId String?
+  /// A10c: the item's marked answer (Islestone's ADR 0002 §15), one live
+  /// comment of this item, by the composite FK to
+  /// `PmComment(id, workItemId, tenantId)`, NO ACTION, so the purge's cascade
+  /// from an item to its comments passes. The trigger
+  /// `comment_answer_not_deleted` refuses a soft delete of the comment.
+  answerCommentId String?
   /// A7d: the repeat this item is an occurrence of, by the composite FK to
   /// `WorkItemRecurrence(id, tenantId)`, `ON DELETE SET NULL ("recurrenceId")`
   /// in SQL: stopping a repeat keeps its items.
@@ -280,6 +286,7 @@ model WorkItem {
   waitingOn TenantMembership? @relation("PmWorkItemWaitingOn", fields: [tenantId, waitingOnUserId], references: [tenantId, userId], onDelete: Restrict)
   createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
   cycle     Cycle?            @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
+  answer    PmComment?        @relation("PmWorkItemAnswer", fields: [answerCommentId, id, tenantId], references: [id, workItemId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   milestone Milestone?        @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   subItems  WorkItem[]        @relation("PmWorkItemParent")
@@ -290,7 +297,7 @@ model WorkItem {
   relationsFrom     WorkItemRelation[] @relation("PmWorkItemRelationFrom")
   relationsTo       WorkItemRelation[] @relation("PmWorkItemRelationTo")
   labels            WorkItemLabel[]
-  comments          PmComment[]
+  comments          PmComment[]        @relation("PmWorkItemComments")
   watchers          WorkItemWatcher[]
   links             WorkItemLink[]
   /// A5a: the item's custom-field values.
@@ -307,6 +314,8 @@ model WorkItem {
   @@index([tenantId, assigneeId, stateCategory, dueDate])
   /// A10a: the filter "Waiting on" and a member's removal.
   @@index([tenantId, waitingOnUserId, stateCategory, dueDate])
+  /// A10c: the item a comment answers (the trigger's lookup, the FK).
+  @@index([tenantId, answerCommentId])
   @@index([tenantId, parentId, sortKey])
   @@index([tenantId, createdByUserId, createdAt])
   @@index([tenantId, projectId, updatedAt, id])
@@ -436,10 +445,12 @@ model PmComment {
   updatedAt    DateTime  @updatedAt
 
   tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workItem WorkItem @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItem WorkItem @relation("PmWorkItemComments", fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
   author   User     @relation("PmCommentAuthor", fields: [authorUserId], references: [id])
+  /// A10c: the item whose marked answer it is, if any (its own item only).
+  answerOf WorkItem[] @relation("PmWorkItemAnswer")
 
-  /// Target of a later answer link: another item's comment cannot be stored.
+  /// Target of the answer link (A10c): another item's comment cannot be stored.
   @@unique([id, workItemId, tenantId])
   @@index([tenantId, workItemId, createdAt])
   @@index([tenantId, authorUserId])
