@@ -3749,8 +3749,10 @@ An agent may write a Python program and run it over its own run's tool
 results, in a per-run sandbox on Inflect's OpenShell gateway, with no network
 (owner decision D-L1-17, 2026-12-19, reversing the runtime half of D-L1-4 and
 its refusal of model-written code). **`docs/agent-code-execution-design.md` is
-the source of truth for intent**. Steps 1 to 6 are built: the Tool Runner
-runs code where every key below is on. Step 3 is the `run_code` tool
+the source of truth for intent**. Steps 1 to 6 are built, and Step 7's engine
+half: the Tool Runner and Managed Agents run code where every key below is on;
+Flue is not offered it (D-CX-10: it runs only Inflect's own workflows, none
+needing code). Step 3 is the `run_code` tool
 (`code-execution/run-code-tool.ts`): it rides an invocation's
 `codeExecution` binding onto the read surface, so every call is
 `offerToolSet` → `runGuardedTool` → `runReadTool` → its arm, and its result is
@@ -3841,10 +3843,22 @@ of the image that workflow scanned on `main`, read back from the registry. Three
   (`McpInvocation.codeExecution.withheld`). The arm asks the switch again on
   every call, after the brake.
 - **`RUNS_CODE`** (`agent-profile.ts`, a `Record<AgentDriver, boolean>`) is true
-  for the Tool Runner alone, flipped in a commit of its own so reverting it is
-  the rollback. Save, new version, approval and admission refuse a version
-  naming `run_code` on an engine without it (`PROFILE_CODE_NOT_RUNNABLE`) and
-  while the switch is off (`CODE_EXECUTION_OFF`).
+  for the Tool Runner and Managed Agents (Step 7), each flipped in a commit of
+  its own so reverting it is the rollback. Save, new version, approval and
+  admission refuse a version naming `run_code` on an engine without it
+  (`PROFILE_CODE_NOT_RUNNABLE`) and while the switch is off
+  (`CODE_EXECUTION_OFF`).
+- **On Managed Agents the program still runs on Inflect's gateway.** Approval
+  provisions the agent declaring `run_code` as one more custom tool, from
+  `RUN_CODE_TOOL_DEFINITION` (the definition the Tool Runner offers, so the two
+  cannot drift); the call comes back to the funnel like every custom call, and
+  the driver binds and closes the run's sandbox as the Tool Runner does, as
+  parked when the run is handed on. Never offer Anthropic's own code execution:
+  `managedAgentsRequestRefusal` refuses any tool that is not `custom`.
+- **An engine whose `RUNS_CODE` is true passes the code half of the driver
+  conformance suite** (`tests/helpers/driver-conformance-code.ts`, run by
+  `tests/integration/driver-conformance-code.test.ts`, which fails for such an
+  engine with no adapter).
 
 **The run page shows a code step, and a file becomes Evidence only through an
 `EVIDENCE` proposal** (Step 5; owner decisions D-CX-8 and D-CX-9, 2026-12-20).

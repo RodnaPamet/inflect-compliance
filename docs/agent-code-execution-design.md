@@ -5,9 +5,10 @@ inflect · agentic · agent code execution · design v1 · 2026-12-19
 > **Status: living design** — the owner decided on 2026-12-19 that an agent
 > may write code and run it, reversing the agent-runtime half of D-L1-4 and
 > its refusal of model-written code (D-L1-17). The capability is on for the
-> Tool Runner since Step 6, behind the keys below. The **Current state**
-> section is true today; the **Roadmap** section is the plan, one pull request
-> per step; Steps 0 to 6 are built.
+> Tool Runner since Step 6 and for Managed Agents since Step 7, behind the
+> keys below. The **Current state** section is true today; the **Roadmap**
+> section is the plan, one pull request per step; Steps 0 to 6 are built, and
+> Step 7's engine half.
 > This document is the source
 > of truth for intent. If the code contradicts a fact here, the code wins and
 > the pull request that finds it corrects this document. If a step would have
@@ -44,6 +45,7 @@ for a report.
 | D-CX-9 | **Who may approve follows the compose rule** (2026-12-20) | The proposal records `composedByUserId` = the person who asked, so while `agentComposeNeedsSecondApprover` is on (its default) a second person approves it; with the setting off the asker may |
 | D-CX-5 | **A kill deletes the agent's live sandboxes** (2026-12-20, the proposed default) | `KILL_DELETES_SANDBOXES_ACTIVE = true`, flipped in a commit of its own. A code run whose sandbox survived a kill would break the rule that a kill reaches every engine (Step 6) |
 | D-CX-7 | **The Pro and Enterprise plans include the capability** (2026-12-20; the proposed default was none) | A `codeExecution` entitlement, true for PRO and ENTERPRISE, false for FREE and TRIAL; self-hosted resolves to ENTERPRISE. It is a term of the switch's one reader, so every surface refuses by it (Step 6) |
+| D-CX-10 | **Flue is not offered `run_code`** (2026-12-20), amending the plan's third engine | Flue runs only Inflect's own repository workflows, none of which needs to run code, and runs no profile, so `RUNS_CODE.flue` stays false and Step 7's code scenarios run for the Tool Runner and Managed Agents. Flue's own sandbox family stays banned by import (D-CX-3) |
 
 The master roadmap records these as D-L1-17
 ([`ai-architecture-roadmap.md`](./ai-architecture-roadmap.md), decisions
@@ -56,10 +58,14 @@ None. D-CX-5 and D-CX-7 were owed before Step 6 and are in the table above.
 
 ## Current state (true today)
 
-- **An agent on the Tool Runner may write code and run it** (Step 6), where
-  every key below is on. It reaches `run_code` only through `runGuardedTool`,
-  as it reaches every tool; Managed Agents and Flue are not offered it
-  (Step 7).
+- **An agent on the Tool Runner (Step 6) or Managed Agents (Step 7) may write
+  code and run it**, where every key below is on. It reaches `run_code` only
+  through `runGuardedTool`, as it reaches every tool. On Managed Agents the
+  program still runs on Inflect's gateway, never in Anthropic's container:
+  approval provisions the agent declaring `run_code` as one more custom tool
+  (`RUN_CODE_TOOL_DEFINITION`, the definition the Tool Runner offers), and the
+  call comes back to Inflect's funnel like every custom call. Flue is not
+  offered it (D-CX-10).
 - **Flue's sandbox family is banned by import**
   (`src/lib/agentic/flue/refused-capabilities.ts`, held by
   `tests/guards/flue-refused-capabilities.test.ts`). Since D-L1-17 the ban's
@@ -223,7 +229,12 @@ None. D-CX-5 and D-CX-7 were owed before Step 6 and are in the table above.
   refusing stub without a gateway identity; start from
   `startCodeGatewayFromEnv()`) and closes it when the segment settles
   (`RUN_SETTLED`) or parks (`RUN_PARKED`); a no-op, reading nothing, when the
-  segment made no sandbox. Managed Agents and Flue carry no binding (Step 7).
+  segment made no sandbox. Managed Agents binds and closes it the same way
+  (Step 7), and closes it as parked when the run is handed on to another
+  execution (a takeover or a person's resume), which reconnects to the
+  session and makes its own sandbox. A reconnected segment's results from an
+  earlier segment are not in its binding, so a program naming one is refused
+  `INPUT_NOT_THIS_RUN` rather than staged. Flue carries no binding (D-CX-10).
 - **One lease row per live sandbox** (`OpenShellSandboxLease`, #4568): opened
   when the gateway confirms a create, closed when a delete settles, read by the
   kill switch. A code sandbox's lease (owner `agent-code-execution`) names its
@@ -432,8 +443,9 @@ been waiting for.
    gateway a self-hosted alternative to Anthropic's container for code:
    the program runs in Inflect's project. Anthropic's own code execution
    stays outside the allowlist.
-3. **Flue**: through its tool builder in `engine-tools/`, never through
-   `useSandbox` (D-CX-3).
+3. **Flue**: not offered it (D-CX-10). Flue runs only Inflect's own
+   repository workflows and no profile, and none of them needs code. Its own
+   `useSandbox` stays banned (D-CX-3).
 
 `RUNS_CODE` is a `Record<AgentDriver, boolean>` beside `RUNS_SUBAGENTS`, so a
 new engine must be classified, and admission refuses a profile naming
@@ -576,12 +588,24 @@ image is deployed.
 
 ### Step 7 — The other engines, and the evidence
 
-- `run_code` for Managed Agents (a custom tool) and Flue (the tool builder).
+- `run_code` for Managed Agents (a custom tool). Flue is not offered it
+  (D-CX-10).
 - The DPIA section; a data-analysis skill with its evaluation record; the
   governance pack's inventory naming which agents hold the grant.
 
 **Done when** the driver conformance suite's code scenarios pass for every
 engine whose `RUNS_CODE` entry is true.
+
+The engine half is built: Managed Agents runs code (`RUNS_CODE` true, in a
+commit of its own), and the code scenarios
+(`tests/helpers/driver-conformance-code.ts`: a program reads this run's own
+result, an input from elsewhere is refused, a kill during a program deletes
+its sandbox) pass for the Tool Runner and Managed Agents over a real database,
+their real drivers and the fake gateway
+(`tests/integration/driver-conformance-code.test.ts`, which fails for an
+engine whose entry is true and that has no adapter). The evidence half (the
+DPIA section, the skill and its record, the governance pack's inventory) is
+the next pull request.
 
 ### Step H — Hardening
 
