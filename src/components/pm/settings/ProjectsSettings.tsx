@@ -8,10 +8,11 @@
  * is `ProjectCreateDialog`, shared with the Projects page.
  *
  * Islestone module A4b: Islestone's `ProjectsSettings.tsx`, same licensor,
- * cut to A2's project (no due date, initiative or rates yet). A5c adds each
+ * cut to A2's project (no initiative or rates yet). A5c adds each
  * project's custom fields (`CustomFieldsManager`, offered on
  * `manageCustomFields`); A7c3b "Save as template" (offered on
- * `manageProjectTemplates`, asked on the server), its open items when asked.
+ * `manageProjectTemplates`, asked on the server), its open items when asked;
+ * A14c the due date: its column, and "Change due date" on `editProject`.
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -22,6 +23,8 @@ import { useMemo, useState } from 'react';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker/date-picker';
+import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
@@ -54,6 +57,8 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
     const [templateName, setTemplateName] = useState('');
     const [includeItems, setIncludeItems] = useState(false);
     const [name, setName] = useState('');
+    const [dueDateOf, setDueDateOf] = useState<SettingsProject | null>(null);
+    const [dueDate, setDueDate] = useState<string | null>(null);
     const teamName = useMemo(() => new Map((teams ?? []).map((x) => [x.id, x.name])), [teams]);
 
     const columns = useMemo(() => {
@@ -79,6 +84,7 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
             },
             { id: 'key', header: t('projects.col.key'), cell: ({ row }) => <span className="font-mono text-xs">{row.original.keyPrefix}</span> },
             { id: 'team', header: t('projects.col.team'), cell: ({ row }) => teamName.get(row.original.teamId) ?? '' },
+            { id: 'dueDate', header: t('projects.col.dueDate'), cell: ({ row }) => <span className="tabular-nums">{row.original.dueDate ?? ''}</span> },
             { id: 'status', header: t('projects.col.status'), cell: ({ row }) => (row.original.archivedAt ? t('common.archived') : t('common.active')) },
             ...(showActions
                 ? [
@@ -98,6 +104,18 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
                                               onClick={() => {
                                                   setName(project.name);
                                                   setRenaming(project);
+                                              }}
+                                          />
+                                      )}
+                                      {affordances.editProject && !project.archivedAt && (
+                                          <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              text={t('projects.editDueDate')}
+                                              aria-label={t('projects.editDueDateNamed', { name: project.name })}
+                                              onClick={() => {
+                                                  setDueDate(project.dueDate ?? null);
+                                                  setDueDateOf(project);
                                               }}
                                           />
                                       )}
@@ -178,6 +196,18 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
             return refusalText(err, t('common.failed'));
         }
     };
+    const saveDueDate = async (): Promise<string | null> => {
+        const project = dueDateOf;
+        if (!project) return null;
+        try {
+            await send('PATCH', SETTINGS_PATHS.project(project.id), { dueDate });
+            await revalidate(SETTINGS_PATHS.projects);
+            toast.success(t('projects.dueDateSaved', { name: project.name }));
+            return null;
+        } catch (err) {
+            return refusalText(err, t('common.failed'));
+        }
+    };
     const archive = async (): Promise<string | null> => {
         const project = archiving;
         if (!project) return null;
@@ -245,6 +275,17 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
             >
                 <FormField label={t('common.name')} required>
                     <Input id="pm-project-rename-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+                </FormField>
+            </SettingsFormModal>
+            <SettingsFormModal
+                open={dueDateOf !== null}
+                onOpenChange={(v) => !v && setDueDateOf(null)}
+                title={t('projects.editDueDateTitle', { name: dueDateOf?.name ?? '' })}
+                submitLabel={t('common.save')}
+                onSubmit={saveDueDate}
+            >
+                <FormField label={t('projects.dueDate')} description={t('projects.dueDateHint')}>
+                    <DatePicker id="pm-project-due-date-edit" value={parseYMD(dueDate)} onChange={(d) => setDueDate(toYMD(d))} clearable />
                 </FormField>
             </SettingsFormModal>
             <TypedConfirmModal

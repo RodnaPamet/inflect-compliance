@@ -87,6 +87,8 @@ export interface ViewProject {
     name: string;
     keyPrefix: string;
     archived: boolean;
+    /** The project's deadline, `YYYY-MM-DD` (A14b). */
+    dueDate?: string | null;
 }
 
 export interface ViewState {

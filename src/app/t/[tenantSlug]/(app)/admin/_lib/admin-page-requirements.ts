@@ -158,6 +158,8 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     '/admin/pm/projects': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/project-templates': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/intake': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/working-calendars': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/working-calendars/[teamId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     // `listAgentCredentials` asserts `canAdmin`.
     '/admin/mcp': { keys: ['admin.view'], tier: 'canAdmin' },
     // The legacy reconciliation queue (#5695, owner decisions 2026-11-15: the
