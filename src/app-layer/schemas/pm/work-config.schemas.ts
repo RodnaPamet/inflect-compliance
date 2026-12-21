@@ -48,6 +48,8 @@ export const ListProjectsQuery = z
     .transform((q) => ({ teamId: q.teamId, includeArchived: q.includeArchived === 'true' }));
 
 export const CreateWorkItemTypeSchema = z.object({ name: Name, icon: z.enum(WORK_ITEM_TYPE_ICONS).nullish(), color: Color.nullish() }).strict();
+/** "Add the Question type" (A10c): another name when Question is taken. */
+export const AddQuestionTypeSchema = z.object({ name: Name.optional() }).strict();
 export const UpdateWorkItemTypeSchema = z
     .object({
         name: Name.optional(),

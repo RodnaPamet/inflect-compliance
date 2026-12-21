@@ -22138,6 +22138,8 @@
       "INTAKE_REQUESTS_WOKEN": "Събудени отложени заявки за прием",
       "INTAKE_REQUESTS_PURGED": "Изчистени решени заявки за прием",
       "EVIDENCE_REQUESTS_EXPORTED": "Експорт на заявки за доказателства като електронна таблица",
+      "WORK_ITEM_ANSWER_CLEARED": "Изчистен отговор на работен елемент",
+      "WORK_ITEM_ANSWER_MARKED": "Отбелязан отговор на работен елемент",
       "WORK_ITEM_WAITING_ON_CHANGED": "Променено кого изчаква работен елемент",
       "WORK_ITEMS_WAITING_ON_CLEARED_ON_MEMBER_REMOVAL": "Изчистен изчакван човек при премахване на член",
       "EVIDENCE_REQUEST_RELATED": "Свързване на заявки за доказателства",

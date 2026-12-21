@@ -22138,6 +22138,8 @@
       "INTAKE_REQUESTS_WOKEN": "Snoozed intake requests woken",
       "INTAKE_REQUESTS_PURGED": "Decided intake requests purged",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
+      "WORK_ITEM_ANSWER_CLEARED": "Work item answer cleared",
+      "WORK_ITEM_ANSWER_MARKED": "Work item answer marked",
       "WORK_ITEM_WAITING_ON_CHANGED": "Who a work item waits on changed",
       "WORK_ITEMS_WAITING_ON_CLEARED_ON_MEMBER_REMOVAL": "Waiting on cleared on member removal",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",

@@ -206,6 +206,8 @@ export const workItemListSelect = {
     milestoneId: true,
     /** A10a: the person a waiting item waits on. */
     waitingOnUserId: true,
+    /** A10c: the comment marked as the item's answer. */
+    answerCommentId: true,
     /** A7d: the repeat the item is an occurrence of, and its date. */
     recurrenceId: true,
     occurrenceOn: true,
@@ -261,6 +263,7 @@ export const workItemGateSelect = {
     cycleId: true,
     milestoneId: true,
     waitingOnUserId: true,
+    answerCommentId: true,
     parentId: true,
     sortKey: true,
     startedAt: true,
@@ -296,6 +299,8 @@ export type WorkItemPatch = Partial<{
     milestoneId: string | null;
     /** A10a: the person it waits on (`setWorkItemWaitingOn`, and null on a close). */
     waitingOnUserId: string | null;
+    /** A10c: its marked answer (`work-item-answer.ts`). */
+    answerCommentId: string | null;
 }>;
 
 /** `YYYY-MM-DD` of UTC midnight of `d`. */
