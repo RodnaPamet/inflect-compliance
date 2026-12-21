@@ -1234,11 +1234,15 @@ async function executeToolRunnerSegment(
     const resolved = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
     const invocation = {
         ...resolved,
-        offeredTools: [
-            ...resolved.offeredTools,
-            ...(codeOn ? [RUN_CODE_TOOL_NAME] : []),
-            ...(recall?.offered ? [RECALL_MEMORY_TOOL_NAME] : []),
-        ],
+        // Unchanged unless the engine adds a run-bound tool.
+        offeredTools:
+            codeOn || recall?.offered
+                ? [
+                      ...resolved.offeredTools,
+                      ...(codeOn ? [RUN_CODE_TOOL_NAME] : []),
+                      ...(recall?.offered ? [RECALL_MEMORY_TOOL_NAME] : []),
+                  ]
+                : resolved.offeredTools,
         codeExecution: codeNamed && !codeOn ? { ...codeRun.binding, withheld: 'CODE_EXECUTION_OFF' as const } : codeRun.binding,
         ...(recall ? { memoryRecall: recall.binding } : {}),
     };
