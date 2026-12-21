@@ -1095,6 +1095,12 @@ export const EvidenceRequestTagSchema = z
     .strict()
     .openapi('EvidenceRequestTagRequest', { description: 'A tag the firm puts on an evidence request to sort its work; never shown to the client.' });
 
+/** Infleqt Audit 4Uo — another request of this workspace to relate to one; firm only. */
+export const EvidenceRequestRelationSchema = z
+    .object({ requestId: z.string().min(1).max(64) })
+    .strict()
+    .openapi('EvidenceRequestRelationRequest', { description: 'Relate another evidence request of this workspace to this one; never shown to the client.' });
+
 // ─── Task Bulk Actions ───
 
 export const BulkTaskAssignSchema = z.object({

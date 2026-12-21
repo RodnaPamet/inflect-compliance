@@ -61,6 +61,13 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
         handlers: ['unlinkEvidence'],
     },
     {
+        // Infleqt Audit 4Uo (#6458) — unlinking a related request. The DELETE
+        // is sent when the window closes; Undo shows the link again.
+        file: 'src/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestRelatedPanel.tsx',
+        name: 'evidence request: unlink a related request',
+        handlers: ['unlinkRelated'],
+    },
+    {
         // Infleqt Audit 4Ue (#6448) — deleting one's own note on a request.
         // The DELETE is sent when the window closes; Undo restores the note.
         file: 'src/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestNotesPanel.tsx',

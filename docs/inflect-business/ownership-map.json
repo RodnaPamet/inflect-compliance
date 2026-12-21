@@ -285,6 +285,8 @@
   },
   "routeOverrides": {
     "api:audits/evidence-requests/copy-forward": {"owner": "AUDIT", "note": "Copying requests to the next year is the audit edition's (copyEvidenceRequestsForward refuses elsewhere)."},
+    "api:audits/evidence-requests/[requestId]/related": {"owner": "AUDIT", "note": "Related evidence requests are the audit edition's (evidence-request-relations refuses elsewhere)."},
+    "api:audits/evidence-requests/[requestId]/related/[otherId]": {"owner": "AUDIT", "note": "Unlinking a related evidence request is the audit edition's (evidence-request-relations refuses elsewhere)."},
     "api:notifications/request-status-bells": {"owner": "AUDIT", "note": "The status-bell switch is the audit edition's: PUT refuses elsewhere; GET answers everywhere, reporting the switch as not available outside the audit edition."},
     "org-api:tenants/[tenantId]/team": {"owner": "AUDIT", "note": "Staff assignment to a client is the audit firm's (firm-client-team refuses elsewhere)."}
   },

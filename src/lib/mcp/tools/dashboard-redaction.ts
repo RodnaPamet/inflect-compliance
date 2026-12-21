@@ -148,13 +148,13 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'ReadinessReport',
         // Evidence requests (#6038): a request, its two sides, its evidence
         // links, its numbering, what the client added to it (3b) and the
-        // firm's notes on it (4Ue), its template files (4Uf), its tags (4Uh)
-        // and a person's bell for it (4Uk). A row names the entity, id and
-        // action only.
+        // firm's notes on it (4Ue), its template files (4Uf), its tags (4Uh),
+        // a person's bell for it (4Uk) and its links to related requests
+        // (4Uo). A row names the entity, id and action only.
         'AuditEvidenceRequest', 'AuditEvidenceRequestRequester', 'AuditEvidenceRequestRequestee',
         'AuditEvidenceRequestEvidence', 'AuditEvidenceRequestSequence', 'AuditEvidenceRequestClientItem',
         'AuditEvidenceRequestNote', 'AuditEvidenceRequestTemplate', 'AuditEvidenceRequestTag',
-        'AuditEvidenceRequestBell',
+        'AuditEvidenceRequestBell', 'AuditEvidenceRequestRelation',
         // The firm's own request fields and their values (4Ug). They are the
         // organization's rows and are audited in the org trail, so a tenant
         // row naming one is not expected; were one written, it is the audit
