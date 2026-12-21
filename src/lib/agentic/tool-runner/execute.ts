@@ -198,6 +198,7 @@ import {
 } from './compaction';
 import { delegateTool, type ChildLoopResult } from './delegate';
 import { recordToolRunnerDecision } from './model-decision';
+import { rememberAfterRun } from './remember';
 import { compactionParams, DEFAULT_TIER, lockedParams, toolDefinitionOf } from './params';
 import { activateSkillTool, skillCatalogueText, type RunSkills } from './skills';
 import {
@@ -697,7 +698,14 @@ async function compactHistory(
 async function runModelLoop(
     rt: LoopRuntime,
     spec: LoopSpec,
-): Promise<ChildLoopResult & { namedStop: NamedStopReason | null; failureApi: { status: number | null; type: string | null } | null }> {
+): Promise<
+    ChildLoopResult & {
+        namedStop: NamedStopReason | null;
+        failureApi: { status: number | null; type: string | null } | null;
+        /** The conversation as it stood when the loop ended (agent memory, Step 6: what remember reads). */
+        messages: readonly BetaMessageParam[];
+    }
+> {
     const { ctx, runId, def, client, budget } = rt;
     const label = spec.subagent === null ? {} : { subagent: spec.subagent };
     const outputSource = spec.subagent === null ? TOOL_RUNNER_GUARD_SOURCE : subagentGuardSource(spec.subagent);
@@ -712,7 +720,9 @@ async function runModelLoop(
     // The turn whose end was compacted, so the next turn does not compact again.
     let compactedAtCall = -1;
 
-    if (await stoppedBeforeModelCall(rt)) return { calls, namedStop, lastStopReason, failure, lastText, failureApi };
+    if (await stoppedBeforeModelCall(rt)) {
+        return { calls, namedStop, lastStopReason, failure, lastText, failureApi, messages: spec.params.messages };
+    }
 
     rt.markActivity();
     const runner = client.beta.messages.toolRunner(spec.params, { signal: spec.signal });
@@ -921,7 +931,7 @@ async function runModelLoop(
             }
         }
     }
-    return { calls, namedStop, lastStopReason, failure, lastText, failureApi };
+    return { calls, namedStop, lastStopReason, failure, lastText, failureApi, messages: runner.params.messages };
 }
 
 /**
@@ -1835,6 +1845,43 @@ async function executeToolRunnerSegment(
         },
         skills,
     });
+
+    // ── REMEMBER (agent memory, Step 6) ─────────────────────────────────────
+    // Only when the loop ended as a COMPLETED run does (every check of the
+    // settlement below would pass) and nothing is latched. A version that does
+    // not remember returns at once and reads nothing. The pass's own stops (a
+    // kill read before or after one of its calls) latch like any model call's
+    // and settle below; nothing else it does changes how the run settles.
+    if (
+        stopped() === null &&
+        parent.failure === null &&
+        parent.namedStop === null &&
+        parent.calls > 0 &&
+        parent.lastStopReason !== 'tool_use' &&
+        parent.lastStopReason !== 'pause_turn'
+    ) {
+        await rememberAfterRun(
+            {
+                ctx,
+                runId,
+                def,
+                client,
+                budget,
+                runner: params,
+                policyCardVersion: invocation.policyCard?.inForce.version ?? null,
+                signal: controller.signal,
+                beforeModelCall: () => stoppedBeforeModelCall(rt),
+                checkKill: () => binding.checkKill(),
+                stopped: () => binding.stopped() !== null,
+                stopAtCap: (halt) => binding.stopAtCap(halt),
+                addTokens: rt.addTokens,
+                nextSeq: () => binding.nextSeq(),
+                sinceActivity: rt.sinceActivity,
+                markActivity: rt.markActivity,
+            },
+            { messages: parent.messages, finalText: parent.lastText },
+        );
+    }
 
     // ── Settlement ──────────────────────────────────────────────────────────
     await updateRun(ctx, runId, { costTokens, stepCount: seq });

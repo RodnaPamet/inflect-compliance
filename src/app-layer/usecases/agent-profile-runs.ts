@@ -98,7 +98,9 @@ import {
     flowStepKindsNotRun,
     namesRecallMemory,
     namesRunCode,
+    remembers,
     runsMemoryRecall,
+    runsMemoryRemember,
     runsCode,
     runsProfiles,
     runsSubagents,
@@ -137,6 +139,7 @@ export type ProfileRunRefusal =
     | 'PROFILE_DEFERRALS_NOT_RUNNABLE'
     | 'PROFILE_CODE_NOT_RUNNABLE'
     | 'PROFILE_MEMORY_NOT_RUNNABLE'
+    | 'PROFILE_MEMORY_REMEMBER_NOT_RUNNABLE'
     | 'PROFILE_TEST_RUN_KEY'
     | 'PROFILE_MESSAGE_KEY'
     | 'PROFILE_TRIGGER_REQUIRED'
@@ -596,6 +599,10 @@ export async function resolvePinnedRunDefinition(
     // Nor a version naming `recall_memory` on an engine that does not bind it
     // (agent memory, Step 5).
     if (namesRecallMemory(def.profile?.toolNames) && !runsMemoryRecall(def.driver ?? 'static')) return undefined;
+    // Nor a version that remembers on an engine that does not (agent memory,
+    // Step 6): it continues as nothing rather than forgetting what it was
+    // approved to remember.
+    if (remembers(def.profile?.memory) && !runsMemoryRemember(def.driver ?? 'static')) return undefined;
     return def;
 }
 
@@ -668,6 +675,16 @@ export function assertEngineRunsProfiles(driver: AgentDriver, profile: ProfileRu
             'PROFILE_MEMORY_NOT_RUNNABLE',
             `This version names recall_memory, and the ${driver} engine does not recall an agent's memories. ` +
                 'It is refused rather than run without its memory.',
+        );
+    }
+    // A version that remembers runs only on an engine that extracts its
+    // memories after the run (agent memory, Step 6, owner decision D-MEM-8:
+    // the Tool Runner alone, for now).
+    if (remembers(profile.memory) && !runsMemoryRemember(driver)) {
+        throw refuse(
+            'PROFILE_MEMORY_REMEMBER_NOT_RUNNABLE',
+            `This version remembers what its runs learn, and the ${driver} engine does not write an agent's ` +
+                'memories. It is refused rather than run without remembering.',
         );
     }
 }
