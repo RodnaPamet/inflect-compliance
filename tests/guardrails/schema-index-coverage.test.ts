@@ -1624,6 +1624,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditEvidenceRequestTag:
         'read by one request through @@unique([tenantId, requestId, tagKey]); the workspace list, the label lookup and ' +
         'the list filter read by key through @@index([tenantId, tagKey]). At most 10 a request (Infleqt Audit 4Uh).',
+    AuditEvidenceRequestRelation:
+        'read by one request through @@unique([tenantId, firstRequestId, secondRequestId]) for the first side and ' +
+        '@@index([tenantId, secondRequestId]) for the second; at most 20 a request (Infleqt Audit 4Uo).',
     AuditEvidenceRequestBell:
         'read by one request and person through @@unique([tenantId, requestId, userId]), and by the bells of a few ' +
         'requests through the same unique (tenantId, requestId leading); one row per person per request (Infleqt Audit 4Uk).',

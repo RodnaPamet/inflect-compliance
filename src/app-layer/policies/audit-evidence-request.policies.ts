@@ -146,3 +146,20 @@ export async function assertCanLinkEvidence(ctx: RequestContext, requestId: stri
     const refusal = linkRefusal(viewerOf(ctx), facts);
     if (refusal) await throwRefusal(ctx, requestId, refusal);
 }
+
+/**
+ * Linking related requests (Infleqt Audit 4Uo, decisions 160-163): anybody
+ * doing audit fieldwork, at any status of either request. A refusal of
+ * somebody who may see audits is recorded.
+ */
+export function mayRelateEvidenceRequests(ctx: RequestContext): boolean {
+    return ctx.appPermissions?.audits?.view === true && mayDoAuditFieldwork(ctx);
+}
+
+export async function assertCanRelateEvidenceRequests(ctx: RequestContext, requestId: string): Promise<void> {
+    assertCanReadEvidenceRequests(ctx);
+    if (!mayDoAuditFieldwork(ctx)) {
+        await recordDenial(ctx, requestId, 'NOT_FIELDWORK');
+        throw forbidden('Only someone doing fieldwork on audits can link related evidence requests.', { reason: 'NOT_FIELDWORK' });
+    }
+}

@@ -670,6 +670,9 @@ api	audits/evidence-requests/[requestId]/notes	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/notes	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/notes/[noteId]	PATCH	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/notes/[noteId]	DELETE	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/[requestId]/related	GET	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/[requestId]/related	POST	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/[requestId]/related/[otherId]	DELETE	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/[requestId]/restrictions	PUT	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/tags	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/tags/[tagId]	DELETE	ADMIT	ADMIT	ADMIT

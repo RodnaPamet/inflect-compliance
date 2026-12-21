@@ -126,6 +126,25 @@ export interface RequestNotesPayload {
     writable: boolean;
 }
 
+/** A request related to the one on the page (Infleqt Audit 4Uo); firm only. */
+export interface RelatedRequestRow {
+    id: string;
+    label: string;
+    title: string;
+    status: RequestStatus;
+    dueDate: string | null;
+    auditId: string;
+    auditTitle: string;
+    linkedAt: string;
+    linkedBy: PersonRef;
+}
+
+export interface RelatedRequestsPayload {
+    related: RelatedRequestRow[];
+    editable: boolean;
+    cap: number;
+}
+
 export interface EvidenceRequestListPayload {
     requests: EvidenceRequestRow[];
     truncated: boolean;
