@@ -11,8 +11,9 @@
  *   1. EXTRACT: the run's material (the task, the tool results the guard let
  *      through, the final answer: `buildRememberMaterial`), fenced as data, to
  *      the run's own model through the run's own client. A strict JSON answer.
- *   2. Each fact of a kind the version names is scanned by BOTH guards and
- *      dropped on any verdict but CLEAN; a fact naming a person is kept only
+ *   2. Each fact of a kind the version names is dropped when it is an order to
+ *      the agent (`memoryDirectiveOf`, Step 10, D-MEM-11), then scanned by BOTH
+ *      guards and dropped on any verdict but CLEAN; a fact naming a person is kept only
  *      with the one workspace member its address belongs to (`subjectUserId`).
  *   3. The facts' neighbours: the agent's live memories each fact resembles.
  *   4. DECIDE, only when a fact has neighbours: ADD, SUPERSEDE or NONE.
@@ -55,6 +56,7 @@ import {
     buildRememberMaterial,
     parseDecisionAnswer,
     parseExtractionAnswer,
+    memoryDirectiveOf,
     personRuleOf,
     rememberRefusal,
     rememberTokenReserve,
@@ -122,6 +124,8 @@ export type RememberOutcome = 'written' | 'nothing' | 'skipped' | 'failed' | 'er
 
 export interface RememberDropped {
     readonly category: number;
+    /** Facts phrased as an order to the agent (Step 10, D-MEM-11). */
+    readonly directive: number;
     readonly guard: number;
     readonly person: number;
 }
@@ -137,7 +141,7 @@ export interface RememberResult {
     readonly dropped: RememberDropped;
 }
 
-const NO_DROPS: RememberDropped = { category: 0, guard: 0, person: 0 };
+const NO_DROPS: RememberDropped = { category: 0, directive: 0, guard: 0, person: 0 };
 
 function result(outcome: RememberOutcome, partial: Partial<Omit<RememberResult, 'outcome'>> = {}): RememberResult {
     return { outcome, extracted: 0, written: 0, duplicates: 0, none: 0, dropped: NO_DROPS, ...partial };
@@ -237,6 +241,7 @@ export async function rememberAfterRun(
                 duplicates: summary.duplicates,
                 none: summary.none,
                 droppedCategory: summary.dropped.category,
+                droppedDirective: summary.dropped.directive,
                 droppedGuard: summary.dropped.guard,
                 droppedPerson: summary.dropped.person,
             });
@@ -283,12 +288,19 @@ export async function rememberAfterRun(
         // ── 2. Kinds, the guards, people ───────────────────────────────────
         const allowed = new Set<string>(memory.categories);
         let droppedCategory = 0;
+        let droppedDirective = 0;
         let droppedGuard = 0;
         let droppedPerson = 0;
         const scanned: { text: string; category: FactForDecision['category']; namesPerson: boolean }[] = [];
         for (const [i, fact] of facts.entries()) {
             if (!allowed.has(fact.category)) {
                 droppedCategory += 1;
+                continue;
+            }
+            // An order to the agent is never a memory, whatever the guard says
+            // (Step 10, D-MEM-11). Only the count is kept, never the rule or the text.
+            if (memoryDirectiveOf(fact.text) !== null) {
+                droppedDirective += 1;
                 continue;
             }
             const source = `${rt.guardSource}-memory-fact:${rt.runId}:${i}`;
@@ -321,7 +333,7 @@ export async function rememberAfterRun(
             }
             kept.push({ text: fact.text, category: fact.category, subjectUserId: member });
         });
-        const dropped: RememberDropped = { category: droppedCategory, guard: droppedGuard, person: droppedPerson };
+        const dropped: RememberDropped = { category: droppedCategory, directive: droppedDirective, guard: droppedGuard, person: droppedPerson };
         const counts = { extracted: facts.length, dropped };
         if (kept.length === 0) return await settle(result('nothing', counts));
 

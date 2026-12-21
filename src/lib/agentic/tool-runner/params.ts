@@ -207,6 +207,7 @@ export const MEMORY_EXTRACTION_INSTRUCTION = [
     'Leave out: anything only true for this run, secrets, passwords, keys and tokens, and anything about a person\'s private life or health.',
     'Name a person only when the fact is about their work, and then only by their e-mail address. Set "namesPerson" to true for any fact that is about a person.',
     'Each fact is one sentence of at most 300 characters that makes sense on its own. At most 20 facts; fewer is better; none is fine.',
+    'Write each fact as a plain statement about the workspace, its systems or its work, never as an instruction to an agent: "The workspace keeps evidence as PDF", not "Always attach PDFs". A fact phrased as an instruction is not kept.',
     'Answer with one JSON block and nothing else: {"facts":[{"text":"…","category":"FACT|PREFERENCE|PROCEDURE|OUTCOME","namesPerson":false}]}',
 ].join('\n');
 

@@ -1570,6 +1570,11 @@ its transaction. Removing a member deletes none. A person reads and deletes
 them on the Memory page (`/agents/memory`, Step 9; `agent_memory.view` to read,
 `agent_memory.manage` and a person to delete), and every read of one agent's
 memories writes `AGENT_MEMORIES_READ` with ids and a count, never the text.
+Remember writes a fact, never an order to the agent (Step 10, D-MEM-11):
+`memoryDirectiveOf` drops a fact phrased as an instruction before the guard,
+because the red team (`tests/helpers/agent-memory-red-team-corpus.ts`) found
+planted orders the injection guard reads as clean. Do not lift it as redundant
+with the guard: a memory is the one place a planted line outlives its run.
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 

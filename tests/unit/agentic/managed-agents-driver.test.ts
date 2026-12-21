@@ -1353,7 +1353,7 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
 
     beforeEach(() => {
         remember.mockClear();
-        remember.mockImplementation(async () => ({ outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } }));
+        remember.mockImplementation(async () => ({ outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } }));
     });
 
     it('after a clean end, the pass gets what the session saw: the task, every result Inflect answered with, and the final answer', async () => {
@@ -1387,7 +1387,7 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
             const request = rememberRequest();
             await rt.client.beta.messages.create(request);
             await rt.recordDecision(request, { tokensIn: 40, tokensOut: 8 }, RUN_MODEL, 5);
-            return { outcome: 'nothing', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } };
+            return { outcome: 'nothing', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } };
         });
         await drive({ tools: [LIST_RISKS], turns: [callRisks, { text: 'done' }] }, asRemembering);
         expect(mockState.settlement?.status).toBe('COMPLETED');
@@ -1415,7 +1415,7 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
                     (err: { details?: { reason?: string } }) => refused.push(err.details?.reason ?? 'unknown'),
                 );
             }
-            return { outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } };
+            return { outcome: 'skipped', reason: 'TEST', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } };
         });
         await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, asRemembering);
         expect(refused).toEqual(['MODEL_NOT_THE_RUNS', 'MEMBER_NOT_ALLOWED', 'NOT_ONE_USER_MESSAGE', 'NOT_A_REMEMBER_CALL', 'NOT_A_REMEMBER_CALL']);
@@ -1445,7 +1445,7 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
         remember.mockImplementationOnce(async (rt: RememberRuntime) => {
             mockState.killAfterModelCalls = 0;
             expect(await rt.beforeModelCall()).toBe(true);
-            return { outcome: 'skipped', reason: 'RUN_STOPPED', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } };
+            return { outcome: 'skipped', reason: 'RUN_STOPPED', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } };
         });
         const outcome = await drive({ tools: [LIST_RISKS], turns: [{ text: 'done' }] }, asRemembering);
         expect(outcome.status).toBe('ABORTED');
@@ -1457,7 +1457,7 @@ describe('agent memory, Step 7: a version that remembers, on this engine', () =>
         faux.messagesReplies = [messagesReply];
         remember.mockImplementationOnce(async (rt: RememberRuntime) => {
             await rt.client.beta.messages.create(rememberRequest()).catch(() => undefined);
-            return { outcome: 'failed', reason: 'EXTRACTION_ERROR', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, guard: 0, person: 0 } };
+            return { outcome: 'failed', reason: 'EXTRACTION_ERROR', extracted: 0, written: 0, duplicates: 0, none: 0, dropped: { category: 0, directive: 0, guard: 0, person: 0 } };
         });
         const outcome = await drive(
             { tools: [LIST_RISKS], turns: [{ text: 'done' }] },
