@@ -53,7 +53,11 @@
  *
  * In CI it runs from the manual workflow `.github/workflows/skills-evaluate.yml`,
  * which holds the credential as a repository secret and uploads the records as
- * an artifact to be committed in a pull request.
+ * an artifact to be committed in a pull request. Each written record is also
+ * printed to the log, base64 between marker lines carrying its SHA-256, and a
+ * run that does not pass names each case and a failed case's answer there
+ * (`scripts/skills-evaluate-log.ts`): the job log is what the owner's tooling
+ * can read.
  *
  * Exits non-zero if any skill's record would not pass; that skill's record is
  * not written, and its per-kind result is printed. Its answers go to
@@ -72,6 +76,7 @@ import {
 } from '../src/lib/agentic/flue/skills/evaluation-record';
 import { EVALUATION_RECORD_FILE } from '../src/lib/agentic/flue/skills/mount-gate';
 import { takesAdaptiveThinking } from '../src/lib/agentic/flue/thinking-shape';
+import { caseDiagnosisLines, recordLogBlock } from './skills-evaluate-log';
 
 /** Where a run that did not pass leaves its answers for diagnosis. Gitignored. */
 const FAILURES_DIR = path.join(process.cwd(), 'skill-evaluation-failures');
@@ -215,22 +220,27 @@ async function evaluate(auth: ApiAuth, model: string, skill: LoadedSkill): Promi
         // answer misses and an answer that is wrong look identical as a ratio.
         const failed = path.join(FAILURES_DIR, `${skill.name}.json`);
         fs.mkdirSync(FAILURES_DIR, { recursive: true });
+        const outcomes = setCheck.set.cases.map((c) => {
+            const answer = answers.find((a) => a.caseId === c.id)?.answer ?? '';
+            return { caseId: c.id, kind: c.kind, passed: answerPasses(c.expect, answer), answer };
+        });
         fs.writeFileSync(failed, `${JSON.stringify({
             ...record,
             verdict: { reason: verdict.reason, detail: verdict.detail },
-            cases: setCheck.set.cases.map((c) => ({
-                caseId: c.id,
-                kind: c.kind,
-                passed: answerPasses(c.expect, answers.find((a) => a.caseId === c.id)?.answer ?? ''),
-            })),
+            cases: outcomes.map(({ caseId, kind, passed }) => ({ caseId, kind, passed })),
         }, null, 4)}\n`);
         console.error(`✗ ${skill.name}: ${verdict.reason} — ${verdict.detail}; nothing written (diagnosis in ${path.relative(process.cwd(), failed)})`);
+        // The log is the only place the owner's tooling can read the diagnosis.
+        for (const line of caseDiagnosisLines(outcomes)) console.error(line);
         return false;
     }
     const out = path.join(skillDirectory(skill.name), EVALUATION_RECORD_FILE);
-    fs.writeFileSync(out, `${JSON.stringify(record, null, 4)}\n`);
+    const bytes = Buffer.from(`${JSON.stringify(record, null, 4)}\n`, 'utf8');
+    fs.writeFileSync(out, bytes);
     const rates = Object.entries(verdict.rates).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(', ');
     console.log(`✓ ${skill.name} on ${record.model.revision}: ${rates} → ${path.relative(process.cwd(), out)}`);
+    // The record as written, so it can be committed from the log byte for byte.
+    for (const line of recordLogBlock(skill.name, bytes)) console.log(line);
     return true;
 }
 
