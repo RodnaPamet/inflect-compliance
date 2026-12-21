@@ -97,7 +97,11 @@ import { buildDelegatedJobContext } from '../context-system';
 import { probePeerKillPredicate } from '../usecases/a2a-peer-kill';
 import { drainPages } from './drain-pages';
 import { drillSandboxDeletion } from '@/lib/agentic/openshell/kill-drill';
-import { unconfiguredTransport, type SandboxTransport } from '@/lib/agentic/openshell/transport';
+import {
+    SandboxUnreachableError,
+    unconfiguredTransport,
+    type SandboxTransport,
+} from '@/lib/agentic/openshell/transport';
 
 /**
  * The actor recorded on the canary kill row. Not a `User.id` and not pretending
@@ -224,8 +228,9 @@ async function probeBoundaryDecision(
  * wiring from a kill to a real agent's sandboxes, because that wiring has no
  * subject yet.
  *
- * With no runtime configured, which is production today, it records
- * `not_exercised_unreachable` and lands in NEITHER scope array.
+ * With no runtime configured, or with the gateway VM stopped (the drill never
+ * starts it: `drillSandboxTransport`), it records `not_exercised_unreachable`
+ * and lands in NEITHER scope array.
  */
 const SANDBOX_ABSENCE_TIMEOUT_MS = 10_000;
 
@@ -306,9 +311,10 @@ export async function runKillSwitchDrill(
      * gateway that LIES — reports a deletion and keeps the sandbox. That is the
      * regression #3974 names, and it cannot be produced by the real transport.
      *
-     * Defaults to `unconfiguredTransport`, which is what this build ships: the
-     * arm then records `not_exercised_unreachable` rather than a pass. A real
-     * transport arrives with the gateway (4.3), not with this change.
+     * Defaults to `unconfiguredTransport`: the arm then records
+     * `not_exercised_unreachable` rather than a pass. The scheduled sweep
+     * passes `drillSandboxTransport()`'s answer, which is the deploy's real
+     * gateway only while that gateway is already running.
      */
     transport: SandboxTransport = unconfiguredTransport,
 ): Promise<KillSwitchDrillResult> {
@@ -662,6 +668,76 @@ async function recordDrill(
 }
 
 /**
+ * The sandbox transport the scheduled drill uses — the deploy's real gateway,
+ * but ONLY while it is already running (owner decision 2026-12-21).
+ *
+ * The gateway VM is on demand: started by the first code call that needs it,
+ * stopped by its idle timer and a nightly schedule. The drill never starts it,
+ * so an idle day costs nothing; on such a day the arm records
+ * `not_exercised_unreachable` with a reason saying the VM was not running,
+ * which is the truth, and never a pass. With no gateway configured the
+ * unconfigured transport is returned unchanged.
+ *
+ * Until this, the sweep passed no transport at all, so the arm recorded
+ * `not_exercised_unreachable` every night even on a deploy whose worker held
+ * every gateway setting.
+ */
+export interface DrillTransportDeps {
+    readonly transportFromEnv: () => Promise<SandboxTransport>;
+    /** One health probe of the gateway; never starts anything. */
+    readonly probe: () => Promise<{ readonly outcome: string }>;
+}
+
+const DEFAULT_DRILL_TRANSPORT_DEPS: DrillTransportDeps = {
+    transportFromEnv: async () => {
+        const { codeSandboxTransportFromEnv } = await import('@/lib/agentic/code-execution/from-env');
+        return codeSandboxTransportFromEnv();
+    },
+    probe: async () => {
+        const [{ probeSandboxRuntime }, { env }] = await Promise.all([
+            import('@/lib/sandbox-runtime/health-probe'),
+            import('@/env'),
+        ]);
+        return probeSandboxRuntime(env.SANDBOX_RUNTIME_HEALTH_URL);
+    },
+};
+
+const GATEWAY_RUNNING = new Set(['answered', 'answered-without-version']);
+
+function gatewayNotRunningTransport(probeOutcome: string): SandboxTransport {
+    const refuse = async (): Promise<never> => {
+        throw new SandboxUnreachableError(
+            `the gateway VM was not running (health probe: ${probeOutcome}); the drill does not start it`,
+        );
+    };
+    return {
+        createSandbox: refuse,
+        execSandbox: refuse,
+        deleteSandbox: refuse,
+        awaitDeleted: refuse,
+        attachProvider: refuse,
+        awaitProviderReady: refuse,
+    };
+}
+
+export async function drillSandboxTransport(
+    deps: DrillTransportDeps = DEFAULT_DRILL_TRANSPORT_DEPS,
+): Promise<SandboxTransport> {
+    try {
+        const transport = await deps.transportFromEnv();
+        if (transport === unconfiguredTransport) return transport;
+        const { outcome } = await deps.probe();
+        if (GATEWAY_RUNNING.has(outcome)) return transport;
+        return gatewayNotRunningTransport(outcome);
+    } catch {
+        logger.warn('agentic: kill-switch drill could not resolve its sandbox transport', {
+            reason: 'transport_unavailable',
+        });
+        return gatewayNotRunningTransport('transport_unavailable');
+    }
+}
+
+/**
  * The scheduled entry point.
  *
  * With a `tenantId` it drills one tenant; without one it drills every tenant
@@ -744,10 +820,13 @@ export async function runKillSwitchDrillJob(
     let failed = 0;
     let errored = 0;
 
+    // Resolved once for the sweep, and only when there is a tenant to drill.
+    const transport = tenantIds.length > 0 ? await drillSandboxTransport() : unconfiguredTransport;
+
     for (const tenantId of tenantIds) {
         // One tenant's drill never aborts the sweep — see the header. Each
         // outcome is RECORDED, including the ones that could not run.
-        const result = await runKillSwitchDrill(tenantId, jobRunId);
+        const result = await runKillSwitchDrill(tenantId, jobRunId, transport);
         if (result.outcome === 'PASSED') passed += 1;
         else if (result.outcome === 'FAILED') failed += 1;
         else errored += 1;
