@@ -28,6 +28,17 @@ const exists = (rel: string) => fs.existsSync(path.join(ROOT, rel));
 
 /** Models with a dedicated two-tenant BEHAVIOURAL isolation test. */
 const ISOLATION_TESTED: Readonly<Record<string, string>> = {
+    // Inflect Business P14.1: ERP's master records. Through B's own context with
+    // RLS live, B reads none of A's rows in any of the seven tables, cannot
+    // write one naming A, and cannot change one of A's; the usecases answer A's
+    // record as a 404 to B.
+    ErpCustomer: 'tests/integration/erp-master-records.test.ts',
+    ErpSupplier: 'tests/integration/erp-master-records.test.ts',
+    ErpTaxRegistration: 'tests/integration/erp-master-records.test.ts',
+    ErpUnit: 'tests/integration/erp-master-records.test.ts',
+    ErpItem: 'tests/integration/erp-master-records.test.ts',
+    ErpCrmMapping: 'tests/integration/erp-master-records.test.ts',
+    ErpImportBatch: 'tests/integration/erp-master-records.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

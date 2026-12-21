@@ -39,7 +39,14 @@
       "reason": "Whether a person named as an owner, assignee, host or mailbox member is an ACTIVE member of the workspace who reads CRM. As a service, CRM would call the identity service's member lookup."
     }
   },
-  "ERP": {},
+  "ERP": {
+    "Vendor": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "An ERP supplier names its Vendor by id (P14.1): ERP reads the Vendor register to check a link names a live vendor of the workspace and to refuse an unlinked supplier whose name matches one, and never writes it. As a service, ERP would call the vendor service's lookup."
+    }
+  },
   "PM": {
     "AuditLog": {
       "kinds": [

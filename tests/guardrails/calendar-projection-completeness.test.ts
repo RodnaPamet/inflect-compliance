@@ -108,6 +108,8 @@ const EXCLUSIONS: Record<string, string> = {
         'Share-link lifetime — a bounded exposure window on an unauthenticated URL; the pack detail lists its shares.',
     'CrmQuoteDocumentLink.expiresAt':
         'Lifetime of a CRM customer link to one stored offer PDF (Inflect Business P06.3a), a bounded exposure window on an unauthenticated URL like `AuditPackShare.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link, and the quote page lists each link with its expiry.',
+    'ErpTaxRegistration.validTo':
+        'The last day a customer\'s or supplier\'s VAT or company registration is recorded as in force (Inflect Business P14.1a), a fact about the counterparty taken from the register, not a date this workspace must act by. Ending it is the recorded outcome, and the next registration starts the day after; nobody is asked to renew another company\'s registration, so a calendar entry would be noise. The record page shows each registration with its dates.',
     'CrmBookingLink.expiresAt':
         'Lifetime of a CRM customer link to confirm, move or cancel one booking (Inflect Business P08.3b), a bounded exposure window on an unauthenticated URL like `CrmQuoteDocumentLink.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link the seller issues from the booking, which shows each link\'s state.',
     'WorkItem.dueDate':
