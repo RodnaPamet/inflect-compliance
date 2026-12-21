@@ -2139,6 +2139,30 @@ As built (A10c2, questions in the browser):
   templates offer "Add a Question template" once a type shows the answer, due
   in five days, saved through the ordinary template route.
 
+As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
+a, the engine; b, working calendars and a project's due date on the server;
+c, their pages):
+- **The engine** (`src/app-layer/domain/pm/schedule/`, copied from
+  Islestone's; its ADR 0010 and decisions 183 to 188 and 198): pure and
+  client-safe, plain data in and out, no database, clock or time zone.
+  `computeSchedule` takes the items, their blocks relations, the calendars and
+  today, and answers each item's earliest and latest dates, float, whether it
+  is on the critical path and what conflicts; it never moves a date. Dates are
+  whole days since 1970-01-01, results are sorted by id, a cycle is refused
+  naming one, and more than 20,000 items are refused before any work.
+  `calendar.ts` holds the working-day arithmetic (`todayIn` the one function
+  that reads a time zone).
+- **Blocks only, finish to start, no lag** (Islestone's decision 183): 3.1a
+  gave a relation no type or lag column, so this port adds none.
+- **Nothing calls the engine yet**: the timeline (A15) does. Islestone's
+  `movePlannedDates` (3.1c) waits for A15; the spans of stored dates
+  (`plannedSpanOf`, `spanFromBounds`) for A16 and A21.
+- Tests: Islestone's vectors; its properties, over seeded inputs
+  (`tests/helpers/pm-seeded-random.ts`: fast-check is no declared dependency
+  here); the calendar arithmetic against a day-by-day reference; byte-equal
+  results under eight process time zones; and 5,000 items with 10,000
+  relations at Islestone's budget (p95 50 ms; the test fails at four times it).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
