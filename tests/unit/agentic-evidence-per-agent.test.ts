@@ -26,6 +26,7 @@ import {
     ARTEFACT_KIND_PASSPORTS,
     ARTEFACT_KIND_RECEIPTS,
     ARTEFACT_KIND_RECEIPTS_PER_AGENT,
+    ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
     ARTEFACT_WITHDRAWAL_REASONS,
     PER_AGENT_ARTEFACT_KINDS,
     buildAgentDecisionArtefact,
@@ -102,8 +103,12 @@ describe('the tenant-wide artefacts are byte-for-byte what they were before #370
 });
 
 describe('the per-agent kinds', () => {
-    it('are known kinds, and exactly the two that name an agent', () => {
-        expect(PER_AGENT_ARTEFACT_KINDS).toEqual([ARTEFACT_KIND_RECEIPTS_PER_AGENT, ARTEFACT_KIND_DECISIONS_PER_AGENT]);
+    it('are known kinds, and exactly the three that name an agent', () => {
+        expect(PER_AGENT_ARTEFACT_KINDS).toEqual([
+            ARTEFACT_KIND_RECEIPTS_PER_AGENT,
+            ARTEFACT_KIND_DECISIONS_PER_AGENT,
+            ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        ]);
         for (const kind of PER_AGENT_ARTEFACT_KINDS) expect(AGENTIC_ARTEFACT_KINDS).toContain(kind);
         expect(AGENTIC_ARTEFACT_KINDS.filter(isPerAgentKind)).toEqual([...PER_AGENT_ARTEFACT_KINDS]);
         for (const kind of [ARTEFACT_KIND_RECEIPTS, ARTEFACT_KIND_DECISIONS, ARTEFACT_KIND_HARNESS_SCANS, ARTEFACT_KIND_PASSPORTS, ARTEFACT_KIND_PROBE_RUNS]) {
