@@ -32,6 +32,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { resolveDriverForTenant } from '@/lib/agentic/agent-driver-policy';
 import { PROFILE_MODEL_TIERS, type ProfileModelTier } from '@/lib/agentic/agent-profile';
+import { RUN_CODE_TOOL_DEFINITION } from '@/lib/agentic/code-execution/run-code-tool';
 import { RESIDENCY_SELECT, residencyTermsFrom } from '@/lib/agentic/flue/model-selection';
 import { agentToolsFor, managedAgentsModelFor, type ProvisionShapeRefusal } from '@/lib/agentic/managed-agents/definition';
 import { provisionManagedAgent } from '@/lib/agentic/managed-agents/provision';
@@ -67,6 +68,12 @@ export type ProvisionApprovedOutcome =
  * version names only tools its agent is granted, and a module's tool is
  * granted only where the workspace holds the module, so listing every module
  * here offers nothing: it only lets a granted tool be described.
+ *
+ * `run_code` is in it too (agent code execution, Step 7): it is no registry
+ * tool, because only a run's own sandbox can run it, but an agent must be
+ * provisioned declaring it for the session to call it. Declaring it grants
+ * nothing: the run offers it only under the four keys, and a call the run did
+ * not offer is answered as refused.
  */
 function catalogue(): Array<{ name: string; description: string; inputSchema: unknown }> {
     return [
@@ -78,6 +85,7 @@ function catalogue(): Array<{ name: string; description: string; inputSchema: un
         // here so a version naming it is provisioned with it; its calls come
         // back through the same funnel as every other tool's.
         RECALL_MEMORY_DESCRIPTOR,
+        RUN_CODE_TOOL_DEFINITION,
     ].map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
 }
 

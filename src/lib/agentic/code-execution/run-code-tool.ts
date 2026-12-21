@@ -126,6 +126,13 @@ import {
 
 export const RUN_CODE_TOOL_NAME = RUN_CODE_STEP_TOOL;
 
+/**
+ * The run statuses a segment ends in that a person continues (or, on Managed
+ * Agents, that another execution continues in the same session): the code
+ * sandbox closes as parked. Every engine that runs code reads this one set.
+ */
+export const CODE_SANDBOX_PARKED_STATUSES: ReadonlySet<string> = new Set(['AWAITING_APPROVAL', 'PAUSED']);
+
 /** A run's sandbox lives at most this long from its create (design: "per run a 15-minute sandbox lifetime"). */
 export const CODE_SANDBOX_LIFETIME_MS = 15 * 60 * 1000;
 /**
@@ -232,6 +239,19 @@ const RUN_CODE_DESCRIPTION =
     '`inputs`), not to fetch anything. Returns the exit code, stdout and stderr (each at most 64 KiB) and the ' +
     'files left in /work/out (at most 10 files, 5 MiB). One call runs at most 60 seconds; the sandbox lives ' +
     'at most 15 minutes.';
+
+/**
+ * The tool as an engine declares it to a model ahead of the run: Managed
+ * Agents provisions its agent with the tools a profile version names
+ * (agent code execution, Step 7), so `run_code` must be expressible there
+ * exactly as the Tool Runner offers it. The same three values the tool below
+ * carries, so the two cannot drift.
+ */
+export const RUN_CODE_TOOL_DEFINITION: { readonly name: string; readonly description: string; readonly inputSchema: Record<string, unknown> } = {
+    name: RUN_CODE_TOOL_NAME,
+    description: RUN_CODE_DESCRIPTION,
+    inputSchema: RUN_CODE_INPUT_SCHEMA,
+};
 
 // ─── the result ─────────────────────────────────────────────────────────────
 

@@ -110,7 +110,12 @@
  * never written to the step ledger: it reaches only the decision row's bounded,
  * sanitised summary.
  */
-import { openCodeExecutionRun, RUN_CODE_TOOL_NAME, type CodeExecutionRun } from '@/lib/agentic/code-execution/run-code-tool';
+import {
+    CODE_SANDBOX_PARKED_STATUSES,
+    openCodeExecutionRun,
+    RUN_CODE_TOOL_NAME,
+    type CodeExecutionRun,
+} from '@/lib/agentic/code-execution/run-code-tool';
 import { codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
 import { namesRunCode, runsCode } from '@/lib/agentic/agent-profile';
 import { memoryRecallForRun } from '@/lib/agentic/memory/recall-tool';
@@ -1105,9 +1110,6 @@ export async function executeToolRunnerRun(
     if (opened) await opened.close(CODE_SANDBOX_PARKED_STATUSES.has(outcome.status) ? 'RUN_PARKED' : 'RUN_SETTLED');
     return outcome;
 }
-
-/** The statuses a segment ends in that a person continues: its code sandbox closes as parked. */
-const CODE_SANDBOX_PARKED_STATUSES: ReadonlySet<string> = new Set(['AWAITING_APPROVAL', 'PAUSED']);
 
 async function executeToolRunnerSegment(
     ctx: RequestContext,
