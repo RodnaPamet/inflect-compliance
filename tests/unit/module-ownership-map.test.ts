@@ -200,7 +200,9 @@ describe('owners', () => {
         // opens at, beside the link's public route. P09.2a2 adds campaign
         // dispatch and the opt-out push; P09.3a the sink's event reader; P10.1a
         // the orders' schema file; P11.3a the automation schema file and the
-        // idle-deal sweep; P11.3b the organization's rule-template API. PM (Islestone, P2)
+        // idle-deal sweep; P11.3b the organization's rule-template API; P14.1a ERP's
+        // master-records schema file and its read of Vendor (suppliers link to
+        // the one vendor register). PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route, A1 its first schema file (the work core). A later phase
         // that adds one widens this list in the same diff.
@@ -212,6 +214,7 @@ describe('owners', () => {
             'jobs.crm-mail-reply-send',
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
+            'modelOverrides.Vendor',
             'routes.api:admin/crm',
             'routes.api:crm',
             'routes.api:erp',
@@ -233,6 +236,7 @@ describe('owners', () => {
             'schemaFiles.crm-marketing.prisma',
             'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
+            'schemaFiles.erp.prisma',
             'schemaFiles.pm-work.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });

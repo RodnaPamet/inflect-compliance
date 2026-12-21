@@ -129,6 +129,9 @@ const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[]; module?
     // CRM (Inflect Business P03): read, the sellers' work (leads and
     // accounts), and the manager's (assigning, importing, intake forms).
     crm:        { labelKey: 'scopeGroup.crm',        scopes: ['crm:read', 'crm:write', 'crm:admin'], module: 'crm' },
+    // ERP's books (P14): reading the records and books, and keeping the master
+    // records. The accountant's, approver's and filings keys are a person's.
+    erp_accounting: { labelKey: 'scopeGroup.erp_accounting', scopes: ['erp_accounting:read', 'erp_accounting:write'], module: 'erp' },
     // `audits:workpaper_view` (#3749): reading the auditor agent's workpapers,
     // which list exceptions about named people's access. No wildcard carries
     // it, so ticking it is the only way to grant it.
