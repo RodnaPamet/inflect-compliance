@@ -93,6 +93,9 @@ const MIGRATED_PAGES = [
     'admin/pm/teams/[teamId]/page.tsx',
     'admin/pm/teams/[teamId]/loading.tsx',
     'admin/pm/work-item-types/page.tsx',
+    // Islestone module A10b — a type's fields.
+    'admin/pm/work-item-types/[typeId]/page.tsx',
+    'admin/pm/work-item-types/[typeId]/loading.tsx',
     'admin/pm/labels/page.tsx',
     'admin/pm/projects/page.tsx',
     'admin/pm/project-templates/page.tsx',

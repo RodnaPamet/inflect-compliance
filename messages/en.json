@@ -343,6 +343,7 @@
       "pmWorkItems": "Work items",
       "pmSettings": "Islestone settings",
       "pmTeams": "Teams",
+      "pmWorkItemTypes": "Work item types",
       "pmCycles": "Cycles",
       "pmProject": "Project",
       "pmMilestones": "Milestones",
@@ -29133,6 +29134,45 @@
           "invalidEndsOn": "Choose the end date.",
           "cancel": "Cancel",
           "save": "Save repeat"
+        },
+        "fieldSet": {
+          "required": "required",
+          "missing": "Required fields not filled yet: {fields}.",
+          "missingBeforeCreate": "Fill the required fields first: {fields}.",
+          "field": {
+            "description": "Description",
+            "assignee": "Assignee",
+            "waitingOn": "Waiting on",
+            "priority": "Priority",
+            "labels": "Labels",
+            "startDate": "Start date",
+            "dueDate": "Due date",
+            "cycle": "Cycle",
+            "milestone": "Milestone",
+            "answer": "Answer"
+          },
+          "requirement": {
+            "REQUIRED": "Required",
+            "OPTIONAL": "Optional",
+            "HIDDEN": "Hidden"
+          },
+          "answerRequirement": {
+            "OPTIONAL": "Shown",
+            "HIDDEN": "Hidden"
+          },
+          "rules": "Per type",
+          "rulesFor": "{field} per type",
+          "rulesHint": "Whether each type requires this field, shows it or hides it. A hidden field is not offered and takes no value.",
+          "ruleFor": "{field} for {type}",
+          "saved": "Saved.",
+          "failed": "This could not be saved.",
+          "refused": {
+            "unmet": "This work item needs these fields: {fields}.",
+            "unmetItem": "{item} needs these fields: {fields}.",
+            "unmetNewType": "With this type, the work item needs these fields: {fields}.",
+            "hidden": "These fields are hidden for this type: {fields}.",
+            "hiddenItem": "{item}: these fields are hidden for its type: {fields}."
+          }
         }
       },
       "settings": {
@@ -29429,6 +29469,18 @@
             "URL": "Web address",
             "CHECKBOX": "Checkbox"
           }
+        },
+        "typeFields": {
+          "title": "{type} fields",
+          "description": "Which fields this type requires, shows or hides, everywhere in the workspace. A required field must be filled while an item is open; a hidden one is not offered and takes no value. A project's own custom fields are set in its field manager.",
+          "col": {
+            "field": "Field",
+            "requirement": "Requirement"
+          },
+          "empty": "No fields",
+          "notFound": "This type does not exist",
+          "resource": "field",
+          "resourcePlural": "fields"
         }
       },
       "views": {
@@ -29687,7 +29739,13 @@
           "state": "Status",
           "stateHint": "A backlog or unstarted status.",
           "priority": "Priority",
-          "assignee": "Assignee"
+          "assignee": "Assignee",
+          "waitingOn": "Waiting on",
+          "labels": "Labels",
+          "cycle": "Cycle",
+          "milestone": "Milestone",
+          "dueDate": "Due date",
+          "startDate": "Start date"
         },
         "decline": {
           "title": "Decline the request",
