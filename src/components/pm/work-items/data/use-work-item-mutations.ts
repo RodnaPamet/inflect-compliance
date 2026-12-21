@@ -14,7 +14,7 @@
  *      version when none of the fields it changes moved on the server;
  *      otherwise every view shows the server's row and the person is told;
  *   5. on any other refusal the previous row is put back and the server's
- *      reason is shown.
+ *      reason is shown (a field set's, worded with its fields' names, A10b).
  *
  * Writes for one item are serialised (`item-write-queue.ts`). Destructive
  * verbs go through the undo toast: the row leaves every view at once and the
@@ -31,6 +31,7 @@ import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import type { WorkItemDetailData, WorkItemRow, WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { enqueueItemWrite } from './item-write-queue';
+import { useRefusalText } from './use-field-sets';
 import { useWorkConfig, type WorkConfigIndex } from './use-work-config';
 import { useWorkItemCache, type WorkItemCache } from './work-item-cache';
 
@@ -101,7 +102,7 @@ export function conflictOf(err: unknown): ConflictDetails | null {
 async function versionedWrite(
     cache: WorkItemCache,
     config: WorkConfigIndex,
-    messages: { conflict: string; failed: string },
+    messages: { conflict: string; refusal: (err: unknown) => string },
     notify: (message: string) => void,
     before: WorkItemRow,
     fields: Partial<WorkItemRow>,
@@ -132,7 +133,7 @@ async function versionedWrite(
                 }
                 cache.applyRow(before, detailExtrasFor(config, before));
                 void cache.revalidateItem(before.id);
-                notify(err instanceof ApiClientError && err.reason ? err.reason : messages.failed);
+                notify(messages.refusal(err));
                 return null;
             }
         }
@@ -170,16 +171,17 @@ export function useWorkItemMutations() {
     const toast = useToast();
     const triggerUndo = useToastWithUndo();
     const t = useTranslations('modules.pm.workItems.toast');
+    const refusalText = useRefusalText();
 
     return useMemo(() => {
         const notify = (message: string) => {
             toast.error(message);
         };
-        const messages = { conflict: t('conflict'), failed: t('failed') };
+        const reason = (err: unknown) => refusalText(err, t('failed'));
+        const messages = { conflict: t('conflict'), refusal: reason };
         const url = (path: string) => apiUrl(`/pm/work-items${path}`);
         const write = (before: WorkItemRow, fields: Partial<WorkItemRow>, send: (version: number) => Promise<WorkItemDetailData>, canRetry = true) =>
             versionedWrite(cache, config, messages, notify, before, fields, send, canRetry);
-        const reason = (err: unknown) => (err instanceof ApiClientError && err.reason ? err.reason : t('failed'));
 
         async function bulkSend(items: WorkItemRow[], verb: 'state' | 'assign', body: Record<string, unknown>) {
             try {
@@ -337,7 +339,7 @@ export function useWorkItemMutations() {
                 }
             },
         };
-    }, [cache, config, apiUrl, toast, triggerUndo, t]);
+    }, [cache, config, apiUrl, toast, triggerUndo, t, refusalText]);
 }
 
 export type WorkItemMutations = ReturnType<typeof useWorkItemMutations>;

@@ -2,10 +2,10 @@
 
 /**
  * The PM Intake page's triage dialogs (Islestone module A8; Islestone's
- * `IntakeDialogs.tsx`, same licensor, without the field set's extra fields,
- * which arrive with the field sets, and "Block this sender", which comes with
- * A9): accept (the item's project, type, state, priority and assignee, read
- * from the server's view configuration), decline (a reason, an explanation
+ * `IntakeDialogs.tsx`, same licensor, without "Block this sender", which
+ * comes with A9): accept (the item's project, type, state, priority and
+ * assignee, read from the server's view configuration, and what the chosen
+ * type requires beyond them, A10b), decline (a reason, an explanation
  * and an internal remark), merge (into a work item by its key, or into
  * another open request), snooze (until a date after today) and move. Each
  * sends the version the person read; the server's refusal is shown in the
@@ -21,10 +21,13 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
+import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
+import { useFieldSet, useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
 import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
-import { AssigneePicker, PriorityPicker, StatePicker, TypePicker } from '@/components/pm/work-items/pickers';
+import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from '@/components/pm/work-items/pickers';
 import { apiGet } from '@/lib/api-client';
 import { INTAKE_DECLINE_REASONS, type IntakeDeclineReason, type IntakeRequestDetail, type IntakeRequestRow } from '@/lib/pm/intake/types';
+import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
@@ -51,6 +54,28 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     const [stateId, setStateId] = useState('');
     const [priority, setPriority] = useState<WorkItemPriority>('NONE');
     const [assigneeId, setAssigneeId] = useState<string | null>(null);
+    // The type's field set (A10b): a hidden field is not offered, a required
+    // one is marked, and the fields a type may require beyond these are
+    // offered when it does. A custom field the answers leave empty is named
+    // by the server's refusal.
+    const [waitingOnUserId, setWaitingOnUserId] = useState<string | null>(null);
+    const [labelIds, setLabelIds] = useState<string[]>([]);
+    const [cycleId, setCycleId] = useState<string | null>(null);
+    const [milestoneId, setMilestoneId] = useState<string | null>(null);
+    const [dueDate, setDueDate] = useState<string | null>(null);
+    const [startDate, setStartDate] = useState<string | null>(null);
+    const refusalText = useRefusalText();
+    const projectFields = useProjectCustomFields(projectId);
+    const fieldSet = useFieldSet(typeId || undefined, projectId, projectFields.filter((f) => !f.archived).map((f) => f.id));
+    const offered = (key: FieldKey) => requirementOf(fieldSet, key) !== 'HIDDEN';
+    const isRequired = (key: FieldKey) => requirementOf(fieldSet, key) === 'REQUIRED';
+    const changeProject = (next: string) => {
+        setProjectId(next);
+        // Labels and a cycle are the team's, a milestone the project's.
+        setLabelIds([]);
+        setCycleId(null);
+        setMilestoneId(null);
+    };
     const projectOptions = liveProjects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
     const stateValue = openStates.some((s) => s.id === stateId) ? stateId : ((openStates.find((s) => s.isDefault) ?? openStates[0])?.id ?? '');
 
@@ -69,17 +94,23 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                         `${INTAKE_PATHS.request(request.id)}/accept`,
                         {
                             typeId,
-                            priority,
+                            ...(offered('priority') ? { priority } : {}),
                             ...(projectId !== request.projectId ? { projectId } : {}),
                             ...(stateValue ? { stateId: stateValue } : {}),
-                            ...(assigneeId ? { assigneeId } : {}),
+                            ...(assigneeId && offered('assignee') ? { assigneeId } : {}),
+                            ...(waitingOnUserId && isRequired('waitingOn') ? { waitingOnUserId } : {}),
+                            ...(labelIds.length > 0 && isRequired('labels') ? { labelIds } : {}),
+                            ...(cycleId && isRequired('cycle') ? { cycleId } : {}),
+                            ...(milestoneId && isRequired('milestone') ? { milestoneId } : {}),
+                            ...(dueDate && isRequired('dueDate') ? { dueDate } : {}),
+                            ...(startDate && isRequired('startDate') ? { startDate } : {}),
                         },
                         request.version,
                     );
                     onDone(next);
                     return null;
                 } catch (err) {
-                    return intakeRefusal(err, tAccept('failed'));
+                    return refusalText(err, tAccept('failed'));
                 }
             }}
         >
@@ -87,7 +118,7 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                 <Combobox
                     id="pm-intake-accept-project"
                     selected={projectOptions.find((o) => o.value === projectId) ?? null}
-                    setSelected={(o) => o && setProjectId(o.value)}
+                    setSelected={(o) => o && changeProject(o.value)}
                     options={projectOptions}
                     caret
                     buttonProps={{ 'aria-label': tAccept('project') }}
@@ -99,12 +130,46 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
             <FormField label={tAccept('state')} description={tAccept('stateHint')}>
                 <StatePicker id="pm-intake-accept-state" label={tAccept('state')} teamId={teamId} value={stateValue} onChange={setStateId} />
             </FormField>
-            <FormField label={tAccept('priority')}>
-                <PriorityPicker id="pm-intake-accept-priority" label={tAccept('priority')} value={priority} onChange={setPriority} />
-            </FormField>
-            <FormField label={tAccept('assignee')}>
-                <AssigneePicker id="pm-intake-accept-assignee" label={tAccept('assignee')} value={assigneeId} onChange={setAssigneeId} />
-            </FormField>
+            {offered('priority') && (
+                <FormField label={tAccept('priority')} required={isRequired('priority')}>
+                    <PriorityPicker id="pm-intake-accept-priority" label={tAccept('priority')} value={priority} onChange={setPriority} />
+                </FormField>
+            )}
+            {offered('assignee') && (
+                <FormField label={tAccept('assignee')} required={isRequired('assignee')}>
+                    <AssigneePicker id="pm-intake-accept-assignee" label={tAccept('assignee')} value={assigneeId} onChange={setAssigneeId} />
+                </FormField>
+            )}
+            {isRequired('waitingOn') && (
+                <FormField label={tAccept('waitingOn')} required>
+                    <WaitingOnPicker id="pm-intake-accept-waiting-on" value={waitingOnUserId} onChange={setWaitingOnUserId} />
+                </FormField>
+            )}
+            {isRequired('labels') && (
+                <FormField label={tAccept('labels')} required>
+                    <LabelsPicker id="pm-intake-accept-labels" teamId={teamId} value={labelIds} onChange={setLabelIds} />
+                </FormField>
+            )}
+            {isRequired('cycle') && (
+                <FormField label={tAccept('cycle')} required>
+                    <CyclePicker id="pm-intake-accept-cycle" teamId={teamId} value={cycleId} onChange={setCycleId} />
+                </FormField>
+            )}
+            {isRequired('milestone') && (
+                <FormField label={tAccept('milestone')} required>
+                    <MilestonePicker id="pm-intake-accept-milestone" projectId={projectId} value={milestoneId} onChange={setMilestoneId} />
+                </FormField>
+            )}
+            {isRequired('dueDate') && (
+                <FormField label={tAccept('dueDate')} required>
+                    <DatePicker id="pm-intake-accept-due" value={parseYMD(dueDate)} onChange={(d) => setDueDate(toYMD(d))} clearable />
+                </FormField>
+            )}
+            {isRequired('startDate') && (
+                <FormField label={tAccept('startDate')} required>
+                    <DatePicker id="pm-intake-accept-start" value={parseYMD(startDate)} onChange={(d) => setStartDate(toYMD(d))} clearable />
+                </FormField>
+            )}
         </SettingsFormModal>
     );
 }

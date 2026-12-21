@@ -2079,6 +2079,28 @@ As built (A10b1, field sets on the server):
   and the list with their areas; the API's own refusal shape (A37) and the
   imports' use of the checks (A39, A40).
 
+As built (A10b2, field sets in the browser):
+- **One evaluator**: every form asks `useFieldSet`, which resolves the rules
+  the page's configuration carries and the project's custom-field rules with
+  the server's own functions. A field-set refusal is worded in the reader's
+  language from its field keys (`useRefusalText`); every other refusal keeps
+  the server's sentence.
+- **Create**: a hidden field is not offered and not sent; a required one is
+  marked, the start date and the project's required custom fields offered with
+  it, and a create that leaves one empty is stopped before the request. A
+  template's own value counts as filled.
+- **The detail**: an empty hidden field is left out (one that holds a value
+  stays, so it can be cleared), a required one is marked, and an open item
+  names what it lacks. **Item templates** leave out what their type hides; a
+  value kept from before is skipped when the template is used.
+- **Accepting an intake request** offers what the chosen type requires. It
+  offers labels and the cycle too, which Islestone's dialog left to the API;
+  a required custom field the answers do not fill is named by the refusal.
+- **Settings**: a type's name opens its fields
+  (`/admin/pm/work-item-types/<id>`, `pm_admin.view`, changed under
+  `pm_admin.manage`); a project's field manager sets each field's rule per
+  type.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

@@ -273,6 +273,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A4a: a PM team's workflow, the LIST of its states on
       // EntityListPage, under [teamId] only because the team is in the path.
       "src/app/t/[tenantSlug]/(app)/admin/pm/teams/[teamId]/page.tsx",
+      // Islestone module A10b: a PM type's fields, the LIST of its field rules
+      // on EntityListPage, under [typeId] only because the type is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {

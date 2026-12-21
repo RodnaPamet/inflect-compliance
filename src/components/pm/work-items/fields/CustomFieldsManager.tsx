@@ -2,11 +2,12 @@
 
 /**
  * A PM project's custom fields, defined (Islestone module A5c; Islestone's
- * `CustomFieldsManager.tsx`, same licensor, without the per-type rules, which
- * arrive with field sets in A10): create a field (name, type, and the options
+ * `CustomFieldsManager.tsx`, same licensor): create a field (name, type, and the options
  * of a select), rename, reorder, archive and unarchive it; add, archive and
  * delete the options of a select (a delete through the undo toast; one a
- * value holds is refused and should be archived). Offered to a reader who
+ * value holds is refused and should be archived). Each live field's rule per
+ * work item type (Required, Optional or Hidden) is set here too (A10b).
+ * Offered to a reader who
  * may change the project (`manageCustomFields`, asked on the server), from
  * the project's page and from the module's settings.
  */
@@ -21,11 +22,67 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { Textarea } from '@/components/ui/textarea';
+import { useWorkItemTypes } from '@/components/pm/settings/settings-data';
+import { useToast } from '@/components/ui/hooks';
 import { CUSTOM_FIELD_LIMITS, CUSTOM_FIELD_TYPES, CUSTOM_FIELD_TYPE_SPECS, type CustomFieldType } from '@/lib/pm/work-items/custom-fields';
+import { FIELD_REQUIREMENTS, type FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
 
 import { useCustomFields, type ManagedField } from '../data/use-custom-fields';
+import { useProjectFieldSet, useRefusalText } from '../data/use-field-sets';
 
-function FieldRow({ field, fields, api }: { field: ManagedField; fields: ManagedField[]; api: ReturnType<typeof useCustomFields> }) {
+type ProjectFieldSet = ReturnType<typeof useProjectFieldSet>;
+
+/**
+ * A field's rule per work item type in this project (A10b; Islestone's
+ * decision 108): Required, Optional or Hidden.
+ */
+function FieldRules({ field, fieldSet }: { field: ManagedField; fieldSet: ProjectFieldSet }) {
+    const tRules = useTranslations('modules.pm.workItems.fieldSet');
+    const [open, setOpen] = useState(false);
+    const { data: types } = useWorkItemTypes(open);
+    const toast = useToast();
+    const refusalText = useRefusalText();
+    const options: ComboboxOption[] = FIELD_REQUIREMENTS.map((r) => ({ value: r, label: tRules(`requirement.${r}`) }));
+    const current = (typeId: string): FieldRequirementValue => fieldSet.rules.find((r) => r.typeId === typeId && r.customFieldId === field.id)?.requirement ?? 'OPTIONAL';
+    const change = async (typeId: string, requirement: FieldRequirementValue) => {
+        if (requirement === current(typeId)) return;
+        try {
+            await fieldSet.setRule(typeId, field.id, requirement);
+        } catch (err) {
+            toast.error(refusalText(err, tRules('failed')));
+        }
+    };
+    return (
+        <div className="space-y-tight pl-2">
+            <Button variant="ghost" size="sm" text={tRules('rules')} aria-expanded={open} aria-label={tRules('rulesFor', { field: field.name })} onClick={() => setOpen((v) => !v)} />
+            {open && (
+                <div className="space-y-tight">
+                    <p className="text-xs text-content-muted">{tRules('rulesHint')}</p>
+                    <ul className="space-y-tight" aria-label={tRules('rulesFor', { field: field.name })}>
+                        {(types ?? [])
+                            .filter((ty) => !ty.archivedAt)
+                            .map((ty) => (
+                                <li key={ty.id} className="flex items-center gap-tight text-sm">
+                                    <span className="min-w-[8rem] text-content-default">{ty.name}</span>
+                                    <Combobox
+                                        id={`pm-cf-rule-${field.id}-${ty.id}`}
+                                        selected={options.find((o) => o.value === current(ty.id)) ?? null}
+                                        setSelected={(o) => o && void change(ty.id, o.value as FieldRequirementValue)}
+                                        options={options}
+                                        hideSearch
+                                        caret
+                                        buttonProps={{ 'aria-label': tRules('ruleFor', { field: field.name, type: ty.name }) }}
+                                    />
+                                </li>
+                            ))}
+                    </ul>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function FieldRow({ field, fields, api, fieldSet }: { field: ManagedField; fields: ManagedField[]; api: ReturnType<typeof useCustomFields>; fieldSet: ProjectFieldSet }) {
     const tRow = useTranslations('modules.pm.workItems.customFields');
     const [name, setName] = useState(field.name);
     const [option, setOption] = useState('');
@@ -89,6 +146,7 @@ function FieldRow({ field, fields, api }: { field: ManagedField; fields: Managed
                     </form>
                 </div>
             )}
+            {!field.archived && <FieldRules field={field} fieldSet={fieldSet} />}
         </ShadedRow>
     );
 }
@@ -107,6 +165,7 @@ export function CustomFieldsManager({
     const tManager = useTranslations('modules.pm.workItems.customFields');
     const tCommon = useTranslations('modules.pm.settings.common');
     const api = useCustomFields(projectId, open);
+    const fieldSet = useProjectFieldSet(open ? projectId : undefined);
     const [name, setName] = useState('');
     const [type, setType] = useState<CustomFieldType>('TEXT');
     const [options, setOptions] = useState('');
@@ -160,7 +219,7 @@ export function CustomFieldsManager({
                         ) : (
                             <ul className="space-y-default">
                                 {ordered.map((f) => (
-                                    <FieldRow key={f.id} field={f} fields={api.fields} api={api} />
+                                    <FieldRow key={f.id} field={f} fields={api.fields} api={api} fieldSet={fieldSet} />
                                 ))}
                             </ul>
                         )}
