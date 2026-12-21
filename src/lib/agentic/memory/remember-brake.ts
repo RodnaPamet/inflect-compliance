@@ -7,6 +7,7 @@
  * have: nothing is extracted, sent or written. Every reader of memories keeps
  * reading.
  *
- * Released in a commit of its own, so reverting that commit is the rollback.
+ * Released in a commit of its own (2026-12-21), so reverting that commit is the
+ * rollback.
  */
-export const AGENT_MEMORY_REMEMBER_ACTIVE: boolean = false;
+export const AGENT_MEMORY_REMEMBER_ACTIVE: boolean = true;
