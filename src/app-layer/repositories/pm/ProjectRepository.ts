@@ -1,7 +1,8 @@
 /**
  * The PM module's projects and their key prefixes and sequences (Islestone
  * module A2; Islestone's `ProjectRepository.ts`, same licensor; search,
- * initiatives, the roadmap, time and tombstones arrive with their areas).
+ * initiatives, the roadmap, time and tombstones arrive with their areas; A14
+ * the due date).
  *
  * Reads carry the caller's project visibility (`projectRowVisibilityWhere`),
  * so a guest sees only granted projects and a deleted project reads as absent.
@@ -21,6 +22,7 @@ export const projectSelect = {
     teamId: true,
     name: true,
     keyPrefix: true,
+    dueDate: true,
     version: true,
     archivedAt: true,
     deletedAt: true,
@@ -80,9 +82,9 @@ export class ProjectRepository {
     }
 
     /** A project with its first prefix and an empty key sequence, in the caller's transaction. */
-    static async create(db: PrismaTx, ctx: RequestContext, data: { teamId: string; name: string; keyPrefix: string }) {
+    static async create(db: PrismaTx, ctx: RequestContext, data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null }) {
         const project = await db.project.create({
-            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix },
+            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null },
             select: projectSelect,
         });
         await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: project.id } });
@@ -91,13 +93,19 @@ export class ProjectRepository {
         return project;
     }
 
-    /** Rename and/or re-prefix. A prefix change retires the old prefix row. */
-    static async update(db: PrismaTx, ctx: RequestContext, id: string, data: { name?: string; keyPrefix?: string; previousPrefix?: string }) {
+    /** Rename, re-prefix and/or re-date. A prefix change retires the old prefix row. */
+    static async update(
+        db: PrismaTx,
+        ctx: RequestContext,
+        id: string,
+        data: { name?: string; keyPrefix?: string; previousPrefix?: string; dueDate?: Date | null },
+    ) {
         const result = await db.project.updateMany({
             where: { id, tenantId: ctx.tenantId, deletedAt: null },
             data: {
                 ...(data.name !== undefined ? { name: data.name } : {}),
                 ...(data.keyPrefix !== undefined ? { keyPrefix: data.keyPrefix } : {}),
+                ...(data.dueDate !== undefined ? { dueDate: data.dueDate } : {}),
                 version: { increment: 1 },
             },
         });
@@ -108,6 +116,17 @@ export class ProjectRepository {
             });
             await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: id } });
         }
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
+        return result;
+    }
+
+    /**
+     * The due date a project template gives the project it makes (A14;
+     * Islestone's decision 188), in `createProject`'s own transaction: part of
+     * the create, so the version does not move.
+     */
+    static async setDueDateAtCreate(db: PrismaTx, ctx: RequestContext, id: string, dueDate: Date) {
+        const result = await db.project.updateMany({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, data: { dueDate } });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
         return result;
     }

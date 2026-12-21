@@ -111,12 +111,19 @@ export function assertProjectWritable(project: { archivedAt: Date | null }) {
     }
 }
 
-/** Start after due is refused on write: 400 `START_AFTER_DUE`. Date-only values compare as their `YYYY-MM-DD` keys. */
-export function assertStartNotAfterDue(startDate: Date | string | null | undefined, dueDate: Date | string | null | undefined) {
+/**
+ * Start after due is refused on write: 400 `START_AFTER_DUE`, naming the items
+ * a bulk change would reverse (`workItemIds`). Date-only values compare as
+ * their `YYYY-MM-DD` keys.
+ */
+export function assertStartNotAfterDue(startDate: Date | string | null | undefined, dueDate: Date | string | null | undefined, workItemIds?: readonly string[]) {
     const start = typeof startDate === 'string' ? startDate : dateOnly(startDate);
     const due = typeof dueDate === 'string' ? dueDate : dateOnly(dueDate);
     if (start && due && start > due) {
-        throw badRequest(`The start date (${start}) is after the due date (${due}).`, { reason: 'START_AFTER_DUE' });
+        throw badRequest(`The start date (${start}) is after the due date (${due}).`, {
+            reason: 'START_AFTER_DUE',
+            ...(workItemIds ? { workItemIds: [...workItemIds] } : {}),
+        });
     }
 }
 
