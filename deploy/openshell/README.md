@@ -1307,6 +1307,30 @@ Verified from GCP's own `get-effective-firewalls` view rather than from the rule
 list, and then probed: 22, 17670 and 8081 are all unreachable from the internet
 while IAP SSH and outbound egress still work.
 
+**And outbound into the network is denied too**, since agent code execution
+Step H (2026-12-21). This VM runs model-written programs, so a program that
+escaped its sandbox must find nothing inside the VPC to reach:
+
+```
+100  DENY  EGRESS  10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10  all   (logged)
+```
+
+Replies to the app's inbound calls are stateful and unaffected, and the
+internet stays open, so images still pull from `ghcr.io`. Probed with the rule
+on, off and on again: the app VM's ports time out only with it on, `ghcr.io`
+answers 301 throughout, and the data plane's DENY entries name the rule. The
+record and the commands are in
+[`infra/network/openshell-gateway-egress-internal-deny.md`](../../infra/network/openshell-gateway-egress-internal-deny.md).
+
+**No service account, re-checked 2026-12-21:** `gcloud compute instances
+describe` returns no `serviceAccounts` key at all, so nothing on the host can
+obtain a Google token from the metadata server.
+
+**The CA key is still on this host**, by owner decision D-CX-11 (2026-12-21):
+moving it off is deferred until a purchased CA. The egress rule bounds what it
+is worth to an escaped program: a certificate it mints is usable only from
+somewhere that can reach port 17670, which only the app VM can.
+
 ### The external IP is EPHEMERAL, and that is a constraint on egress allowlisting
 
 It changed from `34.156.44.196` to `35.241.231.207` across a single

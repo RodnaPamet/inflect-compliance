@@ -32,6 +32,9 @@
         "docs/agent-code-execution-dpia.md": {
             "class": "authoritative"
         },
+        "docs/agent-code-execution-escape-tabletop.md": {
+            "class": "historical"
+        },
         "docs/agent-harness-contract.md": {
             "class": "authoritative"
         },
