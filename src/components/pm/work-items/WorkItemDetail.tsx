@@ -40,7 +40,7 @@ import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
 import { RepeatControl } from './detail/RepeatControl';
 import { SubItemsPanel } from './detail/SubItemsPanel';
-import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
 
 export type DetailTab = 'overview' | 'sub-items' | 'links' | 'comments' | 'activity';
 const TABS: readonly DetailTab[] = ['overview', 'sub-items', 'links', 'comments', 'activity'];
@@ -121,6 +121,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
 
     const archived = !!item?.project?.archivedAt;
     const mayEdit = can.edit && !archived;
+    const isClosed = item?.stateCategory === 'DONE' || item?.stateCategory === 'CANCELLED';
     const project = item ? config.projectById.get(item.projectId) : undefined;
     const serverDescription = item?.description ? itemTextPlainText(item.description) : '';
 
@@ -165,6 +166,14 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             </PropertyRow>
             <PropertyRow label={t('fields.assignee')} htmlFor={`pm-assignee-${item.id}`}>
                 <AssigneePicker id={`pm-assignee-${item.id}`} value={item.assigneeId} disabled={!can.assign || archived} onChange={(assigneeId) => void mutations.assign(row, assigneeId)} />
+            </PropertyRow>
+            {/* A10a: whom the open item waits on; a closed one waits on nobody. */}
+            <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed ? undefined : `pm-waiting-on-${item.id}`}>
+                {isClosed ? (
+                    <span className="text-sm text-content-muted">{t('detail.waitingOnClosed')}</span>
+                ) : (
+                    <WaitingOnPicker id={`pm-waiting-on-${item.id}`} value={item.waitingOnUserId ?? null} disabled={!mayEdit} onChange={(userId) => void mutations.setWaitingOn(row, userId)} />
+                )}
             </PropertyRow>
             <PropertyRow label={t('fields.priority')} htmlFor={`pm-priority-${item.id}`}>
                 <PriorityPicker id={`pm-priority-${item.id}`} value={item.priority} disabled={!mayEdit} onChange={(priority) => void mutations.updateFields(row, { priority })} />

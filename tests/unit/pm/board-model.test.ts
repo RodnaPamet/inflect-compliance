@@ -87,8 +87,8 @@ describe('lanes', () => {
         expect(lanesOf(rows, 'none', ctx, [])).toEqual(['']);
     });
 
-    it('a drop may change assignee, priority, type, cycle and milestone; label and project lanes are fixed', () => {
-        expect([...MOVABLE_LANES].sort()).toEqual(['assignee', 'cycle', 'milestone', 'none', 'priority', 'type']);
+    it('a drop may change assignee, waiting on, priority, type, cycle and milestone; label and project lanes are fixed', () => {
+        expect([...MOVABLE_LANES].sort()).toEqual(['assignee', 'cycle', 'milestone', 'none', 'priority', 'type', 'waitingOn']);
         expect(LANE_BY_VALUES.filter((v) => !MOVABLE_LANES.has(v))).toEqual(['label', 'project']);
         expect(laneKeyOf(row('a', { projectId: 'p2' }), 'project', ctx)).toBe('p2');
         expect(laneKeyOf(row('a', { priority: 'HIGH' }), 'priority', ctx)).toBe('HIGH');
@@ -98,6 +98,9 @@ describe('lanes', () => {
         // A7b: an item's milestone, or the "no value" lane.
         expect(laneKeyOf(row('a', { milestoneId: 'm-1' }), 'milestone', ctx)).toBe('m-1');
         expect(laneKeyOf(row('a'), 'milestone', ctx)).toBe('');
+        // A10a: the person an item waits on, or the "no value" lane.
+        expect(laneKeyOf(row('a', { waitingOnUserId: 'u2' }), 'waitingOn', ctx)).toBe('u2');
+        expect(laneKeyOf(row('a'), 'waitingOn', ctx)).toBe('');
     });
 
     it("a milestone lane takes drops only on a board of one project; other lanes anywhere (A7b)", () => {
@@ -113,6 +116,7 @@ describe('lanes', () => {
         expect(laneByOf('cycle')).toBe('cycle');
         expect(laneByOf('goal')).toBe('none');
         expect(laneByOf('milestone')).toBe('milestone');
+        expect(laneByOf('waitingOn')).toBe('waitingOn');
         expect(laneByOf(null)).toBe('none');
     });
 

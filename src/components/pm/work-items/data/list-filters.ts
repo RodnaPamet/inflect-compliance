@@ -28,6 +28,8 @@ export interface WorkItemListFilters {
     cycleId?: string;
     /** Milestone ids and `none` (A7b). */
     milestoneId?: string;
+    /** Member ids an item waits on and `none` (nobody) (A10a). */
+    waitingOnId?: string;
     /** `me` only: the server reads the caller from the request context. */
     watching?: 'me';
     parentId?: string;
@@ -52,6 +54,7 @@ export const LIST_FILTER_KEYS = [
     'createdById',
     'cycleId',
     'milestoneId',
+    'waitingOnId',
     'watching',
     'parentId',
     'due',
@@ -108,6 +111,7 @@ export function rowBelongs(filters: WorkItemListFilters, row: WorkItemRow): 'yes
         // `current` names cycles only the server resolves: undecided here.
         f.cycleId && !f.cycleId.split(',').includes('current') ? inList(f.cycleId, row.cycleId ?? null) : undefined,
         inList(f.milestoneId, row.milestoneId ?? null),
+        inList(f.waitingOnId, row.waitingOnUserId ?? null),
         f.labelId ? f.labelId.split(',').some((id) => row.labelIds.includes(id)) : undefined,
     ];
     if (checks.some((c) => c === false)) return 'no';

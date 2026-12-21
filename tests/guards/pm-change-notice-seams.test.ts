@@ -88,6 +88,8 @@ const EXEMPT: Record<string, string> = {
         'the nightly purge of a project deleted more than 30 days ago, after its items: no live view shows it',
     'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#clearPersonValues':
         "a member's removal clearing the person values naming them (A5a), in Platform's transaction, which binds no PM collector; as for `unassignAll`, the removal's `access` notice ends the person's streams and every other view reads the items again on its next notice or focus",
+    'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#clearWaitingOnAll':
+        "a member's removal clearing the items that wait on them (A10a), in the same transaction and for the same reason as `unassignAll`",
     'src/app-layer/repositories/pm/WorkItemMemberRepository.ts#unassignAll':
         "a member's removal, in Platform's transaction, which binds no PM collector; the removal's `access` notice ends the person's streams and every other view reads the items again on its next notice or focus",
 };

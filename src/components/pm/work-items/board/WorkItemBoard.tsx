@@ -277,6 +277,7 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
         }
         switch (laneBy) {
             case 'assignee':
+            case 'waitingOn':
                 return members.map((m) => m.id);
             case 'priority':
                 return [...PRIORITY_ORDER];
@@ -326,6 +327,8 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
             }
             case 'milestone':
                 return key ? (config.milestoneById.get(key)?.name ?? tBoard('board.noValue')) : tBoard('board.noMilestone');
+            case 'waitingOn':
+                return key ? (memberLabel(memberById.get(key)) ?? tBoard('detail.formerMember')) : tBoard('board.noWaitingOn');
         }
     };
 
@@ -382,6 +385,10 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
             else if (laneBy === 'type' && laneKey) void mutations.updateFields(moved, { typeId: laneKey });
             else if (laneBy === 'cycle') void mutations.setCycle(moved, laneKey || null);
             else if (laneBy === 'milestone') void mutations.setMilestone(moved, laneKey || null);
+            else if (laneBy === 'waitingOn' && col.category !== 'DONE' && col.category !== 'CANCELLED') {
+                // A closed column waits on nobody (A10a): the move clears it, so no lane is set there.
+                void mutations.setWaitingOn(moved, laneKey || null);
+            }
         }
     };
 

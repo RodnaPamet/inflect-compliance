@@ -39,6 +39,8 @@ export interface WorkItemRow {
     cycleId: string | null;
     /** The milestone the item is aimed at (A7b), one of its own project's, or none. */
     milestoneId: string | null;
+    /** The member an open item waits on (A10a), or nobody; absent on a row built before A10a. */
+    waitingOnUserId?: string | null;
     /** The repeat this item is an occurrence of (A7d), or none; absent on a row built before A7d. */
     recurrenceId?: string | null;
     /** The occurrence's date, when the item is one (A7d). */

@@ -22136,6 +22136,8 @@
       "INTAKE_REQUESTS_WOKEN": "Събудени отложени заявки за прием",
       "INTAKE_REQUESTS_PURGED": "Изчистени решени заявки за прием",
       "EVIDENCE_REQUESTS_EXPORTED": "Експорт на заявки за доказателства като електронна таблица",
+      "WORK_ITEM_WAITING_ON_CHANGED": "Променено кого изчаква работен елемент",
+      "WORK_ITEMS_WAITING_ON_CLEARED_ON_MEMBER_REMOVAL": "Изчистен изчакван човек при премахване на член",
       "EVIDENCE_REQUEST_RELATED": "Свързване на заявки за доказателства",
       "EVIDENCE_REQUEST_UNRELATED": "Премахване на връзка между заявки за доказателства",
       "EVIDENCE_REQUESTS_REPLACED": "Намиране и замяна в заявки за доказателства"
@@ -28790,7 +28792,9 @@
           "openFullPage": "Отваряне на цялата страница",
           "sections": "Раздели",
           "loadingAria": "Зареждане на работния елемент",
-          "linkUrlPlaceholder": "https://"
+          "linkUrlPlaceholder": "https://",
+          "waitingOnNobody": "Никого",
+          "waitingOnClosed": "Приключен елемент не изчаква никого."
         },
         "filters": {
           "category": "Категория",
@@ -28808,7 +28812,9 @@
           "currentCycle": "Текущ цикъл",
           "noCycle": "Без цикъл",
           "milestone": "Етап",
-          "noMilestone": "Без етап"
+          "noMilestone": "Без етап",
+          "waitingOn": "Изчаква",
+          "waitingOnNobody": "Не изчаква никого"
         },
         "col": {
           "key": "Ключ",
@@ -28821,7 +28827,8 @@
           "updated": "Променен",
           "type": "Вид",
           "cycle": "Цикъл",
-          "milestone": "Етап"
+          "milestone": "Етап",
+          "waitingOn": "Изчаква"
         },
         "bulk": {
           "setState": "Смяна на състояние",
@@ -28879,7 +28886,8 @@
           "cycle": "Цикъл",
           "milestone": "Етап",
           "template": "Шаблон",
-          "repeat": "Повторение"
+          "repeat": "Повторение",
+          "waitingOn": "Изчаква"
         },
         "projects": {
           "title": "Проекти",
@@ -28941,7 +28949,8 @@
           "teamLacksState": "Екипът на работния елемент няма състояние в {column}.",
           "announcements": "Съобщения на таблото",
           "noCycle": "Без цикъл",
-          "noMilestone": "Без етап"
+          "noMilestone": "Без етап",
+          "noWaitingOn": "Не изчаква никого"
         },
         "layout": {
           "label": "Изглед",
@@ -28958,7 +28967,8 @@
           "project": "По проект",
           "field": "По {field}",
           "cycle": "По цикъл",
-          "milestone": "По етап"
+          "milestone": "По етап",
+          "waitingOn": "По изчакван човек"
         },
         "myWork": {
           "description": "Вашите работни елементи: възложени на вас, създадени от вас, наблюдавани от вас и с наближаващ срок.",

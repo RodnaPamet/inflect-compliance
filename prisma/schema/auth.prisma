@@ -1224,6 +1224,8 @@ model TenantMembership {
   // The PM module's work items this member is accountable for, and watches (A1).
   pmAssignedWorkItems WorkItem[]         @relation("PmWorkItemAssignee")
   pmWatchedWorkItems  WorkItemWatcher[]  @relation("PmWorkItemWatcherMember")
+  // A10a: the work items that wait on this member.
+  pmWaitingWorkItems  WorkItem[]         @relation("PmWorkItemWaitingOn")
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
   // A8: the PM projects whose intake notify list names this member.
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")

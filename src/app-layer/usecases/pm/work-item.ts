@@ -4,9 +4,8 @@
  * create, update, state, assign, delete, restore and sub-items. Moves,
  * reorders, relations, labels on an item and the bulk verbs are A2b2;
  * comments, watchers, links, the Activity and the jobs A2c. Every later
- * area's branch (field sets, templates, cycles, milestones, goals,
- * estimates, waiting on, reviews, search, mentions, bells, automation and
- * calendar sync) arrives with its area.
+ * area's branch (field sets, goals, estimates, reviews, search, mentions,
+ * bells, automation and calendar sync) arrives with its area.
  *
  * Every usecase asks its key first (`assertPm`: the module gate, the key,
  * `AUTHZ_DENIED`), then opens its transaction through `runInPmContext`. Every
@@ -23,7 +22,7 @@ import { collidingRestoredRows, keyBetween, planRestoredSortKeys, type LiveSortK
 import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-item-graph';
 import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
-import { checkWorkflowStateTransition, formatStateTransitionError, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import {
     assertCanAssignWorkItems,
@@ -120,11 +119,21 @@ function uniqueIds(ids: readonly string[]): string[] {
  * The person a write names on an item is an ACTIVE member holding a role in
  * the module, their membership read `FOR KEY SHARE` for the rest of the
  * transaction. The caller holds the item's row first, in a member's
- * removal's order (its items, then the membership).
+ * removal's order (its items, then the membership). `who` says which person
+ * the refusal names: the assignee, whom the item waits on (A10a), or a
+ * custom field by its name.
  */
-export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, userId: string, who = 'The assignee') {
+export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, userId: string, who: 'assignee' | 'waitingOn' | { fieldName: string } = 'assignee') {
     const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [userId]);
-    if (!active.has(userId)) throw badRequest(`${who} must be an active member of this workspace with a role in projects.`, { reason: 'NOT_A_MEMBER' });
+    if (active.has(userId)) return;
+    if (who === 'assignee') throw badRequest('The assignee must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
+    if (who === 'waitingOn') throw badRequest('The person it waits on must be an active member of this workspace with a role in projects.', { reason: 'NOT_A_MEMBER' });
+    throw badRequest(`${who.fieldName} must be an active member of this workspace with a role in projects.`, { reason: 'NOT_A_MEMBER' });
+}
+
+/** Naming whom a closed item waits on is refused: its work is over (A10a; owner decision 104). */
+function refuseWaitingOnClosed(): ConflictError {
+    return new ConflictError('A closed work item waits on nobody. Reopen it first.', { reason: 'ITEM_CLOSED' });
 }
 
 /**
@@ -353,6 +362,8 @@ export interface CreateWorkItemInput {
     cycleId?: string | null;
     /** A milestone of the item's own project (A7a). */
     milestoneId?: string | null;
+    /** The active member the item waits on (A10a); refused into a closed state. */
+    waitingOnUserId?: string | null;
     startDate?: string | null;
     dueDate?: string | null;
     /** Values of the project's live fields, keyed by field id (A7c1). */
@@ -445,6 +456,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (!state) throw input.stateId ? notFound('Workflow state not found') : new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
     if (state.teamId !== project.teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
     if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
+    if (plan.waitingOnUserId && isClosedCategory(state.category)) throw refuseWaitingOnClosed();
 
     // Mentions arrive with A12: until then a token stays its text.
     const descriptionText = itemTextFromInput(plan.description, { field: 'description', mentions: NO_MENTIONS });
@@ -460,9 +472,10 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // the append below reads a settled last key.
     const number = await ProjectRepository.claimNumber(db, ctx, project.id);
     // The people it names, after the rows the insert's keys will hold: the
-    // parent first, after the sequence row, then the person's membership.
-    if (input.parentId && plan.assigneeId) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
+    // parent first, after the sequence row, then each person's membership.
+    if (input.parentId && (plan.assigneeId || plan.waitingOnUserId)) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
     if (plan.assigneeId) await assertActiveMember(db, ctx, plan.assigneeId);
+    if (plan.waitingOnUserId) await assertActiveMember(db, ctx, plan.waitingOnUserId, 'waitingOn');
     const sortKey = await sortKeyForPosition(db, ctx, project.id, input.position);
     const now = new Date();
     // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
@@ -489,6 +502,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         cancelledAt: effects.cancelledAt ?? null,
         cycleId: plan.cycleId ?? null,
         milestoneId: plan.milestoneId ?? null,
+        waitingOnUserId: plan.waitingOnUserId ?? null,
         recurrenceId: opts.recurrence?.recurrenceId ?? null,
         occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
     });
@@ -509,6 +523,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             parentId: row.parentId,
             cycleId: row.cycleId,
             milestoneId: row.milestoneId,
+            ...(row.waitingOnUserId ? { waitingOnUserId: row.waitingOnUserId } : {}),
             ...(customFieldIds.length ? { customFieldIds } : {}),
             ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
             ...opts.metadata,
@@ -736,6 +751,43 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
             details: `Assigned work item ${keyOf(item)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
             metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId },
+        });
+        return readWorkItem(db, ctx, v, id);
+    });
+}
+
+// ─── Waiting on ───────────────────────────────────────────────────────────
+
+/**
+ * Name the active member an open item waits on, or nobody (A10a; Islestone's
+ * 2.4b, its ADR 0002 §14 and owner decisions 103 to 105). A single-field
+ * change: `If-Match` is optional and the version increases. It never makes
+ * the person accountable (ADR 0003 §1) and never makes them a watcher.
+ * Naming a person on a closed item is refused. The bell to the person named,
+ * the due reminder and the watchers' activity arrive with notifications (A12).
+ */
+export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, input: { userId: string | null }, expectedVersion?: number) {
+    await assertCanEditWorkItems(ctx, id);
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        await loadWritableItem(db, ctx, v, id);
+        // The item's row first, then the person's membership (a removal's order).
+        await WorkItemRepository.lockForWrite(db, ctx, [id]);
+        const item = await loadWritableItem(db, ctx, v, id);
+        if (item.waitingOnUserId === input.userId) return readWorkItem(db, ctx, v, id);
+        if (input.userId) {
+            if (isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
+            await assertActiveMember(db, ctx, input.userId, 'waitingOn');
+        }
+        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { waitingOnUserId: input.userId });
+        if (count === 0) await throwWriteConflict(db, ctx, v, id);
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_WAITING_ON_CHANGED',
+            entityType: 'WorkItem',
+            entityId: id,
+            details: `Changed who ${keyOf(item)} waits on`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'] },
+            metadata: { fromUserId: item.waitingOnUserId, toUserId: input.userId },
         });
         return readWorkItem(db, ctx, v, id);
     });
