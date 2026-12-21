@@ -126,8 +126,8 @@ describe('OI-3 — SLOs (docs/slos.md)', () => {
     // rewrite later. Per CLAUDE.md, "Never gate CI on prose — a check that
     // greps a markdown file verifies MENTION, not accuracy." Doc truth is
     // `tests/guardrails/docs-accuracy.test.ts` and human review; conduct is
-    // `.github/workflows/restore-drill-freshness.yml`, which asks another
-    // repository whether a restore actually succeeded.
+    // `.github/workflows/restore-drill-freshness.yml`, which asks
+    // whether a restore actually succeeded.
     //
     // The two section-existence checks below are kept: they assert the doc has
     // an RPO and an RTO section at all, which is structure rather than content.

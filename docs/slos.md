@@ -319,76 +319,52 @@ All methods wrapped with `traceRepository(...)` from `src/lib/observability/repo
 ### Why 24 hours
 
 This is what today's architecture delivers, not what a compliance SaaS should
-aim for. Production is one GCP VM whose 50 GB persistent disk is snapshotted
-once a day at 02:00 UTC by the `inflect-daily-snapshot` policy; the recovery
-point is always the most recent completed snapshot.
+aim for. Production is one GCP VM whose database is dumped to a bucket once a
+night at 02:15 UTC; the recovery point is the most recent dump. **The objective
+covers the database.** Uploaded evidence files and `DATA_ENCRYPTION_KEY` have no
+copy off the VM's disk that this repository knows of, so for them it is not
+met.
 
 Tightening it does **not** require cross-region replication. The cheapest rung
-is Postgres WAL archiving (`archive_mode=on`) plus a scheduled logical dump off
-the VM, which would bring the recovery point to minutes. That work is not done:
-`infra/scripts/pg-dump-to-s3.sh` exists in this repo but is not deployed —
-`/opt/inflect/infra` does not exist on the host, neither `pg_dump` nor `aws` is
-installed there, and nothing schedules it.
+is Postgres WAL archiving (`archive_mode=on`), which would bring the database's
+recovery point to minutes. That work is not done.
 
 Earlier revisions of this document claimed **1 hour**, on the strength of "RDS
 continuous transaction log shipping". There is no RDS. See
-[#2226](https://github.com/RodnaPamet/inflect-compliance/issues/2226).
+[#2226](https://github.com/RodnaPamet/inflect-compliance/issues/2226). Later
+ones described a daily snapshot of the whole disk; the backup tooling's record
+in `RodnaPamet/agri-saas` says that schedule was deleted on 2026-10-12 and
+replaced by the dump on 2026-10-25
+([`docs/disaster-recovery.md`](disaster-recovery.md)).
 
 ### How it's met
 
 | Layer | Mechanism | Recoverable to |
 |---|---|---|
-| Postgres (`postgres-pgvector:16-alpine` container) | Crash-consistent daily disk snapshot only. `archive_mode=off`; `pg_stat_archiver.archived_count` is 0 for the container's lifetime. No WAL archive, no replica, no replication slot. | The 02:00 UTC snapshot moment, ≤ 24h old |
-| GCP persistent-disk snapshots | Policy `inflect-daily-snapshot`: daily 02:00 UTC, `maxRetentionDays: 14`, `storageLocations: [eu]` (multi-region, so a snapshot survives loss of `europe-west1-b`), `guestFlush: false`, `onSourceDiskDelete: KEEP_AUTO_SNAPSHOTS` | Same snapshot moment |
-| Encrypted column data | Same disk snapshot — the ciphertext is in the same volume | Same |
-| Evidence / uploaded files | Same disk snapshot. `STORAGE_PROVIDER=local`; the files live on a Docker volume on that one disk, not in object storage. | Same |
-| Secrets | `/opt/inflect/.env.prod` on the same disk. There is no managed secret store and therefore no independent recovery window. | Same |
-
-**`guestFlush: false` means the snapshot is crash-consistent, not
-application-consistent** — the filesystem is not quiesced, so Postgres replays
-WAL on start. That is normally safe, and it has now been *observed* safe: see
-Verification.
+| Postgres (`postgres-pgvector:16-alpine` container) | Nightly `pg_dump -Fc` plus the roles, to `gs://inflect-db-backups-hazel` (`eu` multi-region, 30-day retention). `archive_mode=off`: no WAL archive, no replica, no replication slot. | The 02:15 UTC dump, ≤ 24h old |
+| Encrypted column data | In the same dump, as ciphertext. Readable only with `DATA_ENCRYPTION_KEY`, which the dump does not hold. | Same, if the key survives |
+| Evidence / uploaded files | **None.** `STORAGE_PROVIDER=local`; the files live on a Docker volume on the VM's disk, not in object storage. | Not recoverable if the disk is lost |
+| Secrets | **None.** `/opt/inflect/.env.prod` on the same disk. There is no managed secret store. | Not recoverable if the disk is lost |
 
 ### Verification
 
-The restore drill for this database **lives in another repository**:
-`RodnaPamet/agri-saas`, workflow `restore-test.yml`, matrix leg
-`Restore Test (inflect-compliance)`. It asserts the `inflect-daily-snapshot`
-schedule is attached to disk `inflect-compliance`, restores the newest READY
-snapshot to a temporary disk, starts Postgres against it and validates.
+The `Restore drill` workflow (`.github/workflows/restore-drill.yml`) restores
+the newest dump into a throwaway container on the VM and checks the copy:
+schema, grants, row security, tenant isolation, the audit log, and that
+production's key opens the restored data keys. It runs on the 1st of each month
+and by hand, and each run waits for the owner's approval.
+[`docs/disaster-recovery.md`](disaster-recovery.md#restore-evidence) says what
+has been observed.
 
-Observed successful restores of production snapshots:
-
-| Date | Trigger |
-|---|---|
-| 2026-08-01 | manual (operator) |
-| 2026-08-21 | `workflow_dispatch` |
-| 2026-09-01 | `workflow_dispatch` |
-
-The 2026-09-01 run reported: Postgres accepted connections after WAL recovery
-(2 s), 258 `_prisma_migrations` applied, 167 `pg_policies` `tenant_isolation`
-rows, `app_user` present. So crash-consistency is survivable by measurement
-rather than by argument.
-
-> **⚠ No SCHEDULED run of that drill has ever succeeded.** All three restores
-> above were started by a human. The 2026-09-01 scheduled attempt died on
-> `ZONE_RESOURCE_POOL_EXHAUSTED`; agri-saas has since added a zone fallback,
-> whose first unattended test is 2026-10-01. A drill that only passes when
-> somebody presses the button is one forgetful month from validating nothing.
-
-Because that drill is in a different repository, **nothing in this one used to
-know whether it still ran** — its own workflow header notes it may be dropped if
-this repo grows its own. `.github/workflows/restore-drill-freshness.yml` now
-queries it weekly and fails if no successful `Restore Test (inflect-compliance)`
-job has completed within `MAX_AGE_DAYS` (45).
+`.github/workflows/restore-drill-freshness.yml` asks weekly whether it still
+passes, and fails if no `Restore drill (drill)` job has succeeded within
+`MAX_AGE_DAYS` (45). An approval nobody gives is otherwise silent.
 
 ### Risk
 
 All production data — database, evidence uploads and secrets — is on a single
-50 GB persistent disk in `europe-west1-b`. Snapshots are stored in the `eu`
-multi-region, so they survive loss of the zone or of the disk; recovery from
-them is manual and has never been performed under incident conditions, only as
-a drill.
+50 GB persistent disk in `europe-west1-b`, and only the database is copied off
+it. Recovery is manual and has never been performed under incident conditions.
 
 ## SLO 7: RTO — Recovery Time Objective
 
@@ -400,8 +376,8 @@ a drill.
 
 It aligns with the 4-hour MTTR most enterprise SaaS contracts allow for
 critical incidents, and it is a realistic floor for this topology: detect,
-triage, restore a disk snapshot to a new disk, attach it, bring the Compose
-stack up, smoke test.
+triage, restore the newest database dump, bring the Compose stack up, smoke
+test.
 
 ### Recovery scenarios mapped to RTO
 
@@ -415,10 +391,11 @@ are the real ones.
 | Container crash | Compose `restart` policy | seconds |
 | Bad image | Pin the previous GHCR tag and `docker compose up -d` | 5–15 minutes |
 | App bug requiring a patched build | Merge, wait for `ghcr-publish`, let Watchtower pull (60 s poll) | 20–40 minutes |
-| Database corruption | Restore the newest `inflect-daily-snapshot` to a new disk, attach, start Postgres, verify | 60–120 minutes, **untested under incident conditions** |
-| VM loss | Create a new VM from a snapshot-derived disk, restore `/opt/inflect/`, start the stack | 2–4 hours |
-| Zone loss (`europe-west1-b`) | Same, in another zone — snapshots are `eu` multi-region so they remain readable | 2–4 hours |
-| Loss of `DATA_ENCRYPTION_KEY` | **Unrecoverable.** The master KEK lives only in `/opt/inflect/.env.prod` on the production disk; there is no managed secret store and no independent copy. A snapshot that predates the loss is the only route. | hours-to-days; may exceed RTO |
+| Database corruption | Restore the newest dump beside the damaged database, swap the names, verify | 60–120 minutes, **untested under incident conditions** |
+| VM loss, disk intact | Create a new VM on the old disk, start the stack | 2–4 hours |
+| VM and disk loss | Build a new VM, recreate `/opt/inflect/`, restore the newest dump, start the stack. Evidence files are lost, and encrypted columns too unless the key was kept elsewhere. | 2–4 hours for the database |
+| Zone loss (`europe-west1-b`) | As VM and disk loss, in another zone, or wait for the zone. The dumps are `eu` multi-region, so they remain readable. | 2–4 hours for the database |
+| Loss of `DATA_ENCRYPTION_KEY` | **Unrecoverable.** The master KEK lives only in `/opt/inflect/.env.prod` on the production disk; there is no managed secret store and no independent copy that this repository knows of. Only a disk snapshot from before the loss, if one exists, brings it back. | hours-to-days; may exceed RTO |
 
 ### Verification
 
@@ -426,12 +403,11 @@ are the real ones.
   the uptime check on `/api/readyz`, and the container-health and disk
   policies. They email; there is no PagerDuty integration — earlier revisions
   claimed one.
-- **The restore mechanism is exercised** by the agri-saas drill described under
-  SLO 6 — a snapshot-to-working-Postgres restore, which is the 60–120 minute
-  row above. What it does not exercise is the rest of the scenario: attaching
-  the disk to a production VM, restoring `/opt/inflect/`, and bringing the
-  stack up.
-- **The runbook** is [`docs/incident-response.md`](incident-response.md).
+- **The database restore** is what the drill described under SLO 6 exercises.
+  It does not replace the live database, build a VM, recreate `/opt/inflect/`
+  or bring the stack up.
+- **The runbooks** are [`docs/incident-response.md`](incident-response.md) and
+  [`docs/disaster-recovery.md`](disaster-recovery.md).
 
 ### Risk
 
@@ -449,8 +425,8 @@ end-to-end VM-rebuild path has never been walked.
 | API Error Rate | < 1% | 30 days | `api_request_count` |
 | Health Check Availability | ≥ 99.95% | 7 days | Synthetic probe of `/api/livez` |
 | Repository Latency (P95) | < 100ms | 7 days | `repo_method_duration` (OI-3 part 2) |
-| RPO (Recovery Point) | ≤ 24 hours | continuous | Daily GCP disk snapshot; restore drill in `RodnaPamet/agri-saas` |
-| RTO (Recovery Time) | ≤ 4 hours | per incident | Re-pin GHCR tag / restore disk snapshot / runbook |
+| RPO (Recovery Point) | ≤ 24 hours | continuous | Nightly database dump off the VM; `Restore drill` workflow. Evidence files and secrets are not covered |
+| RTO (Recovery Time) | ≤ 4 hours | per incident | Re-pin GHCR tag / restore the newest dump / runbook |
 
 ---
 
@@ -676,3 +652,4 @@ App (metrics.ts)
 | 2026-04-27 | Epic OI-3: split SLO 2 into reads (<500ms) and writes (<1000ms); add SLO 5 (repository P95 from `repo_method_*` metrics); add SLO 6 (RPO 1h, met by RDS PITR + monthly `restore-test.sh`); add SLO 7 (RTO 4h, met by `helm rollback` / `restore-db-instance` paths documented in `docs/incident-response.md`) |
 | 2026-04-28 | Added Load-Test Validation section: k6 scenario → SLO mapping, CI smoke vs full-baseline thresholds, operating procedure (GAP-11 closure). |
 | 2026-09-02 | Rewrote SLO 6 and SLO 7 against measured production (#2226). RPO corrected **1h → 24h**: the 1-hour figure rested on RDS PITR and there is no RDS — production is one GCP VM with a daily crash-consistent disk snapshot, `archive_mode=off`, `pg_stat_archiver.archived_count` 0. RTO scenarios rewritten from Kubernetes/RDS/Secrets-Manager to the actual Compose-on-a-VM topology, including that loss of `DATA_ENCRYPTION_KEY` is unrecoverable. Verification now names the drill that actually runs — `RodnaPamet/agri-saas`, leg `Restore Test (inflect-compliance)` — with the three observed restores, and records that no *scheduled* run of it has ever succeeded. |
+| 2026-12-21 | SLO 6 and SLO 7 corrected again (#6096): the recovery source is the nightly database dump, not a daily disk snapshot, so evidence files and `DATA_ENCRYPTION_KEY` have no recovery point. Verification moved to this repository's own `Restore drill` workflow; the targets are unchanged. |

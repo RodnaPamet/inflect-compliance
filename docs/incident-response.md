@@ -287,10 +287,11 @@ sudo docker stats --no-stream
 
 There is no point-in-time recovery. `archive_mode` is off and there is no WAL
 archive or replica. If Postgres cannot be brought back on the VM, the only
-recovery is the newest daily disk snapshot, which loses every write since it
-was taken (up to 24 hours). Follow
-[`docs/disaster-recovery.md`](disaster-recovery.md). It restores the whole
-disk, so the uploads and env files come back from the same moment.
+recovery is the newest nightly dump, which loses every write since it was taken
+(up to 24 hours). Follow
+[`docs/disaster-recovery.md`](disaster-recovery.md). The dump holds the database
+alone: the uploads and env files stay as they are on the VM's disk, so protect
+that disk.
 
 Before you restore, snapshot the current disk (step 5 of the common first
 steps). It holds the writes the restore will not have.
@@ -521,10 +522,10 @@ descriptions so reviewers see the constraint explicitly**.
 
 If you have rolled back past a Contract migration:
 1. Roll forward instead, with a fix, if you can.
-2. If you cannot, the only way back to the old schema is to restore the disk
-   from a snapshot taken before the migration ran
+2. If you cannot, the only way back to the old schema is to restore a database
+   dump taken before the migration ran
    ([`docs/disaster-recovery.md`](disaster-recovery.md)). Everything written
-   since that snapshot is lost.
+   since that dump is lost.
 3. Tell customers the data-loss window.
 
 ---
@@ -602,8 +603,9 @@ Use the [communication templates](#communication-templates) below.
   keys safely" and "Key-compromise incident response"). Deploy the new key as
   `DATA_ENCRYPTION_KEY` and the old one as `DATA_ENCRYPTION_KEY_PREVIOUS`, then
   run the sweep. **Do NOT regenerate the KEK without the sweep** — encrypted
-  data becomes unrecoverable. The host env file is the key's only copy, and
-  the disk snapshots hold the old one.
+  data becomes unrecoverable. The host env file is the key's only copy. Keep
+  the old key for as long as a kept backup predates the rotation (30 days):
+  that backup opens with it alone.
 - Audit access to the breach vector before re-enabling it.
 
 ### Phase 5 — Post-mortem
