@@ -22090,6 +22090,9 @@
       "CRM_IMPORT_STAGED": "CRM import file staged",
       "CRM_MIGRATION_PAGE_READ": "CRM migration page read",
       "CRM_MIGRATION_SUMMARY_READ": "CRM migration summary read",
+      "CRM_RESTORE_HOLD_PLACED": "CRM held after a database restore",
+      "CRM_RESTORE_CHECKS_RUN": "CRM restore checks run",
+      "CRM_RESTORE_HOLD_RELEASED": "CRM restore hold released",
       "CRM_IMPORT_MAPPED": "CRM import columns mapped",
       "CRM_IMPORT_ROW_DECIDED": "CRM import row decided",
       "CRM_IMPORT_PAUSED": "CRM import paused",
@@ -22631,6 +22634,7 @@
       "managed_agents_cleanup": "Managed agents cleanup",
       "mcp_tool": "Agent tool",
       "mcp_tool_manifest_pin": "Pinned agent tool definition",
+      "module_dispatch_hold": "Module dispatch hold",
       "module_outbox_event": "Module outbox event",
       "nis2_gap_assignment": "NIS2 gap assignment",
       "nis2_gap_domain": "NIS2 gap domain",
@@ -26641,7 +26645,8 @@
             "RECIPIENT_SUPPRESSED": "The customer asked not to be written to.",
             "TIMEOUT": "The mailbox did not answer in time, so it may or may not have left.",
             "UNEXPECTED_ANSWER": "The mailbox gave an answer CRM could not read, so it may or may not have left.",
-            "STALLED": "The job sending it stopped, so it may or may not have left."
+            "STALLED": "The job sending it stopped, so it may or may not have left.",
+            "RESTORE_UNCERTAIN": "The database was restored from a backup taken before this reply settled, so it may or may not have left."
           }
         },
         "link": {

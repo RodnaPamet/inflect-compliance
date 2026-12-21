@@ -111,6 +111,7 @@ export const CRM_MAIL_REPLY_OUTCOME_CODES = [
     'TIMEOUT',
     'UNEXPECTED_ANSWER',
     'STALLED',
+    'RESTORE_UNCERTAIN',
 ] as const;
 export type CrmMailReplyOutcomeCode = (typeof CRM_MAIL_REPLY_OUTCOME_CODES)[number];
 
