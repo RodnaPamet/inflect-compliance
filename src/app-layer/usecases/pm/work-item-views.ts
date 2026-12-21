@@ -4,7 +4,8 @@
  * projects the reader sees, the teams, their live states, the types and the
  * labels, read once on the server so filter options and lanes never depend on
  * which rows a cursor page loaded; and the members a picker offers. A
- * project's page (A5c) adds that project's live custom fields.
+ * project's page (A5c) adds that project's live custom fields and its
+ * custom-field rules; every type's built-in rules are always there (A10b).
  */
 import type { RequestContext } from '@/app-layer/types';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
@@ -18,6 +19,7 @@ import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { viewCyclesInTx } from './cycle';
+import { fieldSetEntriesForViewsInTx } from './field-set';
 import { viewMilestonesInTx } from './milestone';
 import type { Member, WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
@@ -38,6 +40,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         const prefix = opts.projectKeyPrefix?.toUpperCase();
         const fieldsOf = prefix ? projects.find((p) => p.keyPrefix === prefix) : undefined;
         const fields = fieldsOf ? await CustomFieldRepository.listFields(db, ctx, fieldsOf.id) : [];
+        const fieldSetEntries = await fieldSetEntriesForViewsInTx(db, ctx, fieldsOf?.id);
         const states = await TeamRepository.liveStatesOfTeams(db, ctx, teams.map((t) => t.id));
         // A6c: every team's cycles, for the pickers, the filter and the lanes ([] without `pm_cycles.view`).
         const cycles = await viewCyclesInTx(db, ctx);
@@ -59,6 +62,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
                 archived: f.archivedAt !== null,
                 options: f.options.map((o) => ({ id: o.id, name: o.name, color: o.color, archived: o.archivedAt !== null })),
             })),
+            fieldSetEntries,
         };
     });
 }

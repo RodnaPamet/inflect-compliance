@@ -1,8 +1,9 @@
 /**
  * The PM module's repeats, made by the nightly job (Islestone module A7d;
  * Islestone's `usecases/recurrence-run.ts`, sub-phase 2.5d, same licensor;
- * its owner decisions 68 to 70), without the goal, the estimate and the field
- * set, which arrive with their areas; whom a copy waits on since A10a.
+ * its owner decisions 68 to 70), without the goal and the estimate, which
+ * arrive with their areas; whom a copy waits on since A10a, and the copy's
+ * field set since A10b.
  *
  * For each running rule whose next occurrence is due within its lead days:
  *
@@ -20,6 +21,11 @@
  *      request's own create (`createWorkItemInTx`), projected by
  *      `templateToCreateInput`, the one projection from a source to a new
  *      item.
+ *
+ * A copy its type's field set refuses (a required field the source leaves
+ * empty) puts the rule on hold (`FIELD_SET_UNMET`; the claim rolled back with
+ * the copy, so a resume makes that occurrence). A value of a field the type
+ * hides is left out of the copy and named.
  *
  * A hold is written as the workspace system user, naming the owner and the
  * reason; a departed person is never named as the actor.
@@ -47,6 +53,7 @@ import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 
 import { cycleTimeZone, dayIn } from './cycle';
 import { itemTextFromStored } from './item-text';
+import { isFieldSetRefusal } from './field-set';
 import { ruleOf } from './recurrence';
 import { createWorkItemInTx, type CreatedWorkItemDto } from './work-item';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
@@ -162,6 +169,7 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
             customFields: projected.customFields,
         },
         {
+            projected: 'all',
             recurrence: { recurrenceId: rule.id, occurrenceOn },
             subItems: projected.subItems,
             metadata: {
@@ -192,9 +200,17 @@ export async function runRecurrenceRule(sys: RequestContext, rule: RecurrenceRow
     if (!owner) outcome = { kind: 'hold', reason: 'OWNER_NOT_ACTIVE' };
     else if (!mayCreateWorkItem(owner)) outcome = { kind: 'hold', reason: 'OWNER_NOT_PERMITTED' };
     else {
-        outcome = await inWorkItemGraphQueue(owner.tenantId, () =>
-            runInPmContext(owner, (db) => makeOccurrenceInTx(db, owner, rule, today), { timeout: OCCURRENCE_TX_TIMEOUT_MS }),
-        );
+        try {
+            outcome = await inWorkItemGraphQueue(owner.tenantId, () =>
+                runInPmContext(owner, (db) => makeOccurrenceInTx(db, owner, rule, today), { timeout: OCCURRENCE_TX_TIMEOUT_MS }),
+            );
+        } catch (err) {
+            // A copy that would break its type's field set holds the repeat
+            // with its reason (Islestone's decision 111) instead of failing
+            // every night.
+            if (!isFieldSetRefusal(err)) throw err;
+            outcome = { kind: 'hold', reason: 'FIELD_SET_UNMET' };
+        }
     }
     if (outcome.kind === 'hold') await holdRule(sys, rule, outcome.reason);
     return outcome;

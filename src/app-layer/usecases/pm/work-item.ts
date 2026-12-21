@@ -4,8 +4,10 @@
  * create, update, state, assign, delete, restore and sub-items. Moves,
  * reorders, relations, labels on an item and the bulk verbs are A2b2;
  * comments, watchers, links, the Activity and the jobs A2c. Every later
- * area's branch (field sets, goals, estimates, reviews, search, mentions,
- * bells, automation and calendar sync) arrives with its area.
+ * area's branch (goals, estimates, reviews, search, mentions, bells,
+ * automation and calendar sync) arrives with its area. The field-set checks
+ * (A10b) are `field-set.ts`'s, asked here by every create, update, assign and
+ * waiting-on write.
  *
  * Every usecase asks its key first (`assertPm`: the module gate, the key,
  * `AUTHZ_DENIED`), then opens its transaction through `runInPmContext`. Every
@@ -63,14 +65,16 @@ import {
     type SortSpec,
 } from '@/lib/pm/pagination';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
+import type { FieldKey, FieldValues } from '@/lib/pm/work-items/field-sets';
 import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
-import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
+import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
 import { resolveListCustomFields } from './list-custom-fields';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
 import { assertMilestoneOfProject } from './milestone';
 import { writeInitialCustomFieldValues } from './custom-field';
+import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, loadFieldSet, type LoadedFieldSet } from './field-set';
 import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -396,8 +400,79 @@ function overridesOf(input: CreateWorkItemInput): TemplateOverrides {
     return out;
 }
 
-/** What only an in-process caller passes to a create: the repeat job (A7d). */
+/** Does the create request name `key` itself (rather than take it from a template)? */
+function requestNames(input: CreateWorkItemInput, key: FieldKey): boolean {
+    if (key.startsWith('cf:')) return input.customFields !== undefined && Object.prototype.hasOwnProperty.call(input.customFields, key.slice(3));
+    switch (key) {
+        case 'description':
+            return input.description !== undefined;
+        case 'assignee':
+            return input.assigneeId !== undefined;
+        case 'waitingOn':
+            return input.waitingOnUserId !== undefined;
+        case 'priority':
+            return input.priority !== undefined;
+        case 'labels':
+            return input.labelIds !== undefined;
+        case 'startDate':
+            return input.startDate !== undefined;
+        case 'dueDate':
+            return input.dueDate !== undefined;
+        case 'cycle':
+            return input.cycleId !== undefined;
+        case 'milestone':
+            return input.milestoneId !== undefined;
+        default:
+            return true;
+    }
+}
+
+/** An existing item's values as the field set reads them (a type change checks them all). */
+function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepository.getById>>>): FieldValues {
+    const dto = toWorkItemDto(row);
+    return {
+        description: row.description,
+        assigneeId: dto.assigneeId,
+        waitingOnUserId: dto.waitingOnUserId,
+        priority: dto.priority,
+        labelIds: dto.labelIds,
+        startDate: dto.startDate,
+        dueDate: dto.dueDate,
+        cycleId: dto.cycleId,
+        milestoneId: dto.milestoneId,
+        customFields: customFieldsOf(row.customFieldValues),
+    };
+}
+
+/**
+ * A create's values as the field set reads them. The description is its item
+ * text's projection: a document holding text is present, an empty one is not.
+ */
+function createValues(plan: CreateWorkItemInput, description: ItemText | null): FieldValues {
+    return {
+        description: description?.plainText ?? null,
+        assigneeId: plan.assigneeId ?? null,
+        waitingOnUserId: plan.waitingOnUserId ?? null,
+        priority: plan.priority ?? 'NONE',
+        labelIds: plan.labelIds ?? [],
+        startDate: plan.startDate ?? null,
+        dueDate: plan.dueDate ?? null,
+        cycleId: plan.cycleId ?? null,
+        milestoneId: plan.milestoneId ?? null,
+        customFields: plan.customFields ?? {},
+    };
+}
+
+/** What only an in-process caller passes to a create: the repeat job (A7d), the intake accept (A8). */
 export interface CreateInTxOptions {
+    /**
+     * Which of the input's values the caller projected from a source rather
+     * than a person naming them (A10b): every one (a repeat's copy) or the
+     * custom fields (an intake request's answers). A projected value of a
+     * hidden field is skipped and named; one a person named is refused. A
+     * template's projected values are always skipped so.
+     */
+    projected?: 'all' | 'customFields';
     /** The repeat this item is an occurrence of, and its date. */
     recurrence?: { recurrenceId: string; occurrenceOn: string };
     /** Sub-items the caller projected itself (a repeat's copy of its source's). */
@@ -456,10 +531,35 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (!state) throw input.stateId ? notFound('Workflow state not found') : new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
     if (state.teamId !== project.teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
     if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
-    if (plan.waitingOnUserId && isClosedCategory(state.category)) throw refuseWaitingOnClosed();
 
     // Mentions arrive with A12: until then a token stays its text.
-    const descriptionText = itemTextFromInput(plan.description, { field: 'description', mentions: NO_MENTIONS });
+    let descriptionText = itemTextFromInput(plan.description, { field: 'description', mentions: NO_MENTIONS });
+    // The type's field set (A10b; Islestone's decisions 109 to 111): a hidden
+    // value a template or a source brought is skipped and named; one the
+    // request named is refused; an open item fills every required field.
+    const fieldSet = await loadFieldSet(db, ctx, type.id, project.id);
+    const checked = checkCreate(fieldSet, createValues(plan, descriptionText), {
+        open: !isClosedCategory(state.category),
+        projected: (key) =>
+            opts.projected === 'all' || (opts.projected === 'customFields' && key.startsWith('cf:')) || (fromTemplate !== null && !requestNames(input, key)),
+    });
+    if (checked.skipped.length > 0) {
+        const kept = checked.values;
+        if (!kept.description) descriptionText = null;
+        plan = {
+            ...plan,
+            assigneeId: kept.assigneeId ?? null,
+            waitingOnUserId: kept.waitingOnUserId ?? null,
+            priority: (kept.priority ?? 'NONE') as WorkItemPriority,
+            labelIds: [...(kept.labelIds ?? [])],
+            startDate: (kept.startDate as string | null | undefined) ?? null,
+            dueDate: (kept.dueDate as string | null | undefined) ?? null,
+            cycleId: kept.cycleId ?? null,
+            milestoneId: kept.milestoneId ?? null,
+            customFields: kept.customFields ?? {},
+        };
+    }
+    if (plan.waitingOnUserId && isClosedCategory(state.category)) throw refuseWaitingOnClosed();
     assertStartNotAfterDue(plan.startDate, plan.dueDate);
     const labelIds = uniqueIds(plan.labelIds ?? []);
     if (labelIds.length > 0) await assertLabelsUsable(db, ctx, labelIds, project.teamId);
@@ -526,16 +626,22 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             ...(row.waitingOnUserId ? { waitingOnUserId: row.waitingOnUserId } : {}),
             ...(customFieldIds.length ? { customFieldIds } : {}),
             ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
+            ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
             ...opts.metadata,
         },
     });
-    // The template's sub-items, in its order, in this transaction.
+    // The template's sub-items, in its order, in this transaction, each
+    // checked by the same type's field set.
+    const subSkipped = new Set<string>();
     for (const sub of subItems) {
         // guardrail-allow: n+1 — a template's sub-items, at most TEMPLATE_LIMITS.subItems (50), each claiming its number in order.
-        await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null });
+        const made = await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null }, fieldSet);
+        for (const s of made.skipped) subSkipped.add(s);
     }
     const withLabels = labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row;
-    const skipped = fromTemplate && fromTemplate.skipped.length > 0 ? { templateSkipped: fromTemplate.skipped } : {};
+    // What a template or a source brought that was left out, for the maker to read.
+    const allSkipped = [...new Set([...(fromTemplate?.skipped ?? []), ...checked.skipped, ...subSkipped])];
+    const skipped = allSkipped.length > 0 ? { templateSkipped: allSkipped } : {};
     if (customFieldIds.length === 0) return { ...toWorkItemDto(withLabels), ...skipped };
     return { ...toWorkItemDto(withLabels), customFields: (await readWorkItem(db, ctx, v, row.id)).customFields, ...skipped };
 }
@@ -545,7 +651,9 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
  * sub-items, and from A7c2 a project template's starter items. Made in the
  * caller's transaction in the team's default state, numbered and placed after
  * the project's last item, audited with the template it came from. Its fields
- * were projected by `templateToCreateInput`; no person is assigned.
+ * were projected by `templateToCreateInput`; no person is assigned. Its type's
+ * field set is asked as of any create (A10b): every value here came from a
+ * template, so a hidden one is skipped and named in `skipped`.
  */
 export async function insertTemplateItemInTx(
     db: PrismaTx,
@@ -564,15 +672,41 @@ export async function insertTemplateItemInTx(
         templateId: string | null;
         projectTemplateId?: string;
     },
+    /** The type's field set in the project, when the caller has read it. */
+    fieldSet?: LoadedFieldSet,
 ) {
     const state = await TeamRepository.defaultState(db, ctx, project.teamId);
     if (!state) throw new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
-    const descriptionText = itemTextFromInput(sub.description, { field: 'description', mentions: NO_MENTIONS });
+    const title = sanitizePlainText(sub.title).trim();
+    if (!title) throw badRequest('A template item needs a title.');
+    let descriptionText = itemTextFromInput(sub.description, { field: 'description', mentions: NO_MENTIONS });
+    const checked = checkCreate(
+        fieldSet ?? (await loadFieldSet(db, ctx, sub.typeId, project.id)),
+        {
+            description: descriptionText?.plainText ?? null,
+            assigneeId: null,
+            waitingOnUserId: null,
+            priority: sub.priority ?? 'NONE',
+            labelIds: sub.labelIds ?? [],
+            startDate: null,
+            dueDate: sub.dueDate ?? null,
+            cycleId: null,
+            milestoneId: sub.milestoneId,
+            customFields: {},
+        },
+        { open: !isClosedCategory(state.category), projected: () => true, subject: { kind: 'templateItem', title } },
+    );
+    if (!checked.values.description) descriptionText = null;
+    sub = {
+        ...sub,
+        priority: (checked.values.priority ?? 'NONE') as WorkItemPriority,
+        labelIds: checked.values.labelIds ?? [],
+        dueDate: (checked.values.dueDate as string | null | undefined) ?? null,
+        milestoneId: checked.values.milestoneId ?? null,
+    };
     const number = await ProjectRepository.claimNumber(db, ctx, project.id);
     const sortKey = await sortKeyForPosition(db, ctx, project.id, undefined);
     const effects = stateTransitionEffects('BACKLOG', state.category, {}, new Date());
-    const title = sanitizePlainText(sub.title).trim();
-    if (!title) throw badRequest('A template item needs a title.');
     const row = await WorkItemRepository.create(db, ctx, {
         projectId: project.id,
         teamId: project.teamId,
@@ -610,9 +744,10 @@ export async function insertTemplateItemInTx(
             parentId: sub.parentId,
             ...(sub.templateId ? { templateId: sub.templateId } : {}),
             ...(sub.projectTemplateId ? { projectTemplateId: sub.projectTemplateId } : {}),
+            ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
         },
     });
-    return { row, key };
+    return { row, key, skipped: checked.skipped };
 }
 
 export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput): Promise<CreatedWorkItemDto> {
@@ -674,8 +809,22 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         // The document is the description's own column: the audit names `description` only.
         const changedFields = Object.keys(patch).filter((f) => f !== 'descriptionJson');
         if (changedFields.length === 0) return readWorkItem(db, ctx, v, id);
+        // The field set (A10b; Islestone's decision 109): of the item's type, or
+        // of the new type, whose whole set the item must then fill.
+        const open = !isClosedCategory(before.stateCategory);
+        const named: FieldValues = {};
+        if (patch.description !== undefined) named.description = patch.description;
+        if (patch.priority !== undefined) named.priority = patch.priority;
+        if (patch.startDate !== undefined) named.startDate = patch.startDate;
+        if (patch.dueDate !== undefined) named.dueDate = patch.dueDate;
+        const fieldSet = await loadFieldSet(db, ctx, patch.typeId ?? before.typeId, before.projectId);
+        checkWrite(fieldSet, named, { open });
         if (patch.startDate !== undefined || patch.dueDate !== undefined) {
             assertStartNotAfterDue(patch.startDate !== undefined ? patch.startDate : before.startDate, patch.dueDate !== undefined ? patch.dueDate : before.dueDate);
+        }
+        if (patch.typeId) {
+            const current = await WorkItemRepository.getById(db, ctx, v, id);
+            if (current) checkTypeChange(fieldSet, { ...itemFieldValues(current), ...named }, { open });
         }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, patch);
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
@@ -741,6 +890,7 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
         await WorkItemRepository.lockForWrite(db, ctx, [id]);
         const item = await loadWritableItem(db, ctx, v, id);
         if (item.assigneeId === input.assigneeId) return readWorkItem(db, ctx, v, id);
+        await assertFieldWrite(db, ctx, item, { assigneeId: input.assigneeId });
         if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { assigneeId: input.assigneeId });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
@@ -775,6 +925,7 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
         await WorkItemRepository.lockForWrite(db, ctx, [id]);
         const item = await loadWritableItem(db, ctx, v, id);
         if (item.waitingOnUserId === input.userId) return readWorkItem(db, ctx, v, id);
+        await assertFieldWrite(db, ctx, item, { waitingOnUserId: input.userId });
         if (input.userId) {
             if (isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
             await assertActiveMember(db, ctx, input.userId, 'waitingOn');

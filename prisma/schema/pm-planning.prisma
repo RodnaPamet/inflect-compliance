@@ -158,6 +158,8 @@ enum RecurrenceHold {
   PROJECT_ARCHIVED
   ENDED
   HELD_BY_MEMBER
+  /// A10b: the copy would leave a field its type requires empty.
+  FIELD_SET_UNMET
 
   @@schema("pm")
 }
