@@ -13,10 +13,11 @@ import { useMemo } from 'react';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import { pmSend } from '@/lib/pm/data/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ActivityPage, CommentsPage, LinkRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
 
+import { useRefusalText } from './use-field-sets';
 import { useWorkItemCache, workItemDetailPath } from './work-item-cache';
 
 export const itemPaths = (id: string) => {
@@ -62,10 +63,11 @@ export function useWorkItemCollab(id: string) {
     const toast = useToast();
     const triggerUndo = useToastWithUndo();
     const t = useTranslations('modules.pm.workItems.toast');
+    const refusalText = useRefusalText();
 
     return useMemo(() => {
         const paths = itemPaths(id);
-        const reason = (err: unknown) => (err instanceof ApiClientError && err.reason ? err.reason : t('failed'));
+        const reason = (err: unknown) => refusalText(err, t('failed'));
         const fail = (err: unknown) => toast.error(reason(err));
         const revalidateWatching = () => cache.revalidateLists((f) => !!f.watching);
 
@@ -203,5 +205,5 @@ export function useWorkItemCollab(id: string) {
                 removeWithUndo<LinkRow[]>(paths.links, (l) => (l ?? []).filter((x) => x.id !== linkId), t('linkRemoved'), () => pmSend('DELETE', apiUrl(`${paths.links}/${linkId}`)));
             },
         };
-    }, [id, cache, apiUrl, toast, triggerUndo, t]);
+    }, [id, cache, apiUrl, toast, triggerUndo, t, refusalText]);
 }

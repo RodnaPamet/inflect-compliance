@@ -3,13 +3,14 @@
 /**
  * The PM module's settings → Work item types: create, rename, archive and
  * unarchive. An archived type stays on the items that have it and is refused
- * for new ones. Names only: icon, colour and order are the API's.
+ * for new ones. Names only: icon, colour and order are the API's. A type's
+ * name opens its fields (A10b).
  *
  * Islestone module A4a: Islestone's `WorkItemTypesSettings.tsx`, same
- * licensor, cut to A2's types (field sets, review steps and the Question
- * preset are later parts).
+ * licensor (review steps and the Question preset are later parts).
  */
 import { Plus } from 'lucide-react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
@@ -21,7 +22,9 @@ import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { createColumns } from '@/components/ui/table';
 
-import { refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsType, useSettingsApi, useWorkItemTypes } from './settings-data';
+import { useTenantHref } from '@/lib/tenant-context-provider';
+
+import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsType, useSettingsApi, useWorkItemTypes } from './settings-data';
 import { SettingsFormModal } from './SettingsFormModal';
 
 type Editing = { mode: 'create' } | { mode: 'rename'; type: SettingsType } | null;
@@ -29,6 +32,7 @@ type Editing = { mode: 'create' } | { mode: 'rename'; type: SettingsType } | nul
 export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.settings');
     const toast = useToast();
+    const tenantHref = useTenantHref();
     const { data, error, isLoading } = useWorkItemTypes();
     const { send, revalidate } = useSettingsApi();
     const [editing, setEditing] = useState<Editing>(null);
@@ -45,7 +49,11 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
             }
         };
         return createColumns<SettingsType>([
-            { id: 'name', header: t('types.col.name'), cell: ({ row }) => <span className="text-content-emphasis">{row.original.name}</span> },
+            { id: 'name', header: t('types.col.name'), cell: ({ row }) => (
+                    <Link href={tenantHref(PM_SETTINGS_PAGES.type(row.original.id))} className="text-content-emphasis hover:underline">
+                        {row.original.name}
+                    </Link>
+                ) },
             { id: 'status', header: t('types.col.status'), cell: ({ row }) => (row.original.archivedAt ? t('common.archived') : t('common.active')) },
             ...(canManage
                 ? [
@@ -80,7 +88,7 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
                   ]
                 : []),
         ]);
-    }, [t, canManage, send, revalidate, toast]);
+    }, [t, canManage, send, revalidate, toast, tenantHref]);
 
     const submit = async (): Promise<string | null> => {
         if (!editing) return null;
