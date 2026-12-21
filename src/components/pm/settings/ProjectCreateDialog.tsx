@@ -18,13 +18,15 @@
  * holds is told after the create.
  *
  * Islestone module A4b: Islestone's `ProjectCreateDialog.tsx`, same licensor,
- * cut to A2's project (no due date or initiative yet).
+ * cut to A2's project (no initiative yet); A14c adds its due date.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
+import { DatePicker } from '@/components/ui/date-picker/date-picker';
+import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
@@ -53,6 +55,7 @@ export function ProjectCreateDialog({
     const [teamId, setTeamId] = useState('');
     const [keyPrefix, setKeyPrefix] = useState('');
     const [templateId, setTemplateId] = useState('');
+    const [dueDate, setDueDate] = useState<string | null>(null);
     const { data: templates } = useProjectTemplates(open);
 
     // Each opening starts empty: reset on the closed-to-open transition only,
@@ -65,6 +68,7 @@ export function ProjectCreateDialog({
             setTeamId('');
             setKeyPrefix('');
             setTemplateId('');
+            setDueDate(null);
         }
     }
 
@@ -82,6 +86,7 @@ export function ProjectCreateDialog({
                 name: value,
                 keyPrefix: keyPrefix.trim().toUpperCase(),
                 ...(templateId ? { templateId } : {}),
+                ...(dueDate ? { dueDate } : {}),
             });
             toast.success(t('projects.created', { name: value }));
             const skipped = project.fromTemplate?.skipped ?? [];
@@ -146,6 +151,9 @@ export function ProjectCreateDialog({
                     autoComplete="off"
                     className="font-mono"
                 />
+            </FormField>
+            <FormField label={t('projects.dueDate')} description={t('projects.dueDateHint')}>
+                <DatePicker id="pm-project-due-date-input" value={parseYMD(dueDate)} onChange={(d) => setDueDate(toYMD(d))} clearable />
             </FormField>
         </SettingsFormModal>
     );

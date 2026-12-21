@@ -343,6 +343,7 @@
       "pmWorkItems": "Work items",
       "pmSettings": "Islestone settings",
       "pmTeams": "Teams",
+      "pmWorkingCalendars": "Working calendars",
       "pmWorkItemTypes": "Work item types",
       "pmCycles": "Cycles",
       "pmProject": "Project",
@@ -28853,11 +28854,23 @@
             "name": "Name",
             "key": "Key",
             "team": "Team",
+            "dueDate": "Due date",
             "status": "Status"
           },
           "archived": "Archived",
           "active": "Active",
-          "empty": "No projects yet."
+          "empty": "No projects yet.",
+          "dueDate": {
+            "label": "Due {date}",
+            "none": "No due date",
+            "change": "Change due date",
+            "title": "Due date of {name}",
+            "hint": "A date every work item in the project should be finished by. It moves no date.",
+            "field": "Due date",
+            "saved": "Due date saved",
+            "save": "Save",
+            "failed": "The due date could not be saved. Try again."
+          }
         },
         "activity": {
           "commented": "commented",
@@ -29231,6 +29244,11 @@
             "title": "Intake",
             "body": "Which projects take requests, who is told about new ones, and the forms members send them through.",
             "open": "Manage intake"
+          },
+          "workingCalendars": {
+            "title": "Working calendars",
+            "body": "The working weekdays, holidays and time zone that working days are counted on, for the workspace and for each team.",
+            "open": "Manage working calendars"
           }
         },
         "common": {
@@ -29352,7 +29370,8 @@
           "labels": "Labels",
           "projects": "Projects",
           "projectTemplates": "Project templates",
-          "intake": "Intake"
+          "intake": "Intake",
+          "workingCalendars": "Working calendars"
         },
         "projects": {
           "title": "Projects",
@@ -29372,6 +29391,7 @@
             "name": "Name",
             "key": "Key",
             "team": "Team",
+            "dueDate": "Due date",
             "status": "Status"
           },
           "created": "Project {name} created",
@@ -29396,7 +29416,13 @@
           "saveAsTemplateSubmit": "Save template",
           "savedAsTemplate": "Saved {name} as a project template.",
           "includeItems": "Include open work items",
-          "includeItemsHint": "Its open work items and their open sub-items become the new project's starter work items."
+          "includeItemsHint": "Its open work items and their open sub-items become the new project's starter work items.",
+          "dueDate": "Due date",
+          "dueDateHint": "Optional. A date every work item in the project should be finished by. It moves no date.",
+          "editDueDate": "Change due date",
+          "editDueDateNamed": "Change the due date of {name}",
+          "editDueDateTitle": "Due date of {name}",
+          "dueDateSaved": "Due date of {name} saved"
         },
         "projectTemplates": {
           "title": "Project templates",
@@ -29494,6 +29520,62 @@
             "URL": "Web address",
             "CHECKBOX": "Checkbox"
           }
+        },
+        "workingCalendars": {
+          "title": "Working calendars",
+          "description": "Working days are counted on these. A team's own calendar replaces the workspace's for its work items. Changing a calendar moves no date already set.",
+          "readOnly": "Only Islestone admins change working calendars.",
+          "loadFailed": "The working calendars could not be loaded. Try again.",
+          "failed": "That did not work. Try again.",
+          "saved": "Working calendar saved",
+          "workspaceHeading": "Workspace calendar",
+          "defaultNote": "Not saved yet: the workspace counts Monday to Friday, with no holidays, in {timeZone}. Saving or adding a holiday keeps it.",
+          "name": "Name",
+          "nameRequired": "A working calendar needs a name.",
+          "timeZone": "Time zone",
+          "timeZoneHint": "Today is this time zone's date for the calendar's work items.",
+          "workingWeekdays": "Working weekdays",
+          "weekdaysRequired": "Choose at least one working weekday.",
+          "weekday": {
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday",
+            "7": "Sunday"
+          },
+          "save": "Save working calendar",
+          "holidaysHeading": "Holidays",
+          "holidayResource": "holiday",
+          "holidaysResource": "holidays",
+          "noHolidays": "No holidays yet",
+          "holidayDay": "Date",
+          "holidayName": "Holiday",
+          "actions": "Actions",
+          "addHoliday": "Add holiday",
+          "dayRequired": "Choose the holiday's date.",
+          "holidayNameRequired": "Name the holiday.",
+          "removeHoliday": "Remove",
+          "removeHolidayNamed": "Remove the holiday {name} ({day})",
+          "holidayRemoved": "Holiday {name} ({day}) removed",
+          "copyYear": "Copy {from}'s holidays to {to}",
+          "copyWorkspace": "Copy the workspace's holidays",
+          "copied": "{count, plural, one {# holiday added} other {# holidays added}}. Check the ones whose date moves each year.",
+          "nothingToCopy": "Nothing to copy: those dates are already here.",
+          "teamsHeading": "Team calendars",
+          "teamsBody": "A team with its own calendar counts working days on it instead of the workspace's.",
+          "noTeams": "No teams yet",
+          "teamOwn": "Its own calendar",
+          "teamUsesWorkspace": "Uses the workspace calendar",
+          "teamTitle": "Working calendar of {team}",
+          "teamDescription": "The team's own working calendar replaces the workspace's for the team's work items.",
+          "teamUsesWorkspaceHeading": "Uses the workspace calendar",
+          "teamUsesWorkspaceBody": "This team counts working days on the workspace calendar. Give it its own to set other working weekdays, holidays or a time zone.",
+          "giveOwn": "Give this team its own calendar",
+          "teamCalendarHeading": "Team calendar",
+          "useWorkspace": "Use the workspace calendar",
+          "teamCalendarRemoved": "{team} uses the workspace calendar again"
         },
         "typeFields": {
           "title": "{type} fields",
