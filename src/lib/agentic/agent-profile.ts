@@ -748,7 +748,7 @@ const RUNS_MEMORY_REMEMBER: Readonly<Record<AgentDriver, boolean>> = {
     static: false,
     flue: false,
     'tool-runner': true,
-    'managed-agents': false,
+    'managed-agents': true,
 };
 
 export function runsMemoryRemember(driver: AgentDriver): boolean {
