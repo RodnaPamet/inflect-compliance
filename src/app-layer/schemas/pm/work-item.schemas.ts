@@ -76,6 +76,8 @@ export const SetWorkItemStateSchema = z.object({ stateId: Id }).strict();
 export const AssignWorkItemSchema = z.object({ assigneeId: Id.nullable() }).strict();
 /** The person an open item waits on, or nobody (A10a). */
 export const SetWorkItemWaitingOnSchema = z.object({ userId: Id.nullable() }).strict();
+/** Mark a comment of the item as its answer (A10c). `stateId` chooses the Done state an open item moves to. */
+export const MarkWorkItemAnswerSchema = z.object({ commentId: Id, stateId: Id.nullish() }).strict();
 
 /** The list's query: the 2.2 filters and the sorts (A5b); `cf.<fieldId>` conditions are read apart (`splitListQuery`). */
 export const WorkItemQuerySchema = z

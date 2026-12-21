@@ -9,7 +9,9 @@
  *     by its lines), stored encrypted beside its projection; the author
  *     edits, the author or one who administers the module deletes (an
  *     administrator's delete of another person's comment is moderation,
- *     audited `COMMENT_MODERATED`); deletes are soft;
+ *     audited `COMMENT_MODERATED`); deletes are soft; the item's marked answer
+ *     is neither edited nor deleted until the answer is cleared (A10c, 409
+ *     `ANSWER_LOCKED`; the trigger `comment_answer_not_deleted` behind it);
  *   - watching and unwatching are mutations and are audited; watching another
  *     person takes `pm_work_items.edit`, oneself `pm_work_items.view`;
  *   - links are `WorkItemLink` rows (a URL, pull request or commit);
@@ -17,24 +19,25 @@
  *     comments, newest first, one keyset page over `(createdAt, id)`; the
  *     entries name changed fields, never a description or a comment's text.
  *
- * Islestone's later branches (mentions, attachments, search vectors, the
- * marked answer, automation events, bells and the watcher fan-out, page
- * links) wait for their areas.
+ * Islestone's later branches (mentions, attachments, search vectors,
+ * automation events, bells and the watcher fan-out, page links) wait for
+ * their areas.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
-import { commentAffordances, commentDeleteBasis, mayEditComment } from '@/app-layer/policies/pm/comment';
+import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
 import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
-import { badRequest, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 
+import { answerShownInTx } from './field-set';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
 import { refusePm } from './policy';
 import { keyOf, loadVisibleItem, loadWritableItem } from './work-item-shared';
@@ -56,12 +59,14 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         throw err;
     }
     return runInPmReadContext(ctx, async (db) => {
-        await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
+        const item = await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const rows = await CommentRepository.list(db, ctx, workItemId, { limit, cursor });
         const page = computeKeysetPage(rows, limit, COMMENT_ORDER);
         // Each comment carries what the reader may do with it (A3b), asked here
         // so the panel never restates the rule.
-        return { ...page, items: page.items.map(({ bodyJson, ...c }) => ({ ...c, body: itemTextFromStored(c.body, bodyJson), affordances: commentAffordances(ctx, c) })) };
+        const mayMark = page.items.length > 0 && mayEditWorkItems(ctx) && !item.project.archivedAt && (await answerShownInTx(db, ctx, item));
+        const answer = { answerCommentId: item.answerCommentId, mayMark };
+        return { ...page, items: page.items.map(({ bodyJson, ...c }) => ({ ...c, body: itemTextFromStored(c.body, bodyJson), affordances: commentAffordances(ctx, c, answer) })) };
     });
 }
 
@@ -98,10 +103,15 @@ export async function editComment(ctx: RequestContext, workItemId: string, comme
     await assertCanCommentOnWorkItems(ctx, workItemId);
     const text = cleanBody(input.body);
     await runInPmContext(ctx, async (db) => {
-        await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
+        // The item's row first, as marking takes it: an edit and a mark of the
+        // same comment follow each other.
+        await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
+        const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const comment = await CommentRepository.get(db, ctx, workItemId, commentId);
         if (!comment) throw notFound('Comment not found');
         if (!mayEditComment(ctx, comment)) await refusePm(ctx, 'PmComment', commentId, 'COMMENT_EDIT_AUTHOR_ONLY', "Only the comment's author can edit it.");
+        // State, not authority: refused, not audited (Islestone's decision 113).
+        if (isMarkedAnswer(comment, item)) throw new ConflictError("This comment is the work item's answer. Clear the answer first, then edit it.", { reason: 'ANSWER_LOCKED' });
         await CommentRepository.edit(db, ctx, workItemId, commentId, { body: text.plainText, bodyJson: text.json });
         await logEvent(db, ctx, {
             action: 'COMMENT_EDITED',
@@ -118,13 +128,15 @@ export async function editComment(ctx: RequestContext, workItemId: string, comme
 export async function deleteComment(ctx: RequestContext, workItemId: string, commentId: string) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     return runInPmContext(ctx, async (db) => {
-        await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
+        await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
+        const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const comment = await CommentRepository.get(db, ctx, workItemId, commentId);
         if (!comment) throw notFound('Comment not found');
         const basis = commentDeleteBasis(ctx, comment);
         if (!basis) {
             await refusePm(ctx, 'PmComment', commentId, 'COMMENT_DELETE_AUTHOR_OR_ADMIN', "Only the comment's author or one who administers projects can delete it.");
         }
+        if (isMarkedAnswer(comment, item)) throw new ConflictError("This comment is the work item's answer. Clear the answer first, then delete it.", { reason: 'ANSWER_LOCKED' });
         await CommentRepository.softDelete(db, ctx, workItemId, commentId);
         // An administrator removing someone else's comment is moderation, and the trail says so.
         const moderation = basis === 'moderation';

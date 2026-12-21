@@ -319,8 +319,8 @@ describeFn('the PM work items', () => {
         expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'COMMENT_MODERATED', entityId: mine.id } })).toBe(1);
         expect((await listComments(member, item.id)).items.map((c) => c.id)).toEqual([theirs.id]);
         // Each comment carries what the reader may do with it, asked on the server.
-        expect((await listComments(member, item.id)).items[0]!.affordances).toEqual({ edit: false, delete: false });
-        expect((await listComments(owner, item.id)).items[0]!.affordances).toEqual({ edit: true, delete: true });
+        expect((await listComments(member, item.id)).items[0]!.affordances).toEqual({ edit: false, delete: false, markAnswer: false, isAnswer: false });
+        expect((await listComments(owner, item.id)).items[0]!.affordances).toEqual({ edit: true, delete: true, markAnswer: false, isAnswer: false });
         // The stored text is ciphertext, by the manifest.
         const raw = await prisma.$queryRaw<Array<{ body: string }>>`SELECT "body" FROM pm."PmComment" WHERE "id" = ${theirs.id}`;
         expect(raw[0]!.body).not.toContain('from the owner');
