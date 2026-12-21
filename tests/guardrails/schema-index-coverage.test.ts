@@ -873,6 +873,26 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    // ── ERP's master records (Inflect Business P14.1) ──
+    ErpCustomer:
+        'usecases/erp/master-records.ts::listErpCustomers pages a workspace\'s customers: equality on tenantId, ' +
+        'ORDER BY customerNumber, id with a cursor, take + 1, served by the unique [tenantId, customerNumber]; a status ' +
+        'filter and a name-key search narrow the same rows ([tenantId, status, legalNameKey] serves the import\'s duplicate check).',
+    ErpSupplier:
+        'usecases/erp/master-records.ts::listErpSuppliers, the same shape as ErpCustomer over the unique ' +
+        '[tenantId, supplierNumber]; the Vendor link is the unique [tenantId, vendorId].',
+    ErpItem:
+        'usecases/erp/master-records.ts::listErpItems pages items: equality on tenantId, ORDER BY sku, id with a cursor, ' +
+        'take + 1, served by the unique [tenantId, sku].',
+    ErpUnit:
+        'usecases/erp/master-records.ts::listErpUnits lists a workspace\'s units (equality on tenantId, ORDER BY unitCode, ' +
+        'take 200), served by the unique [tenantId, unitCode].',
+    ErpTaxRegistration:
+        'usecases/erp/master-records.ts reads one record\'s registrations (equality on tenantId and customerId or ' +
+        'supplierId, take 50), served by [tenantId, customerId] / [tenantId, supplierId].',
+    ErpCrmMapping:
+        'usecases/erp/record-mappings.ts reads the mappings in force for one CRM or ERP record (served by the partial uniques ' +
+        'and [tenantId, crmEntity, crmRecordId]) and lists a workspace\'s mappings bounded at take 200 over [tenantId, ...].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
