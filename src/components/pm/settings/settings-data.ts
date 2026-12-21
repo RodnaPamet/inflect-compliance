@@ -14,6 +14,7 @@ import { useSWRConfig } from 'swr';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import type { BuiltInField, FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
+import type { TeamWorkingCalendarData, WorkingCalendarsOverview } from '@/lib/pm/scheduling/working-calendar';
 import type { ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import type { WorkflowStateCategory } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -54,6 +55,8 @@ export interface SettingsProject {
     teamId: string;
     name: string;
     keyPrefix: string;
+    /** The project's deadline, `YYYY-MM-DD` (A14b); absent on an answer that carries none. */
+    dueDate?: string | null;
     version: number;
     archivedAt: string | null;
 }
@@ -94,6 +97,9 @@ export const SETTINGS_PATHS = {
     /** Every project template, archived included, with counts (Settings → Project templates). */
     projectTemplatesAll: '/pm/project-templates?includeArchived=true',
     projectTemplate: (id: string) => `/pm/project-templates/${encodeURIComponent(id)}`,
+    /** The workspace's working calendar and which teams have their own (A14); its writes go to the same path. */
+    workingCalendars: '/pm/working-calendar',
+    teamWorkingCalendar: (teamId: string) => `/pm/teams/${encodeURIComponent(teamId)}/working-calendar`,
 } as const;
 
 /** The settings pages, under the admin console's PM section (decision 822). */
@@ -107,6 +113,8 @@ export const PM_SETTINGS_PAGES = {
     projects: '/admin/pm/projects',
     projectTemplates: '/admin/pm/project-templates',
     intake: '/admin/pm/intake',
+    workingCalendars: '/admin/pm/working-calendars',
+    teamWorkingCalendar: (teamId: string) => `/admin/pm/working-calendars/${encodeURIComponent(teamId)}`,
 } as const;
 
 export const useTeams = () => useTenantSWR<SettingsTeam[]>(SETTINGS_PATHS.teams);
@@ -119,6 +127,8 @@ export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labe
 /** The live project templates, read only while `enabled` (a dialog that is open). */
 export const useProjectTemplates = (enabled = true) => useTenantSWR<ProjectTemplateSummary[]>(enabled ? SETTINGS_PATHS.projectTemplates : null);
 export const useAllProjectTemplates = () => useTenantSWR<ProjectTemplateSummary[]>(SETTINGS_PATHS.projectTemplatesAll);
+export const useWorkingCalendars = () => useTenantSWR<WorkingCalendarsOverview>(SETTINGS_PATHS.workingCalendars);
+export const useTeamWorkingCalendar = (teamId: string) => useTenantSWR<TeamWorkingCalendarData>(SETTINGS_PATHS.teamWorkingCalendar(teamId));
 
 /** The refusal a person reads: the server's sentence (`reason`), or `fallback`. */
 export function refusalText(err: unknown, fallback: string): string {
