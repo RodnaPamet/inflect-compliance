@@ -6,7 +6,8 @@
  * told so once; the section pages offer no writes to them.
  *
  * Islestone module A4a: Islestone's `SettingsOverview.tsx`, same licensor, cut
- * to A2's sections; Project templates joined with A7c3b, Intake with A8b.
+ * to A2's sections; Project templates joined with A7c3b, Intake with A8b,
+ * Working calendars with A14c.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -18,7 +19,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PM_SETTINGS_PAGES, type PmSettingsAffordances, useAllProjectTemplates, useLabels, useProjects, useTeams, useWorkItemTypes } from './settings-data';
 
-const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake'] as const;
+const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'workingCalendars'] as const;
 type SectionKey = (typeof SECTIONS)[number];
 
 const SECTION_PATH: Record<SectionKey, string> = {
@@ -28,6 +29,7 @@ const SECTION_PATH: Record<SectionKey, string> = {
     projects: PM_SETTINGS_PAGES.projects,
     projectTemplates: PM_SETTINGS_PAGES.projectTemplates,
     intake: PM_SETTINGS_PAGES.intake,
+    workingCalendars: PM_SETTINGS_PAGES.workingCalendars,
 };
 
 export function SettingsOverview({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
@@ -47,6 +49,8 @@ export function SettingsOverview({ affordances, back }: { affordances: PmSetting
         projectTemplates: projectTemplates.data?.filter((x) => !x.archived).length,
         // Which projects take requests is read under pm_intake.manage, on the page itself.
         intake: undefined,
+        // Not a list: the workspace always counts on one calendar.
+        workingCalendars: undefined,
     };
     const readOnly = !affordances.manageWorkConfig && !affordances.createProject;
 
