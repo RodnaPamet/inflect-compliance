@@ -279,6 +279,15 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // CRM's own system principal in that workspace
             // (`usecases/crm/booking-public.ts`). Mirrors `crm-quote-document`.
             'crm-booking',
+            // Islestone module A9b — `/api/pm-intake/forms/[publicId]` and
+            // `/api/pm-intake/confirm`, a PM public intake form's submit and
+            // its requester's address confirmation. The caller has no session;
+            // the workspace comes from the form row found by its unguessable
+            // `publicId` or the request row found by its token's SHA-256,
+            // never from the request; everything after that runs in that
+            // workspace as its system user (`usecases/pm/intake-public.ts`).
+            // Mirrors `crm-intake`.
+            'pm-intake',
         ]);
 
         // Legacy routes are allowed as documented thin wrappers

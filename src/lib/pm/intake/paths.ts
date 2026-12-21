@@ -1,7 +1,7 @@
 /**
- * The PM module's intake pages' paths, under `/t/<slug>` (Islestone module
- * A8; Islestone's `src/lib/intake/paths.ts`, same licensor, without the
- * public form's path, which comes with A9). Client-safe.
+ * The PM module's intake pages' paths (Islestone module A8; Islestone's
+ * `src/lib/intake/paths.ts`, same licensor): under `/t/<slug>`, and the
+ * public pages at the site root (A9b, decision 823). Client-safe.
  */
 
 /** The workspace's Intake page, optionally opened on one request. */
@@ -22,4 +22,17 @@ export function intakeFormsPath(): string {
 /** The page a member sends a request through one internal form on. */
 export function intakeFormPath(formId: string): string {
     return `/pm/forms/${encodeURIComponent(formId)}`;
+}
+
+/**
+ * A public form's page, at the site root, outside `/t/`: the link carries the
+ * form's random public id and nothing about the workspace.
+ */
+export function publicIntakeFormPath(publicId: string): string {
+    return `/pm-forms/${encodeURIComponent(publicId)}`;
+}
+
+/** The page an outside requester confirms their address on, from the emailed link. */
+export function publicIntakeConfirmPath(token: string): string {
+    return `/pm-forms/confirm/${encodeURIComponent(token)}`;
 }

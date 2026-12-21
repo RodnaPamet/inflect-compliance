@@ -108,6 +108,15 @@ export type RlsBypassReason =
     | 'admin-script'
     /** Library import / bootstrap of global catalogue data. */
     | 'library-import'
+    /**
+     * A PM public intake form's link (`IntakeForm.publicId`) or a requester's
+     * confirmation link (`IntakeRequest.confirmTokenHash`), resolved to its
+     * workspace before any workspace is known (Islestone module A9b). One
+     * narrow read each; everything after runs in the workspace's context.
+     * Used only by `src/app-layer/usecases/pm/intake-public.ts`
+     * (`tests/guards/pm-public-intake-boundary.test.ts`).
+     */
+    | 'pm-public-intake-resolve'
     /** Tests exercising the bypass path itself. */
     | 'test';
 
@@ -169,6 +178,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'seed',
     'admin-script',
     'library-import',
+    'pm-public-intake-resolve',
     'test',
 ]);
 
