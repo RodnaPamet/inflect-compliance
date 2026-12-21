@@ -2036,6 +2036,57 @@ As built (A9a, the module email seam and the requester emails):
   module's tree as ported (`src/app-layer/<layer>/pm/`, `src/lib/pm/`,
   `src/components/pm/`, the module's pages and routes).
 
+As built (A9b, public intake forms on the server):
+- **A form for anyone with the link** (access `PUBLIC`): someone with no
+  session sends a request with `POST /api/pm-intake/forms/<publicId>`. Off in
+  production until `PM_INTAKE_PUBLIC_FORMS=1`; closed, no form can be made
+  public (409 `PUBLIC_FORMS_CLOSED`) and every public path is the same 404.
+- **One 404**: an unknown or malformed id, a members' form, an unpublished or
+  archived one, an archived project or one whose intake is off, a deleted
+  workspace and a workspace that does not hold PM in full answer the same body
+  (`publicFormNotFound`). The pre-workspace reads are one indexed row each
+  under `runWithoutRls({ reason: 'pm-public-intake-resolve' })`, in
+  `usecases/pm/intake-public.ts` alone; the rest runs in the found workspace
+  as its system user. The page's view (`getPublicIntakeForm`, for A9b2) holds
+  the form's name, definition and token, without the custom fields' ids.
+- **The gates, in Islestone's order** (`lib/pm/intake/public/http.ts`, then the
+  usecase): the switch; 5 posts a minute and 30 an hour per address and form;
+  no cross-site post (403); `application/json` only (415); a 64 KB body read
+  through a capped stream (413); the form (404); the envelope (400); the
+  signed form token (this form, this version, 3 seconds to 24 hours old); the
+  proof-of-work; the trap field, answered as a success and stored nowhere; the
+  form's own compiled schema; then, under the form's row lock, the form's
+  daily cap (its column, 200) and the workspace's (2,000), counted from the
+  database (429 `FORM_RESTING`). The token's nonce is unique per workspace, so
+  a replay fails inside the insert's transaction (409).
+- **The edge**: `PUBLIC_API_REGEXES` opens the two paths and nothing beside
+  them, as CRM's intake (decision 823), where Islestone uses its machine-caller
+  prefixes; `pmPublicIntakeRateKey` meters them first, by address alone, as the
+  Platform's edge keys every anonymous path (#6663), where Islestone keys a form
+  by its id too: an id the caller types would open a fresh budget each time.
+- **The columns** (migration `20261219280000_pm_intake_public`, on
+  `IntakeRequest`): the requester's name and address, both encrypted; the
+  address's keyed hash (`requesterAddressHash`, `hashForLookup` under
+  `pm-intake:email:`, so it matches no other table's); whether they asked for
+  updates and when they confirmed; the confirmation token's SHA-256; the form
+  token's nonce. Seven CHECKs keep them in step. All three requester columns
+  are `PERSON_COLUMNS`, and no audit entry holds them.
+- **The requester** may tick "Email me about this request": one email a day
+  per address and form asks them to confirm it, and
+  `POST /api/pm-intake/confirm` (never a GET: mail scanners follow links) does,
+  once, within 7 days, for that address on that form. Only then do accept,
+  decline (not as spam) and merge send A9a's notices; a decision made before
+  is sent on confirming. The Intake detail answers their name, address and
+  whether updates were asked for or confirmed.
+- **Changed from Islestone**: the trap's made-up reference uses a real
+  reference's alphabet (Islestone's is hexadecimal, which a script could tell
+  apart); the fast-check properties are drawn from fixed seeds.
+- **Built later**: the public pages `/pm-forms/<publicId>` and
+  `/pm-forms/confirm/<token>`, and the builder's public settings (A9b2);
+  blocked senders, asked after the form's lock and answered like the trap, with
+  inbound email (A9c); the notify list's bell (A12); automation events (A35).
+  The daily cap is a column with no setting, as in Islestone.
+
 As built (A10a, waiting on):
 - **The person an item waits on**: `WorkItem.waitingOnUserId`, beside the
   assignee and never instead of them, keyed `(waitingOnUserId, tenantId)` to

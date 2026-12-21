@@ -507,6 +507,27 @@ export const CRM_INTAKE_READ_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * A request through a PM public intake form (Islestone module A9b; its
+ * decision 88): 5 a minute and 30 an hour per IP and form, beside the form's
+ * own daily caps counted in the database.
+ */
+export const PM_INTAKE_PUBLIC_SUBMIT_LIMIT: RateLimitConfig = {
+    maxAttempts: 5,
+    windowMs: 60 * 1000,
+};
+
+export const PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT: RateLimitConfig = {
+    maxAttempts: 30,
+    windowMs: 60 * 60 * 1000,
+};
+
+/** A PM public form's requester confirming their address: 10 a minute per IP. */
+export const PM_INTAKE_CONFIRM_LIMIT: RateLimitConfig = {
+    maxAttempts: 10,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Opening a CRM quote customer link (Inflect Business P06.3a): 30 per minute
  * per IP. A customer opens an offer a handful of times; the budget bounds a
  * caller guessing tokens (256 random bits each) and a link passed around too

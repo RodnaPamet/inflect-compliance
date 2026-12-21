@@ -288,6 +288,19 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'projectId', 'status', 'createdAt'],
         justification: "IntakeRepository.listRequests of one project's requests (a project's Intake page), the same order.",
     },
+    {
+        model: 'IntakeRequest',
+        fields: ['tenantId', 'channel', 'createdAt'],
+        justification:
+            "IntakeRepository.countChannelSince counts the workspace's public requests of the last 24 hours on every public submit "
+            + '(equality on tenantId and channel, a range on createdAt): the workspace daily cap (A9b).',
+    },
+    {
+        model: 'IntakeRequest',
+        fields: ['tenantId', 'requesterAddressHash', 'createdAt'],
+        justification:
+            "IntakeRepository.addressConfirmedOnForm and confirmAddressOnForm find one address's requests on a form by its keyed hash (A9b).",
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {

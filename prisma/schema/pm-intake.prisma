@@ -147,6 +147,25 @@ model IntakeRequest {
   /// The member who sent it (an internal form). An actor stamp: no FK, so
   /// the request outlives the membership.
   requesterUserId       String?
+  /// A public form's requester's name (A9b), when the form asks: personal
+  /// data, ENCRYPTED (manifest), sanitised, at most 100.
+  requesterDisplayName  String?
+  /// A public form's requester's address (A9b): personal data, ENCRYPTED
+  /// (manifest); matched only through `requesterAddressHash`.
+  requesterAddress      String?
+  /// `hashForLookup('pm-intake:email:' + address)`, the address's keyed hash.
+  requesterAddressHash  String?
+  /// The requester ticked "Email me about this request" (A9b).
+  updatesRequested      Boolean              @default(false)
+  /// The requester confirmed their address from the emailed link; notices
+  /// are sent only once this is set.
+  updatesConfirmedAt    DateTime?
+  /// SHA-256 of the confirmation link's token. Global, because the link is
+  /// resolved before any workspace is known.
+  confirmTokenHash      String?              @unique
+  /// The public form token's nonce: one request per token (unique per
+  /// workspace), so a replayed token fails inside the submit's transaction.
+  formTokenNonce        String?
   /// Date-only; back to PENDING on this day at 08:00 in `NOTIFICATIONS_TZ`.
   snoozedUntil          DateTime?            @db.Date
   snoozedByUserId       String?
@@ -181,6 +200,11 @@ model IntakeRequest {
   /// A form's own requests.
   @@index([tenantId, formId, createdAt])
   @@index([tenantId, requesterUserId, createdAt])
+  /// A requester's other requests on a form (an address confirmed once), A9b.
+  @@index([tenantId, requesterAddressHash, createdAt])
+  /// The workspace's daily cap on public requests, A9b.
+  @@index([tenantId, channel, createdAt])
+  @@unique([tenantId, formTokenNonce])
   @@index([tenantId, workItemId])
   @@index([tenantId, mergedIntoWorkItemId])
   @@index([tenantId, mergedIntoRequestId])

@@ -58,7 +58,7 @@ strength of a symmetric key or a hash, and each of these keeps a wide margin.
 | --- | --- | --- |
 | Field encryption at rest | AES-256-GCM | `src/lib/security/encryption.ts` |
 | Wrapping each workspace's data key | AES-256-GCM under the master key | `src/lib/security/tenant-key-manager.ts` |
-| Key derivation and keyed digests: subkeys, lookup hashes, change digests, sampling seeds, the answer seal, the MCP exchanged token, the SSO flow cookie | HKDF-SHA256, HMAC-SHA256 | `deriveSubkey`, `hashForLookup`, `keyedChangeDigest` and their callers |
+| Key derivation and keyed digests: subkeys, lookup hashes, change digests, sampling seeds, the answer seal, the MCP exchanged token, the PM public intake form token, the SSO flow cookie | HKDF-SHA256, HMAC-SHA256 | `deriveSubkey`, `hashForLookup`, `keyedChangeDigest` and their callers |
 | Outbound and inbound webhook signatures | HMAC-SHA256 | the audit stream (`src/app-layer/events/audit-stream.ts`), automation webhooks (`src/app-layer/automation/action-executor.ts`) and the inbound verifiers |
 | The session cookie | JWE, `dir` with A256GCM (NextAuth) | `src/auth.ts` |
 | Passwords | bcrypt, cost 12 | `src/lib/auth/` |

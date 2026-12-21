@@ -38,6 +38,8 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         ['POST', '/api/t/acme/devices/report', { authorization: 'Bearer icdt_testtoken123456' }],
         ['POST', '/api/trust/acme/access-request', {}],
         ['GET', '/api/trust/download/sometoken123', {}],
+        ['POST', '/api/pm-intake/forms/AbCdEfGhIjKlMnOpQrStUv', {}],
+        ['POST', '/api/pm-intake/confirm', {}],
     ])('%s %s reaches the handler (not 401) with no session cookie', async (method, path, headers) => {
         const res = await middleware(req(method, path, headers), {} as any);
         expect(res.status).not.toBe(401);
@@ -67,6 +69,22 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         const keys = (checkApiReadRateLimit as jest.Mock).mock.calls.map((c) => c[2] as string);
         expect(keys).toEqual(['crmbookingpage']);
         expect(keys.some((k) => k.includes(token))).toBe(false);
+    });
+
+    // Islestone module A9b: a PM public intake form's submit and the
+    // confirmation are metered by address alone, and a path under the root that
+    // is neither stays closed.
+    it('the PM public intake posts are metered before they reach their handlers, and refused over the limit', async () => {
+        const id = 'AbCdEfGhIjKlMnOpQrStUv';
+        await middleware(req('POST', `/api/pm-intake/forms/${id}`), {} as any);
+        await middleware(req('POST', '/api/pm-intake/forms/guess'), {} as any);
+        await middleware(req('POST', '/api/pm-intake/confirm'), {} as any);
+        expect((checkApiReadRateLimit as jest.Mock).mock.calls.map((c) => c[2])).toEqual(['pmintakeform', 'pmintakeform', 'pmintakeconfirm']);
+
+        (checkApiReadRateLimit as jest.Mock).mockResolvedValueOnce({ ok: false, response: new Response(null, { status: 429 }) });
+        expect((await middleware(req('POST', `/api/pm-intake/forms/${id}`), {} as any)).status).toBe(429);
+        expect((await middleware(req('GET', '/api/pm-intake/forms'), {} as any)).status).toBe(401);
+        expect((await middleware(req('GET', `/api/pm-intake/forms/${id}/requests`), {} as any)).status).toBe(401);
     });
 
     it('a CRM booking link page over its limit is refused before it renders', async () => {
