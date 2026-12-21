@@ -237,3 +237,110 @@ model ErpImportBatch {
   @@index([tenantId, createdAt])
   @@schema("public")
 }
+
+// ─── Books, fiscal periods and accounting policies (P14.2) ─────────────────
+//
+// A book is one legal entity's accounting register. Its periods are calendar
+// months, opened in order and closed for good, each carrying the currency its
+// entries were kept in (the lev before 2026-01-01, the euro from it). Its
+// accounting policy is a timeline of approved revisions, each frozen at
+// approval, so the VAT status, conversion rule, document series and time zone
+// a historical entry was made under can always be read back.
+//
+// All three are statutory accounting records (Accountancy Act, ten years,
+// U21): the tenant purge retains them (`TENANT_PURGE_RETAINED`), so their only
+// foreign keys are to the Tenant tombstone and to each other.
+
+/// One legal entity's accounting register.
+model ErpBook {
+  id              String        @id @default(cuid())
+  tenantId        String
+  /// Short code, unique in the workspace (`MAIN`, `BG01`).
+  code            String
+  /// The entity's legal name as the book shows it.
+  entityLabel     String
+  /// The entity's ЕИК / БУЛСТАТ, digits only.
+  taxpayerId      String
+  /// `BG` and the digits, when VAT-registered at opening.
+  vatNumber       String?
+  /// The book's functional currency today. Periods carry their own.
+  baseCurrency    String        @default("EUR")
+  /// IANA zone the book's dates are read in.
+  timeZone        String        @default("Europe/Sofia")
+  status          ErpBookStatus @default(OPEN)
+  version         Int           @default(1)
+  /// Plain id: a person's account is not purged with the tenant, and a
+  /// retained row must not hold a foreign key to a table the purge deletes.
+  createdByUserId String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  periods  ErpFiscalPeriod[]
+  policies ErpAccountingPolicy[]
+  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+  @@schema("public")
+}
+
+/// One calendar month of a book.
+model ErpFiscalPeriod {
+  id              String          @id @default(cuid())
+  tenantId        String
+  bookId          String
+  /// `YYYY-MM`.
+  periodCode      String
+  startsOn        DateTime        @db.Date
+  endsOn          DateTime        @db.Date
+  /// The currency the period's entries were kept in: BGN before 2026-01-01,
+  /// EUR from it (CHECK).
+  currency        String
+  status          ErpPeriodStatus @default(OPEN)
+  version         Int             @default(1)
+  createdByUserId String?
+  closedAt        DateTime?
+  closedByUserId  String?
+  createdAt       DateTime        @default(now())
+
+  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, periodCode])
+  @@index([tenantId, bookId, startsOn])
+  @@schema("public")
+}
+
+/// One revision of a book's accounting policy, in force from `effectiveFrom`
+/// until the next approved revision's.
+model ErpAccountingPolicy {
+  id                 String          @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// 1, 2, … per book, allocated under an advisory lock.
+  revision           Int
+  effectiveFrom      DateTime        @db.Date
+  vatStatus          ErpVatStatus
+  /// Named rule, e.g. `BGN_EUR_FIXED/1` (1 EUR = 1.95583 BGN).
+  conversionRule     String
+  /// `[{ documentKind, prefix, nextNumber }]`, sorted by kind.
+  documentSeriesJson Json
+  timeZone           String
+  /// SHA-256 of the canonical content above.
+  contentHash        String
+  status             ErpPolicyStatus @default(DRAFT)
+  draftedByUserId    String
+  decidedByUserId    String?
+  decidedAt          DateTime?
+  /// A closed code when REJECTED.
+  rejectionCode      String?
+  createdAt          DateTime        @default(now())
+
+  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, revision])
+  @@index([tenantId, bookId, status])
+  @@schema("public")
+}
+

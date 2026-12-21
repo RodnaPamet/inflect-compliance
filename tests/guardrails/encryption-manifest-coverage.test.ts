@@ -123,6 +123,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "the browser's or the person's.",
     'Attachment.commentId': "A comment's id (Islestone module A31a), never its text.",
     'FileUpload.commentId': "A comment's id (Islestone module A31a), never its text.",
+    'ErpAccountingPolicy.contentHash':
+        'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
+        'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +
+        'person decides the revision, so it must be plaintext.',
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +
