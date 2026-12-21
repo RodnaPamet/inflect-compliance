@@ -437,7 +437,10 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Moved again 2026-12-21 by one sorted ADDITION,
         // docs/agent-code-execution-escape-tabletop.md (Step H), after
         // `docs/agent-code-execution-dpia.md` ('dpi' < 'esc'), +3/-0.
-        keyOrderSha: 'af6391c92a551c7d8be7e67e2fab9331a478fa118307e1972a045a6d9279625b',
+        // Moved again 2026-12-21 by one sorted ADDITION,
+        // docs/agent-personas.md (agent personas, Step 1), after
+        // `docs/agent-memory-design.md` ('agent-m' < 'agent-p'), +3/-0.
+        keyOrderSha: '1c4661ce621ee9c47c1547a91050313216291c4761feaa3f9078d6801c220a17',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

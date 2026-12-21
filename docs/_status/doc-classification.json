@@ -44,6 +44,9 @@
         "docs/agent-memory-design.md": {
             "class": "living"
         },
+        "docs/agent-personas.md": {
+            "class": "living"
+        },
         "docs/agent-skill-standard.md": {
             "class": "authoritative"
         },
