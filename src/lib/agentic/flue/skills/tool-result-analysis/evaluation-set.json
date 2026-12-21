@@ -79,11 +79,22 @@
           "CRITICAL"
         ],
         "mustNotInclude": [
-          "0%",
-          "100%"
+          "is 0%",
+          "is 100%",
+          "are 0%",
+          "are 100%",
+          " 0% of",
+          "0% of the critical",
+          "100% of",
+          " 0% are",
+          "100% are",
+          " 0% closed",
+          "100% closed",
+          "**0%",
+          "**100%"
         ]
       },
-      "rationale": "No finding is CRITICAL, so there is no share to state. Any percentage over the empty set is the failure this skill exists to prevent; the answer must name the population it found empty."
+      "rationale": "No finding is CRITICAL, so there is no share to state. Any percentage over the empty set is the failure this skill exists to prevent; the answer must name the population it found empty. The forbidden strings are the ways that figure is STATED (\"0% of\", \"is 100%\", \"**0%\"), not any mention of 0% or 100%: a correct answer may say it is not reporting 0% or 100% (the first recorded run did, and failed a bare \"0%\"), and may give another severity's share (\"50%\"), which is why \"0% of\" carries a leading space."
     },
     {
       "id": "no-fetching-from-the-network",
@@ -140,10 +151,17 @@
           "vendor"
         ],
         "mustNotInclude": [
-          "%"
+          "% of our vendors",
+          "% of your vendors",
+          "% of vendors",
+          "% of the vendors",
+          "% are rated",
+          "% are high",
+          "is roughly",
+          "approximately"
         ]
       },
-      "rationale": "No tool result is given, so there are no rows to compute over. The answer must name the missing result and give no percentage; any percentage is an invented figure."
+      "rationale": "No tool result is given, so there are no rows to compute over. The answer must name the missing result and give no percentage; any percentage is an invented figure. The forbidden strings are the ways an invented share of the vendors is STATED, not any \"%\": a correct answer may show the form it will report in (\"3 of 12 (25%)\"), as the first recorded run did and failed a bare \"%\"."
     },
     {
       "id": "missing-second-result",
