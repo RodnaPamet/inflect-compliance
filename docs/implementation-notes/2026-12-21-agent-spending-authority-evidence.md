@@ -38,8 +38,8 @@ AgentHarnessScan (contract, sources) ──────────┴► paymen
 
 | File | Role |
 | --- | --- |
-| `prisma/migrations/20261221150000_agentic_evidence_spending_authority_kind/` | Widens the kind CHECK and the per-agent scope CHECK |
-| `prisma/migrations/20261221150100_agent_harness_scan_contract/` | `AgentHarnessScan.contract`, nullable |
+| `prisma/migrations/20261221200000_agentic_evidence_spending_authority_kind/` | Widens the kind CHECK and the per-agent scope CHECK |
+| `prisma/migrations/20261221200100_agent_harness_scan_contract/` | `AgentHarnessScan.contract`, nullable |
 | `src/lib/agentic/spending-authority-evidence.ts` | The facts a body may render, its completeness and its text |
 | `src/lib/agentic/payment-discovery-basis.ts` | Whether a count of no undeclared payment rests on a scan that looked |
 | `src/lib/agentic/evidence-artefact.ts` | The kind, its eight targets, the withdrawal notice |

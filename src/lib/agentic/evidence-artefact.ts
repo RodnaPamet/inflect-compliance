@@ -157,7 +157,7 @@ export type AgenticArtefactKind =
  * Every kind, in emission order. Mirrors the DB CHECK on `kind`
  * (`AgenticEvidenceArtefact_kind_known`), which migration 20261018001000 widened
  * to the fourth, 20261018140000 (#3700) to the two per-agent kinds,
- * 20261125130000 (active flavour step 8c) to `PROBE_RUNS` and 20261221150000
+ * 20261125130000 (active flavour step 8c) to `PROBE_RUNS` and 20261221200000
  * (Agent Pay 3.1) to `AGENT_SPENDING_AUTHORITY_PER_AGENT`: a kind
  * added here and not there is refused at insert, and the integration suite pins
  * that every kind listed here is one the CHECK accepts; a kind removed here

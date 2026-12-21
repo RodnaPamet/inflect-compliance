@@ -2370,7 +2370,7 @@ model AgenticEvidenceArtefact {
   /// which the DB CHECK mirrors; the third added by migration 20261017235500,
   /// #3687, the fourth by 20261018001000, #3672, the first two per-agent kinds by
   /// 20261018140000, #3700, `PROBE_RUNS` by 20261125130000, step 8c of the
-  /// active flavour, and the spending kind by 20261221150000, Agent Pay 3.1).
+  /// active flavour, and the spending kind by 20261221200000, Agent Pay 3.1).
   /// TEXT + CHECK rather than a Postgres enum, for the reason the
   /// `@@map("WorkItem*")` pins record: an `ALTER TYPE` mid-rolling-deploy makes
   /// still-running old containers fail with SQLSTATE 42704, so widening this
@@ -2817,7 +2817,7 @@ model AgentHarnessScan {
   /// The report contract the scan was sent under (`inflect-agent-harness/4`), as
   /// the verifier read it. It says what the scanner LOOKED for: payment clients
   /// only from `/4` on (`paymentDiscoveryBasis`). NULL is a scan stored before
-  /// migration 20261221150100, or by a container built before it: not known to
+  /// migration 20261221200100, or by a container built before it: not known to
   /// have looked, never "looked and found none".
   contract            String?
   /// The moment the report describes.
