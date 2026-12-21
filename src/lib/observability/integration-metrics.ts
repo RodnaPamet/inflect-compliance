@@ -2610,3 +2610,20 @@ export function recordAgentMemoryRemember(attrs: {
     });
     _agentMemoryRemember.add(1, { outcome: attrs.outcome, reason: (attrs.reason ?? 'none').toLowerCase() });
 }
+
+let _agentMemoryPurge: Counter | null = null;
+
+/**
+ * Memories deleted by something other than a person (agent memory, Step 8):
+ * `expired` and `replaced` by the daily sweep, `erased` by a DSAR erasure. The
+ * value is the number of rows; nothing else is labelled, no tenant and no id.
+ */
+export function recordAgentMemoryPurge(attrs: { basis: 'expired' | 'replaced' | 'erased'; count: number }): void {
+    if (attrs.count <= 0) return;
+    const meter = getMeter();
+    _agentMemoryPurge ??= meter.createCounter('agent_memory.purge', {
+        description: 'Agent memories deleted by the retention sweep or a DSAR erasure, by basis',
+        unit: '1',
+    });
+    _agentMemoryPurge.add(attrs.count, { basis: attrs.basis });
+}

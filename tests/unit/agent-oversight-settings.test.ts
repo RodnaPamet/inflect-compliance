@@ -11,6 +11,8 @@
  */
 import { readFileSync } from 'fs';
 
+import { sqlCodeOf } from '../helpers/source-blocks';
+
 const mockFindUnique = jest.fn();
 const mockUpsert = jest.fn();
 const mockLogEvent = jest.fn();
@@ -42,6 +44,7 @@ import {
     type AgentOversightSettings,
 } from '@/app-layer/usecases/agent-oversight-settings';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { AGENT_MEMORY_REPLACED_KEEP_DAYS } from '@/lib/agentic/memory/replaced-keep-days';
 import type { Role } from '@prisma/client';
 
 function ctxFor(role: Role, extra: Record<string, unknown> = {}) {
@@ -62,6 +65,7 @@ const ALL_ON: AgentOversightSettings = {
     auditorReadsReceipts: true,
     auditorReadsQuarantine: true,
     agentMemoryEnabled: true,
+    agentMemoryReplacedKeepDays: 90,
 };
 
 beforeEach(() => {
@@ -93,7 +97,30 @@ describe('defaults', () => {
             auditorReadsQuarantine: false,
             // Agent memory, Step 2: no agent uses memory until an owner says so.
             agentMemoryEnabled: false,
+            // Agent memory, Step 8 (D-MEM-10): a replaced memory goes on the next sweep.
+            agentMemoryReplacedKeepDays: 0,
         });
+    });
+
+    it('the keep period defaults to the column default, and its list is the CHECK', () => {
+        const schema = readFileSync('prisma/schema/auth.prisma', 'utf8');
+        const line = schema.split('\n').find((l) => /^\s*agentMemoryReplacedKeepDays\s+Int\b/.test(l));
+        expect(line).toContain(`@default(${AGENT_OVERSIGHT_DEFAULTS.agentMemoryReplacedKeepDays})`);
+
+        // `--` comments blanked: only the statements count.
+        const migration = sqlCodeOf(
+            readFileSync('prisma/migrations/20261221130000_agent_memory_replaced_keep_days/migration.sql', 'utf8'),
+        );
+        const check = /"agentMemoryReplacedKeepDays" IN \(([^)]*)\)/.exec(migration);
+        expect(check?.[1].split(',').map((v) => Number(v.trim()))).toEqual([...AGENT_MEMORY_REPLACED_KEEP_DAYS]);
+        expect(migration).toMatch(/"agentMemoryReplacedKeepDays" INTEGER NOT NULL DEFAULT 0/);
+    });
+
+    it('a stored keep period off the list reads as 0, the side that keeps nothing', () => {
+        expect(oversightSettingsFrom({ agentMemoryReplacedKeepDays: 30 }).agentMemoryReplacedKeepDays).toBe(30);
+        for (const stored of [5, 365, -1, '30', null, undefined]) {
+            expect(oversightSettingsFrom({ agentMemoryReplacedKeepDays: stored }).agentMemoryReplacedKeepDays).toBe(0);
+        }
     });
 
     it('a tenant with no row reads the defaults, and a stored value wins', () => {
@@ -190,6 +217,35 @@ describe('changing the settings', () => {
         );
         expect(mockLogEvent).toHaveBeenCalledTimes(1);
         expect(mockLogEvent.mock.calls[0][2]).toMatchObject({ action: 'AGENT_OVERSIGHT_SETTINGS_CHANGED' });
+    });
+
+    it('writes and audits the keep period with what it moved from', async () => {
+        mockFindUnique.mockResolvedValueOnce({ agentMemoryReplacedKeepDays: 0 });
+        mockUpsert.mockResolvedValueOnce({ agentMemoryReplacedKeepDays: 30 });
+        const result = await setAgentOversightSettings(ctxFor('OWNER'), { agentMemoryReplacedKeepDays: 30 });
+        expect(result.changed).toEqual(['agentMemoryReplacedKeepDays']);
+        expect(result.settings.agentMemoryReplacedKeepDays).toBe(30);
+        expect(mockUpsert).toHaveBeenCalledWith(
+            expect.objectContaining({ update: { agentMemoryReplacedKeepDays: 30 } }),
+        );
+        expect(mockLogEvent.mock.calls[0][2]).toMatchObject({
+            action: 'AGENT_OVERSIGHT_SETTINGS_CHANGED',
+            metadata: { switches: { agentMemoryReplacedKeepDays: { from: 0, to: 30 } } },
+        });
+    });
+
+    it('refuses a keep period off the list before anything is read', async () => {
+        await expect(
+            setAgentOversightSettings(ctxFor('OWNER'), { agentMemoryReplacedKeepDays: 14 as never }),
+        ).rejects.toMatchObject({ status: 400 });
+        expect(mockFindUnique).not.toHaveBeenCalled();
+        expect(mockUpsert).not.toHaveBeenCalled();
+    });
+
+    it('a keep period an Admin sends is refused like any switch', async () => {
+        await expect(
+            setAgentOversightSettings(ctxFor('ADMIN'), { agentMemoryReplacedKeepDays: 30 }),
+        ).rejects.toMatchObject({ status: 403 });
     });
 
     it('a patch that changes nothing writes nothing', async () => {

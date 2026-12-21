@@ -107,6 +107,12 @@ export type Disposition = 'PSEUDONYMIZE' | 'DELETE';
  *     NULL by its FK, `ON DELETE SET NULL ("userId")` (migration
  *     20261125140000_dsar_request_user_set_null).
  *
+ *   agentMemory — DELETE. Agent memory, Step 8 (owner decision D-MEM-10,
+ *     2026-12-21; docs/agent-memory-design.md): every memory whose
+ *     `subjectUserId` names the subject is deleted, in every tenant, in the
+ *     erasure's transaction. The column has no FK; the erasure's WHERE is the
+ *     subject id and nothing else.
+ *
  * NOTE the deliberate omissions. Authored content (`Task`, `Control`,
  * `Policy`, … — ON DELETE SET NULL) is "retained, attribution anonymized"
  * per docs/dsar.md § "What happens to authored content", and several
@@ -123,6 +129,7 @@ export const ERASURE_DISPOSITIONS: Record<string, Disposition> = {
     session: 'DELETE',
     account: 'DELETE',
     dataSubjectRequest: 'PSEUDONYMIZE',
+    agentMemory: 'DELETE',
 };
 
 /** The columns of an AuditLog row the probe models. */

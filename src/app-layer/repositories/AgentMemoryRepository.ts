@@ -2,8 +2,9 @@
  * Agent memory — repository (agent memory, Step 1; `docs/agent-memory-design.md`).
  *
  * The ONLY writer of `AgentMemory` (`tests/guards/agent-memory-single-write-seam.test.ts`).
- * Every call runs inside `runInTenantContext` at the usecase layer, so `db` is
- * the tenant-bound client and RLS holds the tenant; every query ALSO names
+ * Every call but the last three runs inside `runInTenantContext` at the usecase
+ * layer, so `db` is the tenant-bound client and RLS holds the tenant; the last
+ * three are the sweep's and the erasure's (Step 8), on the global client; every query ALSO names
  * `tenantId` and `agentId`, because inside a tenant a memory is its agent's
  * alone and that half is a WHERE, not a policy.
  *
@@ -230,4 +231,59 @@ export class AgentMemoryRepository {
         const res = await db.agentMemory.deleteMany({ where: { tenantId: ctx.tenantId, agentId } });
         return res.count;
     }
+
+    // ── The two deletes no person makes (agent memory, Step 8, D-MEM-10) ──
+    //
+    // Both run outside any request, on the global client: the daily sweep in
+    // `jobs/data-lifecycle.ts` and the DSAR erasure in `jobs/dsar-erasure.ts`
+    // are their only callers. So they take no request context, and each states
+    // its whole scope in its own WHERE: a date and a tenant, or a person.
+
+    /**
+     * The daily sweep: delete one tenant's memories whose retention has passed
+     * (`expiresAt < now`). Recall stopped returning them at `expiresAt`.
+     */
+    static async purgeExpired(db: AgentMemoryDeleteDb, tenantId: string, now: Date): Promise<number> {
+        const res = await db.agentMemory.deleteMany({ where: { tenantId, expiresAt: { lt: now } } });
+        return res.count;
+    }
+
+    /**
+     * The daily sweep: delete one tenant's memories that a newer one replaced
+     * at or before `cutoff` (now less the tenant's keep period). Recall stopped
+     * returning them when they were replaced. `supersedesId` is a plain id, so
+     * the memory that replaced one is unaffected.
+     */
+    static async purgeReplaced(db: AgentMemoryDeleteDb, tenantId: string, cutoff: Date): Promise<number> {
+        const res = await db.agentMemory.deleteMany({
+            where: { tenantId, supersededAt: { not: null, lte: cutoff } },
+        });
+        return res.count;
+    }
+
+    /**
+     * The DSAR erasure: delete every memory naming the erased person, in every
+     * tenant, inside the erasure's own transaction. `subjectUserId` is set
+     * exactly when a fact named one member (D-MEM-8), so this is every memory
+     * that names them.
+     */
+    static async deleteNamingPerson(db: AgentMemoryErasureDb, userId: string): Promise<number> {
+        if (!userId) throw new Error('agent-memory: refusing to delete by an empty subject id.');
+        const res = await db.agentMemory.deleteMany({ where: { subjectUserId: userId } });
+        return res.count;
+    }
+}
+
+/** The client the sweep's deletes need: the global client, or a test's. */
+export interface AgentMemoryDeleteDb {
+    agentMemory: {
+        deleteMany(args: { where: Prisma.AgentMemoryWhereInput }): Promise<{ count: number }>;
+    };
+}
+
+/** The client the erasure's delete needs (a narrower shape, so the erasure probe can serve it). */
+export interface AgentMemoryErasureDb {
+    agentMemory: {
+        deleteMany(args: { where: { subjectUserId: string } }): Promise<{ count: number }>;
+    };
 }

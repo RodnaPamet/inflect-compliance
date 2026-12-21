@@ -1559,6 +1559,14 @@ that had run an agent could be purged); it now admits exactly the FK action's
 write, from a nested trigger with every other column unchanged.
 `tests/integration/tenant-purge-retained-set-null-admitted.test.ts` exercises
 every such FK against its table's real triggers, from the live catalogue.
+An agent's memories (`AgentMemory`) are deleted by no person in two places only,
+both through `AgentMemoryRepository` (agent memory, Step 8, owner decision
+D-MEM-10): the `data-lifecycle` job's `purgeRetiredAgentMemories` (a row past
+`expiresAt`, and a replaced row once the workspace's
+`agentMemoryReplacedKeepDays` has passed: 0, 7, 30 or 90, default 0, an owner's
+agent oversight setting), attested per tenant and basis by a COUNT; and the DSAR
+erasure, which deletes every memory whose `subjectUserId` is the subject inside
+its transaction. Removing a member deletes none.
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 

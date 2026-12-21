@@ -6,7 +6,9 @@
  *   - a button offers the opposite of the state it shows;
  *   - pressing one sends ONLY that switch, so two owners changing different
  *     switches do not overwrite each other;
- *   - a refusal is shown, not swallowed.
+ *   - a refusal is shown, not swallowed;
+ *   - agent memory, Step 8: the keep period for replaced memories shows the
+ *     stored choice among 0, 7, 30 and 90 days, and a choice sends only itself.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as React from 'react';
@@ -14,13 +16,14 @@ import * as React from 'react';
 jest.mock('next-intl', () => {
     const en = require('../../messages/en.json');
     return {
-        useTranslations: (ns?: string) => (key: string) => {
+        useTranslations: (ns?: string) => (key: string, values?: Record<string, unknown>) => {
             const dotted = ns ? `${ns}.${key}` : key;
             let cur: unknown = en;
             for (const part of dotted.split('.')) {
                 cur = (cur as Record<string, unknown> | undefined)?.[part];
             }
-            return typeof cur === 'string' ? cur : dotted;
+            if (typeof cur !== 'string') return dotted;
+            return cur.replace(/\{(\w+)\}/g, (m, name: string) => (values && name in values ? String(values[name]) : m));
         },
     };
 });
@@ -46,6 +49,8 @@ const DEFAULTS = {
     auditorReadsDecisionLog: false,
     auditorReadsReceipts: false,
     auditorReadsQuarantine: false,
+    agentMemoryEnabled: false,
+    agentMemoryReplacedKeepDays: 0,
 };
 
 const fetchMock = jest.fn();
@@ -107,5 +112,37 @@ describe('AgentOversightSection', () => {
         render(<AgentOversightSection />);
         expect(screen.getByText('Couldn’t load the agent oversight settings.')).toBeInTheDocument();
         expect(screen.queryByTestId('agent-oversight-toggle-composeNeedsSecondApprover')).toBeNull();
+    });
+
+    describe('the keep period for replaced memories (agent memory, Step 8)', () => {
+        it('offers the four choices and marks the stored one', () => {
+            swrState.data = { settings: { ...DEFAULTS, agentMemoryReplacedKeepDays: 30 } };
+            render(<AgentOversightSection />);
+            const row = screen.getByTestId('agent-oversight-agentMemoryReplacedKeepDays');
+            expect(row).toHaveTextContent('Keep replaced memories for');
+            const radios = Array.from(row.querySelectorAll('[role="radio"]'));
+            expect(radios.map((r) => r.textContent)).toEqual(['Next sweep', '7 days', '30 days', '90 days']);
+            expect(radios.find((r) => r.getAttribute('aria-checked') === 'true')?.textContent).toBe('30 days');
+        });
+
+        it('sends only the keep period, as a number', async () => {
+            fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) });
+            render(<AgentOversightSection />);
+            const row = screen.getByTestId('agent-oversight-agentMemoryReplacedKeepDays');
+            const seven = Array.from(row.querySelectorAll('[role="radio"]')).find((r) => r.textContent === '7 days')!;
+            fireEvent.click(seven);
+            await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+            const [, init] = fetchMock.mock.calls[0] as [string, { method: string; body: string }];
+            expect(init.method).toBe('PUT');
+            expect(JSON.parse(init.body)).toEqual({ agentMemoryReplacedKeepDays: 7 });
+        });
+
+        it('choosing the stored value sends nothing', () => {
+            render(<AgentOversightSection />);
+            const row = screen.getByTestId('agent-oversight-agentMemoryReplacedKeepDays');
+            const next = Array.from(row.querySelectorAll('[role="radio"]')).find((r) => r.textContent === 'Next sweep')!;
+            fireEvent.click(next);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
     });
 });

@@ -148,6 +148,11 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
         { model: 'LegacyAccessSnapshot', scanned: 0, purged: 0, dryRun: false },
         { model: 'LegacyAccount', scanned: 0, purged: 0, dryRun: false },
     ]),
+    // Agent memory, Step 8: memories expired or replaced past the keep period.
+    purgeRetiredAgentMemories: jest.fn(async () => [
+        { model: 'AgentMemory:EXPIRED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
+        { model: 'AgentMemory:REPLACED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
+    ]),
     runRetentionSweep: jest.fn(async () => [{ scanned: 0, expired: 0 }]),
 }));
 jest.mock('@/app-layer/jobs/policyReviewReminder', () => ({

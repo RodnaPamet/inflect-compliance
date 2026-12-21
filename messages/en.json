@@ -10486,6 +10486,8 @@
       "off": "Off",
       "turnOn": "Turn on",
       "turnOff": "Turn off",
+      "keepDays": "{days} days",
+      "keepDaysNextSweep": "Next sweep",
       "groupApprovals": "Approvals",
       "groupAuditors": "Auditor access",
       "groupMemory": "Agent memory",
@@ -10512,7 +10514,11 @@
         },
         "agentMemoryEnabled": {
           "name": "Agents can use memory",
-          "description": "Lets agents whose approved behaviour asks for memory recall and keep what they learn between runs. Off, no agent uses memory, whatever its behaviour says. Agents start using memory in a later release; until then this changes nothing."
+          "description": "Lets agents whose approved behaviour asks for memory recall and keep what they learn between runs. Off, no agent uses memory, whatever its behaviour says."
+        },
+        "agentMemoryReplacedKeepDays": {
+          "name": "Keep replaced memories for",
+          "description": "When a newer memory replaces an older one, agents stop recalling the older one at once. A daily sweep then deletes it after this many days. Next sweep keeps nothing. Expired memories are deleted on the next sweep whatever this says, and erasing a person deletes every memory naming them at once."
         }
       }
     },
