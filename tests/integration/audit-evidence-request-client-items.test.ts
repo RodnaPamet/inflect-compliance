@@ -13,12 +13,16 @@
  *     auditor's acceptance puts each item into the register: an Evidence row,
  *     linked to the request, the item stamped; a promoted item stays;
  *   - the request's discussion is shared with the auditors;
+ *   - a write that meets a submission, an acceptance or a restriction nobody
+ *     has seen yet waits for it and is then refused (4UH);
  *   - the database holds each item's shape and freezes what it holds;
  *   - two tenants: a Client of another workspace reads, adds and downloads
  *     nothing of this one, through the real usecases with its own tenant bound
  *     (`tests/guardrails/tenant-isolation-forward-lock.test.ts`).
  */
-import { PrismaClient, Role } from '@prisma/client';
+import * as fs from 'fs';
+import * as path from 'path';
+import { Prisma, PrismaClient, Role } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
@@ -32,7 +36,9 @@ import {
     downloadRequestClientFile,
 } from '@/app-layer/usecases/audit-evidence-requests';
 import {
+    addClientRequestColleagues,
     addClientRequestLink,
+    describeClientRequestItem,
     downloadClientRequestFile,
     getClientEvidenceRequest,
     listClientEvidenceRequests,
@@ -246,6 +252,125 @@ describe('what the company provides is held on the request', () => {
         const clientView = await listClientRequestComments(ctx.manager, requestId);
         expect(clientView.canComment).toBe(false);
         await expect(addClientRequestComment(ctx.manager, requestId, { body: 'x' })).rejects.toMatchObject({ status: 403 });
+    });
+});
+
+describe('a client’s write that meets somebody else’s change to the request (4UH)', () => {
+    let id = '';
+    let mineId = '';
+
+    beforeEach(async () => {
+        const r = await createEvidenceRequest(ctx.auditor, {
+            auditId,
+            title: 'Bank letters',
+            requesteeIds: [people.contributor, people.colleague],
+            open: true,
+        });
+        id = r.id;
+        mineId = (await addClientRequestLink(ctx.contributor, id, { url: 'https://x.example/mine' })).id;
+    });
+
+    /**
+     * Run `act` while `change` is written and not yet committed, then commit
+     * it. The act either waits for that change (the backend waits on ours) or
+     * has finished without seeing it. Returns `DONE`, or why it was refused.
+     */
+    async function meeting(change: (tx: Prisma.TransactionClient) => Promise<unknown>, act: () => Promise<unknown>): Promise<string> {
+        let outcome: Promise<string> = Promise.resolve('NOT_RUN');
+        let finished = false;
+        await prisma.$transaction(
+            async (tx) => {
+                await change(tx);
+                outcome = act()
+                    .then(
+                        () => 'DONE',
+                        (err: { details?: { reason?: string }; message?: string }) => err.details?.reason ?? String(err.message),
+                    )
+                    .finally(() => {
+                        finished = true;
+                    });
+                for (let i = 0; i < 200 && !finished; i += 1) {
+                    const [row] = await tx.$queryRaw<Array<{ waiting: number }>>`
+                        SELECT count(*)::int AS waiting FROM pg_stat_activity
+                        WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
+                    if (row.waiting > 0) break;
+                    await new Promise((resolve) => setTimeout(resolve, 25));
+                }
+            },
+            { timeout: 20_000 },
+        );
+        return outcome;
+    }
+
+    /** A colleague's submission, written and not yet committed. */
+    const submission = (tx: Prisma.TransactionClient) =>
+        tx.auditEvidenceRequest.updateMany({
+            where: { id, tenantId: A },
+            data: { status: 'SUBMITTED', submittedAt: new Date(), submittedByUserId: people.colleague },
+        });
+    const itemIds = async () =>
+        (await prisma.auditEvidenceRequestClientItem.findMany({ where: { tenantId: A, requestId: id }, select: { id: true } })).map((i) => i.id);
+
+    it('a link is not added to a request submitted in the meantime', async () => {
+        expect(await meeting(submission, () => addClientRequestLink(ctx.contributor, id, { url: 'https://x.example/late' }))).toBe(
+            'CLIENT_REQUEST_WRONG_STATUS',
+        );
+        expect(await itemIds()).toEqual([mineId]);
+    });
+
+    it('an upload is refused at its last step, and its bytes are dropped', async () => {
+        // The names carry this run's stamp: the upload folder outlives the test.
+        const [inTime, tooLate] = [`in-time-${Date.now()}.txt`, `too-late-${Date.now()}.txt`];
+        const storedAs = (name: string) =>
+            fs.readdirSync(path.join(process.env.UPLOAD_DIR!, 'tenants', A), { recursive: true }).filter((f) => String(f).endsWith(name)).length;
+        await uploadClientRequestFile(ctx.contributor, id, file(inTime, 'in time'), {});
+        const before = (await itemIds()).length;
+        expect(await meeting(submission, () => uploadClientRequestFile(ctx.contributor, id, file(tooLate, 'too late'), {}))).toBe(
+            'CLIENT_REQUEST_WRONG_STATUS',
+        );
+        expect(await itemIds()).toHaveLength(before);
+        expect(await prisma.fileRecord.count({ where: { tenantId: A, originalName: tooLate } })).toBe(0);
+        expect([storedAs(inTime), storedAs(tooLate)]).toEqual([1, 0]);
+    });
+
+    it('an item is neither removed nor described once the request was submitted', async () => {
+        expect(await meeting(submission, () => removeClientRequestItem(ctx.contributor, id, mineId))).toBe('CLIENT_REQUEST_WRONG_STATUS');
+        expect(await itemIds()).toEqual([mineId]);
+        await recallClientEvidenceRequest(ctx.manager, id);
+        expect(
+            await meeting(submission, () => describeClientRequestItem(ctx.contributor, id, mineId, { description: 'The March letter' })),
+        ).toBe('CLIENT_REQUEST_WRONG_STATUS');
+        const item = await prisma.auditEvidenceRequestClientItem.findUniqueOrThrow({ where: { id: mineId } });
+        expect(item.itemDescription).toBeNull();
+    });
+
+    it('a request whose last item is being removed is not submitted empty', async () => {
+        const removal = async (tx: Prisma.TransactionClient) => {
+            await tx.$queryRaw`SELECT "id" FROM "AuditEvidenceRequest" WHERE "id" = ${id} FOR UPDATE`;
+            await tx.auditEvidenceRequestClientItem.deleteMany({ where: { id: mineId } });
+        };
+        expect(await meeting(removal, () => submitClientEvidenceRequest(ctx.colleague, id, {}))).toBe('NOTHING_SUBMITTED');
+        expect((await prisma.auditEvidenceRequest.findUniqueOrThrow({ where: { id } })).status).toBe('OPEN');
+    });
+
+    it('a recall is refused once the auditors decided', async () => {
+        await submitClientEvidenceRequest(ctx.contributor, id, {});
+        const acceptance = (tx: Prisma.TransactionClient) =>
+            tx.auditEvidenceRequest.updateMany({
+                where: { id, tenantId: A },
+                data: { status: 'ACCEPTED', decidedAt: new Date(), decidedByUserId: people.auditor },
+            });
+        expect(await meeting(acceptance, () => recallClientEvidenceRequest(ctx.manager, id))).toBe('CLIENT_REQUEST_WRONG_STATUS');
+    });
+
+    it('no colleague is added once the firm keeps the people to itself', async () => {
+        const restriction = (tx: Prisma.TransactionClient) =>
+            tx.auditEvidenceRequest.updateMany({ where: { id, tenantId: A }, data: { restrictClientColleagues: true } });
+        expect(await meeting(restriction, () => addClientRequestColleagues(ctx.manager, id, { userIds: [people.bystander] }))).toBe(
+            'CLIENT_REQUEST_COLLEAGUES_LOCKED',
+        );
+        const asked = await prisma.auditEvidenceRequestRequestee.findMany({ where: { tenantId: A, requestId: id } });
+        expect(asked.map((p) => p.userId)).not.toContain(people.bystander);
     });
 });
 

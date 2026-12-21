@@ -54,6 +54,26 @@ describe('planReplace', () => {
     });
 });
 
+describe('planReplace, against what a save stores (4UH)', () => {
+    it('has no match where the text already reads as it would', () => {
+        expect(planReplace({ title: 'ISO 27001', description: 'iso 27001' }, opts('iso 27001', 'ISO 27001'), ['title', 'description'])).toEqual({
+            titleMatches: 0,
+            descriptionMatches: 1,
+            titleAfter: null,
+            descriptionAfter: 'ISO 27001',
+            refusal: null,
+        });
+        expect(planReplace({ title: 'ISO 27001', description: null }, opts('iso 27001', 'ISO 27001'), ['title']).refusal).toBe('NO_MATCH');
+    });
+
+    it('judges the cleaned text, tags the text around the match completes included', () => {
+        const clean = (text: string) => text.replace(/<[^>]*>/g, '').trim();
+        const plan = planReplace({ title: 'a X', description: null }, opts('X', '<b>'), ['title'], clean);
+        expect(plan).toMatchObject({ titleAfter: 'a', refusal: null });
+        expect(planReplace({ title: 'X b>', description: null }, opts('X', '<'), ['title'], clean).refusal).toBe('TITLE_EMPTY');
+    });
+});
+
 describe('excerptOfReplace', () => {
     it('shows the text around the first match, before and after, cut with an ellipsis', () => {
         const text = `${'a'.repeat(100)} FY2025 ${'b'.repeat(100)}`;

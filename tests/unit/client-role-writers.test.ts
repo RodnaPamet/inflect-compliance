@@ -92,6 +92,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
     'src/app-layer/notifications/evidence-request-bells.ts': 'a Client holds no request bell, so a stored choice of one is dropped (4Uk); reads only',
     'src/app-layer/usecases/evidence-request-bells.ts': 'refuses a Client its own request bell (4Uk); reads only',
+    'src/app-layer/notifications/digest-dispatcher.ts': 'resolveRecipients: the firm’s digests are never sent to a Client (4UH); reads only',
     'src/app-layer/notifications/client-links.ts': 'readClientUserIds: which bell recipients are Clients, to link them to the client page (3e); reads only',
     'src/app-layer/usecases/comments.ts': 'a comment bell reaches the Clients a request is asked of (3e); reads only',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'emailOpenedRequests sends a Client to its own request list, emailReturnedRequest emails the Clients asked (3e); reads only',

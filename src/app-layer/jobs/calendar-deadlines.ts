@@ -31,6 +31,7 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { LIVE_AUDIT_STATUSES } from '@/lib/audit-lifecycle';
 import { DEFAULT_REMINDER_WINDOWS } from '@/lib/urgency';
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
@@ -289,9 +290,12 @@ async function scanFindings(
 
 /**
  * Evidence requests (#6040): OPEN or RETURNED, the states the list calls
- * overdue, in an audit that is not deleted. One item per requester and per
+ * overdue, in an audit that is not deleted and still planned or in progress: a
+ * completed or cancelled one is read-only, so nothing in it can be answered
+ * (4UH; owner decision, in both products). One item per requester and per
  * person asked (owner decision 2026-12-02): the dispatcher groups by owner,
- * so each of them finds it in their own digest. Number and title only.
+ * so each of them finds it in their own digest, and leaves out a Client, who
+ * has reminders of their own. Number and title only.
  */
 async function scanEvidenceRequests(
     now: Date,
@@ -304,7 +308,7 @@ async function scanEvidenceRequests(
         where: {
             ...(tenantId && { tenantId }),
             status: { in: ['OPEN', 'RETURNED'] },
-            audit: { deletedAt: null },
+            audit: { deletedAt: null, status: { in: [...LIVE_AUDIT_STATUSES] } },
             dueDate: { not: null, lte: horizon },
         },
         select: {

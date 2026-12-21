@@ -23,11 +23,12 @@
  *
  * It writes nothing.
  */
-import type { AuditEvidenceRequestStatus, AuditStatus, Prisma } from '@prisma/client';
+import type { AuditEvidenceRequestStatus, Prisma } from '@prisma/client';
 
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { evidenceRequestLabel } from '@/lib/audit-evidence-requests/rules';
+import { LIVE_AUDIT_STATUSES } from '@/lib/audit-lifecycle';
 import { clientEvidenceRequestWhere, clientViewerOf } from '../policies/client-scope';
 import type { RequestContext } from '../types';
 
@@ -39,7 +40,6 @@ export const CLIENT_DASHBOARD_LIST_CAP = 10;
 export const CLIENT_DASHBOARD_VIEWS = ['COMPANY', 'MINE'] as const;
 export type ClientDashboardView = (typeof CLIENT_DASHBOARD_VIEWS)[number];
 
-const OPEN_AUDIT_STATUSES: readonly AuditStatus[] = ['PLANNED', 'IN_PROGRESS'];
 const WAITING: readonly AuditEvidenceRequestStatus[] = ['OPEN', 'RETURNED'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -112,7 +112,7 @@ export async function getClientDashboard(
     const where: Prisma.AuditEvidenceRequestWhereInput = {
         AND: [
             clientEvidenceRequestWhere(ctx),
-            { audit: { status: { in: [...OPEN_AUDIT_STATUSES] } } },
+            { audit: { status: { in: [...LIVE_AUDIT_STATUSES] } } },
             view === 'MINE' ? { requestees: { some: { userId: ctx.userId } } } : {},
         ],
     };

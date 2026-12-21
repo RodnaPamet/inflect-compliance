@@ -3533,10 +3533,14 @@
               }
             },
             "additionalProperties": false
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false,
-        "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side's primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm's request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm's client workspace, `restrictions` sets the switches it names on the client and keeps the others."
+        "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side's primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm's request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm's client workspace, `restrictions` sets the switches it names on the client and keeps the others. `expectedUpdatedAt` is the `updatedAt` of the request the edit was made from: one changed since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`), and nothing is saved."
       },
       "EvidenceReview": {
         "type": "object",
