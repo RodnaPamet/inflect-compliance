@@ -9205,6 +9205,16 @@
       "confirmTitle": "Publish this page to the public internet?",
       "confirmDesc": "Anyone will be able to open this page at {path}, with no sign-in. Check that everything on it is safe to publish.",
       "confirmLabel": "Publish the trust center",
+      "agentVisits": {
+        "title": "Signed agent visits",
+        "intro": "Some AI agents and crawlers sign their requests, so a site can check who sent them. Each request with a verified signature to the public page, for access to a document or to download one counts as one visit. Only the counts are kept, and a signature never opens a document on request.",
+        "empty": "No signed agent has visited in the last {days} days. Agents and bots that do not sign are not counted here, so this does not mean that none came.",
+        "total": "{count, plural, one {# visit} other {# visits}} in the last {days} days",
+        "visits": "{count, plural, one {# visit} other {# visits}}",
+        "other": "Operators past a day's limit, not named",
+        "more": "{count, plural, one {# more operator is} other {# more operators are}} not listed.",
+        "addressNote": "The address is where the operator publishes its signing key. Inflect checks the signature, not who runs the address."
+      },
       "gated": {
         "title": "Documents on request",
         "intro": "Documents a visitor has to ask for, such as a SOC 2 report or a penetration test summary. The public page lists them by name, and nobody can open one until you approve their request.",

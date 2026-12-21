@@ -509,6 +509,7 @@ const ISOLATION_BASELINE: readonly string[] = [
     "TreatmentMilestone",
     "TrustCenter",
     "TrustCenterAccessRequest",
+    "TrustCenterAgentVisitDay",
     "TrustCenterDocument",
     "UserIdentityLink",
     "UserMfaEnrollment",

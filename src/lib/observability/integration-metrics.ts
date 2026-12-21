@@ -2627,3 +2627,26 @@ export function recordAgentMemoryPurge(attrs: { basis: 'expired' | 'replaced' | 
     });
     _agentMemoryPurge.add(attrs.count, { basis: attrs.basis });
 }
+
+let _inboundSignature: Counter | null = null;
+
+/** A public surface that reads Web Bot Auth signatures. */
+export type SignedSurface = 'trust_center_page' | 'trust_center_access_request' | 'trust_center_download';
+
+/**
+ * One request to a public surface that CLAIMED a Web Bot Auth signature, by
+ * what became of the claim. An unsigned request, which is nearly every one, is
+ * not counted. Never the operator, the key or a tenant: those are a stranger's
+ * words, and a label per stranger is a series per stranger.
+ */
+export function recordInboundSignature(attrs: {
+    surface: SignedSurface;
+    outcome: 'verified' | 'invalid' | 'unverified';
+    reason: string;
+}): void {
+    _inboundSignature ??= getMeter().createCounter('web_bot_auth.inbound', {
+        description: 'Signed requests to a public surface, by surface, outcome and reason',
+        unit: '1',
+    });
+    _inboundSignature.add(1, { surface: attrs.surface, outcome: attrs.outcome, reason: attrs.reason });
+}
