@@ -2589,3 +2589,24 @@ export function recordAgentMemoryRecall(attrs: { outcome: 'recalled' | 'refused'
     });
     _agentMemoryRecall.add(1, { outcome: attrs.outcome, reason: (attrs.reason ?? 'none').toLowerCase() });
 }
+
+let _agentMemoryRemember: Counter | null = null;
+
+/**
+ * One remember pass after a Tool Runner run (agent memory, Step 6): `written`
+ * (a write ran, whatever it added), `nothing` (no fact to keep), `skipped` (a
+ * named refusal before anything was sent), `failed` (an answer that would not
+ * read, an embedding or a write refusal) or `error` (a throw). Never a fact's
+ * text: the reason is a code.
+ */
+export function recordAgentMemoryRemember(attrs: {
+    outcome: 'written' | 'nothing' | 'skipped' | 'failed' | 'error';
+    reason?: string;
+}): void {
+    const meter = getMeter();
+    _agentMemoryRemember ??= meter.createCounter('agent_memory.remember', {
+        description: 'Agent memory remember passes after a run, by outcome and reason',
+        unit: '1',
+    });
+    _agentMemoryRemember.add(1, { outcome: attrs.outcome, reason: (attrs.reason ?? 'none').toLowerCase() });
+}

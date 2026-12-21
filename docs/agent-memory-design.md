@@ -6,7 +6,7 @@ inflect · agentic · agent memory · design v1 · 2026-12-20
 > 2026-12-20: mem0's algorithm over an IC-owned store, scoped to one agent,
 > written by the platform after a run, and read and deleted by people under the
 > agent register's Views menu. The **Current state** section is true today; the
-> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 5
+> **Roadmap** section is the plan, one pull request per step, and Steps 1 to 6
 > are built. This document is the source of truth for intent. If the code
 > contradicts a fact here, the code wins and the pull request that finds it
 > corrects this document. If a step would have to deviate from a decision below,
@@ -38,15 +38,17 @@ table.
 | D-MEM-4 | **Read and delete under Views** | One page, folded under the agent register's Views menu: people read an agent's memories and delete one or all. No editing |
 | D-MEM-6 | **Its own permissions** | `agent_memory`: `recall` for every product role; `view` and `manage` for OWNER, ADMIN and AI_ADMIN only (AUDITOR waits for counsel). API keys: `agent_memory:read` and every wildcard carry `recall` and nothing else |
 | D-MEM-7 | **Recall is a granted run-bound tool, 10 a call and 50 a run** (2026-12-21) | `recall_memory` is granted on the Tools tab and named by the version like `run_code`, so the funnel takes no exception; both engines that run profiles bind it (the Tool Runner and Managed Agents); a call returns at most 10 memories and a run at most 50 distinct ones |
+| D-MEM-8 | **Remember on the Tool Runner, people linked or dropped, no Test or A2A runs** (2026-12-21) | Only the Tool Runner remembers; a Managed Agents version that remembers is refused at admission until a later step. A fact may name a person only by address, and is kept only when that address is exactly one ACTIVE member's (`subjectUserId`); any other fact naming a person is dropped. A Test run and a run an A2A peer started never remember |
 | D-MEM-5 | **Settings on the profile version, plus a workspace veto** | An agent's memory settings (mode, retention, kinds) live on `AgentProfileVersion` and nowhere else: the version is approved by a person other than its author and frozen, so its approval is the authority. No policy-card ceiling. The workspace's owner switch, off by default, can only take memory away |
 
 ## Current state (true today)
 
-Steps 1 to 5 are built: the store, each version's memory settings with the
-workspace's switch, the embedding, the permissions, and recall. A run whose
-version recalls can read what its agent remembers, through `recall_memory`.
-Nothing in production writes a memory yet: there is no route, page or job that
-does, so an agent's memory stays empty until remember (Step 6).
+Steps 1 to 6 are built: the store, each version's memory settings with the
+workspace's switch, the embedding, the permissions, recall and remember. A run
+whose version recalls can read what its agent remembers, through
+`recall_memory`, and a Tool Runner run whose version remembers writes what it
+learned when it completes. Remember sits behind a brake
+(`AGENT_MEMORY_REMEMBER_ACTIVE`), released in a commit of its own.
 
 - **The table** is `AgentMemory` in `prisma/schema/agentic.prisma`, migration
   `20261220130000_agent_memory`. Tenant-scoped under RLS + FORCE with the
@@ -196,6 +198,54 @@ What the binding (`src/lib/agentic/memory/recall-tool.ts`) holds:
   never an instruction; the guard scans it like any read result.
 - **Metric** `agent_memory.recall` { outcome, reason }.
 
+### The remember (Step 6)
+
+After the parent's loop ends as a COMPLETED run does, and before the run
+settles, a Tool Runner run whose version remembers extracts short facts from
+what it saw and writes them through `writeExtractedMemories`
+(`src/lib/agentic/tool-runner/remember.ts`; the rules that need no I/O are in
+`src/lib/agentic/memory/remember-rules.ts`). Owner decision D-MEM-8.
+
+- **Why inside the engine.** A run's tool results are never kept: they live in
+  the conversation the engine holds and in a checkpoint cleared at settle. So
+  remember runs where compaction's extra call sits, over the conversation the
+  engine still holds, which already carries every result the guard let
+  through, deferred and continued turns included. It uses the run's own client
+  and model: nothing new is sent to a new party, and no transcript is stored.
+- **Whether a run remembers** (`rememberRefusal`, in this order): the brake;
+  the version's mode as the workspace's switch leaves it (read now); not a Test
+  run; not a run an A2A peer started; the guard not in audit mode; the run's
+  steps and tokens left covering the pass's worst case (both calls' output
+  budgets and inputs), so remember is never what crosses a cap; something to
+  read. Each refusal skips the pass and the run settles as it would have.
+- **Two calls, mem0's shape.** EXTRACT reads the material (the task, each tool
+  result cut to 2,000 characters, the final answer; at most 30,000 characters,
+  oldest results left out first) fenced as data, and answers one strict JSON
+  block of at most 20 facts of at most 300 characters. DECIDE is made only when
+  a fact resembles a memory the agent holds (at least 0.8, at most 5 per fact,
+  of the version's kinds): ADD, SUPERSEDE a memory it was shown, or NONE. A
+  SUPERSEDE naming a memory not shown for that fact adds the fact and retires
+  nothing; a fact with no decision is NONE. An answer that is not exactly the
+  asked shape writes nothing.
+- **Each call is a model call of the run.** The kill switch, the breaker and
+  one STEPS charge before it, its tokens charged after, the kill read again, a
+  MODEL_CALL step (`purpose: 'memory-extraction'` / `'memory-decision'`) and its
+  own Art 12 row WITHOUT an output summary: the decision log is immutable and a
+  memory is not. The last step's output carries the pass's counts. A kill read
+  before or after a call settles the run as a kill; nothing else the pass does
+  changes how the run settles.
+- **Every fact is guarded.** Both scanners; any verdict but CLEAN drops the fact
+  (the guard does not redact, so a stored fact is always CLEAN). A fact of a kind
+  the version does not keep is dropped.
+- **People.** A fact with a telephone number, more than one address, or a person
+  the model flagged with no address is dropped. A fact with one address is kept
+  only when the address belongs to exactly one ACTIVE member of the workspace,
+  matched by the keyed lookup hash (`membersByEmail`,
+  `src/app-layer/services/agent-memory-people.ts`), and the memory carries that
+  member's id as `subjectUserId` for the erasure (Step 8).
+- **Never in a sink.** No fact text reaches a step, a decision row, a log line, a
+  metric or an audit row. Metric `agent_memory.remember` { outcome, reason }.
+
 ### What main already had, and the design now uses
 
 The first draft of this design was written against main 3.95.0. By 3.596.0 main
@@ -222,11 +272,10 @@ One pull request per step, each following `docs/new-subsystem-checklist.md`.
 5. **Recall** — built as Step 5 (above): `recall_memory`, a run-bound read
    tool riding `runReadTool`, granted like `run_code`, on the Tool Runner and
    Managed Agents, 10 memories a call and 50 a run.
-6. **Remember.** After a run on IC's engines, a platform-side extraction
-   (mem0's two-call shape, ADD / SUPERSEDE / NONE) over the run's guarded tool
-   results, refused for a flagged run, a killed or inactive agent, an AUDIT-mode
-   guard and a spent budget; each fact guarded, sanitised, capped and written
-   through `writeExtractedMemories`.
+6. **Remember** — built as Step 6 (above), on the Tool Runner. Managed Agents
+   remember is the next item: its conversation is at Anthropic, so it needs the
+   tool results collected in Inflect during the session and its own decision on
+   which key the extraction call uses.
 7. **Customisation UI** — built with Step 2: the Memory block in the profile
    editor (mode, retention, kinds) and the setting on each version.
 8. **Retention and DSAR.** A sweep deleting expired and superseded rows; the

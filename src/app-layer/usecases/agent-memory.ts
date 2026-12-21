@@ -12,7 +12,8 @@
  *   writeExtractedMemories ONLY the agent's own run: a context whose `agentId`
  *                          is the agent. No person writes a memory, and no
  *                          agent writes another's. The platform's post-run
- *                          extraction (Step 6) is the one intended caller; no
+ *                          extraction (Step 6, `tool-runner/remember.ts`) is
+ *                          the one caller, with `readRememberNeighbours`; no
  *                          tool the agent calls reaches it. The caller hands
  *                          TEXT only: the write embeds it through the
  *                          deployment's embedding route (Step 3), so a row's
@@ -25,8 +26,9 @@
  *                          `recall_memory` tool, which applies the version's
  *                          kinds, the workspace's switch and the run's limit.
  *
- * Recall is reached through `recall_memory` (Step 5). Nothing calls the others
- * in production yet: no route, page or job.
+ * Recall is reached through `recall_memory` (Step 5), the write through remember
+ * (Step 6). Nothing calls the list or the removals in production yet: no route
+ * or page (Step 9).
  *
  * ## What never leaves
  *
@@ -52,7 +54,7 @@ import {
 } from '@/lib/agentic/memory/categories';
 import { encodeMemoryEmbedding, rankMemories } from '@/lib/agentic/memory/similarity';
 import { RECALL_PER_CALL_MAX, RECALL_QUERY_MAX_CHARS } from '@/lib/agentic/memory/recall-tool-shape';
-import { embedMemoryPassages, embedMemoryQuery, type MemoryEmbedder } from '../services/agent-memory-embedding';
+import { embedMemoryPassages, embedMemoryQueries, embedMemoryQuery, type MemoryEmbedder } from '../services/agent-memory-embedding';
 import {
     AGENT_MEMORY_LIST_MAX,
     AGENT_MEMORY_MAX_LIVE,
@@ -327,6 +329,73 @@ export async function recallAgentMemories(
         unreadable: ranked.unreadable,
         truncated: read.truncated,
     };
+}
+
+// ─── Remember's neighbours (Step 6) ──────────────────────────────────
+
+/** One memory a new fact resembles, as remember's decision call is shown it. */
+export interface RememberNeighbour {
+    readonly id: string;
+    readonly text: string;
+    readonly category: string;
+    readonly score: number;
+}
+
+export type RememberNeighboursResult =
+    | {
+          readonly ok: true;
+          /** Per fact, in the facts' order: its neighbours, most similar first. */
+          readonly neighbours: readonly (readonly RememberNeighbour[])[];
+      }
+    | { readonly ok: false; readonly reason: 'MEMORY_EMBEDDING_UNAVAILABLE' };
+
+/**
+ * For each new fact, the agent's live memories of the version's kinds that it
+ * resembles: at most `perFact`, scoring at least `floor`, of the facts'
+ * embedding revision (Step 6). The agent is the context's, ACTIVE, and the
+ * caller is the agent's own run (`assertAgentsOwnRun`, as for a write). Reads
+ * only; the facts are embedded as queries after the read transaction closes.
+ */
+export async function readRememberNeighbours(
+    ctx: RequestContext,
+    input: {
+        readonly facts: readonly string[];
+        readonly categories: readonly AgentMemoryCategory[];
+        readonly perFact: number;
+        readonly floor: number;
+    },
+    options: { readonly now?: Date; readonly embedder?: MemoryEmbedder } = {},
+): Promise<RememberNeighboursResult> {
+    const agentId = ctx.agentId;
+    if (agentId === undefined || agentId === null || agentId === '') {
+        throw refuse('NOT_AN_AGENT_RUN', 'Only an agent’s own run recalls its memories.');
+    }
+    assertAgentsOwnRun(ctx, agentId);
+    const none = (): RememberNeighboursResult => ({ ok: true, neighbours: input.facts.map(() => []) });
+    if (input.facts.length === 0 || input.categories.length === 0) return none();
+
+    const now = options.now ?? new Date();
+    const read = await runInTenantContext(ctx, async (db) => {
+        const agent = await findAgent(db, ctx, agentId);
+        if (agent.status !== 'ACTIVE') throw refuse('AGENT_NOT_ACTIVE', 'Only an active agent writes memories.');
+        return AgentMemoryRepository.listLiveForRecall(db, ctx, agentId, now, input.categories);
+    });
+    if (read.rows.length === 0) return none();
+
+    const embedded = await embedMemoryQueries(ctx, input.facts, options.embedder ? { embedder: options.embedder } : {});
+    if (!embedded.ok) return { ok: false, reason: 'MEMORY_EMBEDDING_UNAVAILABLE' };
+    const byId = new Map(read.rows.map((r) => [r.id, r]));
+    const neighbours = embedded.vectors.map((vector) =>
+        rankMemories(vector, embedded.revision, read.rows, input.perFact)
+            .ranked.filter((hit) => hit.score >= input.floor)
+            .flatMap((hit) => {
+                const row = byId.get(hit.id);
+                return row
+                    ? [{ id: row.id, text: row.memoryText, category: row.category, score: Math.round(hit.score * 1000) / 1000 }]
+                    : [];
+            }),
+    );
+    return { ok: true, neighbours };
 }
 
 // ─── Remove ──────────────────────────────────────────────────────────

@@ -145,6 +145,15 @@ export function embedMemoryPassages(
     return embedMemoryTexts(ctx, texts, 'passage', deps);
 }
 
+/** Embed several texts as queries: remember's facts, to find the memories they resemble (Step 6). */
+export function embedMemoryQueries(
+    ctx: RequestContext,
+    texts: readonly string[],
+    deps: MemoryEmbeddingDeps = {},
+): Promise<MemoryEmbeddingResult> {
+    return embedMemoryTexts(ctx, texts, 'query', deps);
+}
+
 /** Embed a recall query (Step 5). */
 export function embedMemoryQuery(
     ctx: RequestContext,
