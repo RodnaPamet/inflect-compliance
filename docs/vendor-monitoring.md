@@ -38,9 +38,14 @@ the `VendorMonitor` row:
    redirect leads to, and every URL requested (each redirect hop included) is
    judged against its origin's rules by its own path; a site that disallows
    the monitor is recorded `REFUSED` with reason `ROBOTS` and the disallowed
-   URL is not requested. A
-   refused, unreachable or invalid domain is left ungraded and its outcome
-   recorded.
+   URL is not requested. A `Crawl-delay` is honoured (D-L1-13): every request
+   to that origin waits its turn, retries, same-origin redirects and the next
+   organisation's check included (`src/lib/web-bot-auth/crawl-pace.ts`). One
+   grade waits at most 30 seconds in all; a site that asks for more is
+   `REFUSED` with reason `ROBOTS` too. The pace is remembered per process, so
+   a check started by a person on the web tier does not know when the worker
+   last asked. A refused, unreachable or invalid domain is left ungraded and
+   its outcome recorded.
 
 Every posture change lands one **`VendorPostureEvent`** — the append-only
 continuous-assurance timeline, idempotent via `@@unique([tenantId,

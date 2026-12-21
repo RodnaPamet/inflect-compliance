@@ -20163,7 +20163,7 @@
       "userAgentLabel": "Every request carries this User-Agent:",
       "robotsToken": "Its robots.txt product token is {token}.",
       "fetchesHeading": "What it fetches",
-      "fetchesRobots": "https://<your domain>/robots.txt, read first. If it disallows the monitor, nothing else on that origin is requested.",
+      "fetchesRobots": "https://<your domain>/robots.txt, read first. If it disallows the monitor, nothing else on that origin is requested. A Crawl-delay is honoured: requests to that origin are spaced by it, and an origin that asks for more than 30 seconds is not requested again in that check.",
       "fetchesHomepage": "One GET of your homepage, following at most five redirects, to read its response headers (HSTS, CSP and similar). The page body is never read or stored.",
       "fetchesBreach": "One query to the public Have I Been Pwned breach catalogue about your domain. Your own site is not contacted for this.",
       "schedule": "It runs once a day, at about 02:00 UTC, and also whenever an organisation that monitors your domain asks for a fresh check. Each organisation's check is separate, so a domain monitored by several organisations is checked once for each. A check reads robots.txt and then the homepage, retrying a failed request once.",

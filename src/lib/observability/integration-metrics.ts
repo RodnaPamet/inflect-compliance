@@ -2119,7 +2119,8 @@ export function recordVendorTlsFetch(attrs: {
     outcome: 'GRADED' | 'REFUSED' | 'UNREACHABLE' | 'BLOCKED';
     /**
      * Web Bot Auth Phase 2. `ROBOTS` when the site's robots.txt disallowed the
-     * monitor (its stated policy, not its door), else `NONE`; and whether the
+     * monitor or asked for a longer crawl-delay than it waits (its stated
+     * policy, not its door), else `NONE`; and whether the
      * requests were signed. Phase 2.5 measures the REFUSED share with
      * `reason=NONE`, signed against the unsigned baseline. Still two small
      * closed sets: no vendor or tenant label.
