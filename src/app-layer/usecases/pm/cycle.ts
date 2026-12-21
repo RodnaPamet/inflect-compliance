@@ -53,6 +53,7 @@ import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { BurnUpData, CycleCounts, CycleData, CycleScheduleData, ViewCycle } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
@@ -522,6 +523,7 @@ export async function setWorkItemCycle(ctx: RequestContext, id: string, input: {
         await WorkItemRepository.lockForWrite(db, ctx, [id]);
         const item = await loadWritableItem(db, ctx, v, id);
         if (item.cycleId === input.cycleId) return;
+        await assertFieldWrite(db, ctx, item, { cycleId: input.cycleId });
         const to = input.cycleId ? await assertCycleTakesItems(db, ctx, input.cycleId, item.teamId) : null;
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { cycleId: to?.id ?? null });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);

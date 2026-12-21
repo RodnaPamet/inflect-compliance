@@ -43,6 +43,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { MilestoneData, MilestoneProgress, ViewMilestone } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { cycleToday } from './cycle';
+import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
 import { assertProjectWritable, keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
@@ -280,6 +281,7 @@ export async function setWorkItemMilestone(ctx: RequestContext, id: string, inpu
         await WorkItemRepository.lockForWrite(db, ctx, [id]);
         const item = await loadWritableItem(db, ctx, v, id);
         if (item.milestoneId === input.milestoneId) return;
+        await assertFieldWrite(db, ctx, item, { milestoneId: input.milestoneId });
         const to = input.milestoneId ? await assertMilestoneOfProject(db, ctx, input.milestoneId, item.projectId) : null;
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { milestoneId: to?.id ?? null });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);

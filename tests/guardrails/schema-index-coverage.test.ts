@@ -775,6 +775,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     CustomField:
         "repositories/pm/CustomFieldRepository.ts lists one project's fields (equality on tenantId and projectId, ORDER BY "
         + 'sortKey, id, take 50) and reads the given ids; served by [tenantId, projectId, sortKey] (A5a).',
+    WorkItemTypeField:
+        "repositories/pm/FieldSetRepository.ts lists the workspace's built-in rules (equality on tenantId, builtInField not null, "
+        + "take 5,000), some types' rules in one project (typeId IN) and one project's rules; served by [tenantId, typeId] and "
+        + '[tenantId, projectId, typeId]; at most ten built-in rules a type, and only fields with a rule (A10b).',
     CustomFieldValue:
         "repositories/pm/CustomFieldRepository.ts reads one item's values (equality on tenantId and workItemId, ORDER BY id, "
         + "take 200) and one item's held options of a field; served by [tenantId, workItemId] (A5a).",

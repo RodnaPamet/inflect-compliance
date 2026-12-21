@@ -3,7 +3,8 @@
  * `work-item-collab.ts`, "Labels on an item", same licensor): add, remove,
  * and replace as a whole. A label must be live, not being deleted, and the
  * workspace's or the item's team's. Each change increases the item's version
- * once and writes one audit entry naming what was added and removed.
+ * once and writes one audit entry naming what was added and removed. The
+ * item's type may require labels or hide them (A10b).
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
@@ -15,6 +16,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { assertFieldWrite } from './field-set';
 import { assertLabelsUsable, getWorkItem } from './work-item';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
@@ -37,6 +39,7 @@ export async function addWorkItemLabels(ctx: RequestContext, workItemId: string,
         // The item's row first, as every write of one item's labels does.
         await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
         const item = await loadWritableItem(db, ctx, v, workItemId);
+        await assertFieldWrite(db, ctx, item, { labelIds: ids });
         await assertLabelsUsable(db, ctx, ids, item.teamId);
         const result = await LabelRepository.attach(db, ctx, workItemId, ids);
         if (result.count > 0) {
@@ -55,9 +58,12 @@ export async function removeWorkItemLabel(ctx: RequestContext, workItemId: strin
         const item = await loadWritableItem(db, ctx, v, workItemId);
         const result = await LabelRepository.detach(db, ctx, workItemId, [labelId]);
         if (result.count === 0) throw notFound('Label not on this work item');
+        // The last label of an open item whose type requires labels stays (the detach rolls back).
+        const left = await LabelRepository.listForItem(db, ctx, workItemId);
+        if (left.length === 0) await assertFieldWrite(db, ctx, item, { labelIds: [] });
         await WorkItemRepository.updateVersioned(db, ctx, v, workItemId, undefined, {});
         await auditLabels(db, ctx, item, 'Removed a label from', [], [labelId]);
-        return LabelRepository.listForItem(db, ctx, workItemId);
+        return left;
     });
 }
 
@@ -81,6 +87,7 @@ export async function setWorkItemLabels(ctx: RequestContext, workItemId: string,
             if (expectedVersion !== undefined && expectedVersion !== item.version) await throwWriteConflict(db, ctx, v, workItemId);
             return;
         }
+        await assertFieldWrite(db, ctx, item, { labelIds: next });
         if (added.length > 0) await assertLabelsUsable(db, ctx, added, item.teamId);
         // The version first: its WHERE is the version check.
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, workItemId, expectedVersion, {});
