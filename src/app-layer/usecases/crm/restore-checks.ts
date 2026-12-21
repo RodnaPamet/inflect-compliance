@@ -11,11 +11,13 @@
  *     is suppressed: a marketing suppression, or a withdrawal from every
  *     purpose no later grant overrides.
  *   - PROVIDER_RECORDS: no reply the restore made uncertain is unresolved, no
- *     invoice attempt is still unsettled, and every book CRM issues through
- *     was read in full and holds no invoice tagged by an attempt the database
- *     does not know.
+ *     invoice attempt is still unsettled, no finance entry the manifest says
+ *     was handed off is queued again, and every book CRM can issue through
+ *     (whatever its writes switch says now) was read in full and holds no
+ *     invoice tagged by an attempt the database does not know.
  *   - OBJECTS: every stored quote document and delivery note's object exists
- *     and matches what was stored. A missing object fails the check.
+ *     and matches what was stored. A missing object fails the check, and the
+ *     check records a digest of every checksum it verified.
  *
  * The release runs the checks again and releases only when all four pass
  * (`restoreChecksPass`); otherwise it records what they found and refuses
@@ -88,30 +90,23 @@ async function checkDeletions(ctx: RequestContext, manifest: CrmRestoreManifest)
 
 // ─── SUPPRESSIONS ───────────────────────────────────────────────────────────
 
-/** The latest fact that decides "may anything be sent": any grant, or a withdrawal from every purpose. */
-async function readEveryPurposeDecisionByHash(
+/**
+ * The contact points withdrawn from every purpose. A withdrawal outranks every
+ * grant, earlier or later (`consentEligibility`), so one is enough.
+ */
+async function readWithdrawnFromEveryPurpose(
     db: PrismaTx,
     tenantId: string,
     channel: CrmRestoreChannel,
     hashes: readonly string[],
-): Promise<Map<string, 'GRANTED' | 'WITHDRAWN'>> {
-    const out = new Map<string, 'GRANTED' | 'WITHDRAWN'>();
-    if (hashes.length === 0) return out;
-    const rows = await db.$queryRawUnsafe<Array<{ contactHash: string; kind: 'GRANTED' | 'WITHDRAWN' }>>(
-        `SELECT DISTINCT ON ("contactHash") "contactHash", "kind"::text AS "kind"
-           FROM "CrmConsentEvent"
-          WHERE "tenantId" = $1
-            AND "channel" = $2::"CrmContactChannel"
-            AND "contactHash" = ANY($3::text[])
-            AND ("kind" = 'GRANTED' OR ("kind" = 'WITHDRAWN' AND "purposeKey" = $4))
-          ORDER BY "contactHash", "occurredAt" DESC, CASE WHEN "CrmConsentEvent"."kind" = 'WITHDRAWN' THEN 0 ELSE 1 END, "id" DESC`,
-        tenantId,
-        channel,
-        [...hashes],
-        CRM_EVERY_PURPOSE,
-    );
-    for (const r of rows) out.set(r.contactHash, r.kind);
-    return out;
+): Promise<Set<string>> {
+    const rows = await db.crmConsentEvent.findMany({
+        where: { tenantId, channel, kind: 'WITHDRAWN', purposeKey: CRM_EVERY_PURPOSE, contactHash: { in: [...hashes] } },
+        distinct: ['contactHash'],
+        select: { contactHash: true },
+        take: hashes.length,
+    });
+    return new Set(rows.map((r) => r.contactHash));
 }
 
 async function checkSuppressions(ctx: RequestContext, manifest: CrmRestoreManifest): Promise<CrmRestoreCheck> {
@@ -125,9 +120,9 @@ async function checkSuppressions(ctx: RequestContext, manifest: CrmRestoreManife
             // guardrail-allow: n+1 -- one read per channel, two channels.
             const suppressions = await readLatestSuppressionByHash(db, ctx.tenantId, channel, hashes);
             // guardrail-allow: n+1 -- one read per channel, two channels.
-            const consent = await readEveryPurposeDecisionByHash(db, ctx.tenantId, channel, hashes);
+            const withdrawn = await readWithdrawnFromEveryPurpose(db, ctx.tenantId, channel, hashes);
             for (const hash of hashes) {
-                const suppressed = suppressions.get(hash)?.kind === 'SUPPRESSED' || consent.get(hash) === 'WITHDRAWN';
+                const suppressed = suppressions.get(hash)?.kind === 'SUPPRESSED' || withdrawn.has(hash);
                 if (!suppressed) missing += 1;
             }
         }
@@ -141,18 +136,30 @@ async function checkSuppressions(ctx: RequestContext, manifest: CrmRestoreManife
 
 // ─── PROVIDER_RECORDS ───────────────────────────────────────────────────────
 
-async function checkProviderRecords(ctx: RequestContext, hold: HoldRow): Promise<CrmRestoreCheck> {
+async function checkProviderRecords(ctx: RequestContext, hold: HoldRow, manifest: CrmRestoreManifest): Promise<CrmRestoreCheck> {
     const codes: CrmRestoreCheckCode[] = [];
-    const { replies, attempts } = await runInTenantContext(ctx, async (db) => ({
+    const { handedOff } = manifest;
+    const { replies, attempts, requeued } = await runInTenantContext(ctx, async (db) => ({
         replies: await db.crmMailReply.count({
             where: { tenantId: ctx.tenantId, status: 'UNKNOWN', outcomeCode: 'RESTORE_UNCERTAIN' },
         }),
         attempts: await db.crmInvoiceAttempt.count({
             where: { tenantId: ctx.tenantId, state: { in: ['DISPATCHING', 'UNKNOWN'] } },
         }),
+        // An entry the lost timeline handed off by hand, queued again here:
+        // finance holds it (DUPLICATE) before anything may hand it off again.
+        requeued: handedOff.length
+            ? await db.crmInvoiceIntent.findMany({
+                  where: { tenantId: ctx.tenantId, id: { in: handedOff }, status: 'QUEUED' },
+                  select: { id: true },
+                  orderBy: { id: 'asc' },
+                  take: handedOff.length,
+              })
+            : [],
     }));
     if (replies > 0) codes.push('REPLY_UNRESOLVED');
     if (attempts > 0) codes.push('INVOICE_ATTEMPT_UNRESOLVED');
+    if (requeued.length > 0) codes.push('HANDED_OFF_ENTRY_QUEUED');
     const books = await findUnrecordedBookTags(ctx, hold.restoredFromAt);
     const unreadable = books.filter((b) => !b.complete);
     const unrecorded = books.reduce((sum, b) => sum + b.unrecordedTags, 0);
@@ -161,10 +168,12 @@ async function checkProviderRecords(ctx: RequestContext, hold: HoldRow): Promise
     return restoreCheck('PROVIDER_RECORDS', codes, {
         unresolvedReplies: replies,
         unsettledInvoiceAttempts: attempts,
+        handedOffNamed: handedOff.length,
+        handedOffQueued: requeued.length,
         books: books.length,
         unreadableBooks: unreadable.length,
         unrecordedBookInvoices: unrecorded,
-    }, [...unreadable.map((b) => b.connectionId), ...books.filter((b) => b.unrecordedTags > 0).map((b) => b.connectionId)]);
+    }, [...requeued.map((r) => r.id), ...unreadable.map((b) => b.connectionId), ...books.filter((b) => b.unrecordedTags > 0).map((b) => b.connectionId)]);
 }
 
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
@@ -217,10 +226,13 @@ async function checkObjects(ctx: RequestContext): Promise<CrmRestoreCheck> {
     if (missing.length > 0) codes.push('OBJECT_MISSING');
     if (altered.length > 0) codes.push('OBJECT_ALTERED');
     if (truncated) codes.push('OBJECTS_TRUNCATED');
+    // The checksums the drill found, as one digest an operator records beside
+    // the restore time: over every object checked, in id order.
+    const digest = sha256Hex(Buffer.from(checked.map((o) => `${o.id}:${o.sha256}\n`).sort().join(''), 'utf8'));
     return restoreCheck('OBJECTS', codes, { checked: checked.length, missing: missing.length, altered: altered.length }, [
         ...missing,
         ...altered,
-    ]);
+    ], digest);
 }
 
 /** All four checks, in order. */
@@ -229,7 +241,7 @@ async function runChecks(ctx: RequestContext, hold: HoldRow): Promise<CrmRestore
     return [
         await checkDeletions(ctx, manifest),
         await checkSuppressions(ctx, manifest),
-        await checkProviderRecords(ctx, hold),
+        await checkProviderRecords(ctx, hold, manifest),
         await checkObjects(ctx),
     ];
 }

@@ -46,7 +46,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertModuleDispatchOpen } from '@/app-layer/automation/module-dispatch-hold';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
-import { writesRefusal } from '@/lib/crm/accounting/capabilities';
+import { CRM_ACCOUNTING_ISSUING_PROVIDERS, writesRefusal } from '@/lib/crm/accounting/capabilities';
 import type { AccountingAdapter, AccountingInvoiceDraft, AccountingInvoiceRecord } from '@/lib/crm/accounting/contract';
 import { FIXTURE_BOOK_READ_MAX, fixtureInvoiceId, type FixtureBook, type FixtureBookInvoice } from '@/lib/crm/accounting/fixture';
 import {
@@ -769,9 +769,13 @@ export interface CrmBookTagReconciliation {
     unrecordedTags: number;
 }
 
+/** Books one reconciliation searches. */
+export const CRM_BOOK_TAG_SEARCH_MAX = 100;
+
 /**
- * After a database restore (P13.2b): every book the workspace issues through
- * (writes on, or named by an attempt) searched from `since`, and the
+ * After a database restore (P13.2b): every book that may hold an invoice CRM
+ * issued (a provider that may issue, writes on, or named by an attempt; a
+ * stopped connection included) searched from `since`, and the
  * invoices that carry an `inflect:` tag the restored database holds no
  * attempt for. Such an invoice was made in the lost timeline; issuing its
  * intent again would bill the customer twice. A book that cannot be read in
@@ -786,17 +790,29 @@ export async function findUnrecordedBookTags(ctx: RequestContext, since: Date): 
             select: { connectionId: true },
             take: 100,
         });
+        // Every book that may ever have issued, whatever its writes switch or
+        // its use says now: after a restore neither is evidence, because a
+        // manager can switch writes off during the hold and the restore took
+        // the lost timeline's attempts away (P13.H).
         return db.crmAccountingConnection.findMany({
             where: {
                 tenantId: ctx.tenantId,
-                OR: [{ writesEnabled: true }, { id: { in: used.map((u) => u.connectionId) } }],
+                OR: [
+                    { provider: { in: [...CRM_ACCOUNTING_ISSUING_PROVIDERS] } },
+                    { writesEnabled: true },
+                    { id: { in: used.map((u) => u.connectionId) } },
+                ],
             },
             select: connectionSelect,
             orderBy: { id: 'asc' },
-            take: 100,
+            take: CRM_BOOK_TAG_SEARCH_MAX + 1,
         });
     });
     const out: CrmBookTagReconciliation[] = [];
+    // A book past the cap is not searched, and is reported unread, never as clean.
+    if (connections.length > CRM_BOOK_TAG_SEARCH_MAX) {
+        out.push({ connectionId: connections.pop()!.id, complete: false, incompleteReason: 'TRUNCATED', unrecordedTags: 0 });
+    }
     // One attempt read per book, after that book's own network search; at most 100 books.
     for (const connection of connections) { // guardrail-allow: n+1
         const search = await searchBook(adapterFor(ctx, connection), new Date(since.getTime() - CRM_INVOICE_SEARCH_OVERLAP_MS));

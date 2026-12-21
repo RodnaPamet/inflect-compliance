@@ -7,7 +7,8 @@
  * touch, what changed in the lost timeline: the records deleted since the
  * restore point (an erasure register, the provider's own deletions) and the
  * contact points suppressed since (the mailbox's and the sink's suppression
- * lists). The manifest carries record ids and keyed lookup hashes only,
+ * lists) and the finance entries handed off by hand since. The manifest
+ * carries record ids and keyed lookup hashes only,
  * never an address, a number or a name.
  *
  * A hold is released only when every one of the four checks passes, and the
@@ -26,6 +27,12 @@ export interface CrmRestoreManifest {
     contract: typeof CRM_RESTORE_MANIFEST_CONTRACT;
     deleted: { accounts: string[]; people: string[]; leads: string[] };
     suppressed: Array<{ channel: CrmRestoreChannel; contactHash: string }>;
+    /**
+     * Finance entries handed off by hand in the lost timeline (from the
+     * handoff files finance kept). The restored database holds them queued,
+     * and a second hand-off would bill the customer twice (P13.H).
+     */
+    handedOff: string[];
 }
 
 /** The four checks, in the order they are run and shown. */
@@ -46,6 +53,8 @@ export const CRM_RESTORE_CHECK_CODES = [
     'BOOK_UNREADABLE',
     /** A book holds an invoice CRM tagged that the restored database does not know. */
     'BOOK_TAG_UNRECORDED',
+    /** A finance entry the lost timeline handed off is queued again in the restored database. */
+    'HANDED_OFF_ENTRY_QUEUED',
     /** A stored document's object is gone. */
     'OBJECT_MISSING',
     /** A stored document's object no longer matches what was stored. */
@@ -63,6 +72,12 @@ export interface CrmRestoreCheck {
     counts: Record<string, number>;
     /** Opaque ids an operator follows up, at most 20. */
     ids?: string[];
+    /**
+     * SHA-256 over what the check verified, when it verified content: for
+     * OBJECTS, the sorted `<id>:<sha256>` lines of every object checked, so
+     * the drill records the checksums it found (P13.H).
+     */
+    digest?: string;
 }
 
 export class CrmRestoreManifestError extends Error {
@@ -91,7 +106,7 @@ export function parseCrmRestoreManifest(value: unknown): CrmRestoreManifest {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CrmRestoreManifestError('SHAPE');
     const v = value as Record<string, unknown>;
     for (const key of Object.keys(v)) {
-        if (!['contract', 'deleted', 'suppressed'].includes(key)) throw new CrmRestoreManifestError('UNKNOWN_MEMBER');
+        if (!['contract', 'deleted', 'suppressed', 'handedOff'].includes(key)) throw new CrmRestoreManifestError('UNKNOWN_MEMBER');
     }
     if (v.contract !== CRM_RESTORE_MANIFEST_CONTRACT) throw new CrmRestoreManifestError('CONTRACT');
     const deleted = (v.deleted ?? {}) as Record<string, unknown>;
@@ -127,6 +142,7 @@ export function parseCrmRestoreManifest(value: unknown): CrmRestoreManifest {
             leads: idList(deleted.leads, 'DELETED'),
         },
         suppressed,
+        handedOff: idList(v.handedOff, 'HANDED_OFF'),
     };
 }
 
@@ -137,6 +153,7 @@ export function manifestCounts(manifest: CrmRestoreManifest): Record<string, num
         deletedPeople: manifest.deleted.people.length,
         deletedLeads: manifest.deleted.leads.length,
         suppressed: manifest.suppressed.length,
+        handedOff: manifest.handedOff.length,
     };
 }
 
@@ -158,6 +175,7 @@ export function restoreCheck(
     codes: readonly CrmRestoreCheckCode[],
     counts: Record<string, number>,
     ids: readonly string[] = [],
+    digest?: string,
 ): CrmRestoreCheck {
     const unique = [...new Set(codes)];
     return {
@@ -166,5 +184,6 @@ export function restoreCheck(
         codes: unique,
         counts,
         ...(ids.length > 0 ? { ids: ids.slice(0, 20) } : {}),
+        ...(digest ? { digest } : {}),
     };
 }
