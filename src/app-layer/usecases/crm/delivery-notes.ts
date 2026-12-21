@@ -526,10 +526,16 @@ export async function issueCrmDeliveryNote(ctx: RequestContext, movementId: stri
                 const replay = await replayOf(db, ctx, input.commandId, fingerprint);
                 if (replay) return { note: replay, replayed: true } as const;
                 await assertMovementUnnoted(db, ctx, movementId);
-                const template = await db.crmDeliveryNoteTemplate.findFirst({
-                    where: { tenantId: ctx.tenantId, id: plan.templateId },
-                    select: { latestVersion: true, retiredAt: true },
-                });
+                // FOR SHARE: a retirement or a new version takes the template's
+                // row lock, so it either committed before this read (and the
+                // read sees it) or waits for this note to commit. A plain read
+                // let a retirement land between the check and the insert, and
+                // the insert's trigger then refused it as a raw database error
+                // rather than this 409 (the merge queue of #6610 caught it).
+                const [template] = await db.$queryRaw<Array<{ latestVersion: number; retiredAt: Date | null }>>`
+                    SELECT "latestVersion", "retiredAt" FROM "CrmDeliveryNoteTemplate"
+                    WHERE "tenantId" = ${ctx.tenantId} AND "id" = ${plan.templateId}
+                    FOR SHARE`;
                 if (!template || template.retiredAt) {
                     throw new ConflictError('This template is retired; choose another.', { reason: 'CRM_DELIVERY_TEMPLATE_RETIRED' });
                 }

@@ -843,6 +843,44 @@ describe('a retired template', () => {
             .toMatchObject({ status: 400 });
         expect((await issueCrmDeliveryNote(warehouse, m2, issueInput())).note.movementId).toBe(m2);
     });
+
+    it('a retirement still open when the note commits is waited for, and the note is refused by name, never issued after it', async () => {
+        // The interleaving the race above only sometimes reaches, made certain:
+        // the retirement has written its row and not yet committed when the
+        // issue reaches its check. A plain read saw the old row, the insert
+        // went ahead, and once the retirement committed the note had been
+        // issued from a template retired before it (the merge queue of #6610).
+        const manager = await as('manager');
+        const warehouse = await as('warehouse');
+        const seller = await as('seller');
+        const order = await confirmedOrder(seller, fixture.dealA, fixture.chair, '2');
+        const movement = await delivered(order, '2');
+        const held = (await createCrmDeliveryNoteTemplate(manager, { templateLabel: `Held ${SUITE}`, definition: DEFINITION })).template;
+
+        let release!: () => void;
+        const released = new Promise<void>((r) => (release = r));
+        let retiring!: () => void;
+        const retiringStarted = new Promise<void>((r) => (retiring = r));
+        const retirement = prisma.$transaction(
+            async (tx) => {
+                await tx.$executeRaw`
+                    UPDATE "CrmDeliveryNoteTemplate"
+                    SET "retiredAt" = now(), "retiredByUserId" = ${staff.manager}, "version" = "version" + 1
+                    WHERE "id" = ${held.id}`;
+                retiring();
+                await released;
+            },
+            { timeout: 30_000 },
+        );
+        await retiringStarted;
+        const issue = reasonOf(issueCrmDeliveryNote(warehouse, movement, issueInput({ templateId: held.id, templateVersion: 1 })));
+        // Long enough for an unlocked read and insert to have finished.
+        await new Promise((r) => setTimeout(r, 750));
+        release();
+        await retirement;
+        expect(await issue).toEqual({ status: 409, reason: 'CRM_DELIVERY_TEMPLATE_RETIRED' });
+        expect(await prisma.crmDeliveryNote.count({ where: { movementId: movement } })).toBe(0);
+    });
 });
 
 describe('the recovery', () => {
