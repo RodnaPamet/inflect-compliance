@@ -83,6 +83,7 @@ export const AcceptIntakeRequestSchema = z
         labelIds: z.array(Id).max(50).optional(),
         cycleId: Id.nullable().optional(),
         milestoneId: Id.nullable().optional(),
+        waitingOnUserId: Id.nullable().optional(),
         startDate: DateOnly.nullable().optional(),
         dueDate: DateOnly.nullable().optional(),
         title: z.string().min(1).max(INTAKE_LIMITS.title).optional(),

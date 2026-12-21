@@ -85,6 +85,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/[workItemId]/restore',
         'pm/work-items/[workItemId]/state',
         'pm/work-items/[workItemId]/sub-items',
+        'pm/work-items/[workItemId]/waiting-on',
         'pm/work-items/[workItemId]/watchers',
         'pm/work-items/[workItemId]/watchers/[userId]',
         'pm/work-items/bulk/assign',

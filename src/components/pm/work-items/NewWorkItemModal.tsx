@@ -33,7 +33,7 @@ import type { WorkItemDetailData, WorkItemPriority } from '@/lib/pm/work-items/t
 import { useItemTemplates } from './data/use-item-templates';
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
-import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
 
 export interface NewWorkItemInitial {
     projectId?: string;
@@ -59,6 +59,8 @@ interface FormState {
     dueDate: string | null;
     cycleId: string | null;
     milestoneId: string | null;
+    /** Whom the item waits on (A10a), offered while the chosen state is open. */
+    waitingOnUserId: string | null;
     /** The item template the form started from (A7c3), or none. */
     templateId: string | null;
 }
@@ -101,6 +103,7 @@ export function NewWorkItemModal({
             dueDate: null,
             cycleId: initial?.cycleId && config.cycleById.get(initial.cycleId)?.teamId === teamId ? initial.cycleId : null,
             milestoneId: initial?.milestoneId && config.milestoneById.get(initial.milestoneId)?.projectId === projectId ? initial.milestoneId : null,
+            waitingOnUserId: null,
             templateId: null,
         };
     }, [config, initial, liveProjects]);
@@ -126,6 +129,9 @@ export function NewWorkItemModal({
 
     const dirty = form.title.trim() !== '' || form.description.trim() !== '';
     const teamId = config.projectById.get(form.projectId)?.teamId ?? '';
+    // A closed item waits on nobody (A10a): into a closed state, none is offered or sent.
+    const stateCategory = config.stateById.get(form.stateId)?.category;
+    const stateClosed = stateCategory === 'DONE' || stateCategory === 'CANCELLED';
 
     const requestClose = () => {
         if (dirty && !submitting) setConfirmDiscard(true);
@@ -199,6 +205,7 @@ export function NewWorkItemModal({
             ...(form.dueDate ? { dueDate: form.dueDate } : {}),
             ...(form.cycleId ? { cycleId: form.cycleId } : {}),
             ...(form.milestoneId ? { milestoneId: form.milestoneId } : {}),
+            ...(form.waitingOnUserId && !stateClosed ? { waitingOnUserId: form.waitingOnUserId } : {}),
             ...(initial?.parentId ? { parentId: initial.parentId } : {}),
         };
         // From a template, send it and only what the person changed: the
@@ -285,6 +292,11 @@ export function NewWorkItemModal({
                                 {config.affordances.assign && (
                                     <FormField label={t('fields.assignee')}>
                                         <AssigneePicker id="pm-work-item-assignee-input" value={form.assigneeId} onChange={(v) => set('assigneeId', v)} />
+                                    </FormField>
+                                )}
+                                {!stateClosed && (
+                                    <FormField label={t('fields.waitingOn')}>
+                                        <WaitingOnPicker id="pm-work-item-waiting-on-input" value={form.waitingOnUserId} onChange={(v) => set('waitingOnUserId', v)} />
                                     </FormField>
                                 )}
                                 <FormField label={t('fields.labels')}>

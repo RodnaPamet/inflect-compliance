@@ -30,6 +30,9 @@ describe('the saved-view configuration', () => {
         const parsed = PmSavedViewConfigSchema.parse({ filters: { priority: ['HIGH'], 'cf.abc123': ['set'] }, sort: 'updated', laneBy: 'assignee' });
         expect(parsed.filters).toEqual({ priority: ['HIGH'], 'cf.abc123': ['set'] });
         expect(PmSavedViewConfigSchema.parse({ laneBy: 'cf:abc123' }).laneBy).toBe('cf:abc123');
+        // A10a: the waiting-on filter and lanes are saved like the assignee's.
+        const waiting = PmSavedViewConfigSchema.parse({ filters: { waitingOnId: ['u1', 'none'] }, laneBy: 'waitingOn' });
+        expect(waiting).toMatchObject({ filters: { waitingOnId: ['u1', 'none'] }, laneBy: 'waitingOn' });
     });
 
     it('refuses an unknown filter, order, lane or member', () => {

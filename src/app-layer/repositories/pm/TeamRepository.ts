@@ -175,7 +175,7 @@ export class TeamRepository {
         ctx: RequestContext,
         fromStateId: string,
         to: { id: string; category: WorkflowStateCategory },
-        effects: { completedAt?: Date | null; cancelledAt?: Date | null },
+        effects: { completedAt?: Date | null; cancelledAt?: Date | null; waitingOnUserId?: null },
         stampStartedAt: Date | null,
         locked: LockedWorkItemIds,
     ): Promise<number> {
