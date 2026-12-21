@@ -95,6 +95,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // written there could not be erased with the record. The phone columns are
     // not name- or e-mail-shaped; they are the same person's contact detail.
     CrmAccount: ['name', 'nameKey'],
+    // ERP's counterparties (P14.1): a sole trader's legal name is a person's name.
+    ErpCustomer: ['legalName', 'legalNameKey'],
+    ErpSupplier: ['legalName', 'legalNameKey'],
     CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
     CrmLead: [
         'companyName',
