@@ -525,6 +525,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/client-people.ts': reader('GATE', 'Client people, audit edition only'),
     'src/app-layer/usecases/custom-roles.ts': reader('ROLE', 'A custom role is based only on a role the edition admits'),
     'src/app-layer/usecases/entra-grant-auth.ts': reader('DOOR', 'integration-inbound'),
+    'src/app-layer/usecases/evidence-request-export.ts': reader('BEHAVIOUR', 'The request list export (Infleqt Audit 4Un) adds the audit edition’s columns there; it reaches nobody the list does not'),
     'src/app-layer/usecases/evidence-requestee-eligibility.ts': reader('NARROWS', 'Only a Client is asked an evidence request in the audit edition'),
     'src/app-layer/usecases/firm-client-team.ts': reader('GATE', 'Client team assignment, audit edition only'),
     'src/app-layer/usecases/firm-request-fields.ts': reader('GATE', 'The firm request fields (Infleqt Audit 4Ug), audit edition only'),

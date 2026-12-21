@@ -441,6 +441,10 @@ only the requests asked of their company and a dashboard of them.
 | 153 | (4Um) The description is given when the item is added, and only the person who added it changes it, while the item could still be removed: the request Open or Returned and asked of them, the item not yet accepted. A colleague or a manager is refused, and the refusal is recorded. |
 | 154 | (4Um) When the auditors accept the request, each item's description is copied into its new evidence record's description, followed by the request it answered. From then on it is frozen, by the server and by the database (which admits only a key-rotation re-wrap). |
 | 155 | (4Um) When the firm keeps a request's files to their uploaders (decision 149), a colleague's file still shows its name and its description; only the download is held back. Both sides of the request see every description. |
+| 156 | (4Un) The export is an Excel file, beside the auditors' CSV of one audit, which stays exactly as it was (Inflect Compliance and the import round trip unchanged). It has a Requests sheet, one row per request with its details, and a Documents sheet, one row per document on those requests. |
+| 157 | (4Un) It holds exactly what the list shows: every filter, the search text, My or Team and Show accepted, across audits, in the list's order. A list too long for one export is refused with a reason, never cut short. |
+| 158 | (4Un) A client user exports their own list too, as their scope and the request's restrictions let them see it. Never the firm's notes, tags or drafts. |
+| 159 | (4Un) The firm's notes go in as a count per request; their text stays on the request page. |
 
 ## Rules every step obeys
 
@@ -545,7 +549,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 | 4Uk | A bell on a request: each firm person turns that request's notifications on (everything), off (nothing) or back to the usual rules (decisions 143-147). |
 | 4Ul | Per-request restrictions on the client: only the people asked see it, client users download only their own files, clients add no colleagues (decisions 148-151). |
 | 4Um | A description on each item a client adds, upload or web link, up to 500 characters; its adder changes it until the item is accepted, which copies it into the evidence register (decisions 152-155). |
-| 4Un | Export of the request list with its details, as a spreadsheet. |
+| 4Un | Export of the request list with its details, as a spreadsheet (decisions 156-159). |
 | 4Uo | Related requests, linked to each other and shown as a tab. |
 | 4Up | Find and replace across an audit's request titles and descriptions. |
 | 4UH | Hardening: every new screen on a 360 px phone and in both languages; each feature's refusals proved for a client user and for another client's workspace; a browser test of the redesigned exchange; Inflect Compliance unchanged. |

@@ -24,6 +24,7 @@ import { ClientDashboard } from './ClientDashboard';
 import type { ClientDashboard as ClientDashboardData } from '@/app-layer/usecases/client-dashboard';
 import type { MyDay } from '@/app-layer/usecases/evidence-request-my-day';
 import { MyDayRail, MyDaySummary } from '@/components/evidence-requests/MyDayPanel';
+import { ExportExcelButton } from '@/components/evidence-requests/ExportExcelButton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
@@ -40,9 +41,14 @@ import {
     RequestViewTabs,
     groupRequestsByAudit,
     useRequestListSwitches,
-    withoutFinished,
     type RequestListView,
 } from '@/components/evidence-requests/RequestGroups';
+import {
+    CLIENT_REQUEST_FILTER_KEYS,
+    filterClientRequests,
+    listExportQuery,
+    type ClientRequestFilterState,
+} from '@/lib/audit-evidence-requests/list-filter';
 
 import {
     CLIENT_REQUEST_STATUSES,
@@ -51,36 +57,12 @@ import {
     type ClientRequestRow,
 } from './client-request-types';
 
-export const CLIENT_REQUEST_FILTER_KEYS = ['status', 'audit', 'overdue'] as const;
-type FilterState = Partial<Record<(typeof CLIENT_REQUEST_FILTER_KEYS)[number], string[]>>;
-
-/** What a Client counts as finished: out of the list until "Show accepted" is on. */
-const CLIENT_FINISHED_STATUSES = ['ACCEPTED'] as const;
-
 /**
- * Narrow rows by the filter state, the search text, whose requests are shown
- * and "Show accepted". Exported for tests.
+ * The list's narrowing is shared with the Excel export (4Un), so the file
+ * holds exactly the requests on screen. Re-exported for tests.
  */
-export function filterClientRequests(
-    rows: readonly ClientRequestRow[],
-    state: FilterState,
-    search: string,
-    options: { view: RequestListView; showFinished: boolean } = { view: 'TEAM', showFinished: true },
-): ClientRequestRow[] {
-    const statuses = state.status ?? [];
-    const audits = state.audit ?? [];
-    const overdue = (state.overdue ?? []).length > 0;
-    const needle = search.trim().toLowerCase();
-    const matched = rows.filter(
-        (r) =>
-            (statuses.length === 0 || statuses.includes(r.status)) &&
-            (audits.length === 0 || audits.includes(r.auditId)) &&
-            (options.view !== 'MINE' || r.askedOfMe) &&
-            (!overdue || r.overdue) &&
-            (!needle || `${r.label} ${r.title} ${r.auditTitle} ${r.description ?? ''}`.toLowerCase().includes(needle)),
-    );
-    return withoutFinished(matched, options.showFinished, CLIENT_FINISHED_STATUSES, statuses);
-}
+export { CLIENT_REQUEST_FILTER_KEYS, filterClientRequests };
+type FilterState = ClientRequestFilterState;
 
 export function ClientRequestsClient({
     tenantSlug,
@@ -292,7 +274,27 @@ function ClientRequestsInner({
             header={{
                 title: tList('title'),
                 description: truncated ? tList('truncated') : tList('about'),
-                actions: <ClientEmailSettings tenantSlug={tenantSlug} />,
+                actions: (
+                    <div className="flex flex-wrap gap-tight">
+                        {/* The requests on screen, with their details (4Un, decision 158). */}
+                        {allRows.length > 0 && (
+                            <ExportExcelButton
+                                id="client-requests-export-xlsx"
+                                disabled={rows.length === 0}
+                                href={clientApi(
+                                    tenantSlug,
+                                    `/export?${listExportQuery(CLIENT_REQUEST_FILTER_KEYS, {
+                                        state: state as FilterState,
+                                        search,
+                                        view,
+                                        showFinished: switches.showFinished,
+                                    })}`,
+                                )}
+                            />
+                        )}
+                        <ClientEmailSettings tenantSlug={tenantSlug} />
+                    </div>
+                ),
             }}
             kpis={
                 canChooseView || dashboard || myDay ? (

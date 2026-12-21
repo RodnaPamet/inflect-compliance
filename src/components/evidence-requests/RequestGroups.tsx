@@ -22,6 +22,13 @@
  * rows come already scoped by the server.
  */
 import type { RequestFirmField } from '@/lib/audit-evidence-requests/firm-fields-shape';
+import {
+    groupRequestsByAudit,
+    withoutFinished,
+    type GroupableRequest,
+    type RequestGroup,
+    type RequestListView,
+} from '@/lib/audit-evidence-requests/list-filter';
 import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -40,56 +47,12 @@ import { Heading } from '@/components/ui/typography';
 import { cn } from '@inflect/ui/lib/cn';
 
 // ─── Pure rules (exported for tests) ────────────────────────────────
+//
+// They live in `@/lib/audit-evidence-requests/list-filter`, which the Excel
+// export (4Un) reads too, so the file holds exactly what the list shows.
 
-export interface GroupableRequest {
-    id: string;
-    auditId: string;
-    auditTitle: string;
-    number: number;
-    status: string;
-}
-
-export interface RequestGroup<T> {
-    auditId: string;
-    auditTitle: string;
-    rows: T[];
-}
-
-/**
- * Rows grouped by audit: groups by audit title (then id, so two audits of one
- * name keep a stable order), requests within a group by number, as the
- * request list of an audit is read.
- */
-export function groupRequestsByAudit<T extends GroupableRequest>(rows: readonly T[]): RequestGroup<T>[] {
-    const byAudit = new Map<string, RequestGroup<T>>();
-    for (const row of rows) {
-        let group = byAudit.get(row.auditId);
-        if (!group) {
-            group = { auditId: row.auditId, auditTitle: row.auditTitle, rows: [] };
-            byAudit.set(row.auditId, group);
-        }
-        group.rows.push(row);
-    }
-    const groups = [...byAudit.values()];
-    for (const g of groups) g.rows.sort((a, b) => a.number - b.number);
-    return groups.sort((a, b) => a.auditTitle.localeCompare(b.auditTitle) || a.auditId.localeCompare(b.auditId));
-}
-
-/**
- * The rows "Show accepted" leaves: with it off, a finished request is left out
- * unless the status filter names its status.
- */
-export function withoutFinished<T extends { status: string }>(
-    rows: readonly T[],
-    showFinished: boolean,
-    finished: readonly string[],
-    statusFilter: readonly string[],
-): T[] {
-    if (showFinished) return [...rows];
-    return rows.filter((r) => !finished.includes(r.status) || statusFilter.includes(r.status));
-}
-
-export type RequestListView = 'MINE' | 'TEAM';
+export { groupRequestsByAudit, withoutFinished };
+export type { GroupableRequest, RequestGroup, RequestListView };
 
 /** The list's switches as the address holds them. */
 export interface RequestListSwitches {

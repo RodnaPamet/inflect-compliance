@@ -5108,7 +5108,7 @@
       },
       "importCsv": "Import CSV",
       "exportCsv": "Export CSV",
-      "exportHint": "Choose one audit in the filter to export its requests.",
+      "exportHint": "Choose one audit in the filter to export its requests as CSV.",
       "form": {
         "newTitle": "New evidence request",
         "editTitle": "Edit evidence request",
@@ -21537,7 +21537,8 @@
       "WORK_ITEM_WATCHER_ADDED": "Work item watcher added",
       "WORK_ITEM_WATCHER_REMOVED": "Work item watcher removed",
       "WORK_ITEM_LINKED": "Link added to a work item",
-      "WORK_ITEM_UNLINKED": "Link removed from a work item"
+      "WORK_ITEM_UNLINKED": "Link removed from a work item",
+      "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet"
     },
     "entity": {
       "access_review": "Access review",
@@ -28189,5 +28190,12 @@
     "makePrimary": "Make {name} primary",
     "nobody": "Nobody",
     "someone": "Someone"
+  },
+  "evidenceRequestExport": {
+    "label": "Export to Excel",
+    "preparing": "Preparing…",
+    "tooLarge": "This workspace has more than 500 requests, more than one export holds, so nothing was exported.",
+    "nothing": "No request is on the list as it is filtered.",
+    "failed": "The export could not be made. Try again."
   }
 }

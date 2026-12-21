@@ -418,6 +418,143 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
     });
 }
 
+// ─── The Excel export (Infleqt Audit 4Un) ───────────────────────────
+
+/** At most this many documents in one export, across its requests; one more refuses. */
+export const CLIENT_EXPORT_DOCUMENT_CAP = 5000;
+
+/** A request as a Client's export reads it: never a note, a tag or anything firm-only. */
+export interface ClientExportRequest extends ClientRequestListRow {
+    requesters: Array<{ id: string; name: string | null; primary: boolean }>;
+    requestees: Array<{ id: string; name: string | null; primary: boolean }>;
+    submittedAt: string | null;
+    returnReason: string | null;
+    restrictions: RequestRestrictions;
+    items: Array<{
+        kind: 'FILE' | 'LINK';
+        title: string;
+        url: string | null;
+        fileName: string | null;
+        sizeBytes: number | null;
+        addedBy: string | null;
+        createdAt: string;
+        description: string | null;
+        accepted: boolean;
+    }>;
+    templates: Array<{ fileName: string; sizeBytes: number; createdAt: string }>;
+}
+
+/**
+ * Every request this Client sees, narrowed by `narrow` (the list's own
+ * filters, 4Un decision 157), with the people, documents and templates the
+ * request page shows them. The scope is `clientEvidenceRequestWhere`, as the
+ * list's, so a request hidden from them (a contributor's colleague's, one the
+ * firm keeps to the people asked) is never read. A list or a document set too
+ * long for one read refuses rather than exporting part of it. A colleague's
+ * file kept from them (decision 149) is still named with its description,
+ * as the page names it (decision 155).
+ */
+export async function readClientRequestsForExport(
+    ctx: RequestContext,
+    narrow: (rows: ClientRequestListRow[]) => ClientRequestListRow[],
+): Promise<ClientExportRequest[]> {
+    if (!ctx.client) throw notFound('Evidence requests not found');
+    const scope = clientEvidenceRequestWhere(ctx);
+    const now = new Date();
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await db.auditEvidenceRequest.findMany({
+            where: scope,
+            select: {
+                ...requestSelect,
+                requesters: {
+                    select: { userId: true, isPrimary: true },
+                    orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }, { userId: 'asc' }],
+                },
+            },
+            orderBy: [{ auditId: 'asc' }, { number: 'asc' }],
+            take: CLIENT_REQUEST_READ_CAP + 1,
+        });
+        if (rows.length > CLIENT_REQUEST_READ_CAP) {
+            throw new ConflictError('There are more requests than one export holds.', { reason: 'EXPORT_TOO_LARGE' });
+        }
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
+        const byId = new Map(rows.map((r) => [r.id, r]));
+        const kept = narrow(rows.map((r) => listRowOf(ctx, r, now, firmDefs)));
+        const ids = kept.map((r) => r.id);
+        if (ids.length === 0) return [];
+        const items = await db.auditEvidenceRequestClientItem.findMany({
+            where: { tenantId: ctx.tenantId, requestId: { in: ids } },
+            select: { ...itemSelect, requestId: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: CLIENT_EXPORT_DOCUMENT_CAP + 1,
+        });
+        const templates = await db.auditEvidenceRequestTemplate.findMany({
+            where: { tenantId: ctx.tenantId, requestId: { in: ids } },
+            select: { ...TEMPLATE_SELECT, requestId: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: CLIENT_EXPORT_DOCUMENT_CAP + 1,
+        });
+        if (items.length + templates.length > CLIENT_EXPORT_DOCUMENT_CAP) {
+            throw new ConflictError('These requests hold more documents than one export holds.', { reason: 'EXPORT_TOO_LARGE' });
+        }
+        const peopleIds = [
+            ...new Set([
+                ...ids.flatMap((id) => {
+                    const r = byId.get(id)!;
+                    return [...r.requesters, ...r.requestees].map((p) => p.userId);
+                }),
+                ...items.map((i) => i.addedByUserId),
+            ]),
+        ];
+        const users = peopleIds.length
+            ? await db.user.findMany({ where: { id: { in: peopleIds } }, select: { id: true, name: true }, take: peopleIds.length })
+            : [];
+        const names = new Map(users.map((u) => [u.id, u.name]));
+        const itemsOf = groupBy(items, (i) => i.requestId);
+        const templatesOf = groupBy(templates, (t) => t.requestId);
+        const people = (side: ReadonlyArray<{ userId: string; isPrimary: boolean }>) =>
+            side.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null, primary: p.isPrimary }));
+        return kept.map((listRow) => {
+            const r = byId.get(listRow.id)!;
+            return {
+                ...listRow,
+                requesters: people(r.requesters),
+                requestees: people(r.requestees),
+                submittedAt: r.submittedAt ? r.submittedAt.toISOString() : null,
+                returnReason: r.returnReason,
+                restrictions: restrictionsOf(r),
+                items: (itemsOf.get(r.id) ?? []).map((i) => ({
+                        kind: i.kind,
+                        title: i.title,
+                        url: i.kind === 'LINK' ? i.webAddress : null,
+                        fileName: i.fileRecord?.originalName ?? null,
+                        sizeBytes: i.fileRecord?.sizeBytes ?? null,
+                        addedBy: names.get(i.addedByUserId) ?? null,
+                        createdAt: i.createdAt.toISOString(),
+                        description: i.itemDescription,
+                        accepted: i.promotedAt !== null,
+                    })),
+                templates: (templatesOf.get(r.id) ?? []).map((t) => ({
+                        fileName: t.fileRecord.originalName,
+                        sizeBytes: t.fileRecord.sizeBytes,
+                        createdAt: t.createdAt.toISOString(),
+                    })),
+            };
+        });
+    });
+}
+
+function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string): Map<string, T[]> {
+    const out = new Map<string, T[]>();
+    for (const row of rows) {
+        const key = keyOf(row);
+        const list = out.get(key);
+        if (list) list.push(row);
+        else out.set(key, [row]);
+    }
+    return out;
+}
+
 // ─── Adding and removing items ──────────────────────────────────────
 
 function cleanItemTitle(raw: string | null | undefined, fallback: string): string {

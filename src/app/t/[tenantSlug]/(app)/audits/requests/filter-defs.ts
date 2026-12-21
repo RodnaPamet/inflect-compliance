@@ -14,17 +14,8 @@ import { CalendarClock, ClipboardList, ListChecks, Star, Tag, Tags, UserCheck } 
 type T = (key: string, values?: Record<string, unknown>) => string;
 type TGroup = (key: string) => string;
 
-export const REQUEST_FILTER_KEYS = [
-    'audit',
-    'status',
-    'overdue',
-    'field1',
-    'field2',
-    'field3',
-    'tag',
-    'owner',
-    'requestee',
-] as const;
+/** The filter keys, shared with the Excel export (4Un). */
+export { REQUEST_FILTER_KEYS } from '@/lib/audit-evidence-requests/list-filter';
 
 /** The primary owners and primary requestees the rows carry (4Ui), by name. */
 export interface PrimaryPeopleFilter {
