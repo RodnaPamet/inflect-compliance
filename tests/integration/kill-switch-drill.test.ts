@@ -45,6 +45,28 @@ jest.mock('@/lib/agentic/kill-switch', () => {
     };
 });
 
+/**
+ * The deploy's gateway, as the scheduled sweep resolves it
+ * (`drillSandboxTransport`). Unset, it is the unconfigured transport, which is
+ * every other test's world; the sweep tests below set a transport and the
+ * gateway's health answer.
+ */
+const mockGateway: {
+    transport: unknown;
+    probeOutcome: string;
+    probes: number;
+} = { transport: null, probeOutcome: 'unreachable', probes: 0 };
+jest.mock('@/lib/agentic/code-execution/from-env', () => ({
+    codeSandboxTransportFromEnv: async () =>
+        mockGateway.transport ?? jest.requireActual('@/lib/agentic/openshell/transport').unconfiguredTransport,
+}));
+jest.mock('@/lib/sandbox-runtime/health-probe', () => ({
+    probeSandboxRuntime: async () => {
+        mockGateway.probes += 1;
+        return { outcome: mockGateway.probeOutcome, reachableVersion: null };
+    },
+}));
+
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'crypto';
@@ -54,6 +76,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { KILL_SWITCH_DRILL_AGENT_ID } from '@/lib/agentic/kill-switch';
 import {
     runKillSwitchDrill,
+    runKillSwitchDrillJob,
     runAgentKillSwitchDrillJob,
 } from '@/app-layer/jobs/agent-kill-switch-drill';
 import { SCHEDULED_JOBS } from '@/app-layer/jobs/schedules';
@@ -299,6 +322,58 @@ describeFn('the kill-switch drill runs, records, and raises (real DB)', () => {
         expect(result.scopesHonoured).toContain('SANDBOX');
         expect(result.scopesFailed).toEqual([]);
         expect(result.scopesNotExercised).toEqual([]);
+    });
+
+    /**
+     * The SCHEDULED sweep reaches the deploy's gateway, but only while it is
+     * already running (owner decision 2026-12-21). It used to pass no transport
+     * at all, so the arm recorded "not exercised" every night on a worker that
+     * held every gateway setting.
+     */
+    describe('the scheduled sweep and the deploy gateway', () => {
+        afterEach(() => {
+            mockGateway.transport = null;
+            mockGateway.probeOutcome = 'unreachable';
+            mockGateway.probes = 0;
+        });
+
+        it('drills the sandbox through a gateway that is already running', async () => {
+            mockGateway.transport = sandboxFake({ absent: true });
+            mockGateway.probeOutcome = 'answered';
+
+            await runKillSwitchDrillJob({ tenantId: TENANT_B }, `job-${SUITE}-sweep-running`);
+
+            const row = await prisma.agentKillSwitchDrill.findFirstOrThrow({
+                where: { tenantId: TENANT_B, jobRunId: `job-${SUITE}-sweep-running` },
+            });
+            expect(row.outcome).toBe('PASSED');
+            expect(row.scopesHonoured).toContain('SANDBOX');
+            expect(mockGateway.probes).toBe(1);
+        });
+
+        it('does not touch a stopped gateway, and says so rather than passing', async () => {
+            let created = 0;
+            mockGateway.transport = {
+                ...(sandboxFake({ absent: true }) as object),
+                createSandbox: async () => {
+                    created += 1;
+                    return { id: 'sbx-never', phase: 'SANDBOX_PHASE_READY' };
+                },
+            };
+            mockGateway.probeOutcome = 'unreachable';
+
+            await runKillSwitchDrillJob({ tenantId: TENANT_B }, `job-${SUITE}-sweep-stopped`);
+
+            const row = await prisma.agentKillSwitchDrill.findFirstOrThrow({
+                where: { tenantId: TENANT_B, jobRunId: `job-${SUITE}-sweep-stopped` },
+            });
+            expect(created).toBe(0);
+            expect(row.scopesHonoured).not.toContain('SANDBOX');
+            expect(row.scopesFailed).not.toContain('SANDBOX');
+            const evidence = await prisma.evidence.findFirstOrThrow({ where: { id: row.evidenceId ?? '' } });
+            expect(evidence.content).toContain('not_exercised_unreachable');
+            expect(evidence.content).toContain('the gateway VM was not running');
+        });
     });
 
     it('leaves nothing in force, and never targets a real agent', async () => {

@@ -47,6 +47,7 @@ for a report.
 | D-CX-7 | **The Pro and Enterprise plans include the capability** (2026-12-20; the proposed default was none) | A `codeExecution` entitlement, true for PRO and ENTERPRISE, false for FREE and TRIAL; self-hosted resolves to ENTERPRISE. It is a term of the switch's one reader, so every surface refuses by it (Step 6) |
 | D-CX-10 | **Flue is not offered `run_code`** (2026-12-20), amending the plan's third engine | Flue runs only Inflect's own repository workflows, none of which needs to run code, and runs no profile, so `RUNS_CODE.flue` stays false and Step 7's code scenarios run for the Tool Runner and Managed Agents. Flue's own sandbox family stays banned by import (D-CX-3) |
 | D-CX-11 | **The gateway's CA stays on the gateway VM for now; a purchased CA comes later** (2026-12-21), reversing the same day's choice of an offline CA on the owner's machine | Step H's CA move is deferred. The residual (an escape to the host could mint certificates the gateway and the app trust) is accepted, and bounded by the egress rule: the gateway VM reaches nothing in the network, and only the app VM reaches its port 17670. Recorded in the escape tabletop with its owner |
+| D-CX-12 | **The daily kill drill drills a sandbox only on a gateway that is already running** (2026-12-21) | The drill never starts the VM, so a day with no code run costs nothing; on such a day its sandbox arm records that it was not exercised and why, never a pass. Found the same day: the sweep had passed the drill no gateway at all, so the arm had never run in production |
 
 The master roadmap records these as D-L1-17
 ([`ai-architecture-roadmap.md`](./ai-architecture-roadmap.md), decisions
@@ -427,9 +428,13 @@ that does not run code is `PROFILE_CODE_NOT_RUNNABLE` (Step 4).
 
 A kill deletes the run's sandbox and awaits its absence, which ends the exec
 in flight. `KILL_DELETES_SANDBOXES_ACTIVE` is true (D-CX-5, flipped in Step 6
-in its own commit naming the decision). The kill drill exercises a real
-deletion in production, which is the evidence `H4.kill_switch_drilled` has
-been waiting for.
+in its own commit naming the decision). The daily kill drill creates a
+sandbox on the deploy's gateway, deletes it and confirms it absent, but only
+while the gateway VM is already running (D-CX-12): it never starts the VM, and
+on any other day it records the sandbox arm as not exercised, naming the
+stopped VM. Until 2026-12-21 the scheduled sweep passed the drill no gateway at
+all, so `H4.kill_switch_drilled` rested on the AGENT, TENANT, PLATFORM and PEER
+arms alone.
 
 ### Residency and sub-processors (G1, G2)
 
@@ -594,8 +599,9 @@ and capacity claim over the fake gateway the real gRPC transport talks to and
 a fake Messages API (`tests/integration/code-execution-kill-and-capacity.test.ts`).
 Building it found that an AGENT kill reached no sandbox and that the sweep ran
 inside the kill's transaction; both are fixed. The capacity constants stay at
-2 and 1. The kill drill's real deletion is read from production once the
-image is deployed.
+2 and 1. Reading production on 2026-12-21 found the drill had never exercised
+a sandbox: the sweep passed it no gateway. It now uses the deploy's gateway
+while that is already running (D-CX-12).
 
 ### Step 7 — The other engines, and the evidence
 
