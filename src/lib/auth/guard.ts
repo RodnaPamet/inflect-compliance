@@ -124,6 +124,12 @@ function isStaticAsset(pathname: string): boolean {
  *     (P08.3b): the token's hash names the link, and the handler refuses a
  *     revoked or lapsed link, a workspace that does not hold CRM, and a
  *     booking whose host may no longer read CRM
+ *   - `POST /api/pm-intake/forms/<publicId>` and `POST /api/pm-intake/confirm`
+ *     — a published PM intake form's submit, and its requester confirming
+ *     their address (Islestone module A9b): the form's public id or the
+ *     emailed token names the workspace, and the handlers refuse, with one
+ *     404, a deployment whose switch is off, a form that is not open and a
+ *     workspace that does not hold PM. Metered first (`pmPublicIntakeRateKey`)
  */
 export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/t\/[^/]+\/devices\/report$/,
@@ -131,7 +137,28 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/crm-intake\/[^/]+$/,
     /^\/api\/crm-quote-document\/[^/]+$/,
     /^\/api\/crm-booking\/[^/]+$/,
+    /^\/api\/pm-intake\/(?:forms\/[^/]+|confirm)$/,
 ];
+
+/** A PM intake form's public id: 16 random bytes, base64url. */
+const PM_INTAKE_PUBLIC_ID = /^[A-Za-z0-9_-]{22}$/;
+
+/**
+ * The edge's read-tier key for a PM public intake path (Islestone module A9b;
+ * Islestone's `publicIntakeRateKey`, same licensor), or `null` for any other
+ * path: `pmintakeform:<publicId>` for a form's submit (IP and form),
+ * `pmintakeconfirm` for the confirmation (IP alone, so the emailed token is
+ * never written to the limiter's store). An id that is not a public id's
+ * shape shares one `pmintakeform:invalid` bucket, so guessing ids cannot mint
+ * fresh budgets.
+ */
+export function pmPublicIntakeRateKey(pathname: string): string | null {
+    if (pathname === '/api/pm-intake/confirm') return 'pmintakeconfirm';
+    const m = /^\/api\/pm-intake\/forms\/([^/]+)\/?$/.exec(pathname);
+    if (m) return `pmintakeform:${PM_INTAKE_PUBLIC_ID.test(m[1]!) ? m[1] : 'invalid'}`;
+    if (pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/')) return 'pmintakeform:invalid';
+    return null;
+}
 
 /**
  * Endpoints whose caller is a MACHINE, not a browser session.

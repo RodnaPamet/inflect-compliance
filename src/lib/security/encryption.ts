@@ -169,7 +169,7 @@ function getLookupHashKeyMaterial(): string {
  *
  * ═══ WHY A SUBKEY MUST NOT FOLLOW THE KEK ═══
  *
- * `deriveSubkey` has six consumers and for most of them stability is a
+ * `deriveSubkey` has seven consumers and for most of them stability is a
  * documented property the subsystem relies on, not an incidental one:
  *
  *   * four SAMPLING SEEDS — the workpaper review draw, the ASI09 proposal
@@ -188,6 +188,9 @@ function getLookupHashKeyMaterial(): string {
  *   * the MCP exchanged-token signing key. Outstanding `ifxt_` tokens fail, and
  *     the token's `kid` names the API KEY rather than a signing-key version, so
  *     nothing can verify one signed under the old material.
+ *   * the PM public intake form token (Islestone module A9b). A page's token
+ *     lives at most a day, so a KEK rotation only makes an open form's page
+ *     ask for a reload.
  *
  * None of those has the fallback a ciphertext has: `decryptField` can read
  * under `DATA_ENCRYPTION_KEY_PREVIOUS`, a derived seed cannot.
