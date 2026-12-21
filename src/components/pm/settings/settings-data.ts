@@ -13,6 +13,7 @@ import { useSWRConfig } from 'swr';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import type { BuiltInField, FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
 import type { ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import type { WorkflowStateCategory } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -57,6 +58,12 @@ export interface SettingsProject {
     archivedAt: string | null;
 }
 
+/** A type's built-in fields, each with its requirement and those it may take (A10b). */
+export interface SettingsTypeFields {
+    typeId: string;
+    fields: Array<{ field: BuiltInField; requirement: FieldRequirementValue; allowed: FieldRequirementValue[] }>;
+}
+
 /** What the settings pages offer, asked on the server (`workConfigAffordances`). */
 export interface PmSettingsAffordances {
     manageWorkConfig: boolean;
@@ -75,6 +82,8 @@ export const SETTINGS_PATHS = {
     labels: '/pm/labels',
     label: (labelId: string) => `/pm/labels/${encodeURIComponent(labelId)}`,
     type: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}`,
+    /** A type's built-in field rules (A10b). */
+    typeFields: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}/fields`,
     projects: '/pm/projects?includeArchived=true',
     project: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}`,
     state: (teamId: string, stateId: string) => `/pm/teams/${encodeURIComponent(teamId)}/workflow-states/${encodeURIComponent(stateId)}`,
@@ -91,6 +100,7 @@ export const PM_SETTINGS_PAGES = {
     teams: '/admin/pm/teams',
     team: (teamId: string) => `/admin/pm/teams/${encodeURIComponent(teamId)}`,
     types: '/admin/pm/work-item-types',
+    type: (typeId: string) => `/admin/pm/work-item-types/${encodeURIComponent(typeId)}`,
     labels: '/admin/pm/labels',
     projects: '/admin/pm/projects',
     projectTemplates: '/admin/pm/project-templates',
@@ -99,7 +109,9 @@ export const PM_SETTINGS_PAGES = {
 
 export const useTeams = () => useTenantSWR<SettingsTeam[]>(SETTINGS_PATHS.teams);
 export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(SETTINGS_PATHS.team(teamId));
-export const useWorkItemTypes = () => useTenantSWR<SettingsType[]>(SETTINGS_PATHS.types);
+/** Every work item type; read only while `enabled` (a part that is open). */
+export const useWorkItemTypes = (enabled = true) => useTenantSWR<SettingsType[]>(enabled ? SETTINGS_PATHS.types : null);
+export const useTypeFields = (typeId: string) => useTenantSWR<SettingsTypeFields>(SETTINGS_PATHS.typeFields(typeId));
 export const useProjects = () => useTenantSWR<SettingsProject[]>(SETTINGS_PATHS.projects);
 export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labels);
 /** The live project templates, read only while `enabled` (a dialog that is open). */

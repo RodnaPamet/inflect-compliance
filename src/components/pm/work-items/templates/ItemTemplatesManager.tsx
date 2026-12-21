@@ -2,8 +2,9 @@
 
 /**
  * A PM project's item templates, managed (Islestone module A7c3; Islestone's
- * `ItemTemplatesManager.tsx`, same licensor, without the field sets, the
- * estimate and the Question preset, which arrive with their areas): create
+ * `ItemTemplatesManager.tsx`, same licensor, without the estimate, which
+ * arrives with its area; a field the chosen type hides is not offered, and a
+ * value the template holds for one is skipped when it is used, A10b): create
  * one (name, the item's title, description, type, priority, labels, assignee,
  * "due in N days" and sub-items), change it, archive or restore it, and
  * delete it through the undo toast. Offered to a viewer who may change the
@@ -22,9 +23,11 @@ import { Modal } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { itemTextPlainText } from '@/lib/pm/item-text';
+import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { WorkItemPriority, WorkItemTemplateData } from '@/lib/pm/work-items/types';
 
+import { useFieldSet } from '../data/use-field-sets';
 import { useItemTemplateManager } from '../data/use-item-templates';
 import { useWorkConfig } from '../data/use-work-config';
 import { AssigneePicker, LabelsPicker, PriorityPicker, TypePicker } from '../pickers';
@@ -80,6 +83,9 @@ export function ItemTemplatesManager({
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+    // A field the chosen type hides is not offered (A10b).
+    const fieldSet = useFieldSet(draft.typeId || undefined, open ? projectId : undefined, []);
+    const offered = (key: FieldKey) => requirementOf(fieldSet, key) !== 'HIDDEN';
 
     const startEdit = (t: WorkItemTemplateData | null) => {
         setEditing(t);
@@ -183,31 +189,41 @@ export function ItemTemplatesManager({
                         <FormField label={tManager('itemTitle')} required>
                             <Input id="pm-tpl-title" value={draft.title} maxLength={TEMPLATE_LIMITS.titleLength} onChange={(e) => set('title', e.target.value)} />
                         </FormField>
-                        <FormField label={tManager('itemDescription')}>
-                            <Textarea
-                                id="pm-tpl-description"
-                                value={draft.description}
-                                rows={3}
-                                maxLength={TEMPLATE_LIMITS.descriptionLength}
-                                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value, descriptionChanged: true }))}
-                            />
-                        </FormField>
+                        {offered('description') && (
+                            <FormField label={tManager('itemDescription')}>
+                                <Textarea
+                                    id="pm-tpl-description"
+                                    value={draft.description}
+                                    rows={3}
+                                    maxLength={TEMPLATE_LIMITS.descriptionLength}
+                                    onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value, descriptionChanged: true }))}
+                                />
+                            </FormField>
+                        )}
                         <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
                             <FormField label={tManager('type')}>
                                 <TypePicker id="pm-tpl-type" value={draft.typeId} onChange={(v) => set('typeId', v)} />
                             </FormField>
-                            <FormField label={tManager('priority')}>
-                                <PriorityPicker id="pm-tpl-priority" value={draft.priority} onChange={(v) => set('priority', v)} />
-                            </FormField>
-                            <FormField label={tManager('assignee')}>
-                                <AssigneePicker id="pm-tpl-assignee" value={draft.assigneeId} onChange={(v) => set('assigneeId', v)} />
-                            </FormField>
-                            <FormField label={tManager('labels')}>
-                                <LabelsPicker id="pm-tpl-labels" teamId={teamId} value={draft.labelIds} onChange={(v) => set('labelIds', v)} />
-                            </FormField>
-                            <FormField label={tManager('dueInDays')} description={tManager('dueInDaysHint')}>
-                                <Input id="pm-tpl-due" inputMode="numeric" value={draft.dueInDays} maxLength={4} onChange={(e) => set('dueInDays', e.target.value)} />
-                            </FormField>
+                            {offered('priority') && (
+                                <FormField label={tManager('priority')}>
+                                    <PriorityPicker id="pm-tpl-priority" value={draft.priority} onChange={(v) => set('priority', v)} />
+                                </FormField>
+                            )}
+                            {offered('assignee') && (
+                                <FormField label={tManager('assignee')}>
+                                    <AssigneePicker id="pm-tpl-assignee" value={draft.assigneeId} onChange={(v) => set('assigneeId', v)} />
+                                </FormField>
+                            )}
+                            {offered('labels') && (
+                                <FormField label={tManager('labels')}>
+                                    <LabelsPicker id="pm-tpl-labels" teamId={teamId} value={draft.labelIds} onChange={(v) => set('labelIds', v)} />
+                                </FormField>
+                            )}
+                            {offered('dueDate') && (
+                                <FormField label={tManager('dueInDays')} description={tManager('dueInDaysHint')}>
+                                    <Input id="pm-tpl-due" inputMode="numeric" value={draft.dueInDays} maxLength={4} onChange={(e) => set('dueInDays', e.target.value)} />
+                                </FormField>
+                            )}
                         </div>
                         <FormField label={tManager('subItems')} description={tManager('subItemsHint', { max: TEMPLATE_LIMITS.subItems })}>
                             <Textarea id="pm-tpl-subitems" value={draft.subItems} rows={3} onChange={(e) => set('subItems', e.target.value)} />

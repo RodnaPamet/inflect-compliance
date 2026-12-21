@@ -85,6 +85,11 @@ const VALUE_OF: Record<BuiltInField, keyof FieldValues> = {
     answer: 'answerCommentId',
 };
 
+/** The built-in field a write's member sets (`assigneeId` is the assignee), if any. */
+export function fieldOfMember(member: string): BuiltInField | undefined {
+    return CONFIGURABLE_BUILT_IN_FIELDS.find((f) => VALUE_OF[f] === member);
+}
+
 export function isBuiltInField(value: string): value is BuiltInField {
     return (CONFIGURABLE_BUILT_IN_FIELDS as readonly string[]).includes(value);
 }
