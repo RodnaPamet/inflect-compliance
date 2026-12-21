@@ -113,6 +113,9 @@ function props(over: Partial<AgentFlowEditorProps> = {}): AgentFlowEditorProps {
             maxTurns: 8,
             outputKind: 'ANSWER_AND_PROPOSALS',
             allowedTriggers: ['ASK'],
+            compactionThresholdTokens: null,
+            deferredToolNames: [],
+            memory: { mode: 'OFF', retentionDays: null, categories: [] },
             subagents: [],
         },
         inForce: null,
@@ -265,6 +268,44 @@ describe('the one write', () => {
         expect(String(init.body)).not.toMatch(/"(x|y|position|layout)":/);
         expect(body.instructions).toBe('Review the posture.');
         expect(refresh).toHaveBeenCalled();
+    });
+
+    it('a save carries the settings written on the Behaviour tab: memory stays on and compaction as set', async () => {
+        const memory = { mode: 'RECALL' as const, retentionDays: null, categories: ['FACT' as const] };
+        const flow: AgentFlow = {
+            nodes: [{ key: 'read-1', kind: 'read', label: 'Recall', tool: 'recall_memory' }, FLOW.nodes[1]],
+            edges: FLOW.edges,
+        };
+        render(
+            <AgentFlowEditor
+                {...props({
+                    opened: { ...props().opened, flow, memory, compactionThresholdTokens: 0 },
+                    grants: ['recall_memory'],
+                })}
+            />,
+        );
+        fireEvent.click(screen.getByTestId('probe-select-read-1'));
+        fireEvent.change(document.getElementById('agent-flow-step-label') as HTMLElement, { target: { value: 'Recall more' } });
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('agent-flow-save'));
+        });
+        const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+        expect(body.memory).toEqual(memory);
+        expect(body.compactionThresholdTokens).toBe(0);
+    });
+
+    it('a version whose calls wait for a person takes no flow: said before the save, and Save stays off', async () => {
+        const user = userEvent.setup();
+        render(
+            <AgentFlowEditor
+                {...props({ opened: { ...props().opened, flow: null, deferredToolNames: ['propose_finding'] } })}
+            />,
+        );
+        fireEvent.click(screen.getByTestId('agent-flow-add-read'));
+        await user.click(document.getElementById('agent-flow-step-tool') as HTMLElement);
+        await user.click(await screen.findByRole('option', { name: 'list_risks' }));
+        expect(screen.getByTestId('agent-flow-diagnostic-DEFERRED_TOOLS_WITH_FLOW').textContent).toContain('Checkpoint');
+        expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
     });
 
     it('after a save the draft is the version the server wrote, so a normalised label offers no second save', () => {

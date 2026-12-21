@@ -116,7 +116,8 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
     const { tenantSlug, agentId, opened, inForce, grants, preview, toolStates, savedLayout } = props;
     // A subagent step names one of the OPENED version's own sub-agents (Phase
     // 5.6), which are written on the Behaviour tab and carried through a save.
-    const subagents = opened.subagents;
+    // Its waits and its memory are settings of that tab too, and are carried the same way.
+    const { subagents, deferredToolNames, memory } = opened;
     const t = useTranslations('agentFlow');
     const router = useRouter();
     const [draft, setDraft] = useState<FlowDraft>(() => draftFromFlow(opened.flow));
@@ -148,8 +149,10 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                 grants,
                 subagents,
                 outputKind,
+                deferredToolNames,
+                memory,
             }),
-        [draft, grants, subagents, outputKind],
+        [draft, grants, subagents, outputKind, deferredToolNames, memory],
     );
     const changed = draftChangesFlow(opened.flow, draft);
     const canSave = changed && diagnostics.length === 0 && !busy;

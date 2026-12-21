@@ -20631,7 +20631,10 @@
       "SUBAGENT_NOT_IN_FLOW": "Sub-agent {subagent} is not named by any step. Draw a sub-agent step for it, or remove it on the Behaviour tab.",
       "SUBAGENT_TOOL_NOT_IN_VERSION": "Sub-agent {subagent} uses a tool no step of this flow uses. Add a step with that tool, or change the sub-agent on the Behaviour tab.",
       "TOOL_NOT_GRANTED": "The agent is not granted this tool.",
-      "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run."
+      "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run.",
+      "DEFERRED_TOOLS_WITH_FLOW": "This version has calls that wait for a person, and a flow waits at its own checkpoints instead. Take the waits off on the Behaviour tab, then draw a Checkpoint step where the run must stop.",
+      "MEMORY_RECALL_TOOL_REQUIRED": "This version uses memory, so a step must read with recall_memory. Add one, or turn memory off on the Behaviour tab.",
+      "MEMORY_RECALL_TOOL_WITHOUT_RECALL": "A step uses recall_memory while this version’s memory is off. Turn memory on in the Behaviour tab, or choose another tool."
     },
     "compiled": {
       "title": "Compiled: what the engine receives",
