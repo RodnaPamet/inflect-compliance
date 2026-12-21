@@ -62,6 +62,12 @@ describe('the PM list filters', () => {
         expect(rowBelongs({ milestoneId: 'm-1' }, row('a', 'a0', { milestoneId: 'm-1' }))).toBe('yes');
         expect(rowBelongs({ milestoneId: 'm-2,none' }, row('a', 'a0', { milestoneId: 'm-1' }))).toBe('no');
         expect(listQueryString({ milestoneId: 'm-1,none', projectId: 'p' })).toBe('projectId=p&milestoneId=m-1%2Cnone');
+        // A10a: the person the row waits on decides, `none` for nobody.
+        expect(rowBelongs({ waitingOnId: 'none' }, row('a', 'a0'))).toBe('yes');
+        expect(rowBelongs({ waitingOnId: 'u-bob,none' }, row('a', 'a0', { waitingOnUserId: 'u-bob' }))).toBe('yes');
+        expect(rowBelongs({ waitingOnId: 'none' }, row('a', 'a0', { waitingOnUserId: 'u-bob' }))).toBe('no');
+        expect(rowBelongs({ waitingOnId: 'u-ana' }, row('a', 'a0', { waitingOnUserId: 'u-bob' }))).toBe('no');
+        expect(listQueryString({ waitingOnId: 'u-bob,none', projectId: 'p' })).toBe('projectId=p&waitingOnId=u-bob%2Cnone');
         // A facet that fails decides, whatever the client cannot tell.
         expect(rowBelongs({ q: 'footer', stateCategory: 'DONE' }, row('a', 'a0'))).toBe('no');
     });

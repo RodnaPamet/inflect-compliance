@@ -234,6 +234,41 @@ describe('the PM work-item list', () => {
         expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?cycleId=current%2Cnone&order=manual&limit=50');
     });
 
+    it("reads the waiting-on filter from the address as the list's waitingOnId (A10a)", async () => {
+        renderList({ search: 'waitingOnId=u-ana,none' });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?waitingOnId=u-ana%2Cnone&order=manual&limit=50');
+    });
+
+    it('shows the Waiting on column the person turned on, naming the person (A10a)', async () => {
+        window.localStorage.clear();
+        window.localStorage.setItem('inflect:pm:col-vis:work-items:test', JSON.stringify(['key', 'title', 'waitingOn']));
+        mockApiGet.mockResolvedValue({ items: [item({ assigneeId: null, waitingOnUserId: 'u-ana' })], pageInfo: { hasNextPage: false } });
+        renderList();
+        await table().findByText('Fix the footer');
+        expect(table().getByRole('columnheader', { name: /Waiting on/ })).toBeInTheDocument();
+        expect(table().getByText('Ana Petrova')).toBeInTheDocument();
+        window.localStorage.clear();
+    });
+
+    it('creates an item that waits on somebody (A10a)', async () => {
+        renderList();
+        await table().findByText('Fix the footer');
+        fetchMock.mockResolvedValue({ ok: true, status: 201, text: async () => JSON.stringify(item({ id: 'w-3', key: 'WEB-3', title: 'Ask legal', waitingOnUserId: 'u-ana' })) });
+        await act(async () => {
+            fireEvent.click(document.getElementById('pm-new-work-item-btn')!);
+        });
+        fireEvent.change(document.getElementById('pm-work-item-title-input')!, { target: { value: 'Ask legal' } });
+        await userEvent.click(document.getElementById('pm-work-item-waiting-on-input')!);
+        await userEvent.click(await screen.findByRole('option', { name: /Ana Petrova/ }));
+        await act(async () => {
+            fireEvent.click(document.getElementById('pm-work-item-create-submit')!);
+        });
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/pm/work-items');
+        expect(JSON.parse(init.body as string)).toMatchObject({ title: 'Ask legal', waitingOnUserId: 'u-ana' });
+    });
+
     it('reads a field condition from the address as cf.<id> (A5c2)', async () => {
         renderList({ fields: FIELDS, projectId: 'p-web', search: 'cf.cf-stage=o-live' });
         await table().findByText('Fix the footer');

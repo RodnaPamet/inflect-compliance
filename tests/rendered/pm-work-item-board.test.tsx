@@ -320,6 +320,48 @@ describe('the PM board', () => {
         expect(announcements()).not.toHaveTextContent('Lane GA.');
     });
 
+    it('groups the cards by whom they wait on, and a move across lanes sets it (A10a)', async () => {
+        answerColumns([item({ waitingOnUserId: 'u-ana' }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1' })]);
+        renderBoard({ laneBy: 'waitingOn' });
+        await screen.findByText('Fix the footer');
+        const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+        expect(headings.indexOf('Ana Petrova')).toBeLessThan(headings.indexOf('Waiting on nobody'));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).toHaveTextContent('Lane Waiting on nobody.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-1/waiting-on'))).toBe(true));
+        const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/w-1/waiting-on'))! as [string, RequestInit];
+        expect(put[1].method).toBe('PUT');
+        expect(JSON.parse(put[1].body as string)).toEqual({ userId: null });
+    });
+
+    it('sets no waiting-on lane in a closed column: the move alone clears it (A10a)', async () => {
+        answerColumns([
+            item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', sortKey: 'a1', waitingOnUserId: 'u-ana', stateId: 's-doing', stateCategory: 'STARTED' }),
+            item({ stateId: 's-doing', stateCategory: 'STARTED' }),
+        ]);
+        renderBoard({ laneBy: 'waitingOn' });
+        await screen.findByText('Fix the footer');
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ stateId: 's-done', stateCategory: 'DONE', version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowUp' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowRight' });
+        expect(announcements()).toHaveTextContent('Done');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-1/move'))).toBe(true));
+        expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/waiting-on'))).toBe(false);
+    });
+
     it('has no axe violations', async () => {
         const { container } = renderBoard();
         await screen.findByText('Write the brief');

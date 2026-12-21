@@ -26,7 +26,9 @@
 //
 //  Columns later feature areas own (a cycle, a milestone, waiting on, an
 //  answer, a goal, an estimate, the priority's sort rank, a project's due date
-//  and initiative) arrive with them.
+//  and initiative) arrive with them; waiting on's CHECK
+//  (`WorkItem_waiting_on_open_only`: a closed item names nobody) is in
+//  `20261222100000_pm_waiting_on`.
 // ─────────────────────────────────────────────────────────────────
 
 /// A group of members in a workspace. A team owns its workflow (its
@@ -252,6 +254,12 @@ model WorkItem {
   /// milestone is refused (the usecase clears its items first). A move to
   /// another project clears it in the same `UPDATE`.
   milestoneId     String?
+  /// A10a: the one person a waiting item waits on (Islestone's ADR 0002 §14):
+  /// a member, by the composite FK to `TenantMembership(tenantId, userId)`, ON
+  /// DELETE RESTRICT like the assignee; the module's member-removal hook
+  /// clears it first. NULL on a closed item (a CHECK; every move into DONE or
+  /// CANCELLED clears it through `stateTransitionEffects`).
+  waitingOnUserId String?
   /// A7d: the repeat this item is an occurrence of, by the composite FK to
   /// `WorkItemRecurrence(id, tenantId)`, `ON DELETE SET NULL ("recurrenceId")`
   /// in SQL: stopping a repeat keeps its items.
@@ -265,6 +273,7 @@ model WorkItem {
   state     WorkflowState     @relation(fields: [stateId, teamId, stateCategory, tenantId], references: [id, teamId, category, tenantId], onDelete: Restrict)
   type      WorkItemType      @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
   assignee  TenantMembership? @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
+  waitingOn TenantMembership? @relation("PmWorkItemWaitingOn", fields: [tenantId, waitingOnUserId], references: [tenantId, userId], onDelete: Restrict)
   createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
   cycle     Cycle?            @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
   milestone Milestone?        @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
@@ -292,6 +301,8 @@ model WorkItem {
   @@index([tenantId, projectId, stateId, sortKey])
   @@index([tenantId, teamId, stateCategory, sortKey])
   @@index([tenantId, assigneeId, stateCategory, dueDate])
+  /// A10a: the filter "Waiting on" and a member's removal.
+  @@index([tenantId, waitingOnUserId, stateCategory, dueDate])
   @@index([tenantId, parentId, sortKey])
   @@index([tenantId, createdByUserId, createdAt])
   @@index([tenantId, projectId, updatedAt, id])

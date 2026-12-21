@@ -52,6 +52,7 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         parentId: item.parentId,
         cycleId: item.cycleId ?? null,
         milestoneId: item.milestoneId ?? null,
+        waitingOnUserId: item.waitingOnUserId ?? null,
         recurrenceId: item.recurrenceId ?? null,
         occurrenceOn: item.occurrenceOn ?? null,
         repeats: item.repeats ?? false,
@@ -152,6 +153,16 @@ export interface BulkResult {
     results: Array<{ id: string; status: 'ok' | 'not_found' }>;
 }
 
+/**
+ * The row fields a move into `state` changes besides the state: its category
+ * and, into a closed one, waiting on (cleared by the server, A10a).
+ */
+function stateRowFields(state: { category: WorkflowStateCategory } | undefined): Partial<WorkItemRow> {
+    if (!state) return {};
+    const closed = state.category === 'DONE' || state.category === 'CANCELLED';
+    return { stateCategory: state.category, ...(closed ? { waitingOnUserId: null } : {}) };
+}
+
 export function useWorkItemMutations() {
     const cache = useWorkItemCache();
     const config = useWorkConfig();
@@ -201,7 +212,7 @@ export function useWorkItemMutations() {
             /** Move to another state of the item's team (`If-Match`). */
             setState(item: WorkItemRow, stateId: string) {
                 const state = config.stateById.get(stateId);
-                return write(item, { stateId, ...(state ? { stateCategory: state.category } : {}) }, (version) =>
+                return write(item, { stateId, ...stateRowFields(state) }, (version) =>
                     pmSend<WorkItemDetailData>('POST', url(`/${item.id}/state`), { stateId }, { ifMatch: version }),
                 );
             },
@@ -221,6 +232,11 @@ export function useWorkItemMutations() {
                 return write(item, { milestoneId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/milestone`), { milestoneId }, { ifMatch: version }));
             },
 
+            /** Name whom the open item waits on, or nobody (A10a; `PUT`, `If-Match`). */
+            setWaitingOn(item: WorkItemRow, userId: string | null) {
+                return write(item, { waitingOnUserId: userId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), { userId }, { ifMatch: version }));
+            },
+
             /**
              * Set or clear one custom field's value (A5c; `PUT`, `If-Match`),
              * optimistic over the row's `customFields`.
@@ -238,7 +254,7 @@ export function useWorkItemMutations() {
             /** A board drop: the state and the place among the column's neighbours, in one request (`POST /move`). */
             moveOnBoard(item: WorkItemRow, move: BoardMove) {
                 const state = config.stateById.get(move.stateId);
-                const fields: Partial<WorkItemRow> = { stateId: move.stateId, ...(state ? { stateCategory: state.category } : {}), ...(move.sortKey ? { sortKey: move.sortKey } : {}) };
+                const fields: Partial<WorkItemRow> = { stateId: move.stateId, ...stateRowFields(state), ...(move.sortKey ? { sortKey: move.sortKey } : {}) };
                 const position = move.afterId ? { afterId: move.afterId } : move.beforeId ? { beforeId: move.beforeId } : undefined;
                 return write(item, fields, (version) =>
                     pmSend<WorkItemDetailData>('POST', url(`/${item.id}/move`), { stateId: move.stateId, ...(position ? { position } : {}) }, { ifMatch: version }),
@@ -280,7 +296,7 @@ export function useWorkItemMutations() {
             async bulkState(items: WorkItemRow[], target: { stateId: string } | { stateCategory: WorkflowStateCategory }) {
                 for (const item of items) {
                     const state = 'stateId' in target ? config.stateById.get(target.stateId) : config.defaultStateOf(item.teamId, target.stateCategory);
-                    const next = state ? { ...item, stateId: state.id, stateCategory: state.category } : item;
+                    const next = state ? { ...item, stateId: state.id, ...stateRowFields(state) } : item;
                     cache.applyRow(next, detailExtrasFor(config, next));
                 }
                 return bulkSend(items, 'state', { ...target });
