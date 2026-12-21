@@ -6345,7 +6345,8 @@
         "mail_review": "Review private mail",
         "campaigns_manage": "Prepare campaigns",
         "campaigns_approve": "Approve campaigns",
-        "fulfilment": "Work fulfilment"
+        "fulfilment": "Work fulfilment",
+        "recall": "Recall"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -9470,7 +9471,8 @@
       "reports": "Reports",
       "admin": "Admin",
       "erp": "ERP (restricted)",
-      "crm": "CRM"
+      "crm": "CRM",
+      "agent_memory": "Agent memory"
     },
     "identityAccounts": {
       "linkLabel": "Synced identities",
@@ -10374,7 +10376,8 @@
       "reports": "Reports",
       "admin": "Admin",
       "mcp": "Agent runtime",
-      "crm": "CRM"
+      "crm": "CRM",
+      "agent_memory": "Agent memory"
     },
     "sandboxRuntime": {
       "heading": "Sandbox runtime",

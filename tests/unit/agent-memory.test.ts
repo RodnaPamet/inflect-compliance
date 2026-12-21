@@ -326,7 +326,7 @@ describe('what reaches the audit row', () => {
 });
 
 describe('who may read and remove', () => {
-    it('an inventory reader lists; a READER without the view key is refused', async () => {
+    it('a holder of agent_memory.view lists; AUDITOR and READER are refused (Step 4)', async () => {
         mockDb.agentMemory.findMany.mockResolvedValueOnce([
             {
                 id: 'm1',
@@ -346,12 +346,28 @@ describe('who may read and remove', () => {
                 createdAt: EARLIER,
             },
         ]);
-        const res = await listAgentMemories(makeRequestContext('AUDITOR'), AGENT, { now: NOW });
+        const res = await listAgentMemories(makeRequestContext('AI_ADMIN'), AGENT, { now: NOW });
         expect(res.memories.map((m) => [m.id, m.state])).toEqual([['m1', 'LIVE']]);
-        expect(await refusal(listAgentMemories(makeRequestContext('READER'), AGENT))).toEqual({
-            status: 403,
-            reason: 'NOT_INVENTORY_READER',
-        });
+        // AUDITOR reads the agent inventory but not memories (owner decision,
+        // open with counsel); READER reads neither.
+        for (const role of ['AUDITOR', 'READER'] as const) {
+            expect(await refusal(listAgentMemories(makeRequestContext(role), AGENT))).toEqual({
+                status: 403,
+                reason: 'NOT_MEMORY_READER',
+            });
+        }
+        // An API key: no scope carries the view key, `*` included.
+        expect(
+            await refusal(
+                listAgentMemories(
+                    makeRequestContext('ADMIN', {
+                        apiKeyId: 'key-1',
+                        appPermissions: { ...makeRequestContext('ADMIN').appPermissions!, agent_memory: { recall: true, view: false, manage: false } },
+                    }),
+                    AGENT,
+                ),
+            ),
+        ).toEqual({ status: 403, reason: 'NOT_MEMORY_READER' });
     });
 
     it('the live list asks for unexpired, unsuperseded rows of this agent, one past the page', async () => {
@@ -361,7 +377,7 @@ describe('who may read and remove', () => {
         expect(args.take).toBe(11);
     });
 
-    it('only a person holding the register key deletes or wipes', async () => {
+    it('only a person holding agent_memory.manage deletes or wipes', async () => {
         const auditor = makeRequestContext('AUDITOR');
         const key = makeRequestContext('ADMIN', { apiKeyId: 'key-1' });
         const agentRun = runCtx();
@@ -371,7 +387,13 @@ describe('who may read and remove', () => {
         }
         expect(mockDb.agentMemory.deleteMany).not.toHaveBeenCalled();
 
-        await deleteAgentMemory(makeRequestContext('ADMIN'), AGENT, 'm1');
+        // A custom role that switched the key off is refused by name.
+        const noManage = makeRequestContext('ADMIN', {
+            appPermissions: { ...makeRequestContext('ADMIN').appPermissions!, agent_memory: { recall: true, view: true, manage: false } },
+        });
+        expect(await refusal(wipeAgentMemories(noManage, AGENT))).toEqual({ status: 403, reason: 'NOT_MEMORY_MANAGER' });
+
+        await deleteAgentMemory(makeRequestContext('AI_ADMIN'), AGENT, 'm1');
         expect(mockDb.agentMemory.deleteMany.mock.calls[0][0].where).toEqual({ tenantId: 'tenant-1', agentId: AGENT, id: 'm1' });
         expect(mockLogEvent.mock.calls[0][2]).toMatchObject({ action: 'AGENT_MEMORY_DELETED', entityId: 'm1' });
     });
