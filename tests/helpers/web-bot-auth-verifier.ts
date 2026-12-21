@@ -1,15 +1,18 @@
 /**
  * An INDEPENDENT verifier for Web Bot Auth key directories, for tests only.
  *
- * Written from RFC 9421 §3.2 and RFC 7638 directly, and deliberately sharing
+ * Written from RFC 9421 §3.2, RFC 9530 and RFC 7638 directly, and deliberately sharing
  * no code with `src/lib/web-bot-auth/`: a conformance check that verified our
  * signatures with our own serialiser would only prove the serialiser agrees
  * with itself. It reads the headers as a verifier receives them — the
  * `@signature-params` line is the member's text VERBATIM, not re-serialised —
  * and judges the keys by thumbprints it computes itself.
  *
- * It is not the reference verifier the roadmap's record calls for (Cloudflare's
- * `web-bot-auth` package); that stays open, see the implementation note.
+ * It holds the rules Cloudflare's published validator holds
+ * (`http-signature-directory`): a sha-256 `Content-Digest` of the body as
+ * received, and per key a proof over exactly `"@authority";req` and
+ * `"content-digest"`. A run of that validator itself is recorded in
+ * `evals/web-bot-auth/records/2026-12-21-directory-validator.json`.
  */
 import { createHash, createPublicKey, verify } from 'node:crypto';
 
@@ -49,6 +52,8 @@ export function independentThumbprint(jwk: Record<string, unknown>): string {
 
 export function verifyDirectoryResponse(input: {
     body: string;
+    /** The `Content-Digest` header as received; null when the response carried none. */
+    contentDigest: string | null;
     signatureInput: string;
     signature: string;
     /** The authority the verifier fetched the directory from. */
@@ -63,10 +68,15 @@ export function verifyDirectoryResponse(input: {
     const inputs = members(input.signatureInput);
     const sigs = members(input.signature);
 
+    const computed = createHash('sha256').update(input.body, 'utf8').digest('base64');
+    if (input.contentDigest !== `sha-256=:${computed}:`) {
+        return { verifiedKeyids, failures: ['content-digest: absent, or not the sha-256 of the body received'] };
+    }
+
     for (const [label, paramsText] of inputs) {
         const covered = /^\(([^)]*)\)/.exec(paramsText);
-        if (!covered || covered[1] !== '"@authority";req') {
-            failures.push(`${label}: covers ${covered?.[1] ?? 'nothing'}, not "@authority";req`);
+        if (!covered || covered[1] !== '"@authority";req "content-digest"') {
+            failures.push(`${label}: covers ${covered?.[1] ?? 'nothing'}, not "@authority";req "content-digest"`);
             continue;
         }
         if (stringParam(paramsText, 'tag') !== 'http-message-signatures-directory') {
@@ -91,7 +101,11 @@ export function verifyDirectoryResponse(input: {
             failures.push(`${label}: no signature`);
             continue;
         }
-        const base = `"@authority";req: ${input.authority}\n"@signature-params": ${paramsText}`;
+        const base = [
+            `"@authority";req: ${input.authority}`,
+            `"content-digest": ${input.contentDigest}`,
+            `"@signature-params": ${paramsText}`,
+        ].join('\n');
         const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: jwk.x as string }, format: 'jwk' });
         if (verify(null, Buffer.from(base), key, Buffer.from(sig[1], 'base64'))) {
             verifiedKeyids.push(keyid);
