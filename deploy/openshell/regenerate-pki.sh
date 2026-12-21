@@ -1,129 +1,164 @@
 #!/usr/bin/env bash
 #
-# Regenerate the gateway VM's PKI — 5.6 follow-up (#4565).
+# The gateway VM's half of its PKI — 5.6 follow-up (#4565), split by agent code
+# execution Step H (#6552, owner decision 2026-12-21).
 #
 # ═══════════════════════════════════════════════════════════════════════════
-# WHY THIS EXISTS INSTEAD OF A BACKUP
+# WHAT IS ON THIS VM, AND WHAT IS NOT
 # ═══════════════════════════════════════════════════════════════════════════
 #
-# The CA and the JWT signing key are generated ON the gateway VM and exist
-# nowhere else. That is deliberate — no private key should cross machines — but
-# it means a disk failure loses them. The owner decided on 2026-10-30 that they
-# are REGENERABLE rather than backed up, for two reasons:
+# Until Step H this script generated the CA HERE, and its key stayed on the VM
+# that runs model-written programs. A program that escaped its sandbox to this
+# host could have signed itself any certificate the gateway or the app trusts.
 #
-#   - they cost one run of this script to remake, so a backup buys little;
-#   - a snapshot of a disk holding private keys is itself a secret-bearing
-#     artifact with its own access-control problem. It would trade one exposure
-#     for two.
+# Now the CA lives on the owner's own machine (`offline-ca.sh`). This VM holds:
 #
-# Deletion protection is on, which covers accidental loss. This covers the rest.
+#   ca.crt            the CA's certificate, to verify clients against
+#   server/tls.key    born here, never leaves
+#   server/tls.crt    signed offline from this VM's CSR
+#   jwt/*             the gateway's JWT signing key, born and used here
 #
-# ═══════════════════════════════════════════════════════════════════════════
-# WHAT REGENERATING COSTS — READ THIS BEFORE RUNNING IT
-# ═══════════════════════════════════════════════════════════════════════════
+# and never a `ca.key`. `install` removes one left by the old layout.
 #
-# A NEW CA INVALIDATES EVERY CLIENT CERTIFICATE IT EVER SIGNED.
-#
-# The gateway authorises an inbound caller on `CN=openshell-client/
-# OU=openshell-user`, signed by this CA. Any copy of that certificate
-# distributed to another host — the app VM, an operator's machine — stops being
-# accepted the moment this runs. There is no revocation and no grace period: the
-# old CA is simply gone.
-#
-# So regenerating is a TWO-HOST operation whenever a client certificate has been
-# distributed. Re-issue and redeploy it in the same maintenance window, or the
-# app's transport fails closed against a gateway that no longer knows it.
-#
-# Today nothing holds a copy (#4561 is the issue that would change that), so
-# this is a single-host operation and cheap. That changes the first time a
-# transport ships.
+# The PKI is still REGENERABLE rather than backed up (owner decision
+# 2026-10-30): a server key or JWT key lost with the disk costs one `server-csr`,
+# one offline signature and one `install`.
 #
 # ═══════════════════════════════════════════════════════════════════════════
-# USAGE
+# USAGE — run ON the gateway VM, as root
 # ═══════════════════════════════════════════════════════════════════════════
 #
-#   sudo ./regenerate-pki.sh            # refuses if a PKI is already present
-#   sudo ./regenerate-pki.sh --force    # overwrites it, having read the above
+#   sudo ./regenerate-pki.sh server-csr [--force]
+#        makes the server key and the JWT key, and prints the server CSR.
+#        Refuses if a server key is present; --force replaces it (the JWT key
+#        too), having read what that costs below.
 #
-# Run ON the gateway VM. Reproduces exactly the layout the VM carries today,
-# read off the live host rather than reconstructed from memory.
+#   sudo ./regenerate-pki.sh install <ca.crt> <tls.crt>
+#        installs the CA certificate and the server certificate signed
+#        offline, after checking the pair, and removes any CA key, serial or
+#        client key pair the old layout left behind.
+#
+#   sudo ./regenerate-pki.sh check
+#        reports the layout and fails if a CA key is present.
+#
+# Then: systemctl restart openshell-gateway && systemctl is-active openshell-gateway
+#
+# ═══════════════════════════════════════════════════════════════════════════
+# WHAT A NEW CA COSTS — READ THIS BEFORE INSTALLING ONE
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# The gateway authorises an inbound caller on `OU=openshell-user`, signed by
+# the CA in ca.crt. Installing a different ca.crt
+# INVALIDATES EVERY CLIENT CERTIFICATE the old CA signed — the app worker's and
+# the harness scanner's — at the next restart. Re-issue them in the same window (their
+# keys stay on the app VM; only new CSRs from the existing keys are signed).
 #
 set -euo pipefail
 
-PKI=/etc/openshell/pki
-FORCE="${1:-}"
+PKI="${OPENSHELL_PKI_DIR:-/etc/openshell/pki}"
 
-if [[ $EUID -ne 0 ]]; then
-    echo "regenerate-pki: must run as root — the keys are mode 0400 root:root." >&2
-    exit 1
-fi
+die() { echo "regenerate-pki: $*" >&2; exit 1; }
 
-# REFUSES BY DEFAULT. A script that silently regenerates over a working PKI is a
-# footgun: the failure is invisible until an inbound call is rejected, and by
-# then the old CA is unrecoverable.
-if [[ -f "$PKI/ca.key" && "$FORCE" != "--force" ]]; then
-    echo "regenerate-pki: a PKI is already present at $PKI." >&2
-    echo "" >&2
-    echo "Overwriting it invalidates every client certificate this CA signed." >&2
-    echo "Read the header of this script, then re-run with --force." >&2
-    exit 2
-fi
-
-# The server certificate's SAN carries the VM's own internal address, so it is
-# DERIVED. A hardcoded address would produce a certificate that fails
-# verification on any other host, which is the sort of thing nobody notices
-# until mTLS refuses a connection.
-IP="$(hostname -I | awk '{print $1}')"
-[[ -n "$IP" ]] || { echo "regenerate-pki: could not determine the internal IP." >&2; exit 1; }
-echo "regenerate-pki: internal address $IP"
-
-install -d -m 0755 -o root -g root "$PKI" "$PKI/jwt" "$PKI/server" "$PKI/client"
-cd "$PKI"
-
-# ── CA: EC P-256, 10 years ────────────────────────────────────────────────
-openssl ecparam -name prime256v1 -genkey -noout -out ca.key
-openssl req -x509 -new -key ca.key -sha256 -days 3650 -out ca.crt \
-    -subj "/CN=openshell-ca/O=openshell" 2>/dev/null
-
-mkcert() { # dir, subject, extfile
-    openssl ecparam -name prime256v1 -genkey -noout -out "$1/tls.key"
-    openssl req -new -key "$1/tls.key" -out "$1/tls.csr" -subj "$2" 2>/dev/null
-    openssl x509 -req -in "$1/tls.csr" -CA ca.crt -CAkey ca.key -CAcreateserial \
-        -out "$1/tls.crt" -days 825 -sha256 -extfile "$3" 2>/dev/null
-    rm -f "$1/tls.csr"
+require_root() {
+    [[ $EUID -eq 0 ]] || die "must run as root — the keys are mode 0400 root:root."
 }
 
-printf 'subjectAltName = DNS:openshell-gateway, DNS:localhost, IP:127.0.0.1, IP:%s\nextendedKeyUsage = serverAuth\n' "$IP" > server.ext
-mkcert server "/CN=openshell-server" server.ext
+cmd_server_csr() {
+    require_root
+    local force="${1:-}"
+    if [[ -f "$PKI/server/tls.key" && "$force" != "--force" ]]; then
+        # REFUSES BY DEFAULT, before anything is written: a script that
+        # silently replaces a working key is a footgun whose failure shows only
+        # when an inbound call is refused.
+        echo "regenerate-pki: a server key is already present at $PKI/server. Replacing it needs a new offline signature before the gateway can serve again; re-run with --force if that is what you mean." >&2
+        exit 2
+    fi
 
-# CN and OU exactly as the gateway authorises on. Changing either silently
-# stops inbound mTLS being recognised.
-printf 'extendedKeyUsage = clientAuth\n' > client.ext
-mkcert client "/CN=openshell-client/OU=openshell-user" client.ext
-rm -f server.ext client.ext
+    # The SAN carries the VM's own internal address, so it is DERIVED. A
+    # hardcoded address fails verification on any other host.
+    local ip
+    ip="$(hostname -I | awk '{print $1}')"
+    [[ -n "$ip" ]] || die "could not determine the internal IP."
+    echo "regenerate-pki: internal address $ip" >&2
 
-# ── JWT: Ed25519 PKCS8, plus a 32-hex kid with NO trailing newline ────────
-openssl genpkey -algorithm ED25519 -out jwt/signing.pem
-openssl pkey -in jwt/signing.pem -pubout -out jwt/public.pem
-openssl rand -hex 16 > jwt/kid
-truncate -s -1 jwt/kid
+    install -d -m 0755 -o root -g root "$PKI" "$PKI/jwt" "$PKI/server"
+    umask 077
+    openssl ecparam -name prime256v1 -genkey -noout -out "$PKI/server/tls.key"
+    openssl req -new -key "$PKI/server/tls.key" -out "$PKI/server/tls.csr" \
+        -subj "/CN=openshell-server" \
+        -addext "subjectAltName = DNS:openshell-gateway, DNS:localhost, IP:127.0.0.1, IP:$ip" 2>/dev/null
 
-chown -R root:root "$PKI"
-chmod 0400 ca.key server/tls.key client/tls.key jwt/signing.pem
-chmod 0644 ca.crt server/tls.crt client/tls.crt jwt/public.pem jwt/kid
+    # ── JWT: Ed25519 PKCS8, plus a 32-hex kid with NO trailing newline ────
+    openssl genpkey -algorithm ED25519 -out "$PKI/jwt/signing.pem"
+    openssl pkey -in "$PKI/jwt/signing.pem" -pubout -out "$PKI/jwt/public.pem"
+    openssl rand -hex 16 > "$PKI/jwt/kid"
+    truncate -s -1 "$PKI/jwt/kid"
 
-# ── VERIFY, because a PKI that looks right and is not is the worst outcome ─
-echo "regenerate-pki: verifying"
-openssl verify -CAfile ca.crt server/tls.crt client/tls.crt
-printf '  client subject: %s\n' "$(openssl x509 -in client/tls.crt -noout -subject | sed 's/subject=//')"
-printf '  server SAN:     %s\n' "$(openssl x509 -in server/tls.crt -noout -ext subjectAltName | tail -1 | xargs)"
-printf '  jwt algorithm:  %s\n' "$(openssl pkey -in jwt/signing.pem -noout -text 2>/dev/null | head -1)"
-printf '  kid bytes:      %s (expected 32)\n' "$(wc -c < jwt/kid)"
-printf '  signing.pem:    %s (expected 400 root:root)\n' "$(stat -c '%a %U:%G' jwt/signing.pem)"
+    chown -R root:root "$PKI"
+    chmod 0400 "$PKI/server/tls.key" "$PKI/jwt/signing.pem"
+    chmod 0644 "$PKI/server/tls.csr" "$PKI/jwt/public.pem" "$PKI/jwt/kid"
 
-echo ""
-echo "regenerate-pki: done. Restart the gateway so it loads the new material:"
-echo "  systemctl restart openshell-gateway && systemctl is-active openshell-gateway"
-echo ""
-echo "If a client certificate was ever distributed, RE-ISSUE IT NOW — the old"
-echo "one is no longer accepted and the caller will fail closed."
+    echo "regenerate-pki: sign this CSR offline (offline-ca.sh sign server), then run install." >&2
+    cat "$PKI/server/tls.csr"
+}
+
+cmd_install() {
+    require_root
+    local ca="${1:-}" crt="${2:-}"
+    [[ -f "$ca" && -f "$crt" ]] || die "usage: install <ca.crt> <tls.crt>"
+    [[ -f "$PKI/server/tls.key" ]] || die "no server key — run server-csr first."
+
+    # ── VERIFY, because a PKI that looks right and is not is the worst outcome
+    openssl verify -CAfile "$ca" "$crt" >/dev/null || die "the server certificate does not verify against that CA."
+    local want got
+    want="$(openssl pkey -in "$PKI/server/tls.key" -pubout | sha256sum)"
+    got="$(openssl x509 -in "$crt" -noout -pubkey | sha256sum)"
+    [[ "$want" == "$got" ]] || die "the certificate is not for this VM's server key."
+    openssl x509 -in "$crt" -noout -ext subjectAltName | grep -q 'DNS:openshell-gateway' \
+        || die "the certificate's SAN does not name openshell-gateway."
+    openssl x509 -in "$crt" -noout -ext extendedKeyUsage | grep -q 'TLS Web Server Authentication' \
+        || die "the certificate is not a server certificate."
+
+    install -o root -g root -m 0644 "$ca" "$PKI/ca.crt"
+    install -o root -g root -m 0644 "$crt" "$PKI/server/tls.crt"
+    rm -f "$PKI/server/tls.csr"
+
+    # The old layout's CA key, its serial and the unused client pair it made.
+    # shred first: rm alone leaves the key's blocks on the disk.
+    local stale
+    for stale in "$PKI/ca.key" "$PKI/ca.srl" "$PKI/client/tls.key" "$PKI/client/tls.crt"; do
+        if [[ -e "$stale" ]]; then
+            shred -u "$stale" 2>/dev/null || rm -f "$stale"
+            echo "regenerate-pki: removed $stale" >&2
+        fi
+    done
+    rmdir "$PKI/client" 2>/dev/null || true
+
+    cmd_check
+    echo "" >&2
+    echo "regenerate-pki: installed. Restart the gateway so it loads the new material:" >&2
+    echo "  systemctl restart openshell-gateway && systemctl is-active openshell-gateway" >&2
+}
+
+cmd_check() {
+    local bad=0
+    if [[ -e "$PKI/ca.key" ]]; then
+        echo "regenerate-pki: A CA KEY IS PRESENT at $PKI/ca.key — it belongs off this VM." >&2
+        bad=1
+    fi
+    printf '  ca subject:     %s\n' "$(openssl x509 -in "$PKI/ca.crt" -noout -subject 2>/dev/null | sed 's/subject=//')" >&2
+    printf '  ca sha256:      %s\n' "$(openssl x509 -in "$PKI/ca.crt" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')" >&2
+    printf '  server SAN:     %s\n' "$(openssl x509 -in "$PKI/server/tls.crt" -noout -ext subjectAltName 2>/dev/null | tail -1 | xargs)" >&2
+    printf '  server expires: %s\n' "$(openssl x509 -in "$PKI/server/tls.crt" -noout -enddate 2>/dev/null | sed 's/notAfter=//')" >&2
+    printf '  kid bytes:      %s (expected 32)\n' "$(wc -c < "$PKI/jwt/kid" 2>/dev/null || echo 0)" >&2
+    printf '  signing.pem:    %s (expected 400 root:root)\n' "$(stat -c '%a %U:%G' "$PKI/jwt/signing.pem" 2>/dev/null || echo absent)" >&2
+    printf '  files:          %s\n' "$(cd "$PKI" 2>/dev/null && find . -type f | sort | xargs)" >&2
+    return "$bad"
+}
+
+case "${1:-}" in
+    server-csr) shift; cmd_server_csr "$@" ;;
+    install)    shift; cmd_install "$@" ;;
+    check)      cmd_check ;;
+    *) die "usage: $0 server-csr [--force] | install <ca.crt> <tls.crt> | check" ;;
+esac
