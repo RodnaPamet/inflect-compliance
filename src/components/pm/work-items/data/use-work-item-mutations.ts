@@ -33,6 +33,7 @@ import type { WorkItemDetailData, WorkItemRow, WorkflowStateCategory } from '@/l
 import { enqueueItemWrite } from './item-write-queue';
 import { useRefusalText } from './use-field-sets';
 import { useWorkConfig, type WorkConfigIndex } from './use-work-config';
+import { itemPaths } from './use-work-item-collab';
 import { useWorkItemCache, type WorkItemCache } from './work-item-cache';
 
 /** The row fields of a detail (or a row) answer. */
@@ -54,6 +55,7 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         cycleId: item.cycleId ?? null,
         milestoneId: item.milestoneId ?? null,
         waitingOnUserId: item.waitingOnUserId ?? null,
+        answerCommentId: item.answerCommentId ?? null,
         recurrenceId: item.recurrenceId ?? null,
         occurrenceOn: item.occurrenceOn ?? null,
         repeats: item.repeats ?? false,
@@ -207,7 +209,51 @@ export function useWorkItemMutations() {
                 // whether someone else changed it.
                 return write(item, rowFields, (version) => pmSend<WorkItemDetailData>('PATCH', url(`/${item.id}`), patch, { ifMatch: version }), description === undefined).then((saved) => {
                     if (saved && description !== undefined) void cache.revalidateItem(item.id);
+                    // Another type may show or hide the answer: what its comments offer follows (A10c).
+                    if (saved && patch.typeId !== undefined) void cache.revalidatePath(itemPaths(item.id).comments);
                     return saved;
+                });
+            },
+
+            /**
+             * Mark a comment as the item's answer (A10c; `PUT`, `If-Match`).
+             * An open item moves to `stateId`, a Done state of its team, in
+             * the same write; a closed one keeps its state. The answer brings
+             * the pinned comment; the comments are read again for what each
+             * then offers.
+             */
+            markAnswer(item: WorkItemRow, commentId: string, stateId: string | null) {
+                const state = stateId ? config.stateById.get(stateId) : undefined;
+                const fields: Partial<WorkItemRow> = { answerCommentId: commentId, ...(state ? { stateId: state.id, ...stateRowFields(state) } : {}) };
+                return write(item, fields, (version) =>
+                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/answer`), { commentId, ...(stateId ? { stateId } : {}) }, { ifMatch: version }),
+                ).then((saved) => {
+                    void cache.revalidatePath(itemPaths(item.id).comments);
+                    return saved;
+                });
+            },
+
+            /**
+             * Clear the answer (A10c): the state stays. A removal, so it
+             * leaves the detail at once and is sent when the undo window
+             * closes.
+             */
+            clearAnswer(item: WorkItemRow, answer: WorkItemDetailData['answer']) {
+                cache.applyRow({ ...item, answerCommentId: null }, { answer: null });
+                triggerUndo({
+                    message: t('answerCleared', { key: item.key }),
+                    undoMessage: t('undo'),
+                    action: () => pmSend('DELETE', url(`/${item.id}/answer`)),
+                    undoAction: () => cache.applyRow(item, { answer }),
+                    onCommit: () => {
+                        void cache.revalidateItem(item.id);
+                        void cache.revalidatePath(itemPaths(item.id).comments);
+                    },
+                    onError: (err) => {
+                        cache.applyRow(item, { answer });
+                        void cache.revalidateItem(item.id);
+                        notify(reason(err));
+                    },
                 });
             },
 
