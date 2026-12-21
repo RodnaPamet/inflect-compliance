@@ -675,6 +675,7 @@ api	audits/evidence-requests/[requestId]/templates/[templateId]/download	GET	ADM
 api	audits/evidence-requests/[requestId]/transition	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/copy-forward	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/export	GET	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/export/xlsx	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/firm-fields	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/import	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/open	POST	ADMIT	ADMIT	ADMIT
@@ -767,6 +768,7 @@ api	client/requests/[requestId]/links	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/recall	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/submit	POST	REFUSE	REFUSE	ADMIT
 api	client/requests/[requestId]/templates/[templateId]/download	GET	REFUSE	REFUSE	ADMIT
+api	client/requests/export	GET	REFUSE	REFUSE	ADMIT
 api	comments	GET	ADMIT	ADMIT	ADMIT
 api	comments	POST	ADMIT	ADMIT	ADMIT
 api	comments/[id]	PATCH	ADMIT	ADMIT	ADMIT

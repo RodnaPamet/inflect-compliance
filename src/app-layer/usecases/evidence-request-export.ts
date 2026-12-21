@@ -234,7 +234,7 @@ export async function exportEvidenceRequestsWorkbook(
         sheetOf(w.sheets.requests, columns, requests),
         sheetOf(w.sheets.documents, documentColumns, documents),
     ]);
-    await recordExport(ctx, 'FIRM', requests.length, documents.length);
+    await recordExport(ctx, 'firm', requests.length, documents.length);
     return { filename: `evidence-requests-${stamp(new Date())}.xlsx`, bytes, requestCount: requests.length, documentCount: documents.length };
 }
 
@@ -357,13 +357,13 @@ export async function exportClientEvidenceRequestsWorkbook(
         sheetOf(w.sheets.requests, columns, requests),
         sheetOf(w.sheets.documents, documentColumns, documents),
     ]);
-    await recordExport(ctx, 'CLIENT', requests.length, documents.length);
+    await recordExport(ctx, 'client', requests.length, documents.length);
     return { filename: `requests-${stamp(new Date())}.xlsx`, bytes, requestCount: requests.length, documentCount: documents.length };
 }
 
 // ─── The audit row ──────────────────────────────────────────────────
 
-async function recordExport(ctx: RequestContext, side: 'FIRM' | 'CLIENT', requests: number, documents: number): Promise<void> {
+async function recordExport(ctx: RequestContext, side: 'firm' | 'client', requests: number, documents: number): Promise<void> {
     await runInTenantContext(ctx, (db) =>
         logEvent(db, ctx, {
             action: 'EVIDENCE_REQUESTS_EXPORTED',
