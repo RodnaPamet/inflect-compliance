@@ -11,11 +11,13 @@
  *     is suppressed: a marketing suppression, or a withdrawal from every
  *     purpose no later grant overrides.
  *   - PROVIDER_RECORDS: no reply the restore made uncertain is unresolved, no
- *     invoice attempt is still unsettled, and every book CRM issues through
- *     was read in full and holds no invoice tagged by an attempt the database
- *     does not know.
+ *     invoice attempt is still unsettled, no finance entry the manifest says
+ *     was handed off is queued again, and every book CRM can issue through
+ *     (whatever its writes switch says now) was read in full and holds no
+ *     invoice tagged by an attempt the database does not know.
  *   - OBJECTS: every stored quote document and delivery note's object exists
- *     and matches what was stored. A missing object fails the check.
+ *     and matches what was stored. A missing object fails the check, and the
+ *     check records a digest of every checksum it verified.
  *
  * The release runs the checks again and releases only when all four pass
  * (`restoreChecksPass`); otherwise it records what they found and refuses
@@ -141,18 +143,30 @@ async function checkSuppressions(ctx: RequestContext, manifest: CrmRestoreManife
 
 // ─── PROVIDER_RECORDS ───────────────────────────────────────────────────────
 
-async function checkProviderRecords(ctx: RequestContext, hold: HoldRow): Promise<CrmRestoreCheck> {
+async function checkProviderRecords(ctx: RequestContext, hold: HoldRow, manifest: CrmRestoreManifest): Promise<CrmRestoreCheck> {
     const codes: CrmRestoreCheckCode[] = [];
-    const { replies, attempts } = await runInTenantContext(ctx, async (db) => ({
+    const { handedOff } = manifest;
+    const { replies, attempts, requeued } = await runInTenantContext(ctx, async (db) => ({
         replies: await db.crmMailReply.count({
             where: { tenantId: ctx.tenantId, status: 'UNKNOWN', outcomeCode: 'RESTORE_UNCERTAIN' },
         }),
         attempts: await db.crmInvoiceAttempt.count({
             where: { tenantId: ctx.tenantId, state: { in: ['DISPATCHING', 'UNKNOWN'] } },
         }),
+        // An entry the lost timeline handed off by hand, queued again here:
+        // finance holds it (DUPLICATE) before anything may hand it off again.
+        requeued: handedOff.length
+            ? await db.crmInvoiceIntent.findMany({
+                  where: { tenantId: ctx.tenantId, id: { in: handedOff }, status: 'QUEUED' },
+                  select: { id: true },
+                  orderBy: { id: 'asc' },
+                  take: handedOff.length,
+              })
+            : [],
     }));
     if (replies > 0) codes.push('REPLY_UNRESOLVED');
     if (attempts > 0) codes.push('INVOICE_ATTEMPT_UNRESOLVED');
+    if (requeued.length > 0) codes.push('HANDED_OFF_ENTRY_QUEUED');
     const books = await findUnrecordedBookTags(ctx, hold.restoredFromAt);
     const unreadable = books.filter((b) => !b.complete);
     const unrecorded = books.reduce((sum, b) => sum + b.unrecordedTags, 0);
@@ -161,10 +175,12 @@ async function checkProviderRecords(ctx: RequestContext, hold: HoldRow): Promise
     return restoreCheck('PROVIDER_RECORDS', codes, {
         unresolvedReplies: replies,
         unsettledInvoiceAttempts: attempts,
+        handedOffNamed: handedOff.length,
+        handedOffQueued: requeued.length,
         books: books.length,
         unreadableBooks: unreadable.length,
         unrecordedBookInvoices: unrecorded,
-    }, [...unreadable.map((b) => b.connectionId), ...books.filter((b) => b.unrecordedTags > 0).map((b) => b.connectionId)]);
+    }, [...requeued.map((r) => r.id), ...unreadable.map((b) => b.connectionId), ...books.filter((b) => b.unrecordedTags > 0).map((b) => b.connectionId)]);
 }
 
 // ─── OBJECTS ────────────────────────────────────────────────────────────────
@@ -217,10 +233,13 @@ async function checkObjects(ctx: RequestContext): Promise<CrmRestoreCheck> {
     if (missing.length > 0) codes.push('OBJECT_MISSING');
     if (altered.length > 0) codes.push('OBJECT_ALTERED');
     if (truncated) codes.push('OBJECTS_TRUNCATED');
+    // The checksums the drill found, as one digest an operator records beside
+    // the restore time: over every object checked, in id order.
+    const digest = sha256Hex(Buffer.from(checked.map((o) => `${o.id}:${o.sha256}\n`).sort().join(''), 'utf8'));
     return restoreCheck('OBJECTS', codes, { checked: checked.length, missing: missing.length, altered: altered.length }, [
         ...missing,
         ...altered,
-    ]);
+    ], digest);
 }
 
 /** All four checks, in order. */
@@ -229,7 +248,7 @@ async function runChecks(ctx: RequestContext, hold: HoldRow): Promise<CrmRestore
     return [
         await checkDeletions(ctx, manifest),
         await checkSuppressions(ctx, manifest),
-        await checkProviderRecords(ctx, hold),
+        await checkProviderRecords(ctx, hold, manifest),
         await checkObjects(ctx),
     ];
 }
