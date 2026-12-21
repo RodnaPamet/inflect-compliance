@@ -137,6 +137,8 @@ const FIELD_OF_REFUSAL: Readonly<Record<string, Field>> = {
     MEMORY_CATEGORIES_REQUIRED: 'memory',
     MEMORY_CATEGORY_UNKNOWN: 'memory',
     MEMORY_CATEGORIES_WITHOUT_MEMORY: 'memory',
+    MEMORY_RECALL_TOOL_REQUIRED: 'memory',
+    MEMORY_RECALL_TOOL_WITHOUT_RECALL: 'memory',
 };
 
 const skillKey = (s: ProfileSkillRef) => `${s.origin}:${s.name}`;

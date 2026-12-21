@@ -564,3 +564,42 @@ describe("a run_code step records what the program printed (code execution, Step
         expect(mockSteps.find((s) => s.rec.toolCalled === 'run_code')?.rec).not.toHaveProperty('output');
     });
 });
+
+describe('a recall_memory step records the ids it gave the model, never the text (agent memory, Step 5)', () => {
+    function memoryInvocation(taken: (id: string) => unknown): McpInvocation {
+        return {
+            agentId: 'agent-1',
+            memoryRecall: {
+                tool: { name: 'recall_memory' },
+                aroundCall: async (_s: unknown, call: () => Promise<string>) => call(),
+                takeRecalled: taken,
+            },
+        } as unknown as McpInvocation;
+    }
+
+    it('records the released ids as the step output, and only for recall_memory', async () => {
+        const h = harness();
+        const taken: string[] = [];
+        mockOffered = [offered('recall_memory'), offered('list_risks')];
+        const tools = toolRunnerToolsFor(
+            memoryInvocation((id) => {
+                taken.push(id);
+                return { recalledMemoryIds: ['m-1', 'm-2'] };
+            }),
+            h.binding,
+            { readOnly: false, observe: () => undefined },
+        ).tools as unknown as Array<BetaRunnableTool<Record<string, unknown>>>;
+        const run = (name: string, id: string) =>
+            (tools.find((t) => (t as unknown as { name: string }).name === name) as BetaRunnableTool<Record<string, unknown>>).run(
+                { query: 'backups' },
+                contextFor(id),
+            );
+        await run('recall_memory', 'tu-recall');
+        await run('list_risks', 'tu-read');
+
+        const recall = mockSteps.find((s) => s.rec.toolCalled === 'recall_memory');
+        expect(recall?.rec.output).toEqual({ recalledMemoryIds: ['m-1', 'm-2'] });
+        expect(mockSteps.find((s) => s.rec.toolCalled === 'list_risks')?.rec).not.toHaveProperty('output');
+        expect(taken).toEqual(['tu-recall']);
+    });
+});

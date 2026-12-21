@@ -49,7 +49,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 // Zero-import leaf module — the catalogue exists precisely so a surface can
 // learn a tool's rung without dragging the whole tool graph into the bundle.
-import { isRunBoundTool, mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
+import { RUN_CODE_TOOL, mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { Button } from '@/components/ui/button';
@@ -533,7 +533,7 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                             // the catalogue while the code-execution switch is
                             // off: still this build's tool, so it says that
                             // rather than "not in this build".
-                            const codeOff = unavailable && isRunBoundTool(row.toolName);
+                            const codeOff = unavailable && row.toolName === RUN_CODE_TOOL;
                             const inert = unavailable && !codeOff;
                             // A tool the MCP boundary is refusing outright: the
                             // grant is real, the authority is not exercisable

@@ -42,6 +42,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
 import { MODULE_PROPOSE_TOOLS, PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
 import { logger } from '@/lib/observability/logger';
+import { RECALL_MEMORY_DESCRIPTOR } from '@/lib/agentic/memory/recall-tool-shape';
 
 export type ProvisionApprovedOutcome =
     | { readonly provisioned: true; readonly created: boolean }
@@ -73,6 +74,10 @@ function catalogue(): Array<{ name: string; description: string; inputSchema: un
         ...Object.values(MODULE_READ_TOOLS).flat(),
         ...PROPOSE_TOOLS,
         ...Object.values(MODULE_PROPOSE_TOOLS).flat(),
+        // A tool the engine binds to the run (agent memory, Step 5): described
+        // here so a version naming it is provisioned with it; its calls come
+        // back through the same funnel as every other tool's.
+        RECALL_MEMORY_DESCRIPTOR,
     ].map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
 }
 

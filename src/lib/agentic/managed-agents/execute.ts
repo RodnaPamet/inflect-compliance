@@ -184,6 +184,8 @@ import { TOOL_CALL_OUTCOME_UNKNOWN } from '@/lib/agentic/tool-runner/transcript'
 import { readTurnCaps } from '@/lib/agentic/turn-caps-policy';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
 import { resolveMcpInvocation } from '@/lib/mcp/auth';
+import { memoryRecallForRun } from '@/lib/agentic/memory/recall-tool';
+import { RECALL_MEMORY_TOOL_NAME } from '@/lib/agentic/memory/recall-tool-shape';
 import { recordAgentKillRefusal } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
 import { recordWorkflowContextIntegrityHalt } from '@/lib/observability/metrics';
@@ -582,7 +584,19 @@ async function driveManagedAgentsRun(
         return { status, stepFailures: 0 };
     }
 
-    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
+    // AGENT MEMORY (Step 5): the provisioned agent carries `recall_memory` as
+    // a custom tool when its version names it; its calls come back here and
+    // go through the funnel. It is in the manifest only while the version
+    // recalls and the workspace's memory switch is on, read now.
+    const recall = await memoryRecallForRun(ctx, runId, def.profile, 'managed-agents');
+    const resolved = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
+    const invocation = recall
+        ? {
+              ...resolved,
+              offeredTools: recall.offered ? [...resolved.offeredTools, RECALL_MEMORY_TOOL_NAME] : resolved.offeredTools,
+              memoryRecall: recall.binding,
+          }
+        : resolved;
     const caps = resolveRunCaps(invocation.policyCard?.inForce.value ?? null);
     const budget = createRunBudget({
         caps,

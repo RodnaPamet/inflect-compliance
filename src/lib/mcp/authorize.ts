@@ -150,6 +150,7 @@ import type { AgentRiskTier } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import type { McpReadTool } from './tools/types';
 import type { CodeExecutionBinding } from '@/lib/agentic/code-execution/binding-types';
+import type { MemoryRecallBinding } from '@/lib/agentic/memory/recall-binding-types';
 import type { AgentPrincipal } from '@/lib/agentic/agent-authority';
 
 import { enforceMcpCapability } from './auth';
@@ -256,6 +257,16 @@ export interface McpInvocation {
      * `withheld`, so the run records why the tool its profile names is absent.
      */
     codeExecution?: CodeExecutionBinding;
+    /**
+     * The run's `recall_memory` binding (agent memory, Step 5), when an engine
+     * that runs profiles built one for a version whose memory recalls and which
+     * names the tool. Absent on every invocation the direct MCP route builds.
+     * Its tool joins the read surface (`allReadTools`) and is LOADABLE only
+     * when the manifest lists it (the engine adds it while the workspace's
+     * memory switch is on) and the register grants it; otherwise it carries
+     * `withheld`, so the run records why the tool its profile names is absent.
+     */
+    memoryRecall?: MemoryRecallBinding;
     /**
      * The RFC 8693 audience the presented token was minted for, or `null` when
      * the caller presented the long-lived API key itself.

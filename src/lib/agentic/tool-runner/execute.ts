@@ -113,6 +113,8 @@
 import { openCodeExecutionRun, RUN_CODE_TOOL_NAME, type CodeExecutionRun } from '@/lib/agentic/code-execution/run-code-tool';
 import { codeExecutionDecisionFor } from '@/lib/agentic/agent-switches-policy';
 import { namesRunCode, runsCode } from '@/lib/agentic/agent-profile';
+import { memoryRecallForRun } from '@/lib/agentic/memory/recall-tool';
+import { RECALL_MEMORY_TOOL_NAME } from '@/lib/agentic/memory/recall-tool-shape';
 import { codeSandboxTransportFromEnv, startCodeGatewayFromEnv } from '@/lib/agentic/code-execution/from-env';
 import { createHash, randomUUID } from 'crypto';
 
@@ -1225,11 +1227,24 @@ async function executeToolRunnerSegment(
     // omission, and the arm asks the switch again on every call.
     const codeNamed = namesRunCode(def.profile?.toolNames) && runsCode('tool-runner');
     const codeOn = codeNamed ? (await codeExecutionDecisionFor({ tenantId: ctx.tenantId })).on : false;
+    // AGENT MEMORY (Step 5): `recall_memory` enters the manifest when the
+    // version recalls, names it, and the workspace's memory switch is on now;
+    // the grant and the card are then the funnel's, as for any tool.
+    const recall = await memoryRecallForRun(ctx, runId, def.profile, 'tool-runner');
     const resolved = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
     const invocation = {
         ...resolved,
-        offeredTools: codeOn ? [...resolved.offeredTools, RUN_CODE_TOOL_NAME] : resolved.offeredTools,
+        // Unchanged unless the engine adds a run-bound tool.
+        offeredTools:
+            codeOn || recall?.offered
+                ? [
+                      ...resolved.offeredTools,
+                      ...(codeOn ? [RUN_CODE_TOOL_NAME] : []),
+                      ...(recall?.offered ? [RECALL_MEMORY_TOOL_NAME] : []),
+                  ]
+                : resolved.offeredTools,
         codeExecution: codeNamed && !codeOn ? { ...codeRun.binding, withheld: 'CODE_EXECUTION_OFF' as const } : codeRun.binding,
+        ...(recall ? { memoryRecall: recall.binding } : {}),
     };
     const caps = resolveRunCaps(invocation.policyCard?.inForce.value ?? null);
     const budget = createRunBudget({

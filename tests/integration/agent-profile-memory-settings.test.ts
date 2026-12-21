@@ -61,9 +61,12 @@ const authorA = (over: Partial<RequestContext> = {}) => ctx(TA, 'OWNER', USERS.a
 const reviewerA = () => ctx(TA, 'ADMIN', USERS.reviewerA);
 const authorB = (over: Partial<RequestContext> = {}) => ctx(TB, 'OWNER', USERS.authorB, over);
 
+// A version that uses memory names `recall_memory` (Step 5): the helper adds
+// it wherever a test asks for memory, so each test says only what it is about.
+const usesMemory = (over: Partial<AgentProfileVersionInput>) => over.memory !== undefined && over.memory.mode !== 'OFF';
 const version = (over: Partial<AgentProfileVersionInput> = {}): AgentProfileVersionInput => ({
     instructions: 'Answer questions about the open risks.',
-    toolNames: ['list_risks'],
+    toolNames: usesMemory(over) ? ['list_risks', 'recall_memory'] : ['list_risks'],
     skillRefs: [],
     modelTier: 'balanced',
     effort: 'medium',
@@ -129,7 +132,9 @@ describeFn('a profile version\'s memory settings (real DB)', () => {
                     status: 'ACTIVE',
                 },
             });
-            await prisma.registeredAgentTool.create({ data: { tenantId, agentId: id, toolName: 'list_risks', grantedByUserId: owner } });
+            for (const toolName of ['list_risks', 'recall_memory']) {
+                await prisma.registeredAgentTool.create({ data: { tenantId, agentId: id, toolName, grantedByUserId: owner } });
+            }
         };
         await agent(TA, AGENTS.refusals, USERS.authorA);
         await agent(TA, AGENTS.approved, USERS.authorA);
@@ -158,6 +163,15 @@ describeFn('a profile version\'s memory settings (real DB)', () => {
                 await refusalOf(createAgentProfile(authorA(), AGENTS.refusals, version({ memory: memory as AgentProfileVersionInput['memory'] }))),
             ).toMatchObject({ reason });
         }
+        // The mode and the tools agree (Step 5), refused by name both ways.
+        expect(
+            await refusalOf(
+                createAgentProfile(authorA(), AGENTS.refusals, { ...version({ memory: { mode: 'RECALL', categories: ['FACT'] } }), toolNames: ['list_risks'] }),
+            ),
+        ).toMatchObject({ reason: 'MEMORY_RECALL_TOOL_REQUIRED' });
+        expect(
+            await refusalOf(createAgentProfile(authorA(), AGENTS.refusals, version({ toolNames: ['list_risks', 'recall_memory'] }))),
+        ).toMatchObject({ reason: 'MEMORY_RECALL_TOOL_WITHOUT_RECALL' });
         expect(await prisma.agentProfileVersion.count({ where: { tenantId: TA } })).toBe(before);
         // A field the setting does not have is a 400 at the schema.
         expect(AgentProfileVersionSchema.safeParse(version({ memory: { mode: 'RECALL', ceiling: 5 } as never })).success).toBe(false);

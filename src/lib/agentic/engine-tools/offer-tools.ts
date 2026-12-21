@@ -71,6 +71,9 @@ export function asToolArgs(data: unknown): Record<string, unknown> {
  * `CODE_EXECUTION_OFF` is `run_code`, named by the run's profile, which the
  * engine kept out of the manifest because the deployment or the workspace has
  * turned agent code execution off (agent code execution, Step 4).
+ * `MEMORY_OFF` is `recall_memory`, named by the run's profile, which the
+ * engine kept out of the manifest because the workspace's memory switch is off
+ * (agent memory, Step 5).
  */
 export type ToolOmissionReason =
     | 'SCOPE'
@@ -80,7 +83,8 @@ export type ToolOmissionReason =
     | 'PROFILE_TOOL_NOT_GRANTED'
     | 'CONNECTION_READ_ONLY'
     | 'RETRIEVER_NOT_EVALUATED'
-    | 'CODE_EXECUTION_OFF';
+    | 'CODE_EXECUTION_OFF'
+    | 'MEMORY_OFF';
 
 /**
  * One tool that survived the narrowing, handed to the engine to put in its own
@@ -263,12 +267,19 @@ function offerTools<T>(
                 // keeps each result the guard let through, so a later program
                 // may name it as an input (D-CX-6), and tells `run_code` which
                 // step it is. Absent on every other run: the call is unchanged.
+                // Built only for a run that carries a binding: asking the
+                // engine for the call's step is not free, and a run with
+                // neither binding never needed it.
+                const scopeOf = () => ({ toolCallId, stepSeq: originFor?.(toolCallId)?.stepSeq, toolName: tool.name });
+                // `recall_memory` (agent memory, Step 5) runs in its call's
+                // scope, so what the guard lets through counts against the
+                // run's limit and reaches its ledger step.
+                const memory = inv.memoryRecall;
+                const call =
+                    memory && tool.name === memory.tool.name ? () => memory.aroundCall(scopeOf(), guarded) : guarded;
                 const code = inv.codeExecution;
-                if (!code) return guarded();
-                return code.aroundCall(
-                    { toolCallId, stepSeq: originFor?.(toolCallId)?.stepSeq, toolName: tool.name },
-                    guarded,
-                );
+                if (!code) return call();
+                return code.aroundCall(scopeOf(), call);
             },
         });
         if (built === null) {
@@ -419,6 +430,7 @@ export function offerToolSet<T>(
     // `run_code` the ENGINE kept out of the manifest (Step 4: the switch is
     // off) is withheld for that reason, never "not granted".
     const codeWithheld = inv.codeExecution?.withheld;
+    const memoryWithheld = inv.memoryRecall?.withheld;
     const lost: OfferedToolSet<T>['omitted'] =
         profileTools === null
             ? []
@@ -436,7 +448,9 @@ export function offerToolSet<T>(
                   .map((name) =>
                       codeWithheld !== undefined && name === inv.codeExecution?.tool.name
                           ? { name, reason: codeWithheld }
-                          : { name, reason: 'PROFILE_TOOL_NOT_GRANTED' as const },
+                          : memoryWithheld !== undefined && name === inv.memoryRecall?.tool.name
+                            ? { name, reason: memoryWithheld }
+                            : { name, reason: 'PROFILE_TOOL_NOT_GRANTED' as const },
                   );
 
     return {

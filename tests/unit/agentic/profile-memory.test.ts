@@ -12,6 +12,7 @@ import {
     PROFILE_MEMORY_OFF,
     PROFILE_MEMORY_RETENTION_DAYS,
     checkProfileMemory,
+    checkProfileMemoryTools,
     effectiveProfileMemory,
     parseStoredProfileMemory,
     storedProfileMemory,
@@ -131,5 +132,26 @@ describe('parity with the migration CHECK', () => {
         const columns = (side: 'NEW' | 'OLD') => [...frozen.matchAll(new RegExp(`${side}\\."(\\w+)"`, 'g'))].map((m) => m[1]);
         expect(columns('NEW')).toEqual(columns('OLD'));
         expect(columns('NEW')).toEqual(expect.arrayContaining(['memoryMode', 'memoryRetentionDays', 'memoryCategories']));
+    });
+});
+
+describe('checkProfileMemoryTools (Step 5): the mode and the version’s tools agree', () => {
+    const recall = { mode: 'RECALL', retentionDays: null, categories: ['FACT'] } as const;
+    const reason = (memory: Parameters<typeof checkProfileMemoryTools>[0], tools: string[]) => {
+        const r = checkProfileMemoryTools(memory, tools);
+        return r.ok ? null : r.reason;
+    };
+
+    it('a version that recalls names recall_memory', () => {
+        expect(reason(recall, ['list_risks', 'recall_memory'])).toBeNull();
+        expect(reason(recall, ['list_risks'])).toBe('MEMORY_RECALL_TOOL_REQUIRED');
+        expect(
+            reason({ mode: 'RECALL_AND_REMEMBER', retentionDays: 30, categories: ['FACT'] }, ['list_risks']),
+        ).toBe('MEMORY_RECALL_TOOL_REQUIRED');
+    });
+
+    it('a version with memory off does not name it', () => {
+        expect(reason(PROFILE_MEMORY_OFF, ['list_risks'])).toBeNull();
+        expect(reason(PROFILE_MEMORY_OFF, ['recall_memory'])).toBe('MEMORY_RECALL_TOOL_WITHOUT_RECALL');
     });
 });

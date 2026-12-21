@@ -20,7 +20,9 @@
  *   • a profile's narrowing, named as `PROFILE_TOOL_NOT_GRANTED`;
  *   • a closed mount gate, named as `RETRIEVER_NOT_EVALUATED`;
  *   • `run_code` withheld while code execution is off, named as
- *     `CODE_EXECUTION_OFF` (agent code execution, Step 4).
+ *     `CODE_EXECUTION_OFF` (agent code execution, Step 4);
+ *   • `recall_memory` withheld while the workspace's memory switch is off,
+ *     named as `MEMORY_OFF` (agent memory, Step 5).
  *
  * The first two leave no `omitted` entry, so this RE-DERIVES them from the
  * invocation's own pinned lists (`grantedTools`, the card's `permittedTools`
@@ -78,6 +80,7 @@ const ORDER: readonly EmptyCatalogueReason[] = [
     'READ_ONLY_WORKFLOW',
     'RETRIEVER_NOT_EVALUATED',
     'CODE_EXECUTION_OFF',
+    'MEMORY_OFF',
     'UNCONVERTIBLE_SCHEMA',
 ];
 
@@ -175,6 +178,8 @@ function clause(
             return `${KNOWLEDGE_SEARCH_NOT_EVALUATED} (${list})`;
         case 'CODE_EXECUTION_OFF':
             return `agent code execution is turned off for this workspace or deployment (${list}); an owner turns it on under Admin, AI features`;
+        case 'MEMORY_OFF':
+            return `agent memory is turned off for this workspace (${list}); an owner turns it on under Admin, AI features`;
         case 'UNCONVERTIBLE_SCHEMA':
             return `an input schema this engine cannot express (${list})`;
     }
