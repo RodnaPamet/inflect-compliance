@@ -16494,6 +16494,7 @@
         "use": "Use",
         "useNamed": "Use {name}",
         "ungranted": "This agent is not granted {count} of this persona's {total} tools:",
+        "unavailable": "Not available here today, so this persona works without:",
         "grantHint": "A persona works as written only when the agent is granted its tools. Grant each one on the Tools tab first, or start without them.",
         "openTools": "Open Tools",
         "fillsPurpose": "This agent's AI system states no purpose yet. If you save a persona without changing it, the persona's purpose is recorded there.",
