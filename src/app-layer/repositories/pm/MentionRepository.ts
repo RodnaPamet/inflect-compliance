@@ -96,11 +96,11 @@ export class MentionRepository {
         return new Set(rows.map((r) => r.mentionedUserId));
     }
 
-    /** Record people for a page's body, as `ctx`'s person; a row already there is kept as it is. */
-    static async addForPage(db: PrismaTx, ctx: RequestContext, pageId: string, userIds: readonly string[]) {
+    /** Record people for a page's body, or for one comment on it (A26b), as `ctx`'s person; a row already there is kept as it is. */
+    static async addForPage(db: PrismaTx, ctx: RequestContext, pageId: string, userIds: readonly string[], commentId: string | null = null) {
         if (userIds.length === 0) return { count: 0 };
         return db.mention.createMany({
-            data: userIds.map((mentionedUserId) => ({ tenantId: ctx.tenantId, pageId, commentId: null, mentionedUserId, mentionedById: ctx.userId })),
+            data: userIds.map((mentionedUserId) => ({ tenantId: ctx.tenantId, pageId, commentId, mentionedUserId, mentionedById: ctx.userId })),
             skipDuplicates: true,
         });
     }
@@ -109,5 +109,13 @@ export class MentionRepository {
     static async removeForPage(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, pageId: string, userIds: readonly string[]) {
         if (userIds.length === 0) return { count: 0 };
         return db.mention.deleteMany({ where: { tenantId: ctx.tenantId, pageId, commentId: null, mentionedUserId: { in: [...userIds] } } });
+    }
+
+    /** Remove the named people from comments on a page (A26b), or everybody: a deleted comment mentions nobody. */
+    static async removeForPageComments(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, pageId: string, commentIds: readonly string[], userIds?: readonly string[]) {
+        if (commentIds.length === 0) return { count: 0 };
+        return db.mention.deleteMany({
+            where: { tenantId: ctx.tenantId, pageId, commentId: { in: [...commentIds] }, ...(userIds ? { mentionedUserId: { in: [...userIds] } } : {}) },
+        });
     }
 }
