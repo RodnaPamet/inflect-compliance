@@ -1164,7 +1164,7 @@ sub-phases it brings and its rough size.
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
-| A33 | Checklists, records, sign-offs, PDFs | 4.5 | L |
+| A33 (in parts; the first is built) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
 | A35 | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
@@ -4689,6 +4689,23 @@ settings page and 4.4b's components):
   comments' one read; the worker is committed, as Swagger UI's and tldraw's files
   are, where theirs is copied before each build; no switch for the files of
   intake email, which nothing here reads.
+
+As built (A33a, checklists and their versions on the server: Islestone's
+sub-phase 4.5a without its pages):
+- **Four tables, the module's own** (`Checklist`, `ChecklistVersion`,
+  `ChecklistSection`, `ChecklistCheck`). The Platform's `AuditChecklistItem` is
+  another thing and is never read.
+- **A version never changes.** A save writes a whole new version, naming the one
+  it was based on (`If-Match`); a save that changes nothing writes none. A
+  trigger refuses every other write of a version, the key rotations' re-wrap and
+  the purge of a deleted workspace apart, and no version is empty at commit.
+- **Who**: `pm_checklists.view` reads, `.manage` changes a project's checklists,
+  and the workspace's also ask `pm_admin.manage`. An archived checklist and an
+  archived project are read-only.
+- **A project template** carries the project's live checklists by value, without
+  signers, at most 20 (Islestone's rule 13).
+- The description and guidance are encrypted; names and titles are not, as
+  theirs. The audit names ids, numbers and hashes.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
