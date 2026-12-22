@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -40,6 +40,7 @@ import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notificat
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
+import { PageWatcherRepository } from '@/app-layer/repositories/pm/PageWatcherRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import type { DueReviewRow } from '@/app-layer/repositories/pm/ReviewRepository';
@@ -336,23 +337,27 @@ export async function remindReviewsDue(db: PrismaTx, ctx: RequestContext, due: R
 
 // ─── Pages ────────────────────────────────────────────────────────────────
 
-/** A page as its bells and emails name it, while whoever acts still reads it; null once it is gone. */
-async function pageForBells(db: PrismaTx, ctx: RequestContext, pageId: string) {
+/** A page as its bells and emails name it, while whoever acts still reads it, its path opening the comment named; null once it is gone. */
+async function pageForBells(db: PrismaTx, ctx: RequestContext, pageId: string, commentId: string | null) {
     const [page] = await PageRepository.refsByIds(db, ctx, resolveProjectVisibility(ctx), [pageId]);
-    return page ? { ...page, path: tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/pm/pages/${encodeURIComponent(page.id)}`) } : null;
+    if (!page) return null;
+    const at = commentId ? `?comment=${encodeURIComponent(commentId)}` : '';
+    return { ...page, path: tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/pm/pages/${encodeURIComponent(page.id)}${at}`) };
 }
 
 /**
- * A page newly mentions these people (A26a): `recordPageMentionsInTx` names
- * them, as the write of `ctx`'s person, never that person. Each who may still
- * read the page hears who and which page, never the text, once a day per page,
- * with an email at once unless they chose otherwise.
+ * A page, or a comment on it (`commentId`, A26b), newly mentions these people:
+ * `recordPageMentionsInTx` or the comment's write names them, as the write of
+ * `ctx`'s person, never that person. Each who may still read the page hears who
+ * and which page, never the text, once a day per source, with an email at once
+ * unless they chose otherwise.
  */
-export function ringPageMentioned(db: PrismaTx, ctx: RequestContext, pageId: string, userIds: readonly string[]): void {
+export function ringPageMentioned(db: PrismaTx, ctx: RequestContext, pageId: string, userIds: readonly string[], commentId: string | null = null): void {
     if (userIds.length === 0) return;
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const page = await pageForBells(after, ctx, pageId);
+            const source = commentId ?? 'text';
+            const page = await pageForBells(after, ctx, pageId, commentId);
             const readers = page ? await PmMemberRepository.pageReadersAmong(after, ctx, page.projectId, userIds, false) : new Set<string>();
             if (!page || readers.size === 0) return;
             const contacts = await PmMemberRepository.contactsOf(after, ctx, [...readers, ctx.userId]);
@@ -366,16 +371,46 @@ export function ringPageMentioned(db: PrismaTx, ctx: RequestContext, pageId: str
                     userId,
                     params: { who: who ?? SOMEBODY, page: page.title },
                     linkUrl: page.path,
-                    dedupeKey: bellKeys.pageMentioned(ctx.tenantId, page.id, userId, day),
+                    dedupeKey: bellKeys.pageMentioned(ctx.tenantId, page.id, source, userId, day),
                 })),
             );
             for (const userId of readers) {
                 const to = contacts.get(userId);
                 if (!to || page.path === null || deliveryOf(userId, 'PM_PAGE_MENTIONED').email !== 'IMMEDIATE') continue;
-                // guardrail-allow: n+1 — one outbox row per person told, deduplicated per address, page and day.
-                await mailPageMentioned(after, ctx, page, to, { who, path: page.path });
+                // guardrail-allow: n+1 — one outbox row per person told, deduplicated per address, source and day.
+                await mailPageMentioned(after, ctx, page, to, { who, path: page.path, source });
             }
         }).then(() => undefined),
+    );
+}
+
+/**
+ * Somebody commented on a page (A26b), a reply included: its watchers who may
+ * still read it hear who and which page, never the text. Never the author, nor
+ * those the comment just mentioned (`skip`), who hear that instead. An edit, a
+ * delete and a resolution ring nobody.
+ */
+export function ringPageCommented(db: PrismaTx, ctx: RequestContext, pageId: string, comment: { id: string; reply: boolean }, skip: readonly string[]): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const page = await pageForBells(after, ctx, pageId, comment.id);
+            const watchers = page ? (await PageWatcherRepository.listUserIds(after, ctx, page.id)).filter((id) => id !== ctx.userId && !skip.includes(id)) : [];
+            if (!page || watchers.length === 0) return;
+            const readers = await PmMemberRepository.pageReadersAmong(after, ctx, page.projectId, watchers, false);
+            if (readers.size === 0) return;
+            const who = (await PmMemberRepository.contactsOf(after, ctx, [ctx.userId])).get(ctx.userId)?.name ?? SOMEBODY;
+            await writePmBells(
+                after,
+                ctx.tenantId,
+                [...readers].map((userId) => ({
+                    kind: comment.reply ? ('PM_PAGE_COMMENT_REPLIED' as const) : ('PM_PAGE_COMMENTED' as const),
+                    userId,
+                    params: { who, page: page.title },
+                    linkUrl: page.path,
+                    dedupeKey: bellKeys.pageCommented(ctx.tenantId, page.id, comment.id, userId),
+                })),
+            );
+        }),
     );
 }
 
