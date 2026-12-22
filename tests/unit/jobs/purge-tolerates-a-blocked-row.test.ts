@@ -14,9 +14,9 @@
  * TENANT purge. The row stayed, so it recurred every day.
  *
  * Driven through the injected `db` rather than a real FK, because the
- * properties under test are control flow — continue, count, and RETHROW
- * anything that is not an FK violation — and the last of those cannot be
- * arranged with a real constraint.
+ * properties under test are control flow: continue, count, and keep a row that
+ * is held apart from one that failed. The same two passes against real
+ * constraints are tests/integration/data-lifecycle.test.ts's.
  */
 import { purgeSoftDeletedOlderThan } from '@/app-layer/jobs/data-lifecycle';
 import { SOFT_DELETE_MODELS } from '@/lib/soft-delete';
@@ -28,7 +28,8 @@ jest.mock('@/lib/observability/logger', () => ({
     logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 // The stored files behind two of the models are tests/integration/stored-file-holders.test.ts's.
-const FILE = { id: 'f-1', tenantId: 't-1', pathKey: 'k', storageProvider: 'local', status: 'STORED', uploadedByUserId: null };
+// `DELETED` is how the file reads once it is claimed.
+const FILE = { id: 'f-1', tenantId: 't-1', pathKey: 'k', storageProvider: 'local', status: 'DELETED', uploadedByUserId: null };
 jest.mock('@/app-layer/services/stored-file-release', () => ({
     lockFiles: jest.fn(async () => [FILE]),
     claimUnheldFiles: jest.fn(async () => ({ claimed: [FILE], held: 0 })),
@@ -117,15 +118,23 @@ describe('purgeSoftDeletedOlderThan — a RESTRICT child does not stop the sweep
         expect(auditCreate).not.toHaveBeenCalled();
     });
 
-    it('RETHROWS anything that is not a foreign-key violation', async () => {
+    it('counts anything that is not a foreign-key violation as FAILED, never as held', async () => {
         // The property that keeps this a narrow tolerance rather than a
-        // blanket "ignore errors": a connection failure or a permission error
-        // must still stop the job loudly.
-        const boom = new Error('connection terminated unexpectedly');
-        const db = makeDb(() => { throw boom; });
-        await expect(
-            purgeSoftDeletedOlderThan({ db: db as never, now: new Date('2030-01-01T00:00:00Z') }),
-        ).rejects.toThrow(/connection terminated/);
+        // blanket "ignore errors": a failed row is what ends the job as failed.
+        const db = makeDb((sql) => {
+            if (sql.includes(`"${MODELS[0]}"`)) throw new Error('connection terminated unexpectedly');
+        });
+        const results = await purgeSoftDeletedOlderThan({ db: db as never, now: new Date('2030-01-01T00:00:00Z') });
+        expect(results.map((r) => [r.purged, r.blocked, r.failed]))
+            .toEqual(MODELS.map((_, i) => (i === 0 ? [0, 0, 1] : [1, 0, 0])));
+    });
+
+    it('counts a row that went without its audit row as purged AND failed', async () => {
+        const db = makeDb(() => {});
+        (db.auditLog as { create: jest.Mock }).create.mockRejectedValueOnce(fkError());
+        const [first, ...others] = await purgeSoftDeletedOlderThan({ db: db as never, now: new Date('2030-01-01T00:00:00Z') });
+        expect(first).toMatchObject({ purged: 1, blocked: 0, failed: 1 });
+        expect(others.every((r) => r.purged === 1 && r.failed === 0)).toBe(true);
     });
 
     it('purges normally when nothing is blocked', async () => {
@@ -135,6 +144,6 @@ describe('purgeSoftDeletedOlderThan — a RESTRICT child does not stop the sweep
             db: db as never,
             now: new Date('2030-01-01T00:00:00Z'),
         });
-        expect(results.every((r) => r.purged === 1 && r.blocked === 0)).toBe(true);
+        expect(results.every((r) => r.purged === 1 && r.blocked === 0 && r.failed === 0)).toBe(true);
     });
 });

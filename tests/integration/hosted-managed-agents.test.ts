@@ -439,6 +439,32 @@ describeFn('Step 6b — one workspace, two tenants: a clean-up touches only its 
         everyRequestIsInflects();
     });
 
+    it('the purge\'s later runs over the same deleted workspace keep the open record, its ids and the day its retries began', async () => {
+        const a = await seedHosted(await newTenant('again-a'), 'again-a');
+        await prisma.tenant.update({ where: { id: a.tenantId }, data: { deletedAt: new Date('2026-01-01T00:00:00Z') } });
+        faux.unreachable = true;
+        await purgeSoftDeletedTenants({ tenantId: a.tenantId });
+        const [first] = await records(a.tenantId);
+
+        await purgeSoftDeletedTenants({ tenantId: a.tenantId });
+        expect(await records(a.tenantId)).toEqual([
+            expect.objectContaining({
+                id: first.id,
+                createdAt: first.createdAt,
+                status: 'OPEN',
+                outcome: 'PROVIDER_UNREACHABLE',
+                pendingAgentIds: [a.agentId],
+                closedAt: null,
+            }),
+        ]);
+
+        faux.unreachable = false;
+        await retryOpenManagedAgentsCleanups();
+        expect((await records(a.tenantId)).map((r) => r.status)).toEqual(['DONE']);
+        expect(faux.isArchived(a.agentId)).toBe(true);
+        everyRequestIsInflects();
+    });
+
     it('the reconciliation reaches a hosted tenant: it retries the tenant\'s own failed delete and leaves the other tenant\'s', async () => {
         const a = await seedHosted(await newTenant('rec-a'), 'rec-a');
         const b = await seedHosted(await newTenant('rec-b'), 'rec-b');

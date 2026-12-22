@@ -31,7 +31,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 import { getStorageProvider, buildTenantObjectKey } from '@/lib/storage';
 import { FileRepository } from '@/app-layer/repositories/FileRepository';
-import { runInTenantContext } from '@/lib/db/rls-middleware';
+import { runWithWrittenFile } from '@/app-layer/services/written-file';
 import { env } from '@/env';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertMayChangeEvidenceControlLinks } from '@/app-layer/usecases/evidence-control-links';
@@ -133,7 +133,7 @@ export const POST = withApiErrorHandling(
 
         // Track the staging upload as a FileRecord so cleanup +
         // observability stay consistent with every other ingest path.
-        const fileRecord = await runInTenantContext(ctx, async (db) => {
+        const fileRecord = await runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
             const fr = await FileRepository.createPending(db, ctx, {
                 pathKey,
                 originalName,

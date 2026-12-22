@@ -215,6 +215,19 @@ async function records(tenantId: string) {
     return prisma.managedAgentsCleanup.findMany({ where: { tenantId }, orderBy: { createdAt: 'asc' } });
 }
 
+/** The purge of this tenant's rows fails until `releaseRows`: its transaction rolls back after the clean-up ran. */
+async function holdRowsOf(tenantId: string): Promise<void> {
+    await prisma.$executeRawUnsafe(
+        `CREATE FUNCTION macl_hold() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'held for the test'; END $$`,
+    );
+    await prisma.$executeRawUnsafe(
+        `CREATE TRIGGER macl_hold BEFORE DELETE ON "IntegrationConnection" FOR EACH ROW WHEN (OLD."tenantId" = '${tenantId}') EXECUTE FUNCTION macl_hold()`,
+    );
+}
+async function releaseRows(): Promise<void> {
+    await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS macl_hold() CASCADE');
+}
+
 async function softDelete(tenantId: string): Promise<void> {
     await prisma.tenant.update({ where: { id: tenantId }, data: { deletedAt: new Date('2026-01-01T00:00:00Z') } });
 }
@@ -328,6 +341,64 @@ describeFn('Step 5c — the remote clean-up (real DB, faux workspace)', () => {
         expect((await records(a.tenantId))[0]).toMatchObject({ status: 'PURGED_KEY_DESTROYED_UNFINISHED', attempts: 1 });
         expect(held(a)).toEqual(ALL_HELD);
         expect(held(b)).toEqual(ALL_HELD);
+    });
+
+    it('a purge that fails and runs again keeps ONE record: the alert is raised once, and the record ends as what the last attempt left', async () => {
+        const a = await seedWorld('again-a');
+        await softDelete(a.tenantId);
+        const alerts = jest.spyOn(logger, 'error');
+        const alerted = () => alerts.mock.calls.filter(([message]) => message === 'managed-agents: the remote clean-up did not finish').length;
+        const metered = () => cleanupSpy.mock.calls.map(([call]) => call.status);
+        try {
+            await holdRowsOf(a.tenantId);
+            faux.unreachable = true;
+            await expect(purgeSoftDeletedTenants({ tenantId: a.tenantId })).rejects.toThrow('held for the test');
+            const [first] = await records(a.tenantId);
+            expect(first).toMatchObject({ trigger: 'TENANT_PURGE', status: 'PURGED_KEY_DESTROYED_UNFINISHED', attempts: 1 });
+
+            await expect(purgeSoftDeletedTenants({ tenantId: a.tenantId })).rejects.toThrow('held for the test');
+            expect(await records(a.tenantId)).toEqual([
+                expect.objectContaining({ id: first.id, status: 'PURGED_KEY_DESTROYED_UNFINISHED', outcome: 'PROVIDER_UNREACHABLE', attempts: 2, pendingAgentIds: [a.agentId] }),
+            ]);
+            expect(alerted()).toBe(1);
+            expect(metered()).toEqual(['PURGED_KEY_DESTROYED_UNFINISHED']);
+
+            faux.unreachable = false;
+            await releaseRows();
+            const [result] = await purgeSoftDeletedTenants({ tenantId: a.tenantId });
+            expect(await records(a.tenantId)).toEqual([
+                expect.objectContaining({ id: first.id, status: 'DONE', outcome: null, attempts: 3, pendingSessionIds: [], pendingAgentIds: [], archivedAgentIds: [a.agentId] }),
+            ]);
+            expect(result.managedAgents?.records).toEqual([{ id: first.id, connectionId: a.connectionId, status: 'DONE', reason: null }]);
+            expect(held(a)).toEqual({ kept: false, createdOnly: false, deleteFailed: false, crashWindow: false, unheldRun: true });
+            expect(alerted()).toBe(1);
+            expect(metered()).toEqual(['PURGED_KEY_DESTROYED_UNFINISHED', 'DONE']);
+        } finally {
+            alerts.mockRestore();
+            await releaseRows();
+        }
+    });
+
+    it('a purge that fails after its clean-up finished asks the provider nothing the next time, and its record still says what was removed', async () => {
+        const a = await seedWorld('finished-a');
+        await softDelete(a.tenantId);
+        try {
+            await holdRowsOf(a.tenantId);
+            await expect(purgeSoftDeletedTenants({ tenantId: a.tenantId })).rejects.toThrow('held for the test');
+            const before = await records(a.tenantId);
+            expect(before).toEqual([expect.objectContaining({ status: 'DONE', outcome: null, archivedAgentIds: [a.agentId] })]);
+            const sent = faux.requests.length;
+
+            await releaseRows();
+            await purgeSoftDeletedTenants({ tenantId: a.tenantId });
+
+            expect(faux.requests).toHaveLength(sent);
+            expect(await records(a.tenantId)).toEqual(before);
+            expect(cleanupSpy).toHaveBeenCalledTimes(1);
+            expect(await prisma.integrationConnection.count({ where: { tenantId: a.tenantId } })).toBe(0);
+        } finally {
+            await releaseRows();
+        }
     });
 
     it('disconnecting a workspace triggers the same clean-up; an unreachable provider leaves it OPEN, and the data-lifecycle retry finishes it once reachable', async () => {

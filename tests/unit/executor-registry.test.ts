@@ -133,8 +133,8 @@ jest.mock('@/app-layer/jobs/dailyEvidenceExpiry', () => {
     };
 });
 jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
-    purgeSoftDeletedOlderThan: jest.fn(async () => [{ scanned: 0, purged: 0 }]),
-    purgeExpiredEvidenceOlderThan: jest.fn(async () => ({ scanned: 0, purged: 0 })),
+    purgeSoftDeletedOlderThan: jest.fn(async () => [{ scanned: 0, purged: 0, failed: 0 }]),
+    purgeExpiredEvidenceOlderThan: jest.fn(async () => ({ scanned: 0, purged: 0, failed: 0 })),
     // #2843 finding 27's step. Absent, this factory was a SUBSET of the module
     // and the failure surfaced as `purgeIdentityArtefactsOlderThan is not a
     // function` thrown from the executor — a defect reported against the code
@@ -397,6 +397,36 @@ describe('executorRegistry.execute — dispatch + fault isolation', () => {
 
         expect(result.success).toBe(false);
         expect(result.noRetry).toBeUndefined();
+    });
+});
+
+describe('data-lifecycle — a record that could not be purged', () => {
+    it('runs every later step, then ends as failed without a queue retry', async () => {
+        const lifecycle = jest.requireMock('@/app-layer/jobs/data-lifecycle');
+        const { purgeSoftDeletedTenants } = jest.requireMock('@/app-layer/usecases/tenant-purge');
+        lifecycle.purgeSoftDeletedOlderThan.mockResolvedValueOnce([
+            { model: 'Risk', scanned: 3, purged: 2, blocked: 0, failed: 1, dryRun: false },
+        ]);
+        lifecycle.purgeExpiredEvidenceOlderThan.mockResolvedValueOnce(
+            { model: 'Evidence', scanned: 2, purged: 1, blocked: 0, failed: 1, dryRun: false },
+        );
+        lifecycle.runRetentionSweep.mockClear();
+        purgeSoftDeletedTenants.mockClear();
+
+        const result = await reg.execute('data-lifecycle', {});
+
+        expect(lifecycle.runRetentionSweep).toHaveBeenCalledTimes(1);
+        expect(purgeSoftDeletedTenants).toHaveBeenCalledTimes(1);
+        expect(result).toMatchObject({ success: false, noRetry: true, itemsActioned: 3 });
+        expect(result.errorMessage).toBe('data-lifecycle: 2 record(s) could not be purged');
+    });
+
+    it('ends as a success when a record is only held by a child', async () => {
+        const lifecycle = jest.requireMock('@/app-layer/jobs/data-lifecycle');
+        lifecycle.purgeSoftDeletedOlderThan.mockResolvedValueOnce([
+            { model: 'Control', scanned: 1, purged: 0, blocked: 1, failed: 0, dryRun: false },
+        ]);
+        expect(await reg.execute('data-lifecycle', {})).toMatchObject({ success: true });
     });
 });
 

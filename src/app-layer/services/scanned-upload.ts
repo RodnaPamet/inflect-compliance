@@ -20,7 +20,8 @@ import type { RequestContext } from '../types';
 import { FileRepository } from '../repositories/FileRepository';
 import { scanUploadOrRefuse } from './file-scan';
 import { refuseIfHashKnownInfected } from '../usecases/evidence';
-import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { runWithWrittenFile } from './written-file';
+import type { PrismaTx } from '@/lib/db-context';
 import {
     buildTenantObjectKey,
     FILE_MAX_SIZE_BYTES,
@@ -89,7 +90,7 @@ export async function storeScannedUpload(
 ): Promise<ScannedUpload> {
     const { pathKey, originalName, mimeType, written, scan, storage } = await scanAndWrite(ctx, file, accept);
 
-    return runInTenantContext(ctx, async (db) => {
+    return runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
         const existing = await FileRepository.findBySha256(db, ctx.tenantId, written.sha256);
         if (existing && existing.status === 'STORED') {
             // Same bytes already stored: reuse the record and drop this copy.
@@ -128,8 +129,8 @@ export async function storeScannedUpload(
  * because the person who added it may remove it and a removal deletes the
  * file: a record shared with somebody's Evidence would be deleted under them.
  * `db` is the caller's transaction, so the record and what holds it commit
- * together; the bytes are already written, and a caller whose transaction
- * fails drops them with `discardScannedWrite`.
+ * together. The bytes are already written, so the caller opens that transaction
+ * with `runWithWrittenFile(ctx, write, …)`, which drops them when it refuses.
  */
 export async function storeScannedUploadAlone(
     ctx: RequestContext,
@@ -154,9 +155,4 @@ export async function storeScannedUploadAlone(
             return { fileRecordId: record.id, deduplicated: false, sizeBytes: write.written.sizeBytes };
         },
     };
-}
-
-/** Drop bytes a caller wrote and will not keep. Best-effort: a failure leaves one orphan object. */
-export async function discardScannedWrite(write: Pick<ScannedWrite, 'pathKey' | 'storage'>): Promise<void> {
-    try { await write.storage.delete(write.pathKey); } catch { /* best-effort orphan cleanup, as in uploadEvidenceFile */ }
 }
