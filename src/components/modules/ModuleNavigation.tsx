@@ -86,6 +86,7 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/assets': Cube,
     'erp/tax': CirclePercentage,
     'erp/close': Lock,
+    'erp/filings': Calendar6,
     'erp/financial-statements': FileContent,
     pm: SquareLayoutGrid5,
 };

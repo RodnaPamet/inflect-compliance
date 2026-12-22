@@ -157,6 +157,10 @@ page	erp/assets	-	REFUSE	REFUSE	REFUSE
 page	erp/assets/[assetId]	-	REFUSE	REFUSE	REFUSE
 page	erp/close	-	REFUSE	REFUSE	REFUSE
 page	erp/close/[runId]	-	REFUSE	REFUSE	REFUSE
+page	erp/filings	-	REFUSE	REFUSE	REFUSE
+page	erp/filings/corporate-tax	-	REFUSE	REFUSE	REFUSE
+page	erp/filings/packets/[packetId]	-	REFUSE	REFUSE	REFUSE
+page	erp/filings/saft	-	REFUSE	REFUSE	REFUSE
 page	erp/financial-statements	-	REFUSE	REFUSE	REFUSE
 page	erp/financial-statements/[setId]	-	REFUSE	REFUSE	REFUSE
 page	erp/journals	-	REFUSE	REFUSE	REFUSE

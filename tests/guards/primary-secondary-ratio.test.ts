@@ -751,7 +751,18 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Prior year" on the statements page); "Entry" on a close's entries; and the
 // one next step of a statement set's page. Approve and reject are secondary
 // and open their dialog.
-const MAX_PRIMARY_COUNT = 258;
+// 2026-12-22 (258 -> 261): Inflect Business P19 SAF-T page. Three primaries are
+// earned, one per view and never two together: the confirm button of the one
+// dialog frame its forms share, entering or changing the company's details,
+// and applying the suggested codes. Everything else on the page is secondary.
+// 2026-12-22 (261 -> 263): Inflect Business P19 corporate tax page. Two primaries
+// are earned and never on one surface: the header's one next step of the year,
+// and the confirm button of the one dialog frame its forms share.
+// 2026-12-22 (263 -> 266): Inflect Business P19 filings page and packet page. Three
+// primaries are earned and never on one surface: stating whether a filing is
+// owed (the Decisions view), the one next step of a period's packet panel, and
+// the one next step in the packet page's header. Every other step is secondary.
+const MAX_PRIMARY_COUNT = 266;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

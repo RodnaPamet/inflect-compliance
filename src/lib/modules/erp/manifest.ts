@@ -17,6 +17,10 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/assets/[assetId]',
         'erp/close',
         'erp/close/[runId]',
+        'erp/filings',
+        'erp/filings/corporate-tax',
+        'erp/filings/packets/[packetId]',
+        'erp/filings/saft',
         'erp/financial-statements',
         'erp/financial-statements/[setId]',
         'erp/journals',
@@ -220,6 +224,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         { href: 'erp/assets', labelKey: 'erp.nav.assets' },
         { href: 'erp/tax', labelKey: 'erp.nav.tax' },
         { href: 'erp/close', labelKey: 'erp.nav.close' },
+        { href: 'erp/filings', labelKey: 'erp.nav.filings' },
         { href: 'erp/financial-statements', labelKey: 'erp.nav.financialStatements' },
     ],
     // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
