@@ -378,6 +378,9 @@ export const SUBPAGES: readonly string[] = [
     '/pm/cycles/[cycleId]',
     // Islestone module A8c: a PM form's page opens from the Forms page.
     '/pm/forms/[formId]',
+    // Islestone module A12e: a person's own notification preferences, from the
+    // digest's email and the Inbox (A12f).
+    '/pm/inbox/notification-preferences',
     // Islestone module A8d: a PM project's Intake opens from settings → Intake.
     '/pm/projects/[projectKey]/intake',
     // Islestone module A7b: a PM project's milestones open from its page, a

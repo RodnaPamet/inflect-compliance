@@ -122,6 +122,7 @@ describe("the PM emails to members (A12e)", () => {
         const fields = {
             name: 'Ana',
             homeLink: 'https://app.example/t/a/pm',
+            preferencesLink: 'https://app.example/t/a/pm/inbox/notification-preferences',
             due: [
                 { key: 'WEB-1', title: 'Late', dueDate: '2030-03-08', group: 'OVERDUE', waitingOnYou: null, link: 'https://app.example/1' },
                 { key: 'WEB-2', title: 'Soon', dueDate: '2030-03-12', group: 'SOON', waitingOnYou: 'yes', link: 'https://app.example/2' },
@@ -135,6 +136,7 @@ describe("the PM emails to members (A12e)", () => {
         expect(en.bodyText).toContain('Overdue (1)\n  [WEB-1] Late, due Mar 8, 2030 https://app.example/1');
         expect(en.bodyText).toContain('Due soon (1)\n  [WEB-2] Soon, due Mar 12, 2030 (waiting on you) https://app.example/2\nAnd 3 more');
         expect(en.bodyText).not.toContain('Due today');
+        expect(en.bodyText).toContain('Change your notification preferences: https://app.example/t/a/pm/inbox/notification-preferences');
         expect(en.bodyText).toContain('  Watched work item updated: WEB-3 "Board": new comment https://app.example/3');
         const bg = await buildPmEmail('PM_NOTIFICATION_DIGEST', fields, 'bg');
         expect(bg.subject).toBe('Дневен преглед: 5 работни елемента със срок, 1 известие');
