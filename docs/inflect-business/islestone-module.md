@@ -1155,7 +1155,7 @@ sub-phases it brings and its rough size.
 | A27 (built) | Page versions, export (item rich text came with A12d, page search with A11d) | 4.1e–g | L |
 | A28 (built) | Live views and presence | 4.3b–c | M |
 | A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
-| A30 | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
+| A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (in three parts; the first is built) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
 | A33 | Checklists, records, sign-offs, PDFs | 4.5 | L |
@@ -3466,10 +3466,8 @@ As built (A29b, the canvas in the browser; A29 is complete):
   offered; they are here.
 - **"Here now"** beside a canvas's title is the page's (A28c), read from the
   canvas's own awareness.
-- **Not here.** A canvas's versions, work items on it (since A30a) and "Tidy up"
-  (A30).
-  tldraw's menu exports SVG and PNG in the browser,
-  as Islestone's did before its 4.2d; neither is recorded (A30).
+- **Not here.** Work items, versions, "Tidy up" and an export: A30. (Until A30c
+  tldraw's own menu exported SVG and PNG, unrecorded.)
 - **Tests.** `tests/rendered/pm-canvas-body.test.tsx`, `pm-canvas-editor.test.tsx`
   (a real tldraw), `pm-pages.test.tsx`, `tests/unit/pm/canvas/paste.test.ts`. No
   browser walk was made.
@@ -3546,6 +3544,33 @@ and 395):
   server and its private port running), `tests/unit/pm/canvas/versions.test.ts`,
   `tests/rendered/pm-canvas-versions.test.tsx`, `pm-canvas-editor.test.tsx` (the
   outlines on a real tldraw). No browser walk was made.
+
+As built (A30c, "Tidy up" and a canvas's export; Islestone's 4.2d, its owner
+decisions 381, 384 and 522; A30 is complete):
+- **"Tidy up"**, left to right or top to bottom, lays out the selection of two
+  shapes or more, else the whole canvas (`src/lib/pm/canvas/tidy-up.ts`), with the
+  process canvas's own layout (`src/lib/processes/canvas-auto-layout.ts`), which
+  keeps a group's centre. A connector orders the shapes it joins and is never
+  moved; a frame's shapes are laid out inside it, and it grows to hold them and
+  never shrinks. One change of the canvas and one step to undo, for everybody on
+  it at once. Offered with `pm_pages.edit`, while the canvas takes the person's
+  edits.
+- **"Export"**, PNG or SVG, light or dark, of the selection or the whole canvas,
+  for every reader (`src/lib/pm/canvas/export.ts`): drawn in the browser by
+  tldraw, on the process canvas's own background colours. A card in the picture is
+  the item as that reader may see it. The file is named after the canvas.
+- **Recorded, which Islestone's is not**: `POST /pm/pages/:pageId/canvas/export`
+  (`pm_pages.view`) writes `PAGE_EXPORTED` with the format and "selection" or
+  "canvas", never the title or a word of the drawing, before the file is made; no
+  record, no file. tldraw's own ways out (its SVG and PNG exports, copy as an
+  image, print) are removed from its menus and shortcuts. Copying shapes stays:
+  it is how they move between canvases.
+- Both are menus above the canvas, worked by keyboard, that say first what they
+  act on. Their code, dagre included, is loaded when one is used.
+- **Tests.** `tests/unit/pm/canvas/tidy-up.test.ts`, `export.test.ts`,
+  `tests/rendered/pm-canvas-tools.test.tsx` (a real tldraw),
+  `tests/integration/pm-canvas-export.test.ts`. No browser walk was made, so no
+  exported file was looked at.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
