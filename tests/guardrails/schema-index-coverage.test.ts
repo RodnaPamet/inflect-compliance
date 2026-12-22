@@ -873,6 +873,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     IntakeBlockedSender:
         "repositories/pm/IntakeEmailRepository.ts lists the workspace's and a set of projects' blocks (equality on tenantId, ORDER BY "
         + 'createdAt desc, id, take 500) and looks one address up by [tenantId, addressHash]; a workspace holds tens (A9c).',
+    WorkItemReviewRound:
+        "repositories/pm/ReviewRepository.ts lists one item's rounds (equality on tenantId and workItemId, ORDER BY number desc, "
+        + 'take 50), served by the unique [tenantId, workItemId, number], and the open rounds of a state\'s items (status OPEN) '
+        + 'by [tenantId, status]; an item has a handful (A13a).',
+    WorkItemReviewer:
+        "repositories/pm/ReviewRepository.ts reads a step's reviewers, served by the unique [stepId, userId], and a person\'s rows "
+        + 'still asked (equality on tenantId and userId, withdrawnAt null, take 2,000) by [tenantId, userId, withdrawnAt] (A13a).',
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',

@@ -1138,7 +1138,7 @@ sub-phases it brings and its rough size.
 | A10 (built) | Waiting on, field sets, questions | 2.4b | M |
 | A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
 | A12 (built) | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
-| A13 | Reviews | 2.8 | L |
+| A13 (in four parts) | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
 | A15 (built) | Timeline and date changes (SVAR) | 3.1b–c | L |
 | A16 | Goals, initiatives, roadmap | 3.2 | L |
@@ -2323,6 +2323,43 @@ As built (A10c2, questions in the browser):
   its name filled in the reader's language and changeable; a project's
   templates offer "Add a Question template" once a type shows the answer, due
   in five days, saved through the ordinary template route.
+
+As built (A13a, reviews on the server; A13 is Islestone's 2.8 in four parts: this
+one, a type's default steps with the Done check, the browser, the reminders;
+its ADR 0009 and decisions 148 to 165):
+- **Three tables** (migration `20261230100000_pm_reviews`):
+  `WorkItemReviewRound` holds ordered `WorkItemReviewStep`s, a step its
+  `WorkItemReviewer` rows. One live round an item, one open step a round. An
+  ended round, an ended step and its responses never change again, held by
+  triggers; a reviewer is withdrawn, never deleted. The names are apart from
+  Platform's evidence, policy and access reviews, which this area never reads.
+- **A round.** `PUT …/review/steps` plans it, `send` opens its first step, each
+  step opens when the one before it completes. One Return ends the round and
+  copies its steps into the next, planned; a round nobody returns completes. A
+  step is for all or any of its reviewers and is due so many working days after
+  it opens, counted on the team's calendar (`resolveWorkingCalendars`, A14b).
+  A step nobody is left to answer stays open and says so; it is never complete.
+- **Who.** Editing steps, sending and withdrawing take `pm_work_items.edit`;
+  skipping takes the assignee, the sender or an admin; a response takes the
+  named person, signed in as themselves (a Viewer included, never a key or an
+  agent), and never the item's assignee. A refusal writes `AUTHZ_DENIED`.
+- **Waiting on.** While a round is open the item waits on its reviewers, so
+  setting a person by hand is a 409 (`REVIEW_ROUND_OPEN`); a finished round
+  hands the item to its assignee.
+- **Every close ends it.** Each path into Done or Cancelled, a state's delete
+  and an item's delete withdraw an open round in the same transaction, and a
+  new assignee stops being a reviewer. A removed member is withdrawn from every
+  step still asking them, audited, and rings nobody: that transaction is
+  Platform's and has no bells. The purge takes a review with its item.
+- **Bells.** Review requested, a step left with nobody (the same type and
+  switch), returned, and completed; a watcher hears each response unless one of
+  these told them. 11 of the module's 21 bell types still wait for their area.
+- **Not here.** A step that names a recipient list (A12g, with the lists); the
+  emails for a request and a return (A12e); the automation events (A35); the
+  time a step waited, for analytics (A22).
+- **Tests.** `tests/integration/pm-review-record.test.ts` (the database's own
+  rules, as `app_user`), `pm-review-api.test.ts`, `pm-review-history.test.ts`;
+  guards `pm-review-close-paths` and `pm-review-response-seam`.
 
 As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
 a, the engine; b, working calendars and a project's due date on the server;
