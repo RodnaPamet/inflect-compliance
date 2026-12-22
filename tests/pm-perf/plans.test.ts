@@ -35,6 +35,7 @@ import { epochDayToDate, toEpochDay } from '@/app-layer/domain/pm/schedule/calen
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem, onPage } from '@/app-layer/repositories/pm/FileRepository';
+import { CommentEmailRepository } from '@/app-layer/repositories/pm/CommentEmailRepository';
 import { ImportedChangeRepository, ImportedEntityRepository, ImportStagedRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistRepository';
@@ -69,6 +70,7 @@ import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
 import { mostAttachedItem, mostAttachedPage } from '../../scripts/pm-seed-scale/attachments';
 import { seededRecords } from '../../scripts/pm-seed-scale/checklists';
+import { seededCommentAddress } from '../../scripts/pm-seed-scale/comment-email';
 import { seededImport } from '../../scripts/pm-seed-scale/imports';
 import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
 import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
@@ -134,6 +136,8 @@ interface PerfWorld {
     recordItemId: string;
     /** The seed's completed import, its source and a chunk's names in it (A39a). */
     imported: NonNullable<Awaited<ReturnType<typeof seededImport>>>;
+    /** A live comment address that received a reply (A38a). */
+    commentAddress: NonNullable<Awaited<ReturnType<typeof seededCommentAddress>>>;
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -535,6 +539,15 @@ const RUNNERS: Record<string, Runner> = {
         const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
         return FileRepository.countOwnOfItems(db, c, [w.attachedItemId, ...ids]);
     },
+    // The webhook's read, before any workspace is known; an hour of one address and a day of the workspace (A38a).
+    'email comments: an address by token hash': (db) => CommentEmailRepository.addressByTokenHash(db, w.commentAddress.tokenHash),
+    "email comments: the throttles' counts": async (db, c) => {
+        await CommentEmailRepository.countInboundSince(db, c, new Date(Date.now() - 3_600_000), w.commentAddress.id);
+        return CommentEmailRepository.countInboundSince(db, c, new Date(Date.now() - DAY_MS));
+    },
+    'email comments: due and stale replies': (db, c) => CommentEmailRepository.stalePending(db, c, new Date(Date.now() - 15 * 60_000), new Date()),
+    'email comments: the purge page': (db, c) => CommentEmailRepository.purgeableInboundPage(db, c, new Date(Date.now() - 30 * DAY_MS)),
+    'email comments: expired addresses': (db, c) => CommentEmailRepository.expiredAddressPage(db, c, new Date()),
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };
 
@@ -575,7 +588,15 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         timeItemId: timed!.workItemId!,
         ...(await recordsOf(tenantId)),
         imported: await importOf(tenantId),
+        commentAddress: await commentAddressOf(tenantId),
     };
+}
+
+/** A38a: the address the comment email runners read. */
+async function commentAddressOf(tenantId: string): Promise<PerfWorld['commentAddress']> {
+    const seeded = await seededCommentAddress(tenantId);
+    if (!seeded) throw new Error('pm-perf: no seeded comment address (run the seed again)');
+    return seeded;
 }
 
 /** A39a: the import the import runners read. */
