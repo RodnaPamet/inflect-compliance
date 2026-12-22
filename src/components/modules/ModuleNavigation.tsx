@@ -91,6 +91,7 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'pm/intake': Msgs,
     'pm/forms': FileContent,
     'pm/inbox': Msgs,
+    'pm/search': Magnifier,
 };
 
 interface ModuleSwitcherProps {
