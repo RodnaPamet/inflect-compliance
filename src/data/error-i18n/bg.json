@@ -2046,6 +2046,7 @@
   "The referenced file does not exist in this tenant.": "Посоченият файл не съществува в това работно пространство.",
   "The release date is not a valid day.": "Датата на изпращане не е валиден ден.",
   "The replacement is at most 500 characters.": "Заместващият текст е най-много 500 знака.",
+  "The reply was settled by another attempt.": "Отговорът вече е обработен при друг опит.",
   "The report time is not a time.": "Моментът на справката не е валиден момент.",
   "The request body is not valid UTF-8.": "Съдържанието на заявката не е валиден UTF-8.",
   "The request body must be JSON.": "Тялото на заявката трябва да е JSON.",

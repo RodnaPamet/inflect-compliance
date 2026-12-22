@@ -451,6 +451,22 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'projectId', 'senderAddressHash', 'createdAt'],
         justification: "IntakeEmailRepository.countInboundSince for one sender's emails to an address in the last hour: the sender throttle (A9c).",
     },
+    // ── The PM module's comments by email (Islestone module A38a) ──
+    {
+        model: 'EmailCommentAddress',
+        fields: ['tenantId', 'expiresAt'],
+        justification: 'CommentEmailRepository.expiredAddressPage reads the expired reply addresses, oldest first (equality on tenantId, a range on expiresAt, take 1,000): the nightly purge.',
+    },
+    {
+        model: 'InboundCommentEmail',
+        fields: ['tenantId', 'addressId', 'receivedAt'],
+        justification: "CommentEmailRepository.countInboundSince counts one address's replies of the last hour on every delivery (equality on tenantId and addressId, a range on receivedAt): the address throttle.",
+    },
+    {
+        model: 'InboundCommentEmail',
+        fields: ['tenantId', 'receivedAt'],
+        justification: "CommentEmailRepository.countInboundSince counts the workspace's replies of the last day on every delivery, and purgeableInboundPage reads those past 30 days (equality on tenantId, a range on receivedAt).",
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
