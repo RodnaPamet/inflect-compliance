@@ -361,6 +361,7 @@
     "pm-file-thumbnail": {"owner": "PM", "note": "Islestone module A31b: makes one available image's thumbnail and its stripped preview copy. Nothing while PM_FILES is closed."},
     "pm-file-sweep": {"owner": "PM", "note": "Islestone module A31a: queues one workspace's due file checks, ends its abandoned uploads and deletes its removed files' bytes. Nothing while PM_FILES is closed."},
     "pm-attachment-purge": {"owner": "PM", "note": "Islestone module A31a: purges one workspace's attachments removed or held past the window, and the files nothing names."},
+    "pm-api-idempotency-purge": {"owner": "PM", "note": "Islestone module A37b: deletes one workspace's idempotent API requests past their 24 hours."},
     "pm-automation-event-dispatch": {"owner": "PM", "note": "Islestone module A35b: runs one workspace's automation rules that listen to one recorded event."},
     "pm-automation-rule-chain-dispatch": {"owner": "PM", "note": "Islestone module A35b: runs a rule's Next or Otherwise rule after the execution it follows."},
     "pm-automation-sweep": {"owner": "PM", "note": "Islestone module A35b: ends one workspace's stuck executions and queues its waiting automation events again."},

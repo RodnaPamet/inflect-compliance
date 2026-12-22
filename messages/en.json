@@ -22928,6 +22928,7 @@
       "time_off": "Time off",
       "mention": "Mention",
       "api_key_project_limit": "Projects an API key is limited to",
+      "api_idempotent_request": "An API request sent with an idempotency key",
       "pm_automation_rule": "Project automation rule",
       "pm_automation_execution": "Project automation run",
       "automation_event": "Change waiting for automation rules",
