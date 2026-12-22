@@ -105,6 +105,22 @@ export class CycleRepository {
         });
     }
 
+    /**
+     * The cycles overlapping `[from, to]` (the calendar's bands, A17): of the
+     * named teams, or the named cycles; by start, then id; at most `take`.
+     */
+    static async inWindow(db: PrismaTx, ctx: Ctx, scope: { teamIds: readonly string[] } | { ids: readonly string[] }, from: Date, to: Date, take: number): Promise<CycleRow[]> {
+        const named = 'ids' in scope ? scope.ids : scope.teamIds;
+        if (named.length === 0) return [];
+        const byScope: Prisma.CycleWhereInput = 'ids' in scope ? { id: { in: [...named] } } : { teamId: { in: [...named] } };
+        return db.cycle.findMany({
+            where: { tenantId: ctx.tenantId, ...byScope, startsOn: { lte: to }, endsOn: { gte: from } },
+            orderBy: [{ startsOn: 'asc' }, { id: 'asc' }],
+            take,
+            select: cycleSelect,
+        });
+    }
+
     static async nextNumber(db: PrismaTx, ctx: Ctx, teamId: string): Promise<number> {
         const top = await db.cycle.findFirst({
             where: { tenantId: ctx.tenantId, teamId },
