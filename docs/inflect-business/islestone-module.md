@@ -1172,7 +1172,7 @@ sub-phases it brings and its rough size.
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 (in parts; comment by email and Slack's connection are built, its messages, previews, pages and posts are left) | Slack and comment by email | 5.4 | L |
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
-| A40 | Linear importer (new) | 5.5c | M |
+| A40 (built, in two parts) | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
 
@@ -5679,7 +5679,7 @@ As built (A39d, Jira Cloud on the server; its pages are A39e):
 - **Beside Islestone's**: a cycle or milestone deleted here since is made again by
   the next import instead of stopping it; a changelog entry without a new value is
   read as none; the pieces both sources share are `import-chain.ts`.
-- **Left out**: the pages (built since, in A39e) and Linear (A40). Never run
+- **Left out**: the pages (built since, in A39e) and Linear (built since, in A40). Never run
   against a real Jira site.
 
 As built (A39e, Jira's pages, in both languages; A39 is complete with it):
@@ -5702,7 +5702,7 @@ As built (A39e, Jira's pages, in both languages; A39 is complete with it):
   import", a page of 100 at a time.
 - The sites, the mapping and the imported history load apart from their pages. An
   import's page stands on `EntityDetailLayout`, as every record's page does.
-- **Left out**: Linear (A40), and Islestone's own message for a part of the page that
+- **Left out**: Linear (built since, in A40), and Islestone's own message for a part of the page that
   fails to load, which the app's error page covers.
 
 As built (A40a, Linear on the server; its pages are A40b):
@@ -5736,8 +5736,27 @@ As built (A40a, Linear on the server; its pages are A40b):
 - **Beside the decisions**: Linear's "duplicate" becomes "relates", as Jira's does
   (837); "similar", which Linear suggests by itself, is left out unless chosen; of an
   issue with more than 1,000 comments the newest are kept.
-- **Left out**: the pages (A40b). Never run against a real Linear workspace: the tests
-  answer from a workspace written for them.
+- **Left out**: the pages (built since, in A40b). Never run against a real Linear
+  workspace: the tests answer from a workspace written for them.
+
+As built (A40b, Linear's pages, in both languages; A40 is complete with it):
+- **Admin, Import** lists the connected Linear workspaces in a card of their own under
+  the Jira sites, with the same rules: the key by its last four characters, "Connect
+  again" once Linear refused it, removal through the undo toast, and removal alone
+  while Linear's switch is closed. "Connect Linear" asks for the API key and an
+  optional name.
+- **"Import from Linear"** takes one of the workspace's teams, asked of Linear when the
+  dialog opens, then opens the import's page.
+- **A Linear import's page** is the Jira import's, in Linear's words: the workspace and
+  team, the statuses with their type, the four relation types, the type every issue
+  takes (Linear has none of its own), what the check counts and leaves, "Read Linear
+  again", and "Import again" from the same team. Linear's priorities are the module's
+  own, so nothing maps them.
+- **What the two sources share** is one component each: `ImportSources.tsx` for the
+  sources, `TrackerMapping.tsx` for the mapping. Jira's sentences and element ids are
+  what they were.
+- **An item's Activity** says "In Linear", and only that a field changed where Linear
+  keeps no values, as of a description.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
@@ -5750,7 +5769,7 @@ What this repository already holds for each, from the research:
 |---|---|---|
 | 5.4c Microsoft Teams | Medium–high (this map's estimate; not in the research summary) | Islestone's decision 702 made Teams a port of this repository's Microsoft Agent 365 integration (`src/app-layer/integrations/providers/microsoft-agent-365/`), deferred in its issue #223. Inside this repository it is reuse rather than a port: the module adds its tools and previews to the existing integration after A38. |
 | 5.5b Jira | — | Finished in Islestone (decision 801), ported in A39 |
-| 5.5c Linear | — | Built in A40 on the ported framework |
+| 5.5c Linear | — | Built in A40 (A40a, A40b) on the ported framework |
 | 6.1 Engine | High | Not ported: the module runs on this repository's engine (Tool Runner, static driver, Flue, caps, budgets, kill switch, the AI guard, the decision log). Islestone's 6.1 map (`docs/porting/maps/6.1.md`) and its renames (`AgentRun`, `Agent`) are superseded. |
 | 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`; D13 offers module read tools only, so a propose tool for a module (a proposed work-item change) is a Platform change to D13's seam. The tools themselves are new. |
 | 6.3 Agents as delegates | Low–medium | Islestone's ADR 0003 (an agent works as a delegate of an accountable person; writes through proposals unless a workspace owner raises a rung and the item's assignee started the session) is module design on Platform proposals and rungs. Waiting on an agent session needs a module key into the engine's run table (decision 831). |
