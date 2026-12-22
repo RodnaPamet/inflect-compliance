@@ -124,7 +124,8 @@ async function digest(fields: ModuleEmailFields, greeting: string, t: WorkspaceT
         plain.push('');
     }
     const home = field(fields, 'homeLink');
-    plain.push(`${t('openMyWork')}: ${home}`, '', t('digest.why'));
-    html.push(`<div style="margin: 20px 0;">${button(home, t('openMyWork'))}</div>`, paragraph(t('digest.why'), ' font-size: 12px;'));
+    const preferences = field(fields, 'preferencesLink');
+    plain.push(`${t('openMyWork')}: ${home}`, '', t('digest.why'), `${t('digest.change')}: ${preferences}`);
+    html.push(`<div style="margin: 20px 0;">${button(home, t('openMyWork'))}</div>`, paragraph(t('digest.why'), ' font-size: 12px;'), line(link(preferences, t('digest.change'))));
     return { subject: oneLine(t('digest.subject', { parts })), bodyText: plain.join('\n'), bodyHtml: htmlEmail(t('digest.heading'), html) };
 }
