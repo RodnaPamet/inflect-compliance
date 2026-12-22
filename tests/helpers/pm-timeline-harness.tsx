@@ -53,7 +53,9 @@ export interface Recorded {
     ifMatch: string | null;
 }
 
-type Reply = { status?: number; body?: unknown };
+type Answer = { status?: number; body?: unknown };
+/** An answer, or one worked out from the request. */
+export type Reply = Answer | ((call: Recorded) => Answer);
 
 /** A routing `fetch`: `routes['GET /work-items/timeline']` answers by method and path (search ignored). */
 export function installFetch(routes: Record<string, Reply>): { calls: Recorded[] } {
@@ -63,14 +65,16 @@ export function installFetch(routes: Record<string, Reply>): { calls: Recorded[]
         const method = (init?.method ?? 'GET').toUpperCase();
         const path = url.pathname.startsWith(API) ? url.pathname.slice(API.length) : url.pathname;
         const headers = (init?.headers ?? {}) as Record<string, string>;
-        calls.push({
+        const call: Recorded = {
             method,
             path,
             search: url.searchParams,
             body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
             ifMatch: headers['If-Match'] ?? null,
-        });
-        const answer = routes[`${method} ${path}`];
+        };
+        calls.push(call);
+        const reply = routes[`${method} ${path}`];
+        const answer = typeof reply === 'function' ? reply(call) : reply;
         const status = answer?.status ?? (answer ? 200 : 404);
         const body = answer?.body ?? { error: { code: 'NOT_FOUND', message: 'Not found' } };
         // jsdom has no `Response`: a minimal one with what the clients read.

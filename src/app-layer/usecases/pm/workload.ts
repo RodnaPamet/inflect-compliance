@@ -54,7 +54,7 @@ import { dateOnlyValue } from '@/lib/pm/time/week';
 import { WORKLOAD_LIMITS } from '@/lib/pm/workload/time-off';
 import type { WorkloadCellData, WorkloadCellItem, WorkloadData, WorkloadPersonRow, WorkloadRebalance } from '@/lib/pm/workload/types';
 
-import { DEFAULT_WEEKLY_MINUTES, assertPeopleBound, todayOfCalendars } from './workload-shared';
+import { DEFAULT_WEEKLY_MINUTES, assertPeopleBound, todayOfCalendars, workspaceToday } from './workload-shared';
 import { resolveWorkingCalendars, type WorkingCalendarSet } from './working-calendar';
 
 /** The most capacity rows and time-off dates one read takes (500 people, 26 weeks). */
@@ -411,4 +411,10 @@ export async function getWorkloadCell(ctx: RequestContext, query: WorkloadCellQu
             rebalanceNote: tooFar && isOver ? 'TOO_FAR_AHEAD' : null,
         };
     });
+}
+
+/** Today in the workspace calendar's zone: the Workload pages' month and first week. */
+export async function getWorkloadToday(ctx: RequestContext): Promise<string> {
+    await assertCanViewWorkload(ctx);
+    return runInPmReadContext(ctx, async (db) => fromEpochDay((await workspaceToday(db, ctx)).today));
 }
