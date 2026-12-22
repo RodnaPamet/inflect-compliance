@@ -10,10 +10,8 @@
  * item and evidence, then "Removed in later versions". One link leaves the
  * document: the record's own page.
  *
- * **Every string is drawn as text.** Nothing here reads markup, Markdown or HTML; a
- * stored string is drawn after {@link pdfText} takes out control characters, so
- * planted markup reads as the characters it is. A remark is never cut to fit: it
- * flows onto the next page.
+ * Every string is drawn as text (`src/lib/pm/pdf-draw.ts`), and a remark is never cut
+ * to fit: it flows onto the next page.
  *
  * **Evidence** (A32f) is each file's name, size, state and SHA-256 below the remark.
  * The filed PDF, drawn in the worker, also draws the pictures it is given; the one a
@@ -21,13 +19,14 @@
  *
  * Server only (PDFKit, fonts read from disk).
  */
-import { addCoverPage, applyHeadersAndFooters, SAFE_BOTTOM_Y } from '@/lib/pdf/layout';
-import { BRAND, CONTENT_WIDTH, createPdfDocument, FONT, MARGINS } from '@/lib/pdf/pdfKitFactory';
+import { addCoverPage, applyHeadersAndFooters } from '@/lib/pdf/layout';
+import { BRAND, CONTENT_WIDTH, createPdfDocument, MARGINS } from '@/lib/pdf/pdfKitFactory';
 import { addKeyValueBlock, addSectionTitle, addSpacer, addSummaryMetrics } from '@/lib/pdf/sections';
 import type { ReportMeta } from '@/lib/pdf/types';
 import { reportDates, type ReportWording } from '@/lib/pdf/wording';
 import type { WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import { formatBytes } from '@/lib/format-bytes';
+import { line, pdfBytesOf, pdfText, room, say } from '@/lib/pm/pdf-draw';
 
 import type { CheckResultValueName, ChecklistRecordData, ChecklistRecordItemRef } from './record-types';
 
@@ -73,50 +72,12 @@ export interface ChecklistRecordPdfInput {
     images?: ReadonlyMap<string, PdfImage>;
 }
 
-// C0 controls but the line feed, DEL, C1 controls, and the bidirectional
-// embedding and override characters (a remark cannot reorder what follows it).
-const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
-
-/** A stored string as it is drawn: control characters out, line breaks kept. */
-export function pdfText(raw: string | null | undefined): string {
-    return (raw ?? '').replace(/\r\n?/g, '\n').replace(CONTROL, '');
-}
-
-/** One line: line breaks made spaces as well. */
-function line(raw: string | null | undefined): string {
-    return pdfText(raw).replace(/\n+/g, ' ').trim();
-}
-
 /** A name on the cover, which has room for two lines of it. */
 function short(text: string): string {
     return text.length > 110 ? `${text.slice(0, 110)}…` : text;
 }
 
 const VALUE_COLOUR: Record<CheckResultValueName, string> = { PASSED: BRAND.green, FAILED: BRAND.red, NOT_APPLICABLE: BRAND.slate };
-
-/** A new page when `height` does not fit above the footer. */
-function room(doc: PDFKit.PDFDocument, height: number): void {
-    if (doc.y + height <= SAFE_BOTTOM_Y) return;
-    doc.addPage();
-    doc.y = MARGINS.top;
-}
-
-interface SayOptions {
-    size?: number;
-    colour?: string;
-    bold?: boolean;
-    indent?: number;
-    link?: string;
-}
-
-function say(doc: PDFKit.PDFDocument, text: string, { size = 9, colour = BRAND.navy, bold = false, indent = 0, link }: SayOptions = {}): void {
-    room(doc, size * 2.4);
-    doc.font(bold ? FONT.bold : FONT.regular)
-        .fontSize(size)
-        .fillColor(colour)
-        .text(text, MARGINS.left + indent, doc.y, { width: CONTENT_WIDTH - indent, lineGap: 2, ...(link ? { link, underline: true } : {}) });
-    doc.font(FONT.regular);
-}
 
 /** One picture below its file's line, scaled to fit and never enlarged past its own pixels. */
 function picture(doc: PDFKit.PDFDocument, image: PdfImage, indent: number): void {
@@ -234,13 +195,5 @@ function drawChecklistRecordPdf({ record, workspaceName, link, generatedAt, word
 
 /** The whole record as a PDF's bytes. */
 export function renderChecklistRecordPdf(input: ChecklistRecordPdfInput): Promise<Buffer> {
-    const doc = drawChecklistRecordPdf(input);
-    return new Promise((resolve, reject) => {
-        const chunks: Buffer[] = [];
-        doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-        doc.on('end', () => resolve(Buffer.concat(chunks)));
-        doc.on('error', reject);
-        // Ended only once the listeners are attached: PDFKit emits as soon as the document ends.
-        doc.end();
-    });
+    return pdfBytesOf(drawChecklistRecordPdf(input));
 }

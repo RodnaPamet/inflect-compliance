@@ -69,12 +69,15 @@ export function renderElectricalPanel(over: Partial<ElectricalPanelProps> = {}, 
         items: { mayLink: false, mayCreate: false, room: 500, onLink: jest.fn(), onUnlink: jest.fn(), onCreateFrom: jest.fn(), onCreate: jest.fn() },
         ...over,
     };
-    renderTimeline(
-        <TenantProvider value={TENANT}>
-            <CanvasItemsProvider ids={itemIds}>
-                <ElectricalPanel {...props} />
-            </CanvasItemsProvider>
-        </TenantProvider>,
+    renderInElectricalWorkspace(
+        <CanvasItemsProvider ids={itemIds}>
+            <ElectricalPanel {...props} />
+        </CanvasItemsProvider>,
     );
     return props;
+}
+
+/** One part of the panel, in the same workspace. */
+export function renderInElectricalWorkspace(ui: React.ReactNode): void {
+    renderTimeline(<TenantProvider value={TENANT}>{ui}</TenantProvider>);
 }

@@ -11,7 +11,7 @@
  */
 import { canvasContentRecords } from '@/lib/pm/canvas/restore';
 import type { CanvasRecord } from '@/lib/pm/canvas/schema';
-import { electricalPackOf, packUnderlayRecord, packUnderlaysChanged, parsePackUnderlayRecord, planPackUnderlays, type PackUnderlayFile } from '@/lib/pm/electrical/pack';
+import { electricalPackOf, packUnderlayRecord, packUnderlaysChanged, parsePackPdfSource, planPackUnderlays, type PackUnderlayFile } from '@/lib/pm/electrical/pack';
 
 import { CONDUCTOR, DOCUMENT, ELECTRICAL_RECORDS, IMAGE, IMAGE_ASSET, INVERTER, MULTI_LINE_RECORDS, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START } from '../../../fixtures/pm-canvas/records';
 import { drawing, MODULE } from '../../../helpers/pm-electrical-drawing';
@@ -123,8 +123,9 @@ describe('underlays: which are drawn and what the PDF records (decision 593)', (
         const record = packUnderlayRecord(lines, files);
         // An allowed file is downloaded only and never gets a preview copy: it is not waited for; nor is one past the limit.
         expect(record).toEqual({ drawn: ['att_a1'], waiting: ['att_a2', 'att_a3', 'att_a5'] });
-        expect(parsePackUnderlayRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
-        expect(parsePackUnderlayRecord({ drawn: [1] })).toBeNull();
+        const source = { savedAt: null, ...record };
+        expect(parsePackPdfSource(JSON.parse(JSON.stringify(source)))).toEqual(source);
+        expect([parsePackPdfSource({ savedAt: null, drawn: [1], waiting: [] }), parsePackPdfSource(record)]).toEqual([null, null]);
         expect(packUnderlaysChanged(record, files)).toBe(false);
         // The file being checked becomes available with its preview copy.
         expect(packUnderlaysChanged(record, new Map([...files, ['att_a2', file()]]))).toBe(true);

@@ -455,7 +455,7 @@ export class ChecklistRecordRepository {
             (SELECT a."checklistRecordId" AS "recordId", true AS "rerender"
                FROM "pm"."Attachment" a
                JOIN "pm"."StoredFile" f ON f."id" = a."storedFileId" AND f."tenantId" = a."tenantId"
-              WHERE a."tenantId" = ${ctx.tenantId} AND a."placement" = 'GENERATED' AND a."deletedAt" IS NULL AND a."createdAt" >= ${since}
+              WHERE a."tenantId" = ${ctx.tenantId} AND a."placement" = 'GENERATED' AND a."checklistRecordId" IS NOT NULL AND a."deletedAt" IS NULL AND a."createdAt" >= ${since}
                 AND f."check" = 'UNCHECKED' AND f."allowedAt" IS NULL
                 AND NOT EXISTS (SELECT 1 FROM "pm"."Attachment" b
                                  WHERE b."tenantId" = a."tenantId" AND b."checklistRecordId" = a."checklistRecordId" AND b."id" <> a."id")
