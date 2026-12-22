@@ -1002,12 +1002,23 @@ export interface UpdateWorkItemInput {
 }
 
 /**
+ * Where an edit came from, when not the item's own forms (A18b): the calendar
+ * read-back applies a day a member moved in their calendar as that member's own
+ * edit, refused on a closed item (Islestone's decision 225) and audited with
+ * `via` and the provider.
+ */
+export interface UpdateWorkItemVia {
+    via: 'calendar';
+    provider: 'GOOGLE' | 'MICROSOFT';
+}
+
+/**
  * A multi-field edit. A title or description change must name the version
  * it was based on (`If-Match`): a 428 without it, a 409 when the item has
  * moved on. The audit entry lists the changed field NAMES only, never the
  * description's text.
  */
-export async function updateWorkItem(ctx: RequestContext, id: string, input: UpdateWorkItemInput, expectedVersion?: number) {
+export async function updateWorkItem(ctx: RequestContext, id: string, input: UpdateWorkItemInput, expectedVersion?: number, origin?: UpdateWorkItemVia) {
     await assertCanEditWorkItems(ctx, id);
     if ((input.title !== undefined || input.description !== undefined) && expectedVersion === undefined) throw preconditionRequired();
     const patch: WorkItemPatch = {};
@@ -1026,6 +1037,9 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const before = await loadWritableItem(db, ctx, v, id);
+        if (origin && isClosedCategory(before.stateCategory)) {
+            throw new ConflictError('The work item is closed; its due date is not changed from a calendar.', { reason: 'ITEM_CLOSED' });
+        }
         if (input.typeId !== undefined && input.typeId !== before.typeId) {
             const type = await WorkItemTypeRepository.getById(db, ctx, input.typeId);
             if (!type) throw notFound('Work item type not found');
@@ -1061,8 +1075,8 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
             entityType: 'WorkItem',
             entityId: id,
             details: `Updated work item ${keyOf(before)}`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
-            metadata: { changedFields },
+            detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields, ...origin },
+            metadata: { changedFields, ...origin },
         });
         if (text !== undefined) await recordMentionsInTx(db, ctx, { workItemId: id, key: keyOf(before), commentId: null }, text?.mentionIds ?? []);
         // The watchers hear of new dates only: a title or description edit rings nobody but whom it mentions.
