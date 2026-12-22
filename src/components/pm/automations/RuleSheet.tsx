@@ -86,7 +86,7 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
     const t = useTranslations('modules.pm.automations');
     const toast = useToast();
     const writes = useAutomationWrites();
-    const names = useRuleNames(rules, affordances.heldKeys.includes(MANAGES_WEBHOOKS));
+    const names = useRuleNames(rules, { webhooks: affordances.heldKeys.includes(MANAGES_WEBHOOKS), channels: affordances.chatChannels });
     const [busy, setBusy] = useState(false);
     const action = parseActionConfig(rule.actionType, rule.actionConfig);
     const keys = action ? actionKeysFor(action).map(keyName) : [];
