@@ -1,7 +1,7 @@
 /**
  * My Work, the PM module's home (Islestone module A3d), rendered.
  *
- *   1. Four sections, each reading the list with its own filter for the
+ *   1. Five sections, each reading the list with its own filter for the
  *      signed-in person, closed categories left out unless chosen.
  *   2. Each section shows its rows, its count and its own empty state.
  *   3. "Due soon" names the server's window.
@@ -121,13 +121,19 @@ function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string
     );
 }
 
+/** What waits on Ana, assigned to somebody else (A12a). */
+const WAITING: WorkItemRow = { ...MINE, id: 'w-2', key: 'WEB-2', number: 2, title: 'Approve the copy', assigneeId: 'u-bo', waitingOnUserId: 'u-ana' };
+let mockWaiting = false;
+
 beforeEach(() => {
     mockApiGet.mockReset();
-    // Only the "Assigned to me" read finds the item.
+    mockWaiting = false;
+    // Only the "Assigned to me" read finds the item, and "Waiting on me" when a test says so.
     mockApiGet.mockImplementation(async (url: string) => {
         const q = new URL(url, 'http://x').searchParams;
         const assigned = q.get('assigneeId') === 'u-ana' && !q.get('due');
-        return { items: assigned ? [MINE] : [], pageInfo: { hasNextPage: false } };
+        const waiting = q.get('waitingOnId') === 'me' && mockWaiting;
+        return { items: assigned ? [MINE] : waiting ? [WAITING] : [], pageInfo: { hasNextPage: false } };
     });
 });
 
@@ -141,6 +147,7 @@ describe('My Work', () => {
         expect(reads).toEqual(
             expect.arrayContaining([
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&assigneeId=u-ana&order=manual&limit=25`,
+                `/api/t/acme/pm/work-items?stateCategory=${OPEN}&waitingOnId=me&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&createdById=u-ana&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&watching=me&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&assigneeId=u-ana&due=soon&order=manual&limit=25`,
@@ -172,6 +179,19 @@ describe('My Work', () => {
         const assigned = within(screen.getByTestId('pm-my-work-assigned'));
         await assigned.findByText('Fix the footer');
         expect(assigned.getAllByRole('columnheader').map((h) => h.textContent).filter(Boolean)).toEqual(['Key', 'Title', 'State', 'Priority', 'Assignee', 'Due']);
+    });
+
+    it("shows what waits on the person, second, with its own empty state (A12a, decision 849)", async () => {
+        mockWaiting = true;
+        const { unmount } = renderMyWork();
+        const waiting = screen.getByTestId('pm-my-work-waitingOn');
+        expect(await within(waiting).findByText('Approve the copy')).toBeInTheDocument();
+        expect(within(waiting).getByRole('heading', { name: 'Waiting on me' })).toBeInTheDocument();
+        expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Assigned to me', 'Waiting on me', 'Created by me', 'Watching', 'Due soon']);
+        unmount();
+        mockWaiting = false;
+        renderMyWork();
+        expect(await within(screen.getByTestId('pm-my-work-waitingOn')).findByText('Nothing open waits on you and matches these filters.')).toBeInTheDocument();
     });
 
     it('offers the create trigger only from the server affordances', async () => {
