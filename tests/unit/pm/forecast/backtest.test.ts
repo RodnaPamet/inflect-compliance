@@ -175,6 +175,24 @@ describe('the back-test', () => {
         expect([p50.held, p85.held, p95.held]).toEqual([p50.held, p85.held, p95.held].sort((a, b) => a - b));
     });
 
+    it('over many histories an 85 % date holds about 85 % of the time (the H3 gate)', () => {
+        // One history's origins overlap, so one alone may hold 70 % or 100 %; what is held to its percentile is the share over forty.
+        const pools = [[0, 1, 1, 2, 3, 3, 4, 5, 8], [0, 0, 1, 1, 2], [2, 3, 3, 4], [0, 0, 0, 2, 9]];
+        const totals = { p50: [0, 0], p85: [0, 0], p95: [0, 0] } as Record<'p50' | 'p85' | 'p95', [number, number]>;
+        for (let seed = 1; seed <= 40; seed += 1) {
+            const spans = stationary(cal, first, today, pools[seed % pools.length]!, seed);
+            const [r] = backtest({ calendar: cal, spans, firstRecordedDay: first, today, weeks: 12, sizes: [25], trials: 500, scopeKey: `s${seed}` });
+            for (const p of ['p50', 'p85', 'p95'] as const) {
+                totals[p][0] += r!.scores[p].held;
+                totals[p][1] += r!.scores[p].scorable;
+            }
+        }
+        const share = (p: 'p50' | 'p85' | 'p95') => Math.round((100 * totals[p][0]) / totals[p][1]);
+        expect(totals.p85[1]).toBeGreaterThan(1_000);
+        // Measured 60, 88 and 95. A date is a whole day and one met on it holds, so each lies a little above its percentile.
+        expect([share('p50') >= 50 && share('p50') <= 66, share('p85') >= 82 && share('p85') <= 91, share('p95') >= 92 && share('p95') <= 98]).toEqual([true, true, true]);
+    });
+
     it('counts a passed date with no actual as a miss and leaves an unknown one out', () => {
         // Working days of one a day, then nothing: a forecast of the next 10 from the last origins never resolves.
         const spans = stationary(cal, first, first + 119, [1], 1);
