@@ -28,6 +28,10 @@ export interface WorkItemListFilters {
     cycleId?: string;
     /** Milestone ids and `none` (A7b). */
     milestoneId?: string;
+    /** Goal ids (A16c): the server resolves each goal's subtree, through projects and items' own goals. */
+    goalId?: string;
+    /** Initiative ids (A16c): the server resolves their projects. */
+    initiativeId?: string;
     /** Member ids an item waits on, `none` (nobody) (A10a) and `me` (the caller, A12a). */
     waitingOnId?: string;
     /** `me` only: the server reads the caller from the request context. */
@@ -54,6 +58,8 @@ export const LIST_FILTER_KEYS = [
     'createdById',
     'cycleId',
     'milestoneId',
+    'goalId',
+    'initiativeId',
     'waitingOnId',
     'watching',
     'parentId',
@@ -123,7 +129,8 @@ export function rowBelongs(filters: WorkItemListFilters, row: WorkItemRow): 'yes
     // The watcher set is not on the row: a watch or unwatch revalidates the lists.
     // `waitingOnId=me` names the caller only the server knows: a waiting-on write revalidates those lists.
     // A field condition is the server's to decide (A5c).
-    if (f.q || f.due || f.watching || waitsOnMe(f) || f.customFields || f.cycleId?.split(',').includes('current')) return 'unknown';
+    // `goalId` and `initiativeId` resolve through the goal tree and projects only the server reads (A16c).
+    if (f.q || f.due || f.watching || f.goalId || f.initiativeId || waitsOnMe(f) || f.customFields || f.cycleId?.split(',').includes('current')) return 'unknown';
     return 'yes';
 }
 

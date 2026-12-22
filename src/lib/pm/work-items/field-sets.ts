@@ -14,8 +14,8 @@
  *     for a missing field (closing a question clears its waiting on).
  *   - An archived custom field is never required (its rule is ignored).
  *
- * The estimate joined the list with estimates (A19a); the goal joins it with
- * goals (A16). Client-safe: no Prisma runtime, no server import.
+ * The estimate joined the list with estimates (A19a), the goal with goals
+ * (A16c). Client-safe: no Prisma runtime, no server import.
  */
 
 /** The built-in fields a field set configures (decision 110). Title, type, project and state are always required. */
@@ -30,6 +30,8 @@ export const CONFIGURABLE_BUILT_IN_FIELDS = [
     'cycle',
     'milestone',
     'answer',
+    // The item's own goal (A16c; Islestone's decision 211).
+    'goal',
     // The estimate in its team's unit (A19a; Islestone's decision 257).
     'estimate',
 ] as const;
@@ -69,6 +71,7 @@ export interface FieldValues {
     dueDate?: string | Date | null;
     cycleId?: string | null;
     milestoneId?: string | null;
+    goalId?: string | null;
     answerCommentId?: string | null;
     /** The estimate in the item's team's current unit (A19a): points or minutes. */
     estimate?: number | null;
@@ -86,6 +89,7 @@ const VALUE_OF: Record<BuiltInField, keyof FieldValues> = {
     dueDate: 'dueDate',
     cycle: 'cycleId',
     milestone: 'milestoneId',
+    goal: 'goalId',
     answer: 'answerCommentId',
     estimate: 'estimate',
 };
@@ -210,6 +214,7 @@ export const BUILT_IN_FIELD_LABELS: Record<BuiltInField, string> = {
     dueDate: 'Due date',
     cycle: 'Cycle',
     milestone: 'Milestone',
+    goal: 'Goal',
     answer: 'Answer',
     estimate: 'Estimate',
 };
