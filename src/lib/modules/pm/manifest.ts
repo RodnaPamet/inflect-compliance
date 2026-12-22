@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
+    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/time', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
         'pm/change-notices',
@@ -138,6 +138,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // (`sectionKey`) and the key that shows it (`permission`).
     navigation: [
         { href: 'pm', labelKey: 'pm.nav.home', permission: 'pm.view' },
+        // A19d: the person's own week of time, beside their own work.
+        { href: 'pm/time', labelKey: 'pm.nav.time', permission: 'pm_time.track' },
         { href: 'pm/work-items', labelKey: 'pm.nav.workItems', permission: 'pm_work_items.view' },
         { href: 'pm/projects', labelKey: 'pm.nav.projects', permission: 'pm_projects.view' },
         { href: 'pm/cycles', labelKey: 'pm.nav.cycles', permission: 'pm_cycles.view' },

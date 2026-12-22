@@ -28801,6 +28801,7 @@
     "pm": {
       "nav": {
         "home": "Home",
+        "time": "My time",
         "workItems": "Work items",
         "projects": "Projects",
         "views": "Views",
@@ -29937,6 +29938,75 @@
           }
         },
         "noTeamsDescription": "Cycles belong to a team."
+      },
+      "time": {
+        "timerOn": "Timer on",
+        "startTimer": "Start timer",
+        "stopTimer": "Stop timer",
+        "discarded": "The timer ran under 30 seconds and was discarded.",
+        "add": "Add time",
+        "edit": "Change",
+        "editNamed": "Change the entry of {spent}",
+        "delete": "Delete",
+        "deleteNamed": "Delete the entry of {spent}",
+        "billable": "Billable",
+        "deletedItem": "Deleted item",
+        "hiddenItem": "Item you cannot see",
+        "failed": "That did not work. Try again.",
+        "writes": {
+          "deleted": "Time entry deleted",
+          "undo": "Undo"
+        },
+        "dialog": {
+          "description": "Time you spent on one work item on one day.",
+          "addOn": "Add time on {item}",
+          "editOn": "Change time on {item}",
+          "item": "Work item",
+          "date": "Date",
+          "spent": "Time spent",
+          "spentHint": "For example 1h 30m, 1.5h or 90m.",
+          "descriptionLabel": "Description (optional)",
+          "pickItem": "Pick a work item.",
+          "pickDate": "Pick a date.",
+          "invalidDuration": "Enter between 1 minute and 24 hours, such as 1h 30m.",
+          "save": "Save",
+          "delete": "Delete this entry"
+        },
+        "myTime": {
+          "title": "My time",
+          "description": "Your week of time, by work item and day.",
+          "loadingAria": "Loading your time",
+          "previousWeek": "Previous week",
+          "thisWeek": "This week",
+          "nextWeek": "Next week",
+          "gridLabel": "Your time, {range}",
+          "item": "Work item",
+          "total": "Total",
+          "dayTotals": "Day totals",
+          "empty": "No time this week. Add time, or start a timer on a work item.",
+          "noTime": "no time",
+          "cellLabel": "{item}, {day}: {spent}",
+          "cellLabelTimer": "{item}, {day}: {spent}, timer on",
+          "dayEntries": "Entries",
+          "dayEntriesOf": "{item}, {day}",
+          "dayEmpty": "No entries left on this day",
+          "loading": "Loading your week…",
+          "loadFailed": "Your week could not be loaded."
+        },
+        "panel": {
+          "heading": "Time",
+          "spent": "Time spent {spent}",
+          "yourTime": "Your time {spent}",
+          "estimate": "Estimate {estimate}",
+          "none": "No time recorded yet",
+          "entries": "Time entries on {key}",
+          "someone": "A former member",
+          "loadMore": "Load more"
+        },
+        "bar": {
+          "label": "Your timer on {key}",
+          "capped": "Stopped counting at 12 hours"
+        }
       },
       "milestones": {
         "title": "Milestones",

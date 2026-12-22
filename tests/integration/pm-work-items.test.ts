@@ -380,7 +380,7 @@ describeFn('the PM work items', () => {
         // An AI_ADMIN holds no role in the module, so no picker offers them.
         expect(roster).toEqual(expect.arrayContaining([users.owner, users.member, users.viewer]));
         expect(roster).not.toContain(users.outsider);
-        expect(workItemAffordances(viewer)).toEqual({ create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false });
+        expect(workItemAffordances(viewer)).toEqual({ create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false, time: { view: true, track: false } });
         expect(workItemAffordances(as('member', 'MEMBER', A, 'EDITOR'))).toMatchObject({ create: true, edit: true, comment: true });
         // A workspace that does not hold the module reads none of it.
         expect(await reason(getPmWorkItemViewConfig(as('owner', 'OWNER', B)))).toBe('MODULE_NOT_GRANTED');
