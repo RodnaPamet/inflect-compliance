@@ -136,7 +136,7 @@ export function VoucherModal({
                             {t('erp.cash.vouchers.kind')}
                         </p>
                         <RadioGroup
-                            className="flex flex-wrap gap-default"
+                            className="flex flex-wrap gap-x-default gap-y-tight"
                             aria-labelledby="erp-cash-voucher-kind-label"
                             value={form.kind}
                             onValueChange={(v) => change({ kind: v as ErpCashVoucherKind })}

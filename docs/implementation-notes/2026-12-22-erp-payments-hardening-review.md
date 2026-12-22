@@ -51,8 +51,8 @@ action throws once, which simulates a worker that dies.
 | Cash boxes, vouchers, counts and the forecast's arithmetic | PASS (`erp-cash-desk`, `erp-cash-forecast`, `erp-cash-routes`) |
 | Recovery: with releases stopped nothing new leaves, while what left is answered for, settled and read | PASS |
 | A salary batch read without the payroll key: a count and a total on every batch route, no name, account, label or line; no name or amount in a task or a bell; one figure per currency in the forecast | PASS |
-| The amounts owed read without the payroll key: no single salary | **FAIL**, finding 1 |
-| The audit trail of a salary batch: no single salary | **FAIL**, finding 2 |
+| The amounts owed read without the payroll key: no single salary, and the amount reads as withheld | PASS after finding 1 |
+| The audit trail of a salary batch: no single salary | PASS after finding 2 |
 | ERP alone: CRM and GRC routes 404, search finds no payment, and ERP declares no job, search source, export or agent tool for payments | PASS |
 | A `*` API key is refused (403) on every payment and cash route, because `erp.treasury_view` is held by a person | PASS |
 | No ERP grant, or another workspace: 404 on every route, nothing written | PASS |
@@ -72,20 +72,37 @@ approved, and the forecast route behind a weaker key.
 
 ## Findings
 
-Both are about one person's pay. Each has a failing test, marked
-`DEFECT (P21.H)`, which passes once the finding is fixed. Neither moves money.
+All of these were found by this review or by a separate reading of the code
+and are fixed, each with a test that fails without the fix.
 
-1. **The list of what is owed gives each salary's amount to a reader without
-   the payroll key.** `obligationViews` in
-   `src/app-layer/usecases/erp/payment-obligations.ts` withholds the label,
-   the payee and the source key, but returns the amount, the part in payments
-   and the remainder. The forecast gives that reader one total, so the two
-   screens disagree. Fix: return those three as null for a withheld salary.
-2. **The audit trail names the amount of each salary payment.** Recording a
-   salary leaves the amount out on purpose, but the rows for a notice
-   (`payment-notices.ts`) and for a settlement, its undoing and a return
-   (`payment-settlement.ts`) carry it. The trail cannot be corrected later.
-   Fix: leave the amount out when the batch pays salaries.
+1. **Single salaries in the list of what is owed.** `obligationViews` withheld
+   the name but returned the amount, the part in payments and the remainder.
+   They are null for a withheld salary, and the screen says so.
+2. **Salary amounts in the audit trail.** Notice, settlement and return rows
+   named the amount. They leave it out when the batch pays salaries.
+3. **An old bank file could be uploaded again.** A released file still
+   downloaded after one of its lines was rejected and paid by a new batch.
+   Export is refused unless every line is still with the bank and none was
+   retried (`ERP_PAYMENT_FILE_OUT_OF_DATE`).
+4. **An older rejection could override a newer acceptance** when a person
+   recorded it, which freed a line the bank had accepted. A person is exempt
+   from the clock only for a line nobody has answered for.
+5. **Two payees' encrypted accounts could be swapped in the database** without
+   the approval noticing. The account is checked against its keyed hash when a
+   batch is hashed and when its payments are built (`ERP_PAYEE_ACCOUNT_ALTERED`).
+6. **One person could move a cash drawer's ledger balance** with a plain
+   journal, or get a count accepted by handing the drawer over and back. The
+   drawer's account takes only vouchers, counts, bank matches, openings and
+   reviewed reversals, and neither keeper makes a handover. Triggers back both.
+7. **A salary or tax payment the bank sent back could not be recorded.** It
+   can, and the amount becomes payable again.
+8. Smaller ones: a part-paid amount can be closed and replaced; a past
+   forecast counts only what had settled by then; a draft no longer blocks an
+   approved batch's day limit; a disputed bill is refused on the server; a tax
+   or salary settles by itself only when the bank line carries our reference;
+   an amount paid outside a batch is flagged; a payee name over 70 characters
+   is refused, not cut; a person may take back their own proposed limit; the
+   file asks the bank to book each payment as its own debit.
 
 ## Residual risks
 
@@ -99,6 +116,16 @@ Both are about one person's pay. Each has a failing test, marked
   changes nothing. A person must read it.
 - Under a lapsed term, a bank file already released cannot be downloaded
   again.
+- Only a drawer's last handover is remembered. Two in a row, both made by
+  other people, hide the first keeper from a count's rule.
+- With the bank's one-person approval switched on, one person can match bank
+  money to a drawer's account. The match says it was decided alone.
+- Undoing a return after the payment was made again leaves both settled. That
+  is what the bank then says, and it is audited.
+- A changed payee account also stops a sent batch's status from being
+  refreshed until the account is corrected.
+- NRA tax payments use a file format of their own, so a tax batch has no bank
+  file. It is paid by hand or by a provider.
 - The synthetic provider answers in ways its author thought of. A real one
   will have others.
 - The race tests prove the invariants for whichever order the database chose.

@@ -67,7 +67,7 @@ export function BoxSheet({
                   ...(box.openCountId ? [t('erp.cash.boxes.notClosed.count')] : []),
               ]
             : [];
-    const title = box?.label ?? t('erp.cash.boxes.resourceSingular');
+    const title = box?.label ?? t('erp.cash.boxes.sheetTitle');
     const recordsOf = (page: 'vouchers' | 'counts') => tenantHref(`/erp/cash/${page}?book=${box?.bookId ?? ''}&box=${cashBoxId}`);
 
     return (

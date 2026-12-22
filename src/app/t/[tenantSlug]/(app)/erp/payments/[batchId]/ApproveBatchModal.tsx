@@ -52,7 +52,7 @@ export function ApproveBatchModal({
         >
             <p className="text-sm tabular-nums text-content-emphasis" id="erp-payment-approve-summary">
                 {t('erp.payments.step.approveSummary', {
-                    count: String(shown.lineCount),
+                    count: shown.lineCount,
                     total: money(shown.total),
                     day: formatDate(shown.executionDay),
                     account: [shown.bankAccount.label, accountTailText(shown.bankAccount.tail)].filter(Boolean).join(' · '),

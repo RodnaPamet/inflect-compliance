@@ -29806,7 +29806,7 @@
           "lowestDesc": "Expected on {day}. An estimate, not a balance.",
           "belowZero": "Below zero",
           "goesBelow": "The money is expected to run out. It goes below zero on: {days}.",
-          "goesBelowMore": "It happens on {count} more days.",
+          "goesBelowMore": "More days below zero: {count}.",
           "holdings": "Bank accounts and cash boxes",
           "holdingsDesc": "The bank’s own closing balance stands beside the books. They differ while transactions wait to be matched.",
           "noHoldingsDesc": "No bank account or cash box is kept in this currency. The days below start from zero.",
@@ -29923,7 +29923,7 @@
           "closeFinal": "A closed box takes no more vouchers or counts and cannot be opened again. Its history stays.",
           "notClosed": {
             "lead": "This box cannot be closed yet:",
-            "balance": "The books say there is still money in it.",
+            "balance": "Its balance in the books is not zero.",
             "vouchers": "A voucher waits for a decision.",
             "count": "A count waits for its review."
           },
@@ -29943,7 +29943,8 @@
               "done": "The cash box is closed."
             }
           },
-          "bookCurrency": "This book is kept in {currency}. A cash box takes the same currency."
+          "bookCurrency": "This book is kept in {currency}. A cash box takes the same currency.",
+          "sheetTitle": "Cash box"
         },
         "vouchers": {
           "title": "Cash vouchers",
@@ -30039,7 +30040,8 @@
               "confirm": "Reject",
               "done": "The voucher is rejected."
             }
-          }
+          },
+          "sheetTitlePlain": "Cash voucher"
         },
         "counts": {
           "title": "Cash counts",
@@ -30296,7 +30298,7 @@
           "colDocument": "Document",
           "linePlural": "payments",
           "lineSingular": "payment",
-          "withheld": "This batch pays salaries. It holds {count} payments for {total} in all. Only people with payroll access see who is paid and how much."
+          "withheld": "This batch pays salaries. It holds {count, plural, one {# payment} other {# payments}} for {total} in all. Only people with payroll access see who is paid and how much."
         },
         "step": {
           "edit": "Edit",
@@ -30311,7 +30313,7 @@
           "approverDesc": "Optional. This person gets a task. Anybody else who may approve can still do it.",
           "approverPlaceholder": "Choose a person",
           "approveDesc": "You approve exactly these payments. If the batch changes, it needs approval again.",
-          "approveSummary": "{count} payments, {total} in all, on {day} from {account}",
+          "approveSummary": "{count, plural, one {# payment} other {# payments}}, {total} in all, on {day} from {account}",
           "returnDesc": "Whoever prepared it can change it and submit it again.",
           "cancelDesc": "Nothing in it is paid. The items can go in another batch.",
           "releaseDesc": "{total} on {day}. A batch is sent once.",

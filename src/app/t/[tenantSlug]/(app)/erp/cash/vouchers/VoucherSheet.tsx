@@ -55,7 +55,7 @@ export function VoucherSheet({
     }
 
     const money = (text: string) => bankAmountText(text, voucher?.currency ?? 'EUR', locale);
-    const title = voucher ? t('erp.cash.vouchers.sheetTitle', { number: voucher.number }) : t('erp.cash.vouchers.resourceSingular');
+    const title = voucher ? t('erp.cash.vouchers.sheetTitle', { number: voucher.number }) : t('erp.cash.vouchers.sheetTitlePlain');
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="lg" title={title}>
             <Sheet.Header title={title} description={voucher ? `${t(`erp.cash.vouchers.kindOf.${voucher.kind}`)} · ${money(voucher.amount)} · ${formatDate(voucher.day)}` : undefined} />

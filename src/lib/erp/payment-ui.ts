@@ -212,6 +212,18 @@ export function knownStateCode(code: string | null): KnownStateCode | null {
     return code === null ? null : (oneOf(KNOWN_STATE_CODES, code) ?? null);
 }
 
+/** What the usual bank refusal codes (ISO 20022) mean, in the words the screens have. */
+const BANK_CODE_MEANS: Readonly<Record<string, KnownStateCode>> = {
+    AC01: 'WRONG_ACCOUNT', AC04: 'ACCOUNT_CLOSED', AC06: 'REFUSED_BY_BANK', AM04: 'NO_FUNDS', BE01: 'NAME_MISMATCH', MS03: 'REFUSED_BY_BANK',
+};
+/** What to say about a code: our words, a bank's own code after them, or that code alone. */
+export function stateCodeWords(code: string | null, wordsOf: (known: KnownStateCode) => string): string | null {
+    const known = knownStateCode(code);
+    if (code === null || known) return known && wordsOf(known);
+    const means = Object.hasOwn(BANK_CODE_MEANS, code) ? BANK_CODE_MEANS[code] : null;
+    return means ? `${wordsOf(means)} (${code})` : code;
+}
+
 /** An account's last digits (`•••• 1234`), the only part of it a screen ever holds. */
 export function accountTailText(tail: string | null): string | null {
     return tail ? `•••• ${tail}` : null;

@@ -25,6 +25,7 @@ import {
     seedOfFailedLine,
     seedsOfBatch,
     startingPaymentLine,
+    stateCodeWords,
     whyNotPayable,
     type PayableItemWire,
     type PaymentBatchLineWire,
@@ -74,6 +75,16 @@ describe('the lists the server owns', () => {
         for (const code of [...written, 'NO_ANSWER', 'CONFLICTING_NOTICES', 'PROVIDER_SETTLED', 'NO_FUNDS']) expect(knownStateCode(code)).toBe(code);
         expect(knownStateCode('AC04')).toBeNull();
         expect(knownStateCode(null)).toBeNull();
+    });
+
+    it("say what a bank's own refusal code means and keep the code, or show it as it came", () => {
+        const words = (known: string) => `[${known}]`;
+        expect(stateCodeWords('ACCOUNT_CLOSED', words)).toBe('[ACCOUNT_CLOSED]');
+        expect(stateCodeWords('AC04', words)).toBe('[ACCOUNT_CLOSED] (AC04)');
+        expect(stateCodeWords('AM04', words)).toBe('[NO_FUNDS] (AM04)');
+        expect(stateCodeWords('ZZ99', words)).toBe('ZZ99');
+        expect(stateCodeWords('constructor', words)).toBe('constructor');
+        expect(stateCodeWords(null, words)).toBeNull();
     });
 });
 

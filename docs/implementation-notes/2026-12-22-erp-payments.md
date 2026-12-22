@@ -1,6 +1,6 @@
 # 2026-12-22 — ERP payments and cash (P21)
 
-**Commit:** `<this commit> feat(erp): payments and cash`
+**Commit:** see the pull request that adds this note.
 
 ## Design
 
@@ -30,15 +30,16 @@ behind the application is refused there.
 
 **Who may do what.** Whoever created, edited or submitted a batch is on it for
 good, and none of them approves or releases it. A payee, a limit, an amount to
-pay and a cash voucher are each decided by somebody else. A drawer is counted by
-somebody other than its keeper, and a difference is accepted by a third person
+pay and a cash voucher are each decided by somebody else. A drawer is handed on
+by somebody other than either keeper, counted by somebody other than its keeper, and a difference is accepted by a third person
 (a count that matches the books needs none). The database
 refuses each of these too.
 
 **One dispatch.** A batch leaves once (unique row), written before anything is
 sent. A lost answer leaves the line UNKNOWN with a person who holds it. The file
 is made from the released rows, so downloading it again gives the same bytes and
-sends nothing.
+sends nothing. It stops downloading once any line was refused, retried or paid,
+because an old file uploaded again would pay twice.
 
 **Cash clears a liability, nothing else.** A provider's "settled" is an
 acceptance with a code. A line is SETTLED in the transaction that approves its
@@ -75,6 +76,9 @@ nowhere. An item in a live payment is counted once, as the payment.
   file.
 - **A changed account is a new payee.** Editing one would carry its
   verification to an account nobody checked.
+- **A drawer's ledger account is closed to plain journals.** Only vouchers,
+  counts, bank matches, openings and reviewed reversals reach it, or one
+  person's journal would go round the voucher's second person.
 - **No sweep.** Expiry, a lost dispatch and lateness are read from the dates,
   so nothing depends on a job having run.
 - **Approval tasks are ordinary tasks.** They name the batch's number and

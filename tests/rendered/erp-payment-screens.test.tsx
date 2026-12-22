@@ -31,6 +31,9 @@ jest.mock('next-intl', () => {
         const t = (key: string, params?: Record<string, unknown>) => {
             let v = resolve(ns, key);
             if (typeof v !== 'string') return key;
+            // next-intl is ESM, so the flat plurals these screens use are worked out here.
+            v = (v as string).replace(/\{(\w+), plural, one \{([^{}]*)\} other \{([^{}]*)\}\}/g, (_all, p: string, one: string, other: string) =>
+                (Number(params?.[p]) === 1 ? one : other).replace('#', String(params?.[p])));
             if (params) for (const [p, val] of Object.entries(params)) v = (v as string).replace(new RegExp('\\{' + p + '\\}', 'g'), String(val));
             return v as string;
         };
@@ -517,6 +520,14 @@ describe('one payment', () => {
         expect(byId('erp-payment-line-again')).toBeNull();
     });
 
+    it('says in words why a bank refused it, with the code the bank gave', async () => {
+        show(sent([line(1, { state: 'REJECTED', stateCode: 'AC04' }), line(2, { state: 'REJECTED', stateCode: 'ZZ99' })]));
+        await openLine(1);
+        expect(byId('erp-payment-line-code')).toHaveTextContent(/^The account is closed \(AC04\)$/);
+        await openLine(2);
+        expect(byId('erp-payment-line-code')).toHaveTextContent('The answer said: ZZ99');
+    });
+
     it('records what the bank says once, however often it is sent', async () => {
         show(sent([held], speak));
         await openLine(1);
@@ -616,6 +627,15 @@ describe('a salary batch', () => {
         for (const text of ['2 payments', '100.00', 'payroll access']) expect(said).toHaveTextContent(text);
         expect(screen.queryByTestId('erp-payment-lines-table')).toBeNull();
         expect(document.body).not.toHaveTextContent('Doma AD');
+    });
+
+    it('counts one payment as one', async () => {
+        const { unmount } = show(batch({ kind: 'PAYROLL', status: 'SUBMITTED', lineCount: 1, lines: null }));
+        expect(byId('erp-payment-lines-withheld')).toHaveTextContent('It holds 1 payment for');
+        unmount();
+        show(batch({ status: 'SUBMITTED', lineCount: 1, lines: [line(1)], can: can({ approve: true }) }));
+        await click(byId('erp-payment-approve'));
+        expect(byId('erp-payment-approve-summary')).toHaveTextContent(/^1 payment, /);
     });
 });
 

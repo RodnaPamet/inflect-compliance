@@ -119,8 +119,8 @@ export function CountSheet({
                                 <Heading level={3}>{t('erp.cash.counts.denominations')}</Heading>
                                 <ul className="grid grid-cols-1 gap-x-section gap-y-tight text-sm tabular-nums sm:grid-cols-2" id="erp-cash-count-denominations">
                                     {count.denominations.map((d) => (
-                                        <li key={d.value} className="flex justify-between gap-default">
-                                            <span className="text-content-default">{money(d.value)}</span>
+                                        <li key={d.value} className="flex gap-default">
+                                            <span className="w-20 shrink-0 text-content-default">{money(d.value)}</span>
                                             <span className="text-content-muted">× {d.pieces}</span>
                                         </li>
                                     ))}

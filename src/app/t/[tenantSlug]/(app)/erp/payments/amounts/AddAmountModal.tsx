@@ -167,14 +167,14 @@ export function AddAmountModal({
                             caret
                         />
                     </FormField>
-                    <div className="grid grid-cols-1 gap-default md:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-default md:grid-cols-4">
                         <FormField label={t('erp.paymentMaster.amounts.colAmount')} required>
                             <Input id="erp-amount-value" inputMode="decimal" value={form.amount} maxLength={24} onChange={(e) => change({ amount: e.target.value })} />
                         </FormField>
                         <FormField label={t('erp.paymentMaster.amounts.currency')} required>
                             <Input id="erp-amount-currency" value={form.currency} maxLength={3} onChange={(e) => change({ currency: e.target.value, ledgerAccountId: '' })} />
                         </FormField>
-                        <FormField label={t('erp.paymentMaster.amounts.colDue')} required>
+                        <FormField label={t('erp.paymentMaster.amounts.colDue')} className="md:col-span-2" required>
                             <DatePicker id="erp-amount-due" className="w-full" align="start" value={parseYMD(form.dueDay)} onChange={(next) => change({ dueDay: toYMD(next) ?? '' })} />
                         </FormField>
                     </div>

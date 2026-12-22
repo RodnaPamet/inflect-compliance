@@ -7295,6 +7295,35 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   provider is synthetic: a real one is a new sub-processor with its notice
   window, added at the feed's resolver, and nothing here starts a payment
   (U12). A match says nothing about a fiscal receipt or a filing.
+- **ERP's payments and cash** (P21, `erp-treasury.prisma`, `src/lib/erp/{payments,payment-file,payment-brake,cash-forecast}.ts`,
+  `usecases/erp/{payment,cash}-*.ts`). Everything here takes `erp.treasury_view`,
+  held by a person and never by an API key; salary names, accounts and single
+  amounts also take `erp.payroll_view` (null when withheld, and never in an
+  audit row). A payee, a spending limit, an amount to pay, a cash voucher and a
+  batch are each decided by somebody who did not make them; whoever created,
+  edited or submitted a batch neither approves nor releases it, while its
+  APPROVER may release it (owner decision, 2026-12-22). A drawer count that
+  matches the books needs nobody else, and one that is off needs a third person
+  (owner decision, 2026-12-22). An approval covers the batch's content hash and
+  carries a keyed seal; release reads the rows again and recomputes both,
+  with each approver's standing, the limits and each payee's account against its
+  keyed hash. Any edit is a new revision and voids the approvals. A batch is
+  dispatched ONCE, recorded before anything is sent; an unanswered line is
+  UNKNOWN, held by a person, keeps its reservation and is never sent again. Only
+  a REJECTED or RETURNED line is paid again, by a new line in a new batch with
+  new approvals, and the released bank file stops downloading then
+  (`ERP_PAYMENT_FILE_OUT_OF_DATE`). An older notice never overrides a newer one,
+  whoever recorded it, unless the line is UNKNOWN. A line is SETTLED only by an
+  approved bank match (P20), in that match's transaction; a provider's "settled"
+  is an acceptance. Filing and paying are apart: an accepted declaration creates,
+  approves and releases nothing (`guide/NAP.md`). A cash box's ledger account
+  takes only vouchers, counts, bank matches, openings and reviewed reversals
+  (`ERP_CASH_BOX_ACCOUNT`, and a trigger), so do not let another posting reach
+  it. The forecast is computed on every read and keeps balances, promised
+  payments and expected ones apart. Every batch is a TEST one (CHECK), the only
+  provider is synthetic, and `ERP_LIVE_PAYMENTS_ACTIVE` is false: a real bank or
+  provider is a new sub-processor with its notice window (U12).
+  `ERP_PAYMENT_RELEASE_ACTIVE` stops new releases and nothing else.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

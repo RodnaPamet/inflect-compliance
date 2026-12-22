@@ -19,7 +19,6 @@ import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { bankAmountText } from '@/lib/erp/bank-match-ui';
 import {
     accountTailText,
-    knownStateCode,
     fileClosed,
     lineNextStep,
     mayLinkSettlement,
@@ -27,6 +26,7 @@ import {
     mayRecordNotice,
     PAYMENT_LINE_STATE_VARIANT,
     paymentNoticesPath,
+    stateCodeWords,
     type PaymentBatchLineWire,
     type PaymentBatchWire,
     type PaymentLineNotices,
@@ -63,7 +63,7 @@ export function LineSheet({
     const read = useTenantSWR<PaymentLineNotices>(left ? paymentNoticesPath(line.id) : null);
     const byFile = batch.dispatch?.channel !== 'PROVIDER';
     const next = lineNextStep(line, byFile, fileClosed(batch));
-    const known = knownStateCode(line.stateCode);
+    const codeWords = (code: string | null) => stateCodeWords(code, (known) => t(`erp.payments.stateCode.${known}`));
     const notice = mayRecordNotice(batch, line);
     const settle = mayLinkSettlement(batch, line);
     const again = mayPayAgain(line, prepare);
@@ -85,7 +85,7 @@ export function LineSheet({
                         <StatusBadge variant={PAYMENT_LINE_STATE_VARIANT[line.state]}>{t(`erp.payments.lineState.${line.state}`)}</StatusBadge>
                         {line.stateCode && (
                             <p className="break-words text-sm text-content-default" id="erp-payment-line-code">
-                                {known ? t(`erp.payments.stateCode.${known}`) : t('erp.payments.line.bankCode', { code: line.stateCode })}
+                                {codeWords(line.stateCode) === line.stateCode ? t('erp.payments.line.bankCode', { code: line.stateCode }) : codeWords(line.stateCode)}
                             </p>
                         )}
                         {next && (
@@ -151,22 +151,19 @@ export function LineSheet({
                             {!read.data && !read.error && <p className="text-sm text-content-muted">{t('erp.payments.reading')}</p>}
                             {read.data?.notices.length === 0 && <p className="text-sm text-content-muted">{t('erp.payments.line.historyNone')}</p>}
                             <ul className="space-y-compact">
-                                {(read.data?.notices ?? []).map((n) => {
-                                    const code = knownStateCode(n.code);
-                                    return (
-                                        <ShadedRow as="li" key={n.id} padding="none" className="space-y-tight p-default text-sm" data-testid="erp-payment-notice">
-                                            <p className="text-content-emphasis">
-                                                {[t(`erp.payments.noticeState.${n.state}`), code ? t(`erp.payments.stateCode.${code}`) : n.code].filter(Boolean).join(' · ')}
-                                            </p>
-                                            <p className="break-words text-content-muted">
-                                                {[formatDateTime(n.at), n.recordedByUserId ? t('erp.payments.line.recordedBy', { name: nameOf(n.recordedByUserId) }) : t('erp.payments.line.fromProvider'), n.evidenceRef]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            </p>
-                                            {n.outcome !== 'APPLIED' && <p className="text-content-muted">{t(`erp.payments.noticeOutcome.${n.outcome}`)}</p>}
-                                        </ShadedRow>
-                                    );
-                                })}
+                                {(read.data?.notices ?? []).map((n) => (
+                                    <ShadedRow as="li" key={n.id} padding="none" className="space-y-tight p-default text-sm" data-testid="erp-payment-notice">
+                                        <p className="text-content-emphasis">
+                                            {[t(`erp.payments.noticeState.${n.state}`), codeWords(n.code)].filter(Boolean).join(' · ')}
+                                        </p>
+                                        <p className="break-words text-content-muted">
+                                            {[formatDateTime(n.at), n.recordedByUserId ? t('erp.payments.line.recordedBy', { name: nameOf(n.recordedByUserId) }) : t('erp.payments.line.fromProvider'), n.evidenceRef]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </p>
+                                        {n.outcome !== 'APPLIED' && <p className="text-content-muted">{t(`erp.payments.noticeOutcome.${n.outcome}`)}</p>}
+                                    </ShadedRow>
+                                ))}
                             </ul>
                         </section>
                     )}

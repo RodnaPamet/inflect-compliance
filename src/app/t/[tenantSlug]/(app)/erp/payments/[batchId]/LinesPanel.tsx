@@ -85,7 +85,7 @@ export function LinesPanel({ batch, onOpen }: { batch: PaymentBatchWire; onOpen:
     if (batch.lines === null)
         return (
             <InlineNotice variant="info" id="erp-payment-lines-withheld">
-                {t('erp.payments.batch.withheld', { count: String(batch.lineCount), total: bankAmountText(batch.total, currency, locale) })}
+                {t('erp.payments.batch.withheld', { count: batch.lineCount, total: bankAmountText(batch.total, currency, locale) })}
             </InlineNotice>
         );
     return (

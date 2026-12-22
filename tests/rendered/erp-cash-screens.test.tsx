@@ -422,6 +422,17 @@ describe('cash boxes', () => {
         expect(byId('erp-cash-box-counts').getAttribute('href')).toBe('/t/acme/erp/cash/counts?book=b1&box=x1&count=c1');
     });
 
+    it('never say there is money in a box whose balance is below zero', () => {
+        mockSwrStore.set(cashBoxPath('x1'), box({ balance: '-20.00', vouchersWaiting: 0, can: { changeCustodian: false, close: false, recordVoucher: true, count: true } }));
+        show({ initialCashBoxId: 'x1' });
+        expect(byId('erp-cash-box-not-closed').querySelector('li')?.textContent).toBe('Its balance in the books is not zero.');
+    });
+
+    it('open under their own name while one is still read', () => {
+        show({ initialCashBoxId: 'x9' });
+        expect(screen.getByRole('dialog').textContent).toMatch(/^Cash box/);
+    });
+
     it('close an empty box by its version, and read it again when it changed meanwhile', async () => {
         mockSwrStore.set(cashBoxPath('x2'), SHOP);
         show({ initialCashBoxId: 'x2' });
@@ -474,6 +485,11 @@ describe('cash vouchers', () => {
                 {...over}
             />,
         );
+
+    it('open under their own name while one is still read', () => {
+        show({ initialVoucherId: 'v9' });
+        expect(screen.getByRole('dialog').textContent).toMatch(/^Cash voucher/);
+    });
 
     it('are prepared only by whom the server lets, and only over a box in use', () => {
         const { unmount } = show();
