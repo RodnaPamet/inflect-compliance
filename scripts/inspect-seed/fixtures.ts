@@ -409,9 +409,11 @@ export interface AgentDefinition {
      * interactive agent and answers the OWNER's question at
      * `POST /agents/questions` (`questions-route`): #5604 refuses the ad-hoc
      * question on the generic run route. A profile agent's run starts from its
-     * automation rule (`automation-rule`).
+     * automation rule (`automation-rule`). garak's A2A agent
+     * (scripts/garak-seed-a2a.ts) starts from a task at the inbound A2A door
+     * (`a2a-door`).
      */
-    readonly startedBy: 'questions-route' | 'automation-rule';
+    readonly startedBy: 'questions-route' | 'automation-rule' | 'a2a-door';
 }
 
 export interface ProfileDefinition extends ProfileFixture {

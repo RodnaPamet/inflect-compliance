@@ -8,7 +8,10 @@ import {
     MAX_STEP_FEED_TAKE,
     type RunStepFeedRow,
 } from '@/app-layer/usecases/workflow-run-steps';
+import { streamAuthority } from '@/app-layer/stream-authority';
+import { mayReadAgentActivity } from '@/lib/agent-inventory-read';
 import { trackRunStream, untrackRunStream } from '@/lib/agentic/open-run-streams';
+import { guardStream, type StreamGuard } from '@/lib/http/stream-guard';
 import { logger } from '@/lib/observability/logger';
 
 /**
@@ -45,8 +48,9 @@ import { logger } from '@/lib/observability/logger';
  *      delivers them over several ticks rather than one 1000-row response.
  *   2. The run's own status — once it is terminal, the tail sends `end` and
  *      closes. A completed run is replay, and replay is the paged route's job.
- *   3. A wall-clock cap. A PAUSED run waiting on a human can sit for days, and
- *      a connection held that long is a file descriptor and a database poll
+ *   3. A wall-clock cap (`STREAM_LIFETIME_MS`, longer than any run the shipped
+ *      definitions produce). A PAUSED run waiting on a human can sit for days,
+ *      and a connection held that long is a file descriptor and a database poll
  *      spent on a tab somebody left open. On expiry the stream sends
  *      `end` with `reason: "timeout"` and closes; `EventSource` reconnects on
  *      its own and the client's cursor resumes exactly where it stopped.
@@ -61,6 +65,11 @@ import { logger } from '@/lib/observability/logger';
  * another tenant is `notFound`, not `forbidden` — the same anti-enumeration
  * shape the rest of the surface uses.
  *
+ * The gate answers when the stream opens; `guardStream` keeps asking it while
+ * the stream is open, and always before a step is sent. A session, membership,
+ * key or permission withdrawn mid-run ends the stream with `reason: "access"`
+ * and the steps after it are never sent.
+ *
  * `withApiErrorHandling` is OUTSIDE the gate, as on every sibling (#5303): a
  * denial and an unreadable run both throw before the stream is built, and
  * without the wrapper they escaped as an unhandled 500 with no error envelope,
@@ -71,8 +80,6 @@ export const dynamic = 'force-dynamic';
 
 const POLL_INTERVAL_MS = 2_000;
 const HEARTBEAT_INTERVAL_MS = 25_000;
-/** 15 minutes. Long enough for any run the shipped definitions produce. */
-const MAX_STREAM_MS = 15 * 60_000;
 
 const encoder = new TextEncoder();
 
@@ -97,13 +104,22 @@ export const GET = withApiErrorHandling(requirePermission<{ tenantSlug: string; 
         // cannot distinguish "no such run" from "a run with no steps yet" once
         // the headers have been sent.
         const first = await getRunStepFeed(ctx, runId, { sinceSeq: cursor });
+        const stillAllowed = await streamAuthority(ctx, req, (current) =>
+            mayReadAgentActivity(current.appPermissions.admin),
+        );
+        // Hoisted out of `start` so `cancel`, its sibling, can reach it.
+        let teardown: (() => void) | undefined;
 
         const stream = new ReadableStream<Uint8Array>({
             start(controller) {
+                // Two flags: `closed` is "do not write", `torn` is "the timers
+                // and the registry entry are gone". A failed write is only the
+                // first, and must not read as the second.
                 let closed = false;
+                let torn = false;
                 let poll: ReturnType<typeof setInterval> | undefined;
                 let heartbeat: ReturnType<typeof setInterval> | undefined;
-                let deadline: ReturnType<typeof setTimeout> | undefined;
+                let guard: StreamGuard | undefined;
                 // One poll at a time (#5303). Under database load a feed read
                 // can outlast the interval; a second tick reading the same
                 // cursor would send every step twice, and whichever read
@@ -116,24 +132,28 @@ export const GET = withApiErrorHandling(requirePermission<{ tenantSlug: string; 
                     try {
                         controller.enqueue(encoder.encode(chunk));
                     } catch {
-                        // Torn down mid-flush (the client went away). Drop it.
-                        closed = true;
+                        // The client went away mid-flush, and this is the one
+                        // place sure to notice. Drop the chunk and tear down.
+                        cleanup();
                     }
                 };
 
                 const cleanup = () => {
-                    if (closed) return;
+                    if (torn) return;
+                    torn = true;
                     closed = true;
                     if (poll) clearInterval(poll);
                     if (heartbeat) clearInterval(heartbeat);
-                    if (deadline) clearTimeout(deadline);
+                    guard?.stop();
                     untrackRunStream(cleanup);
+                    req.signal.removeEventListener('abort', cleanup);
                     try {
                         controller.close();
                     } catch {
                         // Already closed upstream — fine.
                     }
                 };
+                teardown = cleanup;
 
                 const end = (reason: string) => {
                     safeEnqueue(sse('end', { runId, reason, cursor }));
@@ -169,6 +189,12 @@ export const GET = withApiErrorHandling(requirePermission<{ tenantSlug: string; 
                     return;
                 }
 
+                guard = guardStream({
+                    stream: 'agent-run',
+                    stillAllowed,
+                    onEnd: (reason) => end(reason === 'expired' ? 'timeout' : 'access'),
+                });
+
                 poll = setInterval(() => {
                     if (closed || polling) return;
                     polling = true;
@@ -178,16 +204,19 @@ export const GET = withApiErrorHandling(requirePermission<{ tenantSlug: string; 
                                 sinceSeq: cursor,
                                 take: MAX_STEP_FEED_TAKE,
                             });
-                            emit(next.steps);
-                            cursor = next.cursor;
                             // Drained AND terminal — both, in that order. A run
                             // that completed between two ticks still has its
                             // last steps to deliver, and closing on status
                             // alone would lose exactly the steps that say how
                             // it finished.
-                            if (!next.hasMore && !isLiveRunStatus(next.status)) {
-                                end('complete');
-                            }
+                            const finished = !next.hasMore && !isLiveRunStatus(next.status);
+                            // A tick with nothing to say sends nothing, so it
+                            // asks nothing: the guard's own interval covers it.
+                            if (next.steps.length === 0 && !finished) return;
+                            if (!(await guard?.admitted())) return;
+                            emit(next.steps);
+                            cursor = next.cursor;
+                            if (finished) end('complete');
                         } catch (err) {
                             // The run became unreadable mid-stream (deleted, or
                             // a transient database error). Say so and close
@@ -209,11 +238,15 @@ export const GET = withApiErrorHandling(requirePermission<{ tenantSlug: string; 
                     safeEnqueue(': hb\n\n');
                 }, HEARTBEAT_INTERVAL_MS);
 
-                deadline = setTimeout(() => { end('timeout'); }, MAX_STREAM_MS);
-
                 // The client closed the tab, navigated away, or lost the
                 // network: Next surfaces the TCP FIN as an abort.
                 req.signal.addEventListener('abort', cleanup);
+                // A signal already aborted never fires the listener above.
+                if (req.signal.aborted) cleanup();
+            },
+            // The reader let go without an abort on the request signal.
+            cancel() {
+                teardown?.();
             },
         });
 

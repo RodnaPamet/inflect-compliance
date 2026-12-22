@@ -7,7 +7,8 @@
  *   • CANCELED is exempt (cancelling is not completing).
  *   • A task WITHOUT a reviewer closes in one step (unchanged).
  *   • Watching a task delivers comment/status/assign activity to the
- *     watcher's bell (a Notification row), never to the actor.
+ *     watcher's bell (a Notification row), never to the actor, and only
+ *     while the watcher is an ACTIVE member.
  */
 import { PrismaClient, Role, MembershipStatus } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -26,6 +27,7 @@ const TENANT = `t-${TAG}`;
 
 let reviewerId: string;
 let actorId: string;
+let leaverId: string;
 let ctxActor: ReturnType<typeof makeRequestContext>;
 let ctxReviewer: ReturnType<typeof makeRequestContext>;
 /** A plain EDITOR — write access but NOT admin. The opt-out hole is about an
@@ -47,6 +49,7 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
         await db.tenant.upsert({ where: { id: TENANT }, update: {}, create: { id: TENANT, name: `t ${TAG}`, slug: TENANT } });
         actorId = await makeUser('actor');
         reviewerId = await makeUser('reviewer');
+        leaverId = await makeUser('leaver');
         ctxActor = makeRequestContext('OWNER', { tenantId: TENANT, tenantSlug: TENANT, userId: actorId });
         ctxReviewer = makeRequestContext('OWNER', { tenantId: TENANT, tenantSlug: TENANT, userId: reviewerId });
         ctxEditor = makeRequestContext('EDITOR', { tenantId: TENANT, tenantSlug: TENANT, userId: actorId });
@@ -58,7 +61,7 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
                 await db.$executeRawUnsafe(`DELETE FROM "${t}" WHERE "tenantId" = $1`, TENANT);
             }
             await db.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" = $1`, TENANT);
-            await db.$executeRawUnsafe(`DELETE FROM "User" WHERE "id" = ANY($1)`, [actorId, reviewerId]);
+            await db.$executeRawUnsafe(`DELETE FROM "User" WHERE "id" = ANY($1)`, [actorId, reviewerId, leaverId]);
             await db.$executeRawUnsafe(`DELETE FROM "Tenant" WHERE "id" = $1`, TENANT);
         } catch (e) { void e; }
         await db.$disconnect().catch(() => {});
@@ -247,5 +250,24 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
             where: { tenantId: TENANT, userId: reviewerId, type: 'TASK_WATCH_UPDATE', message: { contains: 'comment' } },
         });
         expect(notif).not.toBeNull();
+    });
+
+    it('a watcher who is no longer an active member is not notified; the others are', async () => {
+        const task = await createTask(ctxActor, { title: 'Watched by a leaver', type: 'TASK' });
+        await addTaskWatcher(ctxActor, task.id, reviewerId);
+        await addTaskWatcher(ctxActor, task.id, leaverId);
+        // Leaving keeps the watch row: it is what they watched, not a right to hear more.
+        await db.tenantMembership.updateMany({
+            where: { tenantId: TENANT, userId: leaverId },
+            data: { status: MembershipStatus.DEACTIVATED },
+        });
+
+        await addTaskComment(ctxActor, task.id, 'for the people still here');
+
+        const bells = await db.notification.findMany({
+            where: { tenantId: TENANT, type: 'TASK_WATCH_UPDATE', linkUrl: { endsWith: task.id } },
+            select: { userId: true },
+        });
+        expect(bells.map((b) => b.userId)).toEqual([reviewerId]);
     });
 });

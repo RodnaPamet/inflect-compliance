@@ -67,7 +67,11 @@ describe('moduleOfJobName', () => {
         // campaign dispatch and the opt-out push to the marketing sink;
         // P09.3a: recording what the sink reported about its messages;
         // P11.3a: the sweep of its automation rules.
+        // Islestone A2d: PM's purge and sort-key rebalance, enqueued per
+        // workspace by Platform's nightly module-maintenance-dispatch.
         expect(moduleJobs).toEqual([
+            'pm-work-item-purge',
+            'pm-work-item-sortkey-rebalance',
             'crm-deal-stage-changed',
             'crm-channel-sync',
             'crm-mail-reply-send',

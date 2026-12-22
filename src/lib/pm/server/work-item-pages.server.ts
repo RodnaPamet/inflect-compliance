@@ -1,0 +1,46 @@
+/**
+ * What every PM work-item page reads on the server (Islestone module A3;
+ * Islestone's `work-item-pages.server.ts`, same licensor): the request
+ * context (`getTenantCtx`: membership, the workspace MFA gate and the module
+ * gate the API asks) and the view configuration the client renders with,
+ * with what the page offers the reader. A refusal is a 404, never a page that
+ * names what the reader may not do.
+ */
+import { getTenantCtx } from '@/app-layer/context';
+import type { RequestContext } from '@/app-layer/types';
+import { getPmWorkItemViewConfig, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
+import { isAppError } from '@/lib/errors/types';
+import type { WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
+
+export async function pmWorkItemPageContext(tenantSlug: string): Promise<{ ctx: RequestContext; config: WorkItemViewConfig; affordances: WorkItemAffordances }> {
+    try {
+        const ctx = await getTenantCtx({ tenantSlug });
+        const config = await getPmWorkItemViewConfig(ctx);
+        return { ctx, config, affordances: workItemAffordances(ctx) };
+    } catch (err) {
+        // `next/navigation` is reached dynamically: nothing under `src/lib` may
+        // import a Next-only module statically (the worker bundles this tree).
+        if (isAppError(err) && (err.status === 404 || err.status === 403)) (await import('next/navigation')).notFound();
+        throw err;
+    }
+}
+
+/** The page's address filters as the filter system reads them (comma-joined strings). */
+export function serverFiltersOf(searchParams: Record<string, string | string[] | undefined>): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(searchParams)) {
+        const v = Array.isArray(value) ? value[0] : value;
+        if (typeof v === 'string' && v !== '') out[key] = v;
+    }
+    return out;
+}
+
+/** Run a page read; a 404 or 403 from the usecase is the page's 404. */
+export async function orNotFound<T>(read: () => Promise<T>): Promise<T> {
+    try {
+        return await read();
+    } catch (err) {
+        if (isAppError(err) && (err.status === 404 || err.status === 403)) (await import('next/navigation')).notFound();
+        throw err;
+    }
+}

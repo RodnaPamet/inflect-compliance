@@ -1122,7 +1122,7 @@ sub-phases it brings and its rough size.
 |---|---|---|---|
 | A1 (built) | Work core model: teams, states, projects, keys, types, items, relations, labels, `PmComment`, watchers, links | 2.1 | L |
 | A2 (in four parts) | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
-| A3 | List, board, detail, My Work | 2.3 | L |
+| A3 (in four parts) | List, board, detail, My Work | 2.3 | L |
 | A4 | The module's settings | decision 55 | M |
 | A5 | Custom fields and saved views | 2.4 | M |
 | A6 | Cycles, the transition record, burn-up, rollover | 2.5a | M |
@@ -1318,6 +1318,158 @@ As built (A2c, comments, watchers, links and the Activity):
   rule, every module writer of a noticed table records a notice, with two
   exemptions and their reasons (a restore's re-placed row, and a member
   removal's unassignment in Platform's transaction).
+
+As built (A2d, the purge and the rebalance):
+- **A module's nightly jobs go through a Platform fan-out.** A module job runs
+  for one workspace and only while it holds the module, and the registry
+  refuses one naming no workspace, so a module cannot schedule a sweep. The
+  manifest names `nightlyJobs`; `module-maintenance-dispatch` (03:25 UTC)
+  enqueues each once a day for every live workspace holding the module
+  (`listWorkspacesHoldingModule`, at most 5,000, a pass past it logged), its
+  job id naming the job, workspace and day, so a second pass enqueues nothing.
+- **The purge** (`pm-work-item-purge`, `work-item-purge.ts`): items deleted
+  more than 30 days ago in batches of 500, each batch and the rows naming one
+  of them as a parent locked in id order, a surviving child detached first;
+  then each project deleted more than 30 days ago with all its items. One
+  counts-only `WORK_ITEM_PURGED` a run. Time entries (A20) will leave a
+  tombstone, as Islestone's decision 281 did.
+- **The rebalance** (`pm-work-item-sortkey-rebalance`): each project holding a
+  key past `SORT_KEY_REBALANCE_LENGTH` (asked one project at a time, an
+  index-only probe each), its whole order read first, deleted rows included,
+  then every row locked in id order and rewritten; no version moves.
+- **Plans and notices**: three plan checks with Islestone's budgets; the purge's
+  two deletes and the rebalance's rewrite are exempt from the notice rule, no
+  view showing what they change.
+
+As built (A3a; A3 lands in four parts: a, the data layer, the list and the
+create dialog; b, the detail; c, the board; d, My Work):
+- **The pages.** `/pm/work-items` (every item the reader sees) and
+  `/pm/projects/<key>` (one project's), both `WorkItemsView` on
+  `EntityListPage`, and `/pm/projects`, the projects the reader sees. Each
+  reads its context on the server (`pmWorkItemPageContext`: `getTenantCtx`,
+  then `getPmWorkItemViewConfig`); a refusal is a 404. The rail gains Work
+  items and Projects, each behind its key.
+- **One configuration, one roster.** The view configuration (projects,
+  teams, live states, types, labels) is read once on the server, so filter
+  options never depend on which rows a page loaded; the pickers read
+  `GET /pm/members`, the ACTIVE members holding a module role that sees the
+  projects (`PmMemberRepository.listNameable`, the rule every write that
+  names a person asks). What the page offers is `workItemAffordances`, the
+  keys the usecases assert, asked on the server; no component asks a role.
+- **One query, one cache.** `useWorkItemList` (cursor pages through
+  `useSWRInfinite`, registered with `work-item-cache.ts`) and
+  `useWorkItemMutations` (optimistic with rollback, `If-Match` on every
+  versioned write through `pmSend`, a version conflict retried once when the
+  fields it changes did not move, deletes through the undo toast) are
+  Islestone's, cut to A2's writes. The live placement arrives with A28.
+- **Filters in the address.** The shared filter system over the server
+  page's `searchParams` (`serverFilters`), so the first render of a
+  navigation reads the page it lands on: category, state (on a project's
+  page), priority, type, label, assignee, project and the due windows.
+- **The create dialog.** A2's fields; the description is plain text the
+  server keeps as an item-text document by its lines (its editor arrives with
+  A12). A refused create keeps the text and shows the server's sentence.
+- **Copy** is `modules.pm.workItems.*` and `modules.pm.nav.*`, English and
+  Bulgarian.
+
+As built (A3b, the detail):
+- **One detail, two frames.** `WorkItemDetail` is the item's page at
+  `/pm/work-items/<key>` (read by key on the server; an old key from a move
+  redirects to the current one, a missing or unseen item is a 404) and the
+  sheet a list row opens, so the list keeps its place. Both read the item
+  through `useWorkItem`, registered with the work-item cache, so a write in
+  either places the row in every mounted list.
+- **What it shows.** The title (edited in place, saved on the version read),
+  the state, assignee, priority, type, due and start dates, labels, the
+  description (plain text by its lines until A12's editor), sub-items, blocks
+  and blocked-by relations, links, watchers, comments and the activity. An
+  archived project's item is read-only; a reader gets disabled pickers and no
+  editors.
+- **Comments carry their affordances.** `listComments` answers each
+  comment's `affordances` (`commentAffordances`, the rule the edit and
+  delete usecases assert), so the panel offers Edit and Delete only where the
+  server would take them. A delete goes through the undo toast.
+- **The draft keeps its basis.** A title edit that has started follows the
+  server only while untouched (`draftBasis`), and is saved on the version it
+  started from; a conflict shows the server's row with the toast.
+- **Copy** is `modules.pm.workItems.detail.*`, `.activity.*`, `.relation.*`
+  and `.subItems.*`, English and Bulgarian.
+
+As built (A3c, the board; owner decision 847: Islestone's board is ported with
+pragmatic-drag-and-drop):
+- **The board.** "List / Board" on the work-item views, remembered per view in
+  the browser with the board's swimlanes. A project's board has one column per
+  live state of its team, grouped by category; the workspace's has one column
+  per category, a drop taking the item's own team's default state of it. Each
+  column reads the shared list query with its own state, so a move is in the
+  list and the detail at once. The board and its library load only when the
+  board opens (`next/dynamic`), so the list's first load carries neither.
+- **Moving a card.** By pointer (`@atlaskit/pragmatic-drag-and-drop` 4.0.0,
+  its hitbox 3.0.0 and auto-scroll 3.2.1, Apache-2.0, exact versions), by
+  keyboard (Space to pick up, the arrows, Space to drop, Escape to cancel,
+  every step announced in a named live region), or by the card's "Move to"
+  menu. A move is the module's one move route (`POST …/move`, the new state
+  and the neighbour it landed beside, `If-Match`), shown at once from the
+  client's fractional key and replaced by the server's answer; a refused move
+  rolls back with the server's sentence. The moved card holds focus until the
+  person moves it.
+- **Swimlanes** by assignee, priority, type, label or project. A drop across
+  lanes changes the assignee (with the assign key), the priority or the type;
+  label and project lanes are fixed. Lanes for cycles, milestones, waiting on
+  and custom fields arrive with their areas.
+- **Copy** is `modules.pm.workItems.board.*`, `.layout.*` and `.lanes.*`,
+  English and Bulgarian.
+
+As built (A3d, My Work and the home):
+- **The home is My Work** for a reader of work items (`pm_work_items.view`);
+  anyone else who reaches the module sees its name, as F1 left it. The page
+  asks the module's own key first, as the access route does.
+- **Four sections**: assigned to me, created by me, watching and due soon
+  (open, overdue or due within `DUE_SOON_DAYS`), each its own read of the
+  shared list query under one filter toolbar, with its count, its own empty
+  state and an explicit "Load more". Closed categories are hidden unless the
+  category filter names some. "To review" and "Waiting on me" arrive with
+  reviews and waiting on.
+- **Copy** is `modules.pm.workItems.myWork.*`, English and Bulgarian.
+
+As built (A4a, settings: teams, workflows, types and labels):
+- **The module's section of the admin console** (decision 822): the pages
+  `admin/pm` (sections and counts), `admin/pm/teams`, `admin/pm/teams/[teamId]`
+  (the team's workflow), `admin/pm/work-item-types` and `admin/pm/labels`,
+  behind the module gate in the section's layout. Each page asks the module's
+  `pm_admin.view` through `ADMIN_PAGE_REQUIREMENTS`, whose PM rows admit
+  every product membership role (`LAYERED_ADMIN_SECTION_ROLES`, beside the
+  edge's refused confined roles in `layered-admin-section.ts`), so the
+  person's role in the module decides, never their inflect role.
+- **Writes are A2's routes** (`pm_admin.manage`). Each page hands its
+  component `workConfigAffordances`, asked on the server, and the component
+  offers a write only where it is true. Deletes (a team, a state with the
+  state its items move to, a label) go through the undo toast; a refusal is
+  shown as the server words it (`reason`).
+- **Cut to A2**: names only (icon, colour and order stay the API's); no
+  estimate unit, field sets, review steps or Question preset, which arrive
+  with their parts.
+- **Reaching it**: the admin landing lists the section through the
+  manifest's `adminNavigation` for a holder of `pm_admin.view`; a module
+  Admin whose inflect role the console landing refuses reaches it from the
+  module's home, which links it for the same key.
+- **Copy** is `modules.pm.settings.*` and two back labels
+  (`common.parentLabels.pmSettings`, `pmTeams`), English and Bulgarian.
+
+As built (A4b, projects):
+- **`admin/pm/projects`**: every project, archived ones included, with its
+  key prefix and team; create, rename, archive behind a typed confirmation
+  (the key prefix, `TypedConfirmModal`) and unarchive, on A2's routes and
+  their keys (`pm_projects.create`, `.edit`, `.archive`). Delete, restore and
+  a key-prefix change stay the API's. The landing page counts live projects.
+- **One create dialog** (`ProjectCreateDialog`): a team, a name and an
+  upper-case key prefix; with no team it refuses to submit and links the
+  module's Teams settings only when the server handed the link
+  (`pm_admin.view`). The Projects page offers the same dialog to a holder of
+  `pm_projects.create` (`mayCreateProject`, asked on the server) and reads the
+  page again after a create.
+- **Cut to A2**: no due date, initiative, custom fields, rates or templates;
+  each arrives with its part.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
