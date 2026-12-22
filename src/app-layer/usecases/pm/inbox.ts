@@ -8,7 +8,9 @@
  * A row is shown, and counted, only while the caller may still see what it is
  * about. The row names it in its key (`bellSubject`), so the record is asked
  * again on every read: a deleted item, an item in a project out of the
- * caller's reach, and a request once they no longer read intake are left out.
+ * caller's reach, a request once they no longer read intake, a submitted
+ * timesheet once they no longer approve weeks, and one's own once they no longer
+ * record time are left out.
  * A page can therefore be shorter than its limit; the cursor goes on from the
  * last row read, not the last one shown.
  *
@@ -20,6 +22,7 @@ import { bellSubject } from '@/app-layer/domain/pm/bell-key';
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
 import { mayReadIntake } from '@/app-layer/policies/pm/intake';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { mayApproveTime, mayTrackTime } from '@/app-layer/policies/pm/time';
 import { mayReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { INBOX_ORDER, PmInboxRepository, type InboxChange } from '@/app-layer/repositories/pm/PmInboxRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -49,8 +52,8 @@ async function visibleOf<T extends Keyed>(db: PrismaTx, ctx: RequestContext, row
     const itemIds = mayReadWorkItems(ctx) ? [...new Set(named.flatMap(({ subject }) => (subject?.about === 'workItem' ? [subject.id] : [])))] : [];
     const items = itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, resolveProjectVisibility(ctx), itemIds) : [];
     const seen = new Set(items.map((i) => i.id));
-    const intake = mayReadIntake(ctx);
-    return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' ? seen.has(subject.id) : intake)).map(({ row }) => row);
+    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx) };
+    return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' ? seen.has(subject.id) : reads[subject.about])).map(({ row }) => row);
 }
 
 const unreadIn = async (db: PrismaTx, ctx: RequestContext) => (await visibleOf(db, ctx, await PmInboxRepository.unreadKeys(db, ctx, INBOX_COUNT_CAP))).length;

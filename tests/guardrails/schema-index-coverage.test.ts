@@ -334,6 +334,14 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             "TimeEntryRepository.itemPage pages an item's entries, newest first (equality on tenantId and workItemId, ORDER BY "
             + 'workDate desc, id with a keyset cursor, take 51), and itemTotals sums them.',
     },
+    // ── The PM module's timesheets (Islestone module A20a) ─────────
+    {
+        model: 'Timesheet',
+        fields: ['tenantId', 'status', 'weekStart'],
+        justification:
+            'repositories/pm/TimesheetRepository.ts::page lists the weeks waiting for a decision, oldest first, and those decided in the last '
+            + '12 weeks (equality on tenantId, status one or IN, a range on weekStart, ORDER BY weekStart, id with a keyset cursor).',
+    },
     {
         model: 'IntakeInboundEmail',
         fields: ['tenantId', 'projectId', 'createdAt'],

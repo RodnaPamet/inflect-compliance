@@ -10,6 +10,8 @@
  * "waiting on", a mention, a review asked of them and an item returned. A DAILY choice leaves the bell to the digest.
  * Several items assigned to one person by one action are one email.
  *
+ * A returned timesheet (A20a) is the person's own, so it goes one by one.
+ *
  * Every row names the module (`sourceModules`), so the outbox sends it only
  * while the workspace still holds it.
  */
@@ -103,4 +105,23 @@ export async function mailPmNotices(db: PrismaTx, ctx: RequestContext, notices: 
         if (written) enqueued += 1;
     }
     return enqueued;
+}
+
+/** A timesheet returned, or reopened once approved, to its person at once (A20a): the week and who, never the explanation. */
+export async function mailTimesheetReturned(
+    db: PrismaTx,
+    ctx: RequestContext,
+    week: { id: string; version: number; weekStart: string },
+    to: MailContact,
+    { who, reopened, path }: { who: string | null; reopened: boolean; path: string },
+): Promise<void> {
+    await enqueueEmail(db, {
+        tenantId: ctx.tenantId,
+        type: 'PM_TIMESHEET_RETURNED',
+        toEmail: to.email,
+        entityId: `${week.id}:${week.version}`,
+        payload: { module: 'PM', fields: { name: to.name || to.email, who, week: week.weekStart, reopened: reopened ? 'yes' : null, link: appLink(path) } },
+        sourceModules: ['PM'],
+        requestId: ctx.requestId,
+    });
 }
