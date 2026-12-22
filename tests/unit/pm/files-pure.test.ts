@@ -1,15 +1,22 @@
 /**
- * The pure rules of the PM module's files (Islestone module A31a; Islestone's
- * `tests/unit/files/{detect,limits,tus-limits,startup-file-storage}.test.ts`,
+ * The pure rules of the PM module's files (Islestone modules A31a and A31b; Islestone's
+ * `tests/unit/files/{detect,limits,tus-limits,startup-file-storage,attachment-web}.test.ts`,
  * sub-phases 4.4a and 4.4b, same licensor; its owner decisions 450, 453 and
  * 454): the stored type comes from the bytes, never from the browser or the
  * name; what is refused; the limits and the counter; the object keys; how a
  * scanner's answer is read; the upload's headers; a deployment that could not
- * check a file does not start.
+ * check a file does not start; what may be served, the local store's token and
+ * the headers of a streamed file.
  */
+import { Readable } from 'node:stream';
+
 import { cleanFileName } from '@/app-layer/usecases/pm/file-upload';
 import { fileCheckSlot } from '@/lib/pm/files/check-slots';
 import { FILE_CHECK_CONCURRENCY, stagedUploadPath } from '@/lib/pm/files/config';
+import { previewKindOf } from '@/lib/pm/files/attachments';
+import { createDownloadToken, downloadTokenHolds } from '@/lib/pm/files/download-token';
+import { fileResponse } from '@/lib/pm/files/http';
+import { assertServable, servableRefusal } from '@/lib/pm/files/servable';
 import { DETECTION_HEAD_BYTES, detectContentType, extensionOf, looksLikeText, OCTET_STREAM, refusedFile, TEXT_PLAIN } from '@/lib/pm/files/detect';
 import { assertPmFileKey, derivedKey, isHeldKey, parsePmFileKey, storedFileKey } from '@/lib/pm/files/keys';
 import { effectiveLimits, limitsRefusal, promote, release, remove, reserve } from '@/lib/pm/files/limits';
@@ -233,5 +240,78 @@ describe('a production process with PM_FILES=1', () => {
 
     it('closed, or outside production, asks for nothing', () => {
         expect([checkProductionPmFiles({ NODE_ENV: 'production' }), checkProductionPmFiles({ NODE_ENV: 'development', PM_FILES: '1' })]).toEqual([{ ok: true }, { ok: true }]);
+    });
+});
+
+describe('what may be served (A31b)', () => {
+    const at = { tenantId: 't1', storedFileId: 'f1', createdAt: new Date('2026-12-22T00:00:00Z') };
+    const clean = storedFileKey(at, 'pm-files');
+    const held = storedFileKey(at, 'pm-held');
+
+    it.each([
+        ['a clean file', { check: 'CLEAN', allowedAt: null, storageKey: clean }, null],
+        ['one a person allowed', { check: 'UNCHECKED', allowedAt: new Date(), storageKey: clean }, null],
+        ['one still being checked', { check: 'PENDING', allowedAt: null, storageKey: null }, 'FILE_CHECKING'],
+        ['a clean one with no key yet', { check: 'CLEAN', allowedAt: null, storageKey: null }, 'FILE_CHECKING'],
+        ['a quarantined one', { check: 'QUARANTINED', allowedAt: null, storageKey: held }, 'FILE_HELD'],
+        ['an unchecked one', { check: 'UNCHECKED', allowedAt: null, storageKey: held }, 'FILE_HELD'],
+        ['a held object, whatever its row says', { check: 'CLEAN', allowedAt: new Date(), storageKey: held }, 'FILE_HELD'],
+    ] as const)('%s', (_what, file, refusal) => {
+        expect(servableRefusal(file)).toBe(refusal);
+    });
+
+    it('refuses with a 409 while the check runs and a 403 once held', () => {
+        const refused = (file: Parameters<typeof servableRefusal>[0]) => {
+            try {
+                assertServable(file);
+            } catch (err) {
+                return [(err as { status: number }).status, (err as { details: { reason: string } }).details.reason];
+            }
+            return 'served';
+        };
+        expect([refused({ check: 'PENDING', allowedAt: null, storageKey: null }), refused({ check: 'QUARANTINED', allowedAt: null, storageKey: held }), refused({ check: 'CLEAN', allowedAt: null, storageKey: clean })]).toEqual([[409, 'FILE_CHECKING'], [403, 'FILE_HELD'], 'served']);
+    });
+
+    it('previews the four images and a PDF, never an SVG, a page or text', () => {
+        expect(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'].map(previewKindOf)).toEqual(['image', 'image', 'image', 'image', 'pdf']);
+        expect(['image/svg+xml', 'image/tiff', 'text/html', TEXT_PLAIN, OCTET_STREAM, null].map(previewKindOf)).toEqual([null, null, null, null, null, null]);
+    });
+});
+
+describe("the local store's download token (A31b)", () => {
+    const subject = { tenantId: 't1', attachmentId: 'a1', userId: 'u1' };
+    const now = new Date('2026-12-22T10:00:00Z');
+    const later = (seconds: number) => new Date(now.getTime() + seconds * 1000);
+
+    it('holds for its person, file and workspace for five minutes, and not before it was issued', () => {
+        const token = createDownloadToken(subject, now);
+        expect([0, 300, 301, -1].map((s) => downloadTokenHolds(token, subject, later(s)))).toEqual([true, true, false, false]);
+        const others = [{ ...subject, userId: 'u2' }, { ...subject, attachmentId: 'a2' }, { ...subject, tenantId: 't2' }];
+        expect(others.map((o) => downloadTokenHolds(token, o, now))).toEqual([false, false, false]);
+    });
+
+    it('is not made longer by changing when it was issued, nor by nonsense', () => {
+        const [, mac] = createDownloadToken(subject, now).split('.');
+        const forged = `${Math.floor(later(600).getTime() / 1000).toString(36)}.${mac}`;
+        expect([forged, '', '.', `x.${mac}`, `${mac}`, 'a.b.c'].map((t) => downloadTokenHolds(t, subject, later(600)))).toEqual([false, false, false, false, false, false]);
+    });
+});
+
+describe('a streamed file (A31b)', () => {
+    const respond = (disposition: 'attachment' | 'inline', byteCount: number | null) => fileResponse({ body: Readable.from([Buffer.from('abc')]), contentType: 'image/webp', byteCount, fileName: 'план.webp', disposition });
+
+    it('runs as nothing, is cached by its reader alone when shown, and never when downloaded', async () => {
+        const shown = respond('inline', null);
+        expect(await shown.text()).toBe('abc');
+        expect(['content-type', 'x-content-type-options', 'content-security-policy', 'cross-origin-resource-policy', 'cache-control', 'content-length'].map((h) => shown.headers.get(h))).toEqual([
+            'image/webp',
+            'nosniff',
+            "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+            'same-origin',
+            'private, max-age=300',
+            null,
+        ]);
+        const saved = respond('attachment', 3);
+        expect([saved.headers.get('cache-control'), saved.headers.get('content-length'), saved.headers.get('content-disposition')?.split(';')[0]]).toEqual(['private, no-store', '3', 'attachment']);
     });
 });

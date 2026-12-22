@@ -9,6 +9,7 @@
 import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-purge';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
+import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
 import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
 import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
@@ -189,6 +190,21 @@ export async function runPmFileCheck(payload: { tenantId: string; uploadId: stri
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-check' });
     const { outcome } = await fileCheckSlot(() => checkUpload(ctx, payload.uploadId, { scheduleRetry: (delay) => queueFileCheck(payload.tenantId, payload.uploadId, delay) }));
     return { outcome };
+}
+
+/**
+ * Make one available image's thumbnail and stripped preview copy
+ * (`pm-file-thumbnail`, A31b). It holds the image in memory, so it takes a
+ * check's slot; `null` when `PM_FILES` closed since it was queued.
+ */
+export async function runPmFileThumbnail(payload: { tenantId: string; storedFileId: string }): Promise<FileThumbnailOutcome | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { makeFileThumbnail } = await import('@/app-layer/usecases/pm/file-thumbnail');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-thumbnail' });
+    return fileCheckSlot(() => makeFileThumbnail(ctx, payload.storedFileId));
 }
 
 /** Every quarter of an hour, queue one workspace's due checks, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a). */
