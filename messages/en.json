@@ -31900,6 +31900,7 @@
             "unknownAddress": "That address is not a work item you can see.",
             "createTitle": "Create work items from shapes",
             "createDescription": "One work item for each shape. Each shape becomes its work item, in the same place and with its connectors.",
+            "createDescriptionElectrical": "One work item for each row: a symbol or a string is linked to its work item, a text becomes a work item shape in its place, and a bill of materials line's work item is placed on the canvas.",
             "titles": "Titles",
             "rowTitle": "Title {number, number}",
             "titleRequired": "Give every work item a title.",
@@ -34845,7 +34846,16 @@
               "drawnLengthM": "Drawn length (m)",
               "note": "Note"
             }
-          }
+          },
+          "choose": "Choose {name} for work items",
+          "create": "Create work items",
+          "createCount": "Create work items ({count, number})",
+          "titles": {
+            "symbol": "Install {name}{product}",
+            "string": "Mount and connect string {name}{modules}",
+            "line": "Supply {quantity} × {item}: {description}"
+          },
+          "noRoom": "This canvas takes {room, plural, one {# more work item} other {# more work items}}."
         },
         "layout": {
           "hint": "A grid of modules on the plan. Its size follows the module size and the drawing's scale; without both it is drawn not to scale.",
@@ -34893,6 +34903,20 @@
           "cancelMeasure": "Cancel",
           "scale": "Scale (canvas units per metre)",
           "scaleHint": "Set from a measured line, or typed."
+        },
+        "workItem": {
+          "heading": "Work item",
+          "loading": "Loading…",
+          "noAccess": "No access",
+          "none": "Not linked to a work item",
+          "link": "Link…",
+          "unlink": "Unlink",
+          "create": "Create work item",
+          "full": "This canvas already holds as many work items as it can.",
+          "linkTitle": "Link to a work item",
+          "linkDescription": "The symbol shows the work item's key, and the work item lists this canvas.",
+          "searchLabel": "Find a work item",
+          "linkSubmit": "Link"
         }
       },
       "import": {
