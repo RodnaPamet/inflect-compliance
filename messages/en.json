@@ -342,7 +342,9 @@
       "aiFeatures": "AI features",
       "erpLedger": "General ledger",
       "erpJournals": "Journals",
-      "erpBank": "Bank"
+      "erpBank": "Bank",
+      "erpPayments": "Payments",
+      "erpCash": "Cash"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -12571,7 +12573,8 @@
       "VENDOR": "Vendor",
       "INCIDENT": "Incident",
       "ACCOUNT": "Account",
-      "DEAL": "Deal"
+      "DEAL": "Deal",
+      "PAYMENT_BATCH": "Payment batch"
     },
     "checklist": {
       "heading": "Steps",
@@ -22395,7 +22398,18 @@
       "erp_bank_feed_checkpoint": "Bank feed checkpoint",
       "erp_bank_match": "Bank match",
       "erp_bank_match_movement": "Bank match transaction",
-      "erp_bank_match_target": "Bank match target"
+      "erp_bank_match_target": "Bank match target",
+      "erp_payee": "Payee",
+      "erp_payment_limit": "Payment limit",
+      "erp_payment_obligation": "Amount to pay",
+      "erp_payment_batch": "Payment batch",
+      "erp_payment_instruction": "Payment",
+      "erp_payment_approval": "Payment approval",
+      "erp_payment_dispatch": "Payment dispatch",
+      "erp_payment_notice": "Payment notice",
+      "erp_cash_box": "Cash box",
+      "erp_cash_voucher": "Cash voucher",
+      "erp_cash_count": "Cash count"
     }
   },
   "workspaceText": {
@@ -28387,7 +28401,9 @@
         "accounting": "Accounting",
         "ledger": "Ledger",
         "journals": "Journals",
-        "bank": "Bank"
+        "bank": "Bank",
+        "payments": "Payments",
+        "cash": "Cash"
       },
       "overview": {
         "title": "ERP",
@@ -29316,6 +29332,20 @@
           "revoked": "The consent is revoked.",
           "revokedNotReleased": "The feed is stopped here. The bank did not confirm that it ended the consent, so end it at the bank as well."
         }
+      },
+      "paymentsNav": {
+        "label": "Payments",
+        "batches": "Batches",
+        "amounts": "Amounts to pay",
+        "payees": "Payees",
+        "limits": "Limits"
+      },
+      "cashNav": {
+        "label": "Cash",
+        "forecast": "Forecast",
+        "boxes": "Cash boxes",
+        "vouchers": "Vouchers",
+        "counts": "Counts"
       }
     },
     "org": {

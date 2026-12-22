@@ -2,7 +2,7 @@
  * Cash clearing a payment (Inflect Business P21.3). Only an APPROVED bank
  * match settles one, in the match's own transaction: whatever a bank or a
  * provider says, a payment is settled when its money is on the statement and
- * a second person matched it to what it paid (P20.3).
+ * it was matched to what it paid, by two people unless the workspace lets one (P20.3, P20.4).
  *
  * Which payment the money was is decided only when it is certain: the same
  * bank account, booked once the payment had left, the same item, the exact

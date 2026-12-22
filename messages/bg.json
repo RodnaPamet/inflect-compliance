@@ -342,7 +342,9 @@
       "aiFeatures": "ИИ функции",
       "erpLedger": "Главна книга",
       "erpJournals": "Журнали",
-      "erpBank": "Банка"
+      "erpBank": "Банка",
+      "erpPayments": "Плащания",
+      "erpCash": "Парични средства"
     },
     "sections": {
       "accessReviews": "Прегледи на достъпа",
@@ -12571,7 +12573,8 @@
       "VENDOR": "Доставчик",
       "INCIDENT": "Инцидент",
       "ACCOUNT": "Акаунт",
-      "DEAL": "Сделка"
+      "DEAL": "Сделка",
+      "PAYMENT_BATCH": "Пакет плащания"
     },
     "checklist": {
       "heading": "Стъпки",
@@ -22395,7 +22398,18 @@
       "erp_bank_feed_checkpoint": "Контролна точка на банков канал",
       "erp_bank_match": "Банково равнение",
       "erp_bank_match_movement": "Транзакция в банково равнение",
-      "erp_bank_match_target": "Предназначение в банково равнение"
+      "erp_bank_match_target": "Предназначение в банково равнение",
+      "erp_payee": "Получател",
+      "erp_payment_limit": "Лимит за плащания",
+      "erp_payment_obligation": "Сума за плащане",
+      "erp_payment_batch": "Пакет плащания",
+      "erp_payment_instruction": "Плащане",
+      "erp_payment_approval": "Одобрение на плащания",
+      "erp_payment_dispatch": "Изпращане на плащания",
+      "erp_payment_notice": "Известие за плащане",
+      "erp_cash_box": "Каса",
+      "erp_cash_voucher": "Касов ордер",
+      "erp_cash_count": "Преброяване на каса"
     }
   },
   "workspaceText": {
@@ -28387,7 +28401,9 @@
         "accounting": "Счетоводство",
         "ledger": "Главна книга",
         "journals": "Журнали",
-        "bank": "Банка"
+        "bank": "Банка",
+        "payments": "Плащания",
+        "cash": "Парични средства"
       },
       "overview": {
         "title": "ERP",
@@ -29316,6 +29332,20 @@
           "revoked": "Съгласието е оттеглено.",
           "revokedNotReleased": "Каналът е спрян тук. Банката не потвърди, че е прекратила съгласието, затова го прекратете и в банката."
         }
+      },
+      "paymentsNav": {
+        "label": "Плащания",
+        "batches": "Пакети",
+        "amounts": "Суми за плащане",
+        "payees": "Получатели",
+        "limits": "Лимити"
+      },
+      "cashNav": {
+        "label": "Парични средства",
+        "forecast": "Прогноза",
+        "boxes": "Каси",
+        "vouchers": "Касови ордери",
+        "counts": "Преброявания"
       }
     },
     "org": {

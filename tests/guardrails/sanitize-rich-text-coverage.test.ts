@@ -298,6 +298,14 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpBankMovement: { usecases: ['src/app-layer/usecases/erp/bank-statements.ts'], sanitizer: 'sanitizePlainText' },
     // P20.2 — a person's note on a bank match, sanitised in `proposeErpBankMatch`.
     ErpBankMatch: { usecases: ['src/app-layer/usecases/erp/bank-matches.ts'], sanitizer: 'sanitizePlainText' },
+    // P21 — who is paid, what for and what a drawer's keeper wrote: each value a
+    // person typed goes through sanitizePlainText in its one writer, before it is
+    // checked. An account number is reduced to capitals and digits after that.
+    ErpPayee: { usecases: ['src/app-layer/usecases/erp/payment-payees.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPaymentObligation: { usecases: ['src/app-layer/usecases/erp/payment-obligations.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPaymentInstruction: { usecases: ['src/app-layer/usecases/erp/payment-batches.ts'], sanitizer: 'sanitizePlainText' },
+    ErpCashVoucher: { usecases: ['src/app-layer/usecases/erp/cash-vouchers.ts'], sanitizer: 'sanitizePlainText' },
+    ErpCashCount: { usecases: ['src/app-layer/usecases/erp/cash-counts.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,

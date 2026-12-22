@@ -68,6 +68,17 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpBankMatchMovement: 'tests/integration/erp-bank-matches.test.ts',
     ErpBankMatchTarget: 'tests/integration/erp-bank-matches.test.ts',
     ErpBankApprovalSetting: 'tests/integration/erp-bank-one-person.test.ts',
+    ErpPayee: 'tests/integration/erp-payment-payees.test.ts',
+    ErpPaymentLimit: 'tests/integration/erp-payment-limits.test.ts',
+    ErpPaymentObligation: 'tests/integration/erp-payment-obligations.test.ts',
+    ErpPaymentBatch: 'tests/integration/erp-payment-batches.test.ts',
+    ErpPaymentInstruction: 'tests/integration/erp-payment-batches.test.ts',
+    ErpPaymentApproval: 'tests/integration/erp-payment-approvals.test.ts',
+    ErpPaymentDispatch: 'tests/integration/erp-payment-dispatch.test.ts',
+    ErpPaymentNotice: 'tests/integration/erp-payment-dispatch.test.ts',
+    ErpCashBox: 'tests/integration/erp-cash-desk.test.ts',
+    ErpCashVoucher: 'tests/integration/erp-cash-desk.test.ts',
+    ErpCashCount: 'tests/integration/erp-cash-desk.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

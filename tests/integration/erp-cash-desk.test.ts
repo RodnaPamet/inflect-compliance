@@ -14,6 +14,7 @@ import { changeErpCashBoxCustodian, closeErpCashBox, createErpCashBox, getErpCas
 import { decideErpCashVoucher, getErpCashVoucher, listErpCashVouchers, proposeErpCashVoucher, type ErpCashVoucherInput } from '@/app-layer/usecases/erp/cash-vouchers';
 import { getErpCashCount, listErpCashCounts, recordErpCashCount, reviewErpCashCount } from '@/app-layer/usecases/erp/cash-counts';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
+import { reverseErpJournal } from '@/app-layer/usecases/erp/journals';
 import { getErpTrialBalance } from '@/app-layer/usecases/erp/ledger-reports';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -113,6 +114,14 @@ describe('cash boxes', () => {
 });
 
 describe('cash vouchers', () => {
+    test('a voucher\'s journal is not reversed on its own: the opposite voucher is recorded', async () => {
+        const v = await moved('RECEIPT', '40.00');
+        expect(await reasonOf(reverseErpJournal(await clerk(), v.journalId as string, { commandId: cmd(), entryDate: '2026-02-11' }))).toBe('ERP_CASH_JOURNAL_REVERSAL');
+        expect(await held()).toBe('40.00');
+        await moved('PAYMENT', '40.00', '2026-02-11');
+        expect(await held()).toBe('0.00');
+    });
+
     test('a receipt and a payment post one journal each when somebody else approves them, and neither is a fiscal receipt', async () => {
         const v = await propose('RECEIPT', '100.00', '2026-02-10', { fiscalReceiptRef: '  0012345 ', documentRef: 'R-1' });
         expect(v).toMatchObject({ number: 1, status: 'PROPOSED', journalId: null, fiscalReceipt: { isFiscalReceipt: false, typedReference: '0012345' } });

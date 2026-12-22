@@ -67,6 +67,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
     'parentLabels.erpBank',
+    'parentLabels.erpPayments',
+    'parentLabels.erpCash',
     'parentLabels.crmMarketing',
     'parentLabels.externalTools',
     'parentLabels.framework',
@@ -344,6 +346,13 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // P20.3: the bank's transactions and matches are reached from the bank overview.
     '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/payments/[batchId]': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/amounts': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/limits': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/payees': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/cash/boxes': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/counts': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/vouchers': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

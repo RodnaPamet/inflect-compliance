@@ -24,10 +24,10 @@ import { ERP_CASH_VOUCHER_KINDS, ERP_CASH_VOUCHER_REJECT_CODES, type ErpCashVouc
 import { minorAsText, parseAmountMinor } from '@/lib/erp/ledger';
 import { isUnique, lockErpBook, readBankBook } from './bank-accounts';
 import {
-    accountNames, assertCashBoxActive, assertCashCovers, assertCashDay, cashInvalid, cashText, ERP_CASH_SOURCE_SYSTEM, postedBalance, readCashBox,
+    accountNames, assertCashBoxActive, assertCashCovers, assertCashDay, cashInvalid, cashText, postedBalance, readCashBox,
     readCounterAccount, readOpenCashBook,
 } from './cash-boxes';
-import { postErpSourceEvent } from './journals';
+import { ERP_CASH_SOURCE_SYSTEM, postErpSourceEvent } from './journals';
 import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-guards';
 import {
     assertErpCommandId, assertErpTreasury, assertErpTreasuryPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId,

@@ -30,12 +30,14 @@ import {
     BoxArchive,
     BulletList,
     Calendar6,
+    ChartLine,
     CircleUser,
     GridIcon,
     InvoiceDollar,
     Magnifier,
     MarketingTarget,
     MoneyBills2,
+    PaperPlane,
     Msgs,
     OfficeBuilding,
     Receipt2,
@@ -80,6 +82,8 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/ledger': Book2,
     'erp/journals': BulletList,
     'erp/bank': MoneyBills2,
+    'erp/payments': PaperPlane,
+    'erp/cash': ChartLine,
     pm: SquareLayoutGrid5,
 };
 

@@ -162,6 +162,9 @@ export const MAIN_PAGES: readonly string[] = [
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
+    // P21: the payment batches and the cash forecast of a book, rail destinations.
+    '/erp/payments',
+    '/erp/cash',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -363,6 +366,15 @@ export const SUBPAGES: readonly string[] = [
     // P20.3: the bank's transactions and matches open from the bank overview.
     '/erp/bank/transactions',
     '/erp/bank/matches',
+    // P21: a batch opens from the payment list, the payees, amounts and limits
+    // beside it; the boxes, vouchers and counts open from the cash forecast.
+    '/erp/payments/[batchId]',
+    '/erp/payments/amounts',
+    '/erp/payments/limits',
+    '/erp/payments/payees',
+    '/erp/cash/boxes',
+    '/erp/cash/counts',
+    '/erp/cash/vouchers',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.

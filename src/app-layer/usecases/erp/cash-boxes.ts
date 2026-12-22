@@ -27,8 +27,6 @@ import { assertErpTreasury, assertErpTreasuryPerson, erpStaleVersion, holdsErpKe
 
 /** The most open cash boxes one book keeps. */
 export const ERP_CASH_BOXES_MAX = 50;
-/** The source system of every journal cash posts. */
-export const ERP_CASH_SOURCE_SYSTEM = 'ERP_CASH';
 
 const LABEL_MAX = 80;
 

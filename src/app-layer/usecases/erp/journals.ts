@@ -614,6 +614,8 @@ export async function discardErpJournal(ctx: RequestContext, journalId: string, 
 
 /** The source system a bank match's journal is posted under (P20.3). */
 export const ERP_BANK_SOURCE_SYSTEM = 'ERP_BANK';
+/** The source system a cash voucher's and a drawer count's journals are posted under (P21.1). */
+export const ERP_CASH_SOURCE_SYSTEM = 'ERP_CASH';
 
 /** Insert the reversal of a posted journal as a draft: the same lines, sides swapped. */
 async function insertReversal(
@@ -709,6 +711,9 @@ export async function reverseErpJournal(
             throw new ConflictError('Only a posted journal that is not itself a reversal is reversed.', { reason: 'ERP_JOURNAL_REVERSAL_INVALID' });
         }
         // Its reversal must also reopen what the match settled (P20.3).
+        if (original.source?.sourceSystem === ERP_CASH_SOURCE_SYSTEM) {
+            throw new ConflictError('This journal records cash in a cash box. Record the opposite voucher instead, so the box and the books agree.', { reason: 'ERP_CASH_JOURNAL_REVERSAL' });
+        }
         if (original.source?.sourceSystem === ERP_BANK_SOURCE_SYSTEM) {
             throw new ConflictError('This journal records a bank match. Unmatch it instead, which reverses it and reopens what it settled.', { reason: 'ERP_BANK_JOURNAL_UNMATCH', matchId: original.source.sourceId });
         }

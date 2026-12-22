@@ -816,6 +816,38 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpBankMatchMovement:
         'usecases/erp/bank-matches.ts reads what matches took of a set of transactions (equality on tenantId, movementId IN), ' +
         'served by [tenantId, movementId].',
+    ErpPayee:
+        'usecases/erp/payment-payees.ts lists one book\'s payees (equality on tenantId and bookId, optionally payeeStatus, ' +
+        'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, payeeStatus, createdAt]; who shares an account is read by ' +
+        '[tenantId, payeeAccountHash].',
+    ErpPaymentLimit:
+        'usecases/erp/payment-limits.ts lists one book\'s limits (equality on tenantId and bookId, optionally bankAccountId and ' +
+        'limitStatus, paged), served by [tenantId, bankAccountId, limitStatus]: a book keeps a handful per bank account.',
+    ErpPaymentObligation:
+        'usecases/erp/payment-obligations.ts lists one book\'s taxes and salaries to pay (equality on tenantId and bookId, ' +
+        'optionally kind and status, paged), served by [tenantId, bookId, obligationStatus, dueDay].',
+    ErpPaymentBatch:
+        'usecases/erp/payment-batches.ts lists one book\'s batches (equality on tenantId and bookId, optionally batchStatus, ' +
+        'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, batchStatus, createdAt]; a day\'s total reads ' +
+        '[tenantId, bankAccountId, executionDay].',
+    ErpPaymentInstruction:
+        'Read by batch (the unique [batchId, position]), by what it pays (tenantId and openItemId or obligationId IN, served by ' +
+        '[tenantId, openItemId] and [tenantId, obligationId]) and by the match that settled it ([tenantId, settledMatchId]).',
+    ErpPaymentApproval:
+        'usecases/erp/payment-approvals.ts reads one batch\'s decisions (batchId and revision, take 20), served by the unique ' +
+        '[batchId, revision, approverUserId] and [tenantId, batchId].',
+    ErpPaymentNotice:
+        'usecases/erp/payment-notices.ts reads one payment\'s notices (equality on tenantId and instructionId, ORDER BY createdAt ' +
+        'DESC, bounded), served by [tenantId, instructionId, createdAt]; a repeat is found by the unique [tenantId, noticeSource, noticeKey].',
+    ErpCashBox:
+        'usecases/erp/cash-boxes.ts lists one book\'s cash boxes (equality on tenantId and bookId, optionally boxStatus, take ' +
+        '200), served by [tenantId, bookId, boxStatus]: a book keeps at most 50 open ones.',
+    ErpCashVoucher:
+        'usecases/erp/cash-vouchers.ts lists one book\'s vouchers (equality on tenantId and bookId, optionally cashBoxId and ' +
+        'voucherStatus, paged), served by [tenantId, bookId, voucherStatus] and the unique [cashBoxId, voucherNumber].',
+    ErpCashCount:
+        'usecases/erp/cash-counts.ts lists one book\'s counts (equality on tenantId and bookId, optionally cashBoxId and ' +
+        'countStatus, paged), served by [tenantId, cashBoxId, createdAt]: a book keeps at most 50 open boxes.',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
