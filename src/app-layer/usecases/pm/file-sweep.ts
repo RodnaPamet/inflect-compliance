@@ -12,7 +12,9 @@
  *      deleted, one counts-only `FILE_UPLOADS_EXPIRED`;
  *   3. the removal queue is drained: each row the trigger wrote for a deleted
  *      file names one object, deleted from the store that wrote it, then the
- *      row. A delete is idempotent; one that fails stays for the next run.
+ *      row. A delete is idempotent; one that fails stays for the next run;
+ *   4. the PDFs of completed checklist records that have none, or whose check
+ *      could not finish, are queued, within a day of their completion (A32f).
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { FILE_REMOVAL_PAGE, FILE_SWEEP_PAGE, FileRepository, type RemovalRow } from '@/app-layer/repositories/pm/FileRepository';
@@ -23,6 +25,7 @@ import { assertPmFileKey } from '@/lib/pm/files/keys';
 import { release } from '@/lib/pm/files/limits';
 import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 
+import { queueDueRecordPdfs } from './checklist-record-pdf-queue';
 import { usageAfterRemoval } from './file-check';
 import { queueFileCheck, removeStagedUpload } from './file-upload';
 
@@ -38,6 +41,8 @@ export interface FileSweepOutcome {
     removed: number;
     /** Objects the store refused to delete; their rows stay for the next run. */
     kept: number;
+    /** Checklist records' PDFs queued (A32f). */
+    pdfs: number;
 }
 
 export async function sweepWorkspaceFiles(ctx: RequestContext, now: Date = new Date()): Promise<FileSweepOutcome> {
@@ -45,7 +50,8 @@ export async function sweepWorkspaceFiles(ctx: RequestContext, now: Date = new D
     for (const uploadId of due) await queueFileCheck(ctx.tenantId, uploadId);
     const expired = await expireUploads(ctx, now);
     const { removed, kept } = await drainRemovals(ctx);
-    return { queued: due.length, expired, removed, kept };
+    const pdfs = await queueDueRecordPdfs(ctx, now);
+    return { queued: due.length, expired, removed, kept, pdfs };
 }
 
 async function expireUploads(ctx: RequestContext, now: Date): Promise<number> {

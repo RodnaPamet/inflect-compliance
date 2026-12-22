@@ -1083,6 +1083,8 @@ export interface JobPayloadMap {
     'pm-file-thumbnail': { tenantId: string; storedFileId: string };
     /** Islestone module A32b: scan one held file again, as the person who asked. */
     'pm-file-recheck': { tenantId: string; storedFileId: string; attachmentId: string; requestedByUserId: string };
+    /** Islestone module A32f: draw a completed checklist record's PDF and file it on the record; `rerender` once more, when its check could not finish. */
+    'pm-checklist-record-pdf': { tenantId: string; recordId: string; rerender?: boolean };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
     'pm-file-sweep': { tenantId: string };
     /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
@@ -2442,6 +2444,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         // job's id names the file and the hour).
         attempts: 3,
         backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-checklist-record-pdf': {
+        // Retried: a store that did not answer. The quarter-hour sweep asks
+        // again, for a day, for a record that still has no PDF; a run that finds
+        // one draws nothing.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },
