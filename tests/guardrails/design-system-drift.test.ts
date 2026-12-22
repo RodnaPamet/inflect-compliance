@@ -93,6 +93,15 @@ const MIGRATED_PAGES = [
     'pm/inbox/loading.tsx',
     'pm/inbox/notification-preferences/page.tsx',
     'pm/inbox/notification-preferences/loading.tsx',
+    // A16d: the goals and the initiatives (components in src/components/pm/goals/).
+    'pm/roadmap/goals/page.tsx',
+    'pm/roadmap/goals/loading.tsx',
+    'pm/roadmap/goals/[goalId]/page.tsx',
+    'pm/roadmap/goals/[goalId]/loading.tsx',
+    'pm/roadmap/initiatives/page.tsx',
+    'pm/roadmap/initiatives/loading.tsx',
+    'pm/roadmap/initiatives/[initiativeId]/page.tsx',
+    'pm/roadmap/initiatives/[initiativeId]/loading.tsx',
     // A24: the page trees and a page (components in src/components/pm/pages/).
     'pm/pages/page.tsx',
     'pm/pages/loading.tsx',

@@ -28,6 +28,7 @@ export function ProjectsList({
     teams,
     createProject = false,
     teamsHref,
+    offerInitiative = false,
 }: {
     title: string;
     projects: ViewProject[];
@@ -36,6 +37,8 @@ export function ProjectsList({
     createProject?: boolean;
     /** The module's Teams settings, for a holder of `pm_admin.view` (asked on the server). */
     teamsHref?: string;
+    /** Whether the create dialog offers an initiative (`pm_goals.view`, A16d), asked on the server. */
+    offerInitiative?: boolean;
 }) {
     const t = useTranslations('modules.pm.workItems');
     const tSettings = useTranslations('modules.pm.settings');
@@ -86,6 +89,7 @@ export function ProjectsList({
                     open={creating}
                     onOpenChange={setCreating}
                     teamsHref={teamsHref}
+                    offerInitiative={offerInitiative}
                     onCreated={() => router.refresh()}
                 />
             )}

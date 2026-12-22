@@ -163,13 +163,14 @@ export const MAIN_PAGES: readonly string[] = [
     '/issues',
     '/notifications',
     // The Islestone module's home (module map, F1) and its rail's work items
-    // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c), intake (A8d) and the Inbox (A12f), rail destinations as above.
+    // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c), intake (A8d), the Inbox (A12f) and the goals (A16d), rail destinations as above.
     '/pm',
     '/pm/cycles',
     '/pm/forms',
     '/pm/inbox',
     '/pm/intake',
     '/pm/projects',
+    '/pm/roadmap/goals',
     '/pm/time',
     '/pm/views',
     '/pm/work-items',
@@ -398,6 +399,11 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]/pages',
     '/pm/pages',
     '/pm/pages/[pageId]',
+    // Islestone module A16d: the PM initiatives, from the goals' tabs; a goal's
+    // and an initiative's page, from the lists or an item's breadcrumb.
+    '/pm/roadmap/goals/[goalId]',
+    '/pm/roadmap/initiatives',
+    '/pm/roadmap/initiatives/[initiativeId]',
     // A PM work item's page, from a list's sheet or another item.
     '/pm/work-items/[workItemKey]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
