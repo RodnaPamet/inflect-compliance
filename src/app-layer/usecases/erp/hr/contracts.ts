@@ -25,6 +25,7 @@ import type { ContractChangeInput, ContractTermsInput, EmploymentDetail, PayView
 import { assertErpCommandId, erpStaleVersion, isErpRecordId } from '../policy';
 import { employmentDetailInTx, HR_CHILD_TAKE, isFinished, readEmploymentInTx, readVersionsInTx, type EmploymentRecord } from './employment-views';
 import { recordEmploymentEventInTx } from './events';
+import { correctionsOf, syncCorrectionOwedInTx } from './register-terms';
 import { assertErpHr, assertPayrollView } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, requireDay, todayIn } from './records';
 
@@ -181,11 +182,11 @@ async function payOfInTx(db: PrismaTx, tenantId: string, versionId: string): Pro
 }
 
 /** Follow corrections back to the version they started from. */
-function rootKindOf(versions: readonly ContractTerms[], v: ContractTerms): ContractTerms['changeKind'] {
-    let at: ContractTerms | undefined = v;
-    while (at?.correctsVersionId) at = versions.find((x) => x.id === at?.correctsVersionId);
-    return at?.changeKind ?? 'INITIAL';
+function rootOf(versions: readonly ContractTerms[], v: ContractTerms): ContractTerms {
+    const root = versions.find((x) => x.correctsVersionId === null && correctionsOf(versions, x.id).some((c) => c.id === v.id));
+    return root ?? v;
 }
+const rootKindOf = (versions: readonly ContractTerms[], v: ContractTerms): ContractTerms['changeKind'] => rootOf(versions, v).changeKind;
 
 const WORKING_TIME = ['effectiveFrom', 'termEndsOn', 'dailyMinutes', 'startMinute', 'breakMinutes'] as const;
 
@@ -210,6 +211,16 @@ function assertFitsHistory(e: EmploymentRecord, versions: readonly ContractTerms
     if (e.endedOn && terms.effectiveFrom > dateAsDay(e.endedOn)) {
         throw new ConflictError('The employment ends before that day.', { reason: 'ERP_HR_AFTER_END' });
     }
+}
+
+/** The event that carries a version to the register. A withdrawn one carries nothing, so its version takes no more corrections. */
+async function eventOfVersionInTx(db: PrismaTx, tenantId: string, versionId: string): Promise<{ id: string }> {
+    const event = await db.erpEmploymentEvent.findFirst({ where: { tenantId, contractVersionId: versionId }, select: { id: true, status: true } });
+    if (!event) throw internal('A contract version has no register event.');
+    if (event.status === 'CANCELLED') {
+        throw new ConflictError('That amendment was withdrawn. Record a new amendment instead.', { reason: 'ERP_HR_AMENDMENT_WITHDRAWN' });
+    }
+    return event;
 }
 
 /** Amend a contract from a day, or correct what one of its versions says. */
@@ -260,6 +271,7 @@ export async function changeContract(ctx: RequestContext, employmentId: string, 
             if (corrected && versions.some((v) => v.correctsVersionId === corrected.id)) {
                 throw new ConflictError('That version was already corrected. Correct the later one.', { reason: 'ERP_HR_VERSION_CORRECTED' });
             }
+            const about = corrected ? await eventOfVersionInTx(db, ctx.tenantId, rootOf(versions, corrected).id) : null;
             if (terms.signedOn > todayIn(e.timeZone, now)) throw badRequest('A contract is recorded once it is signed.', invalid('signedOn'));
             assertSignedInOrder(versions, terms, corrected);
             assertFitsHistory(e, versions, terms, corrected);
@@ -280,6 +292,8 @@ export async function changeContract(ctx: RequestContext, employmentId: string, 
                 where: { id: e.id, version: e.version },
                 data: { version: { increment: 1 }, ...(movesStart ? { scheduledStartOn: dayAsDate(terms.effectiveFrom) } : {}) },
             });
+            // What the register accepted now says something else: a correcting record is owed.
+            if (about) await syncCorrectionOwedInTx(db, ctx.tenantId, { id: about.id, today: todayIn(e.timeZone, now) });
             if (!correction) {
                 await recordEmploymentEventInTx(db, ctx, {
                     employment: { id: e.id, employmentNumber: e.employmentNumber }, eventKind: 'AMENDMENT', contractVersionId: versionId,
@@ -331,6 +345,9 @@ export async function readPay(ctx: RequestContext, employmentId: string): Promis
             where: { tenantId: ctx.tenantId, employmentId: e.id },
             select: { id: true, baseSalary: true, salaryCurrency: true },
             take: HR_CHILD_TAKE,
+        });
+        await logEvent(db, ctx, {
+            action: 'ERP_PAY_READ', entityType: 'ErpEmployment', entityId: e.id, detailsJson: { category: 'access', event: 'erp_pay_read' },
         });
         const current = versionInForce(versions, todayIn(e.timeZone, new Date()))?.id;
         const payOf = new Map(pay.map((p) => [p.id, p]));

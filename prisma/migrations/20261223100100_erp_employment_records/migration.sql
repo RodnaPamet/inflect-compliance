@@ -113,6 +113,7 @@ CREATE TABLE "ErpEmploymentEvent" (
     "occurredOn" DATE NOT NULL,
     "effectiveOn" DATE NOT NULL,
     "submitBy" DATE NOT NULL,
+    "correctBy" DATE,
     "terminationGround" "ErpTerminationGround",
     "status" "ErpEmploymentEventStatus" NOT NULL DEFAULT 'OPEN',
     "escalationReference" TEXT,
@@ -154,7 +155,7 @@ CREATE TABLE "ErpEmploymentSubmission" (
     "resultRecordedAt" TIMESTAMP(3),
     "resultByUserId" TEXT,
     "outcomeCode" TEXT,
-    "refusalDetail" TEXT,
+    "registerRefusalText" TEXT,
     "remediateBy" DATE,
     "employeeCopyOn" DATE,
     "employeeCopyByUserId" TEXT,
@@ -365,7 +366,10 @@ ALTER TABLE "ErpEmployment" ADD CONSTRAINT "ErpEmployment_shape" CHECK (
     AND ("status" <> 'ACTIVE' OR "actualStartOn" IS NOT NULL)
     AND ("status" <> 'READY_TO_START' OR ("registeredStartOn" IS NOT NULL AND "actualStartOn" IS NULL))
     AND ("status" <> 'ENDED' OR "endedOn" IS NOT NULL)
-    AND ("status" NOT IN ('PREPARING', 'CANCELLED') OR ("actualStartOn" IS NULL AND "endedOn" IS NULL))
+    AND ("status" NOT IN ('PREPARING', 'CANCELLED') OR "actualStartOn" IS NULL)
+    AND ("status" <> 'CANCELLED' OR "endedOn" IS NULL)
+    -- Only a hire the register holds is ended; before that it is cancelled.
+    AND ("status" <> 'PREPARING' OR "endedOn" IS NULL OR "registeredStartOn" IS NOT NULL)
     AND ("actualStartOn" IS NULL OR ("registeredStartOn" IS NOT NULL AND "actualStartOn" >= "registeredStartOn"))
     AND ("endedOn" IS NULL OR "actualStartOn" IS NULL OR "endedOn" >= "actualStartOn")
     AND (("restrictedAt" IS NULL) = ("restrictionBasis" IS NULL))
@@ -566,6 +570,7 @@ BEGIN
     END IF;
     IF NEW."status" IS DISTINCT FROM OLD."status"
        AND NOT ((OLD."status" = 'PREPARING' AND NEW."status" IN ('READY_TO_START', 'CANCELLED'))
+             OR (OLD."status" = 'PREPARING' AND NEW."status" = 'ENDED' AND OLD."registeredStartOn" IS NOT NULL)
              OR (OLD."status" = 'READY_TO_START' AND NEW."status" IN ('ACTIVE', 'ENDED'))
              OR (OLD."status" = 'ACTIVE' AND NEW."status" = 'ENDED')) THEN
         RAISE EXCEPTION 'ERP_EMPLOYMENT_STEP: an employment moves only forward';
@@ -702,7 +707,7 @@ CREATE OR REPLACE FUNCTION erp_employment_event_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NEW."status" <> 'OPEN' THEN
+        IF NEW."status" <> 'OPEN' OR NEW."correctBy" IS NOT NULL THEN
             RAISE EXCEPTION 'ERP_EVENT_STEP: an event starts open';
         END IF;
         IF NEW."contractVersionId" IS NOT NULL THEN
@@ -714,10 +719,14 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
-    IF (to_jsonb(NEW) - ARRAY['status', 'escalationReference', 'escalatedByUserId', 'escalatedAt', 'version', 'updatedAt'])
-       IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['status', 'escalationReference', 'escalatedByUserId', 'escalatedAt', 'version', 'updatedAt'])
+    IF (to_jsonb(NEW) - ARRAY['status', 'correctBy', 'escalationReference', 'escalatedByUserId', 'escalatedAt', 'version', 'updatedAt'])
+       IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['status', 'correctBy', 'escalationReference', 'escalatedByUserId', 'escalatedAt', 'version', 'updatedAt'])
        OR NEW."version" <> OLD."version" + 1 THEN
         RAISE EXCEPTION 'ERP_EVENT_FIXED: an event''s kind, dates and deadline never change';
+    END IF;
+    -- A correction is owed only on what the register already accepted.
+    IF NEW."correctBy" IS NOT NULL AND NEW."status" <> 'REGISTERED' THEN
+        RAISE EXCEPTION 'ERP_EVENT_STEP: only a registered event is owed a correction';
     END IF;
     IF OLD."escalationReference" IS NOT NULL
        AND (NEW."escalationReference", NEW."escalatedByUserId", NEW."escalatedAt")
@@ -759,7 +768,7 @@ DECLARE
     last_attempt integer;
     moving constant text[] := ARRAY['status', 'validatedAt', 'approvedByUserId', 'approvedAt', 'authorityId',
         'handedOffByUserId', 'handedOffAt', 'portalReference', 'receivedOn', 'protocolReference', 'protocolOn',
-        'protocolSha256', 'resultRecordedAt', 'resultByUserId', 'outcomeCode', 'refusalDetail', 'remediateBy',
+        'protocolSha256', 'resultRecordedAt', 'resultByUserId', 'outcomeCode', 'registerRefusalText', 'remediateBy',
         'employeeCopyOn', 'employeeCopyByUserId', 'version', 'updatedAt'];
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -798,7 +807,7 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    IF erp_hr_only_rewraps(to_jsonb(OLD), to_jsonb(NEW), ARRAY['registerPayload', 'refusalDetail']) THEN
+    IF erp_hr_only_rewraps(to_jsonb(OLD), to_jsonb(NEW), ARRAY['registerPayload', 'registerRefusalText']) THEN
         RETURN NEW;
     END IF;
     IF (to_jsonb(NEW) - moving) IS DISTINCT FROM (to_jsonb(OLD) - moving) OR NEW."version" <> OLD."version" + 1 THEN

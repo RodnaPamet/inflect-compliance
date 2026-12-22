@@ -123,7 +123,7 @@ export async function employmentRowsInTx(db: PrismaTx, tenantId: string, employm
     const events = await db.erpEmploymentEvent.findMany({
         where: { tenantId, employmentId: { in: ids }, status: { not: 'CANCELLED' } },
         select: {
-            id: true, employmentId: true, eventKind: true, status: true, submitBy: true, escalationReference: true,
+            id: true, employmentId: true, eventKind: true, status: true, submitBy: true, correctBy: true, escalationReference: true,
             submissions: { select: { id: true, attempt: true, status: true, remediateBy: true } },
         },
         take: ids.length * HR_CHILD_TAKE,
@@ -165,9 +165,10 @@ export async function employmentDetailInTx(db: PrismaTx, ctx: RequestContext, em
     const blocker = preparing ? await startBlockerInTx(db, ctx.tenantId, e.id) : null;
     const standing = preparing ? await standingRecordsInTx(db, ctx.tenantId, e.id) : 0;
     const manage = holdsHrKey(ctx, 'manage');
-    const working = e.status === 'READY_TO_START' || e.status === 'ACTIVE';
     const endedOn = day(e.endedOn);
     const registeredStartOn = day(e.registeredStartOn);
+    // Once the register holds the hire, the employment ends by a termination, started or not.
+    const registered = !isFinished(e.status) && (!preparing || registeredStartOn !== null);
     return {
         id: e.id, employmentNumber: e.employmentNumber, employeeId: e.employeeId, employeeName: names.get(e.employeeId) ?? null,
         positionTitle: positionOn(versions, today), status: e.status, scheduledStartOn: dateAsDay(e.scheduledStartOn),
@@ -177,11 +178,11 @@ export async function employmentDetailInTx(db: PrismaTx, ctx: RequestContext, em
         version: e.version, contracts: contractViewsOf(versions, today), events, startBlocker: blocker,
         hasStatutoryRecord: hasStatutory > 0,
         can: {
-            amend: manage && !isFinished(e.status),
+            amend: manage && !isFinished(e.status) && (endedOn === null || endedOn >= today),
             correct: manage && e.status !== 'CANCELLED',
             start: manage && e.status === 'READY_TO_START' && registeredStartOn !== null && registeredStartOn <= today,
-            terminate: manage && working && endedOn === null,
-            end: manage && working && endedOn !== null && endedOn <= today,
+            terminate: manage && registered && endedOn === null,
+            end: manage && registered && endedOn !== null && endedOn <= today,
             cancel: manage && preparing && standing === 0,
             restrict: manage && e.restrictedAt === null,
             linkAccount: manage && e.restrictedAt === null && !isFinished(e.status),

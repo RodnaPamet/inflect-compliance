@@ -175,7 +175,7 @@ export function EscalationModal({ event, ...rest }: EventActProps) {
     );
 }
 
-/** Discarding an amendment's event leaves its contract version in force, so the dialog says it. */
+/** An amendment's event is discarded only once the contract was corrected back, so the dialog says it. */
 const DISCARD_TEXT = {
     HIRE: 'erp.hr.discardEvent.description',
     AMENDMENT: 'erp.hr.discardEvent.amendmentDescription',

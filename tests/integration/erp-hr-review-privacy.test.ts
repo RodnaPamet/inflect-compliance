@@ -81,7 +81,7 @@ const CANARY = {
     statutoryName: 'Канарена Синтетична Личност',
     medicalNote: 'canary-note-hypothyroidism',
     certificate: 'E20267777331',
-    refusalDetail: 'canary-refusal-wrong-identifier',
+    registerRefusalText: 'canary-refusal-wrong-identifier',
 } as const;
 type Canary = keyof typeof CANARY;
 /** The same value as another writer would spell it. */
@@ -92,7 +92,7 @@ const SPELLINGS: Record<Canary, string[]> = {
     statutoryName: [CANARY.statutoryName, 'Канарена'],
     medicalNote: [CANARY.medicalNote, 'hypothyroid'],
     certificate: [CANARY.certificate],
-    refusalDetail: [CANARY.refusalDetail],
+    registerRefusalText: [CANARY.registerRefusalText],
 };
 const found = (text: string): Canary[] =>
     (Object.keys(SPELLINGS) as Canary[]).filter((k) => SPELLINGS[k].some((s) => text.includes(s) || text.includes(JSON.stringify(s).slice(1, -1))));
@@ -176,7 +176,7 @@ async function plantRefusedRecord(): Promise<typeof refused> {
     await step({ step: 'RECEIPT', portalReference: 'IN-CANARY-1', receivedOn: todayPlus(0) });
     await step({
         step: 'REJECTED', protocolReference: 'PR-CANARY-1', protocolOn: todayPlus(0), protocolSha256: 'f'.repeat(64),
-        outcomeCode: 'IDENTIFIER_MISMATCH', refusalDetail: CANARY.refusalDetail,
+        outcomeCode: 'IDENTIFIER_MISMATCH', registerRefusalText: CANARY.registerRefusalText,
     });
     const tasks = await prisma.task.findMany({ where: { tenantId: ws.tenantId, sourceModule: 'ERP' }, select: { id: true } });
     return { id: made.id, submissionId: last(e).id, taskIds: tasks.map((t) => t.id) };
@@ -379,7 +379,7 @@ describe('the planted values', () => {
             owner: none, hr: none, bank: none, manager1: none, manager2: none, employee: none, reader: none, auditor: none,
             medic: { medical: ['medicalNote', 'certificate'] },
             payroll: {
-                refusedEmployment: ['refusalDetail'], events: ['refusalDetail'], pay: ['salary'],
+                refusedEmployment: ['registerRefusalText'], events: ['registerRefusalText'], pay: ['salary'],
                 statutory: ['identifier', 'statutoryName'], payload: ['salary', 'statutoryName'],
             },
         });
@@ -492,7 +492,7 @@ describe('the planted values', () => {
             ...(await raw(`SELECT "statutoryName", "personalIdentifier", "bankIban" FROM "ErpEmployeeStatutoryRecord" WHERE "tenantId" = $1`)),
             ...(await raw(`SELECT "baseSalary" FROM "ErpEmploymentContractVersion" WHERE "tenantId" = $1 AND "contentHash" <> repeat('c', 64)`)),
             ...(await raw(`SELECT "registerPayload" FROM "ErpEmploymentSubmission" WHERE "tenantId" = $1 AND "payloadHash" <> repeat('d', 64)`)),
-            ...(await raw(`SELECT "refusalDetail" FROM "ErpEmploymentSubmission" WHERE "tenantId" = $1 AND "refusalDetail" IS NOT NULL`)),
+            ...(await raw(`SELECT "registerRefusalText" FROM "ErpEmploymentSubmission" WHERE "tenantId" = $1 AND "registerRefusalText" IS NOT NULL`)),
             ...(await raw(`SELECT "medicalCertificateRef", "medicalNote" FROM "ErpAbsence" WHERE "tenantId" = $1 AND "absenceKind" = 'SICKNESS'`)),
         ];
         expect(cipher.length).toBeGreaterThanOrEqual(12);
@@ -614,11 +614,11 @@ describe('what somebody without the payroll key can work out', () => {
         expect(month.blockers.filter((b) => b.employmentId === null).length).toBeGreaterThan(0);
         expect(await reasonOf(() => approveTimeMonth(readers.hr, '2026-02', { expectedRevision: 0, contentHash: 'a'.repeat(64) }))).toBe('409 ERP_HR_MONTH_BLOCKED');
 
-        // Known and accepted: a caller who already knows the account learns that it is taken.
+        // The restriction let the account go, so linking it again answers as for any account nobody holds.
         const free = await employ({ employeeId: await ws.addEmployee('Synthetic free'), startOn: START });
         const v = (await getEmployment(readers.hr, free.id)).version;
         const taken = await answerOf(() => linkEmploymentAccount(readers.hr, free.id, { accountUserId: e.userId, expectedVersion: v }));
-        expect(taken.reason).toBe('409 ERP_HR_ACCOUNT_LINKED');
+        expect(taken.reason).toBe('answered');
         for (const tell of [e.employmentId, e.number]) expect(taken.text).not.toContain(tell);
     });
 });

@@ -33,15 +33,16 @@ jest.mock('@/lib/tasks/reminder-brake', () => ({
 
 import { dispatchTaskReminders } from '@/app-layer/jobs/task-reminder-dispatch';
 import { cancelAbsence, decideAbsence, listAbsences, recordAbsence } from '@/app-layer/usecases/erp/hr/absences';
-import { changeContract } from '@/app-layer/usecases/erp/hr/contracts';
+import { changeContract, readPay } from '@/app-layer/usecases/erp/hr/contracts';
 import { registeredHiresInTx } from '@/app-layer/usecases/erp/hr/event-views';
-import { cancelEmployment, createEmployment, endEmployment, getEmployment, linkEmploymentAccount, startEmployment, terminateEmployment } from '@/app-layer/usecases/erp/hr/employments';
-import { cancelEmploymentEvent, cancelOpenEventsInTx, escalateEmploymentEvent } from '@/app-layer/usecases/erp/hr/events';
+import { cancelEmployment, createEmployment, endEmployment, getEmployment, linkEmploymentAccount, restrictEmployment, startEmployment, terminateEmployment } from '@/app-layer/usecases/erp/hr/employments';
+import { cancelEmploymentEvent, cancelOpenEventsInTx, escalateEmploymentEvent, listEmploymentEvents } from '@/app-layer/usecases/erp/hr/events';
 import { readLeaveBalance, recordOpeningLeave } from '@/app-layer/usecases/erp/hr/leave';
 import { readLeaveLedgerInTx } from '@/app-layer/usecases/erp/hr/leave-ledger';
 import { approveTimeMonth, getTimeMonth, listTimeMonths, readApprovedTimeForPayroll, reopenTimeMonth } from '@/app-layer/usecases/erp/hr/months';
 import { lockEmploymentInTx } from '@/app-layer/usecases/erp/hr/records';
 import { approveShifts, planShifts, recordShift, voidShift, type RecordShiftInput } from '@/app-layer/usecases/erp/hr/shifts';
+import { readStatutory } from '@/app-layer/usecases/erp/hr/statutory';
 import { listHrSteps } from '@/app-layer/usecases/erp/hr/steps';
 import { approveSubmission, prepareSubmission, readSubmissionPayload, stepSubmission } from '@/app-layer/usecases/erp/hr/submissions';
 import { readTimeEmploymentsInTx } from '@/app-layer/usecases/erp/hr/time-employments';
@@ -265,6 +266,10 @@ describe('the release gate of a hire', () => {
         await blocked('AWAITING_EVIDENCE');
         e = await step(s.hr, e, { step: 'ACCEPTED', ...protocol('gate') });
         await blocked('ACCEPTED');
+        // From here the employment is registered, so ending it is an act of its own (below).
+        expect(seen.ACCEPTED.terminate).toBe('accepted');
+        delete seen.ACCEPTED.terminate;
+        await cancelEmploymentEvent(s.hr, (await prisma.erpEmploymentEvent.findFirstOrThrow({ where: { employmentId: made.id, eventKind: 'TERMINATION' } })).id, { expectedVersion: 1 });
         expect(Object.keys(seen)).toEqual(['SIGNED', 'DRAFT', 'VALIDATED', 'APPROVED', 'READY', 'RECEIVED', 'AWAITING_EVIDENCE', 'ACCEPTED']);
         for (const [stage, tried] of Object.entries(seen)) {
             expect({ stage, start: tried.start, passed: Object.entries(tried).filter(([, r]) => r === 'accepted' || r.startsWith('no reason')) }).toEqual({ stage, start: 'ERP_HR_START_BLOCKED', passed: [] });
@@ -284,7 +289,7 @@ describe('the release gate of a hire', () => {
         const rowOf = (id: string) => prisma.$queryRawUnsafe<Array<{ row: string }>>('SELECT to_jsonb(t)::text AS row FROM "ErpEmploymentSubmission" t WHERE "id" = $1', id).then((r) => r[0].row);
         const eventId = made.events[0].id;
 
-        const refused = await step(s.hr, await file(s, eventId, authorityId), { step: 'REJECTED', ...protocol('keep-1'), outcomeCode: 'CONTRACT_DATA_INVALID', refusalDetail: 'Synthetic refusal' });
+        const refused = await step(s.hr, await file(s, eventId, authorityId), { step: 'REJECTED', ...protocol('keep-1'), outcomeCode: 'CONTRACT_DATA_INVALID', registerRefusalText: 'Synthetic refusal' });
         const first = last(refused);
         const firstRow = await rowOf(first.id);
         // The answer to a refusal counts from its protocol.
@@ -448,6 +453,77 @@ describe('withdrawing an employment and its events', () => {
         expect(await audits()).toBe(2);
         // The refused record is evidence and stays.
         expect(await prisma.erpEmploymentSubmission.count({ where: { employmentId: made.id, status: 'REJECTED' } })).toBe(1);
+    });
+});
+
+describe('an amendment nobody registered, and one corrected after it was', () => {
+    /** The event as the register lists it. */
+    const eventOf = async (s: Scene, eventId: string) => {
+        const { items } = await listEmploymentEvents(s.hr, { limit: 100 });
+        const event = items.find((x) => x.id === eventId);
+        if (!event) throw new Error('the event is not listed');
+        return event;
+    };
+
+    it('is withdrawn only once the contract says again what it said before', async () => {
+        const s = await scene('undo');
+        const e = await employ(s, '2026-08-03');
+        const amended = await change(s.hr, e.id, { signedOn: '2026-12-01', effectiveFrom: '2026-12-01', positionTitle: 'Bookkeeper' });
+        const event = amended.events.find((x) => x.eventKind === 'AMENDMENT');
+        const version = amended.contracts.find((c) => c.changeKind === 'AMENDMENT');
+        if (!event || !version) throw new Error('no amendment');
+        const discard = async () => reasonOf(cancelEmploymentEvent(s.hr, event.id, { expectedVersion: (await eventOf(s, event.id)).version }));
+
+        // Withdrawing it now would leave terms in force that the register never saw.
+        expect([await discard(), (await eventOf(s, event.id)).can.cancel]).toEqual(['ERP_HR_AMENDMENT_STANDS', false]);
+        const back = await change(s.hr, e.id, { signedOn: '2026-12-01', effectiveFrom: '2026-12-01' }, version.id);
+        expect((await eventOf(s, event.id)).can.cancel).toBe(true);
+        expect(await discard()).toBe('accepted');
+        // What was withdrawn is corrected no further: that would bring it back unseen.
+        const live = back.contracts.find((c) => c.changeKind === 'CORRECTION');
+        expect(await reasonOf(change(s.hr, e.id, { signedOn: '2026-12-01', effectiveFrom: '2026-12-01', dailyMinutes: 240 }, live?.id))).toBe('ERP_HR_AMENDMENT_WITHDRAWN');
+        expect((await getEmployment(s.hr, e.id)).contracts.filter((c) => !c.corrected).map((c) => c.positionTitle)).toEqual(['Accountant', 'Accountant']);
+    });
+
+    it('owes the register a correcting record until the contract and the accepted record agree', async () => {
+        const s = await scene('owed');
+        const authorityId = await s.ws.addAuthority();
+        const made = await hire(s, { effectiveFrom: todayPlus(6) });
+        const eventId = made.events[0].id;
+        await step(s.hr, await file(s, eventId, authorityId), { step: 'ACCEPTED', ...protocol('owed-1') });
+        const clock = days(todayPlus(3), todayPlus(12)).find(isWorkingDay);
+        const correctTo = async (positionTitle: string, over: Partial<ContractTermsInput> = {}) => {
+            const live = (await getEmployment(s.hr, made.id)).contracts.find((c) => !c.corrected);
+            await change(s.hr, made.id, { signedOn: TODAY, effectiveFrom: todayPlus(6), positionTitle, ...over }, live?.id);
+            return (await eventOf(s, eventId)).correctBy;
+        };
+        expect((await eventOf(s, eventId)).correctBy).toBeNull();
+        // The break is attendance's own and is in no record.
+        expect(await correctTo('Accountant', { breakMinutes: 30 })).toBeNull();
+        expect(await correctTo('Senior accountant')).toBe(clock);
+        expect(await correctTo('Accountant')).toBeNull();
+        expect(await correctTo('Chief accountant')).toBe(clock);
+
+        const sent = await file(s, eventId, authorityId);
+        expect([last(sent).submissionKind, last(sent).submitBy]).toEqual(['CORRECTION', clock]);
+        const refused = await step(s.hr, sent, { step: 'REJECTED', ...protocol('owed-2'), outcomeCode: 'OTHER' });
+        expect(refused.correctBy).toBe(clock);
+        const accepted = await step(s.hr, await file(s, eventId, authorityId), { step: 'ACCEPTED', ...protocol('owed-3') });
+        expect([accepted.status, accepted.correctBy]).toEqual(['REGISTERED', null]);
+    });
+
+    it('is listed as late once the day for the correcting record has passed', async () => {
+        const s = await scene('owed-late');
+        const e = await employ(s, '2026-08-03');
+        const [event] = (await getEmployment(s.hr, e.id)).events;
+        const late = async () => (await listEmploymentEvents(s.hr, { deadline: 'LATE', limit: 100 })).items.map((x) => x.id);
+        expect(await late()).toEqual([]);
+        await prisma.erpEmploymentEvent.update({ where: { id: event.id }, data: { correctBy: asDate(todayPlus(-1)), version: { increment: 1 } } });
+        expect(await late()).toEqual([event.id]);
+        // Only a registered event can owe one.
+        const open = await change(s.hr, e.id, { signedOn: '2026-12-01', effectiveFrom: '2026-12-01', dailyMinutes: 240 });
+        const amendment = open.events.find((x) => x.eventKind === 'AMENDMENT');
+        await expect(prisma.erpEmploymentEvent.update({ where: { id: amendment?.id }, data: { correctBy: asDate(TODAY), version: { increment: 1 } } })).rejects.toThrow();
     });
 });
 
@@ -675,6 +751,10 @@ describe('termination', () => {
         expect(await end('2026-12-18')).toBe('ERP_HR_TIME_AFTER_END');
         await voidShift(s.hr, worked.id, { expectedVersion: worked.version });
         expect(await end('2026-12-18')).toBe('accepted');
+        // The shift planned for January goes with the last day, and the act says how many went.
+        expect(await prisma.erpShift.findMany({ where: { employmentId: e.id, shiftKind: 'PLANNED' }, select: { shiftStatus: true, voidedByUserId: true }, take: 5 })).toEqual([{ shiftStatus: 'VOIDED', voidedByUserId: s.hr.userId }]);
+        const [act] = await prisma.auditLog.findMany({ where: { tenantId: s.ws.tenantId, action: 'ERP_EMPLOYMENT_TERMINATION_RECORDED' }, take: 1 });
+        expect(JSON.stringify(act.detailsJson)).toContain('"shiftsVoided":1');
         const ending = await prisma.erpEmploymentEvent.findFirstOrThrow({ where: { employmentId: e.id, eventKind: 'TERMINATION' } });
         // Seven days from Friday 18 December are Christmas Day; Monday the 28th stands in for Saturday's holiday.
         expect(ending.submitBy.toISOString().slice(0, 10)).toBe('2026-12-29');
@@ -696,6 +776,58 @@ describe('termination', () => {
         const second = await prisma.erpEmploymentEvent.findFirstOrThrow({ where: { employmentId: e.id, eventKind: 'TERMINATION', status: 'OPEN' } });
         expect(await reasonOf(cancelEmploymentEvent(s.hr, second.id, { expectedVersion: second.version }))).toBe('ERP_HR_EMPLOYMENT_ENDED');
         expect(await getEmployment(s.hr, e.id)).toMatchObject({ status: 'ENDED', endedOn: '2026-12-21' });
+    });
+});
+
+describe('somebody the register accepted who never starts', () => {
+    it('is terminated and closed, and is not cancelled', async () => {
+        const s = await scene('never-came');
+        const authorityId = await s.ws.addAuthority();
+        const made = await hire(s);
+        const now = () => getEmployment(s.hr, made.id);
+        const terminate = async () => reasonOf(terminateEmployment(s.hr, made.id, { occurredOn: TODAY, effectiveOn: TODAY, terminationGround: 'MUTUAL_AGREEMENT', expectedVersion: (await now()).version }));
+        expect([await terminate(), (await now()).can.terminate]).toEqual(['ERP_HR_NOT_REGISTERED', false]);
+        await step(s.hr, await file(s, made.events[0].id, authorityId), { step: 'ACCEPTED', ...protocol('never') });
+        // The employee's copy was never handed over, so nothing but this ends it.
+        const accepted = await now();
+        expect([accepted.status, accepted.can.terminate, accepted.can.cancel]).toEqual(['PREPARING', true, false]);
+        expect(await reasonOf(cancelEmployment(s.hr, made.id, { expectedVersion: accepted.version }))).not.toBe('accepted');
+        expect(await terminate()).toBe('accepted');
+        const ending = await now();
+        expect([ending.can.end, ending.can.amend]).toEqual([true, expect.any(Boolean)]);
+        expect((await endEmployment(s.hr, made.id, { expectedVersion: ending.version })).status).toBe('ENDED');
+        const termination = ending.events.find((x) => x.eventKind === 'TERMINATION');
+        expect(await reasonOf(prepareSubmission(s.hr, termination?.id ?? ''))).toBe('accepted');
+    });
+});
+
+describe('reading what only payroll reads', () => {
+    it('leaves a row that says who read whose, and nothing of what was read', async () => {
+        const s = await scene('reads');
+        const made = await hire(s);
+        const rows = () => prisma.auditLog.findMany({
+            where: { tenantId: s.ws.tenantId, action: { in: ['ERP_PAY_READ', 'ERP_STATUTORY_RECORD_READ'] } },
+            orderBy: { action: 'asc' }, select: { action: true, userId: true, entityId: true, details: true, detailsJson: true }, take: 10,
+        });
+        expect(await reasonOf(readPay(s.hr, made.id))).not.toBe('accepted');
+        expect(await rows()).toEqual([]);
+        await readPay(s.payroll, made.id);
+        await readStatutory(s.payroll, made.id);
+        const read = await rows();
+        expect(read.map((x) => [x.action, x.userId, x.entityId])).toEqual([
+            ['ERP_PAY_READ', s.payroll.userId, made.id], ['ERP_STATUTORY_RECORD_READ', s.payroll.userId, made.id],
+        ]);
+        expect(JSON.stringify(read)).not.toMatch(/1850|880214|Синтетична/);
+    });
+
+    it('closes a restricted employment to the person it was linked to', async () => {
+        const s = await scene('unlinked');
+        const accountUserId = await s.ws.addMember('self', Role.READER);
+        const e = await employ(s, '2026-08-03', { accountUserId });
+        await restrictEmployment(s.payroll, e.id, { expectedVersion: (await getEmployment(s.payroll, e.id)).version });
+        expect(await prisma.erpEmployment.findUniqueOrThrow({ where: { id: e.id }, select: { accountUserId: true, restrictionBasis: true } })).toEqual({ accountUserId: null, restrictionBasis: 'HR_REQUEST' });
+        const link = async () => reasonOf(linkEmploymentAccount(s.payroll, e.id, { accountUserId, expectedVersion: (await getEmployment(s.payroll, e.id)).version }));
+        expect(await link()).toBe('ERP_HR_RESTRICTED');
     });
 });
 
@@ -775,16 +907,19 @@ describe('months', () => {
         expect(wins.shift).toBeGreaterThan(0);
     });
 
-    it('pays a restricted person whose lines the approver is not shown', async () => {
+    it('is approved by nobody who is not shown all of it', async () => {
         const s = await scene('hidden');
         const plain = await employ(s, '2026-11-30');
         const hidden = await employ(s, '2026-11-27');
         await work(s, plain.id, ['2026-11-30']);
         await work(s, hidden.id, ['2026-11-27', '2026-11-30']);
-        await prisma.erpEmployment.update({ where: { id: hidden.id }, data: { version: { increment: 1 }, restrictedAt: new Date(), restrictionBasis: 'HR_REQUEST', restrictedByUserId: s.payroll.userId } });
+        await restrictEmployment(s.payroll, hidden.id, { expectedVersion: (await getEmployment(s.payroll, hidden.id)).version });
         const seen = await getTimeMonth(s.second, NOVEMBER);
-        expect(seen.lines.map((l) => l.employmentId)).toEqual([plain.id]);
-        await approveAsPreviewed(s.second);
+        expect([seen.lines.map((l) => l.employmentId), seen.can.approve]).toEqual([[plain.id], false]);
+        expect(await reasonOf(approveAsPreviewed(s.second))).toBe('ERP_HR_MONTH_NEEDS_PAYROLL_VIEW');
+        expect(await prisma.erpTimeMonthApproval.count({ where: { tenantId: s.ws.tenantId } })).toBe(0);
+        expect((await getTimeMonth(s.payroll, NOVEMBER)).can.approve).toBe(true);
+        await approveAsPreviewed(s.payroll);
         expect((await paid(s)).lines).toEqual([['REGULAR', 480, 1, 0, 0], ['REGULAR', 960, 2, 0, 0]]);
     });
 });

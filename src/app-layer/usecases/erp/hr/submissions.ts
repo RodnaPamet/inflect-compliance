@@ -41,13 +41,14 @@ import { needsEscalation, prepareDecision, registeredHiresInTx, type PrepareRefu
 import { hrReference, readEventInTx } from './events';
 import { assertErpHr, assertPayrollView, openEmploymentWhere, refuseHr } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, requireDay, todayIn } from './records';
+import { correctionsOf, syncCorrectionOwedInTx } from './register-terms';
 import { settleStepsInTx } from './steps';
 
 const DIGEST_DOMAIN = 'erp-hr:register-record';
 
 const eventSelect = {
     id: true, employmentId: true, eventKind: true, contractVersionId: true, occurredOn: true, effectiveOn: true, submitBy: true,
-    terminationGround: true, status: true, escalationReference: true, version: true,
+    correctBy: true, terminationGround: true, status: true, escalationReference: true, version: true,
     employment: {
         select: {
             id: true, bookId: true, employeeId: true, employmentNumber: true, status: true, timeZone: true, registeredStartOn: true, actualStartOn: true,
@@ -70,7 +71,7 @@ const rowSelect = {
     id: true, eventId: true, employmentId: true, attempt: true, submissionKind: true, correctsSubmissionId: true, contractVersionId: true,
     registerPayload: true, payloadHash: true, status: true, preparedByUserId: true, approvedByUserId: true, handedOffAt: true, authorityId: true,
     portalReference: true, receivedOn: true, protocolReference: true, protocolOn: true, protocolSha256: true, outcomeCode: true,
-    refusalDetail: true, employeeCopyOn: true, version: true,
+    registerRefusalText: true, employeeCopyOn: true, version: true,
 } satisfies Prisma.ErpEmploymentSubmissionSelect;
 
 /** Read for a step only: it holds the prepared record, which no answer carries. */
@@ -100,15 +101,13 @@ const PREPARE_REFUSALS: Readonly<Record<PrepareRefusal, () => ConflictError>> = 
 async function contractForRecord(db: PrismaTx, tenantId: string, e: EventRow) {
     if (!e.contractVersionId) return null;
     const corrections = await db.erpEmploymentContractVersion.findMany({
-        where: { tenantId, employmentId: e.employmentId, correctsVersionId: { not: null } },
+        where: { tenantId, employmentId: e.employmentId, OR: [{ id: e.contractVersionId }, { correctsVersionId: { not: null } }] },
         select: { id: true, correctsVersionId: true },
         orderBy: { revision: 'asc' },
         take: 500,
     });
     if (corrections.length === 500) throw internal('More contract corrections than one employment can have.');
-    const next = new Map(corrections.map((c) => [c.correctsVersionId as string, c.id]));
-    let id = e.contractVersionId;
-    for (let to = next.get(id); to !== undefined; to = next.get(id)) id = to;
+    const id = correctionsOf(corrections, e.contractVersionId).at(-1)?.id;
     const v = await db.erpEmploymentContractVersion.findFirst({
         where: { id, tenantId },
         select: {
@@ -185,7 +184,7 @@ function deadlineFor(e: EventRow, next: Exclude<NextSubmission, { kind: 'NONE' }
     if (next.kind === 'INITIAL') return e.submitBy;
     const refused = e.submissions.find((s) => s.id === next.answers)?.remediateBy;
     // The rules name no clock for correcting an accepted record; the shortest one is used.
-    return refused ? dateAsDay(refused) : remediationDeadline(today);
+    return dateAsDay(refused ?? e.correctBy ?? dayAsDate(remediationDeadline(today)));
 }
 
 /** Prepare the event's next record. Two people at once leave one record. */
@@ -264,7 +263,7 @@ interface StepFacts {
     protocolOn?: Date;
     protocolSha256?: string;
     outcomeCode?: string;
-    refusalDetail?: string | null;
+    registerRefusalText?: string | null;
     employeeCopyOn?: Date;
 }
 
@@ -293,9 +292,9 @@ function factsOf(input: SubmissionStepInput): StepFacts {
                 protocolSha256,
             };
             if (input.step === 'ACCEPTED') return protocol;
-            const refusalDetail = sanitizePlainText(input.refusalDetail ?? '').trim();
-            if (refusalDetail.length > 2000) throw badRequest('That text is too long.', { reason: 'ERP_FIELD_INVALID', field: 'refusalDetail' });
-            return { ...protocol, outcomeCode: oneOf(SUBMISSION_REFUSAL_CODES, input.outcomeCode, 'outcomeCode'), refusalDetail: refusalDetail || null };
+            const registerRefusalText = sanitizePlainText(input.registerRefusalText ?? '').trim();
+            if (registerRefusalText.length > 2000) throw badRequest('That text is too long.', { reason: 'ERP_FIELD_INVALID', field: 'registerRefusalText' });
+            return { ...protocol, outcomeCode: oneOf(SUBMISSION_REFUSAL_CODES, input.outcomeCode, 'outcomeCode'), registerRefusalText: registerRefusalText || null };
         }
         case 'EMPLOYEE_COPY':
             return { employeeCopyOn: day(input.employeeCopyOn, 'employeeCopyOn') };
@@ -418,11 +417,13 @@ async function registeredStart(db: PrismaTx, ctx: RequestContext, e: EventRow, s
 }
 
 /** What a settled result changes around the record: the event, and for a hire the employment. */
-async function applyResult(db: PrismaTx, e: EventRow, input: SubmissionStepInput, start: Date | null): Promise<void> {
+async function applyResult(db: PrismaTx, tenantId: string, e: EventRow, input: SubmissionStepInput, start: Date | null): Promise<void> {
     const employment = e.employment;
     if (input.step === 'ACCEPTED' && e.status === 'OPEN') {
         await db.erpEmploymentEvent.update({ where: { id: e.id }, data: { status: 'REGISTERED', version: { increment: 1 } }, select: { id: true } });
     }
+    // The contract may have been corrected while this record was with the register.
+    if (input.step === 'ACCEPTED') await syncCorrectionOwedInTx(db, tenantId, { id: e.id, today: todayIn(employment.timeZone, new Date()) });
     const finished = employment.status === 'ENDED' || employment.status === 'CANCELLED';
     if (start && !finished && employment.registeredStartOn?.getTime() !== start.getTime()) {
         await db.erpEmployment.update({ where: { id: employment.id }, data: { registeredStartOn: start, version: { increment: 1 } }, select: { id: true } });
@@ -462,7 +463,7 @@ export async function stepSubmission(ctx: RequestContext, submissionId: string, 
         const columns = await stepColumns(db, ctx, e, s, input, facts);
         await asHrRefusal(async () => {
             await db.erpEmploymentSubmission.update({ where: { id: s.id }, data: { ...columns, status: to, version: { increment: 1 } }, select: { id: true } });
-            await applyResult(db, e, input, start);
+            await applyResult(db, ctx.tenantId, e, input, start);
         });
         await settleStepsInTx(db, ctx, e.employment);
         await audit(db, ctx, input.step === 'EMPLOYEE_COPY' ? 'COPY_GIVEN' : to, s.id, e, {

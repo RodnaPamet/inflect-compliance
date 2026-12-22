@@ -26,6 +26,7 @@ import { erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
 import { eventCancelRefusal, needsEscalation, readEventViewsInTx } from './event-views';
 import { assertErpHr, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, todayIn } from './records';
+import { undoneAmendmentsInTx } from './register-terms';
 import { openStepsInTx, settleStepsInTx } from './steps';
 
 export interface EmploymentEventInput {
@@ -79,7 +80,8 @@ export async function recordEmploymentEventInTx(db: PrismaTx, ctx: RequestContex
 }
 
 const eventFacts = {
-    id: true, employmentId: true, eventKind: true, status: true, submitBy: true, escalationReference: true, version: true,
+    id: true, employmentId: true, eventKind: true, status: true, submitBy: true, correctBy: true, contractVersionId: true,
+    escalationReference: true, version: true,
     employment: { select: { id: true, bookId: true, employmentNumber: true, status: true, endedOn: true, timeZone: true, version: true } },
     submissions: { select: { id: true, attempt: true, status: true, remediateBy: true } },
 } satisfies Prisma.ErpEmploymentEventSelect;
@@ -109,13 +111,15 @@ export interface EventListQuery {
 
 /** `eventDeadline` as a query: what is owed, and by when. */
 export function owedWhere(range: Prisma.DateTimeFilter): Prisma.ErpEmploymentEventWhereInput {
+    // The last result is a refusal: nothing settled answers it.
+    const unanswered = { status: 'REJECTED', correctedBy: { none: { status: { in: ['REJECTED', 'ACCEPTED'] } } } } satisfies Prisma.ErpEmploymentSubmissionWhereInput;
     return {
         status: { not: 'CANCELLED' },
         submissions: { none: { status: { in: ['RECEIVED', 'AWAITING_EVIDENCE'] } } },
         OR: [
             { status: 'OPEN', submitBy: range, NOT: { submissions: { some: { status: 'REJECTED' } } } },
-            // The last result is a refusal: nothing settled answers it.
-            { submissions: { some: { status: 'REJECTED', remediateBy: range, correctedBy: { none: { status: { in: ['REJECTED', 'ACCEPTED'] } } } } } },
+            { submissions: { some: { ...unanswered, remediateBy: range } } },
+            { status: 'REGISTERED', correctBy: range, NOT: { submissions: { some: unanswered } } },
         ],
     };
 }
@@ -212,6 +216,10 @@ const CANCEL_REFUSALS: Readonly<Record<NonNullable<ReturnType<typeof eventCancel
         new ConflictError('A hire is withdrawn by cancelling the employment.', { reason: 'ERP_HR_HIRE_CANCELLED_WITH_EMPLOYMENT' }),
     RECORD_UNDER_WAY: () =>
         new ConflictError('A register record about this event is under way. Settle or cancel it first.', { reason: 'ERP_HR_RECORD_UNDER_WAY' }),
+    AMENDMENT_STANDS: () =>
+        new ConflictError('The amended contract is in force, so the register must hear of it. If it was entered by mistake, correct it back first.', {
+            reason: 'ERP_HR_AMENDMENT_STANDS',
+        }),
     EMPLOYMENT_ENDED: () => new ConflictError('This employment has ended and keeps its dates.', { reason: 'ERP_HR_EMPLOYMENT_ENDED' }),
 };
 
@@ -226,7 +234,8 @@ export async function cancelEmploymentEvent(ctx: RequestContext, eventId: string
         const e = await readEvent(db, ctx, eventId);
         if (e.status === 'CANCELLED' && e.version === input.expectedVersion + 1) return readEventInTx(db, ctx, e.id);
         if (e.version !== input.expectedVersion) throw erpStaleVersion('employment event', await readEventInTx(db, ctx, e.id));
-        const refusal = eventCancelRefusal({ ...e, employmentStatus: e.employment.status });
+        const undone = e.eventKind === 'AMENDMENT' && (await undoneAmendmentsInTx(db, ctx.tenantId, [e])).has(e.id);
+        const refusal = eventCancelRefusal({ ...e, employmentStatus: e.employment.status, undone });
         if (refusal) throw CANCEL_REFUSALS[refusal]();
         await cancelEventInTx(db, ctx, e);
         if (e.eventKind === 'TERMINATION' && e.employment.endedOn) {

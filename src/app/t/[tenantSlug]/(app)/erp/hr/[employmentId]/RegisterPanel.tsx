@@ -105,7 +105,8 @@ function EventCard({ event, access, onOpen, onReread }: { event: EmploymentEvent
             </div>
             <Facts
                 items={[
-                    { label: t('erp.hr.register.submitBy'), value: <DeadlineCell dueOn={event.submitBy} state={event.deadlineState} /> },
+                    { label: t('erp.hr.register.submitBy'), value: <DeadlineCell dueOn={event.submitBy} state={event.correctBy ? null : event.deadlineState} /> },
+                    ...(event.correctBy ? [{ label: t('erp.hr.register.correctBy'), value: <DeadlineCell dueOn={event.correctBy} state={event.deadlineState} /> }] : []),
                     { label: t('erp.hr.field.occurredOn'), value: formatDate(event.occurredOn) },
                     { label: t('erp.hr.field.effectiveOn'), value: formatDate(event.effectiveOn) },
                     ...(event.contractRevision === null ? [] : [{ label: t('erp.hr.register.contract'), value: t('erp.hr.contract.version', { revision: event.contractRevision }) }]),
@@ -113,6 +114,11 @@ function EventCard({ event, access, onOpen, onReread }: { event: EmploymentEvent
                     ...(event.escalationReference ? [{ label: t('erp.hr.field.escalationReference'), value: event.escalationReference }] : []),
                 ]}
             />
+            {event.correctBy && (
+                <InlineNotice variant="warning" id={`erp-hr-correct-${event.id}`}>
+                    {t('erp.hr.register.correctionOwed')}
+                </InlineNotice>
+            )}
             {access.manage && event.status === 'OPEN' && event.prepareRefusal && prepareRefusalKey(event.prepareRefusal) !== 'RECORD_UNDER_WAY' && (
                 <InlineNotice variant="warning" id={`erp-hr-prepare-refusal-${event.id}`}>
                     {t(`erp.hr.prepareRefusal.${prepareRefusalKey(event.prepareRefusal)}`)}
@@ -204,8 +210,8 @@ function SubmissionRow({ submission: s, access, onAct, onRead }: { submission: S
             {outcome && (
                 <InlineNotice variant={s.status === 'REJECTED' ? 'error' : 'info'} title={t(outcome)} id={`erp-hr-outcome-${s.id}`}>
                     <span className="block space-y-1">
-                        {s.refusalDetail && <span className="block whitespace-pre-wrap">{s.refusalDetail}</span>}
-                        {s.refusalDetailWithheld && <span className="block">{t('erp.hr.register.detailWithheld')}</span>}
+                        {s.registerRefusalText && <span className="block whitespace-pre-wrap">{s.registerRefusalText}</span>}
+                        {s.registerRefusalTextWithheld && <span className="block">{t('erp.hr.register.detailWithheld')}</span>}
                         {s.remediateBy && <span className="block">{t('erp.hr.register.remediateBy', { day: formatDate(s.remediateBy) })}</span>}
                     </span>
                 </InlineNotice>

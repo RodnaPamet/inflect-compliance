@@ -21829,6 +21829,8 @@
       "ERP_REGISTER_RECORD_REJECTED": "Employment Register record rejected",
       "ERP_REGISTER_RECORD_CANCELLED": "Employment Register record cancelled",
       "ERP_REGISTER_RECORD_COPY_GIVEN": "Employee given a copy of the register record",
+      "ERP_PAY_READ": "Pay read",
+      "ERP_STATUTORY_RECORD_READ": "Identity and bank details read",
       "ERP_REGISTER_RECORD_READ": "Employment Register record read",
       "ERP_HR_STEP_COMPLETED": "Employment step completed",
       "ERP_HR_STEP_CANCELLED": "Employment step cancelled",
@@ -28542,8 +28544,8 @@
           "protocolFileUnreadable": "The file could not be read. Type the checksum yourself.",
           "protocolSha256": "Protocol checksum (SHA-256)",
           "refusalCode": "Why it was refused",
-          "refusalDetail": "What the protocol says",
-          "refusalDetailHint": "Kept encrypted and shown only to people who may read pay.",
+          "registerRefusalText": "What the protocol says",
+          "registerRefusalTextHint": "Kept encrypted and shown only to people who may read pay.",
           "employeeCopyOn": "Copy given on",
           "cancelCode": "Why it is given up"
         },
@@ -28699,7 +28701,7 @@
         "discardEvent": {
           "title": "Discard this event",
           "description": "For something recorded that did not happen. It stays in the history as discarded.",
-          "amendmentDescription": "The new contract version stays in force, and nobody will be reminded to enter it in the register. If the amendment itself is wrong, correct the contract instead.",
+          "amendmentDescription": "The contract was corrected back to what it said before this amendment, so the register has nothing to record. The event stays in the history as discarded.",
           "terminationDescription": "For a termination that will not happen. The employment continues without an end date.",
           "submit": "Discard event"
         },
@@ -28716,6 +28718,8 @@
           "noEvents": "Nothing to register",
           "noEventsHint": "A hire, an amendment or a termination appears here once it is recorded.",
           "submitBy": "Register by",
+          "correctBy": "Correct by",
+          "correctionOwed": "The contract was corrected after the register accepted it. Prepare a correcting record.",
           "contract": "Contract",
           "prepare": "Prepare record",
           "prepareCorrection": "Prepare correction",

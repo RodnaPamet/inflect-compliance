@@ -2,8 +2,10 @@
 -- the tables that name them (PostgreSQL does not let a value be used in the
 -- transaction that adds it).
 --
--- Additive. No row holds either value until an ERP employment usecase writes
--- one, so an older container never reads a value it does not know.
+-- Additive, and deployed BEFORE the code that writes either value: a container
+-- whose client was generated without a value fails every read of a row holding
+-- it, so this release must be running everywhere before the employment
+-- usecases ship in a later one.
 --
 -- FORWARD-ONLY. A rollback of the application leaves the values unused.
 ALTER TYPE "ErpFilingService" ADD VALUE IF NOT EXISTS 'EMPLOYMENT_REGISTER';

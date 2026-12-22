@@ -256,11 +256,11 @@ describe('refusal, remediation and correction', () => {
     test('a refused record stays as filed, and its answer is a new record due in three days', async () => {
         const h = await hire({ startOn: TODAY });
         const got = await received(h.eventId);
-        const e = await step(got, { step: 'REJECTED', ...protocol('no'), outcomeCode: 'CONTRACT_DATA_INVALID', refusalDetail: 'Грешен код на длъжност' });
+        const e = await step(got, { step: 'REJECTED', ...protocol('no'), outcomeCode: 'CONTRACT_DATA_INVALID', registerRefusalText: 'Грешен код на длъжност' });
         const refused = last(e);
         expect(refused).toMatchObject({ status: 'REJECTED', remediateBy: remediationDeadline(TODAY), outcomeCode: 'CONTRACT_DATA_INVALID' });
         // The register's own words may name the person, so only payroll reads them.
-        expect(refused).toMatchObject({ refusalDetail: null, refusalDetailWithheld: true });
+        expect(refused).toMatchObject({ registerRefusalText: null, registerRefusalTextWithheld: true });
         expect(e.status).toBe('OPEN');
         expect(blockerOf(e)).toBe('REFUSED');
         expect(await forceStart(h.id)).not.toBe('started');

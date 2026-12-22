@@ -111,9 +111,9 @@ export interface SubmissionView {
     readonly protocolOn: string | null;
     readonly protocolSha256: string | null;
     readonly outcomeCode: string | null;
-    /** Only for a payroll reader; `refusalDetailWithheld` says one exists. */
-    readonly refusalDetail: string | null;
-    readonly refusalDetailWithheld: boolean;
+    /** Only for a payroll reader; `registerRefusalTextWithheld` says one exists. */
+    readonly registerRefusalText: string | null;
+    readonly registerRefusalTextWithheld: boolean;
     readonly remediateBy: string | null;
     readonly employeeCopyOn: string | null;
     readonly version: number;
@@ -131,6 +131,8 @@ export interface EmploymentEventView {
     readonly occurredOn: string;
     readonly effectiveOn: string;
     readonly submitBy: string;
+    /** The contract was corrected after the register accepted it: the day a correcting record is due. */
+    readonly correctBy: string | null;
     readonly deadlineState: DeadlineState | null;
     readonly terminationGround: TerminationGround | null;
     readonly status: EventStatus;
@@ -262,7 +264,7 @@ export type SubmissionStepInput = { readonly expectedVersion: number } & (
     | { readonly step: 'AWAIT_EVIDENCE' }
     | { readonly step: 'UNKNOWN' }
     | { readonly step: 'ACCEPTED'; readonly protocolReference: string; readonly protocolOn: string; readonly protocolSha256: string; readonly registeredStartOn?: string }
-    | { readonly step: 'REJECTED'; readonly protocolReference: string; readonly protocolOn: string; readonly protocolSha256: string; readonly outcomeCode: string; readonly refusalDetail?: string }
+    | { readonly step: 'REJECTED'; readonly protocolReference: string; readonly protocolOn: string; readonly protocolSha256: string; readonly outcomeCode: string; readonly registerRefusalText?: string }
     | { readonly step: 'EMPLOYEE_COPY'; readonly employeeCopyOn: string }
     | { readonly step: 'CANCEL'; readonly outcomeCode: string }
 );

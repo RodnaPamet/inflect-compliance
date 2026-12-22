@@ -17,6 +17,7 @@ import { nextSubmission, submissionIsOpen, submissionStepAllowed, type NextSubmi
 import type { EmploymentEventView, EventStatus, SubmissionView } from '@/lib/erp/hr/wire';
 import { holdsHrKey, holdsPayrollView, openEmploymentWhere } from './policy';
 import { employeeNamesInTx, memberNamesInTx, todayIn } from './records';
+import { undoneAmendmentsInTx } from './register-terms';
 
 export const submissionSelect = {
     id: true, eventId: true, employmentId: true, contractVersionId: true, attempt: true, submissionKind: true, correctsSubmissionId: true,
@@ -28,8 +29,8 @@ export const submissionSelect = {
 export type SubmissionRow = Prisma.ErpEmploymentSubmissionGetPayload<{ select: typeof submissionSelect }>;
 
 const eventSelect = {
-    id: true, employmentId: true, eventKind: true, occurredOn: true, effectiveOn: true, submitBy: true, terminationGround: true,
-    status: true, escalationReference: true, escalatedAt: true, version: true,
+    id: true, employmentId: true, eventKind: true, occurredOn: true, effectiveOn: true, submitBy: true, correctBy: true, terminationGround: true,
+    contractVersionId: true, status: true, escalationReference: true, escalatedAt: true, version: true,
     contractVersion: { select: { revision: true } },
     employment: { select: { employmentNumber: true, employeeId: true, status: true, timeZone: true } },
     submissions: { select: submissionSelect, orderBy: { attempt: 'asc' as const } },
@@ -43,19 +44,23 @@ interface EventFacts {
     readonly eventKind: EmploymentEventKind;
     /** `YYYY-MM-DD`. */
     readonly submitBy: string;
+    /** Set while the accepted record states other terms than the contract does now. */
+    readonly correctBy: Date | null;
     readonly escalationReference: string | null;
     readonly submissions: ReadonlyArray<{ readonly id: string; readonly attempt: number; readonly status: SubmissionStatus; readonly remediateBy: Date | null }>;
 }
 
 /**
  * The day an event must be answered by now: three days from a refusal's
- * protocol, else the event's own deadline. Null once nothing is owed.
+ * protocol, else the event's own deadline, else the day a corrected contract
+ * must reach the register by. Null once nothing is owed.
  */
 export function eventDeadline(e: EventFacts): string | null {
     if (e.status === 'CANCELLED' || e.submissions.some((s) => AT_THE_REGISTER.includes(s.status))) return null;
     const last = [...e.submissions].filter((s) => s.status === 'REJECTED' || s.status === 'ACCEPTED').sort((a, b) => b.attempt - a.attempt)[0];
     if (last?.status === 'REJECTED' && last.remediateBy) return dateAsDay(last.remediateBy);
-    return e.status === 'OPEN' ? e.submitBy : null;
+    if (e.status === 'OPEN') return e.submitBy;
+    return e.correctBy ? dateAsDay(e.correctBy) : null;
 }
 
 /** A first record that missed its window and that nobody has taken to the labour inspectorate. */
@@ -129,7 +134,7 @@ export async function readEventViewsInTx(
     const submissions = rows.flatMap((r) => r.submissions);
     const rejected = submissions.filter((s) => s.status === 'REJECTED').map((s) => s.id);
     const payroll = holdsPayrollView(ctx);
-    const noted = { tenantId: ctx.tenantId, id: { in: rejected }, refusalDetail: { not: null } };
+    const noted = { tenantId: ctx.tenantId, id: { in: rejected }, registerRefusalText: { not: null } };
     const [names, members, hires, statutory, notes] = await Promise.all([
         employeeNamesInTx(db, ctx.tenantId, employeeIds),
         memberNamesInTx(db, ctx.tenantId, submissions.flatMap((s) => [s.preparedByUserId, s.approvedByUserId])),
@@ -141,13 +146,16 @@ export async function readEventViewsInTx(
         }),
         rejected.length === 0
             ? []
-            : db.erpEmploymentSubmission.findMany({ where: noted, select: { id: true, ...(payroll ? { refusalDetail: true } : {}) }, take: rejected.length }),
+            : db.erpEmploymentSubmission.findMany({ where: noted, select: { id: true, ...(payroll ? { registerRefusalText: true } : {}) }, take: rejected.length }),
     ]);
     const withStatutory = new Set(statutory.map((s) => s.employeeId));
-    const noteOf = new Map(notes.map((n) => [n.id, 'refusalDetail' in n ? (n.refusalDetail as string | null) : null]));
+    const noteOf = new Map(notes.map((n) => [n.id, 'registerRefusalText' in n ? (n.registerRefusalText as string | null) : null]));
     const now = new Date();
     const day = (d: Date | null) => (d ? dateAsDay(d) : null);
     const manage = holdsHrKey(ctx, 'manage');
+    const undone = manage
+        ? await undoneAmendmentsInTx(db, ctx.tenantId, rows.filter((r) => r.eventKind === 'AMENDMENT' && r.status === 'OPEN'))
+        : new Set<string>();
 
     return rows.map((e): EmploymentEventView => {
         const today = todayIn(e.employment.timeZone, now);
@@ -170,6 +178,7 @@ export async function readEventViewsInTx(
             occurredOn: dateAsDay(e.occurredOn),
             effectiveOn: dateAsDay(e.effectiveOn),
             submitBy: facts.submitBy,
+            correctBy: day(e.correctBy),
             deadlineState: due === null ? null : deadlineState(due, today),
             terminationGround: e.terminationGround,
             status: e.status,
@@ -193,8 +202,8 @@ export async function readEventViewsInTx(
                 protocolOn: day(s.protocolOn),
                 protocolSha256: s.protocolSha256,
                 outcomeCode: s.outcomeCode,
-                refusalDetail: noteOf.get(s.id) ?? null,
-                refusalDetailWithheld: noteOf.has(s.id) && !payroll,
+                registerRefusalText: noteOf.get(s.id) ?? null,
+                registerRefusalTextWithheld: noteOf.has(s.id) && !payroll,
                 remediateBy: day(s.remediateBy),
                 employeeCopyOn: day(s.employeeCopyOn),
                 version: s.version,
@@ -204,7 +213,7 @@ export async function readEventViewsInTx(
             can: {
                 prepare: manage && refusal === null,
                 escalate: manage && late,
-                cancel: manage && eventCancelRefusal({ ...facts, employmentStatus: e.employment.status }) === null,
+                cancel: manage && eventCancelRefusal({ ...facts, employmentStatus: e.employment.status, undone: undone.has(e.id) }) === null,
             },
         };
     });
@@ -212,10 +221,12 @@ export async function readEventViewsInTx(
 
 /** Why an event may not be withdrawn, or null when it may. */
 export function eventCancelRefusal(
-    e: EventFacts & { readonly employmentStatus: string },
-): 'EVENT_SETTLED' | 'HIRE_CANCELLED_WITH_EMPLOYMENT' | 'RECORD_UNDER_WAY' | 'EMPLOYMENT_ENDED' | null {
+    e: EventFacts & { readonly employmentStatus: string; /** The contract says again what it said before this amendment. */ readonly undone: boolean },
+): 'EVENT_SETTLED' | 'HIRE_CANCELLED_WITH_EMPLOYMENT' | 'RECORD_UNDER_WAY' | 'AMENDMENT_STANDS' | 'EMPLOYMENT_ENDED' | null {
     if (e.status !== 'OPEN') return 'EVENT_SETTLED';
     if (e.eventKind === 'HIRE') return 'HIRE_CANCELLED_WITH_EMPLOYMENT';
     if (e.submissions.some((s) => submissionIsOpen(s.status) || s.status === 'ACCEPTED')) return 'RECORD_UNDER_WAY';
+    // Its terms hold whether or not anybody registers them, so the duty to register them stays.
+    if (e.eventKind === 'AMENDMENT' && !e.undone) return 'AMENDMENT_STANDS';
     return e.eventKind === 'TERMINATION' && e.employmentStatus === 'ENDED' ? 'EMPLOYMENT_ENDED' : null;
 }

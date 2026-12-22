@@ -834,7 +834,7 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // contract version carry a keyed digest of the whole record.
     ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'bankIban'],
     ErpEmploymentContractVersion: ['baseSalary'],
-    ErpEmploymentSubmission: ['registerPayload', 'refusalDetail'],
+    ErpEmploymentSubmission: ['registerPayload', 'registerRefusalText'],
     ErpAbsence: ['medicalCertificateRef', 'medicalNote'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.

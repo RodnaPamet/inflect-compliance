@@ -124,6 +124,10 @@ export async function readStatutory(ctx: RequestContext, employmentId: string): 
         const e = await readEmploymentInTx(db, ctx, employmentId);
         const record = await statutoryRecordInTx(db, ctx.tenantId, e.employeeId);
         if (!record) throw notFound('No identity details are recorded for this person yet.', { reason: 'ERP_HR_STATUTORY_NOT_RECORDED' });
+        await logEvent(db, ctx, {
+            action: 'ERP_STATUTORY_RECORD_READ', entityType: 'ErpEmployment', entityId: e.id,
+            detailsJson: { category: 'access', event: 'erp_statutory_record_read' },
+        });
         return viewOf(ctx, record);
     });
 }

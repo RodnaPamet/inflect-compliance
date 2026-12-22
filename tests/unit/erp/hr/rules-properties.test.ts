@@ -142,6 +142,9 @@ describe('leave', () => {
             const last = dayAfter('2025-06-02', r.int(0, 900));
             expect(earnedLeaveDays(all, '2025-06-02', last, '2028-12-31')).toBe(earnedLeaveDays(all, '2025-06-02', null, last));
         }
+        // A fixed-term contract earns nothing after the day it ends.
+        const fixed = [terms({ id: 'v1', effectiveFrom: '2027-01-01', termEndsOn: '2027-06-30', annualLeaveDays: 20 })];
+        expect(earnedLeaveDays(fixed, '2027-01-01', null, '2028-12-31')).toBe(earnedLeaveDays(fixed, '2027-01-01', null, '2027-06-30'));
         for (const year of ['2027', '2028']) {
             const v = [terms({ id: 'v1', effectiveFrom: `${year}-01-01`, annualLeaveDays: 23 })];
             expect(earnedLeaveDays(v, `${year}-01-01`, null, `${year}-12-31`)).toBe(23);

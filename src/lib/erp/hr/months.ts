@@ -92,7 +92,7 @@ export function monthBlockers(
     today: CalendarDay,
 ): MonthBlocker[] {
     const found: MonthBlocker[] = [];
-    if (today < month.endsOn) found.push({ code: 'MONTH_NOT_OVER', employmentId: null, employmentNumber: null, day: month.endsOn });
+    if (today <= month.endsOn) found.push({ code: 'MONTH_NOT_OVER', employmentId: null, employmentNumber: null, day: month.endsOn });
     const monthDays = eachDay(month.startsOn, month.endsOn);
     for (const e of employments) {
         const add = (code: MonthBlockerCode, day: CalendarDay | null) =>

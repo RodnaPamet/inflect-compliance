@@ -43,7 +43,11 @@ export function earnedLeaveDays(
         const from = startOn > `${year}-01-01` ? startOn : `${year}-01-01`;
         const to = last < `${year}-12-31` ? last : `${year}-12-31`;
         if (to < from) continue;
-        const sum = eachDay(from, to).reduce((n, d) => n + (versionInForce(versions, d)?.annualLeaveDays ?? 0), 0);
+        const sum = eachDay(from, to).reduce((n, d) => {
+            const terms = versionInForce(versions, d);
+            // A fixed term that ran out earns nothing more, recorded as ended or not.
+            return !terms || (terms.termEndsOn !== null && d > terms.termEndsOn) ? n : n + terms.annualLeaveDays;
+        }, 0);
         const yearDays = eachDay(`${year}-01-01`, `${year}-12-31`).length;
         total += Math.floor((2 * sum + yearDays) / (2 * yearDays));
     }

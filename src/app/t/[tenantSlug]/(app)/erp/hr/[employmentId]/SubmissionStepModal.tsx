@@ -38,7 +38,7 @@ const EMPTY = {
     protocolSha256: '',
     registeredStartOn: '',
     outcomeCode: '',
-    refusalDetail: '',
+    registerRefusalText: '',
     employeeCopyOn: '',
 };
 type Draft = typeof EMPTY;
@@ -65,8 +65,8 @@ function stepOf(act: Exclude<RecordAct, 'APPROVE'>, d: Draft): { input: StepFiel
             if (problem) return { problem };
             if (act === 'ACCEPTED') return { input: { step: act, ...protocol, ...(d.registeredStartOn ? { registeredStartOn: d.registeredStartOn } : {}) } };
             if (!d.outcomeCode) return { problem: 'outcomeCode' };
-            const refusalDetail = d.refusalDetail.trim();
-            return { input: { step: act, ...protocol, outcomeCode: d.outcomeCode, ...(refusalDetail ? { refusalDetail } : {}) } };
+            const registerRefusalText = d.registerRefusalText.trim();
+            return { input: { step: act, ...protocol, outcomeCode: d.outcomeCode, ...(registerRefusalText ? { registerRefusalText } : {}) } };
         }
         case 'EMPLOYEE_COPY':
             return d.employeeCopyOn ? { input: { step: act, employeeCopyOn: d.employeeCopyOn } } : { problem: 'employeeCopyOn' };
@@ -138,8 +138,8 @@ export function SubmissionStepModal({
             {act === 'REJECTED' && (
                 <>
                     <CodeField codes={SUBMISSION_REFUSAL_CODES} prefix="erp.hr.refusalCode" label={t('erp.hr.field.refusalCode')} value={draft.outcomeCode} onChange={set('outcomeCode')} />
-                    <FormField label={t('erp.hr.field.refusalDetail')} description={t('erp.hr.field.refusalDetailHint')}>
-                        <Textarea id="erp-hr-step-detail" rows={3} value={draft.refusalDetail} onChange={(e) => set('refusalDetail')(e.target.value)} maxLength={1000} />
+                    <FormField label={t('erp.hr.field.registerRefusalText')} description={t('erp.hr.field.registerRefusalTextHint')}>
+                        <Textarea id="erp-hr-step-detail" rows={3} value={draft.registerRefusalText} onChange={(e) => set('registerRefusalText')(e.target.value)} maxLength={1000} />
                     </FormField>
                 </>
             )}

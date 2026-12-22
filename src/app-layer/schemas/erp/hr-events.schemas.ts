@@ -35,7 +35,7 @@ export const HrSubmissionStepBody = z.discriminatedUnion('step', [
     z.object({ step: z.literal('UNKNOWN'), expectedVersion }).strict(),
     z.object({ step: z.literal('ACCEPTED'), ...protocol, registeredStartOn: day.optional(), expectedVersion }).strict(),
     z.object({
-        step: z.literal('REJECTED'), ...protocol, outcomeCode: z.enum(SUBMISSION_REFUSAL_CODES), refusalDetail: z.string().max(2000).optional(), expectedVersion,
+        step: z.literal('REJECTED'), ...protocol, outcomeCode: z.enum(SUBMISSION_REFUSAL_CODES), registerRefusalText: z.string().max(2000).optional(), expectedVersion,
     }).strict(),
     z.object({ step: z.literal('EMPLOYEE_COPY'), employeeCopyOn: day, expectedVersion }).strict(),
     z.object({ step: z.literal('CANCEL'), outcomeCode: z.enum(SUBMISSION_CANCEL_CODES), expectedVersion }).strict(),

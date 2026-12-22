@@ -540,7 +540,7 @@ describe('rotating the keys', () => {
         const { ws, r } = await settled('dek');
         await sealAll(ws.tenantId, 'v2');
         const [before, plain] = [await ciphertexts(ws.tenantId), await readAll(r)];
-        // refusalDetail is only on a refused record; every other column must hold something.
+        // registerRefusalText is only on a refused record; every other column must hold something.
         expect(new Set(before.map((c) => c.at)).size).toBe(HR_FIELDS.length - 1);
         expect(before.every((c) => c.value.startsWith('v2:'))).toBe(true);
 

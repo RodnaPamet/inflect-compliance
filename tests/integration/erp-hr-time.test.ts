@@ -494,8 +494,9 @@ describe('the month', () => {
         expect((await approveShifts(s.second, { shiftIds: [last.id] })).items[0]).toMatchObject({ outcome: 'REFUSED', code: 'ERP_HR_NOT_FOUND' });
         const other = await s.ws.ctxOf(await s.ws.addMember('payroll-two', Role.ADMIN, ['erp.payroll_view']));
         await approveShifts(other, { shiftIds: [last.id] });
-        const approved = await approveAsPreviewed(s.second);
-        expect(approved.lines.map((l) => l.employmentId)).toEqual([kept]);
+        expect((await getTimeMonth(s.second, NOVEMBER)).lines.map((l) => l.employmentId)).toEqual([kept]);
+        expect(await reasonOf(approveAsPreviewed(s.second))).toBe('ERP_HR_MONTH_NEEDS_PAYROLL_VIEW');
+        await approveAsPreviewed(s.payroll);
         const pay = await readApprovedTimeForPayroll(s.payroll, { bookId: s.ws.bookId, periodCode: NOVEMBER });
         expect(new Set(pay.lines.map((l) => l.employmentId))).toEqual(new Set([kept, hidden.id]));
     });

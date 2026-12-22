@@ -339,7 +339,7 @@ export async function terminateEmployment(ctx: RequestContext, employmentId: str
             const now = new Date();
             await changeEmploymentInTx(db, ctx, employmentId, input.expectedVersion, true, async (e) => {
                 if (isFinished(e.status)) throw finished();
-                if (e.status === 'PREPARING') {
+                if (e.status === 'PREPARING' && e.registeredStartOn === null) {
                     throw new ConflictError('The register has not accepted this employment. Cancel it instead.', { reason: 'ERP_HR_NOT_REGISTERED' });
                 }
                 if (e.endedOn) throw new ConflictError('A termination is already recorded.', { reason: 'ERP_HR_TERMINATION_RECORDED' });
@@ -351,11 +351,12 @@ export async function terminateEmployment(ctx: RequestContext, employmentId: str
                 if (effectiveOn < earliest) throw new ConflictError('The employment had not begun on that day.', { reason: 'ERP_HR_BEFORE_START' });
                 await refuseTimeAfterInTx(db, ctx.tenantId, e.id, effectiveOn);
                 await refuseApprovedMonthsInTx(db, ctx.tenantId, e.bookId, addCalendarDays(effectiveOn, 1));
+                const shiftsVoided = await voidPlannedAfterInTx(db, ctx, e.id, effectiveOn, now);
                 const event = await recordEmploymentEventInTx(db, ctx, {
                     employment: { id: e.id, employmentNumber: e.employmentNumber }, eventKind: 'TERMINATION', contractVersionId: null,
                     occurredOn, effectiveOn, terminationGround: input.terminationGround,
                 });
-                return { data: { endedOn: dayAsDate(effectiveOn) }, action: 'ERP_EMPLOYMENT_TERMINATION_RECORDED', details: { eventId: event.id, endedOn: effectiveOn } };
+                return { data: { endedOn: dayAsDate(effectiveOn) }, action: 'ERP_EMPLOYMENT_TERMINATION_RECORDED', details: { eventId: event.id, endedOn: effectiveOn, shiftsVoided } };
             });
             return employmentDetailInTx(db, ctx, employmentId, now);
         }),
@@ -376,6 +377,15 @@ async function refuseTimeAfterInTx(db: PrismaTx, tenantId: string, employmentId:
         select: { id: true },
     });
     if (worked || away) throw new ConflictError('Time is recorded after that day. Settle it first.', { reason: 'ERP_HR_TIME_AFTER_END' });
+}
+
+/** Nobody is planned to work after their last day. */
+async function voidPlannedAfterInTx(db: PrismaTx, ctx: RequestContext, employmentId: string, lastDay: string, now: Date): Promise<number> {
+    const { count } = await db.erpShift.updateMany({
+        where: { tenantId: ctx.tenantId, employmentId, shiftKind: 'PLANNED', shiftStatus: { not: 'VOIDED' }, workedOn: { gt: dayAsDate(lastDay) } },
+        data: { shiftStatus: 'VOIDED', voidedByUserId: actorId(ctx), voidedAt: now, version: { increment: 1 } },
+    });
+    return count;
 }
 
 /** Close an employment once its last day has come. */
@@ -438,7 +448,7 @@ export async function restrictEmployment(
             await changeEmploymentInTx(db, ctx, employmentId, input.expectedVersion, false, async (e) => {
                 if (e.restrictedAt) throw new ConflictError('This employment is already restricted.', { reason: 'ERP_HR_RESTRICTED' });
                 return {
-                    data: { restrictedAt: now, restrictionBasis: 'HR_REQUEST', restrictedByUserId: actorId(ctx) },
+                    data: { restrictedAt: now, restrictionBasis: 'HR_REQUEST', restrictedByUserId: actorId(ctx), accountUserId: null },
                     action: 'ERP_EMPLOYMENT_RESTRICTED', details: { basis: 'HR_REQUEST' },
                 };
             });

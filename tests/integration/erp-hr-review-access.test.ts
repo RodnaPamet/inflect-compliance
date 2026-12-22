@@ -451,14 +451,17 @@ describe('what a list gives away', () => {
         expect((await list(who.owner, `GET ${E}/pay`, '')).text).toContain(SALARY);
     });
 
-    it('linking an account held by a restricted employment says what it says of any held account, and no name', async () => {
-        const link = async (as: string, accountUserId: string) => {
+    it('linking the account a restricted employment once held answers as for an account nobody holds', async () => {
+        const link = async (accountUserId: string | null) => {
             const { version } = await prisma.erpEmployment.findUniqueOrThrow({ where: { id: open.employmentId } });
-            return call(as, w, route(`POST ${E}/account`), open, { body: { accountUserId, expectedVersion: version } });
+            return call(who.noPay, w, route(`POST ${E}/account`), open, { body: { accountUserId, expectedVersion: version } });
         };
-        const a = await link(who.noPay, who.hiddenAccount);
-        const b = await link(who.noPay, who.reader);
-        expect(bare(a)).toBe(bare(b));
+        const { accountUserId: former } = await prisma.erpEmployment.findUniqueOrThrow({ where: { id: open.employmentId } });
+        const once = await link(who.hiddenAccount);
+        const never = await link(who.viewOnly);
+        expect([once.status, never.status]).toEqual([200, 200]);
+        for (const tell of [hidden.employmentId, HIDDEN_NAME]) expect(once.text).not.toContain(tell);
+        expect((await link(former)).status).toBe(200);
     });
 });
 

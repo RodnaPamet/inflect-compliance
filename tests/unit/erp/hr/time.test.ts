@@ -134,6 +134,8 @@ describe('the month', () => {
     it('names every blocker', () => {
         const codes = (e: MonthEmployment, today = '2026-08-01') => monthBlockers(month, [e], today).map((b) => `${b.code} ${b.day}`);
         expect(codes(employment(), '2026-07-30')).toEqual(['MONTH_NOT_OVER 2026-07-31']);
+        // Its last day may still be worked.
+        expect(codes(employment(), '2026-07-31')).toEqual(['MONTH_NOT_OVER 2026-07-31']);
         expect(codes(employment({ workedShifts: [worked('2026-07-29')] }))).toEqual(['DAY_UNACCOUNTED 2026-07-30']);
         expect(codes(employment({ workedShifts: [worked('2026-07-29'), worked('2026-07-30', { shiftStatus: 'RECORDED' })] }))).toEqual(['SHIFT_NOT_APPROVED 2026-07-30']);
         expect(codes(employment({ workedShifts: [worked('2026-07-29'), worked('2026-07-30'), worked('2026-07-31')] }))).toEqual(['SHIFT_DURING_ABSENCE 2026-07-31']);

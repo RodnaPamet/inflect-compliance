@@ -169,6 +169,9 @@ model ErpEmploymentEvent {
   effectiveOn         DateTime                 @db.Date
   /// The last day to submit, moved off a nonworking day.
   submitBy            DateTime                 @db.Date
+  /// Set while the accepted record states other terms than the contract does
+  /// now: the day a correcting record is due.
+  correctBy           DateTime?                @db.Date
   terminationGround   ErpTerminationGround?
   status              ErpEmploymentEventStatus @default(OPEN)
   /// The labour inspectorate's reference, once a missed initial window was
@@ -233,7 +236,7 @@ model ErpEmploymentSubmission {
   /// A closed code when REJECTED, CANCELLED or UNKNOWN.
   outcomeCode           String?
   /// Encrypted: what the protocol says was wrong.
-  refusalDetail         String?
+  registerRefusalText         String?
   /// The last day to answer a refusal: three days from the protocol.
   remediateBy           DateTime?           @db.Date
   /// The day the employee received a copy of the protocol.

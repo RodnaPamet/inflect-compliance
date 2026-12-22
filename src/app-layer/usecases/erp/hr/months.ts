@@ -244,11 +244,14 @@ function summaryOf(ctx: RequestContext, bookId: string, month: PeriodBounds, las
         reopenCause: last?.reopenCause ?? null, reopenedAt: last?.reopenedAt?.toISOString() ?? null,
         can: {
             approve: !live && ERP_TIME_APPROVAL_ACTIVE && holdsHrKey(ctx, 'approve')
-                && todayIn(ERP_DEFAULT_TIME_ZONE, new Date()) >= month.endsOn,
+                && todayIn(ERP_DEFAULT_TIME_ZONE, new Date()) > month.endsOn,
             reopen: live && holdsHrKey(ctx, 'approve'),
         },
     };
 }
+
+/** Nobody approves lines they may not see. */
+const seesAll = (ctx: RequestContext, preview: Preview) => holdsPayrollView(ctx) || preview.restrictedIds.size === 0;
 
 async function monthViewInTx(db: PrismaTx, ctx: RequestContext, bookId: string, month: PeriodBounds): Promise<MonthView> {
     const last = await lastApprovalInTx(db, ctx.tenantId, bookId, month.periodCode);
@@ -262,7 +265,7 @@ async function monthViewInTx(db: PrismaTx, ctx: RequestContext, bookId: string, 
         contentHash: preview.lines.length > 0 ? preview.contentHash : null,
         blockers: blockerViews(ctx, preview),
         lines: await lineViewsInTx(db, ctx, preview.lines),
-        can: { ...summary.can, approve: summary.can.approve && preview.blockers.length === 0 && preview.lines.length > 0 },
+        can: { ...summary.can, approve: summary.can.approve && preview.blockers.length === 0 && preview.lines.length > 0 && seesAll(ctx, preview) },
     };
 }
 
@@ -345,6 +348,9 @@ export async function approveTimeMonth(
         }
         if (preview.lines.length === 0) {
             throw new ConflictError('This month holds no time to approve.', { reason: 'ERP_HR_MONTH_EMPTY' });
+        }
+        if (!seesAll(ctx, preview)) {
+            throw new ConflictError('Some of this month is only open to payroll. Somebody with payroll access approves it.', { reason: 'ERP_HR_MONTH_NEEDS_PAYROLL_VIEW' });
         }
         if (input.expectedRevision !== (last?.revision ?? 0) || input.contentHash !== preview.contentHash) {
             throw new ConflictError('The month changed since it was previewed. Read it again before you approve it.', { reason: 'ERP_HR_MONTH_PREVIEW_CHANGED' });

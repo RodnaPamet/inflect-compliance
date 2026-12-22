@@ -124,7 +124,7 @@ export async function settleStepsInTx(db: PrismaTx, ctx: RequestContext, employm
     const events = await db.erpEmploymentEvent.findMany({
         where: { tenantId: ctx.tenantId, employmentId: employment.id, id: { in: ids } },
         select: {
-            id: true, eventKind: true, status: true, submitBy: true, escalationReference: true,
+            id: true, eventKind: true, status: true, submitBy: true, correctBy: true, escalationReference: true,
             submissions: { select: { id: true, attempt: true, status: true, remediateBy: true, employeeCopyOn: true } },
         },
         take: ids.length,

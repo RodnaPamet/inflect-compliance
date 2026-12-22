@@ -206,8 +206,8 @@ function submission(over: Partial<SubmissionView> = {}): SubmissionView {
         protocolOn: null,
         protocolSha256: null,
         outcomeCode: null,
-        refusalDetail: null,
-        refusalDetailWithheld: false,
+        registerRefusalText: null,
+        registerRefusalTextWithheld: false,
         remediateBy: null,
         employeeCopyOn: null,
         version: 1,
@@ -462,7 +462,7 @@ describe('restricted data', () => {
     it('has no pay tab, and asks for no pay, identity or prepared record, without access to pay', () => {
         mockSwrStore.set(`${DETAIL}/pay`, PAY);
         mockSwrStore.set(`${DETAIL}/statutory`, RECORD);
-        const seen = detail({ events: [hire({ submissions: [submission({ status: 'REJECTED', outcomeCode: 'OTHER', refusalDetailWithheld: true })] })] });
+        const seen = detail({ events: [hire({ submissions: [submission({ status: 'REJECTED', outcomeCode: 'OTHER', registerRefusalTextWithheld: true })] })] });
         // The tab named in the URL is no way in either.
         show(seen, { ...ACCESS, payroll: false, bank: false }, 'pay');
         expect(screen.queryByText('Pay')).toBeNull();
@@ -629,7 +629,7 @@ describe('the register record', () => {
                 events: [
                     hire({
                         submissions: [
-                            submission({ status: 'REJECTED', outcomeCode: 'IDENTIFIER_MISMATCH', refusalDetail: 'Field 7.', remediateBy: '2027-01-05', protocolReference: 'PR-1' }),
+                            submission({ status: 'REJECTED', outcomeCode: 'IDENTIFIER_MISMATCH', registerRefusalText: 'Field 7.', remediateBy: '2027-01-05', protocolReference: 'PR-1' }),
                             submission({ id: 's-2', attempt: 2, submissionKind: 'REMEDIATION', correctsAttempt: 1, status: 'DRAFT', can: { ...NO_STEPS, VALIDATE: true } }),
                         ],
                     }),
