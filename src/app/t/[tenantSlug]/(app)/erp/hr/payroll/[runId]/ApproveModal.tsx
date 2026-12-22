@@ -7,14 +7,13 @@
  * of its own; the approval names the figures on screen by their hash.
  */
 import { useState } from 'react';
-import { Checkbox } from '@/components/ui/checkbox';
 import { InlineNotice } from '@/components/ui/inline-notice';
-import { Label } from '@/components/ui/label';
 import { HrDialog } from '../../HrDialog';
 import { useHrSend } from '../../use-hr-ui';
 import { payRunPath } from '../payroll-ui';
 import { TotalsRows } from '../PayslipBody';
 import { usePayrollWords } from '../use-payroll';
+import { Acknowledge } from './Acknowledge';
 import { LeftOutList } from './LeftOutList';
 import type { RunStepProps } from './RunStepModals';
 
@@ -64,16 +63,5 @@ export function ApproveModal({ run, ...dialog }: RunStepProps) {
                 </>
             )}
         </HrDialog>
-    );
-}
-
-function Acknowledge({ id, checked, onChange, label }: { id: string; checked: boolean; onChange: (on: boolean) => void; label: string }) {
-    return (
-        <span className="flex items-start gap-tight">
-            <Checkbox id={id} checked={checked} onCheckedChange={(on) => onChange(on === true)} />
-            <Label htmlFor={id} className="leading-normal">
-                {label}
-            </Label>
-        </span>
     );
 }

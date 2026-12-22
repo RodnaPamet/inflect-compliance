@@ -1,10 +1,10 @@
 import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { readHrAccess } from '@/app-layer/usecases/erp/hr/access';
+import { listErpPayrollBooks } from '@/app-layer/usecases/erp/hr/payroll/run-views';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { localDateOf } from '@/lib/tasks/deadline';
 import { HR_TIME_ZONE } from '../_time/time-ui';
-import { readPayrollBooks } from './books';
 import { PAY_RUN_FILTER_KEYS, payrollViewOf } from './filter-defs';
 import { PayrollClient } from './PayrollClient';
 
@@ -31,7 +31,7 @@ export default async function ErpPayrollPage({
         return <ForbiddenPage message={t('erp.payroll.forbidden')} />;
     }
     const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-    const books = await readPayrollBooks(ctx, access);
+    const books = (await listErpPayrollBooks(ctx)).items;
     const initialFilters: Record<string, string> = {};
     for (const key of PAY_RUN_FILTER_KEYS) {
         const value = first(sp[key]);

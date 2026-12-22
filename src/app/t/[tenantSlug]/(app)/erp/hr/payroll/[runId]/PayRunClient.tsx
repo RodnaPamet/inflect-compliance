@@ -15,13 +15,14 @@ import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip } from '@/components/ui/meta-strip';
 import { ApiClientError } from '@/lib/api-client';
+import type { PayRunApproveBlock } from '@/app-layer/usecases/erp/hr/payroll/approval-check';
 import type { PayRunView } from '@/app-layer/usecases/erp/hr/payroll/run-views';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantHref } from '@/lib/tenant-context-provider';
-import { formatDate, formatMonthYear } from '@inflect/ui/lib/format-date';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { useHrT } from '../../use-hr-ui';
-import { PAY_RUN_STATUS_VARIANT, PAYROLL_PATH, payRunPath } from '../payroll-ui';
+import { monthInText, PAY_RUN_STATUS_VARIANT, PAYROLL_PATH, payRunPath } from '../payroll-ui';
 import { PreparePayRunModal } from '../PreparePayRunModal';
 import { ApproveModal } from './ApproveModal';
 import { ChangesPanel } from './ChangesPanel';
@@ -35,8 +36,7 @@ import { PAY_RUN_TABS, type PayRunTab } from './tabs';
 
 type Act = 'submit' | 'approve' | 'post' | 'correct' | 'discard';
 export interface PayRunViewer {
-    /** Holds the right to approve payroll, whoever prepared this run. */
-    readonly approves: boolean;
+    /** Reads the bank accounts the payment list names. */
     readonly bank: boolean;
 }
 
@@ -68,7 +68,7 @@ export function PayRunClient({ runId, viewer, initialTab, today }: { runId: stri
     const tab: PayRunTab = chosenTab === 'payment' && !hasPayment ? 'overview' : chosenTab;
     const tabs: EntityDetailTab<PayRunTab>[] = PAY_RUN_TABS.filter((key) => key !== 'payment' || hasPayment).map((key) => ({ key, label: t(`erp.payroll.tab.${key}`) }));
     const missing = error instanceof ApiClientError && error.status === 404;
-    const title = run ? t('erp.payroll.run.title', { kind: t(`erp.payroll.kind.${run.runKind}`), month: formatMonthYear(`${run.periodCode}-01`) }) : t('erp.payroll.title');
+    const title = run ? t('erp.payroll.run.title', { kind: t(`erp.payroll.kind.${run.runKind}`), month: monthInText(run.periodCode) }) : t('erp.payroll.title');
     const step = { run, onDone: done, onReread: reread, onClose: close };
 
     return (
@@ -81,6 +81,7 @@ export function PayRunClient({ runId, viewer, initialTab, today }: { runId: stri
                     <MetaStrip
                         items={[
                             { kind: 'status', label: t('erp.payroll.col.status'), value: t(`erp.payroll.status.${run.status}`), variant: PAY_RUN_STATUS_VARIANT[run.status] },
+                            { label: t('erp.payroll.book.label'), value: t('erp.payroll.book.option', run.book) },
                             { label: t('erp.payroll.run.number'), value: String(run.runNumber) },
                             { label: t('erp.payroll.col.paymentOn'), value: formatDate(run.paymentOn) },
                             { label: t('erp.payroll.run.booked'), value: t(run.posted ? 'erp.payroll.run.posted' : 'erp.payroll.run.notPosted') },
@@ -88,7 +89,7 @@ export function PayRunClient({ runId, viewer, initialTab, today }: { runId: stri
                     />
                 )
             }
-            actions={run && <Actions run={run} onAct={setAct} />}
+            actions={run && offersAct(run) ? <Actions run={run} onAct={setAct} /> : undefined}
             loading={isLoading && !run}
             error={error && !run && !missing ? { message: t('erp.hr.common.loadFailed'), onRetry: reread } : null}
             empty={missing && !run ? { message: t('erp.payroll.notFound') } : null}
@@ -98,10 +99,10 @@ export function PayRunClient({ runId, viewer, initialTab, today }: { runId: stri
         >
             {run && (
                 <div className="space-y-default">
+                    <StandingNotices run={run} />
                     <InlineNotice variant="info" id="erp-payroll-nothing-leaves" title={t('erp.payroll.run.nothingLeavesTitle')}>
                         {t('erp.payroll.run.nothingLeaves')}
                     </InlineNotice>
-                    <StandingNotices run={run} approves={viewer.approves} />
                     {waiting && !run.posted && (
                         <InlineNotice variant="info" id="erp-payroll-post-waiting">
                             {t('erp.payroll.post.waiting')}
@@ -111,7 +112,7 @@ export function PayRunClient({ runId, viewer, initialTab, today }: { runId: stri
                     {tab === 'people' && <PeoplePanel run={run} onOpen={setPersonId} />}
                     {tab === 'changes' && <ChangesPanel run={run} />}
                     {tab === 'checks' && <ChecksPanel run={run} />}
-                    {tab === 'payment' && <PaymentPanel run={run} mayComplete={viewer.approves} />}
+                    {tab === 'payment' && <PaymentPanel run={run} onChanged={reread} />}
                 </div>
             )}
             {run && personId && <PayslipSheet runId={run.id} employmentId={personId} onClose={() => setPersonId(null)} />}
@@ -134,6 +135,9 @@ export function PayRunClient({ runId, viewer, initialTab, today }: { runId: stri
         </EntityDetailLayout>
     );
 }
+
+/** Without one, the header has no action row: a phone would show an empty band there. */
+const offersAct = ({ can }: PayRunView): boolean => can.correct || can.discard || can.submit || can.approve || can.post;
 
 function Actions({ run, onAct }: { run: PayRunView; onAct: (act: Act) => void }) {
     const t = useHrT();
@@ -164,26 +168,38 @@ function Actions({ run, onAct }: { run: PayRunView; onAct: (act: Act) => void })
     );
 }
 
-/** What stands in the way of this run, and why the reader is not offered its approval. */
-function StandingNotices({ run, approves }: { run: PayRunView; approves: boolean }) {
+/** Reasons that are about the reader, not about the run: nothing is wrong. */
+const ABOUT_THE_READER: ReadonlySet<PayRunApproveBlock> = new Set(['NO_APPROVE_KEY', 'PREPARED_BY_YOU', 'SUBMITTED_BY_YOU', 'NOT_SUBMITTED']);
+
+/** Where the approve button would be: why it is not offered, in words, and what became of a run that was discarded. */
+function StandingNotices({ run }: { run: PayRunView }) {
     const t = useHrT();
-    const undecided = run.status === 'PREPARED' || run.status === 'SUBMITTED';
-    const nobody = run.peopleCount === run.isolatedCount;
-    const blockers = undecided ? [!run.timeCurrent && 'timeMoved', !run.reconciled && 'notReconciled', nobody && 'nobodyCalculated'].filter((x): x is string => Boolean(x)) : [];
+    // A decided run says so in its status and its history.
+    const block = run.approveBlockedBecause === 'ALREADY_DECIDED' ? null : run.approveBlockedBecause;
+    // Whoever may not approve is told that first. They still have to know that the run cannot stand.
+    const alsoWrong = block && ABOUT_THE_READER.has(block) ? standingProblems(run) : [];
     const unknown = t('erp.payroll.common.unknownPerson');
-    const names = [...new Set([run.preparedByName ?? unknown, run.submittedByName ?? unknown])].join(', ');
+    const prepared = run.preparedByName ?? unknown;
+    const names = block === 'NOT_SUBMITTED' || !run.submittedAt ? prepared : [...new Set([prepared, run.submittedByName ?? unknown])].join(', ');
     return (
         <>
-            {blockers.map((key) => (
-                <InlineNotice key={key} variant="warning" id={`erp-payroll-blocked-${key}`} title={t(`erp.payroll.blocked.${key}.title`)}>
-                    {t(`erp.payroll.blocked.${key}.body`)}
+            {[...(block ? [block] : []), ...alsoWrong].map((key) => (
+                <InlineNotice
+                    key={key}
+                    variant={(ABOUT_THE_READER as ReadonlySet<string>).has(key) ? 'info' : 'warning'}
+                    id={`erp-payroll-blocked-${key}`}
+                    title={t(`erp.payroll.blocked.${key}.title`)}
+                >
+                    <p>{t(`erp.payroll.blocked.${key}.body`, { names })}</p>
+                    {key === 'SOURCE_CHANGED' && (
+                        <ul className="mt-1 list-disc space-y-tight pl-5">
+                            {run.sourceChanged.map((change) => (
+                                <li key={change}>{t(`erp.payroll.blocked.changed.${change}`)}</li>
+                            ))}
+                        </ul>
+                    )}
                 </InlineNotice>
             ))}
-            {run.status === 'SUBMITTED' && !run.can.approve && blockers.length === 0 && (
-                <InlineNotice variant="info" id="erp-payroll-approver-other" title={t('erp.payroll.approve.waitingTitle')}>
-                    {t(approves ? 'erp.payroll.approve.notYours' : 'erp.payroll.approve.waiting', { names })}
-                </InlineNotice>
-            )}
             {run.status === 'DISCARDED' && (
                 <InlineNotice variant="info" id="erp-payroll-discarded" title={t('erp.payroll.discard.discardedTitle')}>
                     {run.discardCode ? t(`erp.payroll.discard.code.${run.discardCode}`) : null}
@@ -192,4 +208,12 @@ function StandingNotices({ run, approves }: { run: PayRunView; approves: boolean
             )}
         </>
     );
+}
+
+function standingProblems(run: PayRunView): string[] {
+    const found: string[] = [];
+    if (!run.timeCurrent) found.push('timeMoved');
+    if (!run.reconciled) found.push('NOT_RECONCILED');
+    if (run.peopleCount === run.isolatedCount) found.push('NOBODY_CALCULATED');
+    return found;
 }

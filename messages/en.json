@@ -29533,7 +29533,7 @@
           "notPosted": "Not in the ledger",
           "nothingLeavesTitle": "Inflect pays nobody and files nothing from here",
           "nothingLeaves": "Salaries, taxes and contributions are paid by you through your bank, and declarations are filed by you with the National Revenue Agency.",
-          "people": "People paid",
+          "people": "Payslips",
           "ofPeople": "of {count} employed",
           "deltaNotice": "This is a correction. The amounts are differences from what was already approved for the month: a plus is still owed, a minus was paid too much.",
           "totals": "Totals",
@@ -29550,7 +29550,8 @@
           "withholdingOn": "Date the tax is withheld",
           "rules": "Legal rates used",
           "timeRevision": "Attendance version",
-          "note": "Note"
+          "note": "Note",
+          "deltaPeople": "Only the people whose pay changed"
         },
         "common": {
           "unknownPerson": "Somebody no longer here",
@@ -29671,20 +29672,21 @@
         },
         "funds": {
           "title": "Contributions by fund",
-          "split": "Base {base}. Employer {employer}, employee {employee}."
+          "split": "Base {base}. Employer {employer}, employee {employee}."
         },
         "change": {
           "same": "Nothing changed.",
           "nothing": "nothing",
-          "fromTo": "Before: {before}. Now: {now}."
+          "fromTo": "Before: {before}. Now: {now}."
         },
         "changes": {
           "title": "Compared with {month}",
-          "people": "Whose pay changed",
+          "people": "Whose payslip changed",
           "peopleHint": "{moved} of {all} people. Open a name to see which steps moved.",
           "net": "Net pay {amount}",
           "joined": "Not paid the month before",
-          "left": "Not calculated in this run"
+          "left": "Not calculated in this run",
+          "netSame": "Net pay the same"
         },
         "payslip": {
           "title": "Payslip",
@@ -29696,9 +29698,12 @@
           "correction": "What this correction changes",
           "correctionSame": "The net pay stays the same.",
           "correctionPays": "Another {amount} net is owed.",
-          "correctionTakesBack": "{amount} net was paid too much. How it is settled is agreed with the person.",
+          "correctionTakesBack": "The month comes to {amount} net less than was approved before. How that is settled is agreed with the person.",
           "totals": "Totals",
-          "totalsNow": "Corrected totals for the month"
+          "totalsNow": "Corrected totals for the month",
+          "correctionZero": "Nothing is paid for this month any more.",
+          "correctionOwes": "Nothing is paid for this month, and the person owes the employer {amount}.",
+          "changes": "Changes"
         },
         "source": {
           "title": "Source values",
@@ -29733,6 +29738,10 @@
         "cohort": {
           "BORN_BEFORE_1960": "Before 1960",
           "BORN_FROM_1960": "In 1960 or later"
+        },
+        "cohortBorn": {
+          "BORN_BEFORE_1960": "Born before 1960",
+          "BORN_FROM_1960": "Born in 1960 or later"
         },
         "componentKind": {
           "PERMANENT_ALLOWANCE": "Permanent allowance",
@@ -29856,20 +29865,61 @@
         },
         "leftOut": {
           "title": "{count, plural, one {1 person is left out} other {# people are left out}}",
-          "hint": "They get no payslip from this pay run and are not in the totals. Once the cause is put right, prepare the pay run again."
+          "effect": "No payslip from this pay run, and nothing in its totals.",
+          "next": {
+            "PREPARED": "Once the cause is put right, prepare the pay run again.",
+            "SUBMITTED": "Once the cause is put right, prepare the pay run again.",
+            "APPROVED": "Once the cause is put right, correct this month."
+          }
         },
         "blocked": {
           "timeMoved": {
             "title": "The attendance changed after this was prepared",
             "body": "The month was opened or approved again. Discard this pay run and prepare it from the new attendance."
           },
-          "notReconciled": {
+          "NOT_RECONCILED": {
             "title": "The figures do not agree",
             "body": "This pay run cannot be approved. The checks tab shows which figures differ."
           },
-          "nobodyCalculated": {
+          "NOBODY_CALCULATED": {
             "title": "Nobody could be calculated",
             "body": "Everybody is left out, so there is nothing to approve. Put the causes right and prepare the pay run again."
+          },
+          "NO_APPROVE_KEY": {
+            "title": "Somebody else approves it",
+            "body": "Whoever has the right to approve payroll decides it, but not the person who prepared it or handed it over: {names}."
+          },
+          "PREPARED_BY_YOU": {
+            "title": "Somebody else approves it",
+            "body": "You prepared this pay run, so another person has to approve it."
+          },
+          "SUBMITTED_BY_YOU": {
+            "title": "Somebody else approves it",
+            "body": "You handed this pay run over, so another person has to approve it."
+          },
+          "NOT_SUBMITTED": {
+            "title": "Not ready to approve yet",
+            "body": "It can be approved once it is handed over for approval. Prepared by: {names}."
+          },
+          "BOOK_CLOSED": {
+            "title": "This employer is archived",
+            "body": "Its books are closed, so no pay run of theirs can be approved any more."
+          },
+          "SOURCE_CHANGED": {
+            "title": "Something changed after this was prepared",
+            "body": "Discard this pay run and prepare it again. What changed:"
+          },
+          "RESULTS_CHANGED": {
+            "title": "The calculation no longer gives the same result",
+            "body": "Worked out again from the same data, the pay is different. Discard this pay run and prepare it again."
+          },
+          "changed": {
+            "TIME": "The approved attendance for the month",
+            "CONTRACT": "A contract, or what is carried over from an earlier month",
+            "COMPONENTS": "An addition or a deduction",
+            "RULES": "The legal rates, or who reviewed them",
+            "PROFILE": "The employer figures, or the payroll accounts",
+            "PEOPLE": "Who is employed in the month"
           }
         },
         "submit": {
@@ -29883,19 +29933,16 @@
           "title": "Approve the pay run",
           "desc": "The payslips become visible to the people they are for, and the payment list is made. Nothing is paid and nothing is filed.",
           "submit": "Approve",
-          "people": "People paid by this pay run: {count}.",
+          "people": "People on this pay run: {count}.",
           "youArePaidTitle": "Your own pay is on this pay run",
           "youArePaid": "You may still approve it. That you did is kept with the approval.",
-          "approverWasPaid": "The pay of whoever approves this is on it as well. That is kept with the approval.",
+          "approverWasPaid": "Whoever approved this pay run is also paid by it. That is kept with the approval.",
           "ackIsolated": "I know who is left out, and their pay is handled separately.",
           "isolatedMissing": "Confirm that you have seen who is left out.",
           "smallGroupTitle": "The totals give individual pay away",
           "smallGroup": "So few people are on this pay run that anybody who sees its totals in the ledger can work out what one of them earns.",
           "ackSmallGroup": "I know that the totals can show what one person earns.",
-          "smallGroupMissing": "Confirm that the totals may show one person’s pay.",
-          "waitingTitle": "Waiting for approval",
-          "waiting": "Somebody who may approve payroll decides it, other than whoever prepared it: {names}.",
-          "notYours": "You prepared or handed over this pay run, so somebody else has to approve it."
+          "smallGroupMissing": "Confirm that the totals may show one person’s pay."
         },
         "discard": {
           "open": "Discard",
@@ -29935,10 +29982,17 @@
           "missingBankTitle": "Bank account missing",
           "missingBank": "No bank account is recorded for: {names}. Record it on their pay page.",
           "notInstructedTitle": "Not on the list yet",
-          "notInstructed": "A bank account was recorded after the approval for: {names}.",
+          "notInstructed": "Owed net pay but not on the list: {names}. Their bank account was recorded after the approval, or their payment was withdrawn.",
           "complete": "Add them to the list",
-          "recoveriesTitle": "Paid too much before",
-          "recoveries": "Nothing is paid to: {names}. How the difference is settled is agreed with them."
+          "recoveriesTitle": "Paid too much",
+          "recoveries": "More was put on the payment list than the month comes to for: {names}. If it was already paid, agree with them how the difference is returned. If it was not, withdraw it from the list it is on.",
+          "withdrawFirstTitle": "Owed more than the list says",
+          "withdrawFirst": "The amount on the list is too low for: {names}. If it was not paid yet, withdraw it, then add them to the list again with the right amount.",
+          "laterRunTitle": "Paid from a later pay run",
+          "laterRun": "A later pay run for the same month holds what is still owed to: {names}. Open its payment list.",
+          "listTitle": "To be paid",
+          "withdrawnTitle": "Withdrawn, not to be paid",
+          "withdrawnOn": "Withdrawn on {day}. {reason}"
         },
         "rules": {
           "intro": "The rates and limits set by law. Inflect carries them; an accountant you trust confirms them before they are used for your payroll.",
@@ -30078,7 +30132,7 @@
         },
         "component": {
           "title": "Additions and deductions",
-          "add": "Record one",
+          "add": "Addition or deduction",
           "empty": "There is nothing beside the basic pay.",
           "truncated": "Only the latest records are shown.",
           "months": "{from} to {to}",
@@ -30120,7 +30174,35 @@
           "correctionOf": "Correction for {month}",
           "paymentOn": "Payment date {day}",
           "open": "Open",
-          "openAria": "Open: {title}"
+          "openAria": "Open: {title}",
+          "correctionPays": "Another {amount} net is owed to you.",
+          "correctionTakesBack": "The month comes to {amount} net less than was approved before. How that is settled is agreed with you.",
+          "correctionOwes": "Nothing is paid for this month, and you owe your employer {amount}.",
+          "firstPayslip": "There is no earlier payslip of yours to compare this month with."
+        },
+        "withdraw": {
+          "open": "Withdraw",
+          "openAria": "Withdraw the payment to {name}",
+          "title": "Withdraw a payment",
+          "desc": "The payment is taken off the list and the amount is owed again. Withdraw it only if it was not paid.",
+          "submit": "Withdraw payment",
+          "payee": "To",
+          "account": "Bank account",
+          "amount": "Amount",
+          "codeLabel": "Reason",
+          "codePlaceholder": "Choose a reason",
+          "codeMissing": "Choose a reason.",
+          "code": {
+            "WRONG_ACCOUNT": "The bank account is wrong.",
+            "WRONG_AMOUNT": "The amount is wrong.",
+            "OTHER_SPECIALIST": "Another reason, decided by whoever runs payroll."
+          },
+          "notPaid": "I checked that this payment was not made.",
+          "notPaidMissing": "Confirm that the payment was not made. If it was, leave it on the list."
+        },
+        "laterMonths": {
+          "title": "Later months to check",
+          "body": "This correction changes the average pay that paid leave or sick pay was worked out from in: {months}. Look at those months and correct them if their pay changes."
         }
       },
       "settings": {

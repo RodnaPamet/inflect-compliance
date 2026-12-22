@@ -23,7 +23,7 @@ import { PayrollClient } from '@/app/t/[tenantSlug]/(app)/erp/hr/payroll/Payroll
 
 const LIST = '/erp/hr/payroll/runs?bookId=b-1&pageSize=50';
 const byId = (id: string) => document.getElementById(id);
-const BOOKS = [{ id: 'b-1', code: 'MAIN', label: 'Main book' }];
+const BOOKS = [{ id: 'b-1', code: 'MAIN', name: 'Main book' }];
 const show = (books = BOOKS) => render(<PayrollClient books={books} initialBookId={books[0]?.id ?? null} initialView="runs" initialFilters={{}} today="2026-07-31" />);
 const press = async (id: string) => {
     fireEvent.click(byId(id)!);

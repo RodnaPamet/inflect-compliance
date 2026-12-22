@@ -11,6 +11,7 @@ import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { Facts } from '../../Facts';
 import { AmountRows } from '../AmountRows';
 import { FundsRows, TotalsRows } from '../PayslipBody';
+import { monthInText } from '../payroll-ui';
 import { usePayrollWords } from '../use-payroll';
 import { LeftOutList } from './LeftOutList';
 import { personName } from './person-name';
@@ -26,7 +27,7 @@ export function OverviewPanel({ run, onOpenPerson }: { run: PayRunView; onOpenPe
         <div className="space-y-default">
             <div className="grid grid-cols-2 gap-default lg:grid-cols-4">
                 <div className={cardVariants({ density: 'compact' })}>
-                    <KPIStat size="sm" label={t('erp.payroll.run.people')} value={calculated} description={t('erp.payroll.run.ofPeople', { count: run.peopleCount })} id="erp-payroll-kpi-people" />
+                    <KPIStat size="sm" label={t('erp.payroll.run.people')} value={calculated} description={signed ? t('erp.payroll.run.deltaPeople') : t('erp.payroll.run.ofPeople', { count: run.peopleCount })} id="erp-payroll-kpi-people" />
                 </div>
                 {(['cashGrossMinor', 'netPayMinor', 'employerCostMinor'] as const).map((key) => (
                     <div key={key} className={cardVariants({ density: 'compact' })}>
@@ -41,7 +42,12 @@ export function OverviewPanel({ run, onOpenPerson }: { run: PayRunView; onOpenPe
             )}
             {run.approverIsPaid && (
                 <InlineNotice variant="info" id="erp-payroll-approver-paid">
-                    {t('erp.payroll.approve.approverWasPaid')}
+                    {t(run.status === 'APPROVED' ? 'erp.payroll.approve.approverWasPaid' : 'erp.payroll.approve.youArePaidTitle')}
+                </InlineNotice>
+            )}
+            {run.laterMonthsToReview.length > 0 && (
+                <InlineNotice variant="warning" id="erp-payroll-later-months" title={t('erp.payroll.laterMonths.title')}>
+                    {t('erp.payroll.laterMonths.body', { months: run.laterMonthsToReview.map((m) => monthInText(m)).join(', ') })}
                 </InlineNotice>
             )}
             <LeftOutList run={run} onOpen={onOpenPerson} />
@@ -62,7 +68,7 @@ export function OverviewPanel({ run, onOpenPerson }: { run: PayRunView; onOpenPe
                         rows={run.liabilities.map((l) => ({
                             id: l.liability,
                             label: t(`erp.payroll.liability.${l.liability}`),
-                            hint: l.dueOn ? t('erp.payroll.run.dueOn', { day: formatDate(l.dueOn) }) : t('erp.payroll.run.dueNotSet'),
+                            hint: run.status === 'DISCARDED' || l.amountMinor <= 0 ? undefined : l.dueOn ? t('erp.payroll.run.dueOn', { day: formatDate(l.dueOn) }) : t('erp.payroll.run.dueNotSet'),
                             value: text(l.amountMinor),
                         }))}
                     />

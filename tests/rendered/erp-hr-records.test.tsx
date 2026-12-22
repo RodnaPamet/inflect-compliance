@@ -482,7 +482,7 @@ describe('restricted data', () => {
         mockSwrStore.set(`${DETAIL}/pay`, PAY);
         mockSwrStore.set(`${DETAIL}/statutory`, RECORD);
         show(detail({ can: { ...MAY_NOTHING, readPay: true } }), { ...ACCESS, bank: false }, 'pay');
-        expect(text('erp-hr-pay-versions')).toContain('1500.00 EUR');
+        expect(text('erp-hr-pay-versions')).toContain('€1,500.00');
         expect(mockSwrPaths).not.toContain(`${DETAIL}/statutory`);
         expect(document.body.textContent).not.toContain(EGN);
         await click('erp-hr-statutory-show');
@@ -510,7 +510,7 @@ describe('restricted data', () => {
         mockSwrStore.set(`${DETAIL}/statutory`, RECORD);
         show(detail({ own: true, can: { ...MAY_NOTHING, readPay: true } }), ACCESS, 'pay');
         expect(text('erp-hr-own')).toContain('This is your own employment');
-        expect(text('erp-hr-pay-versions')).toContain('1500.00 EUR');
+        expect(text('erp-hr-pay-versions')).toContain('€1,500.00');
         await click('erp-hr-statutory-show');
         expect(text('erp-hr-statutory')).toContain(EGN);
         expect(el('erp-hr-statutory-edit')).toBeNull();

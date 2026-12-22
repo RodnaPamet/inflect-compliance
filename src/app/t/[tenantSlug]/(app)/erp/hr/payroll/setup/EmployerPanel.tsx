@@ -17,11 +17,11 @@ import type { EmployerProfilesView, EmployerProfileView } from '@/app-layer/usec
 import { ledgerAmountText } from '@/lib/erp/ledger-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { cn } from '@inflect/ui/lib/cn';
-import { formatDate, formatMonthYear } from '@inflect/ui/lib/format-date';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { Facts } from '../../Facts';
 import { HrDialog } from '../../HrDialog';
 import { useHrSend } from '../../use-hr-ui';
-import { nightRateText, PAYROLL_CURRENCY, PAYROLL_PATH, rateText } from '../payroll-ui';
+import { monthInText, nightRateText, PAYROLL_CURRENCY, PAYROLL_PATH, rateText } from '../payroll-ui';
 import { usePayrollWords, type PayrollWords } from '../use-payroll';
 import { ProposeProfileModal } from './ProposeProfileModal';
 
@@ -84,7 +84,7 @@ function ProfileCard({ words, profile: p, onDecide }: { words: PayrollWords; pro
             <div className="flex flex-wrap items-center justify-between gap-compact">
                 <span className="flex flex-wrap items-center gap-compact">
                     <Heading level={2} id={id}>
-                        {t('erp.payroll.profile.from', { month: formatMonthYear(`${p.effectiveFrom}-01`) })}
+                        {t('erp.payroll.profile.from', { month: monthInText(p.effectiveFrom) })}
                     </Heading>
                     <StatusBadge variant={STATUS_VARIANT[p.status]} size="sm">
                         {t(`erp.payroll.profile.status.${p.status}`)}
@@ -140,7 +140,7 @@ function DecideModal({ profile, decision, words, onClose, onReread }: { profile:
         <HrDialog
             id="erp-payroll-profile-decide"
             title={t(approving ? 'erp.payroll.profile.approveTitle' : 'erp.payroll.profile.rejectTitle')}
-            description={t(approving ? 'erp.payroll.profile.approveDesc' : 'erp.payroll.profile.rejectDesc', { month: formatMonthYear(`${profile.effectiveFrom}-01`) })}
+            description={t(approving ? 'erp.payroll.profile.approveDesc' : 'erp.payroll.profile.rejectDesc', { month: monthInText(profile.effectiveFrom) })}
             submitLabel={t(approving ? 'erp.payroll.profile.approve' : 'erp.payroll.profile.rejectSubmit')}
             destructive={!approving}
             blocked={!profile.can.decide}

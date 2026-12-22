@@ -5,8 +5,10 @@
  * shows the totals, who is left out, when the totals give one person away and
  * that the approver is paid by the run, and names the figures on screen.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { api, resetApi, settle } from '../helpers/erp-hr-time-doubles';
+import type { PayRunApproveBlock } from '@/app-layer/usecases/erp/hr/payroll/approval-check';
+import type { PayRunView } from '@/app-layer/usecases/erp/hr/payroll/run-views';
 import { eur, language, NOTHING_OFFERED, runOf } from '../helpers/erp-payroll-screens';
 
 jest.mock('next-intl', () => jest.requireActual('../helpers/erp-payroll-screens').payrollIntlDouble);
@@ -24,7 +26,7 @@ import { PayRunClient } from '@/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/
 
 const PATH = '/erp/hr/payroll/runs/run-1';
 const byId = (id: string) => document.getElementById(id);
-const show = (viewer = { approves: true, bank: false }) => render(<PayRunClient runId="run-1" viewer={viewer} initialTab="overview" today="2026-07-31" />);
+const show = () => render(<PayRunClient runId="run-1" viewer={{ bank: false }} initialTab="overview" today="2026-07-31" />);
 const press = async (id: string) => {
     fireEvent.click(byId(id)!);
     await settle();
@@ -51,29 +53,56 @@ describe('what a pay run offers', () => {
         expect(byId('erp-payroll-nothing-leaves')).toHaveTextContent(/files nothing|filed|sends nothing/i);
     });
 
-    it('tells whoever prepared the run why they cannot approve it', () => {
-        api.stored.set(PATH, runOf({ can: NOTHING_OFFERED }));
-        show();
-        expect(byId('erp-payroll-approver-other')).toHaveTextContent('You prepared or handed over this pay run, so somebody else has to approve it.');
-        expect(byId('erp-payroll-open-approve')).toBeNull();
-    });
+    describe('says in words, where the button would be, why it cannot be approved', () => {
+        /** Exhaustive by type: a reason added on the server has to be given its sentence. */
+        const REASONS: Record<Exclude<PayRunApproveBlock, 'ALREADY_DECIDED'>, true> = {
+            NO_APPROVE_KEY: true, PREPARED_BY_YOU: true, SUBMITTED_BY_YOU: true, NOT_SUBMITTED: true, BOOK_CLOSED: true,
+            NOBODY_CALCULATED: true, SOURCE_CHANGED: true, RESULTS_CHANGED: true, NOT_RECONCILED: true,
+        };
+        const blocked = (approveBlockedBecause: PayRunApproveBlock, over: Partial<PayRunView> = {}) => {
+            api.stored.set(PATH, runOf({ can: NOTHING_OFFERED, approveBlockedBecause, ...over }));
+            show();
+            expect(byId('erp-payroll-open-approve')).toBeNull();
+            return byId(`erp-payroll-blocked-${approveBlockedBecause}`);
+        };
 
-    it('tells somebody without the right who prepared it and that others decide', () => {
-        api.stored.set(PATH, runOf({ can: NOTHING_OFFERED }));
-        show({ approves: false, bank: false });
-        expect(byId('erp-payroll-approver-other')).toHaveTextContent('other than whoever prepared it: Petya Ivanova.');
-        expect(byId('erp-payroll-approver-other')).not.toHaveTextContent('You prepared');
-    });
+        it.each(['en', 'bg'] as const)('has a sentence of its own for every reason, in %s', (lang) => {
+            language.now = lang;
+            const said = (Object.keys(REASONS) as PayRunApproveBlock[]).map((code) => {
+                const { textContent } = blocked(code)!;
+                cleanup();
+                return textContent;
+            });
+            expect(new Set(said).size).toBe(Object.keys(REASONS).length);
+        });
 
-    it.each([
-        ['timeMoved', { timeCurrent: false }],
-        ['notReconciled', { reconciled: false }],
-        ['nobodyCalculated', { isolatedCount: 3 }],
-    ] as const)('names what stands in the way instead: %s', (key, over) => {
-        api.stored.set(PATH, runOf({ can: NOTHING_OFFERED, ...over }));
-        show();
-        expect(byId(`erp-payroll-blocked-${key}`)).not.toBeNull();
-        expect(byId('erp-payroll-approver-other')).toBeNull();
+        it('tells whoever prepared it that another person has to', () => {
+            expect(blocked('PREPARED_BY_YOU')).toHaveTextContent('You prepared this pay run, so another person has to approve it.');
+        });
+
+        it('tells somebody without the right who may not decide it, each named once', () => {
+            expect(blocked('NO_APPROVE_KEY')).toHaveTextContent('but not the person who prepared it or handed it over: Petya Ivanova.');
+            cleanup();
+            expect(blocked('NO_APPROVE_KEY', { submittedByName: 'Boris Kolev' })).toHaveTextContent('Petya Ivanova, Boris Kolev.');
+        });
+
+        it('names everything that changed since it was prepared', () => {
+            const said = blocked('SOURCE_CHANGED', { sourceChanged: ['CONTRACT', 'PEOPLE'] });
+            expect([...said!.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+                'A contract, or what is carried over from an earlier month',
+                'Who is employed in the month',
+            ]);
+        });
+
+        it('still warns whoever may not approve it that the run cannot stand', () => {
+            blocked('PREPARED_BY_YOU', { timeCurrent: false, reconciled: false, isolatedCount: 3 });
+            for (const key of ['timeMoved', 'NOT_RECONCILED', 'NOBODY_CALCULATED']) expect([key, byId(`erp-payroll-blocked-${key}`) !== null]).toEqual([key, true]);
+        });
+
+        it('says nothing on a run already decided', () => {
+            blocked('ALREADY_DECIDED', { status: 'APPROVED', timeCurrent: false });
+            expect(document.querySelectorAll('[id^="erp-payroll-blocked-"]')).toHaveLength(0);
+        });
     });
 
     it('lists everybody left out with the reason in words', () => {

@@ -15,7 +15,7 @@ import { formatMonthYear } from '@inflect/ui/lib/format-date';
 import { DayField } from '../DayField';
 import { HrDialog } from '../HrDialog';
 import { useCommandId, useHrSend, useHrT } from '../use-hr-ui';
-import { PAYROLL_PATH, recentMonths } from './payroll-ui';
+import { monthInText, PAYROLL_PATH, recentMonths } from './payroll-ui';
 
 export function PreparePayRunModal({
     bookId,
@@ -48,7 +48,7 @@ export function PreparePayRunModal({
     return (
         <HrDialog
             id="erp-payroll-prepare"
-            title={corrects ? t('erp.payroll.prepare.correctionTitle', { month: formatMonthYear(`${corrects}-01`) }) : t('erp.payroll.prepare.title')}
+            title={corrects ? t('erp.payroll.prepare.correctionTitle', { month: monthInText(corrects) }) : t('erp.payroll.prepare.title')}
             description={t(corrects ? 'erp.payroll.prepare.correctionDesc' : 'erp.payroll.prepare.desc')}
             submitLabel={t('erp.payroll.prepare.submit')}
             version={null}

@@ -7,9 +7,8 @@ import { Heading } from '@/components/ui/typography';
 import type { PayRunComparison, PayRunView } from '@/app-layer/usecases/erp/hr/payroll/run-views';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { cn } from '@inflect/ui/lib/cn';
-import { formatMonthYear } from '@inflect/ui/lib/format-date';
 import { AmountRows } from '../AmountRows';
-import { payRunPath } from '../payroll-ui';
+import { monthInText, payRunPath } from '../payroll-ui';
 import { LineChanges, TOTAL_ROWS } from '../PayslipBody';
 import { usePayrollWords } from '../use-payroll';
 
@@ -22,13 +21,18 @@ export function ChangesPanel({ run }: { run: PayRunView }) {
                 {t(error ? 'erp.hr.common.loadFailed' : 'erp.hr.common.loading')}
             </p>
         );
-    const netOf = (figures: { netPayMinor: number } | null) => figures?.netPayMinor ?? 0;
+    const movedText = ({ previous, now }: PayRunComparison['people'][number]) => {
+        if (!previous) return t('erp.payroll.changes.joined');
+        if (!now) return t('erp.payroll.changes.left');
+        const net = now.netPayMinor - previous.netPayMinor;
+        return net === 0 ? t('erp.payroll.changes.netSame') : t('erp.payroll.changes.net', { amount: difference(net) });
+    };
     const moved = data.people.filter((p) => p.lines.length > 0);
     return (
         <div className="space-y-default" id="erp-payroll-changes">
             <section className={cn(cardVariants(), 'space-y-compact')} aria-labelledby="erp-payroll-changes-heading">
                 <Heading level={2} id="erp-payroll-changes-heading">
-                    {t('erp.payroll.changes.title', { month: formatMonthYear(`${data.previousPeriodCode}-01`) })}
+                    {t('erp.payroll.changes.title', { month: monthInText(data.previousPeriodCode) })}
                 </Heading>
                 <AmountRows
                     id="erp-payroll-changes-totals"
@@ -53,7 +57,7 @@ export function ChangesPanel({ run }: { run: PayRunView }) {
                                     <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-tight pr-2 text-left">
                                         <span className="break-words">{p.name ?? p.employmentNumber}</span>
                                         <span className="text-xs text-content-muted">
-                                            {!p.previous ? t('erp.payroll.changes.joined') : !p.now ? t('erp.payroll.changes.left') : t('erp.payroll.changes.net', { amount: difference(netOf(p.now) - netOf(p.previous)) })}
+                                            {movedText(p)}
                                         </span>
                                     </span>
                                 </AccordionTrigger>

@@ -7,6 +7,7 @@
  * with its reference, and an addition is ended, never edited.
  */
 import { useState } from 'react';
+import { Plus } from 'lucide-react';
 import { useLocale } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { cardVariants } from '@/components/ui/card';
@@ -19,13 +20,12 @@ import { ledgerAmountText } from '@/lib/erp/ledger-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate, formatMonthYear } from '@inflect/ui/lib/format-date';
-import { PAYROLL_CURRENCY, PAYROLL_PATH } from '../payroll/payroll-ui';
+import { monthInText, PAYROLL_CURRENCY, PAYROLL_PATH } from '../payroll/payroll-ui';
 import { useHrT } from '../use-hr-ui';
 import { AddComponentModal, EndComponentModal, RecordTermsModal } from './PayrollDetailsModals';
 
 export type PayComponentRow = PayComponentsView['components'][number];
 
-const monthText = (month: string) => formatMonthYear(`${month}-01`);
 
 export function PayrollDetailsSection({ employmentId }: { employmentId: string }) {
     return (
@@ -60,7 +60,7 @@ function TermsSection({ employmentId }: { employmentId: string }) {
                     {data.terms.map((terms) => (
                         <li key={terms.id} className="space-y-tight py-3 text-sm">
                             <span className="flex flex-wrap items-center gap-tight font-medium text-content-default">
-                                {t('erp.payroll.common.fromMonth', { month: monthText(terms.effectiveFrom) })}
+                                {t('erp.payroll.common.fromMonth', { month: monthInText(terms.effectiveFrom) })}
                                 {terms.replaced && (
                                     <StatusBadge variant="neutral" size="sm">
                                         {t('erp.payroll.terms.replaced')}
@@ -68,7 +68,7 @@ function TermsSection({ employmentId }: { employmentId: string }) {
                                 )}
                             </span>
                             <span className="block text-content-muted">
-                                {[t(`erp.payroll.workerKind.${terms.workerKind}`), t(`erp.payroll.category.${terms.labourCategory}`), t(`erp.payroll.cohort.${terms.pensionCohort}`)].join('. ')}
+                                {[t(`erp.payroll.workerKind.${terms.workerKind}`), t(`erp.payroll.category.${terms.labourCategory}`), t(`erp.payroll.cohortBorn.${terms.pensionCohort}`)].join('. ')}
                             </span>
                             <Recorded name={terms.recordedByName} at={terms.recordedAt} reference={terms.sourceReference} />
                         </li>
@@ -105,8 +105,8 @@ function ComponentsSection({ employmentId }: { employmentId: string }) {
     };
     const monthsOf = (c: PayComponentRow) => {
         if (c.withdrawn) return t('erp.payroll.component.withdrawn');
-        if (!c.toPeriod) return t('erp.payroll.common.fromMonth', { month: monthText(c.fromPeriod) });
-        return c.toPeriod === c.fromPeriod ? monthText(c.fromPeriod) : t('erp.payroll.component.months', { from: monthText(c.fromPeriod), to: monthText(c.toPeriod) });
+        if (!c.toPeriod) return t('erp.payroll.common.fromMonth', { month: monthInText(c.fromPeriod) });
+        return c.toPeriod === c.fromPeriod ? formatMonthYear(`${c.fromPeriod}-01`) : t('erp.payroll.component.months', { from: formatMonthYear(`${c.fromPeriod}-01`), to: monthInText(c.toPeriod) });
     };
     return (
         <section className={cn(cardVariants(), 'space-y-default')} aria-labelledby="erp-hr-pay-components-heading" id="erp-hr-pay-components">
@@ -115,7 +115,7 @@ function ComponentsSection({ employmentId }: { employmentId: string }) {
                     {t('erp.payroll.component.title')}
                 </Heading>
                 {data?.can.add && (
-                    <Button variant="secondary" size="sm" onClick={() => setAdding(true)} id="erp-hr-pay-component-add">
+                    <Button variant="secondary" size="sm" icon={<Plus />} onClick={() => setAdding(true)} id="erp-hr-pay-component-add">
                         {t('erp.payroll.component.add')}
                     </Button>
                 )}

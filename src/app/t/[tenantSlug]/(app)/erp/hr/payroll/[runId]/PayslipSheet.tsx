@@ -13,11 +13,11 @@ import { Heading } from '@/components/ui/typography';
 import type { SpecialistPayslip } from '@/app-layer/usecases/erp/hr/payroll/payslips';
 import type { PayrollInput } from '@/lib/erp/payroll/types';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import { formatDate, formatMonthYear } from '@inflect/ui/lib/format-date';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { payCodeKey } from '../../_time/time-ui';
 import { Facts } from '../../Facts';
-import { payAmountText, payRunPath } from '../payroll-ui';
-import { LineChanges, PayslipBody } from '../PayslipBody';
+import { monthInText, payAmountText, payRunPath } from '../payroll-ui';
+import { MonthChanges, PayslipBody } from '../PayslipBody';
 import { usePayrollWords } from '../use-payroll';
 
 export function PayslipSheet({ runId, employmentId, onClose }: { runId: string; employmentId: string; onClose: () => void }) {
@@ -26,7 +26,7 @@ export function PayslipSheet({ runId, employmentId, onClose }: { runId: string; 
     const title = slip ? (slip.name ?? slip.employmentNumber) : t('erp.payroll.payslip.title');
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="lg" title={title}>
-            <Sheet.Header title={title} description={slip ? t('erp.payroll.payslip.subtitle', { number: slip.employmentNumber, month: formatMonthYear(`${slip.periodCode}-01`) }) : undefined} />
+            <Sheet.Header title={title} description={slip ? t('erp.payroll.payslip.subtitle', { number: slip.employmentNumber, month: monthInText(slip.periodCode) }) : undefined} />
             <Sheet.Body>
                 {!slip && (
                     <p className="text-sm text-content-muted" role="status">
@@ -52,16 +52,7 @@ export function PayslipSheet({ runId, employmentId, onClose }: { runId: string; 
                         {slip.input && <SourceValues input={slip.input} />}
                         <PayslipBody slip={slip} />
                         {slip.totals && (
-                            <section className="space-y-tight" aria-labelledby="erp-payslip-changes-heading">
-                                <Heading level={3} id="erp-payslip-changes-heading">
-                                    {t('erp.payroll.payslip.sinceMonth', { month: formatMonthYear(`${slip.lastMonth.periodCode}-01`) })}
-                                </Heading>
-                                {slip.lastMonth.previous ? (
-                                    <LineChanges lines={slip.lastMonth.lines} id="erp-payslip-changes" />
-                                ) : (
-                                    <p className="text-sm text-content-muted">{t('erp.payroll.payslip.notPaidBefore')}</p>
-                                )}
-                            </section>
+                            <MonthChanges month={slip.lastMonth.periodCode} lines={slip.lastMonth.previous && slip.lastMonth.lines} none={t('erp.payroll.payslip.notPaidBefore')} />
                         )}
                     </div>
                 )}

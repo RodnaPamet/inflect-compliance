@@ -5,18 +5,13 @@
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import { ledgerAmountText } from '@/lib/erp/ledger-ui';
 import { minorAsText } from '@/lib/erp/ledger';
+import { formatMonthYear } from '@inflect/ui/lib/format-date';
 import type { PayComponentKind } from '@/lib/erp/payroll/types';
+import type { SalaryInstructionWithdrawalCode } from '@/app-layer/usecases/erp/hr/payroll/instructions';
 import type { PayRunSummary } from '@/app-layer/usecases/erp/hr/payroll/run-views';
 
 export type PayrollTranslate = (key: string, values?: Record<string, unknown>) => string;
 export type PayRunStatus = PayRunSummary['status'];
-
-/** An employer whose books this person may choose. */
-export interface PayrollBook {
-    readonly id: string;
-    readonly code: string;
-    readonly label: string;
-}
 
 export const PAYROLL_PATH = '/erp/hr/payroll';
 export const PAYROLL_CURRENCY = 'EUR';
@@ -32,6 +27,9 @@ export const PAY_RUN_STATUS_VARIANT: Readonly<Record<PayRunStatus, StatusBadgeVa
 
 /** Why a run is set aside. The server holds the same list and asks for a note with the last. */
 export const DISCARD_CODES = ['SOURCE_CHANGED', 'SOURCE_WRONG', 'DATES_WRONG', 'RESULT_REFUSED', 'OTHER'] as const;
+
+/** Why a payment is taken off the list. The server holds the same list. */
+export const WITHDRAWAL_CODES = ['WRONG_ACCOUNT', 'WRONG_AMOUNT', 'OTHER_SPECIALIST'] as const satisfies readonly SalaryInstructionWithdrawalCode[];
 
 export const PAY_COMPONENT_KIND_ORDER = [
     'PERMANENT_ALLOWANCE',
@@ -55,10 +53,17 @@ export function payRunListPath(bookId: string, filter: { status?: string | null;
 
 export const isMonthText = (raw: string | null | undefined): boolean => /^20\d\d-(0[1-9]|1[0-2])$/.test(raw ?? '');
 
+/** A month inside a sentence. Bulgarian writes it in lower case there, and its "г." never starts a line. */
+export const monthInText = (month: string): string =>
+    formatMonthYear(`${month}-01`)
+        .replace(/^[А-Я]/, (first) => first.toLowerCase())
+        .replace(/ г\.$/, '\u00a0г.');
+
 /** An amount in cents, in the reader's locale; payroll is in euro. A zero is a figure here, not a dash. */
 export function payAmountText(minor: number, locale: string, currency: string = PAYROLL_CURRENCY): string {
     if (minor === 0) return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(0);
-    return ledgerAmountText(minorAsText(minor), currency, locale);
+    // The word joiner keeps a minus on the line of its amount.
+    return ledgerAmountText(minorAsText(minor), currency, locale).replace(/^-/, '-\u2060');
 }
 
 /** A difference, always with its sign. */

@@ -11,6 +11,7 @@ import { Heading } from '@/components/ui/typography';
 import type { FundAmount, PayslipDelta, PayslipLine, PayslipTotals } from '@/lib/erp/payroll/types';
 import type { LineChange } from '@/app-layer/usecases/erp/hr/payroll/comparison';
 import { AmountRows } from './AmountRows';
+import { monthInText } from './payroll-ui';
 import { payslipLineLabel, payslipStep, stepGroups } from './payslip-steps';
 import { usePayrollWords } from './use-payroll';
 
@@ -110,9 +111,11 @@ export function LineChanges({ lines, id }: { lines: readonly LineChange[]; id?: 
     );
 }
 
-function CorrectionRows({ correction }: { correction: PayslipDelta }) {
+/** What a correction does to the net pay, and what the month then comes to when that is nothing or less. `mine` speaks to the person paid. */
+function CorrectionRows({ correction, netNow, mine }: { correction: PayslipDelta; netNow: number | null; mine: boolean }) {
     const { t, amount } = usePayrollWords();
     const net = correction.difference.netPayMinor;
+    const about = mine ? 'erp.payroll.own' : 'erp.payroll.payslip';
     return (
         <section className="space-y-tight" aria-labelledby="erp-payslip-correction-heading" id="erp-payslip-correction">
             <Heading level={3} id="erp-payslip-correction-heading">
@@ -121,18 +124,43 @@ function CorrectionRows({ correction }: { correction: PayslipDelta }) {
             <p className="text-sm text-content-muted">
                 {net === 0
                     ? t('erp.payroll.payslip.correctionSame')
-                    : t(net < 0 ? 'erp.payroll.payslip.correctionTakesBack' : 'erp.payroll.payslip.correctionPays', { amount: amount(Math.abs(net)) })}
+                    : t(`${about}.${net < 0 ? 'correctionTakesBack' : 'correctionPays'}`, { amount: amount(Math.abs(net)) })}
             </p>
+            {netNow !== null && netNow <= 0 && (
+                <p className="text-sm text-content-muted" id="erp-payslip-nothing-due">
+                    {netNow === 0 ? t('erp.payroll.payslip.correctionZero') : t(`${about}.correctionOwes`, { amount: amount(-netNow) })}
+                </p>
+            )}
             <TotalsRows totals={correction.difference} signed id="erp-payslip-correction-totals" />
         </section>
     );
 }
 
-export function PayslipBody({ slip }: { slip: { lines: readonly PayslipLine[]; totals: PayslipTotals | null; funds: readonly FundAmount[]; correction: PayslipDelta | null } }) {
+/** The payslip against an earlier month, or why there is nothing to hold it against. */
+export function MonthChanges({ month, lines, none }: { month: string | null; lines: readonly LineChange[] | null; none: string }) {
+    const { t } = usePayrollWords();
+    return (
+        <section className="space-y-tight" aria-labelledby="erp-payslip-changes-heading">
+            <Heading level={3} id="erp-payslip-changes-heading">
+                {month === null ? t('erp.payroll.payslip.changes') : t('erp.payroll.payslip.sinceMonth', { month: monthInText(month) })}
+            </Heading>
+            {lines ? <LineChanges lines={lines} id="erp-payslip-changes" /> : <p className="text-sm text-content-muted">{none}</p>}
+        </section>
+    );
+}
+
+interface SlipFigures {
+    readonly lines: readonly PayslipLine[];
+    readonly totals: PayslipTotals | null;
+    readonly funds: readonly FundAmount[];
+    readonly correction: PayslipDelta | null;
+}
+
+export function PayslipBody({ slip, mine = false }: { slip: SlipFigures; mine?: boolean }) {
     const { t } = usePayrollWords();
     return (
         <div className="space-y-section">
-            {slip.correction && <CorrectionRows correction={slip.correction} />}
+            {slip.correction && <CorrectionRows correction={slip.correction} netNow={slip.totals?.netPayMinor ?? null} mine={mine} />}
             {slip.totals && (
                 <section className="space-y-tight" aria-labelledby="erp-payslip-totals-heading">
                     <Heading level={3} id="erp-payslip-totals-heading">

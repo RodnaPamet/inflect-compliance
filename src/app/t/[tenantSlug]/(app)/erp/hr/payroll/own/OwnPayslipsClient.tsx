@@ -13,14 +13,14 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Sheet } from '@/components/ui/sheet';
-import type { MyPayslipSummary, PayslipView } from '@/app-layer/usecases/erp/hr/payroll/payslips';
+import type { MyPayslipSummary, OwnPayslip } from '@/app-layer/usecases/erp/hr/payroll/payslips';
 import { ApiClientError } from '@/lib/api-client';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { cn } from '@inflect/ui/lib/cn';
-import { formatDate, formatMonthYear } from '@inflect/ui/lib/format-date';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { useHrT } from '../../use-hr-ui';
-import { PAYROLL_PATH } from '../payroll-ui';
-import { PayslipBody } from '../PayslipBody';
+import { monthInText, PAYROLL_PATH } from '../payroll-ui';
+import { MonthChanges, PayslipBody } from '../PayslipBody';
 
 export function OwnPayslipsClient() {
     const t = useHrT();
@@ -72,20 +72,21 @@ export function OwnPayslipsClient() {
 }
 
 function titleOf(slip: Pick<MyPayslipSummary, 'periodCode' | 'runKind'>, t: ReturnType<typeof useHrT>): string {
-    return t(slip.runKind === 'DELTA' ? 'erp.payroll.own.correctionOf' : 'erp.payroll.own.payslipOf', { month: formatMonthYear(`${slip.periodCode}-01`) });
+    return t(slip.runKind === 'DELTA' ? 'erp.payroll.own.correctionOf' : 'erp.payroll.own.payslipOf', { month: monthInText(slip.periodCode) });
 }
 
 function OwnPayslipSheet({ slip, onClose }: { slip: MyPayslipSummary; onClose: () => void }) {
     const t = useHrT();
-    const { data, error } = useTenantSWR<PayslipView>(`${PAYROLL_PATH}/own-payslips/${slip.id}`);
+    const { data, error } = useTenantSWR<OwnPayslip>(`${PAYROLL_PATH}/own-payslips/${slip.id}`);
     const title = titleOf(slip, t);
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="lg" title={title}>
             <Sheet.Header title={title} description={t('erp.payroll.own.paymentOn', { day: formatDate(slip.paymentOn) })} />
             <Sheet.Body>
                 {data ? (
-                    <div id="erp-own-payslip">
-                        <PayslipBody slip={data} />
+                    <div className="space-y-section" id="erp-own-payslip">
+                        <PayslipBody slip={data} mine />
+                        <MonthChanges month={data.previousMonth?.periodCode ?? null} lines={data.previousMonth?.lines ?? null} none={t('erp.payroll.own.firstPayslip')} />
                     </div>
                 ) : (
                     <p className="text-sm text-content-muted" role="status">

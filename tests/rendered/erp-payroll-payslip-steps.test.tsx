@@ -172,7 +172,7 @@ describe('the specialist’s sheet', () => {
 
     it.each([
         ['more', 110_000, 'net is owed'],
-        ['less', 90_000, 'net was paid too much'],
+        ['less', 90_000, 'net less than was approved before'],
     ])('says what a correction changes when it comes to %s', (_, salaryMinor, words) => {
         const restated = july({ segments: [segment({ salaryMinor })] });
         const correction = payslipDelta(figuresOf(restated), [figuresOf(july())]);
@@ -180,7 +180,7 @@ describe('the specialist’s sheet', () => {
         const shown = byId('erp-payslip-correction');
         expect(shown).toHaveTextContent(words);
         expect(shown).toHaveTextContent(eur(Math.abs(correction.difference.netPayMinor)));
-        expect(byId('erp-payslip-correction-totals')).toHaveTextContent(salaryMinor > 100_000 ? `+${eur(10_000)}` : /[-−]€100\.00/);
+        expect(byId('erp-payslip-correction-totals')).toHaveTextContent(salaryMinor > 100_000 ? `+${eur(10_000)}` : /-\u2060€100\.00/);
         expect(screen.getByText('Corrected totals for the month')).toBeInTheDocument();
     });
 });

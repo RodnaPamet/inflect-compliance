@@ -23,7 +23,7 @@ import { formatDate, formatMonthYear } from '@inflect/ui/lib/format-date';
 import { Facts } from '../../Facts';
 import { HrDialog } from '../../HrDialog';
 import { useHrSend } from '../../use-hr-ui';
-import { nightRateText, PAYROLL_PATH, rateText } from '../payroll-ui';
+import { monthInText, nightRateText, PAYROLL_PATH, rateText } from '../payroll-ui';
 import { usePayrollWords } from '../use-payroll';
 
 type RulesetRow = PayrollRulesetsView['rulesets'][number];
@@ -56,7 +56,7 @@ function RulesetCard({ row, mayReview, onReview }: { row: RulesetRow; mayReview:
             <div className="flex flex-wrap items-center justify-between gap-compact">
                 <span className="flex flex-wrap items-center gap-compact">
                     <Heading level={2} id={id}>
-                        {t('erp.payroll.rules.months', { from: formatMonthYear(`${rules.validFrom}-01`), to: formatMonthYear(`${rules.validTo}-01`) })}
+                        {t('erp.payroll.rules.months', { from: formatMonthYear(`${rules.validFrom}-01`), to: monthInText(rules.validTo) })}
                     </Heading>
                     <StatusBadge variant={state === 'approved' ? 'success' : state === 'rejected' ? 'error' : 'warning'} size="sm">
                         {t(`erp.payroll.rules.state.${state}`)}
@@ -108,7 +108,7 @@ function RulesetCard({ row, mayReview, onReview }: { row: RulesetRow; mayReview:
                                 return (
                                     <div key={key} className="space-y-tight text-sm">
                                         <p className="font-medium text-content-default">
-                                            {t(`erp.payroll.category.${category}`)}, {t(`erp.payroll.cohort.${cohort}`)}
+                                            {t(`erp.payroll.category.${category}`)}, {t(`erp.payroll.cohortBorn.${cohort}`)}
                                         </p>
                                         <ul className="space-y-tight text-content-muted">
                                             {funds.map((f) => (

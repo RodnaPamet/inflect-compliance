@@ -21,24 +21,36 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { useHrSend, useHrT } from '../../use-hr-ui';
 import { payRunPath } from '../payroll-ui';
 import { personName } from './person-name';
+import { WithdrawModal } from './WithdrawModal';
 
-export function PaymentPanel({ run, mayComplete }: { run: PayRunView; mayComplete: boolean }) {
+/** Who a notice is about, by the list the server puts them on. Each has its own title and sentence. */
+const NOTICES = [
+    { key: 'missingBank', list: 'missingBankDetails' },
+    { key: 'withdrawFirst', list: 'withdrawFirst' },
+    { key: 'recoveries', list: 'recoveries' },
+    { key: 'laterRun', list: 'laterRun' },
+] as const;
+
+/** `onChanged` reads the run again: what it offers depends on the list. */
+export function PaymentPanel({ run, onChanged }: { run: PayRunView; onChanged: () => void }) {
     const t = useHrT();
-    const locale = useLocale();
     const send = useHrSend();
     const [asked, setAsked] = useState(false);
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
+    const [withdrawing, setWithdrawing] = useState<string | null>(null);
     const path = `${payRunPath(run.id)}/instructions`;
     const { data: list, error, mutate } = useTenantSWR<SalaryInstructions>(asked ? path : null, { revalidateOnFocus: false, revalidateOnReconnect: false });
     const names = (ids: readonly string[]) => ids.map((id) => personName(run, id)).join(', ');
+    const inHand = list?.instructions.find((i) => i.id === withdrawing) ?? null;
 
     const complete = async () => {
         setBusy(true);
         const sent = await send(path, {});
         setProblem(sent.ok ? null : sent.message);
-        setBusy(false);
         await mutate();
+        setBusy(false);
+        onChanged();
     };
 
     return (
@@ -67,44 +79,90 @@ export function PaymentPanel({ run, mayComplete }: { run: PayRunView; mayComplet
             {problem && <InlineNotice variant="error">{problem}</InlineNotice>}
             {list && (
                 <>
-                    {list.missingBankDetails.length > 0 && (
-                        <InlineNotice variant="warning" id="erp-payroll-payment-missing" title={t('erp.payroll.payment.missingBankTitle')}>
-                            {t('erp.payroll.payment.missingBank', { names: names(list.missingBankDetails) })}
+                    {NOTICES.filter((n) => list[n.list].length > 0).map((n) => (
+                        <InlineNotice key={n.key} variant={n.key === 'laterRun' ? 'info' : 'warning'} id={`erp-payroll-payment-${n.key}`} title={t(`erp.payroll.payment.${n.key}Title`)}>
+                            {t(`erp.payroll.payment.${n.key}`, { names: names(list[n.list]) })}
                         </InlineNotice>
-                    )}
+                    ))}
                     {list.notInstructed.length > 0 && (
                         <InlineNotice variant="warning" id="erp-payroll-payment-waiting" title={t('erp.payroll.payment.notInstructedTitle')}>
                             <p>{t('erp.payroll.payment.notInstructed', { names: names(list.notInstructed) })}</p>
-                            {mayComplete && (
+                            {run.can.completeInstructions && (
                                 <Button variant="secondary" size="sm" className="mt-2" disabled={busy} onClick={() => void complete()} id="erp-payroll-payment-complete">
                                     {t('erp.payroll.payment.complete')}
                                 </Button>
                             )}
                         </InlineNotice>
                     )}
-                    {list.recoveries.length > 0 && (
-                        <InlineNotice variant="warning" title={t('erp.payroll.payment.recoveriesTitle')}>
-                            {t('erp.payroll.payment.recoveries', { names: names(list.recoveries) })}
-                        </InlineNotice>
-                    )}
-                    {list.instructions.length === 0 ? (
-                        <p className="text-sm text-content-muted">{t('erp.payroll.payment.nothingToPay')}</p>
-                    ) : (
-                        <ul className="divide-y divide-border-subtle" id="erp-payroll-payment-list">
-                            {list.instructions.map((i) => (
-                                <li key={i.instructionKey} className="flex flex-wrap items-baseline justify-between gap-tight py-2 text-sm">
-                                    <span className="min-w-0">
-                                        <span className="break-words font-medium text-content-default">{i.payee}</span>
-                                        <span className="block break-all text-xs text-content-muted">{i.iban}</span>
-                                        <span className="block text-xs text-content-muted">{t('erp.payroll.payment.payOn', { day: formatDate(i.payOn) })}</span>
-                                    </span>
-                                    <span className="shrink-0 tabular-nums">{ledgerAmountText(i.amount, list.currency, locale)}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                    <InstructionList list={list} onWithdraw={run.can.withdrawInstruction ? setWithdrawing : null} />
+                    <WithdrawnList run={run} withdrawn={list.withdrawn} />
                 </>
             )}
+            {withdrawing && list && (
+                <WithdrawModal
+                    key={withdrawing}
+                    runId={run.id}
+                    currency={list.currency}
+                    instruction={inHand}
+                    onClose={() => setWithdrawing(null)}
+                    onReread={() => void mutate()}
+                    onDone={() => {
+                        setWithdrawing(null);
+                        void mutate();
+                        onChanged();
+                    }}
+                />
+            )}
         </section>
+    );
+}
+
+function InstructionList({ list, onWithdraw }: { list: SalaryInstructions; onWithdraw: ((id: string) => void) | null }) {
+    const t = useHrT();
+    const locale = useLocale();
+    if (list.instructions.length === 0) return <p className="text-sm text-content-muted">{t('erp.payroll.payment.nothingToPay')}</p>;
+    return (
+        <div className="space-y-tight">
+            <Heading level={3}>{t('erp.payroll.payment.listTitle')}</Heading>
+            <ul className="divide-y divide-border-subtle" id="erp-payroll-payment-list">
+                {list.instructions.map((i) => (
+                    <li key={i.instructionKey} className="flex flex-wrap items-center justify-between gap-tight py-2 text-sm">
+                        <span className="min-w-0">
+                            <span className="break-words font-medium text-content-default">{i.payee}</span>
+                            <span className="block break-all text-xs text-content-muted">{i.iban}</span>
+                            <span className="block text-xs text-content-muted">{t('erp.payroll.payment.payOn', { day: formatDate(i.payOn) })}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-compact">
+                            <span className="tabular-nums">{ledgerAmountText(i.amount, list.currency, locale)}</span>
+                            {onWithdraw && (
+                                <Button variant="ghost" size="sm" onClick={() => onWithdraw(i.id)} aria-label={t('erp.payroll.withdraw.openAria', { name: i.payee })}>
+                                    {t('erp.payroll.withdraw.open')}
+                                </Button>
+                            )}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+function WithdrawnList({ run, withdrawn }: { run: PayRunView; withdrawn: SalaryInstructions['withdrawn'] }) {
+    const t = useHrT();
+    if (withdrawn.length === 0) return null;
+    return (
+        <div className="space-y-tight">
+            <Heading level={3}>{t('erp.payroll.payment.withdrawnTitle')}</Heading>
+            <ul className="divide-y divide-border-subtle" id="erp-payroll-payment-withdrawn">
+                {withdrawn.map((w) => (
+                    <li key={w.instructionKey} className="py-2 text-sm">
+                        <span className="break-words text-content-default">{personName(run, w.employmentId)}</span>
+                        <span className="block text-xs text-content-muted">
+                            {t('erp.payroll.payment.withdrawnOn', { day: formatDate(w.withdrawnAt), reason: t(`erp.payroll.withdraw.code.${w.withdrawalCode}`) })}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 }

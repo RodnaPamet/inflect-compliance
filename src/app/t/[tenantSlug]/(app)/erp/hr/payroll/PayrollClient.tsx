@@ -21,9 +21,9 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext } from '@/components/ui/filter';
 import { FormField } from '@/components/ui/form-field';
 import { ToggleGroup } from '@/components/ui/toggle-group';
+import type { PayrollBook } from '@/app-layer/usecases/erp/hr/payroll/setup';
 import { useHrT } from '../use-hr-ui';
 import { buildPayRunFilters, PAYROLL_VIEWS, payrollViewOf, PAY_RUN_FILTER_KEYS, type PayrollView } from './filter-defs';
-import type { PayrollBook } from './payroll-ui';
 import { RunsView } from './RunsView';
 import { AccountsPanel } from './setup/AccountsPanel';
 import { EmployerPanel } from './setup/EmployerPanel';
@@ -60,7 +60,7 @@ function PayrollInner({ books, initialBookId, initialView, today, filters }: Pro
     const t = useHrT();
     const [view, setView] = useState<PayrollView>(initialView);
     const [bookId, setBookId] = useState(initialBookId);
-    const options = useMemo(() => books.map((b) => ({ value: b.id, label: t('erp.payroll.book.option', { code: b.code, name: b.label }) })), [books, t]);
+    const options = useMemo(() => books.map((b) => ({ value: b.id, label: t('erp.payroll.book.option', { code: b.code, name: b.name }) })), [books, t]);
 
     useEffect(() => {
         const sync = () => setView(payrollViewOf(new URLSearchParams(window.location.search).get('view')));

@@ -6,18 +6,21 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import type { PayRunView } from '@/app-layer/usecases/erp/hr/payroll/run-views';
 import { useHrT } from '../../use-hr-ui';
 
-export function LeftOutList({ run, onOpen, id = 'erp-payroll-left-out' }: { run: Pick<PayRunView, 'people'>; onOpen?: (employmentId: string) => void; id?: string }) {
+export function LeftOutList({ run, onOpen, id = 'erp-payroll-left-out' }: { run: Pick<PayRunView, 'people' | 'status'>; onOpen?: (employmentId: string) => void; id?: string }) {
     const t = useHrT();
     const leftOut = run.people.filter((p) => p.isolation !== null);
     if (leftOut.length === 0) return null;
     return (
         <InlineNotice variant="warning" id={id} title={t('erp.payroll.leftOut.title', { count: leftOut.length })}>
-            <p>{t('erp.payroll.leftOut.hint')}</p>
+            <p>
+                {t('erp.payroll.leftOut.effect')}
+                {run.status !== 'DISCARDED' && ` ${t(`erp.payroll.leftOut.next.${run.status}`)}`}
+            </p>
             <ul className="mt-2 space-y-tight">
                 {leftOut.map((p) => (
                     <li key={p.employmentId} className="text-sm">
                         {onOpen ? (
-                            <Button variant="ghost" size="sm" onClick={() => onOpen(p.employmentId)}>
+                            <Button variant="secondary" size="sm" onClick={() => onOpen(p.employmentId)}>
                                 {p.name ?? p.employmentNumber}
                             </Button>
                         ) : (
