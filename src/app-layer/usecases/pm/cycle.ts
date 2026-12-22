@@ -58,6 +58,7 @@ import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
+import { resolveWorkingCalendars } from './working-calendar';
 
 /** The most items one cycle delete clears (an upcoming cycle; far above a real one). */
 export const CYCLE_CLEAR_CAP = 5_000;
@@ -175,7 +176,9 @@ export function burnUpMeasuresFor(unit: EstimateUnit | null | undefined): BurnUp
  * A cycle's burn-up (Islestone's owner decisions 65 and 66), over the items
  * the caller can see: live, unarchived projects', as the counts read them, so
  * a deleted or archived project's items leave the chart as they leave the
- * counts. Days end at midnight in `NOTIFICATIONS_TZ`, today at `now`.
+ * counts. Days end at midnight in the zone of the team's working calendar
+ * (the workspace's, else `NOTIFICATIONS_TZ`; A22a, Islestone's decision 316),
+ * so this chart and an Analytics burn-up of the same cycle agree; today at `now`.
  */
 export async function getCycleBurnUp(ctx: RequestContext, id: string, now: Date = new Date(), measure: BurnUpMeasure = 'items'): Promise<BurnUpData> {
     await assertCanReadCycles(ctx, id);
@@ -188,7 +191,7 @@ export async function getCycleBurnUp(ctx: RequestContext, id: string, now: Date 
         if (!measures.includes(measure)) {
             throw badRequest("This cycle's team does not estimate in that unit.", { reason: 'MEASURE_UNAVAILABLE', measures });
         }
-        const tz = cycleTimeZone();
+        const tz = (await resolveWorkingCalendars(db, ctx, [cycle.teamId])).forTeam(cycle.teamId).timeZone;
         const on = dayIn(todayClock(tz, now), tz);
         if (on.getTime() < cycle.startsOn.getTime()) return { points: [], truncated: false, measure, measures };
         const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, ctx, cycle.id);
