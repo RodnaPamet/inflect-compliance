@@ -11,7 +11,6 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Sheet } from '@/components/ui/sheet';
 import { Heading } from '@/components/ui/typography';
 import type { SpecialistPayslip } from '@/app-layer/usecases/erp/hr/payroll/payslips';
-import type { PayrollInput } from '@/lib/erp/payroll/types';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { payCodeKey } from '../../_time/time-ui';
@@ -49,6 +48,11 @@ export function PayslipSheet({ runId, employmentId, onClose }: { runId: string; 
                                 </ul>
                             </InlineNotice>
                         )}
+                        {slip.medicalWithheld && slip.lines.some((l) => l.code === 'EMPLOYER_SICK_PAY') && (
+                            <InlineNotice variant="info" id="erp-payslip-medical-withheld">
+                                {t('erp.payroll.payslip.medicalWithheld')}
+                            </InlineNotice>
+                        )}
                         {slip.input && <SourceValues input={slip.input} />}
                         <PayslipBody slip={slip} />
                         {slip.totals && (
@@ -62,7 +66,7 @@ export function PayslipSheet({ runId, employmentId, onClose }: { runId: string; 
 }
 
 /** What the calculation read: the contract, the approved time, sickness, and the person's own components. */
-function SourceValues({ input }: { input: PayrollInput }) {
+function SourceValues({ input }: { input: NonNullable<SpecialistPayslip['input']> }) {
     const { t, locale, amount, duration } = usePayrollWords();
     const time = Object.entries(input.time).filter(([, spent]) => spent && (spent.minutes > 0 || spent.days > 0));
     return (
@@ -98,7 +102,7 @@ function SourceValues({ input }: { input: PayrollInput }) {
                     ))}
                 </SourceList>
             )}
-            {input.sickness.length > 0 && (
+            {'sickness' in input && input.sickness.length > 0 && (
                 <SourceList title={t('erp.payroll.source.sickness')}>
                     {input.sickness.map((s) => (
                         <SourceRow

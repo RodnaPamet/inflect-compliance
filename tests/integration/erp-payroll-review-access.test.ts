@@ -537,7 +537,7 @@ describe('an organization that holds ERP alone', () => {
         // Three whole months of 1,850.00: 1,435.56 to each, and 7,400.00 less their deductions in all (worked out in erp-payroll-review.test.ts).
         const mine = await done<{ id: string }[]>(ask(paid, slug, 'GET own-payslips'));
         expect((await ask(paid, slug, 'GET own-payslips/[payslipId]', { ids: { payslipId: mine[0].id } })).text).toContain('143556');
-        expect(await first('GET runs/[runId]/verification', here)).toMatchObject({ reproduced: true });
+        expect(await first('GET runs/[runId]/verification', here)).toMatchObject({ outcome: 'REPRODUCED' });
         const source = await first<{ d1: unknown[]; d6: { liability: string; amountMinor: number }[] }>('GET runs/[runId]/declaration-source', here);
         expect([source.d1.length, source.d6.filter((d) => d.liability === 'INCOME_TAX')[0].amountMinor]).toEqual([3, 3 * 15_951]);
         const totals = await done<{ runs: { withheld: string | null; liabilities: unknown }[] }>(ask(paid, slug, 'GET totals', { query: { bookId, periodCode: JULY } }));

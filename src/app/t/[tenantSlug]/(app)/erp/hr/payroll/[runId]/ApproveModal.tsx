@@ -2,8 +2,8 @@
 
 /**
  * Approve a pay run (Inflect Business P23). The approver sees what it comes to,
- * who is left out and why, when the totals would give one person's pay away,
- * and that they are on the run themselves. What needs acknowledging is a tick
+ * who is left out and why, who will be able to read somebody's pay from the
+ * totals, that they are on the run themselves and that they entered pay it uses. What needs acknowledging is a tick
  * of its own; the approval names the figures on screen by their hash.
  */
 import { useState } from 'react';
@@ -48,6 +48,11 @@ export function ApproveModal({ run, ...dialog }: RunStepProps) {
             {run.approverIsPaid && (
                 <InlineNotice variant="info" id="erp-payroll-approve-paid" title={t('erp.payroll.approve.youArePaidTitle')}>
                     {t('erp.payroll.approve.youArePaid')}
+                </InlineNotice>
+            )}
+            {run.approverEnteredPay && (
+                <InlineNotice variant="info" id="erp-payroll-approve-entered" title={t('erp.payroll.approve.youEnteredTitle')}>
+                    {t('erp.payroll.approve.youEntered')}
                 </InlineNotice>
             )}
             <LeftOutList run={run} id="erp-payroll-approve-left-out" />

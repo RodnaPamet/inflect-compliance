@@ -169,7 +169,7 @@ it('correction does not duplicate a salary', async () => {
     // July itself never moved, and still gives the same figures from what it froze.
     expect(await storedSlips(july.runId)).toEqual(julySlips);
     expect(await prisma.erpPayRun.findUniqueOrThrow({ where: { id: july.runId } })).toEqual(julyRow);
-    for (const id of [july.runId, august.runId, run.id, back.id]) expect(await verifyErpPayRun(shop.approver, id)).toMatchObject({ reproduced: true, rulesSame: true });
+    for (const id of [july.runId, august.runId, run.id, back.id]) expect(await verifyErpPayRun(shop.approver, id)).toMatchObject({ outcome: 'REPRODUCED', rulesSame: true });
 });
 
 it('corrects only what is approved and posted, and a discarded correction leaves nothing behind', async () => {

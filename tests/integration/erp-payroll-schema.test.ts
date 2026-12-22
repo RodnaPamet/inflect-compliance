@@ -13,6 +13,7 @@ import { Role } from '@prisma/client';
 import { lockPayrollInTx } from '@/app-layer/usecases/erp/hr/payroll/gate';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { postErpSourceEvent } from '@/app-layer/usecases/erp/journals';
+import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
 import { prismaTestClient } from '../helpers/db';
 import { asDate, openHrWorkspace, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 
@@ -128,7 +129,10 @@ const bump = { version: { increment: 1 } };
 const move = (runId: string, data: Prisma.ErpPayRunUncheckedUpdateInput, db: Tx | PrismaClient = prisma) =>
     db.erpPayRun.update({ where: { id: runId }, data: { ...bump, ...data } });
 const submit = (at: Shop, runId: string) => move(runId, { runStatus: 'SUBMITTED', submittedByUserId: at.submitter, submittedAt: new Date() });
-const approve = (at: Shop, runId: string, by = at.approver) => move(runId, { runStatus: 'APPROVED', decidedByUserId: by, decidedAt: new Date() });
+/** What an approval records beside who and when. */
+const facts = { approverEnteredPay: false, isolatedAcknowledged: true, smallGroupAcknowledged: false };
+const approve = (at: Shop, runId: string, by = at.approver, said: Partial<typeof facts> = {}) =>
+    move(runId, { runStatus: 'APPROVED', decidedByUserId: by, decidedAt: new Date(), ...facts, ...said });
 const discard = (at: Shop, runId: string) => move(runId, { runStatus: 'DISCARDED', discardCode: 'OTHER', decidedByUserId: at.preparer, decidedAt: new Date() });
 
 async function approved(at: Shop, periodCode: string, over: Partial<Prisma.ErpPayRunUncheckedCreateInput> = {}) {
@@ -414,9 +418,14 @@ describe('a run\'s steps', () => {
         expect(await outcome(approve(shop, runId, shop.preparer))).toBe('ErpPayRun_two_people');
         expect(await outcome(approve(shop, runId, shop.submitter))).toBe('ErpPayRun_two_people');
         expect(await outcome(move(runId, { runStatus: 'PREPARED', submittedAt: null, submittedByUserId: null }))).toBe('ERP_PAYROLL_RUN_STEP');
-        expect(await outcome(move(runId, { runStatus: 'APPROVED', submittedByUserId: shop.owner, decidedByUserId: shop.submitter, decidedAt: new Date() }))).toBe('ERP_PAYROLL_RUN_FIXED');
+        expect(await outcome(move(runId, { runStatus: 'APPROVED', submittedByUserId: shop.owner, decidedByUserId: shop.submitter, decidedAt: new Date(), ...facts }))).toBe('ERP_PAYROLL_RUN_FIXED');
         expect(await outcome(move(runId, { runStatus: 'APPROVED' }))).toBe('ErpPayRun_shape');
         expect(await outcome(move(runId, { runStatus: 'DISCARDED', decidedByUserId: shop.preparer, decidedAt: new Date() }))).toBe('ErpPayRun_shape');
+        // An approval says what it confirmed, and who is left out is always confirmed.
+        for (const missing of Object.keys(facts)) {
+            expect([missing, await outcome(approve(shop, runId, shop.approver, { [missing]: null }))]).toEqual([missing, 'ErpPayRun_shape']);
+        }
+        expect(await outcome(approve(shop, runId, shop.approver, { isolatedAcknowledged: false }))).toBe('ErpPayRun_shape');
         await approve(shop, runId);
         expect(await outcome(discard(shop, runId))).toBe('ERP_PAYROLL_RUN_STEP');
         expect(await outcome(move(runId, {}))).toBe('ERP_PAYROLL_RUN_FIXED');
@@ -425,7 +434,7 @@ describe('a run\'s steps', () => {
     it('discards a submitted run, and that is final', async () => {
         const runId = await prepared(shop, '2026-07');
         await move(runId, { runStatus: 'SUBMITTED', submittedByUserId: shop.submitter, submittedAt: new Date(), specialistNote: 'v1:checked' });
-        expect(await outcome(move(runId, { runStatus: 'APPROVED', decidedByUserId: shop.approver, decidedAt: new Date(), specialistNote: 'v1:other' }))).toBe('ERP_PAYROLL_RUN_FIXED');
+        expect(await outcome(move(runId, { runStatus: 'APPROVED', decidedByUserId: shop.approver, decidedAt: new Date(), specialistNote: 'v1:other', ...facts }))).toBe('ERP_PAYROLL_RUN_FIXED');
         await discard(shop, runId);
         for (const next of [submit, approve]) expect(await outcome(next(shop, runId))).toBe('ERP_PAYROLL_RUN_STEP');
         expect(await outcome(discard(shop, runId))).toBe('ERP_PAYROLL_RUN_FIXED');
@@ -487,6 +496,8 @@ describe('a payment instruction', () => {
         expect(await set({ ...withdrawn(other), version: 1 })).toBe('ERP_PAYROLL_INSTRUCTION_STEP');
         expect(await set({ ...withdrawn(other), withdrawalCode: null })).toBe('ErpSalaryInstruction_shape');
         expect(await set({ ...withdrawn(other), withdrawnByUserId: null })).toBe('ErpSalaryInstruction_shape');
+        // Not by whoever worked the figures out or handed them over.
+        for (const hand of [other.preparer, other.submitter]) expect(await set({ ...withdrawn(other), withdrawnByUserId: hand })).toBe('ERP_PAYROLL_SECOND_PERSON');
         expect(await set(withdrawn(other))).toBe('done');
         expect(await set({ withdrawalCode: 'OTHER_SPECIALIST', ...bump })).toBe('ERP_PAYROLL_INSTRUCTION_STEP');
         expect(await set({ instructionStatus: 'PREPARED', withdrawalCode: null, withdrawnByUserId: null, withdrawnAt: null, ...bump })).toBe('ERP_PAYROLL_INSTRUCTION_STEP');
@@ -609,7 +620,7 @@ describe('the nine tables, on a connection that is only app_user', () => {
             const run = await db.erpPayRun.create({ data: { ...data, rulesetCode: 'BG-APP', rulesetHash: '4'.repeat(64), ruleReviewId: review.id, profileId: profile.id } });
             await db.erpPayslip.createMany({ data: [calculated(shop, run.id, shop.people[0]), leftOut(shop, run.id, shop.people[1])] });
             await move(run.id, { runStatus: 'SUBMITTED', submittedByUserId: shop.submitter, submittedAt: new Date() }, db);
-            await move(run.id, { runStatus: 'APPROVED', decidedByUserId: shop.approver, decidedAt: new Date() }, db);
+            await move(run.id, { runStatus: 'APPROVED', decidedByUserId: shop.approver, decidedAt: new Date(), ...facts }, db);
             await db.erpPayrollObligation.create({ data: owed(shop, run.id) });
             await db.erpSalaryInstruction.create({ data: instruction(shop, run.id, shop.people[0]) });
             return (await db.erpPayRun.findUniqueOrThrow({ where: { id: run.id } })).runStatus;
@@ -648,7 +659,7 @@ describe('the nine tables, on a connection that is only app_user', () => {
             await becomeApp(db, shop.ws.tenantId, held);
             return db.$executeRawUnsafe(sql, id);
         });
-        const touch = `UPDATE "${table}" SET "id" = "id" WHERE "id" = $1`;
+        const touch = `UPDATE "${table}" SET "${MOVING.includes(table) ? 'version' : 'id'}" = DEFAULT WHERE "id" = $1`;
         if (MOVING.includes(table)) {
             expect(await asApp('ERP', touch, theirs.id)).toBe(0);
             expect(await asApp('CRM', touch, mine.id)).toBe(0);
@@ -674,7 +685,19 @@ describe('the nine tables, on a connection that is only app_user', () => {
             `SELECT t, string_agg(p, ',' ORDER BY p) AS p FROM unnest($1::text[]) t, unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p
               WHERE has_table_privilege('app_user', format('public.%I', t), p) GROUP BY t`, [...TABLES],
         );
-        expect(Object.fromEntries(rights.map((r) => [r.t, r.p]))).toEqual(Object.fromEntries(TABLES.map((t) => [t, MOVING.includes(t) ? 'INSERT,SELECT,UPDATE' : 'INSERT,SELECT'])));
+        expect(Object.fromEntries(rights.map((r) => [r.t, r.p]))).toEqual(Object.fromEntries(TABLES.map((t) => [t, 'INSERT,SELECT'])));
+        // What may move, and nothing that says who earns what, on which account.
+        const columns = await prisma.$queryRawUnsafe<Array<{ t: string; c: string[] }>>(
+            `SELECT table_name AS t, array_agg(column_name::text ORDER BY column_name) AS c FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = ANY($1) AND has_column_privilege('app_user', format('public.%I', table_name), column_name, 'UPDATE') GROUP BY 1`, [...TABLES],
+        );
+        expect(columns.map((c) => c.t).sort()).toEqual([...MOVING].sort());
+        for (const { t, c } of columns) {
+            // The note of a step is written with that step.
+            const withheld = [...(ENCRYPTED_FIELDS[t] ?? []).filter((name) => name !== 'specialistNote'), 'tenantId', 'id'];
+            expect([t, c.filter((name) => withheld.includes(name))]).toEqual([t, []]);
+            expect([t, c.includes('version')]).toEqual([t, true]);
+        }
         const targets = await prisma.$queryRawUnsafe<Array<{ t: string }>>(`SELECT DISTINCT confrelid::regclass::text AS t FROM pg_constraint WHERE contype = 'f' AND conrelid = ${inOurs}`, [...TABLES]);
         const allowed = [...TABLES, 'Tenant', 'ErpBook', 'ErpEmployment', 'ErpJournal'].map((t) => `"${t}"`);
         expect(targets.map((k) => k.t).filter((t) => !allowed.includes(t))).toEqual([]);

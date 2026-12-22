@@ -14,12 +14,13 @@ import { monthOfDay } from '@/lib/erp/payroll/deadlines';
 import type { FundAmount, PayrollInput, PayrollIsolation, PayslipDelta, PayslipLine, PayslipTotals } from '@/lib/erp/payroll/types';
 import { addCalendarDays } from '@/lib/working-days';
 import { isErpRecordId } from '../../policy';
-import { assertErpHr } from '../policy';
+import { assertErpHr, holdsMedicalView } from '../policy';
 import { employeeNamesInTx } from '../records';
 import { compareFigures, type FiguresChange } from './comparison';
 import { assertPayrollRead } from './gate';
 import { effectiveFiguresInTx, figuresKey, payMonth } from './inputs';
 import { netChange } from './instruction-rows';
+import { withoutSicknessChanges, withoutSicknessDetail, withoutSicknessInput, type WithheldInput } from './medical-redaction';
 import { payslipSelect, recordPayRead, storedSlip, type StoredSlip } from './run-records';
 
 const OWN_PAYSLIPS_MAX = 600;
@@ -61,7 +62,9 @@ export interface SpecialistPayslip extends PayslipView {
     readonly isolation: PayrollIsolation | null;
     readonly notices: readonly string[];
     /** What it was calculated from, frozen when the run was prepared. */
-    readonly input: PayrollInput | null;
+    readonly input: PayrollInput | WithheldInput | null;
+    /** The reader may not read medical details: when a sickness began, and the absence it came from, are left out. */
+    readonly medicalWithheld: boolean;
     readonly lastMonth: FiguresChange & { readonly periodCode: string };
 }
 
@@ -89,12 +92,16 @@ async function specialistPayslip(ctx: RequestContext, which: Prisma.ErpPayslipWh
         const periodCode = monthOfDay(addCalendarDays(payMonth(row.run.periodCode).startsOn, -1));
         const before = await effectiveFiguresInTx(db, ctx.tenantId, row.run.bookId, [slip.employmentId], [periodCode]);
         const names = await employeeNamesInTx(db, ctx.tenantId, [row.employment.employeeId]);
+        const change = compareFigures(slip.figures, before.get(figuresKey(slip.employmentId, periodCode)) ?? null);
+        const view = viewOf(slip, row.run);
+        const medical = holdsMedicalView(ctx);
         await recordPayRead(db, ctx, 'ErpPayslip', row.id);
         return {
-            ...viewOf(slip, row.run), runStatus: row.run.runStatus,
+            ...view, lines: medical ? view.lines : withoutSicknessDetail(view.lines), runStatus: row.run.runStatus,
             employmentId: slip.employmentId, employmentNumber: row.employment.employmentNumber, name: names.get(row.employment.employeeId) ?? null,
-            isolation: slip.isolation, notices: slip.figures?.notices ?? [], input: slip.input,
-            lastMonth: { periodCode, ...compareFigures(slip.figures, before.get(figuresKey(slip.employmentId, periodCode)) ?? null) },
+            isolation: slip.isolation, notices: slip.figures?.notices ?? [],
+            input: medical || slip.input === null ? slip.input : withoutSicknessInput(slip.input), medicalWithheld: !medical,
+            lastMonth: { periodCode, ...(medical ? change : withoutSicknessChanges(change)) },
         };
     });
 }

@@ -162,7 +162,7 @@ interface RunRead {
     people: { employmentId: string; isolation: string | null }[]; recoveries: string[]
 }
 let treasurer: string;
-interface Paying { instructions: { employmentId: string; amount: string; instructionKey: string }[]; recoveries: string[] }
+interface Paying { instructions: { employmentId: string; amount: string; instructionKey: string }[]; recoveries: string[]; notPayable: { employmentId: string; amount: string }[]; withdrawFirst: string[] }
 /** What the person who pays is handed for a run. */
 const toPay = (runId: string) => done<Paying>(ask(treasurer, team.slug, 'GET runs/[runId]/instructions', { ids: { runId } }));
 let july: { runId: string; journalId: string };
@@ -458,9 +458,12 @@ describe('correction duplicates salary', () => {
         const [first, second] = [await toPay(july.runId), await toPay(correction.runId)];
         const all = [...first.instructions, ...second.instructions];
         const of = (name: string) => all.filter((i) => i.employmentId === who(name).id).map((i) => i.amount).sort();
-        expect(of('Older')).toEqual(['1385.56']);
+        // What July asked for the one who owes money back is more than is owed now, so it is on nobody's list to pay.
+        expect(of('Older')).toEqual([]);
+        expect(first.notPayable.map((i) => [i.employmentId, i.amount])).toEqual([[who('Older').id, '1385.56']]);
+        expect(first.withdrawFirst).toEqual([who('Older').id]);
         expect(of('Ceiling')).toEqual(['1988.11', '90.00']);
-        expect(all).toHaveLength(people.size + 1);
+        expect(all).toHaveLength(people.size);
         expect(new Set(all.map((i) => i.instructionKey)).size).toBe(all.length);
         expect(second.recoveries).toEqual([who('Older').id]);
         // Completing again writes nothing.
@@ -472,7 +475,7 @@ describe('correction duplicates salary', () => {
     it('July as it was paid is byte for byte what it was, and still comes out of its frozen inputs', async () => {
         expect(await stored(july.runId)).toEqual(before);
         for (const runId of [july.runId, august.runId, correction.runId]) {
-            expect(await done(ask(team.preparer, team.slug, 'GET runs/[runId]/verification', { ids: { runId } }))).toMatchObject({ reproduced: true, rulesSame: true, totalsSame: true });
+            expect(await done(ask(team.preparer, team.slug, 'GET runs/[runId]/verification', { ids: { runId } }))).toMatchObject({ outcome: 'REPRODUCED', rulesSame: true, totalsSame: true });
         }
         expect((await team.payslip(july.runId, who('Older'))).totals).toEqual(totalsOf(OLDER_WITH_A_DEDUCTION));
     });
@@ -488,7 +491,7 @@ describe('recovery: payout and declarations frozen', () => {
         expect(said(await ask(team.preparer, team.slug, 'GET runs/[runId]/declaration-source', at))).toBe('409 ERP_PAYROLL_DECLARATIONS_PAUSED');
         expect(said(await ask(team.approver, team.slug, 'POST runs/[runId]/instructions', at))).toBe('409 ERP_PAYROLL_PAYOUT_PAUSED');
         expect((await team.payslip(july.runId, who('Ceiling'))).totals).toEqual(totalsOf(CEILING_JULY));
-        expect(await done(ask(team.preparer, team.slug, 'GET runs/[runId]/verification', at))).toMatchObject({ reproduced: true });
+        expect(await done(ask(team.preparer, team.slug, 'GET runs/[runId]/verification', at))).toMatchObject({ outcome: 'REPRODUCED' });
         Object.assign(mockBrakes, { prepare: true, payout: true, declarations: true });
         expect((await ask(team.preparer, team.slug, 'GET runs/[runId]/declaration-source', at)).status).toBe(200);
         expect(await stored(july.runId)).toEqual(kept);

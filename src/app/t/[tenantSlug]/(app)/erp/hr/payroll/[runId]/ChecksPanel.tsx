@@ -71,13 +71,19 @@ export function ChecksPanel({ run }: { run: PayRunView }) {
 
 function VerificationResult({ run, result }: { run: PayRunView; result: PayRunVerification }) {
     const { t, amount } = usePayrollWords();
-    if (result.reproduced)
+    if (result.outcome === 'ENGINE_CHANGED')
+        return (
+            <InlineNotice variant="info" id="erp-payroll-verify-engine" title={t('erp.payroll.verify.engineChangedTitle')}>
+                {t('erp.payroll.verify.engineChanged')}
+            </InlineNotice>
+        );
+    if (result.outcome === 'REPRODUCED')
         return (
             <InlineNotice variant="success" id="erp-payroll-verify-same" title={t('erp.payroll.verify.sameTitle')}>
                 {t('erp.payroll.verify.same', { people: result.payslips.length, lines: result.payslips.reduce((sum, p) => sum + p.linesCompared, 0) })}
             </InlineNotice>
         );
-    const causes = [!result.rulesSame && 'rules', !result.engineSame && 'engine', !result.totalsSame && 'totals'].filter((x): x is string => Boolean(x));
+    const causes = [!result.rulesSame && 'rules', !result.totalsSame && 'totals'].filter((x): x is string => Boolean(x));
     return (
         <InlineNotice variant="error" id="erp-payroll-verify-differs" title={t('erp.payroll.verify.differsTitle')}>
             <ul className="space-y-tight">

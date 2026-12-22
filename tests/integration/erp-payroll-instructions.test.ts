@@ -51,6 +51,8 @@ async function shopWith(label: string, iban: string | null = IBAN) {
 }
 const treasury = (ctx: RequestContext): RequestContext => ({ ...ctx, appPermissions: { ...ctx.appPermissions, erp: { ...ctx.appPermissions.erp, bank_view: true } } });
 const forPayment = (shop: PayrollShop, runId: string) => readSalaryInstructionsForPayment(treasury(shop.preparer), { runId });
+/** Whose instruction names an account the approval did not. */
+const changed = (read: SalaryInstructions) => read.instructions.filter((i) => i.accountChangedSinceApproval).map((i) => i.employmentId);
 const ofPerson = (read: SalaryInstructions, person: PaidPerson) =>
     read.instructions.filter((i) => i.employmentId === person.id).map((i) => [i.instructionKey, i.amount, i.iban]);
 
@@ -114,6 +116,10 @@ async function payAmounts(shop: PayrollShop): Promise<number[]> {
     ];
     return [...new Set(all.map(Math.abs))].filter((n) => n > 100);
 }
+/** Who was refused an act on this run because it takes another person. */
+const secondPersonDenials = async (shop: PayrollShop, runId: string) =>
+    (await prisma.auditLog.findMany({ where: { tenantId: shop.ws.tenantId, action: 'AUTHZ_DENIED', entityId: runId }, orderBy: { createdAt: 'asc' } }))
+        .filter((a) => JSON.stringify(a.detailsJson).includes('ERP_PAYROLL_SECOND_PERSON')).map((a) => a.userId);
 const trail = async (shop: PayrollShop) => JSON.stringify(await prisma.auditLog.findMany({ where: { tenantId: shop.ws.tenantId } }));
 
 it('asks once for pay that went down and came back, and keeps every amount out of the trail', async () => {
@@ -126,6 +132,12 @@ it('asks once for pay that went down and came back, and keeps every amount out o
     const down = await correct(shop);
     expect(await forPayment(shop, down.runId)).toMatchObject({ instructions: [], notInstructed: [], withdrawFirst: [], recoveries: [person.id] });
     expect((await getErpPayRun(shop.approver, down.runId)).recoveries).toEqual([person.id]);
+    // July still asks for the higher amount. It is not on the list to pay: it is named as one to withdraw.
+    const tooMuch = await forPayment(shop, july.runId);
+    expect(ofPerson(tooMuch, person)).toEqual([]);
+    expect(tooMuch.instructions).toHaveLength(2);
+    expect(tooMuch.notPayable).toEqual([expect.objectContaining({ instructionKey: `payroll:${july.runId}:${person.id}:1`, amount: FULL_NET })]);
+    expect(tooMuch.withdrawFirst).toEqual([person.id]);
     expect(await completeErpSalaryInstructions(shop.approver, down.runId)).toEqual({ id: down.runId, written: false });
 
     // And back to 1,435.56: what was asked for in July is right again.
@@ -134,6 +146,7 @@ it('asks once for pay that went down and came back, and keeps every amount out o
     expect(await forPayment(shop, up.runId)).toMatchObject({ instructions: [], notInstructed: [], withdrawFirst: [], recoveries: [] });
     expect(await completeErpSalaryInstructions(shop.approver, up.runId)).toEqual({ id: up.runId, written: false });
     expect(await standing(shop, person, [july.runId, down.runId, up.runId])).toEqual([FULL_NET]);
+    expect(await forPayment(shop, july.runId)).toMatchObject({ notPayable: [], withdrawFirst: [] });
 
     // The payment that settles July, taken back by a second person: a payroll journal either way.
     const paid = await postErpSourceEvent(shop.preparer, shop.ws.bookId, {
@@ -155,7 +168,7 @@ it('asks once for pay that went down and came back, and keeps every amount out o
     // A withdrawal, and the one written after it.
     const { id, version } = await rowOf(july.runId, person);
     await withdrawErpSalaryInstruction(shop.approver, july.runId, id, { expectedVersion: version, withdrawalCode: 'WRONG_ACCOUNT', confirmNotPaid: true });
-    expect(await completeErpSalaryInstructions(shop.approver, up.runId)).toEqual({ id: up.runId, written: true });
+    expect(await completeErpSalaryInstructions(shop.preparer, up.runId)).toEqual({ id: up.runId, written: true });
     expect(await standing(shop, person, [july.runId, down.runId, up.runId])).toEqual([FULL_NET]);
 
     const actions = new Set((await prisma.auditLog.findMany({ where: { tenantId: shop.ws.tenantId }, select: { action: true } })).map((a) => a.action));
@@ -194,12 +207,15 @@ it('gives an account recorded late what the month comes to by then, on the newes
     expect(done.filter((d) => d.written)).toHaveLength(1);
     expect(await standing(shop, person, [july.runId, down.runId])).toEqual([LESS_NET]);
     expect(ofPerson(await forPayment(shop, down.runId), person)).toEqual([[`payroll:${down.runId}:${person.id}:1`, LESS_NET, ANOTHER_IBAN]]);
+    // The approval asked for nobody on this account.
+    expect(changed(await forPayment(shop, down.runId))).toEqual([person.id]);
     expect(await completeErpSalaryInstructions(shop.approver, july.runId)).toEqual({ id: july.runId, written: false });
 });
 
 it('takes back one instruction that was not paid, and writes the right one after it', async () => {
     const { shop, person } = await shopWith('pay-withdraw');
     const july = await shop.pay(JULY);
+    expect(changed(await forPayment(shop, july.runId))).toEqual([]);
     const first = await rowOf(july.runId, person);
     const withdraw = (more: object = {}, ctx = shop.approver, instructionId = first.id, runId = july.runId) =>
         withdrawErpSalaryInstruction(ctx, runId, instructionId, { expectedVersion: first.version, withdrawalCode: 'WRONG_ACCOUNT', confirmNotPaid: true, ...more });
@@ -209,6 +225,10 @@ it('takes back one instruction that was not paid, and writes the right one after
     expect(await reasonOf(withdraw({ expectedVersion: 7 }))).toBe('ERP_STALE_VERSION');
     expect(await reasonOf(withdraw({}, shop.approver, 'no-such-instruction'))).toBe('ERP_HR_NOT_FOUND');
     expect(await reasonOf(withdraw({}, shop.hr))).toBe('ERP_PAYROLL_VIEW_REQUIRED');
+    // Whoever wrote the figures takes no payment back.
+    expect(await reasonOf(withdraw({}, shop.preparer))).toBe('ERP_PAYROLL_SECOND_PERSON');
+    expect((await getErpPayRun(shop.preparer, july.runId)).can.withdrawInstruction).toBe(false);
+    expect(await secondPersonDenials(shop, july.runId)).toEqual([shop.preparer.userId]);
     expect(await reasonOf(withdraw({}, { ...shop.approver, apiKeyId: 'key' }))).toBe('ERP_PERSON_REQUIRED');
     const { shop: elsewhere } = await shopWith('pay-withdraw-other');
     expect(await reasonOf(withdraw({}, elsewhere.approver))).toBe('ERP_HR_NOT_FOUND');
@@ -217,16 +237,27 @@ it('takes back one instruction that was not paid, and writes the right one after
     expect((await getErpPayRun(shop.approver, july.runId)).can.withdrawInstruction).toBe(true);
     await shop.bank(person, ANOTHER_IBAN);
     const both = await Promise.all([withdraw(), withdraw()].map((p) => reasonOf(p)));
-    expect(both.sort()).toEqual(['ERP_STALE_VERSION', 'accepted']);
+    expect(both).toEqual(['accepted', 'accepted']);
     expect(await reasonOf(withdraw({ expectedVersion: 2 }))).toBe('ERP_PAYROLL_INSTRUCTION_STEP');
     expect(await forPayment(shop, july.runId)).toMatchObject({
         notInstructed: [person.id], recoveries: [],
         withdrawn: [{ instructionKey: `payroll:${july.runId}:${person.id}:1`, employmentId: person.id, withdrawalCode: 'WRONG_ACCOUNT' }],
     });
 
-    const done = await Promise.all([1, 2, 3].map(() => completeErpSalaryInstructions(shop.approver, july.runId)));
+    // Whoever took it back does not say where the money goes instead, and the screen says so.
+    expect(await reasonOf(completeErpSalaryInstructions(shop.approver, july.runId))).toBe('ERP_PAYROLL_SECOND_PERSON');
+    expect(await secondPersonDenials(shop, july.runId)).toEqual([shop.preparer.userId, shop.approver.userId]);
+    expect((await getErpPayRun(shop.approver, july.runId)).can.completeInstructions).toBe(false);
+    expect((await getErpPayRun(shop.preparer, july.runId)).can.completeInstructions).toBe(true);
+    expect((await readSalaryInstructionsForPayment(treasury(shop.approver), { runId: july.runId })).completedByAnother).toBe(true);
+    expect((await forPayment(shop, july.runId)).completedByAnother).toBe(false);
+    expect(await prisma.erpSalaryInstruction.count({ where: { runId: july.runId, employmentId: person.id } })).toBe(1);
+
+    const done = await Promise.all([1, 2, 3].map(() => completeErpSalaryInstructions(shop.preparer, july.runId)));
     expect(done.filter((d) => d.written)).toHaveLength(1);
     expect(ofPerson(await forPayment(shop, july.runId), person)).toEqual([[`payroll:${july.runId}:${person.id}:2`, FULL_NET, ANOTHER_IBAN]]);
+    // Two were approved on their accounts; this one goes somewhere nobody approved.
+    expect(changed(await forPayment(shop, july.runId))).toEqual([person.id]);
     expect(await prisma.erpSalaryInstruction.count({ where: { runId: july.runId, employmentId: person.id } })).toBe(2);
 
     const [audit, ...more] = await prisma.auditLog.findMany({ where: { tenantId: shop.ws.tenantId, action: 'ERP_SALARY_INSTRUCTION_WITHDRAWN' } });
@@ -242,7 +273,7 @@ it('will not add to an instruction that stands on the same run', async () => {
     // The higher one is withdrawn, so the lower is written on the correction.
     const { id, version } = await rowOf(july.runId, person);
     await withdrawErpSalaryInstruction(shop.approver, july.runId, id, { expectedVersion: version, withdrawalCode: 'WRONG_AMOUNT', confirmNotPaid: true });
-    await completeErpSalaryInstructions(shop.approver, down.runId);
+    await completeErpSalaryInstructions(shop.preparer, down.runId);
     expect(await standing(shop, person, [july.runId, down.runId])).toEqual([LESS_NET]);
     // The next correction owes only what is missing from it.
     await workedAfterAll(shop, person, absence);
@@ -258,6 +289,6 @@ it('will not add to an instruction that stands on the same run', async () => {
     expect(await forPayment(shop, up.runId)).toMatchObject({ withdrawFirst: [person.id], notInstructed: [] });
     const part = await rowOf(up.runId, person);
     await withdrawErpSalaryInstruction(shop.approver, up.runId, part.id, { expectedVersion: part.version, withdrawalCode: 'WRONG_AMOUNT', confirmNotPaid: true });
-    await completeErpSalaryInstructions(shop.approver, up.runId);
+    await completeErpSalaryInstructions(shop.preparer, up.runId);
     expect(await standing(shop, person, [july.runId, down.runId, up.runId])).toEqual([FULL_NET]);
 });

@@ -137,6 +137,9 @@ export function runOf(over: Partial<PayRunView> = {}): PayRunView {
         recoveries: [],
         journalId: null,
         approverIsPaid: false,
+        approverEnteredPay: false,
+        isolatedAcknowledged: null,
+        smallGroupAcknowledged: null,
         needs: { acknowledgeIsolated: true, acknowledgeSmallGroup: false },
         approveBlockedBecause: null,
         sourceChanged: [],
@@ -167,6 +170,7 @@ export function slipOf(input: PayrollInput, over: Partial<SpecialistPayslip> = {
         isolation: null,
         notices: figures.notices,
         input,
+        medicalWithheld: false,
         lastMonth: { periodCode: '2026-06', now: figures.totals, previous: null, lines: [] },
         ...over,
     };

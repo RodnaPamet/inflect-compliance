@@ -27,6 +27,9 @@ function sentenceOf(line: PayslipLine, op: Operands): string | null {
         case 'PAID_LEAVE':
         case 'UNUSED_LEAVE':
             return 'agreedMonthlyMinor' in op ? 'LEAVE_AGREED' : 'baseDailyMinor' in op ? 'LEAVE_AVERAGE' : 'LEAVE';
+        case 'EMPLOYER_SICK_PAY':
+            // A reader who may not read medical details is not told the day.
+            return 'onsetOn' in op ? 'EMPLOYER_SICK_PAY' : 'EMPLOYER_SICK_PAY_UNDATED';
         case 'BONUS':
         case 'NET_DEDUCTION':
             return null;

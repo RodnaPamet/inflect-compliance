@@ -30,7 +30,7 @@ export const payRunSelect = {
     timeRevision: true, timeContentHash: true, engineVersion: true, inputsHash: true, resultsHash: true, peopleCount: true,
     isolatedCount: true, preparedByUserId: true, preparedAt: true, submittedByUserId: true, submittedAt: true, decidedByUserId: true,
     decidedAt: true, discardCode: true, postedJournalId: true, postedAt: true, postedByUserId: true, commandId: true, runNote: true,
-    specialistNote: true, version: true,
+    specialistNote: true, approverEnteredPay: true, isolatedAcknowledged: true, smallGroupAcknowledged: true, version: true,
 } satisfies Prisma.ErpPayRunSelect;
 export type PayRunRow = Prisma.ErpPayRunGetPayload<{ select: typeof payRunSelect }>;
 

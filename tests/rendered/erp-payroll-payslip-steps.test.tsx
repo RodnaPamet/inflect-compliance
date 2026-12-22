@@ -6,11 +6,12 @@
  * worked out from, what changed since the month before, and what a correction
  * changes.
  */
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { api, resetApi } from '../helpers/erp-hr-time-doubles';
 import { eur, language, slipOf } from '../helpers/erp-payroll-screens';
 import { component, days, figuresOf, july, segment } from '../unit/erp/payroll/fixtures';
 import { PAYROLL_NOTICES, PAYSLIP_LINE_CODES } from '@/lib/erp/payroll/engine';
+import { withoutSicknessDetail, withoutSicknessInput } from '@/app-layer/usecases/erp/hr/payroll/medical-redaction';
 import { payslipDelta } from '@/lib/erp/payroll/delta';
 import { PAYROLL_ISOLATIONS, type PayrollInput } from '@/lib/erp/payroll/types';
 
@@ -141,6 +142,31 @@ describe('the specialist’s sheet', () => {
         show(slipOf(july(), { isolation: 'SALARY_MISSING', lines: [], totals: null, funds: [], input: july({ segments: [segment({ salaryMinor: 0 })] }) }));
         expect(byId('erp-payslip-source')).toHaveTextContent('Pay not recorded');
         expect(byId('erp-payslip-source')).not.toHaveTextContent(eur(0));
+    });
+
+    it.each([
+        ['en', 'When the sickness began is shown only to people who may read medical details.', '2 days. Each is'],
+        ['bg', 'Кога е започнала болестта, виждат само хората с достъп до медицинските данни.', '2 дни. За всеки ден'],
+    ] as const)('keeps the sick pay with its days and amount, and says that its day is withheld, in %s', (lang, says, step) => {
+        language.now = lang;
+        const full = slipOf(FULL);
+        show({ ...full, medicalWithheld: true, lines: withoutSicknessDetail(full.lines), input: withoutSicknessInput(FULL) });
+        expect(byId('erp-payslip-medical-withheld')).toHaveTextContent(says);
+        const sick = document.querySelector('[data-step="sick-pay:1"]');
+        expect(sick).toHaveTextContent(step);
+        expect(sick!.textContent).toMatch(/\d[.,]\d\d/);
+        expect(document.body.textContent).not.toMatch(/\b29(?: |\.)(?:Jul|юли|07)|2026-07-29|undefined|\{/);
+        // The day is there for somebody who may see it, so its absence above means something.
+        cleanup();
+        show(full);
+        expect(document.querySelector('[data-step^="sick"]')!.textContent).toMatch(/\b29(?: |\.)(?:Jul|юли|07)/);
+    });
+
+    it('says nothing is withheld where nobody was ill, or where the reader may see it', () => {
+        show({ ...slipOf(july()), medicalWithheld: true });
+        expect(byId('erp-payslip-medical-withheld')).toBeNull();
+        show(slipOf(FULL));
+        expect(byId('erp-payslip-medical-withheld')).toBeNull();
     });
 
     it('shows each step that changed since the month before', () => {

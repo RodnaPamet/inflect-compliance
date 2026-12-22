@@ -23,6 +23,7 @@ import { actorId, lockTimeMonthsInTx, requireDay } from '../records';
 import { calculateSlip, correctionSlips, runInputsHash, runResultsHash, runRulesInTx, runTotals, type RunRules, type RunSlip } from './calculation';
 import { asPayrollRefusal, assertPayrollPrepare, lockPayrollInTx } from './gate';
 import { approvedMonthInTx, freezePayrollInputsInTx, payMonth, type ApprovedMonth, type PayMonth } from './inputs';
+import { assertPostingMapInTx } from './posting-maps';
 import { approvedAmountsInTx, payRunReceipt, payRunSelect, slipData, type PayRunReceipt, type PayRunRow } from './run-records';
 import { invalidField, readPayrollBookInTx, requireMonth } from './setup';
 
@@ -145,6 +146,7 @@ async function prepare(ctx: RequestContext, input: PreparePayRunInput, runKind: 
         if (!ERP_PAYROLL_PREPARE_ACTIVE) {
             throw new ConflictError('Preparing payroll is paused. Approved payslips stay readable.', { reason: 'ERP_PAYROLL_PREPARE_PAUSED' });
         }
+        await assertPostingMapInTx(db, ctx.tenantId, asked.bookId);
         return insertRunInTx(db, ctx, asked, { runKind, ...(await build(db, asked)) });
     }, PAY_RUN_TX));
 }

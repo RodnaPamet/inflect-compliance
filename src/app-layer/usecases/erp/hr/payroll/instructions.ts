@@ -39,6 +39,8 @@ export interface SalaryInstruction {
     readonly iban: string;
     readonly payee: string;
     readonly payOn: string;
+    /** The approval did not ask for this person on this account: it was recorded, or changed, since. */
+    readonly accountChangedSinceApproval: boolean;
 }
 
 export interface SalaryInstructions {
@@ -47,14 +49,19 @@ export interface SalaryInstructions {
     readonly periodCode: string;
     readonly runKind: 'REGULAR' | 'DELTA';
     readonly currency: 'EUR';
+    /** What may be paid, and nothing else may. */
     readonly instructions: SalaryInstruction[];
+    /** Standing instructions of somebody the month asks for too much for. None is paid: one is withdrawn first. */
+    readonly notPayable: SalaryInstruction[];
     /** Owed pay, with no bank account recorded. */
     readonly missingBankDetails: readonly string[];
     /** Owed pay and an account recorded since, with no instruction yet. */
     readonly notInstructed: readonly string[];
+    /** The caller withdrew what `notInstructed` were to be paid, so another person completes the list. */
+    readonly completedByAnother: boolean;
     /** Owed pay that a later approved run of the month asks for. */
     readonly laterRun: readonly string[];
-    /** Owed more than their standing instruction of this run: withdraw it, then complete. */
+    /** Their standing instruction of this run is not for what is owed, too much or too little: withdraw it, then complete. */
     readonly withdrawFirst: readonly string[];
     /** Asked for too much: settled by a person, never by a payment. */
     readonly recoveries: readonly string[];
@@ -80,6 +87,12 @@ const planInTx = async (db: PrismaTx, tenantId: string, run: PayRunRow) =>
 /** More than one per person only by withdrawal, so a run never holds more than this. */
 const RUN_INSTRUCTIONS_MAX = PAY_RUN_PEOPLE_MAX * 10;
 
+/** What the approval itself asked for: each person, and the account it goes to. */
+function approvedAccounts(run: PayRunRow, written: ReadonlyArray<{ employmentId: string; instructionIban: string; createdAt: Date }>): ReadonlySet<string> {
+    const { decidedAt } = run;
+    return new Set(written.filter((w) => decidedAt !== null && w.createdAt <= decidedAt).map((w) => `${w.employmentId} ${w.instructionIban}`));
+}
+
 /** The instructions of one approved run. A correction's ask for what the month still owes, never for the month again. */
 export async function readSalaryInstructionsForPayment(ctx: RequestContext, input: { readonly runId: string }): Promise<SalaryInstructions> {
     await assertPayrollRead(ctx, 'ErpPayRun', input.runId);
@@ -93,17 +106,22 @@ export async function readSalaryInstructionsForPayment(ctx: RequestContext, inpu
             where: { tenantId: ctx.tenantId, runId: run.id }, take: RUN_INSTRUCTIONS_MAX, orderBy: { instructionKey: 'asc' },
             select: {
                 id: true, version: true, employmentId: true, instructionKey: true, instructionStatus: true, instructionAmount: true,
-                instructionIban: true, instructionPayee: true, payOn: true, withdrawalCode: true, withdrawnAt: true,
+                instructionIban: true, instructionPayee: true, payOn: true, withdrawalCode: true, withdrawnAt: true, createdAt: true,
             },
         });
+        const asApproved = approvedAccounts(run, written);
+        const standing = written.filter((w) => w.instructionStatus === 'PREPARED').map((w): SalaryInstruction => ({
+            id: w.id, version: w.version, instructionKey: w.instructionKey, employmentId: w.employmentId, amount: w.instructionAmount,
+            iban: w.instructionIban, payee: w.instructionPayee, payOn: dateAsDay(w.payOn),
+            accountChangedSinceApproval: !asApproved.has(`${w.employmentId} ${w.instructionIban}`),
+        }));
         await recordPayRead(db, ctx, 'ErpPayRun', run.id);
         return {
             contract: SALARY_INSTRUCTIONS_CONTRACT, runId: run.id, periodCode: run.periodCode, runKind: run.runKind, currency: 'EUR',
-            instructions: written.filter((w) => w.instructionStatus === 'PREPARED').map((w) => ({
-                id: w.id, version: w.version, instructionKey: w.instructionKey, employmentId: w.employmentId, amount: w.instructionAmount,
-                iban: w.instructionIban, payee: w.instructionPayee, payOn: dateAsDay(w.payOn),
-            })),
-            missingBankDetails: plan.missingBankDetails, notInstructed: plan.rows.map((r) => r.employmentId), laterRun: plan.laterRun,
+            instructions: standing.filter((i) => !plan.notPayable.has(i.employmentId)),
+            notPayable: standing.filter((i) => plan.notPayable.has(i.employmentId)),
+            missingBankDetails: plan.missingBankDetails, notInstructed: plan.rows.map((r) => r.employmentId),
+            completedByAnother: plan.withdrawnBy.has(actorId(ctx)), laterRun: plan.laterRun,
             withdrawFirst: plan.withdrawFirst, recoveries: plan.recoveries.map((r) => r.employmentId),
             withdrawn: written.flatMap((w) => (w.withdrawalCode === null || w.withdrawnAt === null ? [] : [{
                 instructionKey: w.instructionKey, employmentId: w.employmentId, withdrawalCode: w.withdrawalCode, withdrawnAt: w.withdrawnAt.toISOString(),
@@ -116,34 +134,43 @@ export async function readSalaryInstructionsForPayment(ctx: RequestContext, inpu
  * Write what approval could not: a bank account recorded since, a pause since
  * ended, or an instruction since withdrawn. Each person's is written on the
  * newest approved run that holds them, for what the month still owes.
+ *
+ * Whoever withdrew an instruction does not write the one that replaces it, or
+ * one person could change where somebody's salary goes.
  */
 export async function completeErpSalaryInstructions(ctx: RequestContext, runId: string): Promise<{ readonly id: string; readonly written: boolean }> {
     await assertPayrollApprove(ctx, 'ErpPayRun', runId);
     assertPayoutActive();
     const bookId = (await runInTenantReadContext(ctx, (db) => readPayRunInTx(db, ctx, runId))).bookId;
-    return asPayrollRefusal(() => runInTenantContext(ctx, async (db) => {
+    const done = await asPayrollRefusal(() => runInTenantContext(ctx, async (db) => {
         await lockTimeMonthsInTx(db, ctx.tenantId, bookId);
         await lockPayrollInTx(db, ctx.tenantId, bookId);
         const run = await readPayRunInTx(db, ctx, runId);
         assertApproved(run);
         await readPayrollBookInTx(db, ctx, bookId, true);
-        const { rows, laterRun, withdrawFirst } = await planInTx(db, ctx.tenantId, run);
+        const { rows, laterRun, withdrawFirst, withdrawnBy } = await planInTx(db, ctx.tenantId, run);
         if (rows.length === 0 && laterRun.length > 0) {
             throw new ConflictError('A later approved pay run of this month holds these people. Complete the instructions there.', { reason: 'ERP_PAYROLL_INSTRUCTION_LATER_RUN' });
         }
         if (rows.length === 0 && withdrawFirst.length > 0) {
-            throw new ConflictError('This pay run already has an instruction for less than is owed. Withdraw it first, then complete the instructions.', { reason: 'ERP_PAYROLL_INSTRUCTION_STANDS' });
+            throw new ConflictError('This pay run already has an instruction for another amount than is owed. Withdraw it first, then complete the instructions.', { reason: 'ERP_PAYROLL_INSTRUCTION_STANDS' });
         }
         if (rows.length === 0) return { id: run.id, written: false };
+        if (withdrawnBy.has(actorId(ctx))) return null;
         // Nested, so the trail holds that it happened and never an amount or an account.
-        await db.erpPayRun.update({ where: { id: run.id }, data: { salaryInstructions: { createMany: { data: rows } } }, select: { id: true } });
+        await db.erpPayRun.update({ where: { id: run.id }, data: { salaryInstructions: { createMany: { data: rows.map((r) => ({ ...r, createdAt: afterApproval(run) })) } } }, select: { id: true } });
         await logEvent(db, ctx, {
             action: 'ERP_PAY_RUN_INSTRUCTIONS_COMPLETED', entityType: 'ErpPayRun', entityId: run.id,
             detailsJson: { category: 'custom', event: 'erp_pay_run_instructions_completed', bookId, periodCode: run.periodCode },
         });
         return { id: run.id, written: true };
     }, PAY_RUN_TX));
+    // Refused once nothing is open, so the denial is recorded.
+    return done ?? refuseHr(ctx, 'ErpPayRun', runId, 'ERP_PAYROLL_SECOND_PERSON');
 }
+
+/** Now, and never as early as the approval: when an instruction was made tells whether the approval asked for it. */
+const afterApproval = (run: PayRunRow) => new Date(Math.max(Date.now(), (run.decidedAt?.getTime() ?? 0) + 1));
 
 export interface WithdrawSalaryInstructionInput {
     readonly expectedVersion: number;
@@ -156,25 +183,35 @@ export interface SalaryInstructionReceipt {
     readonly id: string;
     readonly status: 'PREPARED' | 'WITHDRAWN';
     readonly version: number;
+    readonly replayed: boolean;
 }
 
-/** Take back one prepared instruction that was not paid. What the month owes is then completed with a new one. */
+/**
+ * Take back one prepared instruction that was not paid. What the month owes is
+ * then completed with a new one, by somebody else. Whoever prepared or
+ * submitted the run takes nothing back: they wrote the figures.
+ */
 export async function withdrawErpSalaryInstruction(
     ctx: RequestContext, runId: string, instructionId: string, input: WithdrawSalaryInstructionInput,
 ): Promise<SalaryInstructionReceipt> {
     await assertPayrollApprove(ctx, 'ErpPayRun', runId);
     const withdrawalCode = requireOneOf(input.withdrawalCode, SALARY_INSTRUCTION_WITHDRAWAL_CODES, 'withdrawalCode');
     if (input.confirmNotPaid !== true) throw badRequest('Confirm that this instruction was not paid.', invalidField('confirmNotPaid'));
-    const { bookId } = await runInTenantReadContext(ctx, (db) => readPayRunInTx(db, ctx, runId));
+    const { bookId, preparedByUserId, submittedByUserId } = await runInTenantReadContext(ctx, (db) => readPayRunInTx(db, ctx, runId));
+    if (preparedByUserId === ctx.userId || submittedByUserId === ctx.userId) await refuseHr(ctx, 'ErpPayRun', runId, 'ERP_PAYROLL_SECOND_PERSON');
     return asPayrollRefusal(() => runInTenantContext(ctx, async (db) => {
         await lockPayrollInTx(db, ctx.tenantId, bookId);
         const run = await readPayRunInTx(db, ctx, runId);
         const found = isErpRecordId(instructionId)
             ? await db.erpSalaryInstruction.findFirst({
-                where: { id: instructionId, tenantId: ctx.tenantId, runId: run.id }, select: { id: true, version: true, instructionStatus: true, employmentId: true },
+                where: { id: instructionId, tenantId: ctx.tenantId, runId: run.id },
+                select: { id: true, version: true, instructionStatus: true, employmentId: true, withdrawalCode: true, withdrawnByUserId: true },
             })
             : null;
         if (!found) throw notFound('Payment instruction not found.', { reason: 'ERP_HR_NOT_FOUND' });
+        if (found.version === input.expectedVersion + 1 && found.withdrawnByUserId === ctx.userId && found.withdrawalCode === withdrawalCode) {
+            return { id: found.id, status: found.instructionStatus, version: found.version, replayed: true };
+        }
         if (found.version !== input.expectedVersion) {
             throw erpStaleVersion('payment instruction', { id: found.id, status: found.instructionStatus, version: found.version });
         }
@@ -193,6 +230,6 @@ export async function withdrawErpSalaryInstruction(
                 ownInstruction: await isOwnEmploymentInTx(db, ctx, found.employmentId, actorId(ctx)),
             },
         });
-        return { id: found.id, status: 'WITHDRAWN', version: found.version + 1 };
+        return { id: found.id, status: 'WITHDRAWN', version: found.version + 1, replayed: false };
     }, PAY_RUN_TX));
 }

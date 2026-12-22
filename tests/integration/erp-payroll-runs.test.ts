@@ -115,10 +115,10 @@ describe('a month, prepared to posted', () => {
         const view = await getErpPayRun(shop.approver, runId);
         expect(view).toMatchObject({ approverIsPaid: true, can: { submit: false, approve: true, discard: true } });
 
-        // Three approvals at once: one stands.
-        const all = await Promise.all([1, 2, 3].map(() => reasonOf(approveErpPayRun(shop.approver, runId, now))));
-        expect(all.filter((r) => r === 'accepted')).toHaveLength(1);
-        expect(new Set(all.filter((r) => r !== 'accepted'))).toEqual(new Set(['ERP_STALE_VERSION']));
+        // Three approvals at once by the same person: one stands, and the others say so.
+        const all = await Promise.all([1, 2, 3].map(() => approveErpPayRun(shop.approver, runId, now)));
+        expect(all.map((r) => [r.status, r.version])).toEqual(all.map(() => ['APPROVED', submitted.version + 1]));
+        expect(all.filter((r) => !r.replayed)).toHaveLength(1);
         expect(await prisma.erpSalaryInstruction.count({ where: { runId } })).toBe(3);
         const [audit] = await prisma.auditLog.findMany({ where: { tenantId: shop.ws.tenantId, action: 'ERP_PAY_RUN_APPROVED' } });
         expect(audit.detailsJson).toMatchObject({ approverIsPaid: true });
@@ -148,7 +148,7 @@ describe('a month, prepared to posted', () => {
 
     it('reproduces from what was frozen, line by line', async () => {
         const again = await verifyErpPayRun(shop.approver, runId);
-        expect(again).toMatchObject({ reproduced: true, rulesSame: true, totalsSame: true, engineSame: true });
+        expect(again).toMatchObject({ outcome: 'REPRODUCED', rulesSame: true, totalsSame: true });
         expect(again.payslips).toHaveLength(3);
         expect(again.payslips.every((p) => p.same && p.linesCompared > 5 && p.differences.length === 0)).toBe(true);
     });
@@ -283,7 +283,7 @@ describe('the same act twice', () => {
         const hashes = (runId: string) => prisma.erpPayslip.findMany({ where: { runId }, orderBy: { employmentId: 'asc' }, select: { employmentId: true, inputHash: true, figuresHash: true } });
         expect(await hashes(second.id)).toEqual(await hashes(first.id));
         // A discarded run keeps its figures and stays discarded.
-        expect(await verifyErpPayRun(shop.preparer, first.id)).toMatchObject({ reproduced: true });
+        expect(await verifyErpPayRun(shop.preparer, first.id)).toMatchObject({ outcome: 'REPRODUCED' });
         expect(await reasonOf(submitErpPayRun(shop.preparer, first.id, { expectedVersion: 2 }))).toBe('ERP_PAYROLL_RUN_STEP');
     });
 });
@@ -314,7 +314,7 @@ describe('what an approval will not sign', () => {
         const altered = { ...figures, totals: { ...figures.totals, netPayMinor: figures.totals.netPayMinor + 100 } };
         await tamper((db) => db.$executeRaw`UPDATE "ErpPayslip" SET "payslipFigures" = ${encryptField(JSON.stringify(altered))} WHERE "id" = ${slipId}`);
         expect(await reasonOf(approveErpPayRun(shop.approver, run.id, ask))).toBe('ERP_PAYROLL_RESULTS_CHANGED');
-        expect(await verifyErpPayRun(shop.preparer, run.id)).toMatchObject({ reproduced: false });
+        expect(await verifyErpPayRun(shop.preparer, run.id)).toMatchObject({ outcome: 'DIFFERENT' });
         await tamper((db) => db.$executeRaw`UPDATE "ErpPayslip" SET "payslipFigures" = ${stored.payslipFigures} WHERE "id" = ${slipId}`);
 
         // The run's own totals, and the rules it froze.
@@ -424,7 +424,7 @@ describe('the brakes', () => {
         expect(await reasonOf(completeErpSalaryInstructions(shop.approver, run.id))).toBe('ERP_PAYROLL_PAYOUT_PAUSED');
         mockBrakes.prepare = false;
         expect(await postErpPayRun(shop.preparer, run.id)).toMatchObject({ posted: true });
-        expect(await verifyErpPayRun(shop.preparer, run.id)).toMatchObject({ reproduced: true });
+        expect(await verifyErpPayRun(shop.preparer, run.id)).toMatchObject({ outcome: 'REPRODUCED' });
         expect(await getErpPayRun(shop.preparer, run.id)).toMatchObject({ posted: true, can: { correct: false } });
         mockBrakes.payout = true;
         expect(await completeErpSalaryInstructions(shop.approver, run.id)).toMatchObject({ written: true });

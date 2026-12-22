@@ -29551,7 +29551,10 @@
           "rules": "Legal rates used",
           "timeRevision": "Attendance version",
           "note": "Note",
-          "deltaPeople": "Only the people whose pay changed"
+          "deltaPeople": "Only the people whose pay changed",
+          "confirmed": "Confirmed at approval",
+          "confirmedLeftOut": "Who is left out was seen.",
+          "confirmedSmallGroup": "The totals can show one person’s pay to everybody who may read the books."
         },
         "common": {
           "unknownPerson": "Somebody no longer here",
@@ -29637,7 +29640,8 @@
           "TAX_BASE": "{taxableCashMinor} in money + {taxableBenefitsMinor} in kind − {employeeContributionsMinor} employee contributions − {reliefMinor} tax relief.",
           "INCOME_TAX": "{taxBaseMinor} × {rateBp}.",
           "NET_PAY": "{cashGrossMinor} gross − {employeeContributionsMinor} employee contributions − {incomeTaxMinor} tax − {netDeductionsMinor} other deductions.",
-          "EMPLOYER_COST": "{cashGrossMinor} gross + {employerContributionsMinor} employer contributions."
+          "EMPLOYER_COST": "{cashGrossMinor} gross + {employerContributionsMinor} employer contributions.",
+          "EMPLOYER_SICK_PAY_UNDATED": "{days, plural, one {1 day} other {# days}}. Each is {rateBp} of the higher of the average day, {averageDailyMinor}, and the agreed day, {agreedDailyMinor}."
         },
         "fund": {
           "PENSIONS": "Pensions Fund",
@@ -29703,7 +29707,8 @@
           "totalsNow": "Corrected totals for the month",
           "correctionZero": "Nothing is paid for this month any more.",
           "correctionOwes": "Nothing is paid for this month, and the person owes the employer {amount}.",
-          "changes": "Changes"
+          "changes": "Changes",
+          "medicalWithheld": "The sick pay is shown with its days and its amount. When the sickness began is shown only to people who may read medical details."
         },
         "source": {
           "title": "Source values",
@@ -29824,11 +29829,12 @@
           "differsTitle": "The result is not the same",
           "cause": {
             "rules": "The legal rates kept for that month are no longer the ones this pay run used.",
-            "engine": "This pay run was worked out with another version of the calculation.",
             "totals": "The totals differ."
           },
           "personDiffers": "{name}: the payslip came out differently.",
-          "lineDiffers": "{name}: stored {stored}, now {again}."
+          "lineDiffers": "{name}: stored {stored}, now {again}.",
+          "engineChangedTitle": "Not compared",
+          "engineChanged": "Inflect now works pay out with a newer version of the calculation than the one that made this pay run, so the two are not compared. The stored payslips stay as they are."
         },
         "liability": {
           "NET_PAY": "Net pay to people",
@@ -29939,10 +29945,13 @@
           "approverWasPaid": "Whoever approved this pay run is also paid by it. That is kept with the approval.",
           "ackIsolated": "I know who is left out, and their pay is handled separately.",
           "isolatedMissing": "Confirm that you have seen who is left out.",
-          "smallGroupTitle": "The totals give individual pay away",
-          "smallGroup": "So few people are on this pay run that anybody who sees its totals in the ledger can work out what one of them earns.",
-          "ackSmallGroup": "I know that the totals can show what one person earns.",
-          "smallGroupMissing": "Confirm that the totals may show one person’s pay."
+          "smallGroupTitle": "Everybody who may read the books can work out somebody’s pay",
+          "smallGroup": "The totals of this pay run go into the books. So few people are on it that everybody who may read the books can work out what one of them earns, also without access to payroll.",
+          "ackSmallGroup": "I know that everybody who may read the books will be able to read these totals.",
+          "smallGroupMissing": "Confirm that everybody who may read the books will be able to read these totals.",
+          "youEnteredTitle": "You entered some of the pay this pay run uses",
+          "youEntered": "You may still approve it, because another person prepared the figures. That you did is kept with the approval.",
+          "approverEntered": "Whoever approved this pay run also entered some of the pay it uses. That is kept with the approval."
         },
         "discard": {
           "open": "Discard",
@@ -29987,12 +29996,17 @@
           "recoveriesTitle": "Paid too much",
           "recoveries": "More was put on the payment list than the month comes to for: {names}. If it was already paid, agree with them how the difference is returned. If it was not, withdraw it from the list it is on.",
           "withdrawFirstTitle": "Owed more than the list says",
-          "withdrawFirst": "The amount on the list is too low for: {names}. If it was not paid yet, withdraw it, then add them to the list again with the right amount.",
+          "withdrawFirst": "The amount on the list is too low for: {names}. If it was not paid yet, withdraw it, then have another person add them to the list again with the right amount.",
           "laterRunTitle": "Paid from a later pay run",
           "laterRun": "A later pay run for the same month holds what is still owed to: {names}. Open its payment list.",
           "listTitle": "To be paid",
           "withdrawnTitle": "Withdrawn, not to be paid",
-          "withdrawnOn": "Withdrawn on {day}. {reason}"
+          "withdrawnOn": "Withdrawn on {day}. {reason}",
+          "accountChanged": "This account was not on the list that was approved. Check it with the person before you pay.",
+          "notPayableTitle": "On the list for too much",
+          "notPayable": "The month comes to less than the payment list asks for. None of these payments is made. If one was not paid yet, withdraw it, then add what is still owed. If it was paid, agree with the person how the difference is returned. Whoever prepared this pay run or handed it over cannot withdraw a payment.",
+          "notPayableList": "Not to be paid",
+          "completedByAnother": "You withdrew one of these payments, so another person adds them to the list."
         },
         "rules": {
           "intro": "The rates and limits set by law. Inflect carries them; an accountant you trust confirms them before they are used for your payroll.",
@@ -30184,7 +30198,7 @@
           "open": "Withdraw",
           "openAria": "Withdraw the payment to {name}",
           "title": "Withdraw a payment",
-          "desc": "The payment is taken off the list and the amount is owed again. Withdraw it only if it was not paid.",
+          "desc": "The payment is taken off the list and the amount is owed again. Another person then adds it to the list. Withdraw it only if it was not paid.",
           "submit": "Withdraw payment",
           "payee": "To",
           "account": "Bank account",

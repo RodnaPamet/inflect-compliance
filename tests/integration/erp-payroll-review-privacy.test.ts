@@ -173,7 +173,7 @@ async function readAll(t: PayrollTeam, treasurer: string, people: readonly PaidP
         for (const p of runId === runs.correction ? people.slice(0, 1) : people) await get('GET runs/[runId]/payslips/[employmentId]', { runId, employmentId: p.id });
     }
     await get('GET employments/[employmentId]/components', { employmentId: people[0].id });
-    expect(out.filter((o) => o.includes('"reproduced":true'))).toHaveLength(3);
+    expect(out.filter((o) => o.includes('"outcome":"REPRODUCED"'))).toHaveLength(3);
     return out.join('\n');
 }
 

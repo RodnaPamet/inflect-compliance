@@ -200,7 +200,8 @@ model ErpPayRun {
   ruleReviewId      String
   profileId         String
   /// The posting map in use when the run was prepared; null before one is set.
-  /// Stamped by the insert guard, never by the product.
+  /// Stamped by the insert guard, never by the product. An approval is refused
+  /// once another map is in use, so this is the one approved and posted with.
   postingMapId      String?
   /// The employer's values as they were used.
   profileJson       Json
@@ -234,6 +235,13 @@ model ErpPayRun {
   runNote           String?
   /// Encrypted: what the person moving the run said about the people left out.
   specialistNote    String?
+  /// Set by the approval, and null until then. The approver had themselves
+  /// recorded, or ended, pay that this run is the first to use.
+  approverEnteredPay     Boolean?
+  /// Whoever approved it confirmed that somebody is left out of it.
+  isolatedAcknowledged   Boolean?
+  /// Whoever approved it confirmed that its totals can show what one person earns.
+  smallGroupAcknowledged Boolean?
   version           Int               @default(1)
 
   book         ErpBook                   @relation(fields: [bookId], references: [id], onDelete: Cascade)

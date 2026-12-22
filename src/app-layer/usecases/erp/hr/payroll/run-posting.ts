@@ -1,6 +1,8 @@
 /**
  * An approved pay run in the books (Inflect Business P23): one accrual of
- * totals, dated the run's accrual day, and never a person or their pay.
+ * totals, dated the run's accrual day, and never a person or their pay. It goes
+ * to the accounts in the posting map the run was approved with, never to ones
+ * chosen since.
  *
  * A correction is a source of its own, so its journal adds its difference to
  * what the month already booked. Posting again finds the journal of the first
@@ -21,7 +23,7 @@ import { assertErpPerson } from '../../policy';
 import { actorId } from '../records';
 import { holdsHrKey } from '../policy';
 import { asPayrollRefusal, assertPayrollApprove, assertPayrollPrepare, lockPayrollInTx } from './gate';
-import { postingMapInTx, type PostingMapInUse } from './posting-maps';
+import { pinnedPostingMapInTx, postingMapMissing, type PostingMapInUse } from './posting-maps';
 import { readPayRunInTx, readRunContentInTx, type PayRunRow } from './run-records';
 
 export const PAY_RUN_DOCUMENT_TYPE = 'PAY_RUN';
@@ -80,7 +82,7 @@ export async function postErpPayRun(ctx: RequestContext, runId: string): Promise
         const { totals } = await readRunContentInTx(db, ctx.tenantId, row.id);
         return {
             run: row, source: await sourceOfInTx(db, ctx.tenantId, row), lines: planPayrollJournal(totals, row.periodCode),
-            map: await postingMapInTx(db, ctx.tenantId, row.bookId),
+            map: await pinnedPostingMapInTx(db, ctx.tenantId, row),
         };
     });
     if (run.runStatus !== 'APPROVED') {
@@ -91,9 +93,7 @@ export async function postErpPayRun(ctx: RequestContext, runId: string): Promise
     }
     let journal: PostedSource | null = source;
     if (lines.length > 0 && (journal === null || journal.status === 'DISCARDED')) {
-        if (map === null) {
-            throw new ConflictError('Choose the accounts payroll is posted to first.', { reason: 'ERP_PAYROLL_POSTING_MAP_MISSING' });
-        }
+        if (map === null) throw postingMapMissing();
         journal = await post(ctx, run, lines, map, (journal?.revision ?? 0) + 1);
     }
     if (journal !== null && journal.status !== 'POSTED') {

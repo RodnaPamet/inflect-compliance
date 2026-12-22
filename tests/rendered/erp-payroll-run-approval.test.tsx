@@ -145,10 +145,10 @@ describe('the approval', () => {
 
     it('warns when the totals give one person away, and waits for that too', async () => {
         await open({ isolatedCount: 0, peopleCount: 1, needs: { acknowledgeIsolated: false, acknowledgeSmallGroup: true }, people: [] });
-        expect(byId('erp-payroll-approve-small-group')).toHaveTextContent('can work out what one of them earns');
+        expect(byId('erp-payroll-approve-small-group')).toHaveTextContent('everybody who may read the books can work out what one of them earns, also without access to payroll');
         expect(byId('erp-payroll-ack-isolated')).toBeNull();
         await press('erp-payroll-approve-submit');
-        expect(byId('erp-payroll-approve-error')).toHaveTextContent('one person’s pay');
+        expect(byId('erp-payroll-approve-error')).toHaveTextContent('Confirm that everybody who may read the books will be able to read these totals.');
         expect(api.sent).toEqual([]);
         api.answers.push({ status: 200 });
         fireEvent.click(byId('erp-payroll-ack-small-group')!);
@@ -167,6 +167,21 @@ describe('the approval', () => {
     it('says when the approver is paid by the run', async () => {
         await open({ approverIsPaid: true });
         expect(byId('erp-payroll-approve-paid')).toHaveTextContent('Your own pay is on this pay run');
+    });
+
+    it.each([
+        ['en', 'You entered some of the pay this pay run uses'],
+        ['bg', 'Вие сте въвели част от възнагражденията в тази ведомост'],
+    ] as const)('says when the approver entered pay it uses, and still lets them approve, in %s', async (lang, says) => {
+        language.now = lang;
+        await open({ approverEnteredPay: true, needs: { acknowledgeIsolated: false, acknowledgeSmallGroup: false }, people: [] });
+        expect(byId('erp-payroll-approve-entered')).toHaveTextContent(says);
+        api.answers.push({ status: 200 });
+        await press('erp-payroll-approve-submit');
+        expect(api.sent).toHaveLength(1);
+        cleanup();
+        await open();
+        expect(byId('erp-payroll-approve-entered')).toBeNull();
     });
 
     it('reads a changed run again and asks again, naming the version it then shows', async () => {

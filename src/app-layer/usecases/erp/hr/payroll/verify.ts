@@ -7,7 +7,9 @@ import { runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { PAYROLL_ENGINE_VERSION, type PayslipLine } from '@/lib/erp/payroll/types';
 import { canonicalJson } from '@/lib/canonical-json';
+import { holdsMedicalView } from '../policy';
 import { assertPayrollRead } from './gate';
+import { withoutSicknessKeys } from './medical-redaction';
 import {
     readPayRunInTx, recordPayRead, readRunContentInTx, readSlipsInTx, recalculateRunInTx, type RecalculatedSlip,
 } from './run-records';
@@ -29,39 +31,45 @@ export interface PayslipVerification {
 
 export interface PayRunVerification {
     readonly runId: string;
-    /** Every payslip, line, total and hash is reproduced. Never true over no payslip. */
-    readonly reproduced: boolean;
-    readonly rulesSame: boolean;
-    readonly totalsSame: boolean;
-    /** The engine that made the run is the one that just worked it out again. */
-    readonly engineSame: boolean;
+    /**
+     * `REPRODUCED`: every payslip, line, total and hash, and never over no
+     * payslip. `ENGINE_CHANGED`: another version of the calculation made the
+     * run, so nothing was compared and nothing is said about its figures.
+     */
+    readonly outcome: 'REPRODUCED' | 'DIFFERENT' | 'ENGINE_CHANGED';
+    /** Null where nothing was compared. */
+    readonly rulesSame: boolean | null;
+    readonly totalsSame: boolean | null;
     readonly payslips: readonly PayslipVerification[];
 }
 
-function linesOf(s: RecalculatedSlip): PayslipVerification {
+function linesOf(s: RecalculatedSlip, medical: boolean): PayslipVerification {
     const stored = new Map((s.stored.figures?.lines ?? []).map((l) => [l.key, l]));
     const again = new Map((s.again?.figures?.lines ?? []).map((l) => [l.key, l]));
     const keys = [...new Set([...stored.keys(), ...again.keys()])];
     const text = (l: PayslipLine | undefined) => (l ? canonicalJson(l) : null);
     const differences = keys.filter((k) => text(stored.get(k)) !== text(again.get(k))).map((key) => ({
-        key, storedMinor: stored.get(key)?.amountMinor ?? null, againMinor: again.get(key)?.amountMinor ?? null,
+        key, code: (stored.get(key) ?? again.get(key))?.code ?? '', storedMinor: stored.get(key)?.amountMinor ?? null, againMinor: again.get(key)?.amountMinor ?? null,
     }));
-    return { employmentId: s.stored.employmentId, same: s.same && differences.length === 0, linesCompared: keys.length, differences };
+    return {
+        employmentId: s.stored.employmentId, same: s.same && differences.length === 0, linesCompared: keys.length,
+        differences: (medical ? differences : withoutSicknessKeys(differences)).map(({ code: _code, ...d }) => d),
+    };
 }
 
 export async function verifyErpPayRun(ctx: RequestContext, runId: string): Promise<PayRunVerification> {
     await assertPayrollRead(ctx, 'ErpPayRun', runId);
     return runInTenantReadContext(ctx, async (db) => {
         const run = await readPayRunInTx(db, ctx, runId);
+        if (run.engineVersion !== PAYROLL_ENGINE_VERSION) return { runId: run.id, outcome: 'ENGINE_CHANGED', rulesSame: null, totalsSame: null, payslips: [] };
         const again = await recalculateRunInTx(
             db, ctx.tenantId, run, await readSlipsInTx(db, ctx.tenantId, run.id), await readRunContentInTx(db, ctx.tenantId, run.id),
         );
-        const payslips = again.slips.map(linesOf);
+        const payslips = again.slips.map((s) => linesOf(s, holdsMedicalView(ctx)));
         const reproduced = again.same && payslips.every((p) => p.same);
         await recordPayRead(db, ctx, 'ErpPayRun', run.id);
         return {
-            runId: run.id, reproduced, rulesSame: again.rulesSame, totalsSame: again.totalsSame,
-            engineSame: run.engineVersion === PAYROLL_ENGINE_VERSION, payslips,
+            runId: run.id, outcome: reproduced ? 'REPRODUCED' : 'DIFFERENT', rulesSame: again.rulesSame, totalsSame: again.totalsSame, payslips,
         };
     }, PAY_RUN_TX);
 }

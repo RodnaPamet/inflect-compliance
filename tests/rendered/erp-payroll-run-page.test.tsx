@@ -162,7 +162,7 @@ describe('its tabs', () => {
     it('calculates again only when asked, and says that it is the same', async () => {
         api.stored.set(PATH, runOf());
         api.stored.set(`${PATH}/verification`, {
-            runId: 'run-1', reproduced: true, rulesSame: true, totalsSame: true, engineSame: true,
+            runId: 'run-1', outcome: 'REPRODUCED', rulesSame: true, totalsSame: true,
             payslips: [{ employmentId: 'e-1', same: true, linesCompared: 12, differences: [] }, { employmentId: 'e-2', same: true, linesCompared: 11, differences: [] }],
         });
         show('checks');
@@ -174,7 +174,7 @@ describe('its tabs', () => {
     it('says what came out differently', async () => {
         api.stored.set(PATH, runOf());
         api.stored.set(`${PATH}/verification`, {
-            runId: 'run-1', reproduced: false, rulesSame: false, totalsSame: false, engineSame: true,
+            runId: 'run-1', outcome: 'DIFFERENT', rulesSame: false, totalsSame: false,
             payslips: [{ employmentId: 'e-1', same: false, linesCompared: 12, differences: [{ key: 'NET', storedMinor: 80_000, againMinor: 79_900 }] }],
         });
         show('checks');
@@ -186,11 +186,23 @@ describe('its tabs', () => {
     });
 });
 
+describe('a pay run another version of the calculation worked out', () => {
+    it('is not called different: nothing was compared', async () => {
+        api.stored.set(PATH, runOf());
+        api.stored.set(`${PATH}/verification`, { runId: 'run-1', outcome: 'ENGINE_CHANGED', rulesSame: true, totalsSame: false, payslips: [] });
+        show('checks');
+        await press('erp-payroll-verify');
+        expect(byId('erp-payroll-verify-engine')).toHaveTextContent('Not compared');
+        expect(byId('erp-payroll-verify-differs')).toBeNull();
+        expect(byId('erp-payroll-verify-same')).toBeNull();
+    });
+});
+
 describe('the payment list', () => {
     const list = (over = {}) => ({
         contract: 'c', runId: 'run-1', periodCode: '2026-07', runKind: 'REGULAR', currency: 'EUR',
-        instructions: [{ id: 'i-1', version: 1, instructionKey: 'k', employmentId: 'e-1', amount: '812.34', iban: 'BG80BNBG96611020345678', payee: 'Mila Georgieva', payOn: '2026-08-05' }],
-        missingBankDetails: [], notInstructed: [], laterRun: [], withdrawFirst: [], recoveries: [], withdrawn: [], ...over,
+        instructions: [{ id: 'i-1', version: 1, instructionKey: 'k', employmentId: 'e-1', amount: '812.34', iban: 'BG80BNBG96611020345678', payee: 'Mila Georgieva', payOn: '2026-08-05', accountChangedSinceApproval: false }],
+        missingBankDetails: [], notInstructed: [], laterRun: [], withdrawFirst: [], notPayable: [], completedByAnother: false, recoveries: [], withdrawn: [], ...over,
     });
 
     it.each([
@@ -247,6 +259,40 @@ describe('the payment list', () => {
         expect(byId('erp-payroll-payment-recoveries')).toHaveTextContent('Mila Georgieva. If it was already paid, agree with them how the difference is returned.');
         expect(byId('erp-payroll-payment-withdrawFirst')).toHaveTextContent('Ivan Petrov');
         expect(byId('erp-payroll-payment-laterRun')).toHaveTextContent('Elena Dimova');
+    });
+
+    it('keeps what asks for too much off the list to pay, and still lets it be withdrawn', async () => {
+        const held = { id: 'i-2', version: 1, instructionKey: 'k2', employmentId: 'e-2', amount: '999.99', iban: 'BG18RZBB91550123456789', payee: 'Ivan Petrov', payOn: '2026-08-05', accountChangedSinceApproval: false };
+        api.stored.set(PATH, offering('withdrawInstruction', { status: 'APPROVED' }));
+        api.stored.set(`${PATH}/instructions`, list({ notPayable: [held], withdrawFirst: ['e-2'] }));
+        show('payment');
+        await press('erp-payroll-payment-show');
+        expect(byId('erp-payroll-payment-list')).toHaveTextContent('Mila Georgieva');
+        expect(byId('erp-payroll-payment-list')).not.toHaveTextContent('Ivan Petrov');
+        expect(byId('erp-payroll-payment-held')).toHaveTextContent('On the list for too much');
+        expect(byId('erp-payroll-payment-held-list')).toHaveTextContent('999.99');
+        expect(byId('erp-payroll-payment-withdrawFirst')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Withdraw the payment to Ivan Petrov' }));
+        expect(byId('erp-payroll-withdraw')).toHaveTextContent('BG18RZBB91550123456789');
+    });
+
+    it('marks an account that is not the one that was approved', async () => {
+        const [same] = list().instructions;
+        api.stored.set(PATH, runOf({ status: 'APPROVED', can: NOTHING_OFFERED }));
+        api.stored.set(`${PATH}/instructions`, list({ instructions: [same, { ...same, id: 'i-2', instructionKey: 'k2', employmentId: 'e-2', payee: 'Ivan Petrov', accountChangedSinceApproval: true }] }));
+        show('payment');
+        await press('erp-payroll-payment-show');
+        expect(document.querySelector('[data-account-changed="e-2"]')).toHaveTextContent('This account was not on the list that was approved.');
+        expect(document.querySelectorAll('[data-account-changed]')).toHaveLength(1);
+    });
+
+    it('tells whoever withdrew a payment that another person puts it back', async () => {
+        api.stored.set(PATH, runOf({ status: 'APPROVED', can: NOTHING_OFFERED }));
+        api.stored.set(`${PATH}/instructions`, list({ instructions: [], notInstructed: ['e-1'], completedByAnother: true }));
+        show('payment');
+        await press('erp-payroll-payment-show');
+        expect(byId('erp-payroll-payment-another')).toHaveTextContent('You withdrew one of these payments, so another person adds them to the list.');
+        expect(byId('erp-payroll-payment-complete')).toBeNull();
     });
 
     it('withdraws a payment only with a reason and a word that it was not paid', async () => {
@@ -362,6 +408,19 @@ describe('what the overview says depends on where the pay run stands', () => {
         api.stored.set(PATH, runOf({ approverIsPaid: true, status: 'APPROVED', can: NOTHING_OFFERED }));
         show();
         expect(byId('erp-payroll-approver-paid')).toHaveTextContent('Whoever approved this pay run is also paid by it.');
+    });
+
+    it('keeps what the approver confirmed, and that they entered some of the pay', () => {
+        api.stored.set(PATH, runOf({ approverEnteredPay: true }));
+        const { unmount } = show();
+        expect(byId('erp-payroll-approver-entered')).toHaveTextContent('You entered some of the pay this pay run uses');
+        expect(screen.queryByText('Confirmed at approval')).toBeNull();
+        unmount();
+        api.stored.set(PATH, runOf({ approverEnteredPay: true, isolatedAcknowledged: true, smallGroupAcknowledged: true, status: 'APPROVED', can: NOTHING_OFFERED }));
+        show();
+        expect(byId('erp-payroll-approver-entered')).toHaveTextContent('Whoever approved this pay run also entered some of the pay it uses.');
+        expect(screen.getByText('Confirmed at approval')).toBeInTheDocument();
+        expect(screen.getByText('Who is left out was seen. The totals can show one person’s pay to everybody who may read the books.')).toBeInTheDocument();
     });
 
     it('gives a deadline only for money that is owed', () => {

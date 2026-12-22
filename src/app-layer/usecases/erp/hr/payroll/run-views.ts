@@ -15,7 +15,9 @@ import type { PayrollCheck } from '@/lib/erp/payroll/reconcile';
 import type { FundAmount, PayrollIsolation, PayrollLiability, PayslipTotals } from '@/lib/erp/payroll/types';
 import { addCalendarDays } from '@/lib/working-days';
 import { erpPageSize, holdsErpKey } from '../../policy';
+import { holdsMedicalView } from '../policy';
 import { employeeNamesInTx, memberNamesInTx, pageGone } from '../records';
+import { enteredPayInTx } from './approver-inputs';
 import { callerBlock, contentBlockInTx, reconcileStoredRun, timeStillStandsInTx, type PayRunApproveBlock, type PayRunSourceChange } from './approval-check';
 import { compareFigures, totalsOf, type FiguresChange } from './comparison';
 import { slipAmounts } from './calculation';
@@ -23,6 +25,7 @@ import { assertPayrollRead } from './gate';
 import { effectiveFiguresInTx, figuresKey, PAY_RUN_PEOPLE_MAX, payMonth } from './inputs';
 import { salaryInstructionRowsInTx } from './instruction-rows';
 import { laterMonthsToReviewInTx } from './later-months';
+import { withoutSicknessChanges } from './medical-redaction';
 import {
     isPaidByRunInTx, PAY_RUN_SHARED_TOTALS_MIN, payRunSelect, readPayRunInTx, readRunContentInTx, readSlipsInTx, recordPayRead, runDates,
     type PayRunRow,
@@ -151,6 +154,11 @@ export interface PayRunView extends PayRunSummary {
     readonly journalId: string | null;
     /** Whoever approved the run, or is reading one still to be approved, is paid by it. */
     readonly approverIsPaid: boolean;
+    /** The same person entered some of the pay this run is the first to use. Recorded at the approval; before it, about the reader who could approve. */
+    readonly approverEnteredPay: boolean;
+    /** What the approver confirmed; null while nobody has approved. */
+    readonly isolatedAcknowledged: boolean | null;
+    readonly smallGroupAcknowledged: boolean | null;
     readonly needs: { readonly acknowledgeIsolated: boolean; readonly acknowledgeSmallGroup: boolean };
     /** Why the reader cannot approve this run now, as the approval would refuse it. Null when they can. */
     readonly approveBlockedBecause: PayRunApproveBlock | null;
@@ -203,7 +211,8 @@ export async function getErpPayRun(ctx: RequestContext, runId: string): Promise<
         const dates = runDates(run);
         const stopped = callerBlock(ctx, run);
         const block = stopped === null ? await contentBlockInTx(db, ctx, run, book.open, slips, stored) : null;
-        const standing = approves && run.runStatus === 'APPROVED'
+        // Whoever made or handed over the run never withdraws what it pays.
+        const standing = approves && run.runStatus === 'APPROVED' && ![run.preparedByUserId, run.submittedByUserId].includes(ctx.userId)
             ? await db.erpSalaryInstruction.findFirst({ where: { tenantId, runId: run.id, instructionStatus: 'PREPARED' }, select: { id: true } })
             : null;
         await recordPayRead(db, ctx, 'ErpPayRun', run.id);
@@ -221,6 +230,8 @@ export async function getErpPayRun(ctx: RequestContext, runId: string): Promise<
             }))),
             missingBankDetails: plan.missingBankDetails, recoveries: plan.recoveries.map((r) => r.employmentId), journalId: run.postedJournalId,
             approverIsPaid: typeof approver === 'string' && (await isPaidByRunInTx(db, ctx, run.id, approver)),
+            approverEnteredPay: run.approverEnteredPay ?? (undecided && stopped === null && (await enteredPayInTx(db, tenantId, run, ctx.userId, slips))),
+            isolatedAcknowledged: run.isolatedAcknowledged, smallGroupAcknowledged: run.smallGroupAcknowledged,
             needs: { acknowledgeIsolated: run.isolatedCount > 0, acknowledgeSmallGroup: paid < PAY_RUN_SHARED_TOTALS_MIN },
             approveBlockedBecause: stopped ?? block?.code ?? null, sourceChanged: block?.code === 'SOURCE_CHANGED' ? block.changed : [],
             laterMonthsToReview: await laterMonthsToReviewInTx(db, tenantId, run, slips),
@@ -230,7 +241,8 @@ export async function getErpPayRun(ctx: RequestContext, runId: string): Promise<
                 approve: stopped === null && block === null,
                 post: (prepares || approves) && holdsErpKey(ctx, 'accounting_manage') && book.open && run.runStatus === 'APPROVED' && run.postedAt === null,
                 correct: prepares && book.open && ERP_PAYROLL_PREPARE_ACTIVE && run.runKind === 'REGULAR' && run.postedAt !== null && openCorrection === null,
-                completeInstructions: approves && ERP_PAYROLL_PAYOUT_ACTIVE && book.open && run.runStatus === 'APPROVED' && plan.rows.length > 0,
+                completeInstructions: approves && ERP_PAYROLL_PAYOUT_ACTIVE && book.open && run.runStatus === 'APPROVED' && plan.rows.length > 0
+                    && !plan.withdrawnBy.has(ctx.userId),
                 withdrawInstruction: standing !== null,
             },
         };
@@ -268,13 +280,14 @@ export async function compareErpPayRunWithLastMonth(ctx: RequestContext, runId: 
         const ids = slips.map((s) => s.employmentId);
         const before = await effectiveFiguresInTx(db, ctx.tenantId, run.bookId, ids, [previousPeriodCode]);
         const people = await peopleInTx(db, ctx.tenantId, ids);
+        const shown = holdsMedicalView(ctx) ? (change: FiguresChange) => change : withoutSicknessChanges;
         await recordPayRead(db, ctx, 'ErpPayRun', run.id);
         return {
             periodCode: run.periodCode, previousPeriodCode,
             now: totalsOf(slips.flatMap((s) => s.figures ?? [])), previous: totalsOf([...before.values()]),
             people: byNumber(slips.map((s) => ({
                 employmentId: s.employmentId, employmentNumber: people.get(s.employmentId)?.number ?? '', name: people.get(s.employmentId)?.name ?? null,
-                ...compareFigures(s.figures, before.get(figuresKey(s.employmentId, previousPeriodCode)) ?? null),
+                ...shown(compareFigures(s.figures, before.get(figuresKey(s.employmentId, previousPeriodCode)) ?? null)),
             }))),
         };
     }, PAY_RUN_TX);

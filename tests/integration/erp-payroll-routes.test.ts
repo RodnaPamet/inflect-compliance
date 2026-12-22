@@ -96,15 +96,21 @@ it('takes back a payment instruction over HTTP, once, and writes the next', asyn
         ids: { runId, instructionId: made.id }, body: { expectedVersion: 1, withdrawalCode: 'WRONG_ACCOUNT', confirmNotPaid: true, ...more },
     });
     // Nobody takes one back without saying that it was not paid.
+    // Nor does whoever worked the pay out.
+    expect(said(await back({}, preparer()))).toBe('403 ERP_PAYROLL_SECOND_PERSON');
     expect([(await back({ confirmNotPaid: false })).status, (await back({ confirmNotPaid: undefined })).status, (await back({ withdrawalCode: 'PAID_ANOTHER_WAY' })).status]).toEqual([400, 400, 400]);
     expect(said(await ask(other.approverId, other.ws.tenantId, 'POST runs/[runId]/instructions/[instructionId]/withdrawal', {
         ids: { runId, instructionId: made.id }, body: { expectedVersion: 1, withdrawalCode: 'WRONG_ACCOUNT', confirmNotPaid: true },
     }))).toBe('404 ERP_HR_NOT_FOUND');
     expect((await mine(approver(), 'GET runs/[runId]')).json).toMatchObject({ can: { withdrawInstruction: true, completeInstructions: false } });
     expect(await back()).toMatchObject({ status: 200, json: { id: made.id, status: 'WITHDRAWN', version: 2 } });
-    expect(said(await back())).toBe('409 ERP_STALE_VERSION');
-    expect((await mine(approver(), 'GET runs/[runId]')).json).toMatchObject({ can: { withdrawInstruction: false, completeInstructions: true } });
-    expect((await mine(approver(), 'POST runs/[runId]/instructions')).json).toMatchObject({ written: true });
+    expect(await back()).toMatchObject({ status: 200, json: { id: made.id, version: 2, replayed: true } });
+    expect(said(await back({ withdrawalCode: 'WRONG_AMOUNT' }))).toBe('409 ERP_STALE_VERSION');
+    // Whoever took it back does not write the next one.
+    expect((await mine(approver(), 'GET runs/[runId]')).json).toMatchObject({ can: { withdrawInstruction: false, completeInstructions: false } });
+    expect(said(await mine(approver(), 'POST runs/[runId]/instructions'))).toBe('403 ERP_PAYROLL_SECOND_PERSON');
+    expect((await mine(preparer(), 'GET runs/[runId]')).json).toMatchObject({ can: { completeInstructions: true } });
+    expect((await mine(preparer(), 'POST runs/[runId]/instructions')).json).toMatchObject({ written: true });
     expect(await prisma.erpSalaryInstruction.count({ where: { runId, instructionStatus: 'PREPARED' } })).toBe(1);
     expect((await mine(approver(), 'GET books')).json).toEqual({ items: [{ id: shop.ws.bookId, code: 'HR1', name: 'HR fixture' }] });
 });

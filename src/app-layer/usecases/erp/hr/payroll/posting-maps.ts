@@ -55,7 +55,7 @@ export interface PostingAccount {
 }
 export type PostingAccounts = Readonly<Record<PayrollPostingRole, PostingAccount>>;
 
-/** The map in use, as a run posts with it. */
+/** A map, as a run posts with it. */
 export interface PostingMapInUse extends MapRow {
     readonly accounts: PostingAccounts;
     /** A chosen account is restricted, so the journal waits for a second person. */
@@ -74,7 +74,29 @@ const byRole = <T>(of: (role: PayrollPostingRole) => T): Record<PayrollPostingRo
 /** The map in use: the highest number, or null before one is set. */
 export async function postingMapInTx(db: PrismaTx, tenantId: string, bookId: string): Promise<PostingMapInUse | null> {
     const row = await db.erpPayrollPostingMap.findFirst({ where: { tenantId, bookId }, orderBy: { mapNumber: 'desc' }, select: mapSelect });
-    if (!row) return null;
+    return row && withAccountsInTx(db, tenantId, bookId, row);
+}
+
+/** A run is posted with the map it was prepared under, so one prepared under none could never be posted. */
+export async function assertPostingMapInTx(db: PrismaTx, tenantId: string, bookId: string): Promise<void> {
+    const map = await db.erpPayrollPostingMap.findFirst({ where: { tenantId, bookId }, select: { id: true } });
+    if (!map) throw postingMapMissing();
+}
+
+export const postingMapMissing = () =>
+    new ConflictError('Choose the accounts payroll is posted to first.', { reason: 'ERP_PAYROLL_POSTING_MAP_MISSING' });
+
+/** The map a run was approved with, whatever is in use now. Null when none was set by then. */
+export async function pinnedPostingMapInTx(
+    db: PrismaTx, tenantId: string, run: { readonly bookId: string; readonly postingMapId: string | null },
+): Promise<PostingMapInUse | null> {
+    if (run.postingMapId === null) return null;
+    const row = await db.erpPayrollPostingMap.findFirst({ where: { tenantId, bookId: run.bookId, id: run.postingMapId }, select: mapSelect });
+    if (!row) throw internal('A pay run names a payroll posting map that is gone.');
+    return withAccountsInTx(db, tenantId, run.bookId, row);
+}
+
+async function withAccountsInTx(db: PrismaTx, tenantId: string, bookId: string, row: MapRow): Promise<PostingMapInUse> {
     const known = await accountsInTx(db, tenantId, bookId, PAYROLL_POSTING_ROLES.map((role) => row[COLUMN[role]]));
     const accounts = byRole((role) => {
         const a = known.get(row[COLUMN[role]]);

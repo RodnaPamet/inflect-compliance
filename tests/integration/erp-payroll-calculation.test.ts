@@ -158,7 +158,7 @@ it('corrects somebody paid to nothing, and somebody else to what they owe', asyn
     const settled = await postErpPayRun(shop.preparer, (await shop.decide(owes, { acknowledgeSmallGroup: true })).id);
     await tiesToJournal(shop, owes.id, settled.journalId as string);
     expect(await owedOn(shop, PAYROLL_CODES.NET_PAY)).toBe(FULL.net - 2_481);
-    for (const id of [regular.id, back.id, owes.id]) expect(await verifyErpPayRun(shop.approver, id)).toMatchObject({ reproduced: true, rulesSame: true });
+    for (const id of [regular.id, back.id, owes.id]) expect(await verifyErpPayRun(shop.approver, id)).toMatchObject({ outcome: 'REPRODUCED', rulesSame: true });
 });
 
 it('asks about a second employment, and measures sickness by the month it began in', async () => {

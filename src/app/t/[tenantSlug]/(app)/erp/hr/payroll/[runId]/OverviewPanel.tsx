@@ -45,6 +45,11 @@ export function OverviewPanel({ run, onOpenPerson }: { run: PayRunView; onOpenPe
                     {t(run.status === 'APPROVED' ? 'erp.payroll.approve.approverWasPaid' : 'erp.payroll.approve.youArePaidTitle')}
                 </InlineNotice>
             )}
+            {run.approverEnteredPay && (
+                <InlineNotice variant="info" id="erp-payroll-approver-entered">
+                    {t(run.status === 'APPROVED' ? 'erp.payroll.approve.approverEntered' : 'erp.payroll.approve.youEnteredTitle')}
+                </InlineNotice>
+            )}
             {run.laterMonthsToReview.length > 0 && (
                 <InlineNotice variant="warning" id="erp-payroll-later-months" title={t('erp.payroll.laterMonths.title')}>
                     {t('erp.payroll.laterMonths.body', { months: run.laterMonthsToReview.map((m) => monthInText(m)).join(', ') })}
@@ -89,6 +94,9 @@ export function OverviewPanel({ run, onOpenPerson }: { run: PayRunView; onOpenPe
                         { label: t('erp.payroll.run.prepared'), value: by(run.preparedByName, run.preparedAt) },
                         { label: t('erp.payroll.run.submitted'), value: by(run.submittedByName, run.submittedAt) },
                         { label: t(run.status === 'DISCARDED' ? 'erp.payroll.run.discarded' : 'erp.payroll.run.approved'), value: by(run.decidedByName, run.decidedAt) },
+                        ...(run.isolatedAcknowledged || run.smallGroupAcknowledged
+                            ? [{ label: t('erp.payroll.run.confirmed'), value: [run.isolatedAcknowledged && t('erp.payroll.run.confirmedLeftOut'), run.smallGroupAcknowledged && t('erp.payroll.run.confirmedSmallGroup')].filter(Boolean).join(' ') }]
+                            : []),
                         { label: t('erp.payroll.run.accrualOn'), value: formatDate(run.accrualOn) },
                         { label: t('erp.payroll.run.withholdingOn'), value: formatDate(run.withholdingOn) },
                         { label: t('erp.payroll.run.rules'), value: run.rulesetCode },

@@ -9,6 +9,10 @@
  * it back never ask for the same money twice, and an account recorded late
  * gets what the month comes to by then. The amounts are encrypted, so the
  * database cannot add them up: every caller that writes holds the payroll lock.
+ *
+ * Once a month asks for more than it owes somebody, no instruction of theirs is
+ * paid, on whichever run it stands: one is withdrawn first, and what is still
+ * owed is asked for again.
  */
 import type { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
@@ -29,8 +33,12 @@ export interface InstructionPlan {
     readonly missingBankDetails: readonly string[];
     /** Owed net pay that a later approved run of the month asks for. */
     readonly laterRun: readonly string[];
-    /** Owed more than this run's standing instruction asks for. One run asks for one person once, so that one is withdrawn first. */
+    /** This run's standing instruction is not for what is owed. One run asks for one person once, so that one is withdrawn first. */
     readonly withdrawFirst: readonly string[];
+    /** Of those, the ones the month asks for too much for: nothing of theirs is paid until then. */
+    readonly notPayable: ReadonlySet<string>;
+    /** Who withdrew the instructions that `rows` would replace. None of them writes the new one. */
+    readonly withdrawnBy: ReadonlySet<string>;
     /** Asked for more than the month comes to: taken back by a person, never by a payment. */
     readonly recoveries: ReadonlyArray<{ readonly employmentId: string; readonly amountMinor: number }>;
 }
@@ -44,10 +52,15 @@ export interface StoredInstruction {
     readonly employmentId: string;
     readonly instructionStatus: 'PREPARED' | 'WITHDRAWN';
     readonly instructionAmount: string;
+    readonly createdAt: Date;
+    readonly withdrawnAt: Date | null;
+    readonly withdrawnByUserId: string | null;
 }
 
 /** What the standing instructions of a month ask for, by person. A withdrawn one asks for nothing. */
-export function standingByPerson(instructions: readonly StoredInstruction[]): Map<string, number> {
+export function standingByPerson(
+    instructions: ReadonlyArray<Pick<StoredInstruction, 'employmentId' | 'instructionStatus' | 'instructionAmount'>>,
+): Map<string, number> {
     const out = new Map<string, number>();
     for (const i of instructions) {
         if (i.instructionStatus !== 'PREPARED') continue;
@@ -60,13 +73,31 @@ export function standingByPerson(instructions: readonly StoredInstruction[]): Ma
 }
 
 /** The number a run's next instruction to somebody carries. Withdrawn ones keep theirs. */
-export const nextInstructionKey = (runId: string, employmentId: string, instructions: readonly StoredInstruction[]): string =>
+export const nextInstructionKey = (
+    runId: string, employmentId: string, instructions: ReadonlyArray<Pick<StoredInstruction, 'runId' | 'employmentId'>>,
+): string =>
     `payroll:${runId}:${employmentId}:${instructions.filter((i) => i.runId === runId && i.employmentId === employmentId).length + 1}`;
+
+/** Who withdrew what these people were to be paid, where nothing has taken its place since. */
+export function openWithdrawals(
+    people: ReadonlySet<string>, instructions: ReadonlyArray<Omit<StoredInstruction, 'runId' | 'instructionAmount'>>,
+): Set<string> {
+    const lastMade = new Map<string, number>();
+    for (const i of instructions) lastMade.set(i.employmentId, Math.max(lastMade.get(i.employmentId) ?? 0, i.createdAt.getTime()));
+    return new Set(instructions.flatMap((i) =>
+        people.has(i.employmentId) && i.withdrawnByUserId !== null && i.withdrawnAt !== null
+            && i.withdrawnAt.getTime() >= (lastMade.get(i.employmentId) ?? 0)
+            ? [i.withdrawnByUserId]
+            : []));
+}
 
 async function monthInstructionsInTx(db: PrismaTx, tenantId: string, run: Pick<PayRunRow, 'bookId' | 'periodCode'>): Promise<StoredInstruction[]> {
     const rows = await db.erpSalaryInstruction.findMany({
         where: { tenantId, run: { bookId: run.bookId, periodCode: run.periodCode } },
-        select: { runId: true, employmentId: true, instructionStatus: true, instructionAmount: true }, take: MONTH_INSTRUCTIONS_MAX + 1,
+        select: {
+            runId: true, employmentId: true, instructionStatus: true, instructionAmount: true, createdAt: true, withdrawnAt: true, withdrawnByUserId: true,
+        },
+        take: MONTH_INSTRUCTIONS_MAX + 1,
     });
     if (rows.length > MONTH_INSTRUCTIONS_MAX) throw internal('A month holds more salary instructions than one run reads.');
     return rows;
@@ -114,8 +145,9 @@ export async function salaryInstructionRowsInTx(
     const bankOf = new Map(records.map((r) => [r.employeeId, r]));
     const rows: InstructionRow[] = [];
     const missingBankDetails: string[] = [];
-    const withdrawFirst: string[] = [];
     const asked = new Set(instructions.filter((i) => i.runId === run.id && i.instructionStatus === 'PREPARED').map((i) => i.employmentId));
+    const notPayable = new Set(due.filter((d) => d.amountMinor < 0 && asked.has(d.employmentId)).map((d) => d.employmentId));
+    const withdrawFirst: string[] = [...notPayable];
     for (const { employmentId, amountMinor } of owed) {
         if (asked.has(employmentId)) {
             withdrawFirst.push(employmentId);
@@ -133,7 +165,7 @@ export async function salaryInstructionRowsInTx(
         });
     }
     return {
-        rows, missingBankDetails, withdrawFirst,
+        rows, missingBankDetails, withdrawFirst, notPayable, withdrawnBy: openWithdrawals(new Set(rows.map((r) => r.employmentId)), instructions),
         laterRun: due.filter((d) => heldLater.has(d.employmentId) && d.amountMinor > 0).map((d) => d.employmentId),
         recoveries: current.filter((d) => d.amountMinor < 0).map((d) => ({ employmentId: d.employmentId, amountMinor: 0 - d.amountMinor })),
     };

@@ -171,6 +171,9 @@ CREATE TABLE "ErpPayRun" (
     "commandId" TEXT NOT NULL,
     "runNote" TEXT,
     "specialistNote" TEXT,
+    "approverEnteredPay" BOOLEAN,
+    "isolatedAcknowledged" BOOLEAN,
+    "smallGroupAcknowledged" BOOLEAN,
     "version" INTEGER NOT NULL DEFAULT 1,
 
     CONSTRAINT "ErpPayRun_pkey" PRIMARY KEY ("id")
@@ -353,6 +356,11 @@ ALTER TABLE "ErpPayRun" ADD CONSTRAINT "ErpPayRun_shape" CHECK (
     AND (("postedAt" IS NULL) = ("postedByUserId" IS NULL))
     AND ("postedAt" IS NULL OR "runStatus" = 'APPROVED')
     AND ("postedJournalId" IS NULL OR "postedAt" IS NOT NULL)
+    -- What an approver confirmed, and whether they entered pay themselves, is kept with the approval and only there.
+    AND (("runStatus" = 'APPROVED') = ("approverEnteredPay" IS NOT NULL))
+    AND (("runStatus" = 'APPROVED') = ("isolatedAcknowledged" IS NOT NULL))
+    AND (("runStatus" = 'APPROVED') = ("smallGroupAcknowledged" IS NOT NULL))
+    AND ("runStatus" <> 'APPROVED' OR "isolatedCount" = 0 OR "isolatedAcknowledged")
 );
 -- Whoever approves a run neither prepared nor submitted it. Anybody who may
 -- prepare one may discard it.
@@ -549,7 +557,8 @@ CREATE TRIGGER erp_pay_component_guard BEFORE INSERT OR UPDATE ON "ErpPayCompone
 CREATE OR REPLACE FUNCTION erp_pay_run_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    step_columns text[] := ARRAY['runStatus', 'submittedByUserId', 'submittedAt', 'decidedByUserId', 'decidedAt', 'discardCode', 'specialistNote', 'version'];
+    step_columns text[] := ARRAY['runStatus', 'submittedByUserId', 'submittedAt', 'decidedByUserId', 'decidedAt', 'discardCode', 'specialistNote',
+        'approverEnteredPay', 'isolatedAcknowledged', 'smallGroupAcknowledged', 'version'];
     stamp_columns text[] := ARRAY['postedJournalId', 'postedAt', 'postedByUserId', 'version'];
     last_number integer;
     review record;
@@ -579,7 +588,8 @@ BEGIN
         IF NOT FOUND THEN
             RAISE EXCEPTION 'ERP_PAYROLL_PROFILE_NOT_APPROVED: the employer''s values are not approved for the month';
         END IF;
-        -- The accounts in use now, so an approval can tell they changed since.
+        -- The accounts in use now. An approval is refused once they are not the ones in
+        -- use, so these are the accounts it approves, and the run is posted to them.
         SELECT "id" INTO NEW."postingMapId" FROM "ErpPayrollPostingMap"
           WHERE "bookId" = NEW."bookId" AND "tenantId" = NEW."tenantId" ORDER BY "mapNumber" DESC LIMIT 1;
         PERFORM 1 FROM "ErpTimeMonthApproval"
@@ -724,6 +734,12 @@ BEGIN
         IF OLD."instructionStatus" <> 'PREPARED' OR NEW."instructionStatus" <> 'WITHDRAWN' OR NEW."version" <> OLD."version" + 1 THEN
             RAISE EXCEPTION 'ERP_PAYROLL_INSTRUCTION_STEP: a prepared instruction is withdrawn once';
         END IF;
+        -- Changing where somebody is paid takes a person who had no hand in the run's figures.
+        PERFORM 1 FROM "ErpPayRun"
+          WHERE "id" = NEW."runId" AND NEW."withdrawnByUserId" IN ("preparedByUserId", "submittedByUserId");
+        IF FOUND THEN
+            RAISE EXCEPTION 'ERP_PAYROLL_SECOND_PERSON: whoever prepared or submitted a run withdraws none of its instructions';
+        END IF;
         RETURN NEW;
     END IF;
 
@@ -757,19 +773,24 @@ CREATE TRIGGER erp_salary_instruction_guard BEFORE INSERT OR UPDATE ON "ErpSalar
 
 -- ─── Grants ────────────────────────────────────────────────────────────────
 
--- The rotation sweeps re-wrap as the owning role, so a written-once table
--- needs no UPDATE here.
+-- The rotation sweeps re-wrap as the owning role. So a written-once table needs
+-- no UPDATE here, and the others only on the columns a decision moves: never on
+-- an amount, an account or a figure, whose ciphertext no trigger can read.
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'app_user') THEN
-        GRANT SELECT, INSERT, UPDATE ON "ErpPayrollEmployerProfile", "ErpPayComponent", "ErpPayRun",
-            "ErpSalaryInstruction" TO app_user;
-        REVOKE DELETE ON "ErpPayrollEmployerProfile", "ErpPayComponent", "ErpPayRun",
-            "ErpSalaryInstruction" FROM app_user;
-        GRANT SELECT, INSERT ON "ErpPayrollRuleReview", "ErpPayrollPostingMap", "ErpPayTerms", "ErpPayslip",
-            "ErpPayrollObligation" TO app_user;
-        REVOKE UPDATE, DELETE ON "ErpPayrollRuleReview", "ErpPayrollPostingMap", "ErpPayTerms", "ErpPayslip",
-            "ErpPayrollObligation" FROM app_user;
+        GRANT SELECT, INSERT ON "ErpPayrollRuleReview", "ErpPayrollEmployerProfile", "ErpPayrollPostingMap", "ErpPayTerms",
+            "ErpPayComponent", "ErpPayRun", "ErpPayslip", "ErpPayrollObligation", "ErpSalaryInstruction" TO app_user;
+        REVOKE UPDATE, DELETE ON "ErpPayrollRuleReview", "ErpPayrollEmployerProfile", "ErpPayrollPostingMap", "ErpPayTerms",
+            "ErpPayComponent", "ErpPayRun", "ErpPayslip", "ErpPayrollObligation", "ErpSalaryInstruction" FROM app_user;
+        GRANT UPDATE ("profileStatus", "decidedByUserId", "decidedAt", "version") ON "ErpPayrollEmployerProfile" TO app_user;
+        GRANT UPDATE ("toPeriod", "componentStatus", "endedByUserId", "endedAt", "version") ON "ErpPayComponent" TO app_user;
+        -- The note is written by the decision that sets it, once.
+        GRANT UPDATE ("runStatus", "submittedByUserId", "submittedAt", "decidedByUserId", "decidedAt", "discardCode", "specialistNote",
+            "approverEnteredPay", "isolatedAcknowledged", "smallGroupAcknowledged", "postedJournalId", "postedAt", "postedByUserId",
+            "version") ON "ErpPayRun" TO app_user;
+        GRANT UPDATE ("instructionStatus", "withdrawalCode", "withdrawnByUserId", "withdrawnAt", "version")
+            ON "ErpSalaryInstruction" TO app_user;
     END IF;
 END
 $$;

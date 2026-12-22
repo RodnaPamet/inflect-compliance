@@ -10,12 +10,15 @@ import { callerBlock, blockRefusal, changedPeople } from '@/app-layer/usecases/e
 import { calculateSlip, inputPartsOf, type RebuiltPerson } from '@/app-layer/usecases/erp/hr/payroll/calculation';
 import { compareFigures, totalsOf } from '@/app-layer/usecases/erp/hr/payroll/comparison';
 import { asPayrollRefusal } from '@/app-layer/usecases/erp/hr/payroll/gate';
-import { netChange, nextInstructionKey, standingByPerson, type StoredInstruction } from '@/app-layer/usecases/erp/hr/payroll/instruction-rows';
+import { netChange, nextInstructionKey, openWithdrawals, standingByPerson, type StoredInstruction } from '@/app-layer/usecases/erp/hr/payroll/instruction-rows';
 import { monthsMovedBy, type LaterMonth } from '@/app-layer/usecases/erp/hr/payroll/later-months';
+import {
+    withoutSicknessChanges, withoutSicknessDetail, withoutSicknessInput, withoutSicknessKeys,
+} from '@/app-layer/usecases/erp/hr/payroll/medical-redaction';
 import { payRunReceipt, runDates, storedSlip } from '@/app-layer/usecases/erp/hr/payroll/run-records';
 import { mayApprovePayroll, mayPreparePayroll, requireMonth, requireOneOf, requireReference } from '@/app-layer/usecases/erp/hr/payroll/setup';
 import { ConflictError } from '@/lib/errors/types';
-import type { PayrollInput } from '@/lib/erp/payroll/types';
+import type { PayrollInput, PayslipLine } from '@/lib/erp/payroll/types';
 import { PROFILE, rules } from './fixtures';
 import { makeRequestContext } from '../../../helpers/make-context';
 
@@ -147,6 +150,57 @@ describe('the later months a correction reaches', () => {
         expect(moved([later(AUGUST, {}, { leaveDailyMinor: 6_000 }), later('2026-09', { ...leave, leaveDailyMinor: 6_000 })])).toEqual([]);
         // A month nobody was paid for in between breaks the chain.
         expect(moved([later('2026-09', leave)])).toEqual([]);
+    });
+});
+
+describe('who withdrew what is still open', () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 6, 31, 9, minute));
+    const made = (employmentId: string, minute: number, withdrawn: { by: string; minute: number } | null = null) => ({
+        employmentId, instructionStatus: withdrawn ? 'WITHDRAWN' as const : 'PREPARED' as const, createdAt: at(minute),
+        withdrawnAt: withdrawn ? at(withdrawn.minute) : null, withdrawnByUserId: withdrawn?.by ?? null,
+    });
+
+    it('names them until somebody else has put the person back on the list, and only for the people asked about', () => {
+        const all = [
+            made('a', 0, { by: 'u1', minute: 5 }),
+            made('b', 0, { by: 'u2', minute: 5 }), made('b', 6),
+            made('c', 0, { by: 'u3', minute: 5 }), made('c', 6, { by: 'u4', minute: 7 }),
+            made('d', 0, { by: 'u5', minute: 5 }), made('e', 0),
+        ];
+        expect([...openWithdrawals(new Set(['a', 'b', 'c', 'e']), all)].sort()).toEqual(['u1', 'u4']);
+        expect(openWithdrawals(new Set(), all).size).toBe(0);
+    });
+});
+
+describe('what is left of a sickness without the medical key', () => {
+    const line = (over: Partial<PayslipLine>): PayslipLine => ({
+        key: 'base', section: 'EARNINGS', code: 'BASE_SALARY', amountMinor: 100, operands: {}, rule: null, sourceId: 'c1', ...over,
+    });
+    const lines = [
+        line({}),
+        line({ key: 'sick:2026-07-15', code: 'EMPLOYER_SICK_PAY', amountMinor: 70, operands: { days: 2, onsetOn: '2026-07-15' }, sourceId: 'absence-1' }),
+        line({ key: 'sick:2026-07-27', code: 'EMPLOYER_SICK_PAY', amountMinor: 35, operands: { days: 1, onsetOn: '2026-07-27' }, sourceId: 'absence-2' }),
+    ];
+
+    it('keeps the days and the amount, numbers the sicknesses, and drops when they began and what they came from', () => {
+        const [base, first, second] = withoutSicknessDetail(lines);
+        expect(base).toEqual(lines[0]);
+        expect(first).toEqual({ ...lines[1], key: 'sick-pay:1', operands: { days: 2 }, sourceId: null });
+        expect(second).toEqual({ ...lines[2], key: 'sick-pay:2', operands: { days: 1 }, sourceId: null });
+        expect(withoutSicknessKeys(lines).map((l) => l.key)).toEqual(['base', 'sick-pay:1', 'sick-pay:2']);
+    });
+
+    it('compares two months without saying the day either', () => {
+        const sick = (key: string) => ({ key, code: 'EMPLOYER_SICK_PAY', section: 'EARNINGS' as const, nowMinor: 70, previousMinor: null });
+        const change = { ...compareFigures(null, null), lines: [sick('sick:2026-07-15')] };
+        expect(withoutSicknessChanges(change).lines).toEqual([sick('sick-pay:1')]);
+    });
+
+    it('gives the frozen input back without what was read of the sickness', () => {
+        const ill = july({ sickness: [{ absenceIds: ['a1'], onsetOn: '2026-07-29', employerDays: 2, fundDays: 1, onsetMonthDailyGrossMinor: null }] });
+        const left = withoutSicknessInput(ill);
+        expect({ ...left, sickness: ill.sickness }).toEqual(ill);
+        expect(JSON.stringify(left)).not.toMatch(/sickness"|2026-07-29|a1/);
     });
 });
 
