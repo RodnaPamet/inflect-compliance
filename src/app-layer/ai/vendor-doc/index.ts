@@ -80,7 +80,9 @@ const EMPTY_EXTRACTION: DocExtraction = {
 
 // ─── Sanitize before the AI call (privacy boundary) ─────────────────
 
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// Bounded to the longest address there can be, so that a long unbroken run of
+// letters is not read again from each of its positions.
+const EMAIL_RE = /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,}/g;
 const PHONE_RE = /\+?\d[\d\s().-]{7,}\d/g;
 
 /** Strip control chars, redact email/phone PII, collapse whitespace, cap length. */
