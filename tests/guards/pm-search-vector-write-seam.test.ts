@@ -193,11 +193,12 @@ describe('search vectors — one seam', () => {
     it('finds the writers of descriptions and comments (the population is real)', () => {
         expect(writers(SOURCES).map((w) => `${w.file}#${w.fn}`)).toEqual([
             'src/app-layer/usecases/pm/work-item-collab.ts#addComment',
+            'src/app-layer/usecases/pm/work-item-collab.ts#addImportedCommentInTx',
             'src/app-layer/usecases/pm/work-item-collab.ts#deleteComment',
             'src/app-layer/usecases/pm/work-item-collab.ts#editComment',
             'src/app-layer/usecases/pm/work-item.ts#createWorkItemInTx',
             'src/app-layer/usecases/pm/work-item.ts#insertTemplateItemInTx',
-            'src/app-layer/usecases/pm/work-item.ts#updateWorkItem',
+            'src/app-layer/usecases/pm/work-item.ts#updateWorkItemInTx',
         ]);
     });
 

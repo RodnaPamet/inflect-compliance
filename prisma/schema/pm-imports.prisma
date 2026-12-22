@@ -1,0 +1,225 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's importer framework (Islestone; module map, A39;
+//  Islestone's sub-phase 5.5a, same licensor; its ADR 0021 and owner
+//  decisions 719 to 743), in the `pm` schema.
+//
+//    `WorkImport` — one import of one source's chosen scope: its mapping, its
+//    dry run and the writing of it.
+//    `ImportStagedEntity` — the staged copy: each source thing as the dry run
+//    read it, encrypted, from which the import writes (decision 731).
+//    `ImportedEntity` — the record of one source thing written and what it
+//    became; unique by source, so a source thing is written once.
+//    `ImportPersonMatch` — a source person and the member, or nobody, they map
+//    to (decision 728).
+//
+//  A connected source with a credential (`ImportSource`) and a source's own
+//  history of an item (`ImportedChange`) come with Jira (A39d); a CSV file is
+//  its own source and has neither.
+//
+//  What Prisma cannot declare (the CHECKs, one import in progress a workspace,
+//  the transition record's arrival row and its partial indexes, row-level
+//  security with the module-visibility policy, the grants) lives in migration
+//  `20270126110000_pm_imports`.
+// ─────────────────────────────────────────────────────────────────
+
+/// Where an import reads from. LINEAR is A40's.
+enum ImportSourceKind {
+  JIRA
+  LINEAR
+  CSV
+
+  @@schema("pm")
+}
+
+enum WorkImportStatus {
+  MAPPING
+  CHECKING
+  CHECKED
+  IMPORTING
+  STOPPED
+  FAILED
+  COMPLETED
+  UNDOING
+  UNDONE
+  CANCELLED
+
+  @@schema("pm")
+}
+
+enum ImportEntityKind {
+  PROJECT
+  WORKFLOW_STATE
+  WORK_ITEM_TYPE
+  LABEL
+  CYCLE
+  MILESTONE
+  CUSTOM_FIELD
+  WORK_ITEM
+  COMMENT
+  RELATION
+  WATCHER
+  ATTACHMENT
+
+  @@schema("pm")
+}
+
+enum ImportEntityOutcome {
+  CREATED
+  UPDATED
+  RESTORED
+  UNCHANGED
+  KEPT_EDITED
+  SKIPPED
+  REFUSED
+  FAILED
+
+  @@schema("pm")
+}
+
+enum ImportPersonMatchBasis {
+  EMAIL
+  CHOSEN
+  NOBODY
+
+  @@schema("pm")
+}
+
+/// One import (Islestone's decision 741: "Import"; never Run, Job, Execution, Migration or Sync).
+model WorkImport {
+  id                String           @id @default(cuid())
+  tenantId          String
+  sourceKind        ImportSourceKind
+  status            WorkImportStatus @default(MAPPING)
+  /// The source's identity for `ImportedEntity`: the CSV file's SHA-256.
+  sourceWorkspaceId String
+  /// ENCRYPTED (manifest): the scope (a CSV file's name, encoding, delimiter, header and first rows).
+  scopeEncrypted    String
+  /// ENCRYPTED (manifest): the person's mapping, versioned with the import.
+  mappingEncrypted  String?
+  /// The CSV file's id on the staging volume until the dry run has read it.
+  csvFileId         String?
+  /// The dry run's counts by kind and outcome (numbers and codes only; CHECKed an object).
+  dryRunCountsJson  Json?
+  /// The import's outcome counts by kind and outcome (numbers and codes only; CHECKed an object).
+  outcomeCountsJson Json?
+  /// The next staged ordinal and the phase (numbers, ids and a phase name only).
+  cursorJson        Json?
+  /// The number of staged rows the dry run wrote.
+  stagedCount       Int              @default(0)
+  failureCode       String?
+  startedByUserId   String
+  /// Who acts for the import's writes: the person who started it or last resumed it.
+  actingUserId      String
+  stoppedByUserId   String?
+  checkedAt         DateTime?
+  importStartedAt   DateTime?
+  /// When the chain last moved its cursor; the watchdog reads it.
+  progressedAt      DateTime?
+  completedAt       DateTime?
+  undoneAt          DateTime?
+  undoneByUserId    String?
+  /// The undo's group: the `deletionId` of the items it soft-deleted.
+  deletionId        String?
+  stagedPurgedAt    DateTime?
+  /// The import this one imports again (decision 732), no FK.
+  previousImportId  String?
+  version           Int              @default(1)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  staged ImportStagedEntity[]
+  people ImportPersonMatch[]
+
+  @@unique([id, tenantId])
+  /// The workspace's imports, newest first; the watchdog and the purge read the same few rows.
+  @@index([tenantId, createdAt])
+  @@schema("pm")
+}
+
+/// One source thing as the dry run read it (decision 731; "Staged copy", never shown as a noun).
+model ImportStagedEntity {
+  id               String               @id @default(cuid())
+  tenantId         String
+  workImportId     String
+  /// The write order: the import writes ordinal 0, 1, 2 …
+  ordinal          Int
+  entityKind       ImportEntityKind
+  sourceEntityId   String
+  /// ENCRYPTED (manifest): the source thing as read, its own JSON.
+  payloadEncrypted String
+  /// The hex SHA-256 of the payload.
+  contentHash      String
+  /// NULL until the import reaches it.
+  outcome          ImportEntityOutcome?
+  outcomeCode      String?
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  import WorkImport @relation(fields: [workImportId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// The import's walk in the write order; the rows of one outcome are a filter on it.
+  @@unique([tenantId, workImportId, ordinal])
+  @@unique([tenantId, workImportId, entityKind, sourceEntityId])
+  @@schema("pm")
+}
+
+/// The record of one source thing written (decision 741: "Imported entity").
+model ImportedEntity {
+  id                String           @id @default(cuid())
+  tenantId          String
+  sourceKind        ImportSourceKind
+  /// A CSV file's SHA-256.
+  sourceWorkspaceId String
+  entityKind        ImportEntityKind
+  sourceEntityId    String
+  /// An item's key in the source (`ABC-12`).
+  sourceKey         String?
+  /// The row it became, of the kind's table; no FK: kept after an undo and a purge.
+  recordId          String
+  firstImportId     String
+  lastImportId      String
+  /// The item's version the import last wrote (decision 732's "unchanged since").
+  importedVersion   Int?
+  /// The hash of what the source last held.
+  contentHash       String
+  /// Set while the row it became is removed by an undo; a later import restores it.
+  undoneAt          DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// A source thing is written once.
+  @@unique([tenantId, sourceKind, sourceWorkspaceId, entityKind, sourceEntityId])
+  /// The reads by source id, on text columns only: an enum's `=` is not LEAKPROOF, so under row-level
+  /// security the unique key is searched on `tenantId` alone (Islestone's decision 803).
+  @@index([tenantId, sourceWorkspaceId, sourceEntityId])
+  /// The undo's walk of what one import created, in id order.
+  @@index([tenantId, firstImportId, id])
+  /// The palette's and a parent cell's lookup by a source key (Islestone's decision 840).
+  @@index([tenantId, sourceKey])
+  @@schema("pm")
+}
+
+/// A source person and who they map to (decision 728).
+model ImportPersonMatch {
+  id                   String                 @id @default(cuid())
+  tenantId             String
+  workImportId         String
+  /// The source person's identity, never their address: a CSV file's is `hashForLookup` of what the file wrote.
+  sourceUserId         String
+  /// ENCRYPTED (manifest): the source's display name.
+  displayNameEncrypted String
+  basis                ImportPersonMatchBasis
+  /// The member chosen; no FK, read FOR KEY SHARE when used.
+  matchedUserId        String?
+  decidedByUserId      String?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  import WorkImport @relation(fields: [workImportId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, workImportId, sourceUserId])
+  @@schema("pm")
+}

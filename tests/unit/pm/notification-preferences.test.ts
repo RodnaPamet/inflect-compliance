@@ -57,6 +57,8 @@ describe('the PM notification preferences', () => {
             PM_AUTOMATION_LIMIT_REACHED: 'OFF',
             PM_AUTOMATION_AUTHOR_LEFT: 'OFF',
             PM_WEBHOOK_HELD: 'OFF',
+            PM_IMPORT_COMPLETED: 'OFF',
+            PM_IMPORT_FAILED: 'OFF',
         });
     });
 
@@ -132,6 +134,14 @@ describe("a bell's key", () => {
         expect(about('PM_AUTOMATION_RULE_HELD', bellKeys.ruleHeld('t', 'rule-1', 3, 'u'))).toEqual({ about: 'automationRules', id: 'rule-1' });
         expect(about('PM_AUTOMATION_LIMIT_REACHED', bellKeys.limitReached('t', 'workspace', `${DAY}T10`, 'u'))).toEqual({ about: 'automationRules', id: 'workspace' });
         expect(about('PM_AUTOMATION_AUTHOR_LEFT', bellKeys.ruleAuthorLeft('t', 'left-1', 'u'))).toEqual({ about: 'automationRules', id: 'left-1' });
+        expect(about('PM_WEBHOOK_HELD', bellKeys.webhookHeld('t', 'hook-1', new Date(0), 'u'))).toEqual({ about: 'webhook', id: 'hook-1' });
+        // A page's file (A32a).
+        expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnPage('t', 'PM_FILE_QUARANTINED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
+        expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnPage('t', 'PM_FILE_UNCHECKED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
+        // A checklist record's evidence (A32d).
+        expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnRecord('t', 'PM_FILE_QUARANTINED', 'rec-1', 'file-1', 'u'))).toEqual({ about: 'checklistRecord', id: 'rec-1' });
+        expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnRecord('t', 'PM_FILE_UNCHECKED', 'rec-1', 'file-1', 'u'))).toEqual({ about: 'checklistRecord', id: 'rec-1' });
+        expect(about('PM_IMPORT_COMPLETED', bellKeys.importEnded('t', 'PM_IMPORT_COMPLETED', 'import-1', 'u', '4'))).toEqual({ about: 'import', id: 'import-1' });
     });
 
     it("of a rule's notice says itself what it is about, and a key that does not is about nothing", () => {
@@ -140,13 +150,6 @@ describe("a bell's key", () => {
         expect(about(bellKeys.automationNotice('t', 'page', 'page-1', 'run-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
         expect(about(bellKeys.automationNotice('t', 'ruleWords', 'cycle-1', 'run-1', 'u'))).toEqual({ about: 'ruleWords', id: 'cycle-1' });
         expect(about('t:PM_AUTOMATION_NOTICE:item-1:elsewhere:run-1:u')).toBeNull();
-        expect(about('PM_WEBHOOK_HELD', bellKeys.webhookHeld('t', 'hook-1', new Date(0), 'u'))).toEqual({ about: 'webhook', id: 'hook-1' });
-        // A page's file (A32a).
-        expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnPage('t', 'PM_FILE_QUARANTINED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
-        expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnPage('t', 'PM_FILE_UNCHECKED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
-        // A checklist record's evidence (A32d).
-        expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnRecord('t', 'PM_FILE_QUARANTINED', 'rec-1', 'file-1', 'u'))).toEqual({ about: 'checklistRecord', id: 'rec-1' });
-        expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnRecord('t', 'PM_FILE_UNCHECKED', 'rec-1', 'file-1', 'u'))).toEqual({ about: 'checklistRecord', id: 'rec-1' });
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {

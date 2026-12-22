@@ -105,6 +105,39 @@ function cleanBody(ctx: RequestContext, body: ItemTextInput): ItemText {
     return text;
 }
 
+/** What an import's comment brings (A39a; Islestone's decisions 729 and 735): its author, the matched member or the workspace's system user, and the source's time. */
+export interface ImportedCommentOptions {
+    importId: string;
+    authorUserId: string;
+    createdAt?: Date;
+}
+
+/**
+ * An import's comment, in its chunk's transaction: the comment, its projection's
+ * search vector and its audit entry, as {@link addComment} writes them. It
+ * records no mention, no automation event and no bell (Islestone's decisions 129
+ * and 734): a file's words are not their importer's.
+ */
+export async function addImportedCommentInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    item: { id: string; number: number; project: { keyPrefix: string } },
+    text: Pick<ItemText, 'plainText' | 'json'>,
+    imported: ImportedCommentOptions,
+) {
+    const row = await CommentRepository.create(db, ctx, item.id, { body: text.plainText, bodyJson: text.json }, { authorUserId: imported.authorUserId, createdAt: imported.createdAt });
+    await SearchVectorRepository.replaceForSource(db, ctx, { workItemId: item.id, commentId: row.id }, text.plainText);
+    await logEvent(db, ctx, {
+        action: 'COMMENT_ADDED',
+        entityType: 'PmComment',
+        entityId: row.id,
+        details: `Imported a comment on ${keyOf(item)}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created', via: 'import' },
+        metadata: { workItemId: item.id, importId: imported.importId, authorUserId: imported.authorUserId },
+    });
+    return row;
+}
+
 export async function addComment(ctx: RequestContext, workItemId: string, input: { body: ItemTextInput; uploadIds?: readonly string[] }) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     const text = cleanBody(ctx, input.body);
