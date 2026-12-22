@@ -205,6 +205,7 @@ export async function recheckHeldFile(ctx: RequestContext, attachmentId: string,
             const row = await FileRepository.attachment(db, ctx, attachmentId);
             if (!row) return null;
             if (row.pageId !== null) return filesOfPage(row.pageId);
+            if (row.checklistRecordId !== null) return filesOfChecklistRecord(row.checklistRecordId);
             return row.checkResultId === null ? ITEM_FILES : filesOfChecklistRecord((await ChecklistRecordRepository.recordOfResult(db, ctx, row.checkResultId)) ?? '');
         });
         if (!scope) return 'NOT_HELD';
