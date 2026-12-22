@@ -231,6 +231,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
         "Not a list read: it runs only inside a member's removal, twice, and locks the items assigned to one person on `WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx`, those that wait on them on `WorkItem_tenantId_waitingOnUserId_stateCategory_dueDate_idx` and those a person value names on `CustomFieldValue_tenantId_userId_idx` (A1, A5a, A10a).",
     'PageRepository.getAny': 'Not a list read: one page by primary key, the gate of every page read and write (A24).',
     'PageRepository.lockForWrite': 'Not a list read: the given pages by primary key, locked in id order (A24).',
+    'PageRepository.recordProjectScopeNotices': "Not a list read: the ids of one project's live pages on `Page_live_project_tree`, at most 2,000, when the project is archived, deleted or restored, for its change notices (A25).",
     'PageRepository.siblingKeys': 'Not a list read: at most two named siblings by primary key, a placement (A24).',
     'PageRepository.neighbourKey': "Not a list read: one row, the nearest live sibling key of one parent, on `Page_live_project_tree` or `Page_live_workspace_tree` (A24).",
     'PageRepository.keyTaken': "Not a list read: an existence probe, one row, among one parent's live children: a restore's placement (A24).",
