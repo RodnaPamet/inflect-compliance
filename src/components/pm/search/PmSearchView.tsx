@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * The PM module's search results (Islestone module A11c). The query is a plain
+ * The PM module's search results (Islestone modules A11c and A11d). The query is a plain
  * GET form, so a search is a link that can be shared and reloaded; the results
  * come from the server page, ranked. Each hit says where it matched, with a
- * line of the text for a description or a comment; each group says when more
+ * line of the text for a description, a page or a comment; each group says when more
  * match than are shown.
  */
 import Link from 'next/link';
@@ -20,10 +20,21 @@ import { Heading } from '@/components/ui/typography';
 import { MAX_QUERY_LENGTH, type SearchHit, type SearchResponse } from '@/lib/pm/search/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
-const KINDS = ['workItem', 'project'] as const;
-type Kind = (typeof KINDS)[number];
+type Kind = SearchHit['type'];
 
-export function PmSearchView({ query, answer }: { query: string; answer: SearchResponse | null }) {
+/** A hit found in a text, not in its title or key: the row says where. */
+const TEXT_SOURCES = ['description', 'body', 'comment'] as const;
+const textSource = (hit: SearchHit) => TEXT_SOURCES.find((s) => s === hit.matchedIn);
+
+interface PmSearchViewProps {
+    query: string;
+    /** Work items and projects; null before a search. */
+    answer: SearchResponse | null;
+    /** Pages (A11d); null before a search, and for a person who may not read pages. */
+    pages: SearchResponse | null;
+}
+
+export function PmSearchView({ query, answer, pages }: PmSearchViewProps) {
     const tSearch = useTranslations('modules.pm.search');
     const tenantHref = useTenantHref();
 
@@ -35,23 +46,31 @@ export function PmSearchView({ query, answer }: { query: string; answer: SearchR
                 </Link>
                 {hit.subtitle && <span className="text-xs text-content-muted">{hit.subtitle}</span>}
             </div>
-            {(hit.matchedIn === 'description' || hit.matchedIn === 'comment') && (
+            {textSource(hit) && (
                 <p className="break-words text-xs text-content-muted">
-                    {tSearch(`matchedIn.${hit.matchedIn}`)}
+                    {tSearch(`matchedIn.${textSource(hit)!}`)}
                     {hit.snippet ? `: ${hit.snippet}` : ''}
                 </p>
             )}
         </li>
     );
 
-    const group = (kind: Kind, hits: SearchHit[]) =>
-        hits.length === 0 ? null : (
+    const group = (kind: Kind, from: SearchResponse | null) => {
+        const hits = from?.hits.filter((h) => h.type === kind) ?? [];
+        if (!from || hits.length === 0) return null;
+        return (
             <Card key={kind} className="space-y-compact" data-testid={`pm-search-${kind}`}>
                 <Heading level={2}>{tSearch(`group.${kind}`)}</Heading>
                 <ul className="divide-y divide-border-subtle">{hits.map(row)}</ul>
-                {answer?.meta.truncated && hits.length >= answer.meta.perTypeLimit && <p className="text-xs text-content-muted">{tSearch('capped', { count: answer.meta.perTypeLimit })}</p>}
+                {from.meta.truncated && hits.length >= from.meta.perTypeLimit && <p className="text-xs text-content-muted">{tSearch('capped', { count: from.meta.perTypeLimit })}</p>}
+                {kind === 'page' && from.meta.contentMatchesBounded && (
+                    <p role="note" className="text-xs text-content-muted">
+                        {tSearch('recentPages')}
+                    </p>
+                )}
             </Card>
         );
+    };
 
     return (
         <DashboardLayout data-testid="pm-search" header={{ title: tSearch('title'), description: tSearch('description') }}>
@@ -66,12 +85,14 @@ export function PmSearchView({ query, answer }: { query: string; answer: SearchR
             </form>
             {answer === null ? (
                 <p className="text-sm text-content-muted">{tSearch('hint')}</p>
-            ) : answer.hits.length === 0 ? (
+            ) : answer.hits.length + (pages?.hits.length ?? 0) === 0 ? (
                 <EmptyState variant="no-results" title={tSearch('emptyTitle')} description={tSearch('emptyDescription', { query })} data-testid="pm-search-empty" />
             ) : (
                 <div className="space-y-default">
                     {answer.meta.contentMatchesBounded && <RecentMatchesNote />}
-                    {KINDS.map((kind) => group(kind, answer.hits.filter((h) => h.type === kind)))}
+                    {group('workItem', answer)}
+                    {group('project', answer)}
+                    {group('page', pages)}
                 </div>
             )}
         </DashboardLayout>
