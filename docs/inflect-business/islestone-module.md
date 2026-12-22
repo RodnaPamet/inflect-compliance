@@ -2406,6 +2406,21 @@ the digest; Islestone's 2.8a, its decision 161):
   `tests/unit/pm/pm-emails.test.ts`,
   `tests/integration/pm-notification-preferences.test.ts`.
 
+As built (A13d2, the review at a glance in the lists; Islestone's 2.8b):
+- **Where a review stands** is on every work-item row the API answers
+  (`review`): the open step with its due day and how many it still waits on, or
+  how the last ended round ended. The list has a "Review" column, hidden until
+  chosen; a board card shows a mark.
+- **The filter.** `reviewerId` (people, and `me`) finds the items whose open
+  step still asks one of them; a saved view keeps it. Reviewers are not on the
+  row, so the browser never decides it.
+- **My Work** opens with "To review", the reader's own open requests, over the
+  sections A3d and A12a built.
+- **Tests.** `tests/unit/pm/review-steps.test.ts`,
+  `tests/unit/pm/work-item-list-placement.test.ts`,
+  `tests/rendered/pm-my-work.test.tsx`, `pm-review-record.test.ts`. The plan
+  check "my work: to review" is Islestone's; its seed holds no review rounds.
+
 As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
 a, the engine; b, working calendars and a project's due date on the server;
 c, their pages):
