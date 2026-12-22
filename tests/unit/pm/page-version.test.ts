@@ -43,7 +43,7 @@ describe('planPageVersions', () => {
 
     it('a store ten minutes after the last records what the last session left, dated then', () => {
         const plan = planPageVersions(input({ now: at(30), prevStoreAt: at(5), prevContentJson: 'A', newContentJson: 'B', editingSince: at(0), accumulated: ['ann'], storeContributors: ['bob'] }));
-        expect(plan.versions).toEqual([{ origin: 'AUTOMATIC', contentJson: 'A', createdAt: at(5), createdByUserId: null, contributorIds: ['ann'], name: null }]);
+        expect(plan.versions).toEqual([{ origin: 'AUTOMATIC', contentJson: 'A', createdAt: at(5), createdByUserId: null, contributorIds: ['ann'], name: null, stateFrom: 'previous' }]);
         expect(plan.editingSince).toEqual(at(30));
         expect(plan.contributorIds).toEqual(['bob']);
     });
@@ -57,7 +57,7 @@ describe('planPageVersions', () => {
         const going = { prevContentJson: 'A', newContentJson: 'B', editingSince: at(0), accumulated: ['ann'] };
         expect(planPageVersions(input({ ...going, now: at(59), prevStoreAt: at(58) })).versions).toEqual([]);
         const hourly = planPageVersions(input({ ...going, now: at(60), prevStoreAt: at(58) }));
-        expect(hourly.versions).toEqual([{ origin: 'AUTOMATIC', contentJson: 'B', createdAt: at(60), createdByUserId: null, contributorIds: ['ann'], name: null }]);
+        expect(hourly.versions).toEqual([{ origin: 'AUTOMATIC', contentJson: 'B', createdAt: at(60), createdByUserId: null, contributorIds: ['ann'], name: null, stateFrom: 'new' }]);
         expect(hourly.contributorIds).toEqual([]);
         // The hour counts from the newest version when it is later than the session's start.
         expect(planPageVersions(input({ ...going, now: at(100), prevStoreAt: at(99), newest: { contentJson: 'Z', createdAt: at(60) } })).versions).toEqual([]);
@@ -66,10 +66,10 @@ describe('planPageVersions', () => {
 
     it("a saved version records this store's content with its name and the people who edited", () => {
         const plan = planPageVersions(input({ now: at(3), prevStoreAt: at(2), prevContentJson: 'A', newContentJson: 'A', editingSince: at(0), accumulated: ['ann'], storeContributors: [], requests: [{ origin: 'SAVED', actorUserId: 'cy', name: 'Draft 1' }] }));
-        expect(plan.versions).toEqual([{ origin: 'SAVED', contentJson: 'A', createdAt: at(3), createdByUserId: 'cy', contributorIds: ['ann'], name: 'Draft 1', request: 0 }]);
+        expect(plan.versions).toEqual([{ origin: 'SAVED', contentJson: 'A', createdAt: at(3), createdByUserId: 'cy', contributorIds: ['ann'], name: 'Draft 1', stateFrom: 'new', request: 0 }]);
         expect(plan.contributorIds).toEqual([]);
         // A state that did not project saves what the page last held; an empty page, the empty projection.
-        expect(planPageVersions(input({ prevContentJson: 'A', newContentJson: null, requests: [{ origin: 'SAVED', actorUserId: 'cy', name: null }] })).versions[0]!.contentJson).toBe('A');
+        expect(planPageVersions(input({ prevContentJson: 'A', newContentJson: null, requests: [{ origin: 'SAVED', actorUserId: 'cy', name: null }] })).versions[0]).toMatchObject({ contentJson: 'A', stateFrom: 'previous' });
         expect(planPageVersions(input({ newContentJson: null, requests: [{ origin: 'SAVED', actorUserId: 'cy', name: null }] })).versions[0]!.contentJson).toBe(EMPTY_PAGE_CONTENT_JSON);
     });
 
@@ -86,7 +86,7 @@ describe('planPageVersions', () => {
             }),
         );
         // The quiet version would hold the same content as the restore's own: only the restore's is written.
-        expect(plan.versions).toEqual([{ origin: 'BEFORE_RESTORE', contentJson: 'A', createdAt: at(40), createdByUserId: 'cy', contributorIds: ['ann', 'bob'], name: null, request: 0 }]);
+        expect(plan.versions).toEqual([{ origin: 'BEFORE_RESTORE', contentJson: 'A', createdAt: at(40), createdByUserId: 'cy', contributorIds: ['ann', 'bob'], name: null, stateFrom: 'request', request: 0 }]);
         expect(plan.contributorIds).toEqual(['cy']);
         expect(plan.editingSince).toEqual(at(40));
     });
