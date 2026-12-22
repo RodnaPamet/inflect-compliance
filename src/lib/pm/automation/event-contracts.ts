@@ -16,7 +16,7 @@
  * project's events (decision 616).
  *
  * Adapted from Islestone (`src/app-layer/automation/event-contracts.ts`),
- * same licensor. The sweeps' events wait for A36.
+ * same licensor.
  */
 import type { CheckResultValue, WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
@@ -196,6 +196,35 @@ export interface PageCommentAddedData extends PageEventBase {
     authorUserId: string;
 }
 
+/**
+ * What the date triggers share (A36a): the entity's own date, the rule's days
+ * from it (negative: before), and the day the two make.
+ */
+export interface DateTriggerData {
+    date: string;
+    offsetDays: number;
+    fireDay: string;
+}
+
+export interface WorkItemDueData extends WorkItemEventBase, DateTriggerData {}
+
+/** A cycle by the day it starts: its team's, so of no project. */
+export interface CycleStartedData extends DateTriggerData {
+    projectId: null;
+    teamId: string;
+}
+
+export interface MilestoneDueData extends DateTriggerData {
+    projectId: string;
+}
+
+/** A recurring rule's own time, about no item (decision 633). */
+export interface RuleScheduleFiredData {
+    projectId: string | null;
+    /** The time it was to fire at (ISO), not the one it did. */
+    scheduledFor: string;
+}
+
 /** Every event's payload, by name. */
 export interface AutomationEventDataMap {
     WORK_ITEM_CREATED: WorkItemCreatedData;
@@ -234,6 +263,10 @@ export interface AutomationEventDataMap {
     PAGE_RESTORED: PageChangedData;
     PAGE_EDITED: PageEditedData;
     PAGE_COMMENT_ADDED: PageCommentAddedData;
+    WORK_ITEM_DUE: WorkItemDueData;
+    CYCLE_STARTED: CycleStartedData;
+    MILESTONE_DUE: MilestoneDueData;
+    RULE_SCHEDULE_FIRED: RuleScheduleFiredData;
 }
 
 // Compile-time assertion: the shape catalogue names exactly the string
