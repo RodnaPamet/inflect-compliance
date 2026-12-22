@@ -25,8 +25,8 @@
  *   - Audited with ids, never text: `PAGE_COMMENT_ADDED`, `_EDITED`,
  *     `_DELETED` (or `COMMENT_MODERATED`), `_RESOLVED`, `_REOPENED`.
  *
- * Files on a comment (A32), its search text (A27) and automation events (A35)
- * come with their areas.
+ * A new comment is an automation event (A35a). Files on a comment (A32) come
+ * with their area.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { commentDeleteBasis, mayEditComment } from '@/app-layer/policies/pm/comment';
@@ -44,6 +44,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { CommentAnchor, PageCommentData, PageCommentsData } from '@/lib/pm/pages/comments';
 import type { PageKindValue } from '@/lib/pm/pages/types';
 
+import { recordPageEvent } from './automation-events';
 import { ringPageCommented, ringPageMentioned } from './bells';
 import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { planMentionChange, writesAsPerson } from './mention';
@@ -207,6 +208,7 @@ export async function addPageComment(ctx: RequestContext, pageId: string, input:
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created', summary: parentCommentId ? 'page reply' : 'page comment' },
             metadata: { pageId: page.id, parentCommentId, anchored: anchor !== null },
         });
+        recordPageEvent(db, ctx, 'PAGE_COMMENT_ADDED', page, `${row.id}:added`, { commentId: row.id, authorUserId: ctx.userId });
         const { recorded, mentioned } = await recordCommentPeopleInTx(db, ctx, page, row.id, text.mentionIds, { authorWatches: true });
         ringPageMentioned(db, ctx, page.id, mentioned, row.id);
         ringPageCommented(db, ctx, page.id, { id: row.id, reply: parentCommentId !== null }, mentioned);
