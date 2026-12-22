@@ -142,6 +142,11 @@ function isStaticAsset(pathname: string): boolean {
  *     the deployment's switch, a per-IP limit, a body cap and the Svix
  *     signature before anything is read from the body, and the recipient's
  *     address names the workspace, which must hold PM
+ *   - `POST /api/pm-chat/slack/events`               — Slack's deliveries to
+ *     the PM module (Islestone module A38b): `acceptSlackRequest` checks the
+ *     deployment's switch, a per-IP limit, a body cap and Slack's signature
+ *     over the raw body before anything is parsed, and the Slack team names
+ *     the workspace, which must hold PM
  */
 export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/t\/[^/]+\/devices\/report$/,
@@ -151,6 +156,7 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/crm-booking\/[^/]+$/,
     /^\/api\/pm-intake\/(?:forms\/[^/]+|confirm)$/,
     /^\/api\/pm-email\/resend$/,
+    /^\/api\/pm-chat\/slack\/events$/,
 ];
 
 /** A PM intake form's public id: 16 random bytes, base64url. */
