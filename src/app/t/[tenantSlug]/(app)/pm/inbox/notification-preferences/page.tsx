@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
  * console, and the guard that says so reads the segment.
  *
  * Under them, the person's own calendar connections (A18c), where the deployment
- * opened calendar sync; `?calendar=` is what connecting one ended with.
+ * opened calendar sync; `?calendar=` is what connecting one ended with. Then the
+ * way to their linked accounts (A38d), where it opened Slack.
  */
 export default async function PmNotificationPreferencesPage({
     params,
@@ -21,6 +22,6 @@ export default async function PmNotificationPreferencesPage({
 }) {
     const { tenantSlug } = await params;
     const { calendar } = await searchParams;
-    const { preferences, calendarSync } = await notificationPreferencesPageContext(tenantSlug);
-    return <NotificationPreferencesView initial={preferences} calendarSync={calendarSync ? { outcome: typeof calendar === 'string' ? calendar : null } : null} back={{ smart: true }} />;
+    const { preferences, calendarSync, linkedAccounts } = await notificationPreferencesPageContext(tenantSlug);
+    return <NotificationPreferencesView initial={preferences} calendarSync={calendarSync ? { outcome: typeof calendar === 'string' ? calendar : null } : null} linkedAccounts={linkedAccounts} back={{ smart: true }} />;
 }
