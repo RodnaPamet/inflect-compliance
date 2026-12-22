@@ -1417,6 +1417,26 @@ executorRegistry.register('pm-api-idempotency-purge', async (payload) => {
     return makeResult('pm-api-idempotency-purge', startedAt, startMs, purged, purged, 0, { tenantId, purged });
 });
 
+executorRegistry.register('pm-webhook-delivery', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, deliveryId } = payload;
+    const { runPmWebhookDelivery } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmWebhookDelivery({ tenantId, deliveryId });
+    const sent = outcome.kind === 'settled' ? 1 : 0;
+    return makeResult('pm-webhook-delivery', startedAt, startMs, 1, sent, 1 - sent, { tenantId, deliveryId, outcome: outcome.kind });
+});
+
+executorRegistry.register('pm-webhook-upkeep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWebhookUpkeep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWebhookUpkeep({ tenantId });
+    const done = r.leasesTakenBack + r.requeued + r.held + r.purged;
+    return makeResult('pm-webhook-upkeep', startedAt, startMs, done, done, 0, { tenantId, ...r });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
