@@ -172,6 +172,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/[workItemId]/links/[linkId]',
         'pm/work-items/[workItemId]/pages',
         'pm/work-items/refs',
+        'pm/work-items/rows',
         'pm/work-items/[workItemId]/ancestry',
         'pm/work-items/[workItemId]/goal',
         'pm/work-items/[workItemId]/milestone',

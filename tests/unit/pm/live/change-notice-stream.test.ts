@@ -14,13 +14,14 @@ import type { RequestContext } from '@/app-layer/types';
 import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import { pmNoticeKeysOf } from '@/lib/pm/live/notice-filter';
 
-function ctx(role: 'OWNER' | 'MEMBER' | 'VIEWER' | null, extra: Partial<RequestContext> = {}): RequestContext {
+function ctx(role: 'OWNER' | 'MEMBER' | 'VIEWER' | 'GUEST' | null, extra: Partial<RequestContext> = {}): RequestContext {
     return {
         requestId: 'r1',
         userId: 'u1',
         tenantId: 't1',
         heldModules: ['PM'],
         appPermissions: { ...(role ? pmPermissionsForRole(role) : {}) },
+        moduleRoles: role ? { PM: role } : {},
         ...extra,
     } as unknown as RequestContext;
 }
@@ -32,6 +33,10 @@ describe('opening a stream', () => {
         const holder = await openChangeNoticeStream(ctx('VIEWER'), 'sess-1');
         expect(mockAssertPm).toHaveBeenCalledWith(expect.anything(), ['pm', 'view'], 'PmChangeNoticeStream');
         expect(holder.viewer).toEqual({ userId: 'u1', keys: pmNoticeKeysOf(pmPermissionsForRole('VIEWER')), visibility: { kind: 'ALL' } });
+    });
+
+    it("holds the projects of the person's module role, by the policy every read asks", async () => {
+        expect((await openChangeNoticeStream(ctx('GUEST'), 'sess-1')).viewer.visibility).toEqual({ kind: 'GRANTED', projectIds: [] });
     });
 
     it('refuses an API key and an agent before the gate, and a request with no sign-in session', async () => {
