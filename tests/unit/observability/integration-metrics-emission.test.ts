@@ -142,6 +142,7 @@ import {
     recordNis2ExternalEvaluation,
     recordModuleOutboxDispatch,
     recordCodeSandboxReconcile,
+    recordInboundSignature,
 } from '@/lib/observability/integration-metrics';
 
 const addsTo = (instrument: string) =>
@@ -955,6 +956,17 @@ describe('module outbox and code sandbox reconciliation', () => {
         expect(addsTo('agentic.code_execution.sandbox_reconcile')).toEqual([
             { value: 1, attrs: { outcome: 'deleted' } },
             { value: 3, attrs: { outcome: 'kept' } },
+        ]);
+    });
+});
+
+describe('inbound Web Bot Auth signatures', () => {
+    it('counts each claim by surface, outcome and reason, and names nobody', () => {
+        recordInboundSignature({ surface: 'trust_center_page', outcome: 'verified', reason: 'none' });
+        recordInboundSignature({ surface: 'trust_center_download', outcome: 'invalid', reason: 'expired' });
+        expect(addsTo('web_bot_auth.inbound')).toEqual([
+            { value: 1, attrs: { surface: 'trust_center_page', outcome: 'verified', reason: 'none' } },
+            { value: 1, attrs: { surface: 'trust_center_download', outcome: 'invalid', reason: 'expired' } },
         ]);
     });
 });
