@@ -10,6 +10,7 @@ import {
     replaceAllMatches,
 } from '@/lib/audit-evidence-requests/find-replace';
 import { EVIDENCE_REQUEST_TEXT_MAX, EVIDENCE_REQUEST_TITLE_MAX } from '@/lib/audit-evidence-requests/rules';
+import { sanitizePlainText } from '@/lib/security/sanitize';
 
 const opts = (find: string, replacement: string, matchCase = false) => ({ find, replacement, matchCase });
 
@@ -67,10 +68,11 @@ describe('planReplace, against what a save stores (4UH)', () => {
     });
 
     it('judges the cleaned text, tags the text around the match completes included', () => {
-        const clean = (text: string) => text.replace(/<[^>]*>/g, '').trim();
+        // The usecase's own cleaning (`asSaved`), so the plan is judged on what a save would really store.
+        const clean = (text: string) => sanitizePlainText(text).trim();
         const plan = planReplace({ title: 'a X', description: null }, opts('X', '<b>'), ['title'], clean);
         expect(plan).toMatchObject({ titleAfter: 'a', refusal: null });
-        expect(planReplace({ title: 'X b>', description: null }, opts('X', '<'), ['title'], clean).refusal).toBe('TITLE_EMPTY');
+        expect(planReplace({ title: 'Xb>', description: null }, opts('X', '<'), ['title'], clean).refusal).toBe('TITLE_EMPTY');
     });
 });
 
