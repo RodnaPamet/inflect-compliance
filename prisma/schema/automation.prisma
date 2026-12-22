@@ -224,6 +224,18 @@ model IntegrationConnection {
   /// rung cannot be re-entered to inherit an old window's elapsed days.
   externalWriteModeSince DateTime?
 
+  /// The digest of the token Inflect ISSUED for this connection to call one of
+  /// our own outbound endpoints (`/api/mcp/entra-grant`,
+  /// `/api/mcp/entra-service-principal`): SHA-256 over the endpoint path and the
+  /// secret half, `outboundTokenHash` in `lib/integrations/outbound-endpoint.ts`.
+  ///
+  /// It is what tells an issued token from one typed into the connection form,
+  /// so it has ONE writer, `mintMcpServerToken`
+  /// (`tests/guards/outbound-token-hash-single-writer.test.ts`). NULL means no
+  /// token was issued, and those endpoints refuse the connection by name. Rows
+  /// from before the column stay NULL: nothing in them says who wrote the value.
+  outboundTokenHash String?
+
   /// #3864 — does this connection reach a third-party BUSINESS SYSTEM (an ERP,
   /// a finance or HR system of record) rather than a tool or directory?
   ///
