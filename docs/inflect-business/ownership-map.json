@@ -281,6 +281,7 @@
     "public:invite": {"owner": "PLATFORM"},
     "public:login": {"owner": "PLATFORM"},
     "public:no-tenant": {"owner": "PLATFORM"},
+    "public:pm-forms": {"owner": "PM", "note": "A9b2: a public PM intake form and its requester's confirmation page. The form page's usecase refuses (one 404) a workspace that does not hold PM; the confirmation page reads nothing."},
     "public:privacy": {"owner": "PLATFORM"},
     "public:reset-password": {"owner": "PLATFORM"},
     "public:tenants": {"owner": "PLATFORM"},

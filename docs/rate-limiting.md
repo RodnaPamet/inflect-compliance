@@ -95,8 +95,8 @@ budget and enforcement module under its own bucket namespace:
 | `/api/t/<slug>/devices/report` | `devreport` | IP |
 | `/vendor-assessment/**`, `/api/vendor-assessment/**` | `vendorassess` | IP |
 | `/crm-booking/<token>` | `crmbookingpage` | IP |
-| `/api/pm-intake/forms/<publicId>` | `pmintakeform` | IP (the handler adds 5 a minute and 30 an hour per IP and form, and the database counts the daily caps) |
-| `/api/pm-intake/confirm` | `pmintakeconfirm` | IP (the handler adds 10 a minute; the emailed token is never in a key) |
+| `/pm-forms/<publicId>`, `/api/pm-intake/forms/<publicId>` | `pmintakeform` | IP, the page and its submit together (the submit's handler adds 5 a minute and 30 an hour per IP and form, and the database counts the daily caps) |
+| `/pm-forms/confirm/<token>`, `/api/pm-intake/confirm` | `pmintakeconfirm` | IP (the POST's handler adds 10 a minute; the emailed token is never in a key) |
 | `GET`/`HEAD` on `/api/security/csp-report`, `/api/csp-report` | `cspreport` | IP |
 
 None of these are matched by `isApiReadRateLimited`, which stays scoped to

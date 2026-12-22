@@ -242,6 +242,7 @@ describe('owners', () => {
             'routes.page:erp',
             'routes.page:pm',
             'routes.public:crm-booking',
+            'routes.public:pm-forms',
             'schemaFiles.crm-automation.prisma',
             'schemaFiles.crm-channels.prisma',
             'schemaFiles.crm-marketing.prisma',

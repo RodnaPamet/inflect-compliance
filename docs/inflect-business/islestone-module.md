@@ -2048,7 +2048,8 @@ As built (A9b, public intake forms on the server):
   under `runWithoutRls({ reason: 'pm-public-intake-resolve' })`, in
   `usecases/pm/intake-public.ts` alone; the rest runs in the found workspace
   as its system user. The page's view (`getPublicIntakeForm`, for A9b2) holds
-  the form's name, definition and token, without the custom fields' ids.
+  the form's name, definition, language and token, without the custom fields'
+  ids.
 - **The gates, in Islestone's order** (`lib/pm/intake/public/http.ts`, then the
   usecase): the switch; 5 posts a minute and 30 an hour per address and form;
   no cross-site post (403); `application/json` only (415); a 64 KB body read
@@ -2081,11 +2082,44 @@ As built (A9b, public intake forms on the server):
 - **Changed from Islestone**: the trap's made-up reference uses a real
   reference's alphabet (Islestone's is hexadecimal, which a script could tell
   apart); the fast-check properties are drawn from fixed seeds.
-- **Built later**: the public pages `/pm-forms/<publicId>` and
-  `/pm-forms/confirm/<token>`, and the builder's public settings (A9b2);
-  blocked senders, asked after the form's lock and answered like the trap, with
+- **Built later**: blocked senders, asked after the form's lock and answered like the trap, with
   inbound email (A9c); the notify list's bell (A12); automation events (A35).
   The daily cap is a column with no setting, as in Islestone.
+
+As built (A9b2, the public form pages and the builder's public settings):
+- **`/pm-forms/<publicId>`** (`src/app/pm-forms/`, public in
+  `PUBLIC_PATH_PREFIXES`, metered with its submit): the form's own name, text
+  and questions, rendered by the members' form's component
+  (`IntakeFormRenderer`, given the form's requester rules), then the success
+  screen with the reference, the confirmation text and what happens about
+  email. The browser solves the proof-of-work while the person types. A form
+  that is not open is the framework's 404, the same page as any unknown
+  address. It reads no session and sends no cookie.
+- **`/pm-forms/confirm/<token>`**: a button that POSTs the emailed token.
+  Opening it changes and reads nothing, so it cannot tell a valid token from
+  any other; closed with public forms.
+- **Language**: both are in the workspace's language, as every page this
+  product serves to someone outside a workspace (#5996), where Islestone uses
+  the reader's cookie. The confirmation link names the email's language
+  (`?lang=`), because asking the token's workspace would tell a valid token
+  apart. Each page carries only its own part of the catalogue
+  (`PUBLIC_INTAKE_MESSAGE_PATHS`).
+- **Refusals are the page's own sentences**, in that language: a refused
+  field through `fieldRefusalKey` (the members' form too, which showed the
+  schema's and zod's English), a refused send by its status and code. The
+  API's messages are never shown.
+- **Not indexed, no referrer**, and a page load's log line holds
+  `/pm-forms/[token]`, never the id or the token (`CAPABILITY_PARENTS`).
+- **Settings → Intake**: the builder asks who can send requests (offered while
+  `PM_INTAKE_PUBLIC_FORMS` is open, or to turn a public form back into a
+  members' one) and, for a public form, whether it asks for a name and an
+  address; its preview is the public page's form. A published public form
+  offers its link to copy, and every form says whether it is for members or
+  public.
+- **Intake**: a public request's detail names its requester as they gave
+  themselves (or says they are from outside), their address and whether they
+  asked for and confirmed email updates; the decline dialog says who is sent
+  the explanation.
 
 As built (A10a, waiting on):
 - **The person an item waits on**: `WorkItem.waitingOnUserId`, beside the

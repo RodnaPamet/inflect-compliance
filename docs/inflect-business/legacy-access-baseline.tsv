@@ -1823,6 +1823,8 @@ public	invite/result	-	UNGATED	UNGATED	UNGATED
 public	login	-	UNGATED	UNGATED	UNGATED
 public	login/sso-complete	-	UNGATED	UNGATED	UNGATED
 public	no-tenant	-	UNGATED	UNGATED	UNGATED
+public	pm-forms/[publicId]	-	REFUSE	REFUSE	REFUSE
+public	pm-forms/confirm/[token]	-	UNGATED	UNGATED	UNGATED
 public	privacy	-	UNGATED	UNGATED	UNGATED
 public	reset-password	-	UNGATED	UNGATED	UNGATED
 public	tenants	-	UNGATED	UNGATED	UNGATED
