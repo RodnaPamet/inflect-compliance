@@ -11,6 +11,6 @@ export const dynamic = 'force-dynamic';
  */
 export default async function PmGoalPage({ params }: { params: Promise<{ tenantSlug: string; goalId: string }> }) {
     const { tenantSlug, goalId } = await params;
-    const { detail, goalOptions, affordances } = await goalPageContext(tenantSlug, decodeURIComponent(goalId));
-    return <GoalView key={detail.goal.id} initialDetail={detail} goalOptions={goalOptions} affordances={affordances} back={{ smart: true }} />;
+    const { detail, goalOptions, affordances, forecast } = await goalPageContext(tenantSlug, decodeURIComponent(goalId));
+    return <GoalView key={detail.goal.id} initialDetail={detail} goalOptions={goalOptions} affordances={affordances} forecast={forecast} back={{ smart: true }} />;
 }

@@ -9,6 +9,7 @@
  * viewer without `pm_projects.view`.
  */
 import { getTenantCtx } from '@/app-layer/context';
+import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
 import { milestoneAffordances } from '@/app-layer/policies/pm/milestone';
 import { savedViewAffordances } from '@/app-layer/policies/pm/saved-view';
 import { getMilestone, listMilestones } from '@/app-layer/usecases/pm/milestone';
@@ -49,6 +50,8 @@ export async function milestonePageContext(
     workItemAffordances: WorkItemAffordances;
     affordances: MilestoneAffordances;
     savedViews: SavedViewAffordances | null;
+    /** Whether the page shows its forecast (A23c; `mayViewAnalytics`). */
+    forecast: boolean;
 }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
@@ -62,6 +65,7 @@ export async function milestonePageContext(
             workItemAffordances: workItemAffordances(ctx),
             affordances: milestoneAffordances(ctx),
             savedViews: holdsPmKey(ctx, 'pm_views', 'view') ? savedViewAffordances(ctx) : null,
+            forecast: mayViewAnalytics(ctx),
         };
     });
 }

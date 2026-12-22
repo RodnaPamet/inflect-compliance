@@ -8,6 +8,7 @@
  * cycle they cannot see, is a 404.
  */
 import { getTenantCtx } from '@/app-layer/context';
+import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
 import { cycleAffordances } from '@/app-layer/policies/pm/cycle';
 import { savedViewAffordances } from '@/app-layer/policies/pm/saved-view';
 import { getCycle, listCycles } from '@/app-layer/usecases/pm/cycle';
@@ -37,6 +38,8 @@ export async function cyclePageContext(
     workItemAffordances: WorkItemAffordances;
     affordances: CycleAffordances;
     savedViews: SavedViewAffordances | null;
+    /** Whether the page shows its forecast (A23c; `mayViewAnalytics`). */
+    forecast: boolean;
 }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
@@ -49,6 +52,7 @@ export async function cyclePageContext(
             workItemAffordances: workItemAffordances(ctx),
             affordances: cycleAffordances(ctx),
             savedViews: holdsPmKey(ctx, 'pm_views', 'view') ? savedViewAffordances(ctx) : null,
+            forecast: mayViewAnalytics(ctx),
         };
     });
 }
