@@ -1183,6 +1183,10 @@ api	personnel/[employeeId]/manager	PUT	ADMIT	ADMIT	REFUSE
 api	pm/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	pm/[probe]	POST	REFUSE	REFUSE	REFUSE
 api	pm/access	GET	REFUSE	REFUSE	REFUSE
+api	pm/analytics/counts	GET	REFUSE	REFUSE	REFUSE
+api	pm/analytics/durations	GET	REFUSE	REFUSE	REFUSE
+api	pm/analytics/flow	GET	REFUSE	REFUSE	REFUSE
+api	pm/analytics/throughput	GET	REFUSE	REFUSE	REFUSE
 api	pm/billable-rates	GET	REFUSE	REFUSE	REFUSE
 api	pm/billable-rates/[rateId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/billable-rates/workspace	PUT	REFUSE	REFUSE	REFUSE
