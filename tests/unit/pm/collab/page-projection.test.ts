@@ -1,0 +1,113 @@
+/**
+ * A PM page's projections and the shared schema (Islestone module A25;
+ * Islestone's `tests/unit/pages/projection.test.ts`, sub-phase 4.1b, same
+ * licensor; its owner decisions 345 and 351): what a forged state can hold
+ * never reaches a projection; the three added blocks project; the link
+ * check is the sanitiser's schemes; the server-side transform.
+ */
+import * as Y from 'yjs';
+import { getSchema } from '@tiptap/react';
+
+import { itemTextSchemaExtensions } from '@/lib/pm/item-text-schema';
+import { isAllowedPageUri } from '@/lib/pm/link-uri';
+import { pageSchema, projectDoc, projectDocumentJson, projectState, replaceDocContent } from '@/lib/pm/pages/projection';
+import { PAGE_SCHEMA_REVISION, pageSchemaExtensions } from '@/lib/pm/pages/schema';
+
+function para(text: string, marks?: unknown[]) {
+    return { type: 'paragraph', content: [{ type: 'text', text, ...(marks ? { marks } : {}) }] };
+}
+
+describe('the page schema', () => {
+    it("holds decision 351's blocks, and nothing for images, external embeds or checkbox lists", () => {
+        const nodes = Object.keys(pageSchema().nodes).sort();
+        expect(nodes).toEqual(
+            [
+                'blockquote', 'bulletList', 'callout', 'codeBlock', 'details', 'detailsContent', 'detailsSummary', 'doc', 'hardBreak', 'heading', 'horizontalRule', 'listItem', 'orderedList',
+                'paragraph', 'table', 'tableCell', 'tableHeader', 'tableOfContents', 'tableRow', 'text',
+            ].sort(),
+        );
+        expect(Object.keys(pageSchema().marks).sort()).toEqual(['bold', 'code', 'italic', 'link', 'strike']);
+        expect(PAGE_SCHEMA_REVISION).toBe(1);
+    });
+
+    it('item text is its own smaller set: no table, toggle, callout or table of contents', () => {
+        const nodes = Object.keys(getSchema(itemTextSchemaExtensions()).nodes);
+        for (const n of ['table', 'details', 'callout', 'tableOfContents']) expect(nodes).not.toContain(n);
+        for (const n of ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak']) expect(nodes).toContain(n);
+        expect(getSchema(pageSchemaExtensions()).nodes.callout).toBeDefined();
+    });
+
+    it("keeps a link only in the sanitiser's schemes or a same-origin path", () => {
+        for (const ok of ['https://example.com/a', 'http://x.test', 'mailto:a@b.test', 'tel:+3592000', '/t/acme/pages/p1', 'HTTPS://EXAMPLE.COM']) expect(isAllowedPageUri(ok)).toBe(true);
+        for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'java\tscript:alert(1)', 'data:text/html,x', 'vbscript:x', '//evil.test', '/\\evil.test', 'ftp://x', '', ' ', 'x'.repeat(3000), 42, null]) {
+            expect(isAllowedPageUri(bad)).toBe(false);
+        }
+    });
+});
+
+describe('projections', () => {
+    it('drops unknown nodes, marks and attributes and refused links, and counts them', () => {
+        const out = projectDocumentJson({
+            type: 'doc',
+            content: [
+                para('click', [{ type: 'link', attrs: { href: 'javascript:alert(1)', onclick: 'x' } }]),
+                para('safe', [{ type: 'link', attrs: { href: 'https://ok.test', target: '_top', class: 'evil' } }, { type: 'underline' }]),
+                { type: 'script', content: [{ type: 'text', text: 'evil body' }] },
+                { type: 'heading', attrs: { level: 9, onmouseover: 'x', id: 'bad id!' }, content: [{ type: 'text', text: 'Title' }] },
+                { type: 'codeBlock', attrs: { language: 'js' }, content: [{ type: 'text', text: 'code()' }] },
+                { type: 'callout', attrs: { tone: 'shouting' }, content: [para('note')] },
+            ],
+        });
+        expect(out.ok).toBe(true);
+        if (!out.ok) return;
+        const json = JSON.stringify(out.contentJson);
+        expect(json).not.toMatch(/javascript|onclick|evil|script|underline|onmouseover|_top|"js"/);
+        expect(json).toContain('https://ok.test');
+        expect(out.drops).toEqual({ nodes: 1, marks: 1, attributes: 4, links: 1 });
+        expect(out.plainText).toBe('click\nsafe\nTitle\ncode()\nnote');
+        expect(json).toContain('"tone":"info"');
+    });
+
+    it('projects the three added blocks', () => {
+        const out = projectDocumentJson({
+            type: 'doc',
+            content: [
+                { type: 'tableOfContents' },
+                { type: 'heading', attrs: { level: 2, id: 'h-1', 'data-toc-id': 'h-1' }, content: [{ type: 'text', text: 'Section' }] },
+                { type: 'details', content: [{ type: 'detailsSummary', content: [{ type: 'text', text: 'More' }] }, { type: 'detailsContent', content: [para('Hidden')] }] },
+                { type: 'callout', attrs: { tone: 'warning' }, content: [para('Careful')] },
+            ],
+        });
+        expect(out.ok && out.plainText).toBe('Section\nMore\nHidden\nCareful');
+        expect(out.ok && JSON.stringify(out.contentJson)).toContain('"tableOfContents"');
+    });
+
+    it('refuses, rather than stores, a structure the schema refuses', () => {
+        const out = projectDocumentJson({ type: 'doc', content: [{ type: 'tableRow', content: [] }] });
+        expect(out.ok).toBe(false);
+    });
+
+    it('drops nesting past the depth cap', () => {
+        let node: Record<string, unknown> = para('deep');
+        for (let i = 0; i < 80; i++) node = { type: 'blockquote', content: [node] };
+        const out = projectDocumentJson({ type: 'doc', content: [node] });
+        expect(out.drops.nodes).toBeGreaterThan(0);
+        // What is left is empty quotes the schema refuses: no projection at all, never the deep text.
+        expect(out.ok ? out.plainText : '').not.toContain('deep');
+    });
+
+    it("reads a forged Yjs state, and the server-side transform replaces the page's content", () => {
+        const doc = new Y.Doc();
+        const fragment = doc.getXmlFragment('default');
+        const p = new Y.XmlElement('paragraph');
+        const t = new Y.XmlText();
+        t.insert(0, 'hello', { link: { href: 'javascript:x' } });
+        p.insert(0, [t]);
+        fragment.insert(0, [p, new Y.XmlElement('iframe')]);
+        const projected = projectState(Y.encodeStateAsUpdate(doc));
+        expect(projected.ok && JSON.stringify(projected.contentJson)).toBe('{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hello"}]}]}');
+        expect(replaceDocContent(doc, { type: 'doc', content: [para('replaced')] })).toBe(true);
+        expect(projectDoc(doc).ok && (projectDoc(doc) as { plainText: string }).plainText).toBe('replaced');
+        expect(replaceDocContent(doc, { type: 'doc', content: [{ type: 'tableRow' }] })).toBe(false);
+    });
+});
