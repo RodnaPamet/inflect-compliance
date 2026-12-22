@@ -424,8 +424,8 @@ agentic IAM rule that a later break is a finding.
       one usable Ed25519 key. It does not mean that the directory's own
       response signature was checked, that the keys are this agent's, or that
       the agent signs with them. A definitive failure opens the finding at
-      once; no answer, or a 5xx, only after two failed daily checks. It closes
-      on a later valid read, or when a person withdraws the agent's last live
+      once; no answer, a 5xx or a "try again" answer, only after two failed
+      daily checks. It closes on a later valid read, or when a person withdraws the agent's last live
       envelope; clearing or changing the address, or an envelope that expires,
       holds it. A spending agent with no directory recorded raises nothing and
       reads "not recorded". Deviation, stated: each check reads the directory

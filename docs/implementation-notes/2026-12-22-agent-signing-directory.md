@@ -38,7 +38,7 @@ job, daily at 06:19 UTC ──────┤
   | A read finds | With a live envelope | Without one |
   | --- | --- | --- |
   | a definitive failure (refused, 4xx, wrong media type, too large, malformed, no usable key) | opens at once | nothing |
-  | no answer in time, unreachable, 5xx | opens on the second failed daily check in a row | nothing |
+  | no answer in time, unreachable, 5xx, or "try again" (408, 425, 429) | opens on the second failed daily check in a row | nothing |
   | valid | closes | closes |
 
   A person withdrawing the agent's last live envelope also closes it, on the

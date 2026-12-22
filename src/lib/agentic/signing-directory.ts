@@ -98,14 +98,18 @@ export function readingOf(result: DirectoryFetchResult): SigningDirectoryReading
 /** DAILY checks that must fail in a row before a failure that may pass by itself is a finding. */
 export const TRANSIENT_FAILURES_BEFORE_FINDING = 2;
 
+/** The client-error answers that ask the caller to try again later: timed out, too early, too many requests. */
+const TRY_AGAIN_STATUSES: ReadonlySet<number> = new Set([408, 425, 429]);
+
 /**
- * Whether a failure may pass by itself: nobody answered, or the server said the
- * fault was its own. Every other answer is about the directory, and stays true
- * until somebody changes it.
+ * Whether a failure may pass by itself: nobody answered, the server said the
+ * fault was its own, or it asked for the request again later. Every other
+ * answer is about the directory, and stays true until somebody changes it.
  */
 export function isTransientFailure(reading: Pick<SigningDirectoryReading, 'outcome' | 'httpStatus'>): boolean {
     if (reading.outcome === 'TIMEOUT' || reading.outcome === 'UNREACHABLE') return true;
-    return reading.outcome === 'HTTP_ERROR' && reading.httpStatus !== null && reading.httpStatus >= 500;
+    if (reading.outcome !== 'HTTP_ERROR' || reading.httpStatus === null) return false;
+    return reading.httpStatus >= 500 || TRY_AGAIN_STATUSES.has(reading.httpStatus);
 }
 
 export const SIGNING_DIRECTORY_FINDING_SOURCE_KIND = 'AGENT_SIGNING_DIRECTORY_INVALID';

@@ -39,7 +39,7 @@ const DEFINITIVE = [
     reading('HTTP_ERROR', 403),
 ];
 /** Failures that may pass by themselves. */
-const TRANSIENT = [reading('TIMEOUT'), reading('UNREACHABLE'), reading('HTTP_ERROR', 500), reading('HTTP_ERROR', 503)];
+const TRANSIENT = [reading('TIMEOUT'), reading('UNREACHABLE'), ...[408, 425, 429, 500, 503].map((status) => reading('HTTP_ERROR', status))];
 
 const plan = (over: Partial<Parameters<typeof planSigningDirectoryFinding>[0]>) =>
     planSigningDirectoryFinding({
