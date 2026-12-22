@@ -45,6 +45,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/labels/[labelId]',
         'pm/members',
         'pm/members/[userId]/billable-rates',
+        'pm/members/[userId]/capacity',
+        'pm/members/[userId]/capacity/[capacityId]',
         'pm/notification-preferences',
         'pm/pages',
         'pm/pages/[pageId]',
@@ -112,6 +114,9 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/time-entries/[timeEntryId]',
         'pm/time-entries/timer',
         'pm/time-entries/timer/stop',
+        'pm/time-off',
+        'pm/time-off/days',
+        'pm/time-off/days/remove',
         'pm/time-settings',
         'pm/time-totals',
         'pm/time-totals/export',
@@ -178,6 +183,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/working-calendar',
         'pm/working-calendar/holidays',
         'pm/working-calendar/holidays/[holidayId]',
+        'pm/workload-settings',
+        'pm/workload/members',
     ],
     // The module's section of the admin console (A4a; decision 822): its own
     // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config

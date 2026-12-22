@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
- * `ringWatchers`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`). Nothing is written there: the
+ * `ringWatchers`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -488,4 +488,41 @@ export async function remindToSubmit(db: PrismaTx, ctx: RequestContext, userIds:
         dedupeKey: bellKeys.timesheetReminder(ctx.tenantId, weekStart, userId),
     }));
     return (await writePmBells(db, ctx.tenantId, bells)).count;
+}
+
+// ─── Time off ─────────────────────────────────────────────────────────────
+
+/** Up to this many dates are named one by one; more are a count and a range. */
+const TIME_OFF_DAYS_NAMED = 3;
+
+const TIME_OFF_KINDS = {
+    set: { few: 'PM_TIME_OFF_SET', many: 'PM_TIME_OFF_SET_MANY' },
+    removed: { few: 'PM_TIME_OFF_REMOVED', many: 'PM_TIME_OFF_REMOVED_MANY' },
+} as const satisfies Record<string, { few: PmBellKind; many: PmBellKind }>;
+
+/**
+ * Somebody else recorded or removed a person's time off (A21a; Islestone's
+ * decision 300): that person, while they may see the Workload page. Who and the
+ * dates (`days`, `YYYY-MM-DD`, ascending), NEVER the type: "Sick" is health
+ * data. Nobody, when the person changed their own.
+ */
+export function ringTimeOffChanged(db: PrismaTx, ctx: RequestContext, userId: string, change: keyof typeof TIME_OFF_KINDS, days: readonly string[]): void {
+    if (userId === ctx.userId || days.length === 0) return;
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const reachable = await PmMemberRepository.activeUserIdsWho(after, ctx, [userId], (p) => p.pm_workload.view);
+            if (!reachable.has(userId)) return;
+            const who = (await PmMemberRepository.contactsOf(after, ctx, [ctx.userId])).get(ctx.userId)?.name ?? SOMEBODY;
+            const few = days.length <= TIME_OFF_DAYS_NAMED;
+            await writePmBells(after, ctx.tenantId, [
+                {
+                    kind: TIME_OFF_KINDS[change][few ? 'few' : 'many'],
+                    userId,
+                    params: few ? { who, days: days.join(', ') } : { who, count: String(days.length), from: days[0]!, to: days.at(-1)! },
+                    linkUrl: tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/pm/workload'),
+                    dedupeKey: bellKeys.timeOffChanged(ctx.tenantId, userId, change, ctx.requestId),
+                },
+            ]);
+        }).then(() => undefined),
+    );
 }

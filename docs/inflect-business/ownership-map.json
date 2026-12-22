@@ -1613,6 +1613,7 @@
     "pm-scheduling.prisma": "PM",
     "pm-time.prisma": "PM",
     "pm-work.prisma": "PM",
+    "pm-workload.prisma": "PM",
     "policy.prisma": "GRC",
     "processes.prisma": "GRC",
     "questionnaire.prisma": "GRC",
