@@ -73,7 +73,7 @@ export function SignOffBlock({ record, section, position, nameOf }: { record: Ch
                     variant="secondary"
                     className="min-h-11"
                     text={signOff.signerUserId === null ? t('nameSigner') : t('changeSigner')}
-                    aria-label={t('nameSignerFor', { section: section.title })}
+                    aria-label={signOff.signerUserId === null ? t('nameSignerFor', { section: section.title }) : t('changeSignerOf', { section: section.title })}
                     onClick={() => {
                         setSignerId(signOff.signerUserId);
                         setNaming(true);
