@@ -15,6 +15,7 @@ import { useState } from 'react';
 
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { Button } from '@/components/ui/button';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import type { BurnUpMeasureName, CycleAffordances, CycleData, SavedViewAffordances } from '@/lib/pm/work-items/types';
 
@@ -47,7 +48,7 @@ function CycleSummary({ cycle, affordances }: { cycle: CycleData; affordances: C
     return (
         <div className="space-y-default" data-testid="pm-cycle-summary">
             <div className="flex flex-wrap items-start justify-between gap-default">
-                <dl className="grid grid-cols-2 gap-default sm:grid-cols-5" aria-label={tSummary('stats.label')}>
+                <dl className="grid grid-cols-2 gap-default sm:flex" aria-label={tSummary('stats.label')}>
                     <Stat label={tSummary('stats.scope')} value={cycle.counts.scope} />
                     <Stat label={tSummary('stats.started')} value={cycle.counts.started} />
                     <Stat label={tSummary('stats.completed')} value={cycle.counts.completed} />
@@ -106,7 +107,7 @@ export function CycleView({
         <WorkItemsView
             scope={{ teamId: cycle.teamId, cycleId: cycle.id }}
             title={cycleTitle(tCycle, cycle)}
-            description={tCycle('subtitle', { team: teamName, start: cycle.startsOn, end: cycle.endsOn, status: tCycle(`status.${cycle.status}`) })}
+            description={tCycle('subtitle', { team: teamName, start: formatDate(cycle.startsOn), end: formatDate(cycle.endsOn), status: tCycle(`status.${cycle.status}`) })}
             viewKey={`cycle:${cycle.id}`}
             back={back}
             savedViews={savedViews}
