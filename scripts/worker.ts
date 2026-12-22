@@ -102,6 +102,15 @@ if (process.env.NODE_ENV === 'production') {
             process.exit(1);
         }
 
+        // The worker runs the PM module's calendar sync (Islestone module
+        // A18a): refuse the switch without a provider's credentials.
+        const { checkProductionPmCalendarSync } = await import('../src/lib/security/startup-pm-calendar-sync-check');
+        const calendarSync = checkProductionPmCalendarSync(process.env);
+        if (!calendarSync.ok) {
+            log.fatal('[startup] FATAL: ' + calendarSync.reason);
+            process.exit(1);
+        }
+
         log.info('encryption key check passed (presence + sentinel round-trip)');
     })();
 }

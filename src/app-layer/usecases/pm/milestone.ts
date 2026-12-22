@@ -44,6 +44,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { MilestoneData, MilestoneProgress, ViewMilestone } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { ringWatchers } from './bells';
+import { syncCalendars } from './calendar-sync-enqueue';
 import { cycleToday } from './cycle';
 import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
@@ -212,6 +213,7 @@ export async function updateMilestone(ctx: RequestContext, projectId: string, mi
         }
         if (changedFields.length > 0) {
             await MilestoneRepository.update(db, ctx, m, data);
+            syncCalendars(db, ctx, 'workspace');
             await logEvent(db, ctx, {
                 action: 'MILESTONE_UPDATED',
                 entityType: 'Milestone',
@@ -263,6 +265,7 @@ export async function deleteMilestone(ctx: RequestContext, projectId: string, mi
             });
         }
         await MilestoneRepository.delete(db, ctx, m);
+        syncCalendars(db, ctx, 'workspace');
         await logEvent(db, ctx, {
             action: 'MILESTONE_DELETED',
             entityType: 'Milestone',
