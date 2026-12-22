@@ -20,6 +20,10 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/roadmap', 'pm/roadmap/goals', 'pm/roadmap/goals/[goalId]', 'pm/roadmap/initiatives', 'pm/roadmap/initiatives/[initiativeId]', 'pm/time', 'pm/time/timesheets', 'pm/time/totals', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
+        'pm/analytics/counts',
+        'pm/analytics/durations',
+        'pm/analytics/flow',
+        'pm/analytics/throughput',
         'pm/billable-rates',
         'pm/billable-rates/[rateId]',
         'pm/billable-rates/workspace',
