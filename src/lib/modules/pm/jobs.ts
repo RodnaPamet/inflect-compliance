@@ -21,6 +21,7 @@ import type { PageVersionCompactionResult } from '@/app-layer/usecases/pm/page-v
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
 import type { SearchIndexRebuildRun } from '@/app-layer/usecases/pm/search-index';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
+import type { AttemptOutcome, WebhookUpkeepResult } from '@/app-layer/usecases/pm/webhook-delivery';
 import type { CalendarSyncOutcome } from '@/lib/pm/calendar-sync/metrics';
 
 /** Purge one workspace's items and projects deleted past the window (`pm-work-item-purge`). */
@@ -259,4 +260,20 @@ export async function runPmApiIdempotencyPurge(payload: { tenantId: string }): P
     const { purgeExpiredIdempotentRequests } = await import('@/app-layer/usecases/pm/api-idempotency');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-api-idempotency-purge' });
     return { purged: await purgeExpiredIdempotentRequests(ctx, new Date()) };
+}
+
+/** One attempt of one webhook delivery (`pm-webhook-delivery`, A37c). */
+export async function runPmWebhookDelivery(payload: { tenantId: string; deliveryId: string }): Promise<AttemptOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { attemptWebhookDelivery } = await import('@/app-layer/usecases/pm/webhook-delivery');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-webhook-delivery' });
+    return attemptWebhookDelivery(ctx, payload.deliveryId);
+}
+
+/** One workspace's webhook upkeep and its log's purge (`pm-webhook-upkeep`, A37c). */
+export async function runPmWebhookUpkeep(payload: { tenantId: string }): Promise<WebhookUpkeepResult> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { maintainWebhookDeliveries } = await import('@/app-layer/usecases/pm/webhook-delivery');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-webhook-upkeep' });
+    return maintainWebhookDeliveries(ctx);
 }
