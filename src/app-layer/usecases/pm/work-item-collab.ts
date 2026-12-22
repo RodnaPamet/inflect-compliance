@@ -24,8 +24,9 @@
  *     comments, newest first, one keyset page over `(createdAt, id)`; the
  *     entries name changed fields, never a description or a comment's text.
  *
- * Islestone's later branches (attachments, search vectors, automation events)
- * wait for their areas.
+ * A comment's search vector is written, or removed, in the transaction that
+ * writes or deletes its text (A11a). Islestone's later branches (attachments,
+ * automation events) wait for their areas.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
@@ -38,6 +39,7 @@ import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/reposito
 import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
@@ -103,6 +105,7 @@ export async function addComment(ctx: RequestContext, workItemId: string, input:
     const { created, mentions } = await runInPmContext(ctx, async (db) => {
         const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const row = await CommentRepository.create(db, ctx, workItemId, { body: text.plainText, bodyJson: text.json });
+        await SearchVectorRepository.replaceForSource(db, ctx, { workItemId, commentId: row.id }, text.plainText);
         await logEvent(db, ctx, {
             action: 'COMMENT_ADDED',
             entityType: 'PmComment',
@@ -134,6 +137,7 @@ export async function editComment(ctx: RequestContext, workItemId: string, comme
         // State, not authority: refused, not audited (Islestone's decision 113).
         if (isMarkedAnswer(comment, item)) throw new ConflictError("This comment is the work item's answer. Clear the answer first, then edit it.", { reason: 'ANSWER_LOCKED' });
         await CommentRepository.edit(db, ctx, workItemId, commentId, { body: text.plainText, bodyJson: text.json });
+        await SearchVectorRepository.replaceForSource(db, ctx, { workItemId, commentId }, text.plainText);
         await logEvent(db, ctx, {
             action: 'COMMENT_EDITED',
             entityType: 'PmComment',
@@ -160,6 +164,7 @@ export async function deleteComment(ctx: RequestContext, workItemId: string, com
         }
         if (isMarkedAnswer(comment, item)) throw new ConflictError("This comment is the work item's answer. Clear the answer first, then delete it.", { reason: 'ANSWER_LOCKED' });
         await CommentRepository.softDelete(db, ctx, workItemId, commentId);
+        await SearchVectorRepository.removeForSource(db, ctx, { workItemId, commentId });
         await MentionRepository.removeForComment(db, ctx, workItemId, commentId);
         // An administrator removing someone else's comment is moderation, and the trail says so.
         const moderation = basis === 'moderation';
