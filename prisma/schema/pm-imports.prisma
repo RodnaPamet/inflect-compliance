@@ -12,14 +12,16 @@
 //    `ImportPersonMatch` — a source person and the member, or nobody, they map
 //    to (decision 728).
 //
-//  A connected source with a credential (`ImportSource`) and a source's own
-//  history of an item (`ImportedChange`) come with Jira (A39d); a CSV file is
-//  its own source and has neither.
+//    `ImportSource` — a connected Jira Cloud site and its credential (A39d;
+//    decisions 720 to 722). A CSV file is its own source and has none.
+//    `ImportedChange` — one change the source recorded on an item before it was
+//    imported, kept as data (A39d; decision 730).
 //
 //  What Prisma cannot declare (the CHECKs, one import in progress a workspace,
 //  the transition record's arrival row and its partial indexes, row-level
-//  security with the module-visibility policy, the grants) lives in migration
-//  `20270126110000_pm_imports`.
+//  security with the module-visibility policy, the grants, an imported change
+//  written once) lives in migrations `20270126110000_pm_imports` and
+//  `20270130100000_pm_import_sources`.
 // ─────────────────────────────────────────────────────────────────
 
 /// Where an import reads from. LINEAR is A40's.
@@ -84,15 +86,53 @@ enum ImportPersonMatchBasis {
   @@schema("pm")
 }
 
+/// A connected source and its credential (Islestone's decisions 720 to 722): the workspace's, connected by a person.
+/// The credential goes when a person removes the source, when who connected it leaves the workspace, and after 30
+/// days unused; the row stays for the imports that name it.
+model ImportSource {
+  id                  String           @id @default(cuid())
+  tenantId            String
+  kind                ImportSourceKind
+  /// The Jira site's host (`<name>.atlassian.net`).
+  sourceHost          String
+  /// Jira's cloud id.
+  sourceWorkspaceId   String
+  /// 1 to 100 characters, sanitised (CHECK).
+  label               String
+  /// ENCRYPTED (manifest): the account's address, its API token and the route that answered. NULL once removed (CHECK).
+  credentialEncrypted String?
+  /// The token's last four characters, for the list of connected sources.
+  credentialHint      String?
+  /// Who connected it; no FK: cleared with the credential when they leave.
+  connectedByUserId   String?
+  lastUsedAt          DateTime?
+  /// When the source refused the credential; cleared by connecting it again.
+  refusedAt           DateTime?
+  removedAt           DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  imports WorkImport[]
+
+  @@unique([id, tenantId])
+  /// The workspace's connected sources, a few rows: every read of them is a filter on it.
+  @@index([tenantId, createdAt])
+  @@schema("pm")
+}
+
 /// One import (Islestone's decision 741: "Import"; never Run, Job, Execution, Migration or Sync).
 model WorkImport {
   id                String           @id @default(cuid())
   tenantId          String
+  /// The connected source it reads (a CSV file is its own: NULL).
+  importSourceId    String?
   sourceKind        ImportSourceKind
   status            WorkImportStatus @default(MAPPING)
-  /// The source's identity for `ImportedEntity`: the CSV file's SHA-256.
+  /// The source's identity for `ImportedEntity`: the CSV file's SHA-256, or Jira's cloud id.
   sourceWorkspaceId String
-  /// ENCRYPTED (manifest): the scope (a CSV file's name, encoding, delimiter, header and first rows).
+  /// ENCRYPTED (manifest): the scope (a CSV file's name, encoding, delimiter, header and first rows; a Jira project,
+  /// its filter, its catalogue and how far the dry run has read it).
   scopeEncrypted    String
   /// ENCRYPTED (manifest): the person's mapping, versioned with the import.
   mappingEncrypted  String?
@@ -128,6 +168,7 @@ model WorkImport {
   updatedAt         DateTime         @updatedAt
 
   tenant Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  source ImportSource?        @relation(fields: [importSourceId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
   staged ImportStagedEntity[]
   people ImportPersonMatch[]
 
@@ -168,7 +209,7 @@ model ImportedEntity {
   id                String           @id @default(cuid())
   tenantId          String
   sourceKind        ImportSourceKind
-  /// A CSV file's SHA-256.
+  /// A CSV file's SHA-256, or Jira's cloud id.
   sourceWorkspaceId String
   entityKind        ImportEntityKind
   sourceEntityId    String
@@ -198,6 +239,8 @@ model ImportedEntity {
   @@index([tenantId, firstImportId, id])
   /// The palette's and a parent cell's lookup by a source key (Islestone's decision 840).
   @@index([tenantId, sourceKey])
+  /// What a row came from: an item's source, and a file's check, which rings nobody for an imported one (A39d).
+  @@index([tenantId, recordId])
   @@schema("pm")
 }
 
@@ -206,7 +249,7 @@ model ImportPersonMatch {
   id                   String                 @id @default(cuid())
   tenantId             String
   workImportId         String
-  /// The source person's identity, never their address: a CSV file's is `hashForLookup` of what the file wrote.
+  /// The source person's identity, never their address: `hashForLookup` of what the file wrote, or of Jira's account id.
   sourceUserId         String
   /// ENCRYPTED (manifest): the source's display name.
   displayNameEncrypted String
@@ -221,5 +264,28 @@ model ImportPersonMatch {
   import WorkImport @relation(fields: [workImportId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
   @@unique([tenantId, workImportId, sourceUserId])
+  @@schema("pm")
+}
+
+/// One change the source recorded on an item before it was imported (Islestone's decision 730: "Imported change").
+/// The source's history, never the module's: no transition, audit entry or analytics reads it.
+model ImportedChange {
+  id              String   @id @default(cuid())
+  tenantId        String
+  workItemId      String
+  /// The import that brought it; no FK.
+  workImportId    String
+  occurredAt      DateTime
+  /// Its place among the changes the import read for the item.
+  ordinal         Int
+  /// ENCRYPTED (manifest): who, which field, from and to, as names.
+  changeEncrypted String
+  createdAt       DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem @relation("PmWorkItemImportedChanges", fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// An item's imported changes in the order they happened, a page at a time.
+  @@index([tenantId, workItemId, occurredAt, id])
   @@schema("pm")
 }

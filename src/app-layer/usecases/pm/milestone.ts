@@ -113,6 +113,11 @@ function cleanName(raw: string): string {
     return name;
 }
 
+/** The name a Jira version's milestone takes: a milestone's own rules, cut to its bound, since the source allows longer ones. */
+export function importedMilestoneName(raw: string): string {
+    return sanitizePlainText(raw).replace(/[\r\n\t]+/g, ' ').trim().slice(0, MILESTONE_NAME_MAX).trim() || 'Version';
+}
+
 function nameTaken(name: string): never {
     throw new ConflictError(`This project already has a milestone named ${name}.`, { reason: 'MILESTONE_NAME_TAKEN' });
 }
@@ -168,6 +173,31 @@ export async function createMilestone(ctx: RequestContext, projectId: string, in
         });
         return { ...toViewMilestone(m), progress: { scope: 0, done: 0 }, late: false };
     });
+}
+
+/**
+ * A milestone an import makes from a Jira version (A39d; Islestone's decision
+ * 726), in the import's transaction, as `createMilestone` makes one, audited with
+ * `via: 'import'`. A name the project already holds returns that milestone
+ * (`created: false`).
+ */
+export async function createImportedMilestoneInTx(db: PrismaTx, ctx: RequestContext, project: { id: string; keyPrefix: string }, input: { name: string; dueDate: string | null }, importId: string): Promise<{ id: string; created: boolean }> {
+    await assertCanManageMilestones(ctx);
+    const name = importedMilestoneName(input.name);
+    await ProjectRepository.lock(db, ctx, project.id);
+    const existing = await MilestoneRepository.idByName(db, ctx, project.id, name);
+    if (existing) return { id: existing, created: false };
+    const sortKey = keyBetween(await MilestoneRepository.lastSortKey(db, ctx, project.id), null);
+    const m = await MilestoneRepository.create(db, ctx, { projectId: project.id, name, dueDate: input.dueDate ? fromDayKey(input.dueDate) : null, sortKey });
+    await logEvent(db, ctx, {
+        action: 'MILESTONE_CREATED',
+        entityType: 'Milestone',
+        entityId: m.id,
+        details: `Created milestone ${name} in ${project.keyPrefix} from an import`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'created', summary: 'MILESTONE_CREATED', via: 'import' },
+        metadata: { projectId: project.id, dueDate: input.dueDate, importId },
+    });
+    return { id: m.id, created: true };
 }
 
 export interface UpdateMilestoneInput {

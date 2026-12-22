@@ -316,7 +316,19 @@ export async function readAllJiraComments(conn: JiraConnection, issueId: string)
     return { comments: out.slice(0, JIRA_LIMITS.commentsPerIssue), total };
 }
 
-const ChangeItemSchema = z.object({ field: shortStr, fromString: z.string().max(10_000).nullable().optional(), toString: z.string().max(10_000).nullable().optional() });
+/**
+ * A changelog item. Jira names the new value `toString`, which every object
+ * inherits: only the answer's own fields are read, so an item without one is
+ * a change to nothing, not an answer that cannot be read.
+ */
+const ChangeItemSchema = z.preprocess(
+    (raw) => {
+        if (typeof raw !== 'object' || raw === null) return raw;
+        const own = new Map<string, unknown>(Object.entries(raw));
+        return { field: own.get('field'), from: own.get('fromString'), to: own.get('toString') };
+    },
+    z.object({ field: shortStr, from: z.string().max(10_000).nullable().optional(), to: z.string().max(10_000).nullable().optional() }),
+);
 const HistorySchema = z.object({ id: idStr, author: UserSchema, created: z.string().max(40), items: z.array(ChangeItemSchema).max(1_000) });
 const BulkChangelogSchema = z.object({
     issueChangeLogs: z.array(z.object({ issueId: idStr, changeHistories: z.array(HistorySchema).max(10_000) })).max(1_000),

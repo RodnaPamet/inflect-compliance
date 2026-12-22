@@ -162,6 +162,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-import-undo': 'enqueued when a person undoes an import (undoImport) or resumes an undo, and by pm-import-watchdog',
     'pm-import-watchdog': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_IMPORTS is 1',
     'pm-import-staged-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-import-source-expiry': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-goal-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',
     'crm-channel-sync': 'published from the CRM outbox by module-outbox-dispatch, one job per mailbox or calendar synchronisation a manager (or a stale calendar read) asks for',
