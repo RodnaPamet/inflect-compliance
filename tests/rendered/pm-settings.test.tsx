@@ -125,7 +125,7 @@ const ALL: PmSettingsAffordances = { manageWorkConfig: true, createProject: true
 const NONE: PmSettingsAffordances = { manageWorkConfig: false, createProject: false, editProject: false, archiveProject: false, manageCustomFields: false };
 const NO_TEMPLATES: TemplateAffordances = { manageItemTemplates: false, useProjectTemplates: false, manageProjectTemplates: false };
 const TEMPLATES: TemplateAffordances = { manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true };
-const KIT: ProjectTemplateSummary = { id: 'pt-kit', name: 'Launch kit', archived: false, createdAt: '2026-12-01T00:00:00.000Z', counts: { customFields: 2, milestones: 1, itemTemplates: 3, items: 4 } };
+const KIT: ProjectTemplateSummary = { id: 'pt-kit', name: 'Launch kit', archived: false, createdAt: '2026-12-01T00:00:00.000Z', counts: { customFields: 2, milestones: 1, itemTemplates: 3, items: 4, checklists: 2 } };
 const OLD_KIT: ProjectTemplateSummary = { id: 'pt-old', name: 'Old kit', archived: true, createdAt: '2026-11-01T00:00:00.000Z' };
 
 const TEAMS = [
@@ -794,7 +794,7 @@ describe('Project templates (A7c3b)', () => {
     it('lists the templates with what each holds, archived ones marked, with no axe violations', async () => {
         const { container } = renderPage(<ProjectTemplatesSettings templates={TEMPLATES} />);
         const row = (await screen.findByText('Launch kit')).closest('tr')!;
-        expect(within(row).getByText('Fields: 2 · milestones: 1 · item templates: 3 · work items: 4')).toBeInTheDocument();
+        expect(within(row).getByText('Fields: 2 · milestones: 1 · item templates: 3 · work items: 4 · checklists: 2')).toBeInTheDocument();
         const old = screen.getByText('Old kit').closest('tr')!;
         expect(within(old).getByText('Cannot be read')).toBeInTheDocument();
         expect(within(old).getByText('Archived')).toBeInTheDocument();
