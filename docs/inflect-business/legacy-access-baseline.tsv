@@ -1257,6 +1257,11 @@ api	pm/pages/[pageId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/collaboration-token	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/comments	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/comments	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/comments/[commentId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/comments/[commentId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/comments/[commentId]/resolution	PUT	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/mentions	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/move	POST	REFUSE	REFUSE	REFUSE
