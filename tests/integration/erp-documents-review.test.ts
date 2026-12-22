@@ -27,9 +27,10 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { repoRelativeFiles } from '../helpers/repo-files';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
+import { lockPeriodForTest } from '../helpers/erp-close';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import type { RequestContext } from '@/app-layer/types';
-import { closeErpFiscalPeriod, createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, getErpBook, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
+import { createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, getErpBook, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { bindErpSource, createErpIssuerRoute } from '@/app-layer/usecases/erp/routing';
 import { addErpTaxRegistration, createErpCustomer, createErpSupplier } from '@/app-layer/usecases/erp/master-records';
@@ -491,7 +492,7 @@ describe('periods, misreads and corrections', () => {
         const posted = await postErpSalesDocument(clerk, inv.id, { ...SALES, expectedVersion: inv.version });
         for (const code of ['2026-01', '2026-02']) {
             const p = (await getErpBook(owner, cross)).periods.find((x) => x.periodCode === code)!;
-            await closeErpFiscalPeriod(owner, p.id, { expectedVersion: p.version });
+            await lockPeriodForTest(prisma, p.id, owner.userId as string);
         }
         const closedTb = await getErpTrialBalance(owner, cross, { from: '2026-02', to: '2026-02' });
 
