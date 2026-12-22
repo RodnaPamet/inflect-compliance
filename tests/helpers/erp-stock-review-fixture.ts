@@ -24,7 +24,10 @@ import { decideStockCorrection, prepareStockCorrection, prepareStockReversal } f
 
 const money = (minor: number) => (minor / 100).toFixed(2);
 
-export async function stockReviewWorld(prisma: PrismaClient, world: LedgerWorld) {
+/** `month` (YYYY-MM): the book opens in it and its bills are dated in it; left out, early 2026. */
+export async function stockReviewWorld(prisma: PrismaClient, world: LedgerWorld, opts: { month?: string } = {}) {
+    const billDay = opts.month ? `${opts.month}-01` : '2026-02-10';
+    const dueDay = opts.month ? `${opts.month}-28` : '2026-03-12';
     const { T1 } = world;
     const stock: StockWorld = await stockWorld(prisma, world);
     const [owner, controller, clerk] = await Promise.all((['owner', 'controller', 'clerk'] as const).map((p) => world.ctxOf(T1, p)));
@@ -37,8 +40,8 @@ export async function stockReviewWorld(prisma: PrismaClient, world: LedgerWorld)
     /** The one book bills are captured in, made on first use. */
     async function book(): Promise<string> {
         if (bookId) return bookId;
-        bookId = (await createErpBook(clerk, { code: 'REVIEW', entityLabel: 'Synthetic Ltd', taxpayerId: '123456781', openingPeriod: '2026-01' })).id;
-        await openErpFiscalPeriod(clerk, bookId, { periodCode: '2026-02' });
+        bookId = (await createErpBook(clerk, { code: 'REVIEW', entityLabel: 'Synthetic Ltd', taxpayerId: '123456781', openingPeriod: opts.month ?? '2026-01' })).id;
+        if (!opts.month) await openErpFiscalPeriod(clerk, bookId, { periodCode: '2026-02' });
         const account = (code: string, nature: 'DEBIT' | 'CREDIT', extra: Record<string, unknown> = {}) =>
             createErpAccount(clerk, bookId, { code, label: `Account ${code}`, nature, kind: 'POSTING', effectiveFrom: '2026-01-01', ...extra });
         await account('401', 'CREDIT', { controlKind: 'PAYABLE' });
@@ -65,20 +68,20 @@ export async function stockReviewWorld(prisma: PrismaClient, world: LedgerWorld)
         const number = String(8_000_000 + ++billSeq);
         const vat = Math.round(netMinor / 5);
         const bytes = Buffer.from([
-            'SUPPLIER_VAT: BG123456789 @9800', `NUMBER: ${number} @9900`, 'DATE: 2026-02-10 @9700', 'DUE: 2026-03-12 @9500', 'CURRENCY: EUR @9900',
+            'SUPPLIER_VAT: BG123456789 @9800', `NUMBER: ${number} @9900`, `DATE: ${billDay} @9700`, `DUE: ${dueDay} @9500`, 'CURRENCY: EUR @9900',
             `TOTAL_NET: ${money(netMinor)}`, `TOTAL_VAT: ${money(vat)}`, `TOTAL: ${money(netMinor + vat)} @9600`, `LINE: 2000 ${money(netMinor)} @9400`,
         ].join('\n'), 'utf8');
         const { bill: captured } = await captureErpSupplierBill(clerk, { bookId: await book(), supplierId, commandId: stockCommand(), mimeType: 'text/plain', bytes });
         return approveErpSupplierBill(controller, captured.id, {
-            expectedVersion: captured.version, billNumber: number, documentDay: '2026-02-10', dueDay: '2026-03-12', currency: 'EUR',
+            expectedVersion: captured.version, billNumber: number, documentDay: billDay, dueDay, currency: 'EUR',
             lines: [{ vatRateBp: 2000, net: money(netMinor) }], total: money(netMinor + vat), iban: null, expenseAccountCode: '602', acknowledgedFlags: captured.captureFlags,
         });
     }
-    /** The bill said to be for this much of the order's first line, at 2.50 each. */
-    const matchBill = async (billId: string, order: ErpPurchaseOrderView, quantity: number, expectedRevision = 0) =>
+    /** The bill said to be for this much of the order's first line, at 2.50 each unless told. */
+    const matchBill = async (billId: string, order: ErpPurchaseOrderView, quantity: number, expectedRevision = 0, unitMinor = 250) =>
         (await proposeErpBillMatch(clerk, {
             billId, purchaseOrderId: order.id, expectedRevision, commandId: stockCommand(),
-            lines: [{ purchaseOrderLineId: order.lines[0].id, quantity: String(quantity), net: money(quantity * 250) }],
+            lines: [{ purchaseOrderLineId: order.lines[0].id, quantity: String(quantity), net: money(quantity * unitMinor) }],
         })).match;
     async function postBill(billId: string, ctx: RequestContext = clerk) {
         const { version } = await prisma.erpSupplierBill.findUniqueOrThrow({ where: { id: billId } });

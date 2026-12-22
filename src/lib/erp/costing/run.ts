@@ -11,7 +11,7 @@
  */
 import { ERP_MAX_MINOR } from '../ledger';
 import {
-    applyChange, changeMethod, emptyPool, firstDayThatCovers, issue, presentWorth, proportion, receive, revalue, shareStillHeld, slice, undo,
+    applyChange, changeMethod, emptyPool, firstDayThatCovers, heldInLayers, heldOfOrder, issue, presentWorth, proportion, receive, revalue, shareStillHeld, slice, undo,
     type CostPool, type LayerMove, type NewLayer, type PoolChange, type TailDay,
 } from './engine';
 import type { ErpCostHoldCode, ErpCostMethod, ErpValueEffect, ErpValueRole } from './contract';
@@ -428,13 +428,15 @@ export class StockValuing {
         amountMinor: number;
         occurredDay: string;
         purchaseOrderLineId: string | null;
+        /** The layers of these goods where they came in, when they are known one by one. */
+        layerIds?: ReadonlySet<string>;
         from: { role: ErpValueRole; accountCode?: string };
         refs: EntryRefs;
     }): EntryDraft[] {
         const policy = this.settlePolicy(input.warehouseId, input.itemId, input.occurredDay) as PolicyFact;
         const pool = this.poolFor(input.warehouseId, input.itemId, policy);
         const others = input.movedTo.map((w) => this.pools.get(poolKey(w, input.itemId))).filter((p): p is PoolFact => p !== undefined);
-        const share = shareStillHeld(input.amountMinor, input.received, pool.quantity, others.map((p) => p.quantity));
+        const share = shareStillHeld(input.amountMinor, input.received, input.layerIds ? heldInLayers(pool, input.layerIds) : heldOfOrder(pool, input.purchaseOrderLineId), others.map((p) => heldOfOrder(p, input.purchaseOrderLineId)));
         const within = (p: PoolFact, amount: number) => Math.max(-p.valueMinor || 0, Math.min(amount, ERP_MAX_MINOR - p.valueMinor));
         const only = input.purchaseOrderLineId ? { purchaseOrderLineId: input.purchaseOrderLineId } : undefined;
         const made: EntryDraft[] = [];
@@ -442,7 +444,7 @@ export class StockValuing {
             const own = this.policyById.get(p.policyId) as PolicyFact;
             const accountCode = input.from.accountCode ?? own.accounts[input.from.role as PolicyRole];
             made.push(this.book(p.warehouseId, p.itemId, input.occurredDay, {
-                effect: input.effect, change: revalue(p, stock, only), refs: { ...input.refs, ...(input.purchaseOrderLineId ? { purchaseOrderLineId: input.purchaseOrderLineId } : {}) },
+                effect: input.effect, change: revalue(p, stock, p === pool && input.layerIds ? { layerIds: input.layerIds } : only), refs: { ...input.refs, ...(input.purchaseOrderLineId ? { purchaseOrderLineId: input.purchaseOrderLineId } : {}) },
                 lines: [
                     { role: 'INVENTORY', accountCode: own.accounts.INVENTORY, amountMinor: stock },
                     { role: 'COST_OF_SALES', accountCode: own.accounts.COST_OF_SALES, amountMinor: sold },

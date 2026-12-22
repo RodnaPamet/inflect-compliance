@@ -198,12 +198,12 @@ export function presentWorth(pool: CostPool, quantity: bigint): number | null {
  * all of them) by quantity; a fall comes off by value, so no layer goes below
  * nothing. The caller keeps a fall within the pool's value.
  */
-export function revalue(pool: CostPool, amountMinor: number, only?: { purchaseOrderLineId: string }): PoolChange {
+export function revalue(pool: CostPool, amountMinor: number, only?: { purchaseOrderLineId: string } | { layerIds: ReadonlySet<string> }): PoolChange {
     if (amountMinor === 0) return NO_CHANGE;
     if (!validPosition(pool.quantity, pool.valueMinor + amountMinor)) throw new Error('A pool is never below nothing.');
     if (pool.method === 'WEIGHTED_AVERAGE') return { ...NO_CHANGE, valueDeltaMinor: amountMinor };
     const held = pool.layers.filter((l) => l.quantity > ZERO);
-    const named = only ? held.filter((l) => l.purchaseOrderLineId === only.purchaseOrderLineId) : held;
+    const named = !only ? held : 'layerIds' in only ? held.filter((l) => only.layerIds.has(l.id)) : layersOfOrder(held, only.purchaseOrderLineId);
     // Named layers that could not carry a fall leave it to all of them.
     const target = named.length > 0 && named.reduce((sum, l) => sum + l.valueMinor, 0) + amountMinor >= 0 ? named : held;
     const shares = shareByWeight(amountMinor, target.map((l) => (amountMinor > 0 ? l.quantity : BigInt(l.valueMinor))));
@@ -211,6 +211,22 @@ export function revalue(pool: CostPool, amountMinor: number, only?: { purchaseOr
         .map((l, index) => ({ layerId: l.id, quantityDelta: ZERO, valueDeltaMinor: shares[index] }))
         .filter((m) => m.valueDeltaMinor !== 0);
     return { quantityDelta: ZERO, valueDeltaMinor: amountMinor, writtenDownDelta: 0, created: [], moves };
+}
+
+/** An order line's own layers; where there are none, those that no longer say which order they came from. */
+function layersOfOrder(held: readonly CostLayer[], purchaseOrderLineId: string): CostLayer[] {
+    const own = held.filter((l) => l.purchaseOrderLineId === purchaseOrderLineId);
+    return own.length > 0 ? own : held.filter((l) => l.purchaseOrderLineId === null);
+}
+
+/**
+ * How much of an order line's goods a pool may still hold. Under an average
+ * any unit may be one of them. Under FIFO the layers say, so freight on goods
+ * all sold never lands on another delivery.
+ */
+export function heldOfOrder(pool: CostPool, purchaseOrderLineId: string | null): bigint {
+    if (pool.method === 'WEIGHTED_AVERAGE' || purchaseOrderLineId === null) return pool.quantity;
+    return layersOfOrder(pool.layers.filter((l) => l.quantity > ZERO), purchaseOrderLineId).reduce((sum, l) => sum + l.quantity, ZERO);
 }
 
 /**
@@ -325,4 +341,10 @@ export function firstDayThatCovers(
         if (!validPosition(quantity, value)) return tail[index].day;
     }
     return day;
+}
+
+/** How much of the goods in these layers is still held. Under an average the layers say nothing, and any unit may be one of them. */
+export function heldInLayers(pool: CostPool, layerIds: ReadonlySet<string>): bigint {
+    if (pool.method === 'WEIGHTED_AVERAGE') return pool.quantity;
+    return pool.layers.reduce((sum, l) => (layerIds.has(l.id) ? sum + l.quantity : sum), ZERO);
 }
