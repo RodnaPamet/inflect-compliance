@@ -27,6 +27,7 @@ import { Prisma, PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { env } from '@/env';
 import { hashForLookup } from '@/lib/security/encryption';
 import {
     createEvidenceRequest,
@@ -321,8 +322,10 @@ describe('a client’s write that meets somebody else’s change to the request 
     it('an upload is refused at its last step, and its bytes are dropped', async () => {
         // The names carry this run's stamp: the upload folder outlives the test.
         const [inTime, tooLate] = [`in-time-${Date.now()}.txt`, `too-late-${Date.now()}.txt`];
+        // The root the local provider writes under: FILE_STORAGE_ROOT first, as CI sets it.
+        const root = path.resolve(env.FILE_STORAGE_ROOT || env.UPLOAD_DIR);
         const storedAs = (name: string) =>
-            fs.readdirSync(path.join(process.env.UPLOAD_DIR!, 'tenants', A), { recursive: true }).filter((f) => String(f).endsWith(name)).length;
+            fs.readdirSync(path.join(root, 'tenants', A), { recursive: true }).filter((f) => String(f).endsWith(name)).length;
         await uploadClientRequestFile(ctx.contributor, id, file(inTime, 'in time'), {});
         const before = (await itemIds()).length;
         expect(await meeting(submission, () => uploadClientRequestFile(ctx.contributor, id, file(tooLate, 'too late'), {}))).toBe(
