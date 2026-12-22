@@ -11,222 +11,36 @@
  * `erp-hr-review-module-gate.test.ts`.
  */
 import { randomUUID } from 'crypto';
-import { NextRequest } from 'next/server';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { PrismaClient, Role } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
 import { asDate, openHrWorkspace, todayPlus, type HrWorkspace } from '../helpers/erp-hr-fixtures';
+import {
+    ROUTES, REACH, CANCEL, E, call, command, egnOf, loadHandlers, bare, nameOf, randomId, route, session, terms, world, type Extra, type Ids, type Key, type Route,
+} from '../helpers/erp-hr-routes';
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
-import { codeOf } from '../helpers/source-blocks';
+import { codeOf, declarationOf, functionBodyOf } from '../helpers/source-blocks';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
-import { isValidEgn } from '@/lib/erp/hr/identifiers';
 import { readHrAccess } from '@/app-layer/usecases/erp/hr/access';
+import { readApprovedTimeForPayroll } from '@/app-layer/usecases/erp/hr/months';
 import { openEmploymentWhere } from '@/app-layer/usecases/erp/hr/policy';
 
-const session = { userId: '', tenantId: '' };
 jest.mock('@/lib/auth', () => ({
     __esModule: true,
     ...jest.requireActual('@/lib/auth'),
-    getSessionOrThrow: async () => ({ userId: session.userId, tenantId: session.tenantId, email: '', role: 'READER' }),
+    getSessionOrThrow: async () => ({ ...session, email: '', role: 'READER' }),
 }));
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(270_000);
 
-const ROOT = 'src/app/api/t/[tenantSlug]/erp/hr/';
-const SALARY = '1850';
+/** As an answer writes it: an id or a request id may hold the bare digits. */
+const SALARY = '"1850.00"';
 const MARK = randomUUID().slice(0, 6);
-const command = () => `cmd-${randomUUID()}`;
-const randomId = () => `c${randomUUID().replace(/-/g, '').slice(0, 24)}`;
-
-function egnOf(serial: number): string {
-    const base = `850715${String(serial).padStart(3, '0')}`;
-    for (let c = 0; c < 10; c += 1) if (isValidEgn(`${base}${c}`)) return `${base}${c}`;
-    return '';
-}
-
-/** One record of each kind, all about one person. */
-interface Ids {
-    employmentId: string;
-    eventId: string;
-    submissionId: string;
-    shiftId: string;
-    absenceId: string;
-    taskId: string;
-    bookId: string;
-    employeeId: string;
-}
-type Key = 'view' | 'manage' | 'approve' | 'team_view';
-type Extra = 'payroll' | 'medical';
-interface Route {
-    readonly method: 'GET' | 'POST' | 'PUT';
-    /** The folder under `erp/hr/`. */
-    readonly path: string;
-    readonly key: Key;
-    /** The restricted key the request below also needs. */
-    readonly extra?: Extra;
-    readonly query?: (w: Ids) => string;
-    /** Valid, and refused for its content (`REACH`), so the matrix leaves the records as they were. */
-    readonly body?: (w: Ids) => unknown;
-}
-
-const STALE = { expectedVersion: 999 };
-const terms = (over: Record<string, unknown> = {}) => ({
-    signedOn: todayPlus(-1), effectiveFrom: todayPlus(5), positionTitle: 'Warehouse clerk', occupationCode: '43212005',
-    contractBasis: 'INDEFINITE', workDays: [1, 2, 3, 4, 5], dailyMinutes: 480, startMinute: 540, breakMinutes: 60, annualLeaveDays: 20, ...over,
-});
-const PERIOD = todayPlus(0).slice(0, 7);
-/** Long before anybody here was employed. */
-const LONG_AGO = '2020-01-06';
-
-const E = 'employments/[employmentId]';
-const ROUTES: readonly Route[] = [
-    { method: 'GET', path: 'employers', key: 'manage' },
-    { method: 'GET', path: 'people', key: 'manage' },
-    { method: 'GET', path: 'employments', key: 'view' },
-    {
-        method: 'POST', path: 'employments', key: 'manage', extra: 'payroll',
-        body: (w) => ({
-            bookId: w.bookId, employeeId: w.employeeId, contract: terms({ baseSalary: '1850.00', salaryCurrency: 'EUR' }),
-            profile: 'PRIVATE_SECTOR_LABOUR_CONTRACT', createKey: command(),
-        }),
-    },
-    { method: 'GET', path: E, key: 'view' },
-    { method: 'POST', path: `${E}/account`, key: 'manage', body: () => ({ accountUserId: null, ...STALE }) },
-    { method: 'POST', path: `${E}/cancel`, key: 'manage', body: () => STALE },
-    {
-        method: 'POST', path: `${E}/contracts`, key: 'manage', extra: 'payroll',
-        body: () => ({ changeKind: 'AMENDMENT', terms: terms({ baseSalary: '1990.00', salaryCurrency: 'EUR' }), commandId: command(), ...STALE }),
-    },
-    { method: 'POST', path: `${E}/end`, key: 'manage', body: () => STALE },
-    { method: 'GET', path: `${E}/leave`, key: 'view' },
-    { method: 'POST', path: `${E}/leave`, key: 'manage', body: () => ({ openingDays: 3, asOf: LONG_AGO }) },
-    { method: 'GET', path: `${E}/pay`, key: 'view', extra: 'payroll' },
-    { method: 'POST', path: `${E}/restrict`, key: 'manage', body: () => STALE },
-    { method: 'POST', path: `${E}/start`, key: 'manage', body: () => ({ actualStartOn: todayPlus(-1), ...STALE }) },
-    { method: 'GET', path: `${E}/statutory`, key: 'view', extra: 'payroll' },
-    {
-        method: 'PUT', path: `${E}/statutory`, key: 'manage', extra: 'payroll',
-        body: () => ({ statutoryName: 'Друго Измислено Лице', identifierKind: 'EGN', personalIdentifier: egnOf(77), ...STALE }),
-    },
-    { method: 'GET', path: `${E}/steps`, key: 'view' },
-    { method: 'POST', path: `${E}/steps/[taskId]/complete`, key: 'manage' },
-    {
-        method: 'POST', path: `${E}/termination`, key: 'manage',
-        body: () => ({ occurredOn: todayPlus(0), effectiveOn: todayPlus(3), terminationGround: 'MUTUAL_AGREEMENT', ...STALE }),
-    },
-    { method: 'GET', path: 'events', key: 'view' },
-    { method: 'POST', path: 'events/[eventId]/cancel', key: 'manage', body: () => STALE },
-    { method: 'POST', path: 'events/[eventId]/escalation', key: 'manage', body: () => ({ escalationReference: 'CASE-1', ...STALE }) },
-    { method: 'POST', path: 'events/[eventId]/submissions', key: 'manage', body: () => ({}) },
-    { method: 'POST', path: 'submissions/[submissionId]/approval', key: 'approve', body: () => STALE },
-    { method: 'GET', path: 'submissions/[submissionId]/payload', key: 'view', extra: 'payroll' },
-    { method: 'POST', path: 'submissions/[submissionId]/steps', key: 'manage', body: () => ({ step: 'VALIDATE', ...STALE }) },
-    { method: 'GET', path: 'shifts', key: 'view', query: (w) => `?employmentId=${w.employmentId}` },
-    {
-        method: 'POST', path: 'shifts', key: 'manage',
-        body: (w) => ({ employmentId: w.employmentId, shiftKind: 'WORKED', workedOn: LONG_AGO, startMinute: 540, endMinute: 1080, breakMinutes: 60, commandId: command() }),
-    },
-    { method: 'POST', path: 'shifts/plan', key: 'manage', body: (w) => ({ employmentId: w.employmentId, from: LONG_AGO, to: LONG_AGO, commandId: command() }) },
-    { method: 'POST', path: 'shifts/approvals', key: 'approve', body: (w) => ({ shiftIds: [w.shiftId] }) },
-    { method: 'POST', path: 'shifts/[shiftId]/void', key: 'manage', body: () => STALE },
-    { method: 'GET', path: 'months', key: 'view', query: (w) => `?bookId=${w.bookId}` },
-    { method: 'GET', path: 'months/[period]', key: 'view', query: (w) => `?bookId=${w.bookId}` },
-    {
-        method: 'POST', path: 'months/[period]/approval', key: 'approve',
-        body: (w) => ({ bookId: w.bookId, expectedRevision: 0, contentHash: '0'.repeat(64) }),
-    },
-    { method: 'POST', path: 'months/[period]/reopen', key: 'approve', body: (w) => ({ bookId: w.bookId, reopenCause: 'LATE_TIME_ENTRY', ...STALE }) },
-    { method: 'GET', path: 'absences', key: 'view', query: (w) => `?employmentId=${w.employmentId}` },
-    {
-        method: 'POST', path: 'absences', key: 'manage', extra: 'medical',
-        body: (w) => ({ employmentId: w.employmentId, absenceKind: 'SICKNESS', startsOn: LONG_AGO, endsOn: LONG_AGO, commandId: command() }),
-    },
-    { method: 'POST', path: 'absences/[absenceId]/cancel', key: 'team_view', body: () => STALE },
-    { method: 'POST', path: 'absences/[absenceId]/decision', key: 'team_view', body: () => ({ approve: true, ...STALE }) },
-    { method: 'GET', path: 'absences/[absenceId]/medical', key: 'view', extra: 'medical' },
-    { method: 'PUT', path: 'absences/[absenceId]/medical', key: 'manage', extra: 'medical', body: () => ({ medicalNote: 'other', ...STALE }) },
-    { method: 'GET', path: 'availability', key: 'team_view', query: () => `?from=${todayPlus(0)}&to=${todayPlus(5)}` },
-    { method: 'GET', path: 'my/leave', key: 'team_view' },
-    { method: 'POST', path: 'my/leave', key: 'team_view', body: () => ({ absenceKind: 'PAID_LEAVE', startsOn: LONG_AGO, endsOn: LONG_AGO, commandId: command() }) },
-];
-const nameOf = (r: Route) => `${r.method} ${r.path}`;
-const CANCEL = 'POST absences/[absenceId]/cancel';
-
-/** What an owner holding every key hears for each write below; every read is a 200. */
-const REACH: Readonly<Record<string, string>> = {
-    'POST absences': '409 ERP_HR_ABSENCE_OUTSIDE_EMPLOYMENT',
-    'POST absences/[absenceId]/cancel': '409 ERP_STALE_VERSION',
-    'POST absences/[absenceId]/decision': '403 ERP_HR_SELF_DECISION',
-    'POST employments': '409 ERP_HR_EMPLOYMENT_LIVE',
-    'POST employments/[employmentId]/account': '409 ERP_STALE_VERSION',
-    'POST employments/[employmentId]/cancel': '409 ERP_STALE_VERSION',
-    'POST employments/[employmentId]/contracts': '409 ERP_STALE_VERSION',
-    'POST employments/[employmentId]/end': '409 ERP_STALE_VERSION',
-    'POST employments/[employmentId]/leave': '409 ERP_HR_OPENING_DAY',
-    'POST employments/[employmentId]/restrict': '409 ERP_STALE_VERSION',
-    'POST employments/[employmentId]/start': '409 ERP_STALE_VERSION',
-    'POST employments/[employmentId]/steps/[taskId]/complete': '200',
-    'POST employments/[employmentId]/termination': '409 ERP_STALE_VERSION',
-    'POST events/[eventId]/cancel': '409 ERP_STALE_VERSION',
-    'POST events/[eventId]/escalation': '409 ERP_STALE_VERSION',
-    'POST events/[eventId]/submissions': '201',
-    'POST months/[period]/approval': '409 ERP_HR_MONTH_BLOCKED',
-    'POST months/[period]/reopen': '409 ERP_HR_MONTH_NOT_APPROVED',
-    'POST my/leave': '404 ERP_HR_NO_LINKED_EMPLOYMENT',
-    'POST shifts': '409 ERP_HR_SHIFT_BEFORE_REGISTERED_START',
-    'POST shifts/[shiftId]/void': '409 ERP_STALE_VERSION',
-    'POST shifts/approvals': '200',
-    'POST shifts/plan': '409 ERP_HR_SHIFT_BEFORE_REGISTERED_START',
-    'POST submissions/[submissionId]/approval': '409 ERP_STALE_VERSION',
-    'POST submissions/[submissionId]/steps': '409 ERP_STALE_VERSION',
-    'PUT absences/[absenceId]/medical': '409 ERP_STALE_VERSION',
-    'PUT employments/[employmentId]/statutory': '409 ERP_STALE_VERSION',
-};
-
-type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
-const handlers = new Map<string, Handler>();
-
-/** Every handler git lists under the module's employment routes. */
-async function loadHandlers(): Promise<string[]> {
-    const found: string[] = [];
-    for (const file of repoRelativeFiles().filter((f) => f.startsWith(ROOT) && f.endsWith('/route.ts'))) {
-        const at = file.slice(ROOT.length, -'/route.ts'.length);
-        const mod = (await import(`@/app/api/t/[tenantSlug]/erp/hr/${at}/route`)) as Record<string, unknown>;
-        for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']) {
-            if (typeof mod[method] !== 'function') continue;
-            found.push(`${method} ${at}`);
-            handlers.set(`${method} ${at}`, mod[method] as Handler);
-        }
-    }
-    return found.sort();
-}
-
-interface Answer {
-    status: number;
-    reason: string | undefined;
-    text: string;
-}
-async function call(as: string, at: HrWorkspace, r: Route, ids: Ids, over: { bearer?: string; body?: unknown; query?: string } = {}): Promise<Answer> {
-    Object.assign(session, { userId: as, tenantId: at.tenantId });
-    const params: Record<string, string> = { tenantSlug: at.tenantId };
-    const tail = r.path.replace(/\[(\w+)\]/g, (_, p: string) => (params[p] = p === 'period' ? PERIOD : ids[p as keyof Ids]));
-    const headers = new Headers({ 'content-type': 'application/json' });
-    if (over.bearer) headers.set('authorization', `Bearer ${over.bearer}`);
-    const body = 'body' in over ? over.body : r.body?.(ids);
-    const req = new NextRequest(`http://localhost/api/t/${at.tenantId}/erp/hr/${tail}${over.query ?? r.query?.(ids) ?? ''}`, {
-        method: r.method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const res = await handlers.get(nameOf(r))!(req, { params: Promise.resolve(params) });
-    const text = await res.text();
-    const json = JSON.parse(text || '{}') as { error?: { details?: { reason?: string } } };
-    return { status: res.status, reason: json.error?.details?.reason, text };
-}
-const route = (name: string): Route => ROUTES.find((r) => nameOf(r) === name)!;
-/** The answer without what differs from one request to the next. */
-const bare = (a: Answer, ...ids: string[]) =>
-    ids.reduce((t, id) => t.split(id).join('<id>'), `${a.status} ${a.text}`).replace(/"requestId":"[^"]*"/g, '"requestId":"-"');
+const PAGES = 'src/app/t/[tenantSlug]/(app)/erp/hr';
 
 let w: HrWorkspace;
 let other: HrWorkspace;
@@ -235,46 +49,14 @@ let hidden: Ids;
 let foreign: Ids;
 const who = {
     owner: '', plain: '', noPay: '', noMedical: '', editor: '', reader: '', aiAdmin: '', auditor: '', external: '', client: '',
-    viewOnly: '', manageOnly: '', former: '', stranger: '', strangerOwner: '', hiddenAccount: '',
+    viewOnly: '', manageOnly: '', former: '', stranger: '', hiddenAccount: '',
 };
 const keys = { star: '', agent: '', agentLive: '' };
-const roleIds: string[] = [];
 const HIDDEN_NAME = `Zephyrine Hidden${MARK}`;
 const OPEN_NAME = `Quilla Open${MARK}`;
 const secrets = () => [
     HIDDEN_NAME, OPEN_NAME, `Foreign${MARK}`, SALARY, 'MEDNOTE', 'CERT-', egnOf(11), egnOf(12), egnOf(13), 'BG80BNBG96611020345678', 'Измислен', 'Accountant',
 ];
-
-/** An employment with a register record, a shift, a sickness and steps, all made by its owner through the API. */
-async function world(at: HrWorkspace, owner: string, fullName: string, serial: number, account: string | null): Promise<Ids> {
-    const employeeId = await at.addEmployee(fullName);
-    const e = await at.employ({ employeeId, startOn: todayPlus(-30), accountUserId: account });
-    const s = await prisma.erpEmploymentSubmission.findFirstOrThrow({ where: { employmentId: e.id } });
-    const ids: Ids = { employmentId: e.id, eventId: s.eventId, submissionId: s.id, shiftId: '', absenceId: '', taskId: '', bookId: at.bookId, employeeId };
-    const made = async (name: string, body: unknown) => {
-        const a = await call(owner, at, route(name), ids, { body });
-        if (a.status >= 300) throw new Error(`${name}: ${a.status} ${a.text}`);
-        return JSON.parse(a.text) as Record<string, unknown>;
-    };
-    await made(`PUT ${E}/statutory`, {
-        statutoryName: `Измислен ${serial}`, identifierKind: 'EGN', personalIdentifier: egnOf(serial), bankIban: 'BG80BNBG96611020345678',
-    });
-    let day = todayPlus(-7);
-    while ([0, 6].includes(asDate(day).getUTCDay())) day = new Date(asDate(day).getTime() - 86_400_000).toISOString().slice(0, 10);
-    await made('POST shifts', { employmentId: e.id, shiftKind: 'WORKED', workedOn: day, startMinute: 540, endMinute: 1080, breakMinutes: 60, commandId: command() });
-    let sick = todayPlus(1);
-    while ([0, 6].includes(asDate(sick).getUTCDay())) sick = new Date(asDate(sick).getTime() + 86_400_000).toISOString().slice(0, 10);
-    await made('POST absences', {
-        employmentId: e.id, absenceKind: 'SICKNESS', startsOn: sick, endsOn: sick, commandId: command(),
-        medicalCertificateRef: `CERT-${serial}`, medicalNote: `MEDNOTE ${serial}`,
-    });
-    const version = (await prisma.erpEmployment.findUniqueOrThrow({ where: { id: e.id } })).version;
-    await made(`POST ${E}/termination`, { occurredOn: todayPlus(0), effectiveOn: todayPlus(20), terminationGround: 'MUTUAL_AGREEMENT', expectedVersion: version });
-    ids.shiftId = (await prisma.erpShift.findFirstOrThrow({ where: { employmentId: e.id } })).id;
-    ids.absenceId = (await prisma.erpAbsence.findFirstOrThrow({ where: { employmentId: e.id } })).id;
-    ids.taskId = (await prisma.task.findFirstOrThrow({ where: { tenantId: at.tenantId, createKey: { endsWith: ':LAST_TIME' }, links: { some: { entityId: e.id } } } })).id;
-    return ids;
-}
 
 let onDisk: string[] = [];
 beforeAll(async () => {
@@ -294,8 +76,7 @@ beforeAll(async () => {
     who.hiddenAccount = await w.addMember('hiddenaccount', Role.READER);
     who.former = await w.addMember('former', Role.ADMIN, [...all]);
     await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: who.former }, data: { status: 'DEACTIVATED' } });
-    who.strangerOwner = await other.addMember('stranger', Role.OWNER, [...all]);
-    who.stranger = who.strangerOwner;
+    who.stranger = await other.addMember('stranger', Role.OWNER, [...all]);
     who.client = await w.addMember('client', Role.READER);
     await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: who.client }, data: { role: Role.CLIENT, clientLevel: 'MANAGER' } });
     for (const [name, erp_hr] of [
@@ -306,7 +87,6 @@ beforeAll(async () => {
         const role = await prisma.tenantCustomRole.create({
             data: { tenantId: w.tenantId, name, baseRole: Role.READER, permissionsJson: { ...getPermissionsForRole('READER'), erp_hr } },
         });
-        roleIds.push(role.id);
         await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: who[name] }, data: { customRoleId: role.id } });
     }
 
@@ -321,9 +101,9 @@ beforeAll(async () => {
             },
         });
     }
-    open = await world(w, who.owner, OPEN_NAME, 11, null);
-    hidden = await world(w, who.owner, HIDDEN_NAME, 12, who.hiddenAccount);
-    foreign = await world(other, who.strangerOwner, `Foreign${MARK}`, 13, null);
+    open = await world(prisma, w, who.owner, OPEN_NAME, 11, null);
+    hidden = await world(prisma, w, who.owner, HIDDEN_NAME, 12, who.hiddenAccount);
+    foreign = await world(prisma, other, who.stranger, `Foreign${MARK}`, 13, null);
     const { version } = await prisma.erpEmployment.findUniqueOrThrow({ where: { id: hidden.employmentId } });
     const restricted = await call(who.owner, w, route(`POST ${E}/restrict`), hidden, { body: { expectedVersion: version } });
     if (restricted.status !== 200) throw new Error(restricted.text);
@@ -485,11 +265,76 @@ describe('an id that is not the caller\'s to open', () => {
     });
 });
 
-describe('what a list gives away', () => {
-    const list = async (as: string, name: string, query: string) => {
-        const a = await call(as, w, route(name), open, { query });
-        return a;
+describe('what the usecases say the caller may do', () => {
+    it.each(HOLDS)('%s is offered what the handlers admit', async (name, held, extra) => {
+        const ctx = await w.ctxOf(who[name]);
+        const a = await readHrAccess(ctx);
+        expect([a.view, a.manage, a.approve, a.team, a.payroll, a.medical, a.bank]).toEqual([
+            ...EVERY.map((k) => held.includes(k)), extra.includes('payroll'), extra.includes('medical'), false,
+        ]);
+        expect(openEmploymentWhere(ctx)).toEqual(extra.includes('payroll') ? {} : { restrictedAt: null });
+    });
+});
+
+/** Ids that a refused version or status would have stopped before they were read. */
+describe('a reference inside a request', () => {
+    const post = (as: string, name: string, ids: Ids, body: unknown) => call(as, w, route(name), ids, { body });
+    const alike = async (theirs: string, ask: (id: string) => Promise<{ status: number; reason: string | undefined; text: string }>) => {
+        const nobody = randomId();
+        const a = await ask(theirs);
+        expect(bare(a, theirs)).toBe(bare(await ask(nobody), nobody));
+        expect(a.status).toBeGreaterThanOrEqual(400);
+        return a.reason;
     };
+
+    it('to another workspace\'s authority, contract version, step or account reads as one nobody holds', async () => {
+        const hired = await w.employ({ employeeId: await w.addEmployee('Handoff Person'), startOn: todayPlus(6), until: 'PREPARING' });
+        const event = await prisma.erpEmploymentEvent.findFirstOrThrow({ where: { employmentId: hired.id } });
+        const ids: Ids = { ...open, employmentId: hired.id, eventId: event.id };
+        const put = await call(who.owner, w, route(`PUT ${E}/statutory`), ids, {
+            body: { statutoryName: 'Измислен Друг', identifierKind: 'EGN', personalIdentifier: egnOf(41) },
+        });
+        expect(put.status).toBeLessThan(300);
+        expect((await post(who.owner, 'POST events/[eventId]/submissions', ids, {})).status).toBe(201);
+        const s = async () => prisma.erpEmploymentSubmission.findFirstOrThrow({ where: { eventId: event.id } });
+        ids.submissionId = (await s()).id;
+        const steps = 'POST submissions/[submissionId]/steps';
+        expect((await post(who.owner, steps, ids, { step: 'VALIDATE', expectedVersion: 1 })).status).toBe(200);
+        expect((await post(who.plain, 'POST submissions/[submissionId]/approval', ids, { expectedVersion: (await s()).version })).status).toBe(200);
+        const { version } = await s();
+        const authority = await prisma.erpNapAuthority.findFirstOrThrow({ where: { tenantId: other.tenantId } });
+        await alike(authority.id, (authorityId) => post(who.owner, steps, ids, { step: 'HAND_OFF', authorityId, expectedVersion: version }));
+
+        const v = (await prisma.erpEmployment.findUniqueOrThrow({ where: { id: hired.id } })).version;
+        const contract = await prisma.erpEmploymentContractVersion.findFirstOrThrow({ where: { employmentId: foreign.employmentId } });
+        const mine = await prisma.erpEmploymentContractVersion.findFirstOrThrow({ where: { employmentId: hidden.employmentId } });
+        for (const id of [contract.id, mine.id]) {
+            await alike(id, (correctsVersionId) =>
+                post(who.noPay, `POST ${E}/contracts`, ids, { changeKind: 'CORRECTION', correctsVersionId, terms: terms(), expectedVersion: v, commandId: command() }),
+            );
+        }
+        expect(await alike(who.stranger, (accountUserId) => post(who.owner, `POST ${E}/account`, ids, { accountUserId, expectedVersion: v }))).toBe('ERP_HR_ACCOUNT_NOT_A_MEMBER');
+        for (const t of [foreign.taskId, hidden.taskId]) {
+            await alike(t, (taskId) => post(who.owner, `POST ${E}/steps/[taskId]/complete`, { ...ids, taskId }, undefined));
+        }
+    });
+
+    it('to a shift in an approval batch reads the same, one by one', async () => {
+        for (const [as, theirs] of [[who.owner, foreign.shiftId], [who.noPay, hidden.shiftId]] as const) {
+            const nobody = randomId();
+            const a = await post(as, 'POST shifts/approvals', open, { shiftIds: [theirs, nobody] });
+            const { items: results } = JSON.parse(a.text) as { items: unknown[] };
+            expect(results).toHaveLength(2);
+            const [one, two] = results.map((r) => JSON.stringify(r).replace(/c[a-z0-9]{24}/, '<id>'));
+            expect(one).toBe(two);
+            expect(one).toContain('ERP_HR_NOT_FOUND');
+        }
+        expect((await prisma.erpShift.findUniqueOrThrow({ where: { id: hidden.shiftId } })).shiftStatus).toBe('RECORDED');
+    });
+});
+
+describe('what a list gives away', () => {
+    const list = (as: string, name: string, query: string) => call(as, w, route(name), open, { query });
 
     it.each([
         ['GET employments', 'employmentId'],
@@ -557,6 +402,55 @@ describe('what a list gives away', () => {
         expect((await list(who.owner, 'GET employments', `?q=${number}`)).text).toContain(HIDDEN_NAME);
     });
 
+    it('a manager is shown a restricted report nowhere: not away, not waiting, not to decide', async () => {
+        const managerEmployeeId = await w.addEmployee('Team Lead');
+        const lead = await w.addMember('lead', Role.READER, ['erp.payroll_view']);
+        await w.employ({ employeeId: managerEmployeeId, startOn: todayPlus(-60), accountUserId: lead });
+        await prisma.employee.updateMany({ where: { id: { in: [hidden.employeeId, open.employeeId] } }, data: { managerEmployeeId } });
+        let day = todayPlus(3);
+        while ([0, 6].includes(asDate(day).getUTCDay())) day = new Date(asDate(day).getTime() + 86_400_000).toISOString().slice(0, 10);
+        const waiting = await prisma.erpAbsence.create({
+            data: {
+                tenantId: w.tenantId, employmentId: hidden.employmentId, absenceKind: 'UNPAID_LEAVE', absenceStatus: 'REQUESTED',
+                startsOn: asDate(day), endsOn: asDate(day), workingDays: 1, commandId: command(), requestedByUserId: who.hiddenAccount,
+            },
+        });
+        const team = () => list(lead, 'GET availability', `?from=${todayPlus(-5)}&to=${todayPlus(25)}`);
+        const seen = await team();
+        expect([seen.text.includes(HIDDEN_NAME), seen.text.includes(waiting.id)]).toEqual([true, true]);
+        await prisma.tenantMembership.updateMany({ where: { tenantId: w.tenantId, userId: lead }, data: { restrictedAccess: [] } });
+        const after = await team();
+        expect([after.status, after.text.includes(OPEN_NAME)]).toEqual([200, true]);
+        for (const x of [HIDDEN_NAME, waiting.id, hidden.employmentId]) expect(after.text).not.toContain(x);
+        const decide = (absenceId: string) =>
+            call(lead, w, route('POST absences/[absenceId]/decision'), { ...hidden, absenceId }, { body: { approve: true, expectedVersion: 1 } });
+        const [a, nobody] = [await decide(waiting.id), randomId()];
+        expect([a.status, bare(a, waiting.id)]).toEqual([404, bare(await decide(nobody), nobody)]);
+        await prisma.erpAbsence.delete({ where: { id: waiting.id } });
+    });
+
+    it('a restriction hides the first month it alone would open, and the person\'s own page', async () => {
+        const months = async (as: string) => (JSON.parse((await list(as, 'GET months', '')).text) as { items: unknown[] }).items.length;
+        const before = await months(who.noPay);
+        const early = await w.employ({ employeeId: await w.addEmployee(`Early ${HIDDEN_NAME}`), startOn: todayPlus(-300) });
+        const { version } = await prisma.erpEmployment.findUniqueOrThrow({ where: { id: early.id } });
+        expect((await call(who.owner, w, route(`POST ${E}/restrict`), { ...open, employmentId: early.id }, { body: { expectedVersion: version } })).status).toBe(200);
+        expect(await months(who.owner)).toBeGreaterThan(before);
+        expect(await months(who.noPay)).toBe(before);
+        const own = await list(who.hiddenAccount, 'GET my/leave', '');
+        expect(bare(own)).toBe(bare(await list(who.editor, 'GET my/leave', '')));
+    });
+
+    it('the approved time payroll reads, which no route gives, takes the payroll view', async () => {
+        const ask = async (as: string) => readApprovedTimeForPayroll(await w.ctxOf(as), { bookId: w.bookId, periodCode: '2023-01' });
+        await expect(ask(who.plain)).rejects.toMatchObject({ status: 403, details: { reason: 'ERP_PAYROLL_VIEW_REQUIRED' } });
+        await expect(ask(who.owner)).rejects.toMatchObject({ status: 409, details: { reason: 'ERP_HR_MONTH_NOT_APPROVED' } });
+    });
+
+    it('the pay the checks above look for is what a payroll reader is shown', async () => {
+        expect((await list(who.owner, `GET ${E}/pay`, '')).text).toContain(SALARY);
+    });
+
     it('linking an account held by a restricted employment says what it says of any held account, and no name', async () => {
         const link = async (as: string, accountUserId: string) => {
             const { version } = await prisma.erpEmployment.findUniqueOrThrow({ where: { id: open.employmentId } });
@@ -565,5 +459,193 @@ describe('what a list gives away', () => {
         const a = await link(who.noPay, who.hiddenAccount);
         const b = await link(who.noPay, who.reader);
         expect(bare(a)).toBe(bare(b));
+    });
+});
+
+const TABLES = [
+    'ErpEmployment', 'ErpEmployeeStatutoryRecord', 'ErpEmploymentContractVersion', 'ErpEmploymentEvent', 'ErpEmploymentSubmission',
+    'ErpShift', 'ErpAbsence', 'ErpLeaveEntry', 'ErpTimeMonthApproval', 'ErpTimeMonthLine',
+] as const;
+/** The two tables nobody may even try to change. */
+const INSERT_ONLY: readonly string[] = ['ErpLeaveEntry', 'ErpTimeMonthLine'];
+
+describe('the ten tables, on a connection that is only app_user', () => {
+    type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+    class Undo extends Error {}
+    /** Everything `run` does is undone. */
+    async function asApp<T>(tenantId: string | null, held: string | null, run: (db: Tx) => Promise<T>): Promise<T> {
+        let out: { value: T } | null = null;
+        await prisma
+            .$transaction(async (db) => {
+                await db.$executeRawUnsafe('SET LOCAL ROLE app_user');
+                if (tenantId !== null) await db.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+                if (held !== null) await db.$executeRaw`SELECT set_config('app.held_modules', ${held}, true)`;
+                out = { value: await run(db) };
+                throw new Undo();
+            })
+            .catch((e: unknown) => {
+                if (!(e instanceof Undo)) throw e;
+            });
+        return out!.value;
+    }
+    const count = (db: Tx, table: string, tenantId: string) =>
+        db.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM "${table}" WHERE "tenantId" = $1`, tenantId).then((r) => r[0].n);
+    const messageOf = (p: Promise<unknown>) => p.then(() => 'done', (e: Error) => e.message);
+
+    beforeAll(async () => {
+        for (const [at, ids, by] of [[w, open, who.owner], [other, foreign, who.stranger]] as const) {
+            const tenantId = at.tenantId;
+            await prisma.erpLeaveEntry.create({ data: { tenantId, employmentId: ids.employmentId, entryKind: 'OPENING', days: 2, entryOn: asDate(todayPlus(-5)), createdByUserId: by } });
+            const month = await prisma.erpTimeMonthApproval.create({
+                data: { tenantId, bookId: ids.bookId, periodCode: '2024-01', revision: 1, contentHash: 'a'.repeat(64), approvedByUserId: by },
+            });
+            await prisma.erpTimeMonthLine.create({ data: { tenantId, approvalId: month.id, employmentId: ids.employmentId, payCode: 'REGULAR', minutes: 480, days: 1 } });
+        }
+    });
+
+    it.each(TABLES)('%s shows one workspace its own rows, and only while it holds ERP', async (table) => {
+        const own = await asApp(w.tenantId, 'ERP', (db) => count(db, table, w.tenantId));
+        expect(own).toBeGreaterThan(0);
+        expect(await asApp(other.tenantId, 'ERP', (db) => count(db, table, other.tenantId))).toBeGreaterThan(0);
+        for (const [tenantId, held] of [[other.tenantId, 'ERP'], [null, 'ERP'], [w.tenantId, null], [w.tenantId, ''], [w.tenantId, 'CRM,PM'], [w.tenantId, 'ERPX']] as const) {
+            expect([tenantId, held, await asApp(tenantId, held, (db) => count(db, table, w.tenantId))]).toEqual([tenantId, held, 0]);
+        }
+    });
+
+    it.each(TABLES)('%s takes no row for another workspace, none without ERP, and gives none away', async (table) => {
+        const [mine] = await prisma.$queryRawUnsafe<Array<{ row: string }>>(`SELECT to_jsonb(t)::text AS row FROM "${table}" t WHERE "tenantId" = $1 LIMIT 1`, w.tenantId);
+        const [theirs] = await prisma.$queryRawUnsafe<Array<{ id: string; row: string }>>(
+            `SELECT "id", to_jsonb(t)::text AS row FROM "${table}" t WHERE "tenantId" = $1 LIMIT 1`, other.tenantId,
+        );
+        const copy = (row: string, over: Record<string, unknown>) => JSON.stringify({ ...(JSON.parse(row) as object), id: randomId(), ...over });
+        const insert = (db: Tx, row: string) => db.$executeRawUnsafe(`INSERT INTO "${table}" SELECT * FROM jsonb_populate_record(NULL::"${table}", $1::jsonb)`, row);
+        const refusal = async (p: Promise<unknown>) => (await messageOf(p)).replace(/^[\s\S]*?(?:row-level security|ERP_\w+)[\s\S]*$/, 'refused');
+        // Their row written as theirs, their row claimed as ours, ours written as theirs, and ours with no ERP.
+        expect(await refusal(asApp(w.tenantId, 'ERP', (db) => insert(db, copy(theirs.row, {}))))).toBe('refused');
+        expect(await refusal(asApp(w.tenantId, 'ERP', (db) => insert(db, copy(mine.row, { tenantId: other.tenantId }))))).toBe('refused');
+        expect(await refusal(asApp(w.tenantId, 'CRM', (db) => insert(db, copy(mine.row, {}))))).toBe('refused');
+        if (table !== 'ErpEmployeeStatutoryRecord') {
+            expect(await refusal(asApp(w.tenantId, 'ERP', (db) => insert(db, copy(theirs.row, { tenantId: w.tenantId }))))).toBe('refused');
+        }
+
+        const setId = `UPDATE "${table}" SET "id" = "id" WHERE "id" = $1`;
+        if (INSERT_ONLY.includes(table)) {
+            expect(await messageOf(asApp(w.tenantId, 'ERP', (db) => db.$executeRawUnsafe(setId, theirs.id)))).toContain('permission denied');
+        } else {
+            expect(await asApp(w.tenantId, 'ERP', (db) => db.$executeRawUnsafe(setId, theirs.id))).toBe(0);
+            const { id } = JSON.parse(mine.row) as { id: string };
+            expect(await asApp(w.tenantId, 'CRM', (db) => db.$executeRawUnsafe(setId, id))).toBe(0);
+            const give = asApp(w.tenantId, 'ERP', (db) => db.$executeRawUnsafe(`UPDATE "${table}" SET "tenantId" = $2 WHERE "id" = $1`, id, other.tenantId));
+            expect(await refusal(give)).toBe('refused');
+        }
+        expect(await messageOf(asApp(w.tenantId, 'ERP', (db) => db.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "tenantId" = $1`, w.tenantId)))).toContain('permission denied');
+    });
+
+    it.each([
+        ['ErpEmployment', `"employeeId" = 'somebody', "version" = "version" + 1`, 'ERP_EMPLOYMENT_FIXED'],
+        ['ErpEmployment', `"restrictedAt" = NULL, "restrictionBasis" = NULL, "restrictedByUserId" = NULL, "version" = "version" + 1`, 'ERP_EMPLOYMENT_RESTRICTED'],
+        ['ErpEmployeeStatutoryRecord', `"employeeId" = 'somebody', "version" = "version" + 1`, 'ERP_STATUTORY_FIXED'],
+        ['ErpEmploymentContractVersion', `"dailyMinutes" = 240`, 'ERP_CONTRACT_WRITTEN_ONCE'],
+        ['ErpEmploymentContractVersion', `"baseSalary" = '9999.00'`, 'ERP_CONTRACT_WRITTEN_ONCE'],
+        ['ErpEmploymentEvent', `"effectiveOn" = "effectiveOn" + 1, "version" = "version" + 1`, 'ERP_EVENT_'],
+        ['ErpEmploymentSubmission', `"payloadHash" = repeat('0', 64), "version" = "version" + 1`, 'ERP_SUBMISSION_FIXED'],
+        ['ErpShift', `"breakMinutes" = 5, "version" = "version" + 1`, 'ERP_SHIFT_FIXED'],
+        ['ErpAbsence', `"endsOn" = "endsOn" + 1, "version" = "version" + 1`, 'ERP_ABSENCE_FIXED'],
+        ['ErpLeaveEntry', `"days" = 30`, 'ERP_LEAVE_WRITTEN_ONCE'],
+        ['ErpTimeMonthApproval', `"contentHash" = repeat('0', 64), "version" = "version" + 1`, 'ERP_TIME_MONTH_FIXED'],
+        ['ErpTimeMonthLine', `"minutes" = 1`, 'ERP_TIME_MONTH_FIXED'],
+    ])('%s refuses SET %s, whoever writes it', async (table, change, code) => {
+        const only = code === 'ERP_EMPLOYMENT_RESTRICTED' ? ' AND "restrictedAt" IS NOT NULL' : '';
+        const sql = `UPDATE "${table}" SET ${change} WHERE "tenantId" = $1${only}`;
+        expect(await messageOf(prisma.$executeRawUnsafe(sql, w.tenantId))).toContain(code);
+        expect(await messageOf(asApp(w.tenantId, 'ERP', (db) => db.$executeRawUnsafe(sql, w.tenantId)))).toContain(INSERT_ONLY.includes(table) ? 'permission denied' : code);
+    });
+
+    it('every one has row-level security forced, and points only at ERP and the workspace', async () => {
+        const flags = await prisma.$queryRawUnsafe<Array<{ relname: string; ok: boolean }>>(
+            `SELECT relname, relrowsecurity AND relforcerowsecurity AS ok FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relname = ANY($1)`, [...TABLES],
+        );
+        expect(flags.filter((f) => f.ok).map((f) => f.relname).sort()).toEqual([...TABLES].sort());
+        const policies = await prisma.$queryRawUnsafe<Array<{ said: string; n: number }>>(
+            `SELECT policyname || ' ' || permissive || ' ' || cmd || ' ' || COALESCE(qual, '-') || ' ' || COALESCE(with_check, '-') AS said, count(*)::int AS n
+               FROM pg_policies WHERE schemaname = 'public' AND tablename = ANY($1) GROUP BY 1`, [...TABLES],
+        );
+        expect(policies.map((p) => [p.said.split(' ').slice(0, 3).join(' '), p.n]).sort()).toEqual([
+            ['module_visibility RESTRICTIVE ALL', 10], ['superuser_bypass PERMISSIVE ALL', 10], ['tenant_isolation PERMISSIVE ALL', 10], ['tenant_isolation_insert PERMISSIVE INSERT', 10],
+        ]);
+        const visible = policies.find((p) => p.said.startsWith('module_visibility'))!.said;
+        expect(visible.split("'app.held_modules'")).toHaveLength(3);
+        const rights = await prisma.$queryRawUnsafe<Array<{ t: string; p: string }>>(
+            `SELECT t, string_agg(p, ',' ORDER BY p) AS p FROM unnest($1::text[]) t, unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p
+              WHERE has_table_privilege('app_user', format('public.%I', t), p) GROUP BY t`, [...TABLES],
+        );
+        expect(Object.fromEntries(rights.map((r) => [r.t, r.p]))).toEqual(
+            Object.fromEntries(TABLES.map((t) => [t, INSERT_ONLY.includes(t) ? 'INSERT,SELECT' : 'INSERT,SELECT,UPDATE'])),
+        );
+        const keysOut = await prisma.$queryRawUnsafe<Array<{ target: string }>>(
+            `SELECT DISTINCT confrelid::regclass::text AS target FROM pg_constraint WHERE contype = 'f' AND conrelid = ANY(SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname = ANY($1))`, [...TABLES],
+        );
+        const allowed = [...TABLES, 'Tenant', 'ErpBook', 'ErpNapAuthority'].map((t) => `"${t}"`);
+        expect(keysOut.map((k) => k.target).filter((t) => !allowed.includes(t))).toEqual([]);
+        const keysIn = await prisma.$queryRawUnsafe<Array<{ source: string }>>(
+            `SELECT DISTINCT conrelid::regclass::text AS source FROM pg_constraint WHERE contype = 'f' AND confrelid = ANY(SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname = ANY($1))`, [...TABLES],
+        );
+        expect(keysIn.map((k) => k.source).filter((t) => !TABLES.map((x) => `"${x}"`).includes(t))).toEqual([]);
+    });
+});
+
+describe('the boundaries of the employment records', () => {
+    const read = (file: string) => codeOf(readFileSync(path.join(REPO_ROOT, file), 'utf8'));
+    const files = repoRelativeFiles().filter((f) => f.startsWith('src/') && /\/erp\/hr(\/|[.-])/.test(f) && /\.tsx?$/.test(f));
+    /** What an ERP file may take from the business layer that is not ERP's. */
+    const PLATFORM = ['context', 'types', 'events/audit', 'usecases/task-module', 'domain/task-status'];
+
+    it('imports nothing of CRM, GRC or Audit', () => {
+        expect(files.length).toBeGreaterThan(100);
+        const seen: string[] = [];
+        for (const file of files) {
+            for (const [, from] of read(file).matchAll(/(?:from|import\()\s*'(@\/[^']+)'/g)) {
+                const layer = from.startsWith('@/app-layer/') ? from.slice('@/app-layer/'.length) : null;
+                const ours = /\/erp(\/|$)/.test(from);
+                if (layer !== null && !ours && !PLATFORM.includes(layer)) seen.push(`${file}: ${from}`);
+                if (/\/(crm|pm)(\/|-|$)/.test(from) || /^@\/lib\/(audit|risk|controls?|frameworks?|mcp|agentic|ai)(\/|$)/.test(from)) seen.push(`${file}: ${from}`);
+            }
+        }
+        expect(seen).toEqual([]);
+    });
+
+    it('every handler\'s usecase asks for the same key again itself', () => {
+        const wrong: string[] = [];
+        for (const r of ROUTES) {
+            const src = read(`src/app/api/t/[tenantSlug]/erp/hr/${r.path}/route.ts`);
+            const called = [...declarationOf(src, r.method).matchAll(/\b(\w+)\(ctx\b/g)].map(([, name]) => name);
+            if (called.length === 0) wrong.push(`${nameOf(r)} calls no usecase`);
+            for (const name of called) {
+                const from = [...src.matchAll(/import \{([^}]*)\} from '@\/([^']+)'/g)].find(([, names]) => names.split(',').some((n) => n.trim() === name))?.[2];
+                const body = from ? functionBodyOf(read(`src/${from}.ts`), name) : '';
+                if (!body.includes(`await assertErpHr(ctx, '${r.key}'`)) wrong.push(`${nameOf(r)}: ${name} does not ask ${r.key}`);
+            }
+        }
+        expect(wrong).toEqual([]);
+    });
+
+    it('reads the HR directory and never writes it, nor a record of another module', () => {
+        const writes = files.filter((f) => !f.startsWith('src/app/t/')).flatMap((file) =>
+            [...read(file).matchAll(/\.(\w+)\.(?:create|createMany|update|updateMany|upsert|delete|deleteMany|createManyAndReturn|updateManyAndReturn)\(/g)]
+                .filter(([, model]) => !/^erp[A-Z]/.test(model))
+                .map(([call]) => `${file} ${call}`),
+        );
+        expect(writes).toEqual([]);
+        const raw = files.flatMap((file) => [...read(file).matchAll(/(?:INSERT INTO|UPDATE|DELETE FROM|FROM|JOIN)\s+"(\w+)"/g)].map(([, t]) => t));
+        expect(raw.filter((t) => !t.startsWith('Erp'))).toEqual([]);
+    });
+
+    it('is refused to every legacy workspace, page and handler alike', () => {
+        const rows = readFileSync(path.join(REPO_ROOT, 'docs/inflect-business/legacy-access-baseline.tsv'), 'utf8').split('\n').map((l) => l.split('\t')).filter(([, key]) => /^erp\/hr(\/|$)/.test(key ?? ''));
+        expect(rows.filter((r) => r.slice(3).some((v) => v !== 'REFUSE') || r.length !== 6)).toEqual([]);
+        const apis = rows.filter(([kind]) => kind === 'api').map(([, key, method]) => `${method} ${key.slice('erp/hr/'.length)}`);
+        expect(apis.sort()).toEqual(onDisk);
+        const pages = repoRelativeFiles().filter((f) => f.startsWith(PAGES) && f.endsWith('/page.tsx')).map((f) => `erp/${f.slice(PAGES.length - 'hr'.length, -'/page.tsx'.length)}`);
+        expect(rows.filter(([kind]) => kind === 'page').map(([, key]) => key).sort()).toEqual(pages.sort());
     });
 });
