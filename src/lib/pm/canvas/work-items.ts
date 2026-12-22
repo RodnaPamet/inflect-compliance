@@ -176,13 +176,12 @@ export interface CanvasAffordances {
     export: boolean;
 }
 
-/** One item "Create work items" made, and the shape it was made from. */
-export interface CanvasCreatedItem {
-    shapeId: string;
-    workItemId: string;
-    key: string;
-    title: string;
-}
+/** What one row of "Create work items" is made from: a shape, or a line of an electrical design's bill of materials (A34f, by its key). */
+export type CanvasItemSource = { shapeId: string } | { line: string };
+export type CanvasItemRow = CanvasItemSource & { title: string };
+
+/** One item "Create work items" made, and what it was made from. */
+export type CanvasCreatedItem = CanvasItemSource & { workItemId: string; key: string; title: string };
 
 /** A pasted text that names an item: its key, or the id or key in an item page's address. */
 export type PastedItem = { kind: 'key'; key: string } | { kind: 'id'; id: string };

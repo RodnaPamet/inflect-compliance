@@ -174,6 +174,7 @@ import {
     planConversion,
     proposedTitle,
     type CanvasCreatedItem,
+    type CanvasItemRow,
     type CanvasPageItems,
     type ConvertibleBinding,
     type ConvertibleShape,
@@ -181,6 +182,7 @@ import {
 } from '@/lib/pm/canvas/work-items';
 import { bindCanvas, type CanvasBinding, type CanvasBindingStatus, type CanvasStoreLike } from '@/lib/pm/canvas/yjs-binding';
 import { ApiClientError } from '@/lib/pm/data/api-client';
+import { ELECTRICAL_SHAPE_TYPE, type ElectricalShapeProps } from '@/lib/pm/electrical/spec';
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
@@ -502,10 +504,16 @@ const SHAPE_UTILS = [WorkItemShapeUtil, ...ELECTRICAL.shapeUtils];
 const BINDING_UTILS = ELECTRICAL.bindingUtils;
 const TOOLS = ELECTRICAL.tools;
 
-const itemShapesOf = (editor: Editor): WorkItemShape[] => editor.getCurrentPageShapes().filter((s): s is WorkItemShape => (s.type as string) === WORK_ITEM_SHAPE_TYPE);
+const isSymbol = (shape: TLShape) => (shape.type as string) === ELECTRICAL_SHAPE_TYPE;
+const linkOf = (shape: TLShape) => (shape.props as { workItemId?: string }).workItemId;
+/** The work items the canvas holds, each its shape or a symbol linked to one (decision 409): one cap for both. */
+const heldItemsOf = (editor: Editor): string[] => editor.getCurrentPageShapes().flatMap((s) => ((s.type as string) === WORK_ITEM_SHAPE_TYPE || isSymbol(s) ? (linkOf(s) ?? []) : []));
+/** What "Create work items" makes an item from: a shape with words of its own, or a symbol linked to none (A34f). */
+const makesItem = (s: TLShape) => isConvertibleShapeType(s.type) || (isSymbol(s) && !linkOf(s));
 
-/** The words "Create work items" reads from a sticky, a text or a drawn shape. */
-function shapeWords(shape: TLShape): string {
+/** The words "Create work items" reads from a sticky, a text or a drawn shape, or proposes for a symbol. */
+function shapeWords(editor: Editor, shape: TLShape): string {
+    if (isSymbol(shape)) return ELECTRICAL_WORDS.get(editor)?.current.itemTitle(shape.props as unknown as ElectricalShapeProps) ?? '';
     const { richText } = shape.props as { richText?: CanvasRichText };
     return richText ? richTextPlainText(richText) : '';
 }
@@ -525,8 +533,8 @@ function readSelection(editor: Editor): CanvasItemsSelection {
     }
     return {
         convertible: selected
-            .filter((s) => isConvertibleShapeType(s.type))
-            .map((s) => ({ shapeId: s.id as string, title: proposedTitle(shapeWords(s)) }))
+            .filter(makesItem)
+            .map((s) => ({ shapeId: s.id as string, title: proposedTitle(shapeWords(editor, s)) }))
             .filter((s) => s.title !== ''),
         connector,
         itemId: only && (only.type as string) === WORK_ITEM_SHAPE_TYPE ? (only as unknown as WorkItemShape).props.workItemId : null,
@@ -670,7 +678,7 @@ export interface CanvasEditorProps {
     onStatus: (status: CanvasBindingStatus) => void;
 }
 
-type ItemsDialog = { kind: 'add' } | { kind: 'create'; shapes: CanvasItemsSelection['convertible'] } | { kind: 'dependency'; fromItemId: string; toItemId: string };
+type ItemsDialog = { kind: 'add' } | { kind: 'create'; shapes: readonly CanvasItemRow[] } | { kind: 'dependency'; fromItemId: string; toItemId: string };
 
 export default function CanvasEditor(props: CanvasEditorProps) {
     const [itemIds, setItemIds] = useState<string[]>([]);
@@ -725,7 +733,7 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
     const placeItems = (ids: readonly string[], point?: VecLike): boolean => {
         const editor = editorRef.current;
         if (!editor || bindingRef.current?.status().mode !== 'editing') return false;
-        if (itemShapeRoom(itemShapesOf(editor).length) < ids.length) {
+        if (itemShapeRoom(heldItemsOf(editor).length) < ids.length) {
             toast.error(t('canvas.items.full', { limit: CANVAS_LIMITS.workItemShapes }));
             return false;
         }
@@ -749,35 +757,47 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
         placeItems([id], point ?? (pointer ? { x: pointer.x, y: pointer.y } : undefined));
     };
 
-    /** The shapes items were made from become those items' shapes, their connectors kept, in one step of the undo history; answers the items left without one. */
+    /**
+     * The shapes items were made from become those items' shapes, their connectors
+     * kept, and a symbol is linked to its item, in one step of the undo history;
+     * answers the items left without a place (a bill of materials line's has none).
+     */
     const convertShapes = (created: readonly CanvasCreatedItem[]): CanvasCreatedItem[] => {
         const editor = editorRef.current;
         if (!editor || bindingRef.current?.status().mode !== 'editing') return [...created];
-        const shapes = created.map((c) => editor.getShape(c.shapeId as TLShapeId)).filter((s): s is TLShape => s !== undefined && isConvertibleShapeType(s.type));
+        const made = created.flatMap((c) => ('shapeId' in c ? [c] : []));
+        const found = made.map((c) => ({ workItemId: c.workItemId, shape: editor.getShape(c.shapeId as TLShapeId) }));
+        const links = found.flatMap(({ workItemId, shape }) => (shape && isSymbol(shape) ? [{ ...shape, props: { ...shape.props, workItemId } } as TLShape] : []));
+        const linked = new Set(links.map(linkOf));
+        const shapes = found.flatMap(({ shape }) => (shape && isConvertibleShapeType(shape.type) ? [shape] : []));
         const plan = planConversion(
-            created,
+            made.filter((c) => !linked.has(c.workItemId)),
             new Map(shapes.map((s) => [s.id as string, s as unknown as ConvertibleShape])),
             shapes.flatMap((s) => editor.getBindingsToShape(s, 'arrow') as unknown as ConvertibleBinding[]),
             () => createShapeId(),
         );
-        if (plan.create.length > 0) {
+        if (plan.create.length > 0 || links.length > 0) {
             editor.markHistoryStoppingPoint('create work items');
             editor.run(
                 () => {
+                    editor.store.put(links);
                     editor.createShapes(plan.create as unknown as TLShapePartial[]);
                     editor.updateBindings(plan.rebind.map(({ id, type, toId }) => ({ id, type, toId })) as unknown as TLBindingUpdate[]);
                     editor.deleteShapes(plan.remove as TLShapeId[]);
-                    editor.select(...plan.create.map((s) => s.id as TLShapeId));
+                    editor.select(...plan.create.map((s) => s.id as TLShapeId), ...links.map((s) => s.id));
                 },
                 { ignoreShapeLock: true },
             );
         }
         const skipped = new Set(plan.skipped);
-        return created.filter((c) => skipped.has(c.workItemId));
+        return created.filter((c) => 'line' in c || skipped.has(c.workItemId));
     };
 
     const onCreated = (created: CanvasCreatedItem[]) => {
-        const unplaced = convertShapes(created);
+        let unplaced = convertShapes(created);
+        // A line's item has no shape to take the place of: it gets one of its own.
+        const lines = unplaced.filter((c) => 'line' in c);
+        if (lines.length > 0 && placeItems(lines.map((c) => c.workItemId))) unplaced = unplaced.filter((c) => !('line' in c));
         const keys = (list: readonly CanvasCreatedItem[]) => list.map((c) => c.key).join(', ');
         if (unplaced.length === 0) toast.success(t('canvas.items.created', { count: created.length, keys: keys(created) }));
         else {
@@ -865,12 +885,12 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
         if (variant === 'editor' && kind === 'electricalDesign') setDesigned(editor);
         const stopOwn = variant === 'editor' && provider ? shareOwnPresence(editor, provider) : undefined;
         const stopPeers = provider ? showPeers(editor, provider) : undefined;
-        // The items the canvas names (one read of them all) and how many shapes hold one (the cap's room).
+        // The items the canvas names (one read of them all) and how many shapes hold or link one (the cap's room).
         let held = '';
         const stopItems = react('canvas work items', () => {
-            const shapes = itemShapesOf(editor);
-            setItemShapes(shapes.length);
-            const ids = [...new Set(shapes.map((s) => s.props.workItemId))].sort();
+            const items = heldItemsOf(editor);
+            setItemShapes(items.length);
+            const ids = [...new Set(items)].sort();
             if (ids.join() !== held) {
                 held = ids.join();
                 onItemIds(ids);
@@ -951,12 +971,20 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
                     </ElectricalMarksContext.Provider>
                 </div>
                 {designed && items?.electrical && (
-                    <ElectricalDesign editor={designed} runtime={ELECTRICAL_RUNTIME} editable={mode === 'editing'} onMarks={setMarks} recordExport={(scope) => recordExport({ format: 'csv', scope })} />
+                    <ElectricalDesign editor={designed} runtime={ELECTRICAL_RUNTIME} editable={mode === 'editing'} onMarks={setMarks} recordExport={(scope) => recordExport({ format: 'csv', scope })} items={{ mayLink: items.affordances.placeItems, mayCreate: items.affordances.createWorkItems, room, onCreate: (rows) => setDialog({ kind: 'create', shapes: rows }) }} />
                 )}
             </div>
             {dialog?.kind === 'add' && <AddWorkItemDialog room={room} onPlace={(ids) => void placeItems(ids)} onClose={closeDialog} />}
             {dialog?.kind === 'create' && items && (
-                <CreateWorkItemsDialog pageId={pageId} projectId={items.projectId} shapes={dialog.shapes} room={room} onCreated={onCreated} onClose={closeDialog} />
+                <CreateWorkItemsDialog
+                    pageId={pageId}
+                    projectId={items.projectId}
+                    shapes={dialog.shapes}
+                    description={kind === 'electricalDesign' ? t('canvas.items.createDescriptionElectrical') : undefined}
+                    room={room}
+                    onCreated={onCreated}
+                    onClose={closeDialog}
+                />
             )}
             {from?.access === 'read' && to?.access === 'read' && (
                 <AddDependencyDialog
