@@ -52,10 +52,20 @@ export class CommentRepository {
         return db.pmComment.findFirst({ where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null }, select: commentSelect });
     }
 
-    /** A new comment by the caller: its item-text document and its projection, together. */
-    static async create(db: PrismaTx, ctx: RequestContext, workItemId: string, text: { body: string; bodyJson: string }) {
+    /**
+     * A new comment by the caller: its item-text document and its projection,
+     * together. An import's names its author and the source's time (A39a).
+     */
+    static async create(db: PrismaTx, ctx: RequestContext, workItemId: string, text: { body: string; bodyJson: string }, imported?: { authorUserId: string; createdAt?: Date }) {
         const row = await db.pmComment.create({
-            data: { tenantId: ctx.tenantId, workItemId, authorUserId: ctx.userId, body: text.body, bodyJson: text.bodyJson },
+            data: {
+                tenantId: ctx.tenantId,
+                workItemId,
+                authorUserId: imported?.authorUserId ?? ctx.userId,
+                body: text.body,
+                bodyJson: text.bodyJson,
+                ...(imported?.createdAt ? { createdAt: imported.createdAt } : {}),
+            },
             select: commentSelect,
         });
         recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));

@@ -1354,6 +1354,26 @@
       "owner": "PM",
       "note": "Islestone module A37d: deletes one workspace's webhook deliveries past the log's 30 days."
     },
+    "pm-import-dry-run": {
+      "owner": "PM",
+      "note": "Islestone module A39a: reads one import's file into the encrypted staged copy and plans every row. Nothing while PM_IMPORTS is closed."
+    },
+    "pm-import-write": {
+      "owner": "PM",
+      "note": "Islestone module A39a: writes one chunk of an import. Nothing while PM_IMPORTS is closed."
+    },
+    "pm-import-undo": {
+      "owner": "PM",
+      "note": "Islestone module A39a: deletes what an import made and nobody changed since. Nothing while PM_IMPORTS is closed."
+    },
+    "pm-import-watchdog": {
+      "owner": "PM",
+      "note": "Islestone module A39a: starts one workspace's stuck import again. Nothing while PM_IMPORTS is closed."
+    },
+    "pm-import-staged-purge": {
+      "owner": "PM",
+      "note": "Islestone module A39a: deletes one workspace's staged copies 30 days after their import ended. It runs whatever the switch says."
+    },
     "pm-automation-event-dispatch": {
       "owner": "PM",
       "note": "Islestone module A35b: runs one workspace's automation rules that listen to one recorded event."
@@ -1745,6 +1765,7 @@
     "pm-analytics.prisma": "PM",
     "pm-automation.prisma": "PM",
     "pm-cycles.prisma": "PM",
+    "pm-imports.prisma": "PM",
     "pm-intake.prisma": "PM",
     "pm-fields.prisma": "PM",
     "pm-goals.prisma": "PM",
