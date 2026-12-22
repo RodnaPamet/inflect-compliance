@@ -11,7 +11,7 @@
  *   2. Every function under `src/app-layer/` that writes a page's body or a
  *      page comment's text calls the seam in the same function, so in the same
  *      transaction: `PageContentRepository.store` (the collaboration server's
- *      store path), `PageCommentRepository.create` and `.edit` must call
+ *      store paths, a text page's and a canvas's), `PageCommentRepository.create` and `.edit` must call
  *      `replaceForSource`; a page comment's soft delete must call
  *      `removeForComments`. The writers found are pinned, so a new one is a
  *      reviewed change here. A version's restore is a store.
@@ -122,6 +122,7 @@ describe('page search vectors: one seam', () => {
     it('finds the writers of page bodies and page comments, and each calls the seam in the same function', () => {
         const found = writers(SOURCES);
         expect(found.map((w) => `${w.file}#${w.fn}`)).toEqual([
+            'src/app-layer/usecases/pm/canvas-content-store.ts#storeCanvasContent',
             'src/app-layer/usecases/pm/page-comment.ts#addPageComment',
             'src/app-layer/usecases/pm/page-comment.ts#deletePageComment',
             'src/app-layer/usecases/pm/page-comment.ts#editPageComment',

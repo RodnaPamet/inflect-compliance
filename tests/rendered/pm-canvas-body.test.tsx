@@ -163,6 +163,9 @@ describe("a canvas's body", () => {
         const said = screen.getByText(/^This canvas is full/);
         expect(said).toHaveTextContent(copy.status.stopped);
         expect(screen.queryByText(copy.status.tooLarge)).toBeNull();
+        // Work items have a cap of their own, named as such (A30a).
+        await act(async () => mockReport!({ mode: 'editing', refused: 0, full: { cap: 'workItemShapes', count: 501, limit: 500 } }));
+        expect(screen.getByText(/^This canvas is full: .* work items, and a canvas holds/)).toBeInTheDocument();
     });
 
     it('says what the canvas did not take, and when a newer version saved it', async () => {
