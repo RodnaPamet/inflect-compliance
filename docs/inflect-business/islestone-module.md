@@ -1170,7 +1170,7 @@ sub-phases it brings and its rough size.
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 (built, in four parts) | Automation triggers, actions and builder, and the rules as a flow | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
-| A38 (in parts; comment by email is built, Slack is left) | Slack and comment by email | 5.4 | L |
+| A38 (in parts; comment by email and Slack's connection are built, its messages, previews, pages and posts are left) | Slack and comment by email | 5.4 | L |
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
@@ -5451,6 +5451,58 @@ decisions 714 to 717 and 755 to 760):
   is ever verified, so every reply is refused) and `PM_INTAKE_EMAIL_DOMAIN`;
   accepts Resend's row in `docs/sub-processors.md`, which now names members'
   replies and the comments' text; then sets `PM_EMAIL_COMMENTS=1`.
+
+As built (A38b, Slack's connection, the linked accounts and the signed receiver, on
+the server; the first half of its 5.4a, its ADR 0022 and owner decisions 698 to
+709 and 785). Creating from a message and previews are A38c, the pages A38d and
+channel posts A38e, so it does nothing for a person yet and nobody should open it:
+- **Closed everywhere until `PM_SLACK=1`** and the four values of the operator's own
+  Slack app (`PM_SLACK_APP_ID`, `…_CLIENT_ID`, `…_CLIENT_SECRET`,
+  `…_SIGNING_SECRET`). Closed, each of its nine routes is a 404 before its
+  permission check, the receiver reads nothing and no job calls Slack.
+- **Connecting** (`pm_integrations.manage`, a signed-in person, five a workspace):
+  Slack's install asks for the seven bot scopes Islestone asks for and no user
+  scope. The return, `/api/pm-chat/slack/callback`, checks the sealed state, its
+  single use and its person before it exchanges anything. The bot token and the
+  Slack workspace's name are encrypted. A Slack team belongs to one workspace:
+  another is refused naming nothing, and its app is left alone. An org-wide
+  install and a sixth are taken back.
+- **A linked account** (`pm_work_items.view`, for oneself) is proved by signing in
+  with Slack: Platform's ID token check, on Slack's fixed issuer and key set. Only
+  the Slack user's id is kept. It ends by the member, by whoever manages
+  integrations, with the connection and the membership, and when somebody is
+  signed out of everything, by themselves or an administrator (its decision 705).
+  "Sign out other sessions" and a changed password keep it.
+- **The receiver** (`POST /api/pm-chat/slack/events`, one exact public path): the
+  switch, 1,200 a minute an address, a 256 KB cap and Slack's HMAC over the raw
+  bytes within five minutes, before anything is parsed. An event is remembered two
+  hours by its id once its job is queued. A stranger's team gets the same answer.
+- **The app removed in Slack, or its token revoked**, stops the connection
+  (`pm-chat-event`): the token destroyed in the same write, and one bell to whoever
+  manages integrations. An event older than the connection's last install is
+  ignored. **A disconnect** (`pm-chat-teardown`) calls `apps.uninstall`, then deletes
+  the token, the links and the row; Slack failing leaves it to five attempts, and to
+  "Disconnect" pressed again.
+- **Every request** goes through one file to `https://slack.com/api/` and a closed
+  list of methods, by Platform's `safeFetch`
+  (`tests/guards/pm-chat-egress-and-receiver.test.ts`). No Slack SDK.
+- **The tables** (migration `20270203121000`):
+  `ChatConnection` and `ChatIdentity`.
+- **Platform gained** `announceSignedOutEverywhere` (`src/lib/modules/access-changes.ts`),
+  called by the two sign-outs above, and `verifiedIdTokenPayload`, split out of
+  `verifyIdToken` with every check kept.
+- **Changed from Islestone**: an install over the limit is counted after it is
+  stored, so another workspace's app is never uninstalled by it; a bare 401 from
+  Slack does not count as "the app is gone"; an event is remembered after its job is
+  queued, not before; a failed disconnect can be queued again.
+- **To open it, after A38d, the owner**: registers one Slack app for the deployment
+  (the manifest comes with A38c) with the bot scopes `commands`, `chat:write`,
+  `links:read`, `links:write`, `users:read`, `channels:read` and `groups:read`, no
+  user scope, token rotation off, the event URL
+  `https://<host>/api/pm-chat/slack/events` with the bot events `app_uninstalled` and
+  `tokens_revoked`, and the redirect URLs `https://<host>/api/pm-chat/slack/callback`
+  and `…/identity-callback`; turns on public distribution; accepts Slack's row in
+  `docs/sub-processors.md`, with its DPA; sets the four values, then `PM_SLACK=1`.
 
 As built (A39a, the importer's framework with CSV on the server; its pages are
 A39b, Jira A39c to A39e):
