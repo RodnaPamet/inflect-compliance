@@ -40,6 +40,8 @@ export interface WorkItemRow {
     cycleId: string | null;
     /** The milestone the item is aimed at (A7b), one of its own project's, or none. */
     milestoneId: string | null;
+    /** The goal the item names itself (A16b), or none; absent on a row built before A16b. */
+    goalId?: string | null;
     /** The member an open item waits on (A10a), or nobody; absent on a row built before A10a. */
     waitingOnUserId?: string | null;
     /** The comment marked as the item's answer (A10c), or none; absent on a row built before A10c. */
