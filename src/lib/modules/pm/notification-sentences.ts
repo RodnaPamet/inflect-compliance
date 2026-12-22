@@ -54,6 +54,29 @@ export const PM_BELLS = sentences({
     PM_WORK_ITEM_REVIEW_DUE_OVERDUE: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is overdue.' },
     PM_WORK_ITEM_REVIEW_RETURNED: { type: 'PM_WORK_ITEM_REVIEW_RETURNED', title: 'Work item returned', body: '{who} returned {label} at the review step "{step}".' },
     PM_WORK_ITEM_REVIEW_COMPLETED: { type: 'PM_WORK_ITEM_REVIEW_COMPLETED', title: 'Review completed', body: 'Round {round} of the review of {label} is complete.' },
+    // A comment on a watched item, to who asked to hear of comments (A38a): who, and on what, never the text.
+    PM_WORK_ITEM_COMMENTED: { type: 'PM_WORK_ITEM_COMMENTED', title: 'New comment on a watched work item', body: '{who} commented on {label}.' },
+    // The person's own emailed reply (A38a): why it is no comment, never its text.
+    PM_EMAIL_COMMENT_NOT_POSTED_UNVERIFIED: {
+        type: 'PM_EMAIL_COMMENT_NOT_POSTED',
+        title: 'Your email reply was not posted',
+        body: 'Your email reply to {label} could not be posted. Your email could not be verified as sent by you. Comment in Islestone instead.',
+    },
+    PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED: {
+        type: 'PM_EMAIL_COMMENT_NOT_POSTED',
+        title: 'Your email reply was not posted',
+        body: 'Your email reply to {label} could not be posted. You can no longer comment on it.',
+    },
+    PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE: {
+        type: 'PM_EMAIL_COMMENT_NOT_POSTED',
+        title: 'Your email reply was not posted',
+        body: 'Your email reply to {label} could not be posted. The item is deleted or its project is archived.',
+    },
+    PM_EMAIL_COMMENT_NOT_POSTED_NO_CONTENT: {
+        type: 'PM_EMAIL_COMMENT_NOT_POSTED',
+        title: 'Your email reply was not posted',
+        body: 'Your email reply to {label} could not be posted. No text was found above the quoted email.',
+    },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
     // A page (A26a): who, and which page, never its text (Islestone's decision 130).
     PM_PAGE_MENTIONED: { type: 'PM_PAGE_MENTIONED', title: 'You were mentioned on a page', body: '{who} mentioned you on "{page}".' },
@@ -119,6 +142,9 @@ export type PmBellKind = keyof typeof PM_BELLS;
 
 /** Who mentioned them, when that person gave no name (their address is encrypted at rest, a bell is not). */
 export const SOMEBODY = 'Someone';
+
+/** An item a bell may no longer name (A38a): it is gone, or the person no longer sees it. */
+export const A_WORK_ITEM = 'a work item';
 
 /**
  * What a watched item's bell says happened (Islestone's `detail` phrases). A
@@ -246,6 +272,7 @@ export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
             }
             const params = parseSentence(s.body, row.message);
             if (params?.who === SOMEBODY) params.who = tBodies('stock.pmSomebody');
+            if (params?.label === A_WORK_ITEM) params.label = tBodies('stock.pmAWorkItem');
             if (params) return { title: tTitles(`stock.${kind}`), message: tBodies(`stock.${kind}`, withDays(params, day)) };
         }
         return undefined;

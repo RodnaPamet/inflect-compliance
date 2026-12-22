@@ -144,7 +144,16 @@ export async function addImportedCommentInTx(
     return row;
 }
 
-export async function addComment(ctx: RequestContext, workItemId: string, input: { body: ItemTextInput; uploadIds?: readonly string[] }) {
+/**
+ * A person's new comment. `inTx` runs last in its transaction (A38a: an emailed
+ * reply is settled with the comment it became, or neither is written).
+ */
+export async function addComment(
+    ctx: RequestContext,
+    workItemId: string,
+    input: { body: ItemTextInput; uploadIds?: readonly string[] },
+    { inTx }: { inTx?: (db: PrismaTx, created: { id: string }) => Promise<void> } = {},
+) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
     const text = cleanBody(ctx, input.body);
     const { created, mentions, attachments } = await runInPmContext(ctx, async (db) => {
@@ -165,6 +174,7 @@ export async function addComment(ctx: RequestContext, workItemId: string, input:
         const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId: row.id }, text.mentionIds);
         ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), { eventId: row.id, skip: mentioned });
         const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, onItem(item.id), [{ id: row.id, authorUserId: ctx.userId }], (c) => mayRemoveCommentFile(ctx, c, item)) : new Map();
+        await inTx?.(db, { id: row.id });
         return { created: row, mentions: recorded, attachments: taken.get(row.id) ?? [] };
     });
     const { bodyJson: _stored, ...shown } = created;

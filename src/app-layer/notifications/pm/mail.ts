@@ -8,7 +8,9 @@
  * An email at once goes only to a person whose choice for that type, under
  * the workspace's settings, is IMMEDIATE: the default for an assignment,
  * "waiting on", a mention, a review asked of them and an item returned. A DAILY choice leaves the bell to the digest.
- * Several items assigned to one person by one action are one email.
+ * Several items assigned to one person by one action are one email. An email
+ * about a comment also carries its text and where a reply to it goes, while the
+ * deployment opens comment by email (A38a; Islestone's decision 714).
  *
  * A returned timesheet (A20a) is the person's own, a page's mention (A26a) is
  * about no item, and an automation rule's notice (A35c) says the rule's words, so
@@ -25,6 +27,7 @@ import { enqueueEmail } from '@/app-layer/notifications/enqueue';
 import { tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import type { PrismaTx } from '@/lib/db-context';
 import type { ModuleEmailLine } from '@/lib/modules/email-templates';
+import type { CommentEmailText } from '@/lib/pm/comment-email/comment-text';
 
 import type { DeliveryOf } from './deliveries';
 
@@ -33,17 +36,20 @@ export interface MailContact {
     email: string;
 }
 
-/** One thing a person is told of at once: an item is theirs, waits on them, mentions them, asks for their review, or was returned to them. */
+/** One thing a person is told of at once: an item is theirs, waits on them, mentions them, has a new comment, asks for their review, or was returned to them. */
 export interface PmMailNotice {
-    kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON' | 'PM_WORK_ITEM_MENTIONED' | 'PM_WORK_ITEM_REVIEW_REQUESTED' | 'PM_WORK_ITEM_REVIEW_RETURNED';
+    kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON' | 'PM_WORK_ITEM_MENTIONED' | 'PM_WORK_ITEM_COMMENTED' | 'PM_WORK_ITEM_REVIEW_REQUESTED' | 'PM_WORK_ITEM_REVIEW_RETURNED';
     userId: string;
     item: { id: string; key: string; title: string; typeName: string | null };
     /** Where the item opens, from the site's root; null when the workspace has no address. */
     path: string | null;
     /** Who did it; null when a job or a key did, or when they gave no name. */
     who: string | null;
-    /** A mention's comment; null for the description. */
+    /** The comment, or a mention's; null for the description. */
     commentId?: string | null;
+    /** The comment's text, and the person's own reply address (A38a); absent while the deployment keeps comment by email closed. */
+    comment?: CommentEmailText;
+    replyTo?: string;
     /** A review's step: its name is said, a response's text never (Islestone's decision 157). */
     step?: { id: string; name: string };
 }
@@ -84,7 +90,7 @@ export async function mailPmNotices(db: PrismaTx, ctx: RequestContext, notices: 
             toEmail: to.email,
             entityId: several
                 ? `bulk:${createHash('sha256').update(group.map((n) => n.item.id).sort().join(',')).digest('hex').slice(0, 32)}`
-                : first.kind === 'PM_WORK_ITEM_MENTIONED'
+                : first.kind === 'PM_WORK_ITEM_MENTIONED' || first.kind === 'PM_WORK_ITEM_COMMENTED'
                   ? `${first.item.id}:${first.commentId ?? 'description'}`
                   : first.step
                     ? `${first.item.id}:${first.step.id}`
@@ -99,10 +105,12 @@ export async function mailPmNotices(db: PrismaTx, ctx: RequestContext, notices: 
                         : { label: itemLabel(first.item), link: appLink(first.path!) }),
                     ...(first.kind === 'PM_WORK_ITEM_MENTIONED' ? { where: first.commentId ? 'comment' : 'description' } : {}),
                     ...(first.step ? { step: first.step.name } : {}),
+                    ...(first.comment ? { commentHtml: first.comment.html, commentText: first.comment.text, replyable: first.replyTo ? 'yes' : null } : {}),
                 },
             },
             sourceModules: ['PM'],
             requestId: ctx.requestId,
+            replyTo: first.replyTo,
         });
         if (written) enqueued += 1;
     }

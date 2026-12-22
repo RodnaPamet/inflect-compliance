@@ -128,6 +128,8 @@ const EXCLUSIONS: Record<string, string> = {
         "A PM module initiative's due date (Islestone module A16a, `pm` schema), shown on the initiative, its lists and the roadmap (A16d, A16e), for the reason `Goal.dueDate` is excluded.",
     'CrmBooking.holdExpiresAt':
         'How long a held time waits for the customer\'s confirmation (Inflect Business P08.3b), a bound like `AgentOwnershipTransfer.expiresAt` on how long a standing offer may wait, not an obligation with an owner. Lapsing IS the designed outcome: the time is freed for somebody else. The meeting itself, once confirmed, is on the host\'s own calendar, which is where it belongs.',
+    'EmailCommentAddress.expiresAt':
+        'The lifetime of a reply address in an email about a comment (Islestone module A38a). Nobody works to it: the next email moves it on, or makes a new one.',
     'TrustCenterAccessRequest.expiresAt':
         'Gated-document access grant lifetime — a permission window, not an obligation with an owner.',
 

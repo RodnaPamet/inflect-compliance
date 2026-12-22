@@ -27,8 +27,7 @@
  *
  * Islestone's `tests/integration/intake-email.test.ts` and the inbound email
  * half of `intake-fuzz.test.ts`, same licensor, on the module's tables, keys
- * and contexts. Its `Reply-To` assertions read the acknowledgement's text here
- * (Platform's outbox has no such column).
+ * and contexts.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -457,7 +456,9 @@ describeFn('the PM intake by email', () => {
             const [ack, ...more] = await acksFor(request.id);
             expect(more).toEqual([]);
             expect(ack!.toEmail).toBe('ada@sender.example');
-            expect(ack!.bodyText).toContain(`${project.address.split('@')[0]}+r${stored.replyToken}@${DOMAIN}`);
+            const replyAddress = `${project.address.split('@')[0]}+r${stored.replyToken}@${DOMAIN}`;
+            expect(ack!.bodyText).toContain(replyAddress);
+            expect(ack!.replyTo).toBe(replyAddress);
             expect(`${ack!.subject}${ack!.bodyText}`).not.toMatch(/Printer|smokes/);
 
             const audit = await prisma.auditLog.findFirst({ where: { tenantId, action: 'INTAKE_REQUEST_RECEIVED', entityId: request.id } });

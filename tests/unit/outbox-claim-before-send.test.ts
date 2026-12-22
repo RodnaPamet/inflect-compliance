@@ -44,6 +44,7 @@ const QUEUED_AT = new Date('2026-01-01T00:00:00.000Z');
 const row = (over: Record<string, unknown> = {}) => ({
     id: 'o1',
     tenantId: 't1',
+    type: 'EVIDENCE_EXPIRING',
     toEmail: 'user@acme.test',
     subject: 'Evidence expiring',
     bodyText: 'body',
@@ -198,6 +199,14 @@ describe('completing writes cannot clobber another actor', () => {
         const mark = prisma.notificationOutbox.updateMany.mock.calls.at(-1)![0];
         expect(mark.data.status).toBe('SENT');
         expect(mark.where).toMatchObject({ id: 'o1', status: 'PENDING' });
+    });
+
+    it("drops the body of a module's email that carries a comment's text, in that same write, and of no other", async () => {
+        await processOutbox();
+        expect(prisma.notificationOutbox.updateMany.mock.calls.at(-1)![0].data).not.toHaveProperty('bodyText');
+        prisma.notificationOutbox.findMany.mockResolvedValue([row({ type: 'PM_WORK_ITEM_COMMENTED' })]);
+        await processOutbox();
+        expect(prisma.notificationOutbox.updateMany.mock.calls.at(-1)![0].data).toMatchObject({ status: 'SENT', bodyText: '', bodyHtml: null });
     });
 
     it('the failure mark is predicated on PENDING too', async () => {

@@ -85,6 +85,9 @@ model NotificationOutbox {
   sentAt           DateTime?
   dedupeKey        String                @unique
   toEmailEncrypted String?
+  /// The email's `Reply-To`, or NULL for none: replies then go to the sender
+  /// (Islestone module A38a: a member's reply address for one work item).
+  replyTo          String?
   /// The modules whose records this email describes (Inflect Business P02.H):
   /// a CRM or ERP task's assignment email names its module. The outbox
   /// processor sends it only while the workspace still holds every one, and
