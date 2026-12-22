@@ -3641,8 +3641,8 @@ As built (A17b, the calendar in the browser):
   which will open the same dialog. Islestone's browser walk is not ported.
 
 As built (A21a, capacity and time off on the server; A21 is Islestone's 3.5 in
-four parts: a, this; b, the workload read; c, the ways to rebalance; d, the
-browser):
+three parts: a, this; b, the workload read and the ways to rebalance on the
+server; c, the browser):
 - **Capacity**: a workspace default (`TenantWorkloadSettings`, 40 hours until one
   is saved) and a member's hours a week from a Monday until their next row
   (`MemberCapacity`), on the workspace's calendar or a named team's (Islestone's
@@ -3673,6 +3673,28 @@ browser):
 - **Platform's own record of absence** is `Employee.status = LEAVE`, synced from
   an HR system, with no dates. It is neither read nor joined here. No other
   module records time off.
+
+As built (A21b, the workload read and the ways to rebalance on the server;
+Islestone's 3.5b and 3.5c):
+- **`GET pm/workload`**: each person's capacity, counted hours and hours over by
+  week, 12 weeks by default and 26 at most, from the current week on. Counted
+  work is live, open and estimated in an hours team's unarchived project
+  (decision 292); what is left of it is its estimate less the time recorded, for
+  a reader of time (295), spread over its working days. What cannot be placed is
+  named beside the hours: no dates, not estimated, points, later. Unassigned work
+  is its own row. Filters narrow the people, never their figures. It refuses
+  above 500 people or 20,000 items rather than cut.
+- **`GET pm/workload/cell`**: what fills one person's week, most hours first, and
+  for a week over capacity the ways to rebalance it (decision 299): who already
+  on the item's project has room, and the earliest later dates that fit. Computed
+  for a signed-in person who may assign or change dates, never for a key, a job
+  or an agent. It writes nothing: an option is carried out by the ordinary assign
+  and date writes, which audit it. No time-off type is in either answer.
+- **The plan checks**: Islestone's four, on its seed's volumes (`scripts/pm-seed-scale/workload.ts`).
+  The time on the counted items passes its ids as a sub-select's array, and its
+  budget is larger than Islestone's: Postgres 16 descends the index once an id.
+- The property tests draw from fixed seeds (`pm-seeded-random.ts`): this
+  repository does not declare Islestone's `fast-check`.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
