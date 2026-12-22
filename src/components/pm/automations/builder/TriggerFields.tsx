@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * The builder's "When" (Islestone module A35e; Islestone's
- * `builder/TriggerFields.tsx`, sub-phase 5.1b, same licensor, without its
- * schedules, which are A36's): the trigger, one of the events rules hear today,
- * and its filter, conditions on the event's own fields which must all hold. A
+ * The builder's "When" (Islestone modules A35e and A36c; Islestone's
+ * `builder/TriggerFields.tsx`, sub-phases 5.1b and 5.1d, same licensor): the
+ * trigger, one of the events rules hear today, the date or the schedule of one
+ * that no change starts, and its filter, conditions on the event's own fields which must all hold. A
  * saved filter the form cannot show as one such group is kept as it is, and said
  * so.
  */
@@ -16,9 +16,10 @@ import { FieldGroup } from '@/components/ui/field-group';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { AUTOMATION_EVENT_FIELDS } from '@/lib/pm/automation/event-fields';
-import { AUTOMATION_EVENT_NAMES, isRuleScopedAutomationEvent, type AutomationEventName } from '@/lib/pm/automation/events';
+import { AUTOMATION_EVENT_NAMES, type AutomationEventName } from '@/lib/pm/automation/events';
 import { FILTER_OPERATORS, type FilterOperator } from '@/lib/pm/automation/filters';
-import type { FilterRow, RuleDraft } from '@/lib/pm/automation/rule-draft';
+import { triggerIsWorkspaceOnly, type FilterRow, type RuleDraft, type ScheduleDraft } from '@/lib/pm/automation/rule-draft';
+import { DATE_OFFSET_MAX_DAYS, RECURRING_FREQUENCIES, scheduleKindFor, type ScheduleConfig } from '@/lib/pm/automation/schedule';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { Choose, ChooseMany, type BuilderOptions, type Option } from './pickers';
@@ -29,14 +30,14 @@ const FILTER_ROWS_MAX = 50;
 export function TriggerFields({ draft, setDraft, opts }: { draft: RuleDraft; setDraft: (next: RuleDraft) => void; opts: BuilderOptions }) {
     const t = useTranslations('modules.pm.automations');
     const { projectId, triggerEvent, filterRows } = draft;
-    // A cycle is a team's, so only the workspace's rules hear one end; a rule that names it already still shows it. Triggers
-    // that need a schedule are not offered until the form can set one (A36c).
+    // A project's rule is not offered what only the workspace's hear; one that names it already still shows it.
     const events = useMemo<Option[]>(
-        () => AUTOMATION_EVENT_NAMES.filter((e) => triggerEvent === e || !(isRuleScopedAutomationEvent(e) || (e === 'CYCLE_COMPLETED' && projectId))).map((e) => ({ value: e, label: t(`events.${e}`) })),
+        () => AUTOMATION_EVENT_NAMES.filter((e) => triggerEvent === e || !(triggerIsWorkspaceOnly(e) && projectId)).map((e) => ({ value: e, label: t(`events.${e}`) })),
         [t, projectId, triggerEvent],
     );
     const fields = useMemo<Option[]>(() => (triggerEvent ? AUTOMATION_EVENT_FIELDS[triggerEvent].map((f) => ({ value: f, label: t(`fields.${f}`) })) : []), [triggerEvent, t]);
     const operators = useMemo<Option[]>(() => FILTER_OPERATORS.map((o) => ({ value: o, label: t(`operators.${o}`) })), [t]);
+    const schedule = scheduleKindFor(triggerEvent);
     const setRows = (rows: FilterRow[]) => setDraft({ ...draft, filterRows: rows });
 
     return (
@@ -53,6 +54,7 @@ export function TriggerFields({ draft, setDraft, opts }: { draft: RuleDraft; set
                     onChange={(v) => setDraft({ ...draft, triggerEvent: v as AutomationEventName | '', filterRows: [], filterKept: null })}
                 />
             </FormField>
+            {schedule && <ScheduleFields kind={schedule} value={draft.schedule} onChange={(next) => setDraft({ ...draft, schedule: next })} />}
             {draft.filterKept !== null ? (
                 <div className="space-y-tight text-sm" role="note">
                     <p className="text-content-muted">{t('builder.filterKept')}</p>
@@ -82,6 +84,59 @@ export function TriggerFields({ draft, setDraft, opts }: { draft: RuleDraft; set
                 )
             )}
         </section>
+    );
+}
+
+const SCHEDULE_WHENS = ['before', 'on', 'after'] as const satisfies readonly ScheduleDraft['when'][];
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+/** 1 to 28, which every month has, and its last. */
+const DAYS_OF_MONTH = [...Array.from({ length: 28 }, (_, i) => String(i + 1)), 'LAST'];
+const QUARTER_HOURS: readonly Option[] = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`).map((time) => ({ value: time, label: time }));
+
+/** When a rule no change starts fires: days from a date, or its own times. */
+function ScheduleFields({ kind, value: s, onChange }: { kind: ScheduleConfig['kind']; value: ScheduleDraft; onChange: (next: ScheduleDraft) => void }) {
+    const t = useTranslations('modules.pm.automations');
+    const set = (next: Partial<ScheduleDraft>) => onChange({ ...s, ...next });
+    const labelled = <T extends string | number>(values: readonly T[], label: (v: T) => string): Option[] => values.map((v) => ({ value: String(v), label: label(v) }));
+    if (kind === 'DATE') {
+        return (
+            <FieldGroup title={t('schedule.dateLegend')} description={t('schedule.dateHint')} columns={2}>
+                <FormField label={t('schedule.whenLabel')}>
+                    <Choose id="pm-automation-schedule-when" value={s.when} options={labelled(SCHEDULE_WHENS, (w) => t(`schedule.when.${w}`))} placeholder={t('builder.pickValue')} onChange={(v) => set({ when: (v || 'on') as ScheduleDraft['when'] })} />
+                </FormField>
+                {s.when !== 'on' && (
+                    <FormField label={t('schedule.days')} description={t('schedule.daysHint', { max: DATE_OFFSET_MAX_DAYS })}>
+                        <Input id="pm-automation-schedule-days" type="number" min={1} max={DATE_OFFSET_MAX_DAYS} value={s.days} onChange={(e) => set({ days: e.target.value })} />
+                    </FormField>
+                )}
+            </FieldGroup>
+        );
+    }
+    return (
+        <FieldGroup title={t('schedule.recurringLegend')} description={t('schedule.recurringHint')} columns={2}>
+            <FormField label={t('schedule.frequencyLabel')}>
+                <Choose
+                    id="pm-automation-schedule-frequency"
+                    value={s.frequency}
+                    options={labelled(RECURRING_FREQUENCIES, (f) => t(`schedule.frequency.${f}`))}
+                    placeholder={t('builder.pickValue')}
+                    onChange={(v) => v && set({ frequency: v as ScheduleDraft['frequency'] })}
+                />
+            </FormField>
+            <FormField label={t('schedule.time')} description={t('schedule.zoneHint')}>
+                <Choose id="pm-automation-schedule-time" value={s.time} options={QUARTER_HOURS} placeholder={t('builder.pickValue')} onChange={(v) => v && set({ time: v })} />
+            </FormField>
+            {s.frequency === 'WEEKLY' && (
+                <FormField label={t('schedule.weekdaysLabel')} required>
+                    <ChooseMany id="pm-automation-schedule-weekdays" values={s.weekdays.map(String)} options={labelled(WEEKDAYS, (d) => t(`schedule.weekdays.${d}`))} placeholder={t('builder.pickValue')} onChange={(v) => set({ weekdays: v.map(Number) })} />
+                </FormField>
+            )}
+            {s.frequency === 'MONTHLY' && (
+                <FormField label={t('schedule.dayOfMonth')}>
+                    <Choose id="pm-automation-schedule-day" value={s.dayOfMonth} options={labelled(DAYS_OF_MONTH, (d) => (d === 'LAST' ? t('schedule.lastDay') : d))} placeholder={t('builder.pickValue')} onChange={(v) => v && set({ dayOfMonth: v })} />
+                </FormField>
+            )}
+        </FieldGroup>
     );
 }
 
