@@ -59,6 +59,11 @@ All logs produced by the structured logger include:
 | `component` | Developer | ✅ Convention |
 | `route` | ALS auto-enrich | ✅ (in request context) |
 
+A value that works as a link credential is recorded as `[token]` in `route`, in the
+span and metric `http.route`, and in URLs sent to Sentry. A new route with a
+`[token]` segment registers its parent in `CAPABILITY_PARENTS`
+(`src/lib/observability/vital-route.ts`).
+
 ### Component Convention
 
 | Value | Meaning |
