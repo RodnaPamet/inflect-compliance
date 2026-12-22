@@ -21,6 +21,7 @@ inflect · ai architecture · nemo guardrails · roadmap v1 · 2026-10-29
 | Unblocks | model-based rails on the assistant and run input; closes the Flue audit's F5 residual (run input unscanned) by a second route |
 | Owner decisions | **D-L1-2** (LLM-free rails first; LLM-backed rails only on the tenant's permitted route) — **adopted, owner, 2026-11-11** (source: the owner decisions of 2026-11-11 relayed in the roadmap coordinator's brief for this work; the master's decision-table row is initialled by the coordinator) |
 | Complete at | Phase 3, with LLM-backed rails on the external route by API key |
+| State | **Parked by the owner, 2026-12-21 (D-L1-18).** No step below is worked on until the owner says so. It resumes at 0.2 (the rail list) and 1.3 (the server); the VM has room for it since C2 (`e2-highmem-4`, 2026-12-19) |
 
 ## At a glance
 

@@ -52,25 +52,29 @@ model TenantModuleOptOut {
 /// is not later than the stored one, so a replayed older event can never
 /// write the right back, whatever writes it.
 model OrganizationModuleSubscription {
-  id             String                   @id @default(cuid())
-  organizationId String
-  offer          ModuleOffer
-  status         ModuleSubscriptionStatus
+  id               String                   @id @default(cuid())
+  organizationId   String
+  offer            ModuleOffer
+  status           ModuleSubscriptionStatus
   /// Who reported the event that last moved it.
-  provider       ModuleBillingProvider
+  provider         ModuleBillingProvider
   /// People who may use the offer's modules at once; NULL is unlimited.
-  seats          Int?
-  trialEndsAt    DateTime?
+  seats            Int?
+  trialEndsAt      DateTime?
   /// When full use ends for a lapsed trial or an unpaid period; reading only after.
-  graceEndsAt    DateTime?
-  endedAt        DateTime?
+  graceEndsAt      DateTime?
+  endedAt          DateTime?
   /// The owner's exit window: the module's data may be exported until then.
-  exportUntil    DateTime?
+  exportUntil      DateTime?
+  /// When a payment whose result is not known was reported (P12.2b). While
+  /// set, no event may give more (ACTIVE from another status, more seats);
+  /// only the operator's payment result clears it. A trigger holds both.
+  paymentHeldSince DateTime?
   /// When the newest applied event happened. An event no later is stale.
-  lastEventAt    DateTime
-  version        Int                      @default(1)
-  createdAt      DateTime                 @default(now())
-  updatedAt      DateTime                 @updatedAt
+  lastEventAt      DateTime
+  version          Int                      @default(1)
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 

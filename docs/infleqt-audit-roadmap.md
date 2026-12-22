@@ -449,6 +449,10 @@ only the requests asked of their company and a dashboard of them.
 | 161 | (4Uo) Related requests are the firm's working tool, like tags and notes: a client user never sees them, on any page, export, email or bell. Anybody at the firm doing fieldwork links and unlinks, at any status. |
 | 162 | (4Uo) A link is two-way and carries no label: it shows on both requests, and unlinking from either side removes it. At most 20 a request; every link and unlink is audited. |
 | 163 | (4Uo) Copying requests forward never copies their links: a link belongs to one year's fieldwork. |
+| 164 | (4Up) Find and replace changes only the requests the edit rule lets the person change: their own, as a requester doing fieldwork, while a draft, open or returned, on a live audit. Every other request the text is in is listed as left as it is, with the reason. |
+| 165 | (4Up) The text is found literally, never as a pattern, ignoring case unless "Match case" is set. A preview shows every request and its result before anything changes. |
+| 166 | (4Up) Nobody is told, as for an edit of one request: each change is audited on its request, and the client sees the new wording when they open it. |
+| 167 | (4Up) Find and replace is the audit edition's only, as copy forward and related requests are. |
 
 ## Rules every step obeys
 
@@ -555,7 +559,7 @@ Decisions 97 to 99. The screens first, then the features, then the hardening.
 | 4Um | A description on each item a client adds, upload or web link, up to 500 characters; its adder changes it until the item is accepted, which copies it into the evidence register (decisions 152-155). |
 | 4Un | Export of the request list with its details, as a spreadsheet (decisions 156-159). |
 | 4Uo | Related requests, linked to each other and shown as a tab (decisions 160-163). |
-| 4Up | Find and replace across an audit's request titles and descriptions. |
+| 4Up | Find and replace across an audit's request titles and descriptions (decisions 164-167). |
 | 4UH | Hardening: every new screen on a 360 px phone and in both languages; each feature's refusals proved for a client user and for another client's workspace; a browser test of the redesigned exchange; Inflect Compliance unchanged. |
 
 **Prompt:**

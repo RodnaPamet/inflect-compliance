@@ -166,7 +166,8 @@ describe('the scripts it runs', () => {
         // access-review-dates, automation-rules, migrate-role and
         // posture-provider-names.
         // +audit-job-writes (#2851): the AuditLog JOB-rows-per-week read.
-        expect(psql).toHaveLength(5);
+        // +knowledge-index: the evidence PDFs in the knowledge index.
+        expect(psql).toHaveLength(6);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -253,8 +254,8 @@ describe('the scripts it runs', () => {
         // and posture-provider-names. #5741 and #5742 each added one and each
         // moved this literal from 2 to 3, so merging them had to move it again —
         // which is exactly the kind of count two green branches get wrong.
-        // +audit-job-writes (#2851).
-        expect(queries).toHaveLength(5);
+        // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
+        expect(queries).toHaveLength(6);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -274,6 +275,22 @@ describe('the scripts it runs', () => {
             automation.filter((q) => q.includes(`CASE WHEN "triggerEvent" ~ '^[A-Z][A-Z0-9_]{0,63}$' THEN "triggerEvent" ELSE '(other)' END`)),
         ).toHaveLength(1);
         expect(automation.filter((q) => q.includes('count(DISTINCT "tenantId")'))).toHaveLength(1);
+    });
+
+    it('the knowledge-index query prints counts per size band, never a file, a tenant or an exact size', () => {
+        // The log is public. What each statement returns is its outer select
+        // list, up to the first FROM at the start of a line; the inner reads
+        // that feed it are indented.
+        const index = queries.filter((q) => q.includes('"KnowledgeChunk"'));
+        expect(index).toHaveLength(1);
+        const statements = index[0].split(/;\s*$/m).map((q) => q.trim()).filter((q) => q !== '');
+        const columns = statements.map((q) => q.split(/^FROM\b/m)[0].split(/,\n/).map((c) => c.trim().split(/\s+/).pop()));
+        expect(columns).toEqual([
+            ['size_band', 'should_be_indexed', 'indexed', 'indexed_with_pages', 'not_indexed'],
+            ['source', 'passages', 'passages_with_a_vector'],
+        ]);
+        expect(statements.map((q) => q.split(/^FROM\b/m)[0]).filter((c) => /"(originalName|pathKey|sizeBytes|text|sectionPath|title)"/.test(c))).toEqual([]);
+        expect(statements.filter((q) => !/ GROUP BY (size_band|1) ORDER BY (size_band|1)$/.test(q))).toEqual([]);
     });
 
     it('remote.sh writes no file on the VM', () => {

@@ -7,7 +7,8 @@
  * with their status, a link to all of them, and a Request button for someone
  * doing audit fieldwork while the audit is not completed or cancelled. In
  * Infleqt Audit, beside it, "Copy from a prior audit" (1d) copies an earlier
- * audit's requests in as drafts.
+ * audit's requests in as drafts, and "Find and replace" (4Up) changes a text
+ * across this audit's request titles and descriptions.
  */
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -35,6 +36,8 @@ import {
 
 // Infleqt Audit 1d: loaded only when opened, so no other audit pane carries it.
 const CopyForwardModal = dynamic(() => import('./CopyForwardModal').then((m) => m.CopyForwardModal), { ssr: false });
+// Infleqt Audit 4Up: likewise loaded only when opened.
+const FindReplaceModal = dynamic(() => import('./FindReplaceModal').then((m) => m.FindReplaceModal), { ssr: false });
 
 /** Requests still in play: with the client, or awaiting the auditor's decision. */
 export const OUTSTANDING: readonly RequestStatus[] = ['OPEN', 'RETURNED', 'SUBMITTED'];
@@ -56,6 +59,8 @@ export function AuditRequestsPanel({
     const t = useTranslations('audits');
     const statusLabel = useRequestStatusLabel();
     const [copyOpen, setCopyOpen] = useState(false);
+    const [replaceOpen, setReplaceOpen] = useState(false);
+    // Copy forward and find and replace are the audit edition's, for fieldwork on a live audit.
     const mayCopyForward = useEdition() === 'AUDIT' && mayDoFieldwork && !readOnly;
     const query = useTenantSWR<EvidenceRequestListPayload>(
         `${EVIDENCE_REQUESTS_ENDPOINT}?auditId=${encodeURIComponent(auditId)}`,
@@ -78,6 +83,11 @@ export function AuditRequestsPanel({
                     {mayCopyForward && (
                         <Button variant="ghost" size="sm" onClick={() => setCopyOpen(true)} id="copy-forward-evidence-requests-btn">
                             {t('evidenceRequests.panel.copyForward')}
+                        </Button>
+                    )}
+                    {mayCopyForward && rows.length > 0 && (
+                        <Button variant="ghost" size="sm" onClick={() => setReplaceOpen(true)} id="find-replace-evidence-requests-btn">
+                            {t('evidenceRequests.panel.findReplace')}
                         </Button>
                     )}
                     {mayDoFieldwork && !readOnly && (
@@ -118,6 +128,9 @@ export function AuditRequestsPanel({
             )}
             {mayCopyForward && copyOpen && (
                 <CopyForwardModal open={copyOpen} setOpen={setCopyOpen} auditId={auditId} onCopied={() => void query.mutate()} />
+            )}
+            {mayCopyForward && replaceOpen && (
+                <FindReplaceModal open={replaceOpen} setOpen={setReplaceOpen} auditId={auditId} onReplaced={() => void query.mutate()} />
             )}
         </div>
     );

@@ -684,6 +684,8 @@ api	audits/evidence-requests/[requestId]/transition	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/copy-forward	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/export	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/export/xlsx	GET	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/find-replace	POST	REFUSE	REFUSE	ADMIT
+api	audits/evidence-requests/find-replace/preview	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/firm-fields	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/import	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/open	POST	ADMIT	ADMIT	ADMIT

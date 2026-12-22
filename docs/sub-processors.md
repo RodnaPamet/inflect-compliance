@@ -22,7 +22,7 @@ auditor can verify the inventory is accurate, not merely asserted.
 
 | Name | Data shared | Purpose | Region | Retention | Operator-optional? |
 |------|-------------|---------|--------|-----------|--------------------|
-| Google Cloud (Compute Engine + Persistent Disk + Snapshots) | Everything the deployment holds: encrypted business data, user PII, the hash-chained `AuditLog`, uploaded evidence files, and the runtime secrets in `/opt/inflect/.env.prod` — all on one persistent disk, and in that disk's daily snapshots | Hosting, database, object storage, queue and backup | `europe-west1` (Belgium); snapshots in the `eu` multi-region | Customer-controlled; snapshots 14 days | No (load-bearing) |
+| Google Cloud (Compute Engine + Persistent Disk + Cloud Storage backups) | Everything the deployment holds: encrypted business data, user PII, the hash-chained `AuditLog`, uploaded evidence files, and the runtime secrets in `/opt/inflect/.env.prod` — all on one persistent disk; the database also in a nightly dump in a private bucket | Hosting, database, object storage, queue and backup | `europe-west1` (Belgium); backups in the `eu` multi-region | Customer-controlled; backups 30 days | No (load-bearing) |
 | Google OAuth | User email, profile photo, name | Auth provider | Global | Standard | Yes (operator may disable) |
 | Microsoft Entra ID | User email, profile photo, name | Auth provider | Global | Standard | Yes |
 | Stripe | Tenant billing contact email; plan; payment method (held by Stripe — we do not store it) | Billing | US | Per Stripe agreement | Yes (self-hosted mode disables) |
@@ -79,12 +79,11 @@ document listed as five separate AWS services.
   service is the service.
 - **Processing instructions:** run the workload and store its data; no
   independent use. Google Cloud does not read application data.
-- **Transfer:** the VM is in `europe-west1` (Belgium) and snapshots are stored
+- **Transfer:** the VM is in `europe-west1` (Belgium) and backups are stored
   in the `eu` multi-region, so primary data and backups stay in the EEA.
 - **Retention:** governed by the application's own retention rules
-  ([`docs/data-retention.md`](./data-retention.md)). Disk snapshots are kept 14
-  days by policy `inflect-daily-snapshot`, with one permanent manual snapshot
-  outside that window.
+  ([`docs/data-retention.md`](./data-retention.md)). Database dumps are kept 30
+  days by the bucket's lifecycle rule.
 - **Vendor pages:** https://cloud.google.com/security/gdpr · https://cloud.google.com/terms/data-processing-addendum
 - **Codebase:** `deploy/docker-compose.prod.yml`; env `DATABASE_URL`,
   `DIRECT_DATABASE_URL` (`src/env.ts`), `REDIS_URL`, `FILE_STORAGE_ROOT` and
