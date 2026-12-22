@@ -16,6 +16,7 @@
 
 import type { Role } from '@prisma/client';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { PM_API_KEY_SCOPE_KEYS, PM_KEY_API_ROOT } from '@/lib/modules/pm/contract/api-keys';
 import {
     PM_ASSIGNABLE_MODULE_ROLES,
     PM_MODULE_ROLES,
@@ -44,6 +45,21 @@ export interface ModuleRoleLayer {
     resolve(stored: string | null, inflectRole: Role): string | null;
     /** What a job's system context holds in the module. */
     readonly systemRole: string;
+    /** What an API key may hold in the module, and where it may use it (Islestone module A37). */
+    readonly keyApi: ModuleKeyApi;
+}
+
+/**
+ * A layered module's reach for an API key. The scopes are the module's own
+ * closed list: a wildcard carries none of them (`*` and `<resource>:*` are the
+ * Platform's), and one names module keys the key holds only while its creator's
+ * role in the module holds them (`src/lib/auth/api-key-modules.ts`).
+ */
+export interface ModuleKeyApi {
+    /** The one path under `/api/t/<slug>/` a key reaches in the module; every other module path refuses it. */
+    readonly root: string;
+    /** Each scope's module keys: domain → actions. */
+    readonly scopes: Readonly<Record<string, Readonly<Record<string, readonly string[] | undefined>>>>;
 }
 
 export const PM_ROLE_LAYER: ModuleRoleLayer = {
@@ -55,6 +71,7 @@ export const PM_ROLE_LAYER: ModuleRoleLayer = {
         pmPermissionsForRole(role === null || !(PM_MODULE_ROLES as readonly string[]).includes(role) ? null : (role as PmModuleRole)) as unknown as Record<string, Record<string, boolean>>,
     resolve: resolvePmRole,
     systemRole: PM_SYSTEM_MODULE_ROLE,
+    keyApi: { root: PM_KEY_API_ROOT, scopes: PM_API_KEY_SCOPE_KEYS },
 };
 
 /** Every module that declares a role layer. */
@@ -70,6 +87,31 @@ export function moduleRoleLayers(): ModuleRoleLayer[] {
 /** The layer that decides `domain`, if any. */
 export function layerOfPermissionDomain(domain: string): ModuleRoleLayer | null {
     return moduleRoleLayers().find((l) => Object.prototype.hasOwnProperty.call(l.schema, domain)) ?? null;
+}
+
+/** The layer whose API key scope `scope` is, if any. */
+export function layerOfKeyScope(scope: string): ModuleRoleLayer | null {
+    return moduleRoleLayers().find((l) => Object.prototype.hasOwnProperty.call(l.keyApi.scopes, scope)) ?? null;
+}
+
+/** Every layered module's API key scopes, in the layers' order. */
+export function moduleKeyScopes(): string[] {
+    return moduleRoleLayers().flatMap((l) => Object.keys(l.keyApi.scopes));
+}
+
+/**
+ * The module keys a list of scopes names in one layer, `domain.action`. Not
+ * what the key HOLDS: its creator's module role narrows it.
+ */
+export function layerKeysOfScopes(layer: ModuleRoleLayer, scopes: readonly string[]): ReadonlySet<string> {
+    const out = new Set<string>();
+    for (const scope of scopes) {
+        if (!Object.prototype.hasOwnProperty.call(layer.keyApi.scopes, scope)) continue;
+        for (const [domain, actions] of Object.entries(layer.keyApi.scopes[scope])) {
+            for (const action of actions ?? []) out.add(`${domain}.${action}`);
+        }
+    }
+    return out;
 }
 
 /**
