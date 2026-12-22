@@ -277,6 +277,7 @@ export async function runRetentionSweepUsecase(
     options: { dryRun?: boolean } = {},
 ) {
     assertCanAdmin(ctx);
+    assertCanEditEvidence(ctx);
     return runEvidenceRetentionSweep({
         tenantId: ctx.tenantId,
         dryRun: options.dryRun,
@@ -366,6 +367,7 @@ export async function getRetentionMetrics(ctx: RequestContext) {
  * Throws badRequest if archived.
  */
 export async function assertNotArchived(ctx: RequestContext, evidenceId: string) {
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const evidence = await db.evidence.findFirst({
             where: { id: evidenceId, tenantId: ctx.tenantId },

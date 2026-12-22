@@ -334,8 +334,9 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
     // the coarse tier AND the custom-role grant (see `EvidenceGrants`).
     const canEditEvidence = permissions.canWrite && grants.evidenceEdit;
     const canUploadEvidence = permissions.canWrite && grants.evidenceUpload;
-    // `bulkDeleteEvidence` asserts canAdmin; its route requires admin.manage.
-    const canBulkDelete = permissions.canAdmin && grants.adminManage;
+    // `bulkDeleteEvidence` asserts canAdmin and evidence.edit; its route
+    // requires admin.manage and evidence.edit.
+    const canBulkDelete = permissions.canAdmin && grants.adminManage && grants.evidenceEdit;
     // `linkEvidenceToControl` / `unlinkEvidenceFromControl` assert canWrite;
     // both their routes require controls.edit. Every form that sets links
     // (create, upload, ZIP import, edit) takes the same rule when it changes
@@ -498,8 +499,8 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
             // R5-P2 #3 — each bulk action is offered only where the server
             // accepts it: approve is reviewer-gated (`assertCanAdmin`), assign
             // needs `evidence.edit` (`assertCanEditEvidence`), and delete is
-            // ADMIN-tier — `bulkDeleteEvidence` asserts canAdmin and its route
-            // requires `admin.manage`, so an EDITOR is never offered it. A role
+            // ADMIN-tier — its route requires `admin.manage` beside
+            // `evidence.edit`, so an EDITOR is never offered it. A role
             // offered none gets no row selection either (`selectionEnabled`).
             ...(permissions.canAdmin ? [{
                 value: 'approve',

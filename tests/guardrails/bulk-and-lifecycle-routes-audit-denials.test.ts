@@ -53,15 +53,10 @@ const GATED: Record<string, string> = {
     // ratchet above. Each key mirrors the assert behind it (see the route
     // file's header for the derivation), never the path.
     //
-    // assertCanAdmin.
-    'evidence/bulk/delete/route.ts': 'admin.manage',
     // assertCanManageVendors, which reads appPermissions.vendors.edit — the
     // same predicate. Both routes ran bare getTenantCtx until #4462.
     'vendors/bulk/status/route.ts': 'vendors.edit',
     'vendors/bulk/assign/route.ts': 'vendors.edit',
-    // assertCanAdmin via purgeEntity / restoreEntity.
-    'evidence/[id]/purge/route.ts': 'admin.manage',
-    'evidence/[id]/restore/route.ts': 'admin.manage',
 };
 
 /**
@@ -93,6 +88,9 @@ const GATED_MULTI: Record<string, readonly string[]> = {
     'controls/bulk/delete/route.ts': ['admin.manage', 'controls.edit'],
     'controls/[controlId]/purge/route.ts': ['admin.manage', 'controls.edit'],
     'controls/[controlId]/restore/route.ts': ['admin.manage', 'controls.edit'],
+    'evidence/bulk/delete/route.ts': ['admin.manage', 'evidence.edit'],
+    'evidence/[id]/purge/route.ts': ['admin.manage', 'evidence.edit'],
+    'evidence/[id]/restore/route.ts': ['admin.manage', 'evidence.edit'],
     'risks/bulk/delete/route.ts': ['admin.manage', 'risks.edit'],
     'risks/[id]/purge/route.ts': ['admin.manage', 'risks.edit'],
     'risks/[id]/restore/route.ts': ['admin.manage', 'risks.edit'],

@@ -64,6 +64,7 @@ import { getPermissionsForRole } from '@/lib/permissions';
 
 function makeCtx(opts: { canRead?: boolean; canWrite?: boolean } = {}) {
     const base = getPermissionsForRole('ADMIN');
+    const canRead = opts.canRead ?? true;
     const canWrite = opts.canWrite ?? true;
     return {
         requestId: 'req-1',
@@ -71,13 +72,13 @@ function makeCtx(opts: { canRead?: boolean; canWrite?: boolean } = {}) {
         tenantId: 'tenant-1',
         role: 'ADMIN' as const,
         permissions: {
-            canRead: opts.canRead ?? true,
+            canRead,
             canWrite,
             canAdmin: false,
             canAudit: false,
             canExport: false,
         },
-        appPermissions: { ...base, vendors: { ...base.vendors, edit: canWrite, create: canWrite } },
+        appPermissions: { ...base, vendors: { ...base.vendors, view: canRead, edit: canWrite, create: canWrite } },
     } as never;
 }
 
@@ -386,7 +387,7 @@ describe('cloneTemplate — the description', () => {
 
 describe('the reads', () => {
     it('getTemplateTree refuses a caller without read access', async () => {
-        await expect(getTemplateTree(makeCtx({ canRead: false }), 't-1')).rejects.toThrow('Read access required.');
+        await expect(getTemplateTree(makeCtx({ canRead: false }), 't-1')).rejects.toThrow('No read access');
         expect(mockTx.vendorAssessmentTemplate.findFirst).not.toHaveBeenCalled();
     });
 
@@ -406,7 +407,7 @@ describe('the reads', () => {
     });
 
     it('listTemplates refuses a caller without read access', async () => {
-        await expect(listTemplates(makeCtx({ canRead: false }))).rejects.toThrow('Read access required.');
+        await expect(listTemplates(makeCtx({ canRead: false }))).rejects.toThrow('No read access');
     });
 
     it("listTemplates reads each key's latest version, most recently changed first", async () => {

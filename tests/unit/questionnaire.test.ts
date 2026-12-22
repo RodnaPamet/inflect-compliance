@@ -114,6 +114,32 @@ describe('autofillQuestionnaire', () => {
         expect(mockDb.inboundQuestionnaireItem.updateMany).toHaveBeenCalledTimes(1);
     });
 
+    it('drafts only from the registers the asker may view', async () => {
+        mockDb.policy.findMany.mockResolvedValue([{ id: 'p1', title: 'Access control', description: 'Least privilege.' }]);
+        mockDb.evidence.findMany.mockResolvedValue([{ id: 'e1', title: 'Quarterly access export' }]);
+        const grounding = () => (guardUntrustedInput as jest.Mock).mock.calls
+            .filter((c) => c[2]?.source === 'questionnaire:grounding')
+            .map((c) => String(c[1])).join('\n');
+
+        const full = makeRequestContext('ADMIN');
+        await autofillQuestionnaire(full, 'q1');
+        expect(grounding()).toContain('Encryption at rest');
+        expect(grounding()).toContain('Access control');
+        expect(grounding()).toContain('Quarterly access export');
+
+        (guardUntrustedInput as jest.Mock).mockClear();
+        const { controls, policies, evidence } = full.appPermissions;
+        await autofillQuestionnaire(makeRequestContext('ADMIN', {
+            appPermissions: {
+                ...full.appPermissions,
+                controls: { ...controls, view: false },
+                policies: { ...policies, view: false },
+                evidence: { ...evidence, view: false },
+            },
+        }), 'q1');
+        expect(grounding()).toBe('');
+    });
+
     it('honours the governed-AI gate + rate limit (ordering)', async () => {
         (enforceFeatureGate as jest.Mock).mockImplementationOnce(() => { throw new Error('AI feature disabled'); });
         const ctx = makeRequestContext('ADMIN');

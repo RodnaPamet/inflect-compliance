@@ -1109,6 +1109,24 @@ describe('generateRiskSuggestions — provider input assembly', () => {
             'Backup Policy',
         ]);
     });
+
+    it('sends no asset and no control the caller may not view', async () => {
+        const { generateSuggestions } = armGenerate({
+            assets: [{ id: 'a1', name: 'Payroll DB', type: 'SYSTEM', criticality: 'HIGH' }],
+            controls: [{ code: 'AC-2', name: 'Account Management' }],
+            output: { provider: 'p', modelName: 'm', suggestions: [] },
+        });
+        const ctx = makeRequestContext('ADMIN');
+        ctx.appPermissions = {
+            ...ctx.appPermissions,
+            assets: { ...ctx.appPermissions.assets, view: false },
+            controls: { ...ctx.appPermissions.controls, view: false },
+        };
+
+        await generateRiskSuggestions(ctx, { assetIds: ['a1'], frameworks: ['ISO27001'] } as never);
+
+        expect(generateSuggestions.mock.calls[0][0]).toMatchObject({ assets: [], existingControls: [] });
+    });
 });
 
 // ─── AI sovereignty (DS-1) — residency routing ──────────────────────

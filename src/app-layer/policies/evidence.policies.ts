@@ -9,7 +9,8 @@
  *
  * Note: the evidence PermissionSet is `{ view, upload, edit, download }`. There
  * is no evidence-level `approve`/`delete` sub-grant, so REVIEW (approve/reject)
- * stays on the coarse ADMIN tier (`assertCanAdmin`) — the finest grain available.
+ * and removal stay on the coarse ADMIN tier (`assertCanAdmin`), with the nearest
+ * grant beside it: `view` to review, `edit` to delete, restore or purge.
  */
 import { RequestContext } from '../types';
 import { forbidden } from '@/lib/errors/types';

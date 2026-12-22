@@ -63,7 +63,15 @@ button is offered only where the server accepts it.
   alone reached the delete, restore and purge routes; the record's scope is now
   asked beside it, as for a person.
 - **Domains without a view key are unchanged**: business continuity, processes and
-  AI systems, by owner decision. Evidence and files have their own change and suite.
+  AI systems, by owner decision.
+- **Evidence is under the same guard, with one rule more.** Its records are also
+  read from other records' files, so a read elsewhere that is named for evidence
+  must refuse on the evidence key or leave the evidence out by it. What each
+  evidence key means is in `2026-12-22-evidence-access-one-rule-per-file.md`.
+- **A text written from a register shows the register.** A questionnaire draft
+  and a risk suggestion are written from controls, policies, evidence titles and
+  assets, so a register the person asking may not view is left out of what the
+  model is given.
 - **The guard reads the assert's code, not its name.** An assert counts when it
   reads `appPermissions.<domain>`, so a renamed or new assert needs no list; a
   function that asks no key is listed with where the decision is made instead.

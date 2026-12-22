@@ -2027,20 +2027,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/evidence\\/bulk\\/delete$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'evidence.edit'],
+        mode: 'all',
         note:
-            'Bulk soft-delete of the evidence register — `bulkDeleteEvidence` ' +
-            'asserts canAdmin, so the route gate matches at admin.manage ' +
-            'rather than the evidence.edit an EDITOR holds.',
+            'Bulk soft-delete of the evidence register. TWO keys because ' +
+            '`bulkDeleteEvidence` asserts the ADMIN tier and evidence.edit.',
     },
     {
         path: new RegExp(`^${T}\\/evidence\\/[^/]+\\/(purge|restore)$`),
         methods: ['POST'],
-        permission: 'admin.manage',
+        permission: ['admin.manage', 'evidence.edit'],
+        mode: 'all',
         note:
             'IRREVERSIBLE hard delete of a soft-deleted evidence record, and ' +
-            'its restore counterpart. Both reach assertCanAdmin through ' +
-            'purgeEntity / restoreEntity in soft-delete-operations.',
+            'its restore counterpart. Both assert evidence.edit, and the ' +
+            'ADMIN tier through purgeEntity / restoreEntity.',
     },
     {
         path: new RegExp(`^${T}\\/policies\\/bulk\\/(delete|archive)$`),

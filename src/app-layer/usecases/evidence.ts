@@ -437,6 +437,7 @@ export async function updateEvidence(ctx: RequestContext, id: string, data: z.in
  */
 export async function linkEvidenceToControl(ctx: RequestContext, evidenceId: string, controlId: string) {
     assertCanWrite(ctx);
+    assertCanReadEvidence(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const evidence = await EvidenceRepository.getById(db, ctx, evidenceId);
         if (!evidence) throw notFound('Evidence not found');
@@ -476,6 +477,7 @@ export async function linkEvidenceToControl(ctx: RequestContext, evidenceId: str
  */
 export async function unlinkEvidenceFromControl(ctx: RequestContext, evidenceId: string, controlId: string) {
     assertCanWrite(ctx);
+    assertCanReadEvidence(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const evidence = await EvidenceRepository.getById(db, ctx, evidenceId);
         if (!evidence) throw notFound('Evidence not found');
@@ -635,7 +637,8 @@ export async function reviewEvidence(ctx: RequestContext, id: string, data: { ac
     if (action === 'SUBMITTED') {
         assertCanEditEvidence(ctx); // EDITOR-tier evidence.edit grant
     } else if (action === 'APPROVED' || action === 'REJECTED') {
-        assertCanAdmin(ctx); // ADMIN
+        assertCanAdmin(ctx); // ADMIN, who may also open what they review
+        assertCanReadEvidence(ctx);
     } else {
         throw badRequest('Invalid review action');
     }
@@ -717,6 +720,7 @@ import { withDeleted } from '@/lib/soft-delete';
 /** Bulk soft-delete evidence selected in the table action bar. */
 export async function bulkDeleteEvidence(ctx: RequestContext, evidenceIds: string[]) {
     assertCanAdmin(ctx);
+    assertCanEditEvidence(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const rows = await EvidenceRepository.listByIds(db, ctx, evidenceIds);
         if (rows.length === 0) return { deleted: 0 };
@@ -741,6 +745,7 @@ export async function bulkDeleteEvidence(ctx: RequestContext, evidenceIds: strin
 
 export async function deleteEvidence(ctx: RequestContext, id: string) {
     assertCanAdmin(ctx);
+    assertCanEditEvidence(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const evidence = await EvidenceRepository.getById(db, ctx, id);
         if (!evidence) throw notFound('Evidence not found');
@@ -769,6 +774,7 @@ export async function deleteEvidence(ctx: RequestContext, id: string) {
 }
 
 export async function restoreEvidence(ctx: RequestContext, id: string) {
+    assertCanEditEvidence(ctx);
     const result = await restoreEntity(ctx, 'Evidence', id);
     await bumpEntityCacheVersion(ctx, 'evidence');
     // Its file comes back into the knowledge index, in the parser's window.
@@ -780,6 +786,7 @@ export async function restoreEvidence(ctx: RequestContext, id: string) {
 }
 
 export async function purgeEvidence(ctx: RequestContext, id: string) {
+    assertCanEditEvidence(ctx);
     const result = await purgeEntity(ctx, 'Evidence', id);
     await bumpEntityCacheVersion(ctx, 'evidence');
     return result;
@@ -1842,7 +1849,7 @@ export async function bulkAssignEvidence(
  *
  * This mirrors the single-item `reviewEvidence` approval semantics
  * rather than bypassing them:
- *   - reviewer tier required (`assertCanAdmin`);
+ *   - reviewer tier required (`assertCanAdmin`), and `evidence.view`;
  *   - only rows currently in `SUBMITTED` are eligible — DRAFT /
  *     REJECTED / NEEDS_REVIEW / already-APPROVED are skipped, so the
  *     SUBMITTED intermediate is never bypassed;
@@ -1859,6 +1866,7 @@ export async function bulkAssignEvidence(
  */
 export async function bulkApproveEvidence(ctx: RequestContext, evidenceIds: string[]) {
     assertCanAdmin(ctx);
+    assertCanReadEvidence(ctx);
     const counts = await runInTenantContext(ctx, async (db) => {
         const rows = await EvidenceRepository.listByIds(db, ctx, evidenceIds);
         const submitted = rows.filter((r) => r.status === 'SUBMITTED');

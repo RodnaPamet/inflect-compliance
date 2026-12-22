@@ -7,10 +7,12 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { RequestContext } from '../types';
 import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanDownloadEvidence } from '../policies/evidence.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 import { FileRepository } from '../repositories/FileRepository';
+import { assertMayReadAgentCampaignFile } from '../services/agent-campaign-evidence-access';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 const DOWNLOAD_TOKEN_TTL_DAYS = 7;
@@ -18,13 +20,20 @@ const hashToken = (t: string) => crypto.createHash('sha256').update(t, 'utf8').d
 
 export const AddDocumentSchema = z.object({ label: z.string().min(1).max(200), fileRecordId: z.string().min(1), gated: z.boolean().default(true) });
 
+/**
+ * Publish a stored file through the trust center. A visitor is then handed its
+ * bytes, so the person publishing it must be able to take them themselves:
+ * `evidence.download`, and the rule of the file itself.
+ */
 export async function addTrustCenterDocument(ctx: RequestContext, input: z.infer<typeof AddDocumentSchema>) {
     assertCanWrite(ctx);
+    assertCanDownloadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const tc = await db.trustCenter.findFirst({ where: { tenantId: ctx.tenantId }, select: { id: true } });
         if (!tc) throw badRequest('Create the trust center before adding documents.');
         const file = await db.fileRecord.findFirst({ where: { id: input.fileRecordId, tenantId: ctx.tenantId }, select: { id: true } });
         if (!file || !(await FileRepository.holdForAttach(db, ctx.tenantId, [file.id]))) throw badRequest('Unknown file.');
+        await assertMayReadAgentCampaignFile(db, ctx, file.id);
         const doc = await db.trustCenterDocument.create({
             data: { tenantId: ctx.tenantId, trustCenterId: tc.id, label: sanitizePlainText(input.label), fileRecordId: input.fileRecordId, gated: input.gated },
         });

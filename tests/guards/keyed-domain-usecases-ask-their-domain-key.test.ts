@@ -9,6 +9,11 @@
  * reach an `assert…` that reads its own domain's key, or refuse on that key
  * itself.
  *
+ * Evidence is also read from the files of other records (a control's evidence
+ * tab, a test run's list). A read elsewhere that is NAMED for evidence
+ * (`EVIDENCE_READ`) must refuse on the evidence key, or read it and leave the
+ * evidence out.
+ *
  * Read from the source, never from a list of asserts: an assert counts when its
  * own code reads `appPermissions.<domain>`, in `policies/` or in the module.
  *
@@ -22,7 +27,9 @@
  *    (`inherited-control-data`, `traceability`, `scanner-ingestion`,
  *    `dashboard`), or a domain with no view key (business continuity,
  *    processes, AI systems, by owner decision).
- *  - evidence and files, whose keys are covered by their own suite.
+ *  - which evidence key is asked (view for a record, download for its bytes), nor
+ *    that a record naming evidence among other things leaves it out.
+ *    `tests/integration/evidence-grants-govern-reads.test.ts` asks for both.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -46,6 +53,7 @@ const DOMAIN_FILES = {
     tasks: /^task(?:-.+)?$/,
     tests: /^(?:test-.+|control\/test-plans|due-planning)$/,
     incidents: /^incident(?:-.+)?$/,
+    evidence: /^(?:evidence(?!-request)(?:-.+)?|file-quarantine)$/,
 } satisfies Partial<Record<keyof PermissionSet, RegExp>>;
 type Domain = keyof typeof DOMAIN_FILES;
 const DOMAINS = Object.keys(DOMAIN_FILES) as Domain[];
@@ -59,7 +67,10 @@ const EXCEPTIONS: Record<string, string> = {
     'audit-evidence-requests#notifyEvidenceRequestStep': 'tells the parties of a step the usecase before it admitted',
     'audit-evidence-requests#emailOpenedRequests': 'emails about requests the opening usecase admitted',
     'audit-evidence-requests#emailReturnedRequest': 'emails about a return the transition usecase admitted',
-    'audit-hardening#readStoredFileIntegrity': 'hashes one stored file for the two verifying reads, which ask evidence.view and tests.view',
+    'audit-hardening#readStoredFileIntegrity': 'hashes one stored file for the two verifying reads, which ask audits.view and tests.view and return no bytes',
+    'evidence#refuseIfHashKnownInfected': 'refuses a known infected hash as one step of an admitted upload',
+    'evidence-proposal#assertEvidenceProposalComposedByAPerson': 'checks that a person asks, and reads nothing',
+    'evidence-proposal#prepareEvidenceApproval': "re-reads the run's own file after the approval check",
     'framework/coverage#isFrameworkInUse': 'asserts no permission of its own by its docblock: a cycle writer without frameworks.view keeps its own answer',
     'risk-automation-events#emitRiskCreatedEvent': 'emits the event of a risk its caller has just created',
     'soa#resolveInstalledFrameworkKey': 'returns one catalogue key for a report whose builder asks for the register it reads',
@@ -84,6 +95,25 @@ const EXCEPTIONS: Record<string, string> = {
     'evidence-request-export#exportClientEvidenceRequestsWorkbook': 'a Client holds no key: its own scope decides (`client-scope.ts`)',
     'evidence-request-my-day#getClientMyDay': 'a Client holds no key: its own scope decides (`client-scope.ts`)',
     'audit-workpaper-sample-review#getWorkpaperReviewRate': 'a count for the governance pack, which the agent register key opens',
+    'evidence-control-links#assertMayChangeEvidenceControlLinks': "a link is the control's: asks controls.edit and records the refusal (#4326)",
+    'evidence-proposal#assertMayApproveEvidenceProposal': 'asks evidence.upload, and records the refusal',
+    'file-quarantine#listQuarantinedFiles': "the owner's own surface, on admin.tenant_lifecycle",
+    'file-quarantine#clearFileQuarantine': "the owner's own surface, on admin.tenant_lifecycle",
+};
+
+/** A read named for evidence, wherever it lives. An evidence REQUEST is an audit's. */
+const EVIDENCE_READ = /^(?:get|list|read|export|download|load|find)\w*Evidence(?!Request)/;
+
+/** Reads named for evidence that read no evidence record, or whose reader holds no key. */
+const EVIDENCE_READ_EXCEPTIONS: Record<string, string> = {
+    'agent-recertification-evidence#readAgentRecertificationEvidence': 'register facts about agents, under admin.agent_registry',
+    'crm/invoice-evidence-chain#getCrmInvoiceEvidenceChain': "CRM's own invoice records, under crm.finance_review",
+    'external-audit-reads#listExternalAuditEvidence': 'an External auditor holds no key: its grant decides (`external-audit-scope.ts`)',
+    'external-audit-reads#getExternalAuditEvidence': 'an External auditor holds no key: its grant decides (`external-audit-scope.ts`)',
+    'external-audit-reads#downloadExternalAuditEvidenceFile': 'an External auditor holds no key: its grant decides (`external-audit-scope.ts`)',
+    'test-hardening#exportTestEvidenceBundle': "a test run's own attachment ids and hashes, under the tests key",
+    'vendor-audit#listEvidenceBundles': "bundles of a vendor's documents and assessments, under the vendors key",
+    'vendor-audit#getEvidenceBundle': "bundles of a vendor's documents and assessments, under the vendors key",
 };
 
 const TX_PARAM = /\bPrisma(?:Tx|Client)\b|Prisma\.TransactionClient/;
@@ -175,6 +205,19 @@ const POPULATION: Usecase[] = repoRelativeFiles()
         return exportedUsecases(read(rel)).map((name) => ({ domain, rel, id: `${file}#${name}`, name }));
     });
 
+const EVIDENCE_READS_ELSEWHERE: Usecase[] = repoRelativeFiles()
+    .filter((rel) => rel.startsWith(USECASES) && rel.endsWith('.ts'))
+    .flatMap((rel) => {
+        const file = rel.slice(USECASES.length, -'.ts'.length);
+        if (DOMAIN_FILES.evidence.test(file)) return [];
+        return exportedUsecases(read(rel))
+            .filter((name) => EVIDENCE_READ.test(name))
+            .map((name) => ({ domain: 'evidence' as const, rel, id: `${file}#${name}`, name }));
+    });
+/** Whether the usecase, or anything it calls, reads the evidence key at all. */
+const consultsEvidenceKey = (rel: string, name: string, source?: string): boolean =>
+    analyzer.reachedBodies(abs(rel), { roots: [name], source }).some((body) => readsKeyOf(parse(body.text), 'evidence'));
+
 const UNASKED = POPULATION.filter((u) => !asksItsDomain(u.rel, u.name, u.domain));
 
 describe('a usecase of a keyed domain asks for its domain key', () => {
@@ -193,6 +236,25 @@ describe('a usecase of a keyed domain asks for its domain key', () => {
     it('has no stale exception', () => {
         const unasked = new Set(UNASKED.map((u) => u.id));
         expect(Object.keys(EXCEPTIONS).filter((id) => !unasked.has(id))).toEqual([]);
+    });
+});
+
+describe('a read named for evidence in another file', () => {
+    const unconsulted = EVIDENCE_READS_ELSEWHERE.filter((u) => !consultsEvidenceKey(u.rel, u.name));
+
+    it('finds the evidence tabs of the records that have one', () => {
+        expect(EVIDENCE_READS_ELSEWHERE.map((u) => u.id)).toEqual(
+            expect.arrayContaining(['control/evidence#getControlEvidenceTab', 'risk#getRiskEvidenceTab', 'asset#getAssetEvidenceTab']),
+        );
+    });
+
+    it('refuses on the evidence key, or leaves the evidence out by it', () => {
+        expect(unconsulted.filter((u) => !(u.id in EVIDENCE_READ_EXCEPTIONS)).map((u) => u.id)).toEqual([]);
+    });
+
+    it('has no stale exception', () => {
+        const ids = new Set(unconsulted.map((u) => u.id));
+        expect(Object.keys(EVIDENCE_READ_EXCEPTIONS).filter((id) => !ids.has(id))).toEqual([]);
     });
 });
 

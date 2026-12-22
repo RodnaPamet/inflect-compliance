@@ -12,7 +12,8 @@ in the code:
    for an External auditor. Both then go through `serveEvidenceFileInTx`, which
    holds the lifecycle, the scan status, the holder rule and the audit row. The
    audit-pack bundle and the evidence-request file ask the same key because they
-   read the bytes themselves.
+   read the bytes themselves, and so does publishing a file through the trust
+   center, which hands its bytes to visitors.
 3. **Is the file somebody's register data?** The evidence of an agent
    recertification is readable by the campaign's reviewer and by holders of
    `admin.agent_registry`. `agent-campaign-evidence-access.ts` finds the campaign
@@ -31,6 +32,7 @@ key.
 | `src/app-layer/repositories/EvidenceRepository.ts` | Everybody who submitted since the last decision |
 | `src/app-layer/usecases/audit-pack-sharepoint-export.ts` | Leaves out a file the exporter may not read, and counts it |
 | `src/app-layer/services/knowledge-sources.ts` | Never indexes an agent campaign's file |
+| `src/app-layer/usecases/trust-center-documents.ts` | Publishes only a file its publisher may download |
 | `src/lib/storage/local-provider.ts` | Has no signed URL |
 
 ## Decisions
@@ -42,6 +44,10 @@ key.
 - **The campaign rule follows the file, not the Evidence row.** The row names the
   campaign and its hash and nothing about an agent, so it stays listed and can
   support a control. Hiding it would have made a control read as unevidenced.
+- **Removal takes `evidence.edit`, a decision takes `evidence.view`.** Delete,
+  restore, purge and the retention sweep stay on the ADMIN tier and ask the edit
+  key beside it, as every other register does. Approving stays on that tier too,
+  and asks the view key: a reviewer decides on what they can open.
 - **The knowledge index excludes the file outright** rather than filtering
   answers, because a search answer is built from chunks that no longer carry the
   file's rule.

@@ -1,11 +1,13 @@
 /**
- * What a role may see and take of the evidence register follows its
- * `evidence.view` and `evidence.download` grants, on every door:
+ * What a role may see, take and change of the evidence register follows its
+ * `evidence.view`, `evidence.download` and `evidence.edit` grants, on every door:
  *
  *   • without `view`, the register, its versions, its figures and every list of
  *     evidence on another record are refused; a record that merely names
  *     evidence is still served, without the evidence;
- *   • without `download`, the register reads as before and no bytes leave;
+ *   • without `download`, the register reads as before and no bytes leave, nor
+ *     is a file published to visitors of the trust center;
+ *   • without `edit`, nothing is deleted, restored, purged or swept;
  *   • the built-in roles, which hold both, read as they did.
  */
 process.env.STORAGE_PROVIDER = 'local';
@@ -23,21 +25,30 @@ import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { RequestContext } from '@/app-layer/types';
 import {
+    bulkApproveEvidence,
+    bulkDeleteEvidence,
+    deleteEvidence,
     downloadEvidenceFile,
     getEvidence,
     getEvidenceFileRecord,
     getEvidenceFileVersions,
     getEvidenceMetrics,
     getEvidenceRetentionMetrics,
+    linkEvidenceToControl,
     listEvidence,
     listEvidencePaginated,
     listEvidenceWithDeleted,
+    purgeEvidence,
+    restoreEvidence,
+    reviewEvidence,
+    unlinkEvidenceFromControl,
     uploadEvidenceFile,
 } from '@/app-layer/usecases/evidence';
 import {
     getRetentionMetrics,
     listExpiredEvidence,
     listExpiringEvidence,
+    runRetentionSweepUsecase,
 } from '@/app-layer/usecases/evidence-retention';
 import { getControlEvidenceTab, listEvidenceLinks } from '@/app-layer/usecases/control/evidence';
 import { getControl } from '@/app-layer/usecases/control/queries';
@@ -53,6 +64,7 @@ import { getFinding } from '@/app-layer/usecases/finding';
 import { getIncident } from '@/app-layer/usecases/incident';
 import { getPolicy, updatePolicyMetadata } from '@/app-layer/usecases/policy';
 import { listPolicyEvidenceItems } from '@/app-layer/usecases/policy-evidence';
+import { addTrustCenterDocument } from '@/app-layer/usecases/trust-center-documents';
 
 const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: DB_URL }),
@@ -114,6 +126,23 @@ const RECORDS_NAMING_EVIDENCE: Record<string, (ctx: RequestContext) => Promise<u
     'a policy checklist': (ctx) => listPolicyEvidenceItems(ctx, id.policy),
     'a test run': (ctx) => getTestRun(ctx, id.run),
     'a test run evidence list': (ctx) => listRunEvidence(ctx, id.run),
+};
+
+const NONE = `none-${TAG}`;
+/** Every act of an administrator that removes a record, or brings one back. */
+const REGISTER_REMOVALS: Record<string, (ctx: RequestContext) => Promise<unknown>> = {
+    'delete': (ctx) => deleteEvidence(ctx, NONE),
+    'bulk delete': (ctx) => bulkDeleteEvidence(ctx, [NONE]),
+    'restore': (ctx) => restoreEvidence(ctx, NONE),
+    'purge': (ctx) => purgeEvidence(ctx, NONE),
+    'the retention sweep': (ctx) => runRetentionSweepUsecase(ctx, { dryRun: true }),
+};
+/** Every act on a record that changes what it is linked to or decided. */
+const RECORD_DECISIONS: Record<string, (ctx: RequestContext) => Promise<unknown>> = {
+    'link to a control': (ctx) => linkEvidenceToControl(ctx, NONE, id.control),
+    'unlink from a control': (ctx) => unlinkEvidenceFromControl(ctx, NONE, id.control),
+    'approve': (ctx) => reviewEvidence(ctx, NONE, { action: 'APPROVED' }),
+    'bulk approve': (ctx) => bulkApproveEvidence(ctx, [NONE]),
 };
 
 beforeAll(async () => {
@@ -222,6 +251,11 @@ describeFn('a role that may not view evidence', () => {
         expect(await outcome(EVIDENCE_READS[name](blind()))).toBe(403);
     });
 
+    it.each(Object.keys(RECORD_DECISIONS))('is refused to %s', async (name) => {
+        expect(await outcome(RECORD_DECISIONS[name](member('ADMIN')))).not.toBe(403);
+        expect(await outcome(RECORD_DECISIONS[name](blind()))).toBe(403);
+    });
+
     it.each(['download', 'preview'] as const)('is refused the bytes of a file: %s', async (purpose) => {
         expect(await outcome(downloadEvidenceFile(blind(), id.file, { purpose }))).toBe(403);
     });
@@ -237,6 +271,52 @@ describeFn('a role that may not view evidence', () => {
         const change = (ctx: RequestContext) => updatePolicyMetadata(ctx, id.policy, { description: 'Reviewed yearly' });
         expect(JSON.stringify(await change(member('ADMIN'))).includes(TITLE)).toBe(true);
         expect(JSON.stringify(await change(blind())).includes(TITLE)).toBe(false);
+    });
+});
+
+describeFn('a role that may view evidence and not change it', () => {
+    it.each(Object.keys(REGISTER_REMOVALS))('is refused %s', async (name) => {
+        expect(await outcome(REGISTER_REMOVALS[name](member('ADMIN')))).not.toBe(403);
+        expect(await outcome(REGISTER_REMOVALS[name](member('ADMIN', { edit: false })))).toBe(403);
+    });
+});
+
+describeFn('a file published through the trust center', () => {
+    const publish = (ctx: RequestContext) =>
+        addTrustCenterDocument(ctx, { label: 'Access export', fileRecordId: id.file, gated: true });
+    const withoutRegister = (): RequestContext => {
+        const ctx = member('ADMIN');
+        return { ...ctx, appPermissions: { ...ctx.appPermissions, admin: { ...ctx.appPermissions.admin, agent_registry: false } } };
+    };
+
+    beforeAll(async () => {
+        await prisma.trustCenter.create({ data: { tenantId: TENANT, slug: TAG, displayName: TAG } });
+    });
+    afterAll(async () => {
+        await prisma.trustCenter.deleteMany({ where: { tenantId: TENANT } });
+        await prisma.accessReview.deleteMany({ where: { tenantId: TENANT } });
+    });
+
+    it('is one its publisher may download', async () => {
+        expect(await outcome(publish(member('ADMIN')))).toBe('served');
+        expect(await outcome(publish(member('ADMIN', { download: false })))).toBe(403);
+        expect(await outcome(publish(member('ADMIN', { view: false })))).toBe(403);
+    });
+
+    it('is no agent recertification evidence its publisher may not read', async () => {
+        const reviewer = `${TAG}-reviewer@example.test`;
+        const { id: reviewerUserId } = await prisma.user.create({ data: { email: reviewer, emailHash: hashForLookup(reviewer) } });
+        expect(await outcome(publish(withoutRegister()))).toBe('served');
+        await prisma.accessReview.create({
+            data: {
+                tenantId: TENANT, name: 'Agent recertification', scope: 'AGENT', preparerAgentId: 'ag-prep',
+                reviewerUserId, createdByUserId: reviewerUserId, evidenceFileRecordId: id.file,
+            },
+        });
+        expect(await outcome(publish(withoutRegister()))).toBe(403);
+        expect(await outcome(publish(member('ADMIN')))).toBe('served');
+        await prisma.accessReview.deleteMany({ where: { tenantId: TENANT } });
+        await prisma.user.delete({ where: { id: reviewerUserId } });
     });
 });
 

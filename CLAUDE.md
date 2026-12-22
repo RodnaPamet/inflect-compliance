@@ -1483,8 +1483,8 @@ new tenant-membership creation path).
   write tier, because the built-in Editor does that work without
   `audits.manage` / `frameworks.install`. Business continuity, processes and AI
   systems have no view key, by owner decision.
-  `tests/guards/keyed-domain-usecases-ask-their-domain-key.test.ts` holds it
-  (evidence and files have their own suite).
+  `tests/guards/keyed-domain-usecases-ask-their-domain-key.test.ts` holds it for
+  every keyed domain, evidence and its files included.
 - **Evidence answers to its own keys on every path.** Every evidence read asks
   `evidence.view` (`assertCanReadEvidence`), and every path that hands out a
   file's bytes or a signed URL to a member also asks `evidence.download`
@@ -1492,7 +1492,10 @@ new tenant-membership creation path).
   `canRead`. A surface that is ABOUT evidence refuses; one that shows it beside a
   control, a risk or another record leaves it out (`canReadEvidence`). A task's
   link list and an audit's evidence request still name a linked record by its
-  title, under their own keys. No route
+  title, under their own keys. Publishing a file through the trust center asks
+  for what downloading it asks for. Deleting, restoring and purging evidence, and
+  its retention sweep, take `evidence.edit` beside the ADMIN tier; approving it
+  takes `evidence.view` beside that tier. No route
   serves a file by its storage key, and the local storage provider has no signed
   URL: a file is reached through the record that holds it. An access review's
   own page serves its closing report under `access_reviews.view`.
