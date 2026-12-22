@@ -183,17 +183,17 @@ export async function listEnabledIdentityConnections(ctx: RequestContext): Promi
     directories: Array<{ name: string; provider: string; leaverWrites: boolean; joinerWrites: boolean }>;
 }> {
     return runInTenantReadContext(ctx, async (db) => {
-        const enabled = (providers: readonly string[]) => ({
-            where: { tenantId: ctx.tenantId, provider: { in: [...providers] }, isEnabled: true },
-            orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
-            take: CONNECTIONS_SHOWN,
-        });
+        const oldestFirst = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
         const hrisFeeds = await db.integrationConnection.findMany({
-            ...enabled(HRIS_PROVIDERS),
+            where: { tenantId: ctx.tenantId, provider: { in: [...HRIS_PROVIDERS] }, isEnabled: true },
+            orderBy: oldestFirst,
+            take: CONNECTIONS_SHOWN,
             select: { name: true, provider: true },
         });
         const directories = await db.integrationConnection.findMany({
-            ...enabled(WRITABLE_IDENTITY_PROVIDERS),
+            where: { tenantId: ctx.tenantId, provider: { in: [...WRITABLE_IDENTITY_PROVIDERS] }, isEnabled: true },
+            orderBy: oldestFirst,
+            take: CONNECTIONS_SHOWN,
             select: { name: true, provider: true, configJson: true },
         });
         return {
