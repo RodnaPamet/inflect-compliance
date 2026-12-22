@@ -26,7 +26,7 @@ export function useTypeReviewSteps(typeId: string) {
 
 /** A default step as the editor and the PUT take it. */
 export function defaultDraftOf(step: TypeReviewStepData): ReviewStepDraft {
-    return { name: step.name, mode: step.mode, dueInWorkingDays: step.dueInWorkingDays, memberIds: [...step.memberIds] };
+    return { name: step.name, mode: step.mode, dueInWorkingDays: step.dueInWorkingDays, memberIds: [...step.memberIds], recipientListIds: [...step.recipientListIds] };
 }
 
 export function useTypeReviewStepWrites(typeId: string) {

@@ -4,8 +4,8 @@
  * sub-phase 2.7e, same licensor; its owner decisions 79, 139 and 142).
  *
  * The one reader every feature that names a list calls: an item's watchers
- * and a project's intake bell, submitted timesheets (A20a), reviews, checklists, automations, reports
- * and minutes with their own areas. A list's stored membership is never "may
+ * and a project's intake bell, submitted timesheets (A20a), review steps
+ * (A13e), checklists, automations, reports and minutes with their own areas. A list's stored membership is never "may
  * receive". Each call asks again, for every person:
  *
  *   - the list is not archived, and is the workspace's or the named project's
@@ -28,6 +28,8 @@ export interface ResolvedListRecipients {
     userIds: string[];
     /** Everybody the live lists and `alsoUserIds` named, each once, before the checks. */
     named: string[];
+    /** The live list each person came from, the first of `listIds` that holds them; `null` when `alsoUserIds` names them. */
+    via: Map<string, string | null>;
 }
 
 export async function resolveListRecipients(
@@ -35,8 +37,11 @@ export async function resolveListRecipients(
     ctx: RequestContext,
     input: { listIds: readonly string[]; projectId: string | null; alsoUserIds?: readonly string[]; may: (p: PmPermissionSet) => boolean },
 ): Promise<ResolvedListRecipients> {
-    const listed = await RecipientListRepository.listLiveMembers(db, ctx, [...new Set(input.listIds)], input.projectId);
-    const named = [...new Set([...(input.alsoUserIds ?? []), ...listed])];
+    const listIds = [...new Set(input.listIds)];
+    const listed = await RecipientListRepository.listLiveMembers(db, ctx, listIds, input.projectId);
+    const named = [...new Set([...(input.alsoUserIds ?? []), ...listed.map((m) => m.userId)])];
+    const via = new Map<string, string | null>((input.alsoUserIds ?? []).map((id) => [id, null]));
+    for (const listId of listIds) for (const m of listed) if (m.listId === listId && !via.has(m.userId)) via.set(m.userId, listId);
     const allowed = await PmMemberRepository.activeUserIdsWho(db, ctx, named, input.may);
-    return { userIds: named.filter((id) => allowed.has(id)), named };
+    return { userIds: named.filter((id) => allowed.has(id)), named, via };
 }

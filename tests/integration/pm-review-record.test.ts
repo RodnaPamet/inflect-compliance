@@ -111,7 +111,7 @@ describeFn('review rounds on a work item', () => {
     let doneStateId = '';
     let cancelledStateId = '';
 
-    const steps = (s: Step[]) => ({ steps: s.map((x) => ({ memberIds: [], ...x })) });
+    const steps = (s: Step[]) => ({ steps: s.map((x) => ({ memberIds: [], recipientListIds: [], ...x })) });
     const newItem = async (title: string, extra: Record<string, unknown> = {}) =>
         createWorkItem(owner, { projectId, typeId, title, assigneeId: mia.userId, ...extra } as Parameters<typeof createWorkItem>[1]);
     const audits = (entityId: string, action: string) => prisma.auditLog.count({ where: { tenantId: A, entityId, action } });
@@ -236,7 +236,7 @@ describeFn('review rounds on a work item', () => {
     describe('who may be asked (the engine)', () => {
         it('keeps the named order, each person once; drops the assignee, a guest, a stranger and whoever is excluded, with why', async () => {
             const named = [rae.userId, max.userId, rae.userId, mia.userId, guest.userId, outsider.userId, viewer.userId];
-            const got = await runInPmContext(owner, (db) => eligibleReviewers(db, owner, { assigneeId: mia.userId }, named, [viewer.userId]));
+            const got = await runInPmContext(owner, (db) => eligibleReviewers(db, owner, { projectId, assigneeId: mia.userId }, { memberIds: named, listIds: [] }, [viewer.userId]));
             expect(got.userIds).toEqual([rae.userId, max.userId]);
             expect(got.dropped).toEqual([
                 { userId: mia.userId, reason: 'BECAME_ASSIGNEE' },
@@ -245,7 +245,7 @@ describeFn('review rounds on a work item', () => {
                 { userId: viewer.userId, reason: 'NOT_ELIGIBLE' },
             ]);
             // With no assignee nobody is dropped as one.
-            expect((await runInPmContext(owner, (db) => eligibleReviewers(db, owner, { assigneeId: null }, [mia.userId]))).userIds).toEqual([mia.userId]);
+            expect((await runInPmContext(owner, (db) => eligibleReviewers(db, owner, { projectId, assigneeId: null }, { memberIds: [mia.userId], listIds: [] }))).userIds).toEqual([mia.userId]);
         });
     });
 

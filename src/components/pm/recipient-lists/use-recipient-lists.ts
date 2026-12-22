@@ -33,7 +33,9 @@ export const RECIPIENT_LIST_PATHS = {
 
 /** One scope's lists, archived included. */
 export const useRecipientLists = (projectId: string | null) => useTenantSWR<RecipientListData[]>(RECIPIENT_LIST_PATHS.scopeAll(projectId));
-/** The live lists usable on a project's items: the watchers panel's picker. Read only while `projectId` is given. */
+/** The workspace's live lists: the picker of a type's default review steps (A13e). Read only while `enabled`. */
+export const useWorkspaceRecipientLists = (enabled: boolean) => useTenantSWR<RecipientListData[]>(enabled ? RECIPIENT_LIST_PATHS.scope(null) : null);
+/** The live lists usable on a project's items: the pickers of the watchers panel and of a review step. Read only while `projectId` is given. */
 export const useUsableRecipientLists = (projectId: string | null) => useTenantSWR<RecipientListData[]>(projectId ? RECIPIENT_LIST_PATHS.usableOn(projectId) : null);
 /** The live lists usable on any visible project's items: the intake settings' pickers. */
 export const useAllUsableRecipientLists = (enabled: boolean) => useTenantSWR<RecipientListData[]>(enabled ? RECIPIENT_LIST_PATHS.usable : null);
