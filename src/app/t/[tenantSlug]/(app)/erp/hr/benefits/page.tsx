@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { readHrAccess } from '@/app-layer/usecases/erp/hr/access';
-import { readHrEmployers } from '@/app-layer/usecases/erp/hr/employers';
+import { listBenefitEmployers } from '@/app-layer/usecases/erp/hr/benefits/mandates';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { localDateOf } from '@/lib/tasks/deadline';
 import { HR_TIME_ZONE } from '../_time/time-ui';
@@ -35,7 +35,5 @@ export default async function ErpBenefitsPage({
         const first = Array.isArray(value) ? value[0] : value;
         if (first) initialFilters[key] = first;
     }
-    // The employers are listed for the person who keeps the records; a reader sees every document unfiltered.
-    const employers = access.manage ? (await readHrEmployers(ctx)).books.map(({ id, code, entityLabel }) => ({ id, code, name: entityLabel })) : [];
-    return <BenefitsClient employers={employers} canRecord={access.manage} initialFilters={initialFilters} today={localDateOf(new Date(), HR_TIME_ZONE)} />;
+    return <BenefitsClient employers={await listBenefitEmployers(ctx)} canRecord={access.manage} initialFilters={initialFilters} today={localDateOf(new Date(), HR_TIME_ZONE)} />;
 }

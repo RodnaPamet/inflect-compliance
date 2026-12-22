@@ -45,13 +45,13 @@ export function BenefitDetailsModal(props: Props) {
 function DetailsFacts({ view }: { view: BenefitDetailsView }) {
     const t = useHrT();
     const d = view.details;
-    if (!d) return <p className="text-sm text-content-muted">{t('erp.benefits.details.none')}</p>;
+    if (!d) return <p className="text-sm text-content-muted">{t('erp.benefits.details.unrecorded')}</p>;
     return (
         <Facts
             items={[
                 { label: t('erp.benefits.details.address'), value: `${d.address}, ${d.postcode} ${d.municipality}, ${d.district}` },
                 { label: t('erp.benefits.details.insuredCode'), value: d.insuredCode },
-                { label: t('erp.benefits.details.account'), value: d.account ? `${d.account.iban}, ${d.account.bank}` : t('erp.benefits.details.noAccount') },
+                { label: t('erp.benefits.details.account'), value: d.account ? `${d.account.iban}, ${d.account.bank}` : t('erp.benefits.details.accountMissing') },
                 ...(d.account ? [{ label: t('erp.benefits.details.declaredOn'), value: formatDate(d.account.declaredOn) }] : []),
             ]}
         />
@@ -113,13 +113,13 @@ function DetailsForm({ person, mayReadBank, view, onClose, onSaved, onReread }: 
                     <p className="text-sm text-content-muted">{t('erp.benefits.details.accountHint')}</p>
                 </div>
                 <p className="break-words text-sm text-content-default" id="benefit-details-account-now">
-                    {account ? t('erp.benefits.details.accountNow', { iban: account.iban, date: formatDate(account.declaredOn) }) : t('erp.benefits.details.noAccount')}
+                    {account ? t('erp.benefits.details.accountNow', { iban: account.iban, date: formatDate(account.declaredOn) }) : t('erp.benefits.details.accountMissing')}
                 </p>
                 {mayReadBank ? (
                     <Acknowledge id="benefit-details-declaring" checked={draft.declaring} onChange={(declaring) => set({ declaring })} label={t(account ? 'erp.benefits.details.declareAgain' : 'erp.benefits.details.declare')} />
                 ) : (
                     <InlineNotice variant="info" id="benefit-details-no-bank">
-                        {t('erp.benefits.details.noBank')}
+                        {t('erp.benefits.details.bankHidden')}
                     </InlineNotice>
                 )}
                 {mayReadBank && draft.declaring && (

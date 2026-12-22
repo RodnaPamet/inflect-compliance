@@ -1,6 +1,8 @@
 import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { readHrAccess } from '@/app-layer/usecases/erp/hr/access';
+import { holdsErpKey } from '@/app-layer/usecases/erp/policy';
+import { mayReadErpTreasury } from '@/app-layer/usecases/erp/treasury-screens';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { localDateOf } from '@/lib/tasks/deadline';
 import { HR_TIME_ZONE } from '../../_time/time-ui';
@@ -29,7 +31,7 @@ export default async function ErpPayRunPage({
         <PayRunClient
             key={runId}
             runId={runId}
-            viewer={{ bank: access.bank }}
+            viewer={{ bank: access.bank, treasury: mayReadErpTreasury(ctx), records: holdsErpKey(ctx, 'accounting_manage') }}
             initialTab={payRunTabOf(typeof tab === 'string' ? tab : null)}
             today={localDateOf(new Date(), HR_TIME_ZONE)}
         />

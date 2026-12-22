@@ -57,6 +57,15 @@ async function viewsInTx(db: PrismaTx, ctx: RequestContext, rows: readonly Manda
     });
 }
 
+/** The employers whose documents and mandates somebody may read, by code. Whoever only approves chooses one too. */
+export async function listBenefitEmployers(ctx: RequestContext): Promise<readonly { readonly id: string; readonly code: string; readonly name: string }[]> {
+    await assertBenefits(ctx, 'view', ENTITY);
+    const books = await readBenefits(ctx, (db) =>
+        db.erpBook.findMany({ where: { tenantId: ctx.tenantId }, select: { id: true, code: true, entityLabel: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: 100 }),
+    );
+    return books.map(({ id, code, entityLabel }) => ({ id, code, name: entityLabel }));
+}
+
 export async function listNoiMandates(ctx: RequestContext, bookId: string, now: Date = new Date()): Promise<{ readonly rows: readonly NoiMandateView[]; readonly canRequest: boolean }> {
     await assertBenefits(ctx, 'view', ENTITY);
     return readBenefits(ctx, async (db) => {

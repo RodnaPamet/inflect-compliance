@@ -36901,6 +36901,777 @@
           "journal": "Journal entry {value}",
           "place": "Place in the file: {value}"
         }
+      },
+      "benefits": {
+        "title": "Sickness and benefits",
+        "description": "Sick notes and benefit applications that employees hand over, and the certificates the National Social Security Institute (NSSI) has to get for them.",
+        "document": "Document",
+        "oneTitle": "Document",
+        "notFound": "This document does not exist",
+        "forbidden": "You need access to employment records and to sickness details to open this page.",
+        "loadingAria": "Loading the documents",
+        "loadingOneAria": "Loading the document",
+        "readOnly": "You can read this document. Somebody who keeps the employment records changes it.",
+        "choose": "Choose",
+        "by": "{name}, {date}",
+        "orderOf": "No. {number} of {date}",
+        "continuationOf": "Continuation of {number}",
+        "noDeadline": "No deadline",
+        "legalDay": "By law: {date}",
+        "legalDayWhole": "The legal deadline is {date}, which is not a working day. File by {fileBy}.",
+        "resourceSingular": "document",
+        "resourcePlural": "documents",
+        "employerOption": "{code}: {name}",
+        "filters": {
+          "open": "Status",
+          "openDesc": "Only documents that still need something",
+          "openOnly": "Still open",
+          "employer": "Employer",
+          "employerDesc": "The employer the person works for"
+        },
+        "col": {
+          "person": "Person",
+          "kind": "Document",
+          "state": "State",
+          "presentedOn": "Handed over",
+          "fileBy": "File by",
+          "next": "Next step"
+        },
+        "kind": {
+          "SICK_NOTE": "Sick note",
+          "BENEFIT_APPLICATION": "Benefit application"
+        },
+        "kindHint": {
+          "SICK_NOTE": "NSSI gets a certificate under Annex No. 9.",
+          "BENEFIT_APPLICATION": "For pregnancy, birth, adoption or raising a child. NSSI gets a certificate under Annex No. 10."
+        },
+        "state": {
+          "ON_HOLD": "On hold for an appeal",
+          "TO_PREPARE": "Certificate to prepare",
+          "IN_PREPARATION": "Certificate in preparation",
+          "TO_FILE": "Certificate to file",
+          "AWAITING_ANSWER": "Waiting for an answer",
+          "RETURNED": "Returned",
+          "ACCEPTED": "Accepted by NSSI",
+          "TO_DELETE": "To be deleted at NSSI",
+          "CLOSED": "Closed"
+        },
+        "nextStep": {
+          "RELEASE": "Take the hold off after the appeal",
+          "LINK_ABSENCE": "Link the absence",
+          "STATE_SERVICE": "State the insured service",
+          "PREPARE": "Prepare the certificate",
+          "SUBMIT": "Send for approval",
+          "APPROVE": "Another person approves it",
+          "FILE": "File it at the NSSI portal",
+          "RECORD_ANSWER": "Record what NSSI answered",
+          "FILE_AGAIN": "Correct and file again",
+          "DELETE_RECORD": "Prepare the deletion",
+          "NOTHING": "Nothing"
+        },
+        "empty": {
+          "title": "No documents yet",
+          "desc": "Record a sick note or an application on the day the employee hands it over. The deadline runs from that day.",
+          "matchingTitle": "No matching documents",
+          "matchingDesc": "Change or clear the filters."
+        },
+        "reason": {
+          "GENERAL_SICKNESS": "General sickness",
+          "WORK_ACCIDENT": "Accident at work",
+          "OCCUPATIONAL_DISEASE": "Occupational disease",
+          "CARE_OF_RELATIVE": "Care of a sick family member",
+          "QUARANTINE": "Quarantine",
+          "MATERNITY": "Pregnancy and birth",
+          "REASSIGNMENT": "Move to other work"
+        },
+        "refusedReason": {
+          "MATERNITY": "Inflect does not prepare a certificate for a sick note for pregnancy and birth yet. Prepare it outside Inflect. The benefit applications for pregnancy and birth can be recorded here.",
+          "REASSIGNMENT": "Inflect does not prepare a certificate for a sick note for a move to other work yet. Prepare it outside Inflect."
+        },
+        "form": {
+          "ANNEX_2": "Annex No. 2: pregnancy and birth, up to 410 days",
+          "ANNEX_2A": "Annex No. 2a: pregnancy and birth, leave not used or interrupted",
+          "ANNEX_3": "Annex No. 3: father, 15 days at the birth",
+          "ANNEX_4": "Annex No. 4: father, after the 6th month",
+          "ANNEX_5": "Annex No. 5: adoption of a child up to 5",
+          "ANNEX_5A": "Annex No. 5a: adoption, leave not used",
+          "ANNEX_6": "Annex No. 6: adoption, the other adopter after 6 months",
+          "ANNEX_7": "Annex No. 7: raising a child up to 2",
+          "ANNEX_7A": "Annex No. 7a: father, child up to 8, 2 months",
+          "ANNEX_8": "Annex No. 8: child up to 2, leave not used",
+          "OTHER": "Another application"
+        },
+        "refusedForm": "Inflect prepares certificates only for the applications in this list. Prepare the certificate for another application outside Inflect.",
+        "continuation": {
+          "FIRST": "First sick note",
+          "CONTINUATION": "Continuation"
+        },
+        "continuationHint": {
+          "FIRST": "The note itself says it is the first one. The employer pays the first two working days.",
+          "CONTINUATION": "The note says it continues an earlier one. NSSI pays from its first day."
+        },
+        "serviceState": {
+          "MET": "Has it",
+          "NOT_MET": "Does not have it",
+          "NOT_REQUIRED": "Not needed here"
+        },
+        "service": {
+          "title": "Insured service",
+          "hint": "Inflect does not know the service from before this job. Say what the documents show and where they are kept.",
+          "sixMonths": "6 months insured for general sickness",
+          "twelveMonths": "12 months insured for maternity",
+          "reachedOn": "Reached on",
+          "evidence": "Where the proof is kept",
+          "evidenceHint": "For example the service record book or the NSSI statement, with its number.",
+          "notStated": "Not stated",
+          "statedBy": "Stated by",
+          "withDay": "{state}, reached on {date}"
+        },
+        "field": {
+          "kind": "What was handed over",
+          "person": "Person",
+          "employmentNumber": "Employment number",
+          "presentedOn": "Handed over on",
+          "number": "Sick note number",
+          "reason": "Reason",
+          "issuedOn": "Issued on",
+          "leaveFrom": "From",
+          "leaveTo": "To",
+          "leave": "Leave",
+          "continuation": "First or continuation",
+          "continuesNumber": "Number of the note it continues",
+          "logNumber": "Number in the employer’s log",
+          "form": "Application",
+          "legalBasis": "Legal basis",
+          "capacity": "Applies as",
+          "startsOn": "Benefit from",
+          "order": "Order for the leave",
+          "orderNumber": "Order number",
+          "orderSignedOn": "Order date",
+          "childName": "Child’s full name",
+          "childBornOn": "Child born on",
+          "childIdentifier": "Child’s personal number",
+          "birthCertificate": "Birth certificate",
+          "childOrder": "Which child of the mother",
+          "bornTogether": "Children born together",
+          "absence": "Absence"
+        },
+        "hint": {
+          "number": "As printed on the note: E20 and nine digits.",
+          "continuesNumber": "Printed on the note. Leave it empty when the note does not show it.",
+          "logNumber": "The number under which the employer entered the paper.",
+          "legalBasis": "As the application cites it, for example the article of the Social Insurance Code.",
+          "capacity": "As the application says: mother, father, adopter or guardian.",
+          "startsOn": "The first day the benefit is asked for.",
+          "order": "This application needs the order that grants the leave.",
+          "orderOptional": "Fill it in when an order was issued.",
+          "childIdentifier": "Leave it empty while the child has none.",
+          "birthCertificate": "Number and date of the certificate.",
+          "presentedOn": "The day the employee gave it to the employer. The deadline at NSSI runs from this day."
+        },
+        "absence": {
+          "none": "No absence linked",
+          "option": "{from} to {to}",
+          "daysFirst": "Fill in the days of the sick note first.",
+          "nothingFound": "This person has no approved sickness absence on these days. Record the note now and link the absence once it is approved.",
+          "hint": "Only approved sickness absences on these days are listed.",
+          "notLinked": "Not linked",
+          "toLinkTitle": "An absence may match",
+          "toLink": "Approved sickness absences on these days: {days}. Link the right one under Change."
+        },
+        "record": {
+          "title": "Record a document",
+          "description": "Copy it from the paper. Inflect works out the deadline and what the certificate still needs.",
+          "submit": "Record document",
+          "code": {
+            "PRESENT": "New",
+            "CORRECT": "Correction",
+            "DELETE": "Deletion"
+          }
+        },
+        "change": {
+          "open": "Change",
+          "title": "Change the document",
+          "description": "What NSSI already accepted is corrected with a new certificate.",
+          "submit": "Save changes",
+          "whose": "{kind} of {name}, {number}"
+        },
+        "hold": {
+          "open": "Hold for an appeal",
+          "title": "Hold for an appeal",
+          "description": "No certificate is prepared while the sick note is being appealed.",
+          "submit": "Hold document",
+          "reference": "The appeal",
+          "referenceHint": "Number and date of the appeal, or where the letter is kept.",
+          "standingTitle": "On hold for an appeal",
+          "standing": "Appeal: {reference}. On hold since {date}."
+        },
+        "release": {
+          "open": "Take the hold off",
+          "title": "Take the hold off",
+          "description": "The appeal is over and the sick note stands. If it was annulled, withdraw the document instead.",
+          "submit": "Take the hold off"
+        },
+        "withdraw": {
+          "open": "Withdraw",
+          "title": "Withdraw the document",
+          "description": "The document stays on record and nothing more is prepared for it.",
+          "descriptionFiled": "NSSI already accepted a certificate for it. After this, prepare its deletion too.",
+          "submit": "Withdraw document",
+          "codeLabel": "Why",
+          "code": {
+            "ISSUER_ANNULLED": "Annulled by who issued it",
+            "REISSUED": "Replaced by a new one",
+            "RECORDED_IN_ERROR": "Recorded by mistake"
+          },
+          "standingTitle": "Withdrawn"
+        },
+        "prepare": {
+          "open": "Prepare certificate",
+          "restateOpen": "Correct what the certificate says",
+          "submit": "Prepare certificate",
+          "after": "Next, it is sent for approval to another person.",
+          "title": {
+            "PRESENT": "Prepare a new certificate",
+            "CORRECT": "Prepare a correction",
+            "DELETE": "Prepare a deletion"
+          },
+          "description": {
+            "PRESENT": "It is filled in from the document, the employment and the working time on record.",
+            "CORRECT": "It replaces the certificate NSSI already accepted.",
+            "DELETE": "It deletes the certificate NSSI already accepted."
+          },
+          "lateTitle": "The time for corrections has passed",
+          "late": "NSSI took corrections until {date}. After that it takes one only when it orders it in writing.",
+          "instruction": "The order from NSSI",
+          "instructionHint": "Number and date of the order.",
+          "insured": {
+            "label": "Was the person insured on the first day, although on unpaid leave?",
+            "YES": "Yes, insured",
+            "NO": "No, not insured"
+          },
+          "probation": {
+            "label": "The contract with a trial period is",
+            "OPEN_ENDED": "For an indefinite term",
+            "FIXED_TERM": "For a fixed term"
+          },
+          "countIn": {
+            "label": "Working time is counted in",
+            "DAYS": "Days",
+            "HOURS": "Hours",
+            "asBefore": "As on the last certificate",
+            "hint": "Hours are for people with summarised working time."
+          },
+          "interrupted": {
+            "label": "Was the leave interrupted?",
+            "from": "Interrupted from",
+            "KEEP": "Not stated",
+            "KEEP_BEFORE": "As on the last certificate",
+            "YES": "Yes",
+            "NO": "No"
+          },
+          "paid": {
+            "label": "Paid leave in place of the sick note?",
+            "KEEP": "Not stated",
+            "KEEP_BEFORE": "As on the last certificate",
+            "YES": "Yes",
+            "NO": "No"
+          },
+          "other": "Other circumstances",
+          "otherHint": "Goes on the certificate as you write it. Leave out what NSSI does not need.",
+          "otherBefore": "What the last certificate says stays unless you write something here."
+        },
+        "next": {
+          "title": {
+            "PRESENT": "A new certificate is needed",
+            "CORRECT": "A correction is needed",
+            "DELETE": "A deletion is needed",
+            "NOTHING": "Nothing to prepare now"
+          },
+          "why": {
+            "FIRST": "NSSI has no certificate for this document yet.",
+            "RETURNED": "NSSI returned the last certificate. Correct what it names and prepare it again.",
+            "DELETED": "The old certificate is deleted at NSSI. Prepare the right one.",
+            "WITHDRAWN": "The document is withdrawn and NSSI still holds its certificate.",
+            "KEY_FIELD_CHANGED": "Something changed that NSSI does not let you correct. The old certificate is deleted first, then a new one is filed.",
+            "CONTENT_CHANGED": "The records changed after NSSI accepted the certificate.",
+            "CHANGE_RETURNED": "NSSI returned the correction or the deletion. Prepare it again.",
+            "NOT_ANSWERED": "The last certificate has no answer from NSSI yet.",
+            "NOTHING_CHANGED": "NSSI accepted the certificate and nothing changed since.",
+            "NEVER_FILED": "The document is withdrawn and NSSI never got a certificate for it.",
+            "ON_HOLD": "The document is on hold for an appeal."
+          }
+        },
+        "missing": {
+          "title": "The certificate still needs"
+        },
+        "problem": {
+          "ABSENCE_NOT_LINKED": "The sick note is not linked to an approved absence.",
+          "ABSENCE_NOT_APPROVED": "The linked absence is not approved any more.",
+          "ABSENCE_DOES_NOT_COVER": "The linked absence does not cover every day of the sick note.",
+          "STATUTORY_RECORD_MISSING": "The person’s names and personal number are not recorded.",
+          "BENEFIT_DETAILS_MISSING": "The address and the insured person code are not recorded.",
+          "ACCOUNT_NOT_DECLARED": "The person has not declared an account for the benefit.",
+          "SERVICE_NOT_STATED": "The insured service is not stated.",
+          "NO_CONTRACT_THAT_DAY": "No contract is in force on the first day.",
+          "BEGINS_AFTER_EMPLOYMENT_ENDED": "The leave begins after the employment ended, so the employer files no certificate for it.",
+          "INSURED_THAT_DAY_NOT_STATED": "The person was on unpaid leave on the first day. Say while preparing whether they were insured.",
+          "CONTRACT_TERM_NOT_STATED": "The contract has a trial period. Say while preparing whether its term is indefinite.",
+          "LEAVE_ORDER_MISSING": "The order for the leave is not recorded."
+        },
+        "fix": {
+          "DOCUMENT": "Change the document",
+          "ABSENCE": "Open absences",
+          "IDENTITY": "Open the person’s file",
+          "DETAILS": "Benefit details",
+          "CONTRACT": "Open contracts",
+          "PREPARE": "Prepare certificate"
+        },
+        "warnings": {
+          "title": "Worth checking"
+        },
+        "warning": {
+          "CONTINUED_NOTE_NOT_RECORDED": "The sick note it continues is not recorded here.",
+          "CONTINUES_ANOTHER_NOTE": "It names another sick note than the one just before it.",
+          "CONTINUATION_WITHOUT_PREVIOUS": "It is a continuation, but no earlier sick note is recorded.",
+          "CONTINUATION_AFTER_GAP": "It is a continuation, but there are days between it and the earlier one.",
+          "FIRST_FOLLOWS_PREVIOUS": "It is a first sick note, but it begins right after another one.",
+          "OVERLAPS_EARLIER_NOTE": "Some days are in an earlier sick note too. No day is counted twice.",
+          "OVERLAPS_LATER_NOTE": "Some days are in a later sick note too.",
+          "ABSENCE_DATES_DIFFER": "The absence and the sick note have different days.",
+          "NO_WORKING_DAYS": "There is no working day in this leave.",
+          "PAST_DUE": "The deadline has passed.",
+          "OTHER_EMPLOYMENTS_HERE": "The person has another employment here. It may need a certificate of its own.",
+          "PROBATION_CONTRACT": "The contract has a trial period. Check what the certificate says about its term.",
+          "CORRECTION_ON_INSTRUCTION": "The time for corrections has passed. It is filed on an order from NSSI."
+        },
+        "facts": {
+          "title": "What the document says",
+          "around": "What goes with it",
+          "lastCorrectionOn": "Last day for corrections",
+          "keepUntil": "Keep the paper until"
+        },
+        "details": {
+          "open": "Benefit details",
+          "title": "Benefit details",
+          "description": "{name}, {number}. NSSI pays the benefit to the account written here.",
+          "submit": "Save details",
+          "unrecorded": "Nothing is recorded yet.",
+          "address": "Address",
+          "municipality": "Municipality",
+          "district": "District",
+          "postcode": "Postcode",
+          "insuredCode": "Insured person code",
+          "insuredCodeHint": "Two digits, the same as in declaration No. 1.",
+          "phone": "Phone",
+          "contactEmail": "E-mail",
+          "account": "Account for the benefit",
+          "accountHint": "The person declares it for NSSI. It is never taken from the salary account.",
+          "accountNow": "{iban}, declared on {date}",
+          "accountMissing": "Not declared",
+          "declare": "The person declared an account",
+          "declareAgain": "The person declared another account",
+          "bankHidden": "Changing the account needs access to bank details.",
+          "iban": "IBAN",
+          "bic": "Bank code (BIC)",
+          "bank": "Bank",
+          "declaredOn": "Declared on",
+          "filedBeforeOn": "The account was already declared to NSSI on",
+          "filedBeforeHint": "Fill it in when an earlier certificate already carried this account."
+        },
+        "certificates": {
+          "title": "Certificates",
+          "annex": {
+            "SICK_NOTE": "Certificate for NSSI, Annex No. 9",
+            "BENEFIT_APPLICATION": "Certificate for NSSI, Annex No. 10"
+          },
+          "waiting": "No certificate is prepared yet. The points above come first.",
+          "mayPrepare": "No certificate is prepared yet.",
+          "name": "Certificate {number}: {record}",
+          "word": {
+            "DRAFT": "Prepared",
+            "PENDING_APPROVAL": "Waiting for approval",
+            "APPROVED": "Approved, to be filed",
+            "DISCARDED": "Put aside",
+            "ACCEPTED": "Accepted by NSSI",
+            "RETURNED": "Returned by NSSI"
+          },
+          "show": "Show",
+          "showAria": "Show certificate {number}",
+          "returnedTitle": "NSSI returned this certificate",
+          "returnedCodes": "Codes: {codes}.",
+          "refileBy": "File a corrected one by {date}.",
+          "acceptedSays": "NSSI accepted the certificate. This does not say that the benefit was paid.",
+          "preparedBy": "Prepared by",
+          "submittedBy": "Sent for approval by",
+          "approvedBy": "Approved by",
+          "discardedBy": "Put aside by",
+          "dueOn": "Legal deadline",
+          "acceptedReference": "Accepted under number"
+        },
+        "submit": {
+          "open": "Send for approval",
+          "title": "Send for approval",
+          "description": "Somebody else approves it. What it says does not change any more.",
+          "submit": "Send for approval"
+        },
+        "approve": {
+          "open": "Approve",
+          "title": "Approve the certificate",
+          "description": "The certificate of {name}. After this, the signer named by the mandate can file it.",
+          "submit": "Approve certificate",
+          "somebodyElse": "Somebody else must approve what you prepared or sent.",
+          "waits": "It waits for somebody who approves employment records.",
+          "readFirst": "Check the document above and accept each warning.",
+          "unread": "The certificate is not read yet. Try again in a moment.",
+          "accept": "I checked it: {warning}"
+        },
+        "discard": {
+          "open": "Put aside",
+          "title": "Put the certificate aside",
+          "description": "It stays on record and is not filed. A new one can be prepared.",
+          "submit": "Discard certificate",
+          "codeLabel": "Why",
+          "code": {
+            "PREPARED_IN_ERROR": "Prepared by mistake",
+            "SOURCE_CHANGED": "The records changed",
+            "NOT_SUBMITTED": "It was never filed"
+          }
+        },
+        "content": {
+          "open": "Read the certificate",
+          "sheet": "Download control sheet",
+          "sheetHint": "A paper to copy from into the NSSI portal. It is not the certificate itself.",
+          "signerOnly": "Only the signer named by the mandate opens this certificate.",
+          "signerMissing": "Only the signer named by a mandate opens this certificate, and no mandate is in force. Record one under Mandates.",
+          "onlySigner": "Only {names} opens this certificate, by the mandate for NSSI.",
+          "title": "Certificate {number}",
+          "description": "Item by item, as on the form. This read is recorded.",
+          "item": "{item}. {label}"
+        },
+        "evidence": {
+          "checksum": "Checksum of the evidence file (SHA-256)",
+          "checksumHint": "Choose the file and Inflect works it out here. The file itself is not sent.",
+          "copy": "Evidence file",
+          "unreadable": "This file could not be read. Choose it again."
+        },
+        "filing": {
+          "title": "Filing at the NSSI portal",
+          "loadFailed": "The filings could not be read.",
+          "pausedTitle": "Handing off is switched off for now",
+          "paused": "You can prepare, approve and read certificates and open a filing, but not mark it as handed off. The deadline still runs.",
+          "handoffOff": "Handing off is switched off in Inflect for now.",
+          "empty": "No filing is open. The signer opens it, signs the certificate outside Inflect and files it at the portal.",
+          "waiting": "No filing is open yet. The signer named by the mandate opens it.",
+          "attempt": "Filing {number}",
+          "unknownTitle": "Look in the portal",
+          "dispatchedAt": "Handed off",
+          "incomingNumber": "Incoming number",
+          "incomingNumberHint": "Copy it exactly as the portal shows it.",
+          "receivedAt": "Incoming number given on",
+          "settledAt": "Closed on",
+          "receivedDay": "Day on the receipt",
+          "decidedDay": "Day on the protocol",
+          "time": "Time",
+          "codeLabel": "What happened",
+          "outcomeLabel": "What NSSI decided",
+          "numberFirst": "Record the incoming number first. The answer comes after it.",
+          "rejectionCodes": "Codes from the protocol",
+          "rejectionCodesHint": "One per line, as the protocol writes them.",
+          "acquisitionLabel": "Where the answer came from",
+          "acquisition": {
+            "PORTAL": "Read in the portal",
+            "EMAIL_NOTICE": "Notice by e-mail",
+            "PAPER": "On paper"
+          },
+          "evidence": "Where the proof is kept",
+          "evidenceHint": {
+            "RECEIPT": "For example the name of the saved receipt.",
+            "DECISION": "For example the name of the saved protocol.",
+            "NOT_SENT": "For example a picture of the portal without this filing.",
+            "SIGNING_REFUSED": "For example a picture of the message.",
+            "RECEIPT_WITHDRAWN": "For example a picture of the right record in the portal."
+          },
+          "outcome": {
+            "ACCEPTED": "Accepted",
+            "REJECTED": "Returned"
+          },
+          "outcomeHint": {
+            "ACCEPTED": "The protocol says that the certificate is accepted. It does not say that the benefit was paid.",
+            "REJECTED": "The protocol names what is wrong. A corrected certificate is due within 3 working days."
+          },
+          "status": {
+            "READY": "Open, not handed off",
+            "DISPATCHING": "Handed off",
+            "RECEIVED": "Incoming number recorded",
+            "UNKNOWN": "Unknown result",
+            "ACCEPTED": "Accepted",
+            "PARTLY_ACCEPTED": "Partly accepted",
+            "REJECTED": "Returned",
+            "NOT_SENT": "Not sent"
+          },
+          "says": {
+            "READY": "Nothing went to NSSI yet. Sign the certificate outside Inflect, then hand the filing off.",
+            "DISPATCHING": "Marked as handed off. Nobody recorded yet that NSSI received it.",
+            "RECEIVED": "NSSI gave an incoming number. It has not accepted the certificate yet.",
+            "UNKNOWN": "It is not known whether NSSI received this. Look in the portal and record what you find. Do not file it again before that.",
+            "ACCEPTED": "NSSI accepted the certificate. This does not say that the benefit was paid.",
+            "PARTLY_ACCEPTED": "NSSI accepted a part of it. Read the protocol.",
+            "REJECTED": "NSSI returned it. Prepare a corrected certificate.",
+            "NOT_SENT": "This filing did not reach NSSI. Another one can be opened."
+          },
+          "act": {
+            "RECEIPT": {
+              "open": "Record incoming number",
+              "title": "Record the incoming number",
+              "description": "The portal gave a number. It only says that NSSI received the filing.",
+              "submit": "Record number"
+            },
+            "DECISION": {
+              "open": "Record the answer",
+              "title": "Record what NSSI decided",
+              "description": "Copy it from the protocol. It cannot be changed later.",
+              "submit": "Record answer"
+            },
+            "UNCERTAIN": {
+              "open": "Result is not known",
+              "title": "The result is not known",
+              "description": "Record this when you cannot tell whether NSSI received it. Nothing is filed again until somebody looks in the portal.",
+              "submit": "Record as unknown"
+            },
+            "NOT_SENT": {
+              "open": "It was not sent",
+              "title": "It was not sent",
+              "description": "Record this only when you are sure that NSSI did not receive it.",
+              "submit": "Record as not sent"
+            },
+            "SIGNING_REFUSED": {
+              "open": "Signing failed",
+              "title": "Signing failed",
+              "description": "The certificate was not signed, so nothing was filed.",
+              "submit": "Record it"
+            },
+            "RECEIPT_WITHDRAWN": {
+              "open": "The number is wrong",
+              "title": "The incoming number is wrong",
+              "description": "The recorded number is taken back, and the result is unknown until the right one is recorded.",
+              "submit": "Take the number back"
+            }
+          },
+          "code": {
+            "CANCELLED_BEFORE_HANDOFF": "Given up before handing it off",
+            "NOT_SUBMITTED": "Nobody submitted it",
+            "NOT_IN_PORTAL": "It is not in the portal",
+            "SIGNER_DECLINED": "The signer declined",
+            "CERTIFICATE_EXPIRED": "The electronic signature has expired",
+            "CERTIFICATE_REFUSED": "The portal refused the electronic signature",
+            "MANDATE_MISSING": "NSSI has no mandate for the signer",
+            "PORTAL_NO_ANSWER": "The portal did not answer",
+            "CONNECTION_LOST": "The connection was lost",
+            "NUMBER_NOT_SHOWN": "No incoming number was shown",
+            "MISTYPED_NUMBER": "The number was mistyped",
+            "ANOTHER_FILING": "It is the number of another filing",
+            "NOT_A_RECEIPT": "It is not an incoming number"
+          },
+          "prepare": {
+            "open": "Open a filing",
+            "title": "Open a filing",
+            "description": "Inflect fixes what will be filed and who files it. Nothing goes to NSSI from here.",
+            "submit": "Open filing"
+          },
+          "handoff": {
+            "open": "Hand off",
+            "title": "Hand off for filing",
+            "description": "Record that you signed it and are filing it at the portal now. Inflect sends nothing.",
+            "submit": "Mark as handed off",
+            "signed": "Checksum of the signed file (SHA-256)",
+            "signedHint": "Choose the signed file and Inflect works it out here. The file itself is not sent."
+          },
+          "protocol": {
+            "open": "Attach protocol",
+            "title": "Attach the protocol",
+            "description": "It is kept with the filing as proof. Attaching it does not record an answer.",
+            "submit": "Attach protocol",
+            "file": "Protocol file",
+            "fileHint": "PDF, XML, HTML or text, up to 2 MB.",
+            "download": "Protocol {number}, {at}",
+            "kept": "Protocol {number}, attached {at}"
+          }
+        },
+        "mandates": {
+          "title": "Mandates for NSSI",
+          "description": "Who may sign certificates for the employer. Only that person opens a certificate for filing.",
+          "loadingAria": "Loading the mandates",
+          "mandate": "Mandate",
+          "resourceSingular": "mandate",
+          "resourcePlural": "mandates",
+          "col": {
+            "signer": "Signer",
+            "state": "State",
+            "validity": "Valid",
+            "evidence": "Document"
+          },
+          "state": {
+            "REQUESTED": "Waiting for another person",
+            "NOT_YET_VALID": "Not valid yet",
+            "LIVE": "In force",
+            "EXPIRED": "Expired",
+            "REVOKED": "Revoked"
+          },
+          "empty": {
+            "title": "No mandate yet",
+            "desc": "Record who holds the mandate filed with NSSI under Annex No. 13. Without it nobody opens a certificate for filing.",
+            "bookTitle": "No employer yet",
+            "bookDesc": "Create the employer’s book in accounting first."
+          },
+          "fromOn": "From {from}",
+          "fromTo": "{from} to {to}",
+          "sheetHint": "The mandate itself is filed with NSSI. Inflect keeps where it is and its checksum.",
+          "waits": "Another person who approves employment records puts it in force.",
+          "waitsYours": "Somebody else must put it in force. Neither who asked for it nor the signer can.",
+          "requestedBy": "Recorded by",
+          "activatedBy": "Put in force by",
+          "revokedFor": "Revoked because",
+          "code": {
+            "EMPLOYER_WITHDREW": "The employer withdrew it",
+            "SIGNER_LEFT": "The signer left",
+            "REPLACED": "Replaced by another mandate",
+            "RECORDED_IN_ERROR": "Recorded by mistake"
+          },
+          "ask": {
+            "title": "Record a mandate",
+            "description": "Another person puts it in force after comparing it with the paper.",
+            "submit": "Record mandate",
+            "signerHint": "Somebody with an account in this workspace.",
+            "referenceHint": "Number and date of the mandate, or where it is kept.",
+            "scan": "Scanned mandate",
+            "scanHint": "Inflect works out its checksum here. The file itself is not sent.",
+            "validFrom": "Valid from",
+            "validTo": "Valid to",
+            "validToHint": "Leave it empty when it has no end date."
+          },
+          "activate": {
+            "open": "Put in force",
+            "title": "Put the mandate in force",
+            "description": "After this, {name} may open certificates and file them for the employer.",
+            "submit": "Put in force"
+          },
+          "revoke": {
+            "open": "Revoke",
+            "title": "Revoke the mandate",
+            "description": "{name} stops opening and filing certificates at once. Tell NSSI too.",
+            "submit": "Revoke mandate",
+            "codeLabel": "Why"
+          }
+        },
+        "need": {
+          "person": "Choose the person.",
+          "presentedOn": "Enter the day it was handed over.",
+          "reason": "Choose the reason.",
+          "reasonNotOffered": "Inflect does not prepare a certificate for this reason yet.",
+          "number": "Enter the number of the sick note.",
+          "issuedOn": "Enter the day it was issued.",
+          "leaveDays": "Enter the first and the last day of the leave.",
+          "leaveOrder": "The last day is before the first.",
+          "continuation": "Choose first sick note or continuation.",
+          "continuesNumber": "Check the number of the sick note it continues.",
+          "logNumber": "Enter the number in the employer’s log.",
+          "form": "Choose the application.",
+          "formNotOffered": "Inflect does not prepare a certificate for this application.",
+          "legalBasis": "Enter the legal basis.",
+          "capacity": "Enter who the person applies as.",
+          "startsOn": "Enter the first day of the benefit.",
+          "orderWhole": "Enter both the number and the date of the order.",
+          "order": "Enter the order for the leave.",
+          "childName": "Enter the full name of the child.",
+          "childBornOn": "Enter the day the child was born.",
+          "birthCertificate": "Enter the birth certificate.",
+          "serviceStates": "Answer both questions about the insured service.",
+          "serviceEvidence": "Say where the proof is kept.",
+          "insuredThatDay": "Say whether the person was insured on the first day.",
+          "probationIs": "Say what the term of the contract is.",
+          "interruptedFrom": "Enter the day the leave was interrupted.",
+          "paidLeave": "Say whether paid leave is used.",
+          "instruction": "Enter the order from NSSI.",
+          "address": "Enter the address.",
+          "municipality": "Enter the municipality.",
+          "district": "Enter the district.",
+          "postcode": "Enter four digits.",
+          "insuredCode": "Enter two digits.",
+          "account": "Check the account number.",
+          "declaredOn": "Enter the day the person declared it.",
+          "holdReference": "Describe the appeal.",
+          "withdrawCode": "Choose why.",
+          "discardCode": "Choose why.",
+          "warnings": "Accept each warning after you check it.",
+          "checksum": "A checksum has 64 digits and letters from a to f.",
+          "code": "Choose what happened.",
+          "evidence": "Say where the proof is kept.",
+          "incomingNumber": "Enter the incoming number.",
+          "moment": "Enter the day and the time.",
+          "outcome": "Choose what NSSI decided.",
+          "rejectionCodes": "Enter at least one code.",
+          "protocol": "Choose the file.",
+          "protocolSize": "The file is larger than 2 MB.",
+          "protocolType": "Choose a PDF, XML, HTML or text file.",
+          "protocolUnreadable": "This file could not be read.",
+          "signer": "Choose the signer.",
+          "reference": "Say where the mandate is kept.",
+          "validFrom": "Enter the first day.",
+          "validTo": "The last day is before the first."
+        }
+      },
+      "salaryPayments": {
+        "title": "Pay these salaries",
+        "hint": "This list asks for payment. Payments approves it, puts it in a bank file and pays it.",
+        "show": "Open payments",
+        "empty": "This payroll has nobody to pay",
+        "payOn": "Pay on {day}",
+        "accountChanged": "The account changed after the payroll was approved. The new one is used.",
+        "openAmount": "Open the payment",
+        "openAmounts": "Open amounts to pay",
+        "openPayees": "Open payees",
+        "missing": {
+          "PAYMENTS": "You need access to payments to see how these salaries are paid.",
+          "BANK": "You need access to bank details to ask for these payments.",
+          "RECORDS": "You can see the payments. Somebody who keeps the accounting records asks for them."
+        },
+        "exclusion": {
+          "NOT_FOUND": "This salary is not in the payroll any more. Read the page again.",
+          "WITHDRAWN": "This payment was withdrawn on the payment list. Write it again there if it is owed.",
+          "WITHDRAW_FIRST": "A later payroll changed this amount. Withdraw it on the payment list first, then somebody else writes the right one.",
+          "NOT_PAYABLE": "This amount cannot be paid as it stands. Look at the payment list.",
+          "ACCOUNT_NOT_PAYABLE": "The payroll posts what it owes to an account that payments cannot settle. Change the account in the payroll settings.",
+          "PAYEE_MISSING": "This person has no payee with the salary account. Add one in payments.",
+          "PAYEE_NOT_VERIFIED": "The payee waits for another person to check the account.",
+          "PAYEE_NOT_REVERIFIED": "The salary account changed after the payee was checked. Check the payee again.",
+          "POSSIBLE_DUPLICATE": "The same person has another amount to pay of the same size. Check whether both are owed."
+        },
+        "standing": {
+          "READY": "Ready",
+          "EXCLUDED": "Not asked for",
+          "PROPOSED": "Waiting for approval",
+          "APPROVED": "Approved for payment",
+          "IN_PAYMENTS": "In payments",
+          "PAID": "Paid"
+        },
+        "register": {
+          "open": "Ask for payment",
+          "title": "Ask for payment",
+          "description": "Choose who is paid from this payroll. Another person approves each amount in payments.",
+          "submit": "Ask for payment",
+          "needOne": "Choose at least one person.",
+          "line": "{name}, {amount}",
+          "twiceTitle": "This may be paid already",
+          "twice": "The same person has another amount to pay of the same size. Tick it only if both are owed.",
+          "twiceLine": "{name}, {amount}: {count, plural, one {# similar amount} other {# similar amounts}}. Pay this one too."
+        },
+        "result": {
+          "title": "{count, plural, =0 {Nothing new was asked for} one {# payment was asked for} other {# payments were asked for}}",
+          "next": "Another person approves them in payments.",
+          "existing": "{count, plural, one {# was already asked for.} other {# were already asked for.}}",
+          "excluded": "{count, plural, one {# was not asked for. The list says why.} other {# were not asked for. The list says why.}}"
+        }
       }
     },
     "org": {

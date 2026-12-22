@@ -15,7 +15,7 @@ import {
 } from '@/app-layer/usecases/erp/hr/benefits/certificates';
 import { saveBenefitDetails } from '@/app-layer/usecases/erp/hr/benefits/details';
 import { changeBenefitDocument, readBenefitDocument, withdrawBenefitDocument } from '@/app-layer/usecases/erp/hr/benefits/documents';
-import { activateNoiMandate, assertNoiMandateLiveInTx, listNoiMandates, requestNoiMandate, revokeNoiMandate } from '@/app-layer/usecases/erp/hr/benefits/mandates';
+import { activateNoiMandate, assertNoiMandateLiveInTx, listBenefitEmployers, listNoiMandates, requestNoiMandate, revokeNoiMandate } from '@/app-layer/usecases/erp/hr/benefits/mandates';
 import { certificateForAttemptInTx, settleCertificateInTx } from '@/app-layer/usecases/erp/hr/benefits/settle';
 import { payrollBrakes } from '../helpers/erp-declaration-brakes';
 import { runInTenantContext } from '@/lib/db-context';
@@ -148,7 +148,7 @@ describe('who may do what', () => {
         for (const ctx of [shop.preparer, shop.approver]) expect(await reasonOf(readNoiCertificateContent(ctx, made.id, NOW))).toBe('ERP_BENEFIT_NOT_THE_SIGNER');
         expect(await denials('ERP_BENEFIT_NOT_THE_SIGNER')).toBe(2);
         for (const act of [
-            readNoiCertificate(shop.hr, made.id, NOW), readNoiCertificateContent(shop.hr, made.id, NOW), listNoiCertificates(shop.hr, {}, NOW), listNoiMandates(shop.hr, shop.ws.bookId, NOW),
+            readNoiCertificate(shop.hr, made.id, NOW), readNoiCertificateContent(shop.hr, made.id, NOW), listNoiCertificates(shop.hr, {}, NOW), listNoiMandates(shop.hr, shop.ws.bookId, NOW), listBenefitEmployers(shop.hr),
         ]) expect(await reasonOf(act)).toBe('ERP_MEDICAL_VIEW_REQUIRED');
         const reads = () => prisma.auditLog.findMany({ where: { tenantId: shop.ws.tenantId, entityId: made.id, action: 'ERP_NOI_CERTIFICATE_READ' } });
         expect(await reads()).toHaveLength(0);
@@ -186,6 +186,8 @@ describe('who may do what', () => {
         expect(await requestNoiMandate(shop.preparer, ask, NOW)).toMatchObject({ id: m.id, replayed: true });
         expect(await reasonOf(requestNoiMandate(shop.preparer, { ...ask, validTo: null }, NOW))).toBe('ERP_HR_COMMAND_REUSED');
         expect(await reasonOf(requestNoiMandate(shop.preparer, { ...ask, signerUserId: 'nobody', commandId: randomUUID() }, NOW))).toBe('ERP_FIELD_INVALID');
+        // Whoever only approves has an employer to choose as well.
+        expect(await listBenefitEmployers(shop.approver)).toEqual([{ id: shop.ws.bookId, code: expect.any(String), name: expect.any(String) }]);
         // Neither who asked nor whom it names.
         for (const ctx of [shop.preparer, shop.approver]) expect(await reasonOf(activateNoiMandate(ctx, m.id, { expectedVersion: 1 }, NOW))).toBe('ERP_BENEFIT_SAME_PERSON');
         const live = (id: string, need: { bookId?: string; signerUserId?: string } = {}, now = NOW) =>

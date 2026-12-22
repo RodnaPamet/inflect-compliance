@@ -127,20 +127,22 @@ function BenefitsInner({ canRecord, today, filters }: Props & { filters: ReturnT
             header={{
                 title: t('erp.benefits.title'),
                 description: t('erp.benefits.description'),
-                actions: canRecord ? (
+                actions: (
                     <>
                         <OverflowAction label={t('erp.benefits.mandates.title')} href={tenantHref(MANDATES_PATH)}>
                             <Link href={tenantHref(MANDATES_PATH)} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="erp-benefits-mandates">
                                 {t('erp.benefits.mandates.title')}
                             </Link>
                         </OverflowAction>
-                        <PrimaryAction>
-                            <Button variant="primary" icon={<Plus />} onClick={() => setRecording(true)} id="erp-benefits-record">
-                                {t('erp.benefits.document')}
-                            </Button>
-                        </PrimaryAction>
+                        {canRecord && (
+                            <PrimaryAction>
+                                <Button variant="primary" icon={<Plus />} onClick={() => setRecording(true)} id="erp-benefits-record">
+                                    {t('erp.benefits.document')}
+                                </Button>
+                            </PrimaryAction>
+                        )}
                     </>
-                ) : undefined,
+                ),
             }}
             filters={{ defs: filters }}
             banner={

@@ -67,7 +67,7 @@ export function AttemptsPanel({ certificate: c, ownMandate, onChanged }: { certi
                     {t('erp.benefits.filing.paused')}
                 </InlineNotice>
             )}
-            {data.attempts.length === 0 && <p className="text-sm text-content-muted">{t(files ? 'erp.benefits.filing.none' : 'erp.benefits.filing.noneYet')}</p>}
+            {data.attempts.length === 0 && <p className="text-sm text-content-muted">{t(files ? 'erp.benefits.filing.empty' : 'erp.benefits.filing.waiting')}</p>}
             <div className="divide-y divide-border-subtle">
                 {data.attempts.map((a) => (
                     <AttemptCard key={a.id} attempt={a} files={files} dispatchActive={data.dispatchActive} onAct={(next) => setAct({ id: a.id, act: next })} />

@@ -27,7 +27,7 @@ export function CertificatesSection({ doc, viewer, onChanged }: { doc: BenefitDo
                 </Heading>
                 <p className="text-sm text-content-muted">{t(`erp.benefits.certificates.annex.${doc.documentKind}`)}</p>
             </div>
-            {certificates.length === 0 && <p className="text-sm text-content-muted">{t(doc.can.prepare ? 'erp.benefits.certificates.noneReady' : 'erp.benefits.certificates.none')}</p>}
+            {certificates.length === 0 && <p className="text-sm text-content-muted">{t(doc.can.prepare ? 'erp.benefits.certificates.mayPrepare' : 'erp.benefits.certificates.waiting')}</p>}
             <div className="divide-y divide-border-subtle">
                 {certificates.map((c, i) =>
                     i === 0 || opened.includes(c.id) ? (

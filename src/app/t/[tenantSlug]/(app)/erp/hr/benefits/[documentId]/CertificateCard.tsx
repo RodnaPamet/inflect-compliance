@@ -169,7 +169,7 @@ function Reading({ certificate: c, mandates, mandatesFailed, onOpen }: { certifi
     const signers = signersOf(mandates);
     return (
         <p className="text-sm text-content-muted" id={`erp-benefit-signer-only-${c.sequence}`}>
-            {signers.length === 0 ? t('erp.benefits.content.noSigner') : t('erp.benefits.content.onlySigner', { names: signers.join(', '), count: signers.length })}
+            {signers.length === 0 ? t('erp.benefits.content.signerMissing') : t('erp.benefits.content.onlySigner', { names: signers.join(', '), count: signers.length })}
         </p>
     );
 }

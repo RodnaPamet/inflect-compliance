@@ -126,7 +126,7 @@ export function DocumentModal({ document: doc, today, onClose, onReread, onDone 
                     options={absenceOptions}
                     value={chosenAbsence}
                     onChange={setAbsenceId}
-                    description={t(!daysKnown ? 'erp.benefits.absence.daysFirst' : absences.data && absenceOptions.length === 1 ? 'erp.benefits.absence.noneFound' : 'erp.benefits.absence.hint')}
+                    description={t(!daysKnown ? 'erp.benefits.absence.daysFirst' : absences.data && absenceOptions.length === 1 ? 'erp.benefits.absence.nothingFound' : 'erp.benefits.absence.hint')}
                 />
             )}
             {showService && <ServiceFields draft={service} set={(part) => setService((d) => ({ ...d, ...part }))} />}
