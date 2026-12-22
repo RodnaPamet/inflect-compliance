@@ -237,7 +237,7 @@ describeFn("the PM module's attachments", () => {
             const pending = await uploaded(PDF, 'чака.pdf', { item: at });
             const list = async (key: string) => listWorkItemAttachments(ctx(key), at);
             expect((await list('vic')).attachments).toEqual([
-                { id: await attachmentOf(pending), fileName: 'чака.pdf', byteCount: PDF.length, state: 'checking', preview: null, thumbnail: false, imageWidth: null, imageHeight: null, createdAt: expect.any(String), createdBy: { id: users.meg, name: 'meg' }, removable: false, allowable: false, recheckable: false },
+                { id: await attachmentOf(pending), fileName: 'чака.pdf', byteCount: PDF.length, state: 'checking', preview: null, thumbnail: false, imageWidth: null, imageHeight: null, createdAt: expect.any(String), createdBy: { id: users.meg, name: 'meg' }, removable: false, allowed: false, allowable: false, recheckable: false },
             ]);
             await check(pending);
             await attached(PDF, 'лош.pdf', { item: at }, FOUND);
