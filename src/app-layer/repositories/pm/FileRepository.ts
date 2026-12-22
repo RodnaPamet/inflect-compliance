@@ -12,7 +12,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import type { AttachmentParent, FileCheck, FileStore, FileUploadFailure, Prisma } from '@prisma/client';
+import type { AttachmentParent, AttachmentPlacement, FileCheck, FileStore, FileUploadFailure, Prisma } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -29,38 +29,54 @@ type Ctx = Pick<RequestContext, 'tenantId'>;
 /** The most rows one page of a sweep or the purge reads, and one page of the removal drain. */
 export const FILE_SWEEP_PAGE = 500;
 export const FILE_REMOVAL_PAGE = 200;
+/** A checklist record's PDFs, the removed one included: the first, and the one drawn again when its check could not finish (A32f). */
+export const RECORD_PDFS_MAX = 2;
 
 /** The columns that say where a file is; the CHECKs hold that one of them is set. */
 export interface PlaceColumns {
     workItemId: string | null;
     pageId: string | null;
     checkResultId: string | null;
+    checklistRecordId: string | null;
 }
-/** Where a file is: on a work item or on a page (A32a), their comments' files included, or on a check result as its evidence (A32d). */
+/**
+ * Where a file is: on a work item or on a page (A32a), their comments' files
+ * included, on a check result as its evidence (A32d), or on a completed checklist
+ * record as its PDF (A32f).
+ */
 export type FilePlace =
-    | { workItemId: string; pageId: null; checkResultId: null }
-    | { workItemId: null; pageId: string; checkResultId: null }
-    | { workItemId: null; pageId: null; checkResultId: string };
-export const onItem = (workItemId: string): FilePlace => ({ workItemId, pageId: null, checkResultId: null });
-export const onPage = (pageId: string): FilePlace => ({ workItemId: null, pageId, checkResultId: null });
-export const onCheckResult = (checkResultId: string): FilePlace => ({ workItemId: null, pageId: null, checkResultId });
+    | { workItemId: string; pageId: null; checkResultId: null; checklistRecordId: null }
+    | { workItemId: null; pageId: string; checkResultId: null; checklistRecordId: null }
+    | { workItemId: null; pageId: null; checkResultId: string; checklistRecordId: null }
+    | { workItemId: null; pageId: null; checkResultId: null; checklistRecordId: string };
+export const onItem = (workItemId: string): FilePlace => ({ workItemId, pageId: null, checkResultId: null, checklistRecordId: null });
+export const onPage = (pageId: string): FilePlace => ({ workItemId: null, pageId, checkResultId: null, checklistRecordId: null });
+export const onCheckResult = (checkResultId: string): FilePlace => ({ workItemId: null, pageId: null, checkResultId, checklistRecordId: null });
+export const onChecklistRecord = (checklistRecordId: string): FilePlace => ({ workItemId: null, pageId: null, checkResultId: null, checklistRecordId });
 /** The place a stored row names. */
 export function placeOf(row: PlaceColumns): FilePlace {
+    if (row.checklistRecordId !== null) return onChecklistRecord(row.checklistRecordId);
     if (row.checkResultId !== null) return onCheckResult(row.checkResultId);
     return row.pageId === null ? onItem(row.workItemId ?? '') : onPage(row.pageId);
 }
 /** What a place's own files are attached to, never a comment on it. */
-const ownParent = (place: FilePlace): AttachmentParent => (place.checkResultId !== null ? 'CHECK_RESULT' : place.pageId !== null ? 'PAGE' : 'WORK_ITEM');
+function ownParent(place: FilePlace): AttachmentParent {
+    if (place.checklistRecordId !== null) return 'CHECKLIST_RECORD';
+    if (place.checkResultId !== null) return 'CHECK_RESULT';
+    return place.pageId !== null ? 'PAGE' : 'WORK_ITEM';
+}
 
 /** What an upload or an attachment is attached to (the CHECKs hold the shape, one place among it). */
 export interface FileParent extends PlaceColumns {
     parent: AttachmentParent;
     /** The comment it belongs to; null for the item's or the page's own, and for a comment's file until the comment is sent. */
     commentId: string | null;
+    /** LISTED among its parent's files; GENERATED for a checklist record's PDF alone (A32f). */
+    placement: AttachmentPlacement;
 }
 
 /** The place's columns alone, whatever else the row carries. */
-const at = (place: PlaceColumns): PlaceColumns => ({ workItemId: place.workItemId, pageId: place.pageId, checkResultId: place.checkResultId });
+const at = (place: PlaceColumns): PlaceColumns => ({ workItemId: place.workItemId, pageId: place.pageId, checkResultId: place.checkResultId, checklistRecordId: place.checklistRecordId });
 
 const settingsSelect = { maxFileBytes: true, maxWorkspaceBytes: true, attachmentsOn: true, version: true } satisfies Prisma.TenantFileSettingsSelect;
 export type FileSettingsRow = Prisma.TenantFileSettingsGetPayload<{ select: typeof settingsSelect }>;
@@ -69,9 +85,11 @@ const uploadSelect = {
     id: true,
     uploadedByUserId: true,
     parent: true,
+    placement: true,
     workItemId: true,
     pageId: true,
     checkResultId: true,
+    checklistRecordId: true,
     commentId: true,
     fileName: true,
     byteCount: true,
@@ -100,9 +118,11 @@ export type StoredFileRow = Prisma.StoredFileGetPayload<{ select: typeof storedF
 const attachmentReadSelect = {
     id: true,
     parent: true,
+    placement: true,
     workItemId: true,
     pageId: true,
     checkResultId: true,
+    checklistRecordId: true,
     commentId: true,
     createdByUserId: true,
     createdAt: true,
@@ -143,32 +163,43 @@ const RECORDS_OF_RESULTS: RowResolver = async (db, tenantId, checkResultIds) => 
     return rows.map((r): ChangeNotice => ({ kind: 'checklistRecord', op: 'upsert', id: r.id, projectId: r.projectId, version: Number(r.version) }));
 };
 
+/** The records whose filed PDF changed (A32f). */
+const RECORDS: RowResolver = async (db, tenantId, recordIds) => {
+    const rows = await (db as unknown as PrismaTx).checklistRecord.findMany({ where: { tenantId, id: { in: [...recordIds] } }, select: { id: true, projectId: true, version: true }, take: recordIds.length });
+    return rows.map((r): ChangeNotice => ({ kind: 'checklistRecord', op: 'upsert', id: r.id, projectId: r.projectId, version: r.version }));
+};
+
 /** A file whose check ended (or whose thumbnail was made) changes the attachments of the items, pages and checklist records that show it. */
 const PLACES_OF_FILES: RowResolver = async (db, tenantId, fileIds) => {
     const rows = (await (db as unknown as PrismaTx).$queryRaw`
-        SELECT DISTINCT a."pageId", a."checkResultId", w."id", w."projectId"
+        SELECT DISTINCT a."pageId", a."checkResultId", a."checklistRecordId", w."id", w."projectId"
           FROM "pm"."Attachment" a
           LEFT JOIN "pm"."WorkItem" w ON w."id" = a."workItemId" AND w."tenantId" = a."tenantId"
-         WHERE a."tenantId" = ${tenantId} AND a."storedFileId" = ANY(${[...fileIds]}::text[])`) as Array<{ pageId: string | null; checkResultId: string | null; id: string | null; projectId: string | null }>;
+         WHERE a."tenantId" = ${tenantId} AND a."storedFileId" = ANY(${[...fileIds]}::text[])`) as Array<{ pageId: string | null; checkResultId: string | null; checklistRecordId: string | null; id: string | null; projectId: string | null }>;
     const results = rows.flatMap((r) => r.checkResultId ?? []);
+    const records = rows.flatMap((r) => r.checklistRecordId ?? []);
     const notices = rows.flatMap((r): ChangeNotice[] => {
         if (r.pageId) return [{ kind: 'page', op: 'attachments', pageId: r.pageId }];
         return r.id && r.projectId ? [{ kind: 'workItemPart', id: r.id, projectId: r.projectId, part: 'attachments' }] : [];
     });
-    return results.length > 0 ? [...notices, ...(await RECORDS_OF_RESULTS(db, tenantId, results))] : notices;
+    if (results.length > 0) notices.push(...(await RECORDS_OF_RESULTS(db, tenantId, results)));
+    if (records.length > 0) notices.push(...(await RECORDS(db, tenantId, records)));
+    return notices;
 };
 
-/** The places' own readers hear that their files changed: an item's `attachments` part, a page's `attachments`, a result's checklist record. */
+/** The places' own readers hear that their files changed: an item's `attachments` part, a page's `attachments`, a result's checklist record, or the record itself. */
 function recordPlaces(db: PrismaTx, ctx: Ctx, places: ReadonlyArray<PlaceColumns>): void {
     const items = [...new Set(places.flatMap((p) => p.workItemId ?? []))];
     const pages = [...new Set(places.flatMap((p) => p.pageId ?? []))];
     const results = [...new Set(places.flatMap((p) => p.checkResultId ?? []))];
+    const records = [...new Set(places.flatMap((p) => p.checklistRecordId ?? []))];
     recordNotice(
         db,
         ctx.tenantId,
         ...itemPartNotices('attachments', items),
         ...pages.map((pageId): ChangeNotice => ({ kind: 'page', op: 'attachments', pageId })),
         ...(results.length > 0 ? rowNotices(RECORDS_OF_RESULTS, results) : []),
+        ...(records.length > 0 ? rowNotices(RECORDS, records) : []),
     );
 }
 
@@ -212,7 +243,7 @@ export class FileRepository {
 
     // ─── Uploads ─────────────────────────────────────────────────────
 
-    static async createUpload(db: PrismaTx, ctx: Ctx, data: FileParent & { uploadedByUserId: string; fileName: string; byteCount: bigint; expiresAt: Date }): Promise<FileUploadRow> {
+    static async createUpload(db: PrismaTx, ctx: Ctx, data: FileParent & { uploadedByUserId: string; fileName: string; byteCount: bigint; expiresAt: Date; completedAt?: Date }): Promise<FileUploadRow> {
         return db.fileUpload.create({ data: { tenantId: ctx.tenantId, ...data }, select: uploadSelect });
     }
 
@@ -411,6 +442,19 @@ export class FileRepository {
         });
     }
 
+    /**
+     * A checklist record's PDFs, the removed one included, oldest first (A32f):
+     * at most two are ever filed.
+     */
+    static async listRecordPdfs(db: PrismaTx, ctx: Ctx, checklistRecordId: string): Promise<Array<AttachmentReadRow & { deletedAt: Date | null }>> {
+        return db.attachment.findMany({
+            where: { tenantId: ctx.tenantId, checklistRecordId, parent: 'CHECKLIST_RECORD', placement: 'GENERATED' },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: RECORD_PDFS_MAX,
+            select: { ...attachmentReadSelect, deletedAt: true },
+        });
+    }
+
     /** The live files of one read of an item's or a page's comments, in one statement. */
     static async listCommentAttachments(db: PrismaTx, ctx: Ctx, place: FilePlace, commentIds: readonly string[]): Promise<AttachmentReadRow[]> {
         if (commentIds.length === 0) return [];
@@ -490,7 +534,7 @@ export class FileRepository {
 
     /** The item, page or check result a file is on, and for a comment not sent yet the place it was sent for (what a held file's bell links to). */
     static async placeOfFile(db: PrismaTx, ctx: Ctx, storedFileId: string): Promise<PlaceColumns | null> {
-        const select = { workItemId: true, pageId: true, checkResultId: true } as const;
+        const select = { workItemId: true, pageId: true, checkResultId: true, checklistRecordId: true } as const;
         const attached = await db.attachment.findFirst({ where: { tenantId: ctx.tenantId, storedFileId, deletedAt: null }, orderBy: { id: 'asc' }, select });
         return attached ?? db.fileUpload.findFirst({ where: { tenantId: ctx.tenantId, storedFileId }, orderBy: { id: 'asc' }, select });
     }
@@ -502,8 +546,12 @@ export class FileRepository {
         return r.count;
     }
 
-    static async attachmentsOfFile(db: PrismaTx, ctx: Ctx, storedFileId: string): Promise<Array<{ id: string; parent: AttachmentParent; workItemId: string | null; deletedAt: Date | null }>> {
-        return db.attachment.findMany({ where: { tenantId: ctx.tenantId, storedFileId }, select: { id: true, parent: true, workItemId: true, deletedAt: true }, orderBy: { id: 'asc' }, take: FILE_SWEEP_PAGE });
+    static async attachmentsOfFile(
+        db: PrismaTx,
+        ctx: Ctx,
+        storedFileId: string,
+    ): Promise<Array<{ id: string; parent: AttachmentParent; workItemId: string | null; checklistRecordId: string | null; deletedAt: Date | null }>> {
+        return db.attachment.findMany({ where: { tenantId: ctx.tenantId, storedFileId }, select: { id: true, parent: true, workItemId: true, checklistRecordId: true, deletedAt: true }, orderBy: { id: 'asc' }, take: FILE_SWEEP_PAGE });
     }
 
     /** Hard-delete every attachment of these files (a refused type, lost bytes, a held file past its days); their places hear of it. */
@@ -511,7 +559,7 @@ export class FileRepository {
         if (storedFileIds.length === 0) return 0;
         const rows = await db.$queryRaw<PlaceColumns[]>`
             DELETE FROM "pm"."Attachment" WHERE "tenantId" = ${ctx.tenantId} AND "storedFileId" = ANY(${[...storedFileIds]}::text[])
-            RETURNING "workItemId", "pageId", "checkResultId"`;
+            RETURNING "workItemId", "pageId", "checkResultId", "checklistRecordId"`;
         recordPlaces(db, ctx, rows);
         return rows.length;
     }
@@ -531,10 +579,11 @@ export class FileRepository {
      * visibility is not asked: the upload's start asked it. A check result
      * whose record or section ended meanwhile takes no evidence any more; its
      * record's row is locked by the question, so the answer holds until the file
-     * is attached (A32d).
+     * is attached (A32d). A record's PDF asks only that the record is there.
      */
     static async parentIsLive(db: PrismaTx, ctx: Ctx, upload: FileParent): Promise<boolean> {
         if (upload.checkResultId !== null) return (await ChecklistRecordRepository.lockEvidenceTarget(db, ctx, upload.checkResultId))?.writable === true;
+        if (upload.checklistRecordId !== null) return (await db.checklistRecord.count({ where: { id: upload.checklistRecordId, tenantId: ctx.tenantId, status: 'COMPLETED' } })) === 1;
         const live = (id: string) => ({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, select: { id: true } }) as const;
         const place = upload.workItemId ? await db.workItem.findFirst(live(upload.workItemId)) : upload.pageId ? await db.page.findFirst(live(upload.pageId)) : null;
         if (!place || upload.commentId === null) return place !== null;

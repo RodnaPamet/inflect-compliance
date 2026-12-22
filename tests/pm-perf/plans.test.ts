@@ -485,6 +485,8 @@ const RUNNERS: Record<string, Runner> = {
         await ChecklistRecordRepository.countForItem(db, c, w.recordItemId);
         return ChecklistRecordRepository.resultsNamingItem(db, c, w.recordItemId);
     },
+    'checklist record PDF: its evidence files (300 checks)': (db, c) => ChecklistRecordRepository.evidenceFilesOf(db, c, w.recordId),
+    'checklist record PDFs: those to file, or to draw once more': (db, c) => ChecklistRecordRepository.pdfsDue(db, c, new Date(), new Date(0)),
     // The chunk's hundred items; the walks' first page from the import's start.
     "imports: a chunk's records by source id": (db, c) => ImportedEntityRepository.findMany(db, c, { sourceKind: 'CSV', sourceWorkspaceId: w.imported.sourceWorkspaceId }, 'WORK_ITEM', w.imported.sourceEntityIds),
     'imports: the staged walk': (db, c) => ImportStagedRepository.page(db, c, w.imported.importId, 0, 500),

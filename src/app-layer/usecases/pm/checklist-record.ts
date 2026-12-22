@@ -48,6 +48,7 @@ import {
     type ChecklistRecordSectionRow,
     type SignOffRow,
 } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { RecipientListRepository } from '@/app-layer/repositories/pm/RecipientListRepository';
@@ -78,6 +79,7 @@ import {
     type CompletionProblem,
     type EvidenceCounts,
     type MovePreviewData,
+    type RecordPdfData,
     type WorkItemChecklistRecordsData,
 } from '@/lib/pm/checklists/record-types';
 import { sectionGates } from '@/lib/pm/checklists/section-gates';
@@ -85,7 +87,9 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { isPmFilesOpen } from '@/lib/pm/files/config';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { attachmentDataOf } from './attachment';
 import { recordChecklistEvent } from './automation-events';
+import { PDF_WINDOW_MS, queueRecordPdf, recordPdfsAreFiled } from './checklist-record-pdf-queue';
 import type { ItemTextInput } from './item-text';
 import { refusePm } from './policy';
 import { inProjectSequenceQueue } from './project-sequence-queue';
@@ -388,6 +392,7 @@ async function viewOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, h
         sections,
         removed,
         ...(isPmFilesOpen() ? { files: true as const } : {}),
+        ...(isPmFilesOpen() && header.status === 'COMPLETED' ? { pdf: await filedPdfOf(db, ctx, header) } : {}),
         missing: header.status === 'STARTED' ? j.problems : [],
         people,
         viewer: {
@@ -399,6 +404,13 @@ async function viewOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, h
             signs: person && open ? signableBy(j, ctx.userId) : [],
         },
     };
+}
+
+/** A completed record's filed PDF (A32f), and whether one may still come. */
+async function filedPdfOf(db: PrismaTx, ctx: RequestContext, header: Pick<ChecklistRecordHeader, 'id' | 'completedAt'>): Promise<RecordPdfData> {
+    const live = (await FileRepository.listRecordPdfs(db, ctx, header.id)).find((p) => p.deletedAt === null);
+    if (live) return { attachment: attachmentDataOf(ctx, live, new Map(), false), preparing: false };
+    return { attachment: null, preparing: recordPdfsAreFiled() && header.completedAt !== null && Date.now() - header.completedAt.getTime() < PDF_WINDOW_MS };
 }
 
 /** Lock the record and read it under the caller's visibility: the first statements of every write. */
@@ -1095,6 +1107,7 @@ export async function completeChecklistRecord(ctx: RequestContext, recordId: str
         });
         recordChecklistEvent(db, ctx, 'CHECKLIST_RECORD_COMPLETED', header, `${header.id}:completed`, {});
     });
+    await queueRecordPdf(ctx.tenantId, recordId);
     return getChecklistRecord(ctx, recordId);
 }
 

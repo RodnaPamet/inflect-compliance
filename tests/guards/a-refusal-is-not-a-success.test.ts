@@ -272,8 +272,11 @@ describe('an executor that computes a refusal must report one', () => {
             // outcome; the watchdog and the purge refuse nothing.
             // 117 since `pm-import-source-expiry` (Islestone module A39d), which
             // refuses nothing: a source used since is not due, and a failure throws.
-            callSites: 117,
-            carryingASignal: 23,
+            // 117 since `pm-checklist-record-pdf` (Islestone module A32f), which
+            // says PASSED in words when there is nothing to draw: the record has
+            // its PDF, or is gone. A store that does not answer throws.
+            callSites: 118,
+            carryingASignal: 24,
             withoutASignal: 94,
         });
     });
