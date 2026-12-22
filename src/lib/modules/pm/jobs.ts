@@ -7,12 +7,14 @@
  * system user, which holds the module's system role.
  */
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
+import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
 import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
 import type { PageVersionCompactionResult } from '@/app-layer/usecases/pm/page-version-compaction';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
+import type { CalendarSyncOutcome } from '@/lib/pm/calendar-sync/metrics';
 
 /** Purge one workspace's items and projects deleted past the window (`pm-work-item-purge`). */
 export async function runPmWorkItemPurge(payload: { tenantId: string }): Promise<PurgeOutcome> {
@@ -132,4 +134,25 @@ export async function runPmGoalPurge(payload: { tenantId: string }): Promise<Goa
     const { purgeWorkspaceGoals } = await import('@/app-layer/usecases/pm/goal-purge');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-goal-purge' });
     return purgeWorkspaceGoals(ctx);
+}
+
+/** Every quarter of an hour, queue one workspace's calendar runs and teardowns (`pm-calendar-sync-dispatch`, A18a). */
+export async function runPmCalendarSyncDispatch(payload: { tenantId: string }): Promise<{ runs: number; teardowns: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { dispatchCalendarSync } = await import('@/app-layer/usecases/pm/calendar-sync-run');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-calendar-sync-dispatch' });
+    return dispatchCalendarSync(ctx);
+}
+
+/** Bring one member's connected calendar up to date (`pm-calendar-sync-connection`, A18a). */
+export async function runPmCalendarSyncConnection(payload: { tenantId: string; connectionId: string }): Promise<{ outcome: CalendarSyncOutcome; pushed: number; failures: number }> {
+    const { runCalendarSync } = await import('@/app-layer/usecases/pm/calendar-sync-run');
+    const { outcome, counts } = await runCalendarSync(payload);
+    return { outcome, pushed: (counts?.inserted ?? 0) + (counts?.patched ?? 0) + (counts?.deleted ?? 0), failures: (counts?.pushFailures ?? 0) + (counts?.deleteFailures ?? 0) };
+}
+
+/** Take what was pushed out of one member's calendar, then the token and the connection (`pm-calendar-teardown`, A18a). */
+export async function runPmCalendarTeardown(payload: { tenantId: string; connectionId: string }): Promise<{ outcome: TeardownOutcome; deleted: number; remaining: number }> {
+    const { runCalendarTeardown } = await import('@/app-layer/usecases/pm/calendar-sync-run');
+    return runCalendarTeardown(payload);
 }
