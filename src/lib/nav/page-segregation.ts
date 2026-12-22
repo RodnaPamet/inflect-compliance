@@ -169,6 +169,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/pm/forms',
     '/pm/inbox',
     '/pm/intake',
+    '/pm/pages',
     '/pm/projects',
     '/pm/roadmap',
     '/pm/time',
@@ -399,9 +400,8 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A12g2: a PM project's recipient lists open from its page.
     '/pm/projects/[projectKey]/recipient-lists',
     // Islestone module A24: a PM project's pages open from its page, a page from
-    // either tree; the workspace's pages join the rail with the editor (A25).
+    // either tree.
     '/pm/projects/[projectKey]/pages',
-    '/pm/pages',
     '/pm/pages/[pageId]',
     // Islestone module A16d: the PM initiatives, from the goals' tabs; a goal's
     // and an initiative's page, from the lists or an item's breadcrumb.
