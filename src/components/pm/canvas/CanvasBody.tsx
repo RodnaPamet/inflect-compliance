@@ -23,6 +23,9 @@
  * The open connection is handed up, so the page's view shows who else is here
  * beside the title, as on a page (A28c).
  *
+ * What the canvas offers with work items (A30a) comes from the page, asked on
+ * the server.
+ *
  * Nothing of the product's is drawn over the canvas: its bottom-right corner,
  * where tldraw's watermark is, is never covered or clipped.
  */
@@ -36,6 +39,7 @@ import { useTheme } from '@/components/theme/ThemeProvider';
 import { useIsBelowMd } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
@@ -86,7 +90,10 @@ function CanvasTextFallback({ doc }: { doc: Y.Doc }) {
     );
 }
 
-export function CanvasBody({ pageId, onProvider }: { pageId: string; onProvider?: (provider: HocuspocusProvider | null) => void }) {
+/** The sentence each cap has when an addition would pass it. */
+const FULL = { shapes: 'fullShapes', bindings: 'fullConnectors', workItemShapes: 'fullItems' } as const;
+
+export function CanvasBody({ pageId, items, onProvider }: { pageId: string; items?: CanvasPageItems; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.canvas');
     const { theme } = useTheme();
     const { userId } = useTenantContext();
@@ -106,7 +113,7 @@ export function CanvasBody({ pageId, onProvider }: { pageId: string; onProvider?
     else if (status === 'connecting') notes.push(t(ready ? 'status.reconnecting' : 'status.connecting'));
     if (ready && status !== 'forbidden') {
         if (binding?.mode === 'otherVersion') warnings.push(t('status.otherVersion'));
-        if (full) warnings.push(t(full.cap === 'bindings' ? 'fullConnectors' : 'fullShapes', { count: full.count, limit: full.limit }));
+        if (full) warnings.push(t(FULL[full.cap], { count: full.count, limit: full.limit }));
         if (status === 'tooLarge' && full) warnings.push(t('status.stopped'));
         if (binding && binding.refused > 0) warnings.push(t('refused', { count: binding.refused }));
         if (small) notes.push(t('smallScreen'));
@@ -125,6 +132,8 @@ export function CanvasBody({ pageId, onProvider }: { pageId: string; onProvider?
                 <CanvasBoundary fallback={<CanvasTextFallback doc={doc} />}>
                     <section aria-label={t('label')} className="h-[65vh] min-h-[24rem] w-full rounded-md border border-border-subtle">
                         <CanvasEditor
+                            pageId={pageId}
+                            items={items}
                             theme={theme}
                             doc={doc}
                             provider={provider}

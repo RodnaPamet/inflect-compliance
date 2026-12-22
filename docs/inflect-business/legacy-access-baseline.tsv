@@ -1279,6 +1279,7 @@ api	pm/pages	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/canvas/work-items	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/collaboration-token	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments	POST	REFUSE	REFUSE	REFUSE
