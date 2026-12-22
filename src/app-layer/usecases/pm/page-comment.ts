@@ -34,6 +34,7 @@ import { assertCanCommentOnPages, assertCanReadPages, mayCommentOnPages } from '
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PAGE_COMMENTS_MAX, PageCommentRepository } from '@/app-layer/repositories/pm/PageCommentRepository';
+import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PageWatcherRepository } from '@/app-layer/repositories/pm/PageWatcherRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import type { RequestContext } from '@/app-layer/types';
@@ -196,6 +197,8 @@ export async function addPageComment(ctx: RequestContext, pageId: string, input:
         // An anchor is a place in a text page's document (A29a).
         if (anchor && page.kind !== 'TEXT') throw badRequest('A comment on a canvas is on the whole canvas.', { reason: 'ANCHOR_NOT_TEXT' });
         const row = await PageCommentRepository.create(db, ctx, { pageId: page.id, parentCommentId, body: text.plainText, bodyJson: text.json, anchor });
+        // Its search vector, in the comment's transaction (A11d).
+        await PageSearchVectorRepository.replaceForSource(db, ctx, { pageId: page.id, commentId: row.id }, text.plainText);
         await logEvent(db, ctx, {
             action: 'PAGE_COMMENT_ADDED',
             entityType: 'PmComment',
@@ -221,6 +224,7 @@ export async function editPageComment(ctx: RequestContext, pageId: string, comme
         if (!locked) commentNotFound();
         if (!mayEditComment(ctx, locked)) await refusePm(ctx, 'PmComment', commentId, 'COMMENT_EDIT_AUTHOR_ONLY', "Only the comment's author can edit it.");
         await PageCommentRepository.edit(db, ctx, page.id, commentId, { body: text.plainText, bodyJson: text.json });
+        await PageSearchVectorRepository.replaceForSource(db, ctx, { pageId: page.id, commentId }, text.plainText);
         await logEvent(db, ctx, {
             action: 'PAGE_COMMENT_EDITED',
             entityType: 'PmComment',
@@ -253,6 +257,7 @@ export async function deletePageComment(ctx: RequestContext, pageId: string, com
         const ids = [commentId, ...replies];
         await PageCommentRepository.softDelete(db, ctx, page.id, ids);
         await MentionRepository.removeForPageComments(db, ctx, page.id, ids);
+        await PageSearchVectorRepository.removeForComments(db, ctx, page.id, ids);
         const moderation = basis === 'moderation';
         await logEvent(db, ctx, {
             action: moderation ? 'COMMENT_MODERATED' : 'PAGE_COMMENT_DELETED',
