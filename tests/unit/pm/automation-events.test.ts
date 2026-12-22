@@ -25,6 +25,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 const item = { projectId: 'p', teamId: 't', version: 2 };
 const review = { projectId: 'p', workItemId: 'w', roundNumber: 1 };
 const intake = { projectId: 'p', channel: 'EMAIL', status: 'PENDING', formId: null, workItemId: null, declineReason: null } as const;
+const checklist = { projectId: 'p', checklistId: 'cl', workItemId: null };
 const page = { projectId: null, kind: 'TEXT' } as const;
 /** One payload of every contract; a field missing or extra here is a type error. */
 const EXAMPLES: AutomationEventDataMap = {
@@ -51,6 +52,12 @@ const EXAMPLES: AutomationEventDataMap = {
     CYCLE_COMPLETED: { projectId: null, teamId: 't' },
     INTAKE_REQUEST_RECEIVED: intake,
     INTAKE_REQUEST_DECIDED: intake,
+    CHECKLIST_RECORD_STARTED: { ...checklist, versionNumber: 1 },
+    CHECK_RESULT_RECORDED: { ...checklist, checkKey: 'k', result: 'PASSED' },
+    CHECKLIST_SECTION_SIGNED: { ...checklist, sectionKey: 'k', signerUserId: 'u' },
+    CHECKLIST_RECORD_MOVED: { ...checklist, fromVersionNumber: 1, toVersionNumber: 2 },
+    CHECKLIST_RECORD_COMPLETED: checklist,
+    CHECKLIST_RECORD_CANCELLED: checklist,
     PAGE_CREATED: { ...page, parentId: null },
     PAGE_RENAMED: page,
     PAGE_MOVED: { ...page, parentId: null, fromProjectId: 'p' },
@@ -76,7 +83,7 @@ describe('the catalogue', () => {
 
     it('knows its names and nothing else, not even an inherited one', () => {
         expect(['WORK_ITEM_CREATED', 'WORK_ITEM_DUE', 'constructor', 'toString', ''].map(isKnownAutomationEvent)).toEqual([true, false, false, false, false]);
-        expect(['WORK_ITEM_CREATED', 'WORK_ITEM_DUE', 'CHECKLIST_RECORD_STARTED', 'constructor'].map(isReservedAutomationEvent)).toEqual([false, true, true, false]);
+        expect(['WORK_ITEM_CREATED', 'WORK_ITEM_DUE', 'PULL_REQUEST_MERGED', 'constructor'].map(isReservedAutomationEvent)).toEqual([false, true, true, false]);
     });
 
     it('says which events have a work item to act on', () => {
