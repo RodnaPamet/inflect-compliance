@@ -87,6 +87,13 @@ describe('the steps', () => {
         expect(pension).toHaveTextContent('6.58%');
     });
 
+    it('say why a fund is a cent off its own product', () => {
+        render(<PayslipBody slip={slipOf(july({ segments: [segment({ salaryMinor: 150_005 })] }))} />);
+        const pension = document.querySelector('[data-step="employer:PENSIONS"]');
+        expect(pension).toHaveTextContent(`${eur(150_005)} × 8.22%, as a part of the 10.92% for state insurance: ${eur(16_381)}, rounded once for the funds together.${eur(12_331)}`);
+        expect(document.querySelector('[data-step="employer:UNEMPLOYMENT"]')).not.toHaveTextContent('together');
+    });
+
     it('have words for every reason somebody is left out and everything worth knowing', () => {
         for (const lang of ['en', 'bg'] as const) {
             language.now = lang;

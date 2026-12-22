@@ -96,6 +96,14 @@ Known limits:
 ## For the accountant
 
 - Every rate above; the pension fund split came from a secondary source.
+- State insurance (pensions, sickness and maternity, unemployment) is rounded
+  once for each side at the combined rate, because Ordinance H-13 paragraph 2
+  names it as one contribution and the declaration states one rate. The cents
+  are then divided by largest remainder. Rounding each fund by itself, as this
+  phase first did, differs by a cent on many payslips.
+- The employer's sick days are paid to everybody. Nothing records six months
+  of insured service, an earlier note that this one continues, or maternity;
+  the payslip carries a notice that the right was not checked.
 - Overtime and holiday supplements are worked out on the salary alone, without
   permanent allowances; a weekday holiday pays the day and the supplement.
 - The monthly ceiling is not shared with the health base of sickness or unpaid

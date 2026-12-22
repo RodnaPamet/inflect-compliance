@@ -7315,8 +7315,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   the month the work was done in (`rulesets.ts`); a month outside them has no
   payroll, a changed rule is a new hash and needs a new review, and no
   accountant has reviewed any of them (U10). The engine is pure: integer
-  cents, each line rounded once, and anything it cannot work out safely is
-  ISOLATED by a code, never guessed. A change to what it computes raises the
+  cents, each line rounded once (the state insurance funds once TOGETHER for
+  each side, `roundedTogether`, as the declaration states them), and anything
+  it cannot work out safely is ISOLATED by a code, never guessed. A change to what it computes raises the
   engine version, and `verifyErpPayRun` then answers `ENGINE_CHANGED` for older
   runs. A run freezes its inputs and its posting map when prepared; approval
   (never the preparer or submitter) rebuilds every input, compares every hash

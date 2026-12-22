@@ -61,6 +61,11 @@ export interface PayrollRuleset {
     readonly unpaidLeaveHealthBp: number;
     /** `<category>:<cohort>`; an absent key has no approved schedule, and isolates the person. */
     readonly schedules: Readonly<Record<string, readonly FundRate[]>>;
+    /**
+     * The funds that are one contribution in law: worked out at their combined
+     * rate and rounded once for each side, then divided among the funds.
+     */
+    readonly roundedTogether: readonly PayrollFund[];
     readonly minimumOvertimeBp: number;
     readonly minimumHolidayBp: number;
     /** Thousandths of a cent per night hour: 93030 is 93.03 cents. */

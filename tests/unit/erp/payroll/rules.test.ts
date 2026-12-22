@@ -37,7 +37,10 @@ describe('rule sets', () => {
             const totals = Object.values(r.schedules).map((s) => [s.reduce((n, f) => n + f.employerBp, 0), s.reduce((n, f) => n + f.employeeBp, 0)]);
             // Without the accident rate: 18.52% employer and 13.78% employee for both cohorts
             expect(totals).toEqual([[1_852, 1_378], [1_852, 1_378]]);
-            for (const s of Object.values(r.schedules)) {
+            for (const [cohort, s] of Object.entries(r.schedules)) {
+                // The one rate of state insurance a declaration states, without work accident: 10.92% and 8.38%, or 13.72% and 10.58% born before 1960
+                const state = s.filter((f) => r.roundedTogether.includes(f.fund));
+                expect([state.length, state.reduce((n, f) => n + f.employerBp, 0), state.reduce((n, f) => n + f.employeeBp, 0)]).toEqual(cohort === 'III:BORN_FROM_1960' ? [3, 1_092, 838] : [3, 1_372, 1_058]);
                 expect(s.find((f) => f.fund === 'HEALTH')).toEqual({ fund: 'HEALTH', employerBp: r.healthEmployerBp, employeeBp: r.healthEmployeeBp });
             }
             // 0.15% of 620.20 is 0.9303 an hour

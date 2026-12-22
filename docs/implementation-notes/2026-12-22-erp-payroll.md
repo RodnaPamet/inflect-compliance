@@ -24,7 +24,8 @@ the month the work was done in: `BG-2026-01` for January to July 2026,
 person's approving review of the exact hash of its rule set, and an approved
 set of the employer's own values (accident rate, floors, supplements).
 
-**The engine is pure.** Integer cents, each line rounded once, half up. Every
+**The engine is pure.** Integer cents, each line rounded once, half up; the
+state insurance funds are rounded once together for each side (below). Every
 line keeps what it was worked out from, so a payslip can be followed by hand.
 What it cannot work out safely is left out by name (`PayrollIsolation`), never
 guessed; the approver confirms the names, and a correction pays them later.
@@ -103,5 +104,7 @@ Income tax 10%. Health 8% (4.8 + 3.2). Third category, born from 1960:
 pensions 14.8 (8.22 + 6.58), sickness and maternity 3.5 (2.1 + 1.4),
 unemployment 1 (0.6 + 0.4), universal pension fund 5 (2.8 + 2.2); born before
 1960: pensions 19.8 (11.02 + 8.78) and no universal pension fund. Work accident
-0.4 to 1.1%, employer only. Sources stand beside each value in `rulesets.ts`.
+0.4 to 1.1%, employer only. Pensions, sickness and unemployment are one
+contribution for each side (10.92% and 8.38%, or 13.72% and 10.58% born before
+1960): rounded once, then divided among the three by largest remainder. Sources stand beside each value in `rulesets.ts`.
 Nobody qualified has reviewed them (U10).

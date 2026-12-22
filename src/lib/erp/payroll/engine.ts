@@ -4,7 +4,9 @@
  * same payslip.
  *
  * Every line is worked out in whole numbers from the values it names and
- * rounded once, half up, to a cent. A case the engine has no rule for is
+ * rounded once, half up, to a cent. The state insurance funds are one
+ * contribution in law, so they are rounded once together for each side and the
+ * cents then divided among them. A case the engine has no rule for is
  * ISOLATED for a specialist: it is never estimated.
  *
  * The readings an accountant still has to confirm: work on a public holiday
@@ -23,9 +25,9 @@ import {
     PAYROLL_ENGINE_VERSION,
     type ContractSegment,
     type FundAmount,
+    type FundRate,
     type PayComponentKind,
     type PayrollEmployerProfile,
-    type PayrollFund,
     type PayrollInput,
     type PayrollIsolation,
     type PayrollOutcome,
@@ -82,6 +84,8 @@ export const PAYROLL_NOTICES = [
     'OVERTIME_DAY_UNKNOWN',
     /** Both overtime and holiday hours: the same hours may carry both supplements. */
     'HOLIDAY_WITH_OVERTIME',
+    /** The employer's sick days were paid, and nothing recorded says whether the person has the right to them. */
+    'SICK_PAY_RIGHT_NOT_CHECKED',
 ] as const;
 export type PayrollNotice = (typeof PAYROLL_NOTICES)[number];
 
@@ -111,6 +115,18 @@ const larger = (a: Exact, b: Exact): Exact => (a.over * b.under >= b.over * a.un
 /** Rounded half up to a whole cent. Everything the engine rounds is zero or more. */
 const cents = (e: Exact): number => Number((e.over * BigInt(2) + e.under) / (e.under * BigInt(2)));
 const sum = (values: readonly number[]) => values.reduce((n, v) => n + v, 0);
+/** A rounded total divided by weight: whole cents each, the cents left over to the largest remainders. */
+function divided(totalMinor: number, weights: readonly number[]): number[] {
+    const all = BigInt(sum(weights));
+    if (all === BigInt(0)) return weights.map(() => 0);
+    const parts = weights.map((w, i) => {
+        const over = BigInt(totalMinor) * BigInt(w);
+        return { i, whole: Number(over / all), left: over % all };
+    });
+    const spare = totalMinor - sum(parts.map((p) => p.whole));
+    const first = [...parts].sort((a, b) => (a.left === b.left ? a.i - b.i : a.left > b.left ? -1 : 1)).slice(0, spare);
+    return parts.map((p) => p.whole + (first.includes(p) ? 1 : 0));
+}
 const isUnits = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
 const isolated = (isolation: PayrollIsolation): PayrollOutcome => ({ kind: 'ISOLATED', isolation });
@@ -409,6 +425,7 @@ export function calculatePayslip(
         benefitsMinor: taxableBenefit,
     });
     const employerSickDays = sum(input.sickness.map((e) => e.employerDays));
+    if (employerSickDays > 0) notices.add('SICK_PAY_RIGHT_NOT_CHECKED');
     const insuredDays = Math.min(monthDays, Math.min(regular.days, sum(workedDays)) + paidLeaveDays + employerSickDays);
     const countedMinutes = sum(segments.map((s, i) => Math.min(s.dailyMinutes, FULL_DAY_MINUTES) * weights[i]));
     const floor = line(
@@ -449,18 +466,31 @@ export function calculatePayslip(
               )
             : 0;
 
-    // ─── Contributions, each fund and side by itself ──────────────────────
+    // ─── Contributions, each side by itself ───────────────────────────────
     const share = (baseMinor: number, bp: number) => cents(exact([baseMinor, bp], [FULL_BP]));
-    const accident = { fund: 'WORK_ACCIDENT' as PayrollFund, employerBp: profile.workAccidentBp, employeeBp: 0 };
+    const accident: FundRate = { fund: 'WORK_ACCIDENT', employerBp: profile.workAccidentBp, employeeBp: 0 };
     const rates = [...schedule.filter((r) => r.fund !== 'HEALTH'), accident, ...schedule.filter((r) => r.fund === 'HEALTH')];
-    const contribution = (side: 'employee' | 'employer', fund: PayrollFund, bp: number) =>
-        bp === 0
-            ? 0
-            : line(
-                  `${side}:${fund}`, side === 'employee' ? 'EMPLOYEE_CONTRIBUTION' : 'EMPLOYER_CONTRIBUTION', 'CONTRIBUTION',
-                  share(base, bp), { fund, baseMinor: base, rateBp: bp }, fund === 'WORK_ACCIDENT' ? 'workAccidentMinBp' : 'schedules',
-              );
-    const employeeShares = rates.map((r) => contribution('employee', r.fund, r.employeeBp));
+    const contributions = (side: 'employee' | 'employer') => {
+        const bpOf = (r: FundRate) => (side === 'employee' ? r.employeeBp : r.employerBp);
+        const together = rates.filter((r) => ruleset.roundedTogether.includes(r.fund));
+        const togetherBp = sum(together.map(bpOf));
+        const togetherMinor = share(base, togetherBp);
+        const parts = divided(togetherMinor, together.map(bpOf));
+        return rates.map((r) => {
+            const bp = bpOf(r);
+            if (bp === 0) return 0;
+            const alone = share(base, bp);
+            const at = together.indexOf(r);
+            const amountMinor = at === -1 ? alone : parts[at];
+            return line(
+                `${side}:${r.fund}`, side === 'employee' ? 'EMPLOYEE_CONTRIBUTION' : 'EMPLOYER_CONTRIBUTION', 'CONTRIBUTION', amountMinor,
+                // A cent off the fund's own product is explained by the contribution it is a part of.
+                { fund: r.fund, baseMinor: base, rateBp: bp, ...(amountMinor === alone ? {} : { togetherBp, togetherMinor }) },
+                r.fund === 'WORK_ACCIDENT' ? 'workAccidentMinBp' : 'schedules',
+            );
+        });
+    };
+    const employeeShares = contributions('employee');
     const unpaidHealth =
         unpaidBase > 0
             ? line(
@@ -468,7 +498,7 @@ export function calculatePayslip(
                   { fund: 'HEALTH', baseMinor: unpaidBase, rateBp: ruleset.unpaidLeaveHealthBp }, 'unpaidLeaveHealthBp',
               )
             : 0;
-    const employerShares = rates.map((r) => contribution('employer', r.fund, r.employerBp));
+    const employerShares = contributions('employer');
     const sicknessHealth =
         sicknessBase > 0
             ? line(

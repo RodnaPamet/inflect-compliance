@@ -50,6 +50,21 @@ describe('a full month', () => {
         expect(f.totals.incomeTaxMinor).toBe(10_000);
     });
 
+    it('rounds state insurance once for each side, and divides the cents among its funds', () => {
+        const f = figuresOf(july({ segments: [segment({ salaryMinor: 150_005 })] }));
+        // Employer 1,500.05 x 10.92% = 163.80546, so 163.81. By fund 123.30411, 31.50105 and 9.00030 round to
+        // 163.80. Of 163.81 the funds are 123.3075, 31.5019 and 9.0005: the cent over goes to pensions.
+        // Employee 1,500.05 x 8.38% = 125.70419, so 125.70: 98.70 + 21.00 + 6.00, nothing over.
+        const own = sides(f);
+        expect([own.PENSIONS, own.SICKNESS_MATERNITY, own.UNEMPLOYMENT]).toEqual([[12_331, 9_870], [3_150, 2_100], [900, 600]]);
+        // Work accident is a contribution of its own: 1,500.05 x 0.50% = 7.50025
+        expect(own.WORK_ACCIDENT).toEqual([750, 0]);
+        const operands = (key: string) => f.lines.find((l) => l.key === key)?.operands;
+        expect(operands('employer:PENSIONS')).toEqual({ fund: 'PENSIONS', baseMinor: 150_005, rateBp: 822, togetherBp: 1_092, togetherMinor: 16_381 });
+        // A fund whose cents are its own product says nothing of the others.
+        expect(operands('employer:UNEMPLOYMENT')).toEqual({ fund: 'UNEMPLOYMENT', baseMinor: 150_005, rateBp: 60 });
+    });
+
     it('caps 2,500.00 at 2,111.64 in July', () => {
         const f = figuresOf(july({ segments: [segment({ salaryMinor: 250_000 })] }));
         expect(f.totals.insurableBaseMinor).toBe(211_164);
@@ -329,6 +344,7 @@ describe('sickness', () => {
             amountMinor: 14_000,
             operands: { days: 2, averageDailyMinor: 9_000, agreedDailyMinor: 10_000 },
         });
+        expect(f.notices).toEqual(['SICK_PAY_RIGHT_NOT_CHECKED']);
         // The third day is the fund's: the employer owes 4.8% of 550.66 / 23 = 23.94, which is 1.149
         expect(lineOf(f, 'employer:HEALTH:sickness')).toBe(115);
         // Base 1,940.00: 127.652 + 27.16 + 7.76 + 42.68 + 62.08 = 267.33

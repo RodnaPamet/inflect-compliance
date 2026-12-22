@@ -29637,6 +29637,7 @@
           "SICKNESS_HEALTH_BASE": "Минималният доход за самоосигуряващите се {selfInsuredMinimumMinor}, за {days} от {monthScheduledDays} работни дни.",
           "UNPAID_LEAVE_HEALTH_BASE": "Половината от минималния доход за самоосигуряващите се {selfInsuredMinimumMinor}, за {days} от {monthScheduledDays} работни дни.",
           "CONTRIBUTION": "{baseMinor} × {rateBp}.",
+          "CONTRIBUTION_TOGETHER": "{baseMinor} × {rateBp}, част от вноската за ДОО {togetherBp}: {togetherMinor}, закръглена веднъж общо за фондовете.",
           "TAX_BASE": "{taxableCashMinor} в пари + {taxableBenefitsMinor} в натура − {employeeContributionsMinor} лични осигуровки − {reliefMinor} данъчни облекчения.",
           "INCOME_TAX": "{taxBaseMinor} × {rateBp}.",
           "NET_PAY": "{cashGrossMinor} брутно − {employeeContributionsMinor} лични осигуровки − {incomeTaxMinor} данък − {netDeductionsMinor} други удръжки.",
@@ -29793,7 +29794,8 @@
           "SUPPLEMENT_HOURLY_AVERAGED": "Възнаграждението се е променило през месеца и доплащанията са по средна часова ставка.",
           "SEGMENT_MINUTES_DIFFER": "Отработените часове се различават от тези по график, а възнаграждението е по отработени дни.",
           "OVERTIME_DAY_UNKNOWN": "Извънредният труд е изчислен по ставката за работни дни. Ако е положен в почивен или празничен ден, може да се дължи повече.",
-          "HOLIDAY_WITH_OVERTIME": "Има и извънреден труд, и труд на официален празник. Проверете дали не са едни и същи часове."
+          "HOLIDAY_WITH_OVERTIME": "Има и извънреден труд, и труд на официален празник. Проверете дали не са едни и същи часове.",
+          "SICK_PAY_RIGHT_NOT_CHECKED": "Дните болнични за сметка на работодателя са платени. Проверете правото на лицето: не се дължат при под шест месеца осигурителен стаж или когато болничният е продължение на предишен."
         },
         "check": {
           "POPULATION_NOT_EMPTY": "Изчислен е поне един човек",
@@ -30028,6 +30030,7 @@
           "range": "{from} до {to}",
           "code": "Версия",
           "schedules": "Осигурителни вноски",
+          "roundedTogether": "Една вноска за всяка страна, закръглена веднъж: {funds}.",
           "sources": "Нормативни източници",
           "reviewTitle": "Преглед на {code}",
           "reviewDesc": "Запишете заключението на счетоводител точно за тези данни. Ако те се променят, прегледът се повтаря.",

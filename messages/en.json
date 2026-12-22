@@ -29637,6 +29637,7 @@
           "SICKNESS_HEALTH_BASE": "The minimum for the self-insured, {selfInsuredMinimumMinor}, for {days} of {monthScheduledDays} working days.",
           "UNPAID_LEAVE_HEALTH_BASE": "Half the minimum for the self-insured, {selfInsuredMinimumMinor}, for {days} of {monthScheduledDays} working days.",
           "CONTRIBUTION": "{baseMinor} × {rateBp}.",
+          "CONTRIBUTION_TOGETHER": "{baseMinor} × {rateBp}, as a part of the {togetherBp} for state insurance: {togetherMinor}, rounded once for the funds together.",
           "TAX_BASE": "{taxableCashMinor} in money + {taxableBenefitsMinor} in kind − {employeeContributionsMinor} employee contributions − {reliefMinor} tax relief.",
           "INCOME_TAX": "{taxBaseMinor} × {rateBp}.",
           "NET_PAY": "{cashGrossMinor} gross − {employeeContributionsMinor} employee contributions − {incomeTaxMinor} tax − {netDeductionsMinor} other deductions.",
@@ -29793,7 +29794,8 @@
           "SUPPLEMENT_HOURLY_AVERAGED": "The pay changed during the month, so supplements use an average hourly rate.",
           "SEGMENT_MINUTES_DIFFER": "The hours worked differ from the scheduled ones, while the pay follows the days worked.",
           "OVERTIME_DAY_UNKNOWN": "Overtime is paid at the rate for working days. If it was on a weekend or a holiday, more may be due.",
-          "HOLIDAY_WITH_OVERTIME": "There is both overtime and work on a public holiday. Check whether they are the same hours."
+          "HOLIDAY_WITH_OVERTIME": "There is both overtime and work on a public holiday. Check whether they are the same hours.",
+          "SICK_PAY_RIGHT_NOT_CHECKED": "The employer's sick days are paid. Check the right to them: nothing is due with less than six months of insured service, or when this continues an earlier sick note."
         },
         "check": {
           "POPULATION_NOT_EMPTY": "At least one person was calculated",
@@ -30028,6 +30030,7 @@
           "range": "{from} to {to}",
           "code": "Version",
           "schedules": "Contribution rates",
+          "roundedTogether": "One contribution for each side, rounded once: {funds}.",
           "sources": "Where the figures come from",
           "reviewTitle": "Review {code}",
           "reviewDesc": "Say what an accountant concluded about exactly these figures. If the figures change, the review has to be repeated.",
