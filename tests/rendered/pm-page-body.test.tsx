@@ -20,7 +20,7 @@
  *   7. The connection is handed up while it is open, and its awareness says when
  *      the tab is idle, for "Here now" (A28c).
  */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import * as React from 'react';
 import type * as Y from 'yjs';
 
@@ -111,7 +111,7 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({
 }));
 
 import { PageBody } from '@/components/pm/pages/editor/PageBody';
-import { CONNECT_PATIENCE_MS, MINT_RETRY_MS, REOPEN_MS } from '@/components/pm/pages/editor/use-page-collaboration';
+import { CONNECT_PATIENCE_MS, MINT_RETRY_MS, REOPEN_MS, usePageCollaboration } from '@/components/pm/pages/editor/use-page-collaboration';
 import { PRESENCE_IDLE_AFTER_MS } from '@/lib/pm/collab/presence';
 import en from '../../messages/en.json';
 import { PAGE_SCHEMA_REVISION } from '@/lib/pm/pages/schema';
@@ -326,6 +326,19 @@ describe("a page's body", () => {
         await act(async () => c.onClose({ event: { code: 4413, reason: 'page-too-large' } }));
         expect(screen.getByRole('status')).toHaveTextContent(copy.status.tooLarge);
         expect(screen.getByTestId('live')).toHaveAttribute('data-editable', 'false');
+    });
+
+    it("keeps which cap a canvas passed (A29b), from the server's message before it closes the document", async () => {
+        const { result } = renderHook(() => usePageCollaboration('pg-1'));
+        await wait(0);
+        const c = mockProviders[0]!.config;
+        await act(async () => c.onStateless({ payload: JSON.stringify({ type: 'canvas-full', cap: 'pages', count: 1, limit: 1 }) }));
+        expect(result.current.full).toBeNull();
+        await act(async () => {
+            c.onStateless({ payload: JSON.stringify({ type: 'canvas-full', cap: 'shapes', count: 2_001, limit: 2_000 }) });
+            c.onClose({ event: { code: 4413, reason: 'page-too-large' } });
+        });
+        expect(result.current).toMatchObject({ status: 'tooLarge', full: { cap: 'shapes', count: 2_001, limit: 2_000 } });
     });
 
     it.each([
