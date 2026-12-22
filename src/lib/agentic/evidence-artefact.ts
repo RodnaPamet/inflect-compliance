@@ -843,6 +843,14 @@ const REDACTION_CONTRACT =
     'the authorised read paths, and the receipt export endpoint returns each ' +
     'receipt\'s signature for independent verification.';
 
+/**
+ * What "verified" means in the counts above it. One mediator key serves the
+ * whole deployment, and no workspace is read out of the signed record.
+ */
+const RECEIPT_SIGNATURE_MEANING =
+    'A verified signature shows that the mediator signed the record. It does not by itself show ' +
+    'that the action was taken in this workspace.';
+
 /** The artefact for one period of agent-action receipts. */
 export function buildReceiptArtefact(
     period: ArtefactPeriod,
@@ -859,6 +867,8 @@ export function buildReceiptArtefact(
         `  verified and linked to the hash-chained audit trail: ${linked.length}`,
         `  verified but not linked: ${verifiedButUnlinked.length}`,
         `  signature did not verify (recorded, flagged, never trusted): ${unverified.length}`,
+        '',
+        RECEIPT_SIGNATURE_MEANING,
         '',
         `Decision verdicts — ${tally(facts.map((f) => f.decisionVerdict))}`,
         `Tools exercised — ${tally(facts.map((f) => f.toolName))}`,

@@ -7744,7 +7744,7 @@
       "receiptsEmpty": "Receipts appear here once a mediator in front of your agents is set up to send them to this workspace. Without one, nothing is sent.",
       "policyLabel": "Policy: {policy} · ",
       "signatureVerified": "Signature verified",
-      "signatureVerifiedTooltip": "The signature checks out, and the receipt is linked to the audit trail.",
+      "signatureVerifiedTooltip": "The mediator's signature checks out, and the receipt is linked to the audit trail. The signature alone does not show that the action was taken in this workspace.",
       "unverified": "Unverified",
       "unverifiedTooltip": "The signature is missing or does not check out. The receipt is kept and flagged, but it is not linked to the audit trail.",
       "export": "Export",

@@ -111,7 +111,7 @@ export function describeMintRefusal(r: MintRefusal): string {
 }
 
 export type MintOutcome =
-    /** The plaintext, returned ONCE. Never read back from storage afterwards. */
+    /** The plaintext, for a caller inside the server. The route does not send it on. */
     | { readonly ok: true; readonly token: string; readonly rotated: boolean }
     | { readonly ok: false; readonly refusal: MintRefusal };
 
