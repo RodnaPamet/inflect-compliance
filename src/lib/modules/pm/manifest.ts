@@ -73,6 +73,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/teams/[teamId]/working-calendar/holidays/[holidayId]',
         'pm/time-entries',
         'pm/time-entries/[timeEntryId]',
+        'pm/time-entries/timer',
+        'pm/time-entries/timer/stop',
         'pm/views',
         'pm/views/[viewId]',
         'pm/work-item-types',

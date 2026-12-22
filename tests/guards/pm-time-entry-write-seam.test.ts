@@ -1,6 +1,6 @@
 /**
- * TIME IS A PERSON'S OWN STATEMENT, WRITTEN THROUGH ONE SEAM (Islestone module
- * A19c; Islestone's guard `time-entry-write-seam`, same licensor; its ADR 0012
+ * TIME IS A PERSON'S OWN STATEMENT, WRITTEN THROUGH ONE SEAM (Islestone modules
+ * A19c and A19d; Islestone's guard `time-entry-write-seam`, same licensor; its ADR 0012
  * §2 and owner decisions 267 and 278).
  *
  *   1. Only `src/app-layer/repositories/pm/TimeEntryRepository.ts` reaches the
@@ -9,7 +9,9 @@
  *   2. The repository's writing methods are called only from the writing
  *      usecases, `WRITERS` (A20's timesheets join them).
  *   3. Every exported write of `time-entry.ts` asks `assertCanRecordTime` (the
- *      `pm_time.track` key and a person: never an API key, an agent or a job).
+ *      `pm_time.track` key and a person: never an API key, an agent or a job),
+ *      except the member removal's stop of a timer, which only the module's
+ *      removal hook calls.
  *   4. No job module imports a writing usecase: no job writes time.
  *
  * The population comes from git; the detectors prove themselves against
@@ -63,10 +65,14 @@ function jobImporters(sources: readonly Source[]): string[] {
     return sources.filter((s) => s.rel.startsWith('src/app-layer/jobs/') && modules.some((m) => new RegExp(`['"][^'"]*${m}['"]`).test(s.text))).map((s) => s.rel);
 }
 
-/** The exported functions of a writing usecase that write, and whether each asks `assertCanRecordTime(ctx`. */
+/** Files, but the one that declares it, that name `fn`. */
+const filesNaming = (sources: readonly Source[], fn: string) =>
+    sources.filter((s) => new RegExp(`\\b${fn}\\b`).test(s.text) && !new RegExp(`function\\s+${fn}\\b`).test(s.text)).map((s) => s.rel);
+
+/** The exported functions of a writing usecase that write, themselves or through `stopRunningInTx`, and whether each asks `assertCanRecordTime(ctx`. */
 function exportedWrites(source: Source, methods: readonly string[]): Record<string, boolean> {
     const sf = parse(source);
-    const write = new RegExp(`\\bTimeEntryRepository\\s*\\.\\s*(${methods.join('|')})\\b`);
+    const write = new RegExp(`\\bTimeEntryRepository\\s*\\.\\s*(${methods.join('|')})\\b|\\bstopRunningInTx\\(`);
     const out: Record<string, boolean> = {};
     for (const s of sf.statements) {
         if (!ts.isFunctionDeclaration(s) || !s.name || !s.body) continue;
@@ -86,13 +92,21 @@ describe('time entries: one seam, a person only', () => {
     });
 
     it('its writing methods are called only by the writing usecases', () => {
-        expect(writingMethods(sources)).toEqual(['create', 'delete', 'updateVersioned']);
+        expect(writingMethods(sources)).toEqual(['create', 'delete', 'finishTimer', 'updateVersioned']);
         expect(strayWrites(sources)).toEqual([]);
     });
 
-    it('every exported write asks for a person recording their own time', () => {
+    it("every exported write asks for a person recording their own time, but the removal's stop", () => {
         const usecase = sources.find((s) => s.rel === WRITERS[0])!;
-        expect(exportedWrites(usecase, writingMethods(sources))).toEqual({ addTimeEntry: true, updateTimeEntry: true, deleteTimeEntry: true });
+        expect(exportedWrites(usecase, writingMethods(sources))).toEqual({
+            addTimeEntry: true,
+            updateTimeEntry: true,
+            deleteTimeEntry: true,
+            startTimer: true,
+            stopTimer: true,
+            stopTimerOfRemovedMemberInTx: false,
+        });
+        expect(filesNaming(sources, 'stopTimerOfRemovedMemberInTx')).toEqual(['src/app-layer/usecases/pm/member-removal.ts']);
     });
 
     it('no job imports a writing usecase', () => {
@@ -115,7 +129,7 @@ describe('the detectors, against planted sources', () => {
         },
         {
             rel: WRITERS[0]!,
-            text: 'export async function addTimeEntry(ctx) {\n    await assertCanRecordTime(ctx);\n    return TimeEntryRepository.create(db, ctx, {});\n}\nexport async function sneak(ctx) {\n    return TimeEntryRepository.create(db, ctx, {});\n}\nexport async function read(ctx) {\n    return TimeEntryRepository.get(db, ctx, "x");\n}\n',
+            text: 'export async function addTimeEntry(ctx) {\n    await assertCanRecordTime(ctx);\n    return TimeEntryRepository.create(db, ctx, {});\n}\nexport async function sneak(ctx) {\n    return TimeEntryRepository.create(db, ctx, {});\n}\nexport async function halt(ctx) {\n    return stopRunningInTx(db, ctx, running, {});\n}\nexport async function read(ctx) {\n    return TimeEntryRepository.get(db, ctx, "x");\n}\n',
         },
         { rel: 'src/app-layer/jobs/robot.ts', text: "import { addTimeEntry } from '@/app-layer/usecases/pm/time-entry';\nexport async function nightly(db, ctx) {\n    await TimeEntryRepository.wipe(db, ctx);\n}\n" },
         { rel: 'src/app-layer/usecases/sneaky.ts', text: 'export const q = Prisma.sql`DELETE FROM pm."TimeEntry"`;\n' },
@@ -126,7 +140,9 @@ describe('the detectors, against planted sources', () => {
         expect(tableTouchers(planted)).toEqual(['src/app-layer/usecases/sneaky.ts']);
         expect(writingMethods(planted)).toEqual(['create', 'stamp', 'wipe']);
         expect(strayWrites(planted)).toEqual(['src/app-layer/jobs/robot.ts']);
-        expect(exportedWrites(planted[1]!, ['create', 'stamp', 'wipe'])).toEqual({ addTimeEntry: true, sneak: false });
+        expect(exportedWrites(planted[1]!, ['create', 'stamp', 'wipe'])).toEqual({ addTimeEntry: true, sneak: false, halt: false });
+        expect(filesNaming(planted, 'halt')).toEqual([]);
+        expect(filesNaming(planted, 'addTimeEntry')).toEqual(['src/app-layer/jobs/robot.ts']);
         expect(jobImporters(planted)).toEqual(['src/app-layer/jobs/robot.ts']);
     });
 });

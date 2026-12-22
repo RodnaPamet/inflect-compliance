@@ -180,7 +180,10 @@ const RUNNERS: Record<string, Runner> = {
     },
     "pages: a tree's Deleted list": (db, c) => PageRepository.listDeletedRoots(db, c, w.projectId),
     "time: a person's week": (db, c) => TimeEntryRepository.listForPerson(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
-    "time: a day's total": (db, c) => TimeEntryRepository.dayTotal(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek)),
+    "time: a day's total and the running timer": async (db, c) => {
+        await TimeEntryRepository.dayTotal(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek));
+        return TimeEntryRepository.running(db, c, w.heavyUserId);
+    },
     "time: an item's total and first page": async (db, c) => {
         await TimeEntryRepository.itemTotals(db, c, w.timeItemId, w.heavyUserId);
         return TimeEntryRepository.itemPage(db, c, w.timeItemId, { limit: 50 });
