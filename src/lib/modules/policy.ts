@@ -171,6 +171,20 @@ export const EXPLICIT_FLAT_API_FAMILIES: Readonly<Record<string, readonly string
 };
 
 /**
+ * A module's own signed-in API paths outside the workspace's tree, whole. Each
+ * is admitted HERE because it is not this gate's question, as a module root is
+ * not: the route names its workspace itself, asks that workspace for a key of
+ * the module (`requirePermission`, false where it is not held) and its usecase
+ * asks the module gate. A public path or a signed webhook builds no workspace
+ * context and never reaches this list.
+ *
+ *   pm-calendar/callback  where Google and Microsoft return after a member
+ *                         connects their calendar (Islestone module A18a);
+ *                         each redirects to one fixed URI.
+ */
+export const MODULE_FLAT_API_PATHS: readonly string[] = ['pm-calendar/callback'];
+
+/**
  * The segments after a prefix, or `null` when the path is not canonical (a
  * `%`, a backslash, an empty or dot segment). A path that cannot be read is
  * never admitted on a guess. A trailing slash is tolerated.
@@ -221,6 +235,7 @@ export function explicitPolicyAdmitsFlatApiPath(pathname: string): boolean {
     if (segments === null) return false;
     const [first, second] = segments;
     if (first === undefined) return false;
+    if (MODULE_FLAT_API_PATHS.includes(segments.join('/'))) return true;
     const family = Object.prototype.hasOwnProperty.call(EXPLICIT_FLAT_API_FAMILIES, first)
         ? EXPLICIT_FLAT_API_FAMILIES[first]
         : undefined;

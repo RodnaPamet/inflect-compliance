@@ -137,6 +137,16 @@ export async function register() {
                 console.error('[startup] FATAL: ' + inboundEmail.reason);
                 process.exit(1);
             }
+
+            // The PM module's calendar sync opened without a provider to
+            // connect (Islestone module A18a).
+            const { checkProductionPmCalendarSync } = await import('@/lib/security/startup-pm-calendar-sync-check');
+            const calendarSync = checkProductionPmCalendarSync(process.env);
+            if (!calendarSync.ok) {
+
+                console.error('[startup] FATAL: ' + calendarSync.reason);
+                process.exit(1);
+            }
         }
 
         // GAP-05 — Next 15's bundler resolves `await import('node:events')`
