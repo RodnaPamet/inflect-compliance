@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 
 import { runWithAuditContext } from '@/lib/audit-context';
+import { AttachmentSearchVectorRepository, placeOfName, type AttachmentNamePlace } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { storedFileKey } from '@/lib/pm/files/keys';
 import { prisma } from '@/lib/prisma';
 
@@ -149,6 +150,8 @@ async function writeFiles(tenantId: string, slug: string, writerIds: readonly st
     const now = Date.now();
     const files: Prisma.StoredFileCreateManyInput[] = [];
     const attachments: Prisma.AttachmentCreateManyInput[] = [];
+    // A32g: the vector of each live, listed file's name, never of evidence.
+    const names: Array<AttachmentNamePlace & { attachmentId: string; fileName: string }> = [];
     let bytes = BigInt(0);
     for (const parent of parents) {
         const { rng, idRng } = drawsOf(parent);
@@ -157,12 +160,14 @@ async function writeFiles(tenantId: string, slug: string, writerIds: readonly st
         const uploader = rng.pick(writerIds);
         const byteCount = BigInt(rng.int(2_000, 4_000_000));
         bytes += byteCount;
+        const { fileName, contentType } = fileOf(rng);
         files.push({
             id: storedFileId,
             tenantId,
             storageKey: storedFileKey({ tenantId, storedFileId, createdAt }, 'pm-files'),
             provider: 'LOCAL',
-            ...fileOf(rng),
+            fileName,
+            contentType,
             byteCount,
             sha256: createHash('sha256').update(`${slug}:${storedFileId}`).digest('hex'),
             check: 'CLEAN',
@@ -171,8 +176,9 @@ async function writeFiles(tenantId: string, slug: string, writerIds: readonly st
             uploadedByUserId: uploader,
             createdAt,
         });
+        const attachmentId = idRng.id();
         attachments.push({
-            id: idRng.id(),
+            id: attachmentId,
             tenantId,
             storedFileId,
             parent: parent.checkResultId ? 'CHECK_RESULT' : parent.commentId !== null ? 'COMMENT' : parent.pageId !== null ? 'PAGE' : 'WORK_ITEM',
@@ -184,6 +190,8 @@ async function writeFiles(tenantId: string, slug: string, writerIds: readonly st
             createdAt,
             ...(rng.chance(ATTACHMENT_RATIOS.removed) ? { deletedAt: new Date(now - rng.int(1, 20) * DAY), deletionId: idRng.id() } : {}),
         });
+        const named = placeOfName(parent);
+        if (named && !attachments.at(-1)!.deletedAt) names.push({ ...named, attachmentId, fileName });
     }
     await runWithAuditContext({ tenantId, source: 'pm-seed-scale' }, async () => {
         for (let at = 0; at < files.length; at += CHUNK) {
@@ -191,10 +199,13 @@ async function writeFiles(tenantId: string, slug: string, writerIds: readonly st
             await prisma.storedFile.createMany({ data: files.slice(at, at + CHUNK) });
             await prisma.attachment.createMany({ data: attachments.slice(at, at + CHUNK) });
         }
+        // guardrail-allow: n+1 — a bulk insert in chunks, once.
+        for (let at = 0; at < names.length; at += CHUNK) await AttachmentSearchVectorRepository.insertBulkForSeed(prisma, { tenantId }, names.slice(at, at + CHUNK));
         await prisma.tenantFileUsage.upsert({ where: { tenantId }, create: { tenantId, byteCount: bytes }, update: { byteCount: { increment: bytes } } });
     });
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."StoredFile"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."Attachment"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."AttachmentSearchVector"');
 }
 
 /** The item the plan checks read: the one with the most live files, its comments' counted, that has files of its own. */
