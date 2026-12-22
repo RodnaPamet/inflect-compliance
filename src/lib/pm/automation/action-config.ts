@@ -1,13 +1,12 @@
 /**
- * What a rule's action is told to do (Islestone module A35b; Islestone's
+ * What a rule's action is told to do (Islestone module A35b, A35c; Islestone's
  * `lib/automation/action-config.ts`, sub-phases 5.1a and 5.1b, same licensor):
  * one schema per action and `parseActionConfig`. Client-safe, so a builder
  * reads a stored configuration with the server's own parser.
  *
- * Here are the actions that change work items. "Notify" comes with the
- * notices (A35c), "Add review step" and "Call webhook" with A36 and A37: until
- * then their configurations do not parse, and a rule naming one stops with
- * `CONFIG_INVALID`.
+ * Here are the actions that change work items, and "Notify". "Add review step"
+ * and "Call webhook" come with A36: until then their configurations do not
+ * parse, and a rule naming one stops with `CONFIG_INVALID`.
  */
 import { z } from 'zod';
 
@@ -16,11 +15,28 @@ const DateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A date is YYYY-MM-DD.'
 
 export const WORK_ITEM_PRIORITIES = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
 
-/** A comment's body and a new item's title may name the item's key, title and state (its decision 624). */
+/** A notice's words, a comment's body and a new item's title may name the item's key, title and state (its decision 624). */
 export const AUTOMATION_PLACEHOLDERS = ['{key}', '{title}', '{state}'] as const;
 
+/** A notice's words (its decision 624). */
+export const NOTICE_WORDS_MAX = 280;
 export const COMMENT_BODY_MAX = 2_000;
 export const CREATED_TITLE_MAX = 200;
+
+/** The people of the event's own item a notice may go to, read when it is sent (its decisions 79 and 624). */
+export const NOTIFY_ROLES = ['ASSIGNEE', 'WAITING_ON', 'WATCHERS', 'CREATOR'] as const;
+export type NotifyRole = (typeof NOTIFY_ROLES)[number];
+
+/** The rule's own words, to people, recipient lists and the item's people. */
+export const NotifyConfig = z
+    .object({
+        words: z.string().trim().min(1).max(NOTICE_WORDS_MAX),
+        userIds: z.array(Id).max(50).default([]),
+        recipientListIds: z.array(Id).max(10).default([]),
+        roles: z.array(z.enum(NOTIFY_ROLES)).max(NOTIFY_ROLES.length).default([]),
+    })
+    .strict()
+    .refine((c) => c.userIds.length + c.recipientListIds.length + c.roles.length > 0, 'A notice names at least one recipient.');
 
 export const CreateWorkItemConfig = z
     .object({
@@ -81,12 +97,14 @@ export const AssignConfig = z
 /** Plain text, put through the comment's own door, which records no mention for a rule. */
 export const AddCommentConfig = z.object({ body: z.string().trim().min(1).max(COMMENT_BODY_MAX) }).strict();
 
+export type NotifyActionConfig = z.infer<typeof NotifyConfig>;
 export type CreateWorkItemActionConfig = z.infer<typeof CreateWorkItemConfig>;
 export type SetFieldActionConfig = z.infer<typeof SetFieldConfig>;
 export type AssignActionConfig = z.infer<typeof AssignConfig>;
 export type AddCommentActionConfig = z.infer<typeof AddCommentConfig>;
 
 export type AutomationActionConfig =
+    | { actionType: 'NOTIFY'; config: NotifyActionConfig }
     | { actionType: 'CREATE_WORK_ITEM'; config: CreateWorkItemActionConfig }
     | { actionType: 'SET_FIELD'; config: SetFieldActionConfig }
     | { actionType: 'ASSIGN'; config: AssignActionConfig }
@@ -94,9 +112,19 @@ export type AutomationActionConfig =
 
 export type AutomationActionTypeName = AutomationActionConfig['actionType'];
 
+/** The actions a rule may name, in the order a builder offers them. */
+export const AUTOMATION_ACTION_TYPES = ['NOTIFY', 'CREATE_WORK_ITEM', 'SET_FIELD', 'ASSIGN', 'ADD_COMMENT'] as const satisfies readonly AutomationActionTypeName[];
+
+/** Which actions act on the event's own item, so an event about none cannot run them. */
+export const ITEM_ACTION_TYPES: ReadonlySet<AutomationActionTypeName> = new Set(['SET_FIELD', 'ASSIGN', 'ADD_COMMENT']);
+
 /** Parse a configuration against its action; `null` when it does not parse. */
 export function parseActionConfig(actionType: string, raw: unknown): AutomationActionConfig | null {
     switch (actionType) {
+        case 'NOTIFY': {
+            const r = NotifyConfig.safeParse(raw);
+            return r.success ? { actionType, config: r.data } : null;
+        }
         case 'CREATE_WORK_ITEM': {
             const r = CreateWorkItemConfig.safeParse(raw);
             return r.success ? { actionType, config: r.data } : null;
