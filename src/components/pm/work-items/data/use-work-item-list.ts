@@ -47,6 +47,8 @@ export interface WorkItemListResult {
     hasMore: boolean;
     loadMore: () => void;
     revalidate: () => void;
+    /** With `q` (A11c): only the most recent description and comment matches were searched. */
+    contentMatchesBounded: boolean;
 }
 
 export function useWorkItemList(filters: WorkItemListFilters, options: UseWorkItemListOptions = {}): WorkItemListResult {
@@ -148,5 +150,6 @@ export function useWorkItemList(filters: WorkItemListFilters, options: UseWorkIt
         revalidate: () => {
             void mutate();
         },
+        contentMatchesBounded: data?.[0]?.contentMatchesBounded === true,
     };
 }
