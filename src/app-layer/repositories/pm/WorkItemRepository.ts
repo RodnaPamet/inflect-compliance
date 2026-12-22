@@ -208,6 +208,9 @@ export const workItemListSelect = {
     waitingOnUserId: true,
     /** A10c: the comment marked as the item's answer. */
     answerCommentId: true,
+    /** A19a: the two estimate columns; a page shows the one the item's team's unit counts. */
+    estimatePoints: true,
+    estimateMinutes: true,
     /** A7d: the repeat the item is an occurrence of, and its date. */
     recurrenceId: true,
     occurrenceOn: true,
@@ -264,6 +267,8 @@ export const workItemGateSelect = {
     milestoneId: true,
     waitingOnUserId: true,
     answerCommentId: true,
+    estimatePoints: true,
+    estimateMinutes: true,
     parentId: true,
     sortKey: true,
     startedAt: true,
@@ -301,6 +306,9 @@ export type WorkItemPatch = Partial<{
     waitingOnUserId: string | null;
     /** A10c: its marked answer (`work-item-answer.ts`). */
     answerCommentId: string | null;
+    /** A19a: its estimate, the column of its team's unit (`setWorkItemEstimate`). */
+    estimatePoints: number | null;
+    estimateMinutes: number | null;
 }>;
 
 /** `YYYY-MM-DD` of UTC midnight of `d`. */
@@ -879,6 +887,8 @@ export class WorkItemRepository {
                 priority: true,
                 dueDate: true,
                 milestoneId: true,
+                estimatePoints: true,
+                estimateMinutes: true,
                 labels: { select: { labelId: true }, orderBy: { labelId: 'asc' } },
             },
         });
@@ -1082,6 +1092,9 @@ export class WorkItemRepository {
             milestoneId?: string | null;
             /** A10a: the person the new item waits on. */
             waitingOnUserId?: string | null;
+            /** A19a: the new item's estimate, in the column of its team's unit. */
+            estimatePoints?: number | null;
+            estimateMinutes?: number | null;
             /** A7d: the repeat this item is an occurrence of, and its date. */
             recurrenceId?: string | null;
             occurrenceOn?: Date | null;
