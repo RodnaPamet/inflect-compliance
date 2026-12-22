@@ -19,7 +19,7 @@
  *   - who may set it (a Member yes, a Viewer no).
  *
  * Islestone's `tests/integration/waiting-on.test.ts`, same licensor, on the
- * module's tables, keys and contexts. Its bells arrive with A12.
+ * module's tables, keys and contexts. Its bells are `pm-bells.test.ts`'s.
  */
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -116,6 +116,8 @@ describeFn('waiting on', () => {
         await deleteAuditRowsForTenants(prisma, [A]);
         await prisma.tenant.updateMany({ where: { id: A }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId: A }, data: { assigneeId: null, waitingOnUserId: null } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: A } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: A } });
         await prisma.tenant.deleteMany({ where: { id: A } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
