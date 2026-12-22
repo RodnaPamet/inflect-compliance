@@ -148,6 +148,16 @@ const INITIATIVE_DETAIL: InitiativeDetail = {
     healthHistory: [],
 };
 const TEAMS = [{ id: 't-1', name: 'Core' }];
+/** A forecast refused for want of items, the smallest answer the section shows (A23c). */
+const FORECAST = {
+    asOf: '2026-11-27', timeZone: 'UTC', calendarTeamId: null, setAside: [], scope: { kind: 'goal', dueDate: null }, remaining: 0,
+    basedOn: { kind: 'projects', projects: [], team: null }, offered: { projects: [], team: null },
+    history: { weeks: 12, from: null, to: null, completions: 0, workingDays: 0 }, share: 100, trials: 10_000, seed: 1,
+    refused: { reason: 'NOTHING_REMAINING' }, cautions: [], likely: null, due: null, histogram: null, curve: null, record: { status: 'NONE' },
+};
+const forecastReads = () => mockReadLog.filter((url) => url.includes('/analytics/forecast'));
+/** Lets a section that loads on its own arrive, so its absence means something. */
+const settled = () => act(async () => { await new Promise((r) => setTimeout(r, 50)); });
 
 const fetchMock = jest.fn();
 const answer = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: new Headers(), text: async () => JSON.stringify(body), json: async () => body });
@@ -277,6 +287,22 @@ describe("a goal's page", () => {
         expect(await axe(container)).toHaveNoViolations();
     });
 
+    it("shows the forecast of its open items when the server offers it, and never on an archived goal (A23c)", async () => {
+        mockReads[`${API}/analytics/forecast?goalId=g-root`] = FORECAST;
+        const { unmount } = show(<GoalView initialDetail={DETAIL} goalOptions={OPTIONS} affordances={READER} forecast />);
+        expect(await within(await screen.findByRole('region', { name: 'Forecast' })).findByText('Nothing left to forecast: no open items.')).toBeInTheDocument();
+        unmount();
+        mockReadLog.length = 0;
+        const without = show(<GoalView initialDetail={DETAIL} goalOptions={OPTIONS} affordances={READER} />);
+        await settled();
+        without.unmount();
+        mockReads[`${API}/goals/g-root`] = { ...DETAIL, goal: { ...DETAIL.goal, archived: true } };
+        show(<GoalView initialDetail={{ ...DETAIL, goal: { ...DETAIL.goal, archived: true } }} goalOptions={OPTIONS} affordances={READER} forecast />);
+        await settled();
+        expect(screen.queryByRole('region', { name: 'Forecast' })).toBeNull();
+        expect(forecastReads()).toEqual([]);
+    });
+
     it('sets health with the version it read; a reader sees it read-only', async () => {
         const { unmount } = show(<GoalView initialDetail={DETAIL} goalOptions={OPTIONS} affordances={MANAGER} />);
         fetchMock.mockResolvedValue(answer({ ...ROOT, health: 'AT_RISK' }));
@@ -339,6 +365,14 @@ describe("the Initiatives page and an initiative's page", () => {
         await undoLast('Checkout removed from the initiative.');
         await waitFor(() => expect(within(screen.getByTestId('pm-initiative-projects-table')).getByRole('link', { name: 'Checkout' })).toBeInTheDocument());
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('shows the forecast of its open items when the server offers it (A23c)', async () => {
+        mockReads[`${API}/initiatives/i-1`] = INITIATIVE_DETAIL;
+        mockReads[`${API}/analytics/forecast?initiativeId=i-1`] = FORECAST;
+        show(<InitiativeView initialDetail={INITIATIVE_DETAIL} goalOptions={OPTIONS} projects={[]} teams={TEAMS} affordances={READER} forecast />);
+        expect(await within(await screen.findByRole('region', { name: 'Forecast' })).findByText('Nothing left to forecast: no open items.')).toBeInTheDocument();
+        expect(forecastReads()).toEqual([`${API}/analytics/forecast?initiativeId=i-1`]);
     });
 
     it('links a project through its own route, offering none that is already here', async () => {

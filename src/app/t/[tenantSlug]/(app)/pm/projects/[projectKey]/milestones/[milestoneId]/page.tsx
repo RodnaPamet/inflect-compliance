@@ -11,14 +11,14 @@ export const dynamic = 'force-dynamic';
  */
 export default async function PmMilestonePage({ params }: { params: Promise<{ tenantSlug: string; projectKey: string; milestoneId: string }> }) {
     const { tenantSlug, projectKey, milestoneId } = await params;
-    const { project, milestone, config, workItemAffordances, affordances, savedViews } = await milestonePageContext(
+    const { project, milestone, config, workItemAffordances, affordances, savedViews, forecast } = await milestonePageContext(
         tenantSlug,
         decodeURIComponent(projectKey),
         decodeURIComponent(milestoneId),
     );
     return (
         <WorkConfigProvider config={config} affordances={workItemAffordances}>
-            <MilestoneView project={project} initialMilestone={milestone} affordances={affordances} savedViews={savedViews} back={{ smart: true }} />
+            <MilestoneView project={project} initialMilestone={milestone} affordances={affordances} savedViews={savedViews} forecast={forecast} back={{ smart: true }} />
         </WorkConfigProvider>
     );
 }
