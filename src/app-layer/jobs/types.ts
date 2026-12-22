@@ -415,6 +415,16 @@ export interface TaskReminderRebuildPayload {
     tenantId?: string;
 }
 
+/**
+ * Inflect Business P12.2c — the daily module subscription lifecycle pass. It
+ * names no tenant: a subscription is an ORGANIZATION's, and the pass reads
+ * every organization's, then writes each workspace's notices in that
+ * workspace's audit context.
+ */
+export interface ModuleSubscriptionLifecyclePayload {
+    requestId?: string;
+}
+
 /** #2657 — drain queued audit entries onto the hash chain. */
 export interface AuditOutboxFlushPayload {
     tenantId?: string;
@@ -1035,6 +1045,8 @@ export interface JobPayloadMap {
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
     'task-reminder-rebuild': TaskReminderRebuildPayload;
+    /** Inflect Business P12.2c: module term notices and ending lapsed subscriptions. */
+    'module-subscription-lifecycle': ModuleSubscriptionLifecyclePayload;
     /** Inflect Business P04.1: CRM applies one published deal-stage event. */
     'crm-deal-stage-changed': ModuleEventJobPayload;
     /** Inflect Business P08.2: CRM reads one team mailbox into its inbox. */
@@ -2206,6 +2218,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         // they are, so a retry repeats nothing.
         attempts: 3,
         backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 20,
+        removeOnFail: 100,
+    },
+    'module-subscription-lifecycle': {
+        // Idempotent: an ending is one event per subscription version, fixed
+        // to the day, and a notice one row per person and anchor, so a retry
+        // ends nothing twice and tells nobody twice.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 20,
         removeOnFail: 100,
     },

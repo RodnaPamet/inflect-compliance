@@ -1103,6 +1103,40 @@ executorRegistry.register('task-reminder-rebuild', async (payload) => {
     );
 });
 
+// ── module-subscription-lifecycle ────────────────────────────────────
+//
+// Inflect Business P12.2c. A platform pass over every organization's module
+// subscriptions: no tenant to name, because a subscription is the
+// organization's (each workspace's notices are written in its own audit
+// context). Refuses nothing: an ending the brake paused, a subscription a
+// later event moved first, and a notice already sent are the pass working,
+// each counted; a subscription or organization that failed is counted and
+// left for the next day.
+
+executorRegistry.register('module-subscription-lifecycle', async () => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runModuleSubscriptionLifecycle } = await import('./module-subscription-lifecycle');
+    const r = await runModuleSubscriptionLifecycle();
+    const failed = r.offboarding.failed + r.failedOrganizations;
+    return makeResult(
+        'module-subscription-lifecycle', startedAt, startMs,
+        r.subscriptions, r.offboarding.ended + r.bells, failed,
+        {
+            organizations: r.organizations,
+            truncated: r.truncated,
+            offboardingPaused: r.offboarding.paused,
+            ended: r.offboarding.ended,
+            notEnded: r.offboarding.notEnded,
+            notices: r.notices,
+            bells: r.bells,
+            audienceTruncated: r.audienceTruncated,
+            failedSubscriptions: r.offboarding.failed,
+            failedOrganizations: r.failedOrganizations,
+        },
+    );
+});
+
 // ── crm-deal-stage-changed ───────────────────────────────────────────
 //
 // Inflect Business P04.1. CRM's consumer of its own deal-stage events, through

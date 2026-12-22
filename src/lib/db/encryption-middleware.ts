@@ -51,6 +51,15 @@
  * so nested-write fan-out, test doubles, and concurrent writes
  * never produce double ciphertext.
  *
+ * ## Nested writes
+ *
+ * Prisma runs this hook once, for the outermost model, so a nested
+ * write is encrypted only because `walkWriteArgument` finds it. The
+ * rule: a nested write is encrypted exactly as the same write made
+ * directly on the model it reaches. The relation's target comes from
+ * Prisma's data model (`schema-relations.ts`), so there is no list to
+ * keep up to date.
+ *
  * ## Null / empty
  *
  * `null` / `undefined` / `''` pass through unchanged — encrypting
@@ -73,6 +82,7 @@ import {
     ALL_ENCRYPTED_FIELD_NAMES,
     nodeHasAnyEncryptedFieldKey,
 } from '@/lib/security/encrypted-fields';
+import { isColumnOf, isJsonColumnOf, relationTargetOf } from '@/lib/db/schema-relations';
 import { getAuditContext } from '@/lib/audit-context';
 import { KEK_BYPASS_SOURCES } from '@/lib/db/kek-bypass-sources';
 import { logger } from '@/lib/observability/logger';
@@ -95,6 +105,7 @@ const WRITE_ACTIONS: ReadonlySet<string> = new Set([
     'createManyAndReturn',
     'update',
     'updateMany',
+    'updateManyAndReturn',
     'upsert',
 ]);
 
@@ -109,6 +120,7 @@ const RESULT_DECRYPT_ACTIONS: ReadonlySet<string> = new Set([
     'upsert',
     'createMany',
     'createManyAndReturn',
+    'updateManyAndReturn',
 ]);
 
 /**
@@ -252,6 +264,40 @@ function encryptValue(plaintext: string, dek: Buffer | null): string {
     return encryptField(plaintext);
 }
 
+/** A plain object: not null, not an array. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** One nested-write argument is always "an object, or a list of them". */
+function asList(value: unknown): unknown[] {
+    return Array.isArray(value) ? value : [value];
+}
+
+/** Whether a value still has to be encrypted: text, not empty, not ciphertext. */
+function isPlaintext(value: unknown): value is string {
+    return typeof value === 'string' && value.length > 0 && !isEncryptedValue(value);
+}
+
+/**
+ * Encrypt one field of a data node, in either form Prisma takes for a string
+ * column: the value itself, or `{ set: value }`. A Json column has no such
+ * operator, so there a `set` key is part of the caller's data.
+ */
+function encryptFieldOf(
+    data: Record<string, unknown>,
+    modelName: string,
+    field: string,
+    dek: Buffer | null,
+): void {
+    const value = data[field];
+    if (isPlaintext(value)) {
+        data[field] = encryptValue(value, dek);
+    } else if (isRecord(value) && isPlaintext(value.set) && !isJsonColumnOf(modelName, field)) {
+        value.set = encryptValue(value.set, dek);
+    }
+}
+
 /**
  * Encrypt manifest fields on a single data node. Mutates in place.
  * Uses `dek` when present (B.2), else falls back to the global KEK.
@@ -263,85 +309,102 @@ function encryptDataNode(
 ): void {
     const fields = getEncryptedFields(modelName);
     if (!fields) return;
-    for (const field of fields) {
-        const value = data[field];
-        if (value === null || value === undefined) continue;
-        if (typeof value !== 'string') continue;
-        if (value.length === 0) continue;
-        if (isEncryptedValue(value)) continue;
-        data[field] = encryptValue(value, dek);
-    }
+    for (const field of fields) encryptFieldOf(data, modelName, field, dek);
 }
 
 /**
- * Fan-out encrypt: applied when a nested node's target model is
- * structurally unknown. Walks the node's OWN keys once and encrypts
- * any key that matches an encrypted field name anywhere in the
- * manifest.
+ * Fan-out encrypt: applied when the node's model is not in the manifest, or is
+ * not known. Walks the node's OWN keys once and encrypts any key that matches
+ * an encrypted field name anywhere in the manifest.
  */
 function encryptDataNodeAllModels(
     data: Record<string, unknown>,
+    modelName: string,
     dek: Buffer | null,
 ): void {
     if (!nodeHasAnyEncryptedFieldKey(data)) return;
-    for (const key of Object.keys(data)) {
-        if (!ALL_ENCRYPTED_FIELD_NAMES.has(key)) continue;
-        const value = data[key];
-        if (value === null || value === undefined) continue;
-        if (typeof value !== 'string') continue;
-        if (value.length === 0) continue;
-        if (isEncryptedValue(value)) continue;
-        data[key] = encryptValue(value, dek);
+    for (const field of Object.keys(data)) {
+        if (ALL_ENCRYPTED_FIELD_NAMES.has(field)) encryptFieldOf(data, modelName, field, dek);
     }
 }
 
 /**
- * Walk a Prisma write payload and encrypt every manifest field.
- * `modelName === '*'` triggers fan-out across all manifest models.
+ * Walk a Prisma write payload and encrypt every manifest field, at every depth.
+ *
+ * `modelName` is the model the payload is written to, or `'*'` when that is not
+ * known. The rule for a node is the same at the top and below it: a manifest
+ * model encrypts exactly the fields the manifest lists for it, and any other
+ * model encrypts by field name across the whole manifest.
+ *
+ * Applying the one rule at every depth is what keeps a nested write readable.
+ * A read of a manifest model decrypts only that model's own fields, so a nested
+ * write that encrypted one more (because some other model lists the name) would
+ * store a value its own reads hand back as ciphertext.
  */
 function walkWriteArgument(
     payload: unknown,
     modelName: string,
     dek: Buffer | null,
 ): void {
-    if (payload === null || payload === undefined) return;
     if (Array.isArray(payload)) {
         for (const item of payload) walkWriteArgument(item, modelName, dek);
         return;
     }
-    if (typeof payload !== 'object') return;
-
-    const node = payload as Record<string, unknown>;
+    if (!isRecord(payload)) return;
 
     // 1. Encrypt fields on this node (direct or fan-out).
-    if (modelName === '*') {
-        encryptDataNodeAllModels(node, dek);
+    if (isEncryptedModel(modelName)) {
+        encryptDataNode(payload, modelName, dek);
     } else {
-        encryptDataNode(node, modelName, dek);
+        encryptDataNodeAllModels(payload, modelName, dek);
     }
 
-    // 2. Descend into nested-writes shapes. Target model is unknown
-    //    from structure alone — fan out via '*' but keep the DEK.
-    for (const value of Object.values(node)) {
-        if (!value || typeof value !== 'object') continue;
-        const nested = value as Record<string, unknown>;
-        if ('create' in nested) walkWriteArgument(nested.create, '*', dek);
-        if ('update' in nested) walkWriteArgument(nested.update, '*', dek);
-        if ('upsert' in nested) {
-            const u = nested.upsert as Record<string, unknown> | undefined;
-            if (u?.create) walkWriteArgument(u.create, '*', dek);
-            if (u?.update) walkWriteArgument(u.update, '*', dek);
-        }
-        if ('connectOrCreate' in nested) {
-            const coc = nested.connectOrCreate as
-                | Record<string, unknown>
-                | undefined;
-            if (coc?.create) walkWriteArgument(coc.create, '*', dek);
-        }
-        if ('createMany' in nested) {
-            const cm = nested.createMany as Record<string, unknown> | undefined;
-            if (cm?.data) walkWriteArgument(cm.data, '*', dek);
-        }
+    // 2. Descend into the relations written through it. A column is never
+    //    descended into: a Json value may hold a `create` or an `update` key,
+    //    and it is data. A field Prisma's data model does not know is walked
+    //    as an unknown model, so that a gap here encrypts rather than skips.
+    for (const [field, value] of Object.entries(payload)) {
+        if (!isRecord(value) || isColumnOf(modelName, field)) continue;
+        walkNestedWrites(value, relationTargetOf(modelName, field) ?? '*', dek);
+    }
+}
+
+/**
+ * Encrypt every payload inside one relation's nested writes.
+ *
+ * Each operation takes one object or a list of them, and each keeps its data in
+ * a different place. Everything not read here (`where`, `connect`, `disconnect`,
+ * `set`, `delete`, `deleteMany`) selects rows and writes no column, so it must
+ * stay as the caller wrote it: ciphertext in a filter matches nothing.
+ */
+function walkNestedWrites(
+    nested: Record<string, unknown>,
+    target: string,
+    dek: Buffer | null,
+): void {
+    walkWriteArgument(nested.create, target, dek);
+
+    for (const item of asList(nested.createMany)) {
+        if (isRecord(item)) walkWriteArgument(item.data, target, dek);
+    }
+    for (const item of asList(nested.connectOrCreate)) {
+        if (isRecord(item)) walkWriteArgument(item.create, target, dek);
+    }
+    for (const item of asList(nested.upsert)) {
+        if (!isRecord(item)) continue;
+        walkWriteArgument(item.create, target, dek);
+        walkWriteArgument(item.update, target, dek);
+    }
+    for (const item of asList(nested.update)) {
+        if (!isRecord(item)) continue;
+        // `{ where, data }` on a to-many relation, and optionally on a to-one;
+        // the data itself otherwise. No model has a column named `data`
+        // that could make the two look alike, and walking both encrypts either.
+        walkWriteArgument(item, target, dek);
+        walkWriteArgument(item.data, target, dek);
+    }
+    for (const item of asList(nested.updateMany)) {
+        if (isRecord(item)) walkWriteArgument(item.data, target, dek);
     }
 }
 
@@ -745,10 +808,6 @@ export function withEncryptionExtension<T extends object>(
 
                     // ── Write path ──
                     if (isWrite) {
-                        const targetModel = isEncryptedModel(model)
-                            ? model
-                            : '*';
-
                         // Writes always use the primary DEK (or fall
                         // back to global KEK when null). The previous
                         // slot is irrelevant for writes — it exists
@@ -758,7 +817,7 @@ export function withEncryptionExtension<T extends object>(
                             checkWriteTenantContext(args.data, model, operation);
                             walkWriteArgument(
                                 args.data,
-                                targetModel,
+                                model,
                                 deks.primary,
                             );
                         }
@@ -766,14 +825,14 @@ export function withEncryptionExtension<T extends object>(
                             if (args?.create) {
                                 walkWriteArgument(
                                     args.create,
-                                    targetModel,
+                                    model,
                                     deks.primary,
                                 );
                             }
                             if (args?.update) {
                                 walkWriteArgument(
                                     args.update,
-                                    targetModel,
+                                    model,
                                     deks.primary,
                                 );
                             }

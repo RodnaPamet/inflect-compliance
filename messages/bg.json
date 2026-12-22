@@ -20736,7 +20736,15 @@
       "EVIDENCE_REQUEST_DUE_WEEK": "Искане за доказателства със срок след една седмица",
       "EVIDENCE_REQUEST_DUE_DAY": "Искане за доказателства със срок утре",
       "EVIDENCE_REQUEST_DUE_TODAY": "Искане за доказателства със срок днес",
-      "EVIDENCE_REQUEST_RELEASE_FAILED": "Искането за доказателства не е изпратено"
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "Искането за доказателства не е изпратено",
+      "MODULE_TRIAL_ENDING": "Пробният период на {module} изтича скоро",
+      "MODULE_TRIAL_GRACE": "Пробният период на {module} изтече",
+      "MODULE_PAYMENT_GRACE": "Неуспешно плащане за {module}",
+      "MODULE_READ_ONLY": "{module} е само за четене",
+      "MODULE_READ_ONLY_UNTIL_PAID": "{module} е само за четене",
+      "MODULE_SUSPENDED": "{module} е спрян",
+      "MODULE_ENDED": "{module} е прекратен",
+      "MODULE_EXPORT_CLOSING": "Експортът на {module} скоро се затваря"
     }
   },
   "auditCodes": {
@@ -22876,7 +22884,15 @@
       "EVIDENCE_REQUEST_DUE_WEEK": "Срокът на {label} е след една седмица.",
       "EVIDENCE_REQUEST_DUE_DAY": "Срокът на {label} е утре.",
       "EVIDENCE_REQUEST_DUE_TODAY": "Срокът на {label} е днес.",
-      "EVIDENCE_REQUEST_RELEASE_FAILED": "{label} не беше изпратено на датата си. Отворете го, за да видите защо."
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "{label} не беше изпратено на датата си. Отворете го, за да видите защо.",
+      "MODULE_TRIAL_ENDING": "Пробният период на {module} изтича на {date}. Активирайте план, за да продължите да го използвате.",
+      "MODULE_TRIAL_GRACE": "Пробният период на {module} изтече. Пълното ползване продължава до {date}; след това модулът може само да се преглежда.",
+      "MODULE_PAYMENT_GRACE": "Плащане за {module} не беше извършено. Пълното ползване продължава до {date}; след това модулът може само да се преглежда.",
+      "MODULE_READ_ONLY": "{module} може да се преглежда, но не и да се променя, докато планът не бъде платен. Ако не бъде платен, ще бъде прекратен на {date}.",
+      "MODULE_READ_ONLY_UNTIL_PAID": "{module} може да се преглежда, но не и да се променя, докато плащането не бъде уредено.",
+      "MODULE_SUSPENDED": "{module} е спрян и може само да се преглежда. Свържете се с поддръжката, за да бъде възстановен.",
+      "MODULE_ENDED": "{module} вече не е достъпен в това работно пространство. Собственик може да експортира записите му до {date}.",
+      "MODULE_EXPORT_CLOSING": "Собственик може да експортира записите на {module} до {date}. След това експортът се затваря."
     }
   },
   "agentMetrics": {

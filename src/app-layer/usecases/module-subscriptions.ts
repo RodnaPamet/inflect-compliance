@@ -51,6 +51,13 @@
  * audit-edition organization is refused (409 `MODULE_NOT_OFFERED_TO_EDITION`),
  * as a module grant is.
  *
+ * The platform's own schedule sends one kind (P12.2c): `ENDED`, from the
+ * `LIFECYCLE` provider, for a subscription left read-only
+ * `MODULE_LIFECYCLE.readOnlyDaysBeforeEnd` after its grace, through
+ * `offboardLapsedModuleSubscription` and the same command, so the event log,
+ * the lock, the stale rule and the brake apply to it as to any other event.
+ * Nothing else here is called by the schedule but the lifecycle read.
+ *
  * ═══ AUDITED ═══
  *
  * An event that changed a subscription writes one
@@ -91,6 +98,12 @@ import {
     type ModuleBillingEventKindId,
     type ModuleBillingPlan,
 } from '@/lib/billing/module-subscription-transitions';
+import {
+    offboardingEventId,
+    offboardingEventTime,
+    offboardingOf,
+    type LifecycleSubscriptionFacts,
+} from '@/lib/billing/module-lifecycle';
 import { GRANTED_MODULES } from '@/lib/modules/gate';
 import { MODULE_NOT_OFFERED_TO_EDITION } from './org-module-grants';
 
@@ -378,7 +391,7 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
                 targetUserId: null,
                 action: 'ORG_MODULE_SUBSCRIPTION_CHANGED',
                 detailsJson: {
-                    by: 'platform-operator',
+                    by: input.provider === 'LIFECYCLE' ? 'lifecycle' : 'platform-operator',
                     provider: input.provider,
                     providerEventId: input.providerEventId,
                     offer: input.offer,
@@ -493,4 +506,97 @@ export async function getOrganizationModuleSubscriptionsAsPlatform(input: {
             subscriptionVersion: e.subscriptionVersion,
         })),
     };
+}
+
+// ─── The lifecycle schedule (P12.2c) ────────────────────────────────
+
+/** A subscription as the lifecycle job reads it: its facts, its organization and its version. */
+export interface LifecycleSubscriptionRow extends LifecycleSubscriptionFacts {
+    readonly id: string;
+    readonly organizationId: string;
+    readonly organizationSlug: string;
+    readonly lastEventAt: Date;
+    readonly version: number;
+}
+
+/**
+ * One page of every organization's subscriptions, by id, for the lifecycle
+ * job (`module-subscription-lifecycle`). A suspended subscription carries the
+ * time of its latest applied suspension, read from the event log in one
+ * grouped read for the page, which names its suspension notice.
+ */
+export async function readModuleSubscriptionsForLifecycle(
+    afterId: string | null,
+    take: number,
+): Promise<LifecycleSubscriptionRow[]> {
+    const rows = await prisma.organizationModuleSubscription.findMany({
+        where: afterId === null ? {} : { id: { gt: afterId } },
+        select: { ...SUBSCRIPTION_SELECT, organizationId: true, organization: { select: { slug: true } } },
+        orderBy: { id: 'asc' },
+        take,
+    });
+    const suspended = rows.filter((r) => r.status === 'SUSPENDED');
+    const suspensions =
+        suspended.length === 0
+            ? []
+            : await prisma.moduleBillingEvent.groupBy({
+                  by: ['organizationId', 'offer'],
+                  where: {
+                      organizationId: { in: [...new Set(suspended.map((r) => r.organizationId))] },
+                      kind: 'SUSPENDED',
+                      outcome: 'APPLIED',
+                  },
+                  _max: { occurredAt: true },
+              });
+    const suspendedAt = (organizationId: string, offer: string): Date | null =>
+        suspensions.find((g) => g.organizationId === organizationId && g.offer === offer)?._max.occurredAt ?? null;
+    return rows.map((r) => ({
+        id: r.id,
+        organizationId: r.organizationId,
+        organizationSlug: r.organization.slug,
+        offer: r.offer,
+        status: r.status,
+        seats: r.seats,
+        trialEndsAt: r.trialEndsAt,
+        graceEndsAt: r.graceEndsAt,
+        endedAt: r.endedAt,
+        exportUntil: r.exportUntil,
+        paymentHeldSince: r.paymentHeldSince,
+        suspendedAt: r.status === 'SUSPENDED' ? suspendedAt(r.organizationId, r.offer) : null,
+        lastEventAt: r.lastEventAt,
+        version: r.version,
+    }));
+}
+
+/** What the schedule did with one subscription due to be ended. */
+export type ModuleOffboardingOutcome =
+    /** Not due: in use, not lapsed long enough, held, or suspended. */
+    | 'NOT_DUE'
+    /** Due, and ended now. */
+    | 'ENDED'
+    /** Due, and the writer did not end it (a later event, the event already sent today). */
+    | 'NOT_ENDED';
+
+/**
+ * End a subscription left read-only too long (`offboardingOf`), as an `ENDED`
+ * event from the `LIFECYCLE` provider with the default exit window. The
+ * caller asks the plan-change brake first; with it on, the writer refuses.
+ */
+export async function offboardLapsedModuleSubscription(
+    row: LifecycleSubscriptionRow,
+    now: Date,
+): Promise<{ readonly outcome: ModuleOffboardingOutcome; readonly result: ModuleBillingEventResult | null }> {
+    const due = offboardingOf(row, now);
+    if (due === null) return { outcome: 'NOT_DUE', result: null };
+    const result = await recordModuleBillingEvent({
+        organizationSlug: row.organizationSlug,
+        provider: 'LIFECYCLE',
+        providerEventId: offboardingEventId(row.id, row.version),
+        offer: row.offer as ModuleOfferId,
+        kind: 'ENDED',
+        occurredAt: offboardingEventTime(due.dueAt, now, row.lastEventAt),
+        requestId: 'job:module-subscription-lifecycle',
+    });
+    const ended = !result.duplicate && result.outcome === 'APPLIED' && result.subscription?.status === 'ENDED';
+    return { outcome: ended ? 'ENDED' : 'NOT_ENDED', result };
 }

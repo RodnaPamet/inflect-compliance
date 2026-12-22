@@ -39,8 +39,7 @@
  * with the same guard — only structural identifiers (model, field
  * names) may appear in log payloads.
  */
-import { Prisma } from '@prisma/client';
-
+import { relationTargetOf } from '@/lib/db/schema-relations';
 import { encryptField, decryptField, hashForLookup, isEncryptedValue } from './encryption';
 import { logger } from '@/lib/observability/logger';
 
@@ -230,30 +229,6 @@ function decryptOnRead(
 }
 
 /**
- * Every relation in the schema, read from Prisma's own data model:
- * model → relation field → the model it points at.
- *
- * This replaced a hand-kept table of nine relation NAMES. A name list
- * only decrypts the relations somebody remembered to add, and 29 of
- * the 34 relations into a managed model were missing from it
- * (`reviewer`, `createdBy`, `approvedBy`, `decidedBy`, …). A read
- * through any of them handed the caller ciphertext: access-review
- * reminders were queued to a `v1:…` address, and evidence PDFs
- * printed one. Derived here, a relation added to the schema is walked
- * the day it exists.
- *
- * Keyed by the PARENT model as well as the field, so the walk follows
- * real relations only: a Json column whose payload happens to carry a
- * `user` key is data, not a relation, and is never touched.
- */
-const RELATION_TARGETS: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map(
-    Prisma.dmmf.datamodel.models.map((m) => [
-        m.name,
-        new Map(m.fields.filter((f) => f.kind === 'object').map((f) => [f.name, f.type])),
-    ]),
-);
-
-/**
  * How many relation hops below the queried model the walk follows.
  * A Prisma result is a finite tree shaped by its own `include` /
  * `select`, so this is a backstop, not a budget any real query meets.
@@ -268,12 +243,15 @@ function decryptRecord(record: Record<string, unknown>, model: string, depth: nu
     const fields = PII_FIELD_MAP[model];
     if (fields) decryptOnRead(record, fields, model);
 
+    // Real relations only (`schema-relations.ts`), never a list of names: a
+    // hand-kept table missed 29 of the 34 relations into a managed model, and a
+    // read through any of them handed the caller ciphertext (access-review
+    // reminders were queued to a `v1:…` address, and evidence PDFs printed one).
     if (depth >= MAX_RELATION_DEPTH) return;
-    const relations = RELATION_TARGETS.get(model);
-    if (!relations) return;
     for (const [key, value] of Object.entries(record)) {
-        const target = relations.get(key);
-        if (!target || !value || typeof value !== 'object') continue;
+        if (!value || typeof value !== 'object') continue;
+        const target = relationTargetOf(model, key);
+        if (!target) continue;
         decryptTree(value, target, depth + 1);
     }
 }
