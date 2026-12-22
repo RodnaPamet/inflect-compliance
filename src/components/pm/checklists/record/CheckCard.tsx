@@ -8,11 +8,13 @@
  * moment it is chosen; a remark a moment after typing stops. Another person's newer
  * result is shown beside one's own choice until the person picks.
  *
- * A result's files ("Add evidence", Islestone's `EvidenceBlock`) join below the remark
- * with A31b.
+ * A result's files stand below the remark (A32e, `./EvidenceBlock.tsx`): open where the
+ * check asks for evidence and has none yet, otherwise behind a button that counts them,
+ * and loaded only then. Without attachments (`PM_FILES` closed) the card offers none.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -26,10 +28,15 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import type { ResultBody, ResultConflict } from '../data/use-checklist-record';
 
+const EvidenceBlock = dynamic(() => import('./EvidenceBlock').then((m) => m.EvidenceBlock), { ssr: false });
+
 /** How long typing rests before a remark is saved. */
 export const REMARK_PAUSE_MS = 1_500;
 
 export interface CheckCardProps {
+    recordId: string;
+    /** Whether files can be attached at all (`ChecklistRecordData.files`). */
+    files: boolean;
     check: ChecklistRecordCheckData;
     readOnly: boolean;
     saving: boolean;
@@ -50,12 +57,13 @@ const GAP_KEY: Record<ResultGap, string> = {
     EVIDENCE_HELD: 'gap.EVIDENCE_HELD',
 };
 
-export function CheckCard({ check, readOnly, saving, retrying, conflict, nameOf, onSave, onFailureItem, onKeepTheirs }: CheckCardProps) {
+export function CheckCard({ recordId, files, check, readOnly, saving, retrying, conflict, nameOf, onSave, onFailureItem, onKeepTheirs }: CheckCardProps) {
     const t = useTranslations('modules.pm.checklists.record');
     const tenantHref = useTenantHref();
     const result = check.result;
     const [showGuidance, setShowGuidance] = useState(false);
     const [remarkOpen, setRemarkOpen] = useState(false);
+    const [showEvidence, setShowEvidence] = useState(false);
     const [remark, setRemark] = useState(result?.remark ?? '');
     const dirty = useRef(false);
     const pause = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -85,6 +93,11 @@ export function CheckCard({ check, readOnly, saving, retrying, conflict, nameOf,
         if (value === 'FAILED' && check.failNeedsWorkItem && !result?.workItem) onFailureItem(remarkValue());
         else onSave({ value, ...(result ? { remark: remarkValue() } : {}) });
     };
+
+    const evidenceCount = result ? result.evidence.available + result.evidence.checking + result.evidence.held : 0;
+    // Once open it stays: the first file attached must not close it.
+    const evidenceAsked = files && !readOnly && result !== null && check.evidenceRequired && evidenceCount === 0;
+    if (evidenceAsked && !showEvidence) setShowEvidence(true);
 
     const options = [
         { value: 'PASSED', label: t('value.PASSED'), id: `check-${check.id}-passed` },
@@ -133,7 +146,7 @@ export function CheckCard({ check, readOnly, saving, retrying, conflict, nameOf,
             {result && result.gaps.length > 0 && (
                 <ul className="space-y-tight text-sm text-content-error" aria-label={t('gapsOf', { check: check.title })}>
                     {result.gaps.map((g) => (
-                        <li key={g}>{t(GAP_KEY[g])}</li>
+                        <li key={g}>{t(g === 'EVIDENCE_REQUIRED' && !files ? 'gap.EVIDENCE_CLOSED' : GAP_KEY[g])}</li>
                     ))}
                 </ul>
             )}
@@ -177,6 +190,17 @@ export function CheckCard({ check, readOnly, saving, retrying, conflict, nameOf,
                 ) : (
                     !readOnly && <Button variant="ghost" size="sm" className="min-h-11" text={stored === '' ? t('addRemark') : t('editRemark')} aria-label={t('remarkOf', { check: check.title })} onClick={() => setRemarkOpen(true)} />
                 ))}
+            {files && result && !showEvidence && (evidenceCount > 0 || !readOnly) && (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-11"
+                    text={evidenceCount > 0 ? t('evidence.show', { count: evidenceCount }) : t('evidence.add')}
+                    aria-label={evidenceCount > 0 ? t('evidence.showOf', { count: evidenceCount, check: check.title }) : t('evidence.addTo', { check: check.title })}
+                    onClick={() => setShowEvidence(true)}
+                />
+            )}
+            {files && result && showEvidence && <EvidenceBlock recordId={recordId} checkId={check.id} checkTitle={check.title} />}
         </ShadedRow>
     );
 }

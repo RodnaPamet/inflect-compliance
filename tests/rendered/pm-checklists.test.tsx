@@ -194,6 +194,17 @@ describe('the checklist editor', () => {
         await act(async () => release({ ...CHECKLIST, archived: true }));
     });
 
+    it('lets a check ask for evidence only where files can be attached, and always lets it stop asking', async () => {
+        answers(reads());
+        const { unmount } = page(<ChecklistEditor initial={CHECKLIST} project={null} canManage types={[]} />);
+        await screen.findByRole('textbox', { name: 'Check 1' });
+        expect(screen.getAllByRole('switch', { name: 'Evidence needed' })).toHaveLength(1);
+        unmount();
+        page(<ChecklistEditor initial={CHECKLIST} project={null} canManage files types={[]} />);
+        await screen.findByRole('textbox', { name: 'Check 1' });
+        expect(screen.getAllByRole('switch', { name: 'Evidence needed' })).toHaveLength(2);
+    });
+
     it('is read-only for a viewer the server does not let change it', async () => {
         answers(reads());
         page(<ChecklistEditor initial={CHECKLIST} project={null} canManage={false} types={[]} />);
@@ -232,6 +243,8 @@ const RESULT: ChecklistRecordResultData = {
 
 function card(over: Partial<CheckCardProps> = {}) {
     const props: CheckCardProps = {
+        recordId: 'rec-1',
+        files: false,
         check: CHECK,
         readOnly: false,
         saving: false,
