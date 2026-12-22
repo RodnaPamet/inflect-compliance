@@ -24,7 +24,7 @@ import { AutomationEventRepository, type NewAutomationEvent } from '@/app-layer/
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
-import { AUTOMATION_EVENTS } from '@/lib/pm/automation/events';
+import { AUTOMATION_EVENTS, type RuleScopedAutomationEventName } from '@/lib/pm/automation/events';
 import type { AutomationEventDataMap, AutomationEventInput, ChecklistRecordEventBase, ChecklistRecordEventName, PageEventName, WorkItemEventBase, WorkItemEventName } from '@/lib/pm/automation/event-contracts';
 import { deferAfterCommit, deferBeforeCommit } from '@/lib/pm/live/collector';
 
@@ -42,8 +42,8 @@ function gather(db: PrismaTx, ctx: RequestContext, event: NewAutomationEvent): v
     const events = [event];
     deferBeforeCommit(db, ctx.tenantId, async () => {
         GATHERED.delete(db);
-        const ids = await AutomationEventRepository.insertHeard(db, ctx, events);
-        if (ids.length > 0) deferAfterCommit(db, ctx.tenantId, async () => void (await enqueueAutomationEvents(ctx.tenantId, ids)));
+        const written = await AutomationEventRepository.insertHeard(db, ctx, events);
+        if (written.length > 0) deferAfterCommit(db, ctx.tenantId, async () => void (await enqueueAutomationEvents(ctx.tenantId, written)));
     });
     GATHERED.set(db, events);
 }
@@ -119,6 +119,15 @@ export function recordPageEvent<E extends PageEventName>(
 ): void {
     const data = { projectId: page.projectId, kind: page.kind, ...extra } as unknown;
     gather(db, ctx, stamped(ctx, { event, entityId: page.id, stableKey, data } as AutomationEventInput));
+}
+
+/**
+ * Record that a rule's date came or its own time did (A36a): for that rule
+ * alone, to be handled at once, or at `dueAt` when a sweep found more than an
+ * hour's worth.
+ */
+export function recordRuleEvent(db: PrismaTx, sys: RequestContext, ruleId: string, input: Extract<AutomationEventInput, { event: RuleScopedAutomationEventName }>, dueAt: Date | null): void {
+    gather(db, sys, { ...stamped(sys, input), targetRuleId: ruleId, dueAt });
 }
 
 /**
