@@ -161,7 +161,7 @@ describeFn('the PM nightly jobs', () => {
 
         const outcome = await runPmWorkItemPurge({ tenantId: A });
 
-        expect(outcome).toEqual({ items: 2, projects: 0 });
+        expect(outcome).toEqual({ items: 2, projects: 0, tombstones: 0 });
         const left = await prisma.workItem.findMany({ where: { tenantId: A, projectId }, select: { id: true } });
         expect(left.map((r) => r.id).sort()).toEqual([recent.id, live.id].sort());
         expect(await prisma.pmComment.count({ where: { tenantId: A, workItemId: parent.id } })).toBe(0);
@@ -175,7 +175,7 @@ describeFn('the PM nightly jobs', () => {
         expect(audit?.detailsJson).toMatchObject({ category: 'data_lifecycle', operation: 'purged', recordCount: 2, graceDays: WORK_ITEM_PURGE_DAYS });
         // Nothing left past the window: a second run deletes nothing and writes no entry.
         const before = await prisma.auditLog.count({ where: { tenantId: A, action: 'WORK_ITEM_PURGED' } });
-        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 0, projects: 0 });
+        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 0, projects: 0, tombstones: 0 });
         expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'WORK_ITEM_PURGED' } })).toBe(before);
     });
 
@@ -186,7 +186,7 @@ describeFn('the PM nightly jobs', () => {
         await deleteWorkItem(owner(), gone.itemId);
         await ageDeletion({ id: { in: [gone.itemId] } }, WORK_ITEM_PURGE_DAYS + 1);
 
-        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 1, projects: 0 });
+        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 1, projects: 0, tombstones: 0 });
 
         expect(await prisma.workItem.count({ where: { tenantId: A, id: gone.itemId } })).toBe(0);
         expect(await prisma.pmComment.count({ where: { tenantId: A, workItemId: gone.itemId } })).toBe(0);
@@ -209,7 +209,7 @@ describeFn('the PM nightly jobs', () => {
 
         const outcome = await runPmWorkItemPurge({ tenantId: A });
 
-        expect(outcome).toEqual({ items: 3, projects: 1 });
+        expect(outcome).toEqual({ items: 3, projects: 1, tombstones: 0 });
         expect(await prisma.project.count({ where: { tenantId: A, id: projectId } })).toBe(0);
         expect(await prisma.workItem.count({ where: { tenantId: A, projectId } })).toBe(0);
         // The project's requests and forms go with it.
