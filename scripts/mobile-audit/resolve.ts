@@ -212,6 +212,8 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item type' }),
     [`${T}/admin/pm/working-calendars/[teamId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team working calendar' }),
+    [`${T}/admin/pm/webhooks/[webhookId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM webhook' }),
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>
