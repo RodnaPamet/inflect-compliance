@@ -55,6 +55,7 @@ page	admin/pm/intake	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/labels	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/project-templates	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/projects	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/recipient-lists	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/teams	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/teams/[teamId]	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/work-item-types	-	REFUSE	REFUSE	REFUSE
@@ -201,6 +202,7 @@ page	pm/projects/[projectKey]/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones/[milestoneId]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/pages	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/recipient-lists	-	REFUSE	REFUSE	REFUSE
 page	pm/time	-	REFUSE	REFUSE	REFUSE
 page	pm/views	-	REFUSE	REFUSE	REFUSE
 page	pm/work-items	-	REFUSE	REFUSE	REFUSE
