@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
+import { mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { mayCreateProject } from '@/app-layer/policies/pm/work-config';
 import { holdsPmKey } from '@/app-layer/usecases/pm/policy';
 import { ProjectsList } from '@/components/pm/work-items/ProjectsList';
@@ -22,6 +23,7 @@ export default async function PmProjectsPage({ params }: { params: Promise<{ ten
             teams={config.teams}
             createProject={mayCreateProject(ctx)}
             teamsHref={holdsPmKey(ctx, 'pm_admin', 'view') ? `/t/${tenantSlug}/admin/pm/teams` : undefined}
+            offerInitiative={mayReadGoals(ctx)}
         />
     );
 }

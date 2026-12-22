@@ -3228,6 +3228,34 @@ As built (A16c, an item's goal in the browser, with the field sets):
 - **Left out**: the goal and initiative pages, and a link from the breadcrumb to
   them (A16d); the roadmap (A16e).
 
+As built (A16d, the goal and initiative pages):
+- **One navigation entry, "Roadmap"** (Islestone's decision 222), offered on
+  `pm_goals.view`, with a tab bar between its pages: `/pm/roadmap/goals` (the
+  goal tree) and `/pm/roadmap/initiatives`, each with its Deleted list, and a
+  page for one goal and one initiative. The entry opens the goals; the roadmap
+  itself takes its place, and its tab, with A16e.
+- **Status and health stand beside each other with their names** (decision
+  205), and neither stands for the other. Health is a person's act: the control
+  is offered with `pm_goals.manage`, the write names the version read, and the
+  history below it comes from the audit trail (decisions 207 and 214).
+- Progress is "2 of 4 done", "No items" for an empty scope, or the number of
+  projects it would not read; the server's own values, never counted here.
+- The lists filter by status, health, lead, archived and (initiatives) goal in
+  the shared filter system. A row whose parent the filters left out hangs under
+  its nearest shown ancestor.
+- An initiative's page is the portfolio page (decision 221): its projects with
+  their progress, late and late milestones. Linking and unlinking go through
+  the project's own route and ask `pm_projects.edit`; a new project starts with
+  the initiative chosen. The project create dialog and Settings, Projects offer
+  the initiative as well, to a reader of goals.
+- A delete, and taking a project off, go through the undo toast: nothing is
+  sent until its window closes. The page is left at once.
+- The breadcrumb of an item links to its goals and initiative; a goal's page
+  opens the items naming it (`/pm/work-items?goalId=`).
+- Health dates show the date and the time, where Islestone shows "3 days ago".
+- **Left out**: an initiative's slice of the roadmap and its projects' planned
+  dates (A16e); the forecast on both pages (A23).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
