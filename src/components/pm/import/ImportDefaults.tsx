@@ -2,9 +2,9 @@
 
 /**
  * An import's defaults for the fields an open item must hold (Islestone module
- * A39b and A39e; Islestone's `ImportView.tsx` and `JiraMappingEditor.tsx`,
+ * A39b, A39e and A40b; Islestone's `ImportView.tsx` and `JiraMappingEditor.tsx`,
  * sub-phases 5.5a and 5.5b, same licensor; its owner decision 738), the same for
- * a file and for Jira.
+ * a file, for Jira and for Linear.
  */
 import { useTranslations } from 'next-intl';
 
@@ -14,15 +14,16 @@ import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FieldGroup } from '@/components/ui/field-group';
 import { FormField } from '@/components/ui/form-field';
 import type { CsvDefaults, ImportPriority } from '@/lib/pm/import/csv-mapping';
+import type { WorkImportDto } from '@/lib/pm/import/types';
 
 import { importKey } from './ImportCounts';
 
 const dayOf = (day: Date | null) => (day ? (toYMD(day) ?? undefined) : undefined);
 
-export function ImportDefaults({ value, onChange, priorityOptions, disabled, jira = false }: { value: CsvDefaults; onChange: (change: CsvDefaults) => void; priorityOptions: ComboboxOption[]; disabled: boolean; jira?: boolean }) {
+export function ImportDefaults({ value, onChange, priorityOptions, disabled, kind = 'CSV' }: { value: CsvDefaults; onChange: (change: CsvDefaults) => void; priorityOptions: ComboboxOption[]; disabled: boolean; kind?: WorkImportDto['sourceKind'] }) {
     const t = useTranslations('modules.pm.import');
     return (
-        <FieldGroup title={t('defaults')} description={t(importKey(jira, 'defaultsHint'))} columns={3}>
+        <FieldGroup title={t('defaults')} description={t(importKey(kind, 'defaultsHint'))} columns={3}>
             <FormField label={t('defaultDue')}>
                 <DatePicker clearable id="pm-import-default-due" disabled={disabled} value={value.dueDate ? parseYMD(value.dueDate) : null} onChange={(day) => onChange({ dueDate: dayOf(day) })} />
             </FormField>
