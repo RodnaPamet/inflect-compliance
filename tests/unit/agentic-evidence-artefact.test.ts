@@ -266,6 +266,15 @@ describe('the artefact body', () => {
         expect(body.content).toContain('unrecorded: 1');
     });
 
+    it('says what a verified receipt signature shows, and what it does not', () => {
+        // An assessor reads the counts without the page beside them.
+        const body = buildReceiptArtefact(period, [], 'd'.repeat(64));
+        expect(body.content.split('\n')).toContain(
+            'A verified signature shows that the mediator signed the record. It does not by itself show ' +
+                'that the action was taken in this workspace.',
+        );
+    });
+
     it('declares what it deliberately omits', () => {
         const body = buildDecisionArtefact(period, [], 'e'.repeat(64));
         expect(body.content).toContain('REDACTION CONTRACT');
