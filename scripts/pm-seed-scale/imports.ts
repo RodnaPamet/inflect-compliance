@@ -7,7 +7,9 @@
  * quarter of those items' comments, about 6,000 records at 10k. The newest, the
  * second project's, keeps its staged copy, which the client encrypts under the
  * workspace's own key; the others' are purged. The items and the comments
- * themselves are the seed's: only their record says an import brought them.
+ * themselves are the seed's: only their record says an import brought them. The
+ * newest one's items carry a source's history too (A39d): two changes each, and
+ * the first item two hundred.
  * Written once a workspace.
  */
 import { createHash } from 'node:crypto';
@@ -18,6 +20,9 @@ import { prisma } from '@/lib/prisma';
 import { projectPrefix } from './shapes';
 
 const CHUNK = 500;
+/** What a source recorded of an imported item, and of the item the plan checks read. */
+const CHANGES = 2;
+const CHANGES_OF_FIRST = 200;
 const DAY_MS = 86_400_000;
 /** The items one import records: ten of the write's chunks. */
 export const IMPORTED_ITEMS = 1_000;
@@ -46,6 +51,7 @@ export async function ensureImports(tenantId: string, slug: string, projectCount
     });
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."ImportedEntity"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."ImportStagedEntity"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."ImportedChange"');
 }
 
 interface SeededImport {
@@ -94,6 +100,20 @@ async function writeImport(tenantId: string, slug: string, seeded: SeededImport)
         // guardrail-allow: n+1 — a bulk insert in chunks, once.
         await prisma.importedEntity.createMany({ data: records.slice(from, from + CHUNK) });
     }
+    const changes = seeded.staged ? items.flatMap((item, i) => Array.from({ length: i === 0 ? CHANGES_OF_FIRST : CHANGES }, (_, n) => ({ workItemId: item.id, n }))) : [];
+    for (let from = 0; from < changes.length; from += CHUNK) {
+        // guardrail-allow: n+1 — a bulk insert in chunks, once.
+        await prisma.importedChange.createMany({
+            data: changes.slice(from, from + CHUNK).map(({ workItemId, n }) => ({
+                tenantId,
+                workItemId,
+                workImportId: id,
+                occurredAt: new Date(at.getTime() - (CHANGES_OF_FIRST - n) * 3_600_000),
+                ordinal: n,
+                changeEncrypted: JSON.stringify({ who: 'Ana Ash', field: 'status', from: 'To Do', to: 'In Progress' }),
+            })),
+        });
+    }
     for (let from = 0; seeded.staged && from < items.length; from += CHUNK) {
         // guardrail-allow: n+1 — a bulk insert in chunks, once.
         await prisma.importStagedEntity.createMany({
@@ -112,11 +132,12 @@ async function writeImport(tenantId: string, slug: string, seeded: SeededImport)
 }
 
 /** The newest import, which the plan checks read, and its first hundred items' names in the source. */
-export async function seededImport(tenantId: string): Promise<{ importId: string; sourceWorkspaceId: string; sourceEntityIds: string[]; sourceKey: string } | null> {
+export async function seededImport(tenantId: string): Promise<{ importId: string; sourceWorkspaceId: string; sourceEntityIds: string[]; sourceKey: string; changedItemId: string } | null> {
     const row = await prisma.workImport.findFirst({ where: { tenantId, status: 'COMPLETED' }, orderBy: { completedAt: 'desc' }, select: { id: true, sourceWorkspaceId: true } });
     if (!row) return null;
     const entities = await prisma.importedEntity.findMany({ where: { tenantId, firstImportId: row.id, entityKind: 'WORK_ITEM' }, orderBy: { id: 'asc' }, take: 100, select: { sourceEntityId: true, sourceKey: true } });
-    return { importId: row.id, sourceWorkspaceId: row.sourceWorkspaceId, sourceEntityIds: entities.map((e) => e.sourceEntityId), sourceKey: entities[0]!.sourceKey! };
+    const [changed] = await prisma.importedChange.groupBy({ by: ['workItemId'], where: { tenantId, workImportId: row.id }, _count: { _all: true }, orderBy: { _count: { workItemId: 'desc' } }, take: 1 });
+    return { importId: row.id, sourceWorkspaceId: row.sourceWorkspaceId, sourceEntityIds: entities.map((e) => e.sourceEntityId), sourceKey: entities[0]!.sourceKey!, changedItemId: changed!.workItemId };
 }
 
 /** What the imports' rows promise, as problems (none when they hold). */
@@ -126,5 +147,7 @@ export async function verifyImports(tenantId: string, slug: string, projectCount
     if (imports !== importedProjects(projectCount).length) problems.push(`${slug} holds ${imports} imports, not ${importedProjects(projectCount).length}`);
     const newest = seeded ? await prisma.importedEntity.count({ where: { tenantId, firstImportId: seeded.importId, entityKind: 'WORK_ITEM' } }) : 0;
     if (newest === 0 || newest !== staged) problems.push(`${slug}'s newest import holds ${newest} imported items and ${staged} staged rows`);
+    const changes = await prisma.importedChange.count({ where: { tenantId } });
+    if (changes !== CHANGES_OF_FIRST + CHANGES * (newest - 1)) problems.push(`${slug}'s newest import holds ${changes} imported changes for ${newest} items`);
     return problems;
 }
