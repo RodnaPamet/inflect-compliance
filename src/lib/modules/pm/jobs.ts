@@ -276,10 +276,18 @@ export async function runPmWebhookDelivery(payload: { tenantId: string; delivery
     return attemptWebhookDelivery(ctx, payload.deliveryId);
 }
 
-/** One workspace's webhook upkeep and its log's purge (`pm-webhook-upkeep`, A37c). */
+/** Every quarter of an hour, one workspace's webhook upkeep (`pm-webhook-upkeep`, A37c, A37d). */
 export async function runPmWebhookUpkeep(payload: { tenantId: string }): Promise<WebhookUpkeepResult> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { maintainWebhookDeliveries } = await import('@/app-layer/usecases/pm/webhook-delivery');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-webhook-upkeep' });
     return maintainWebhookDeliveries(ctx);
+}
+
+/** Purge one workspace's webhook deliveries past the log's 30 days (`pm-webhook-purge`, A37d). */
+export async function runPmWebhookPurge(payload: { tenantId: string }): Promise<{ purged: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWebhookDeliveries } = await import('@/app-layer/usecases/pm/webhook-delivery');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-webhook-purge' });
+    return purgeWebhookDeliveries(ctx);
 }
