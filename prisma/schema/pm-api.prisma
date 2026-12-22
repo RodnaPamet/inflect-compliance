@@ -29,3 +29,30 @@ model ApiKeyProjectLimit {
   @@index([tenantId, apiKeyId])
   @@schema("pm")
 }
+
+/// One POST to the module's public API made with an `Idempotency-Key`
+/// (Islestone module A37b, its owner decision 643), kept 24 hours per API key.
+/// Neither the header's value nor the request's body is stored: their hex
+/// SHA-256s are. The answer's JSON is encrypted, written once when the request
+/// succeeds; an answer that is not a success deletes the row. The nightly
+/// `pm-api-idempotency-purge` deletes rows past their expiry.
+model ApiIdempotentRequest {
+  id                    String    @id @default(cuid())
+  tenantId              String
+  apiKeyId              String
+  idempotencyKeyHash    String
+  requestHash           String
+  httpStatus            Int?
+  responseBodyEncrypted String?
+  completedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  expiresAt             DateTime
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  apiKey TenantApiKey @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, apiKeyId, idempotencyKeyHash])
+  @@index([tenantId, expiresAt])
+  @@index([apiKeyId])
+  @@schema("pm")
+}
