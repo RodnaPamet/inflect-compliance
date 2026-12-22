@@ -322,6 +322,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — remediation Task id, not content (heuristic matched "remediation").',
     'WorkItem.answerCommentId':
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
+    'Mention.commentId':
+        'FK — the PmComment a mention stands in, NULL for the item\'s description (Islestone module A12d), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
     'TreatmentMilestone.treatmentPlanId':
         'FK — RiskTreatmentPlan id, not content (heuristic matched "treatment").',
 
