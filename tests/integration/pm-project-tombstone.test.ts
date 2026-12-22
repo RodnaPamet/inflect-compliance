@@ -251,7 +251,7 @@ describeFn('project tombstones', () => {
         const [group] = (await getTimeTotals(member, { filter, groupBy: 'project' })).groups;
         expect(group!.subject).toEqual({ kind: 'project', projectId: w.projectId, name: 'Project TBT', keyPrefix: 'TBT', teamId: null, deleted: true });
         expect((await getTimeWeek(member, { week: day(7) })).entries.map((e) => e.item)).toEqual([{ kind: 'deleted' }]);
-        const csv = (await exportTimeEntries(owner, { filter, locale: 'en' })).csv.split('\n');
+        const csv = String((await exportTimeEntries(owner, { filter, format: 'csv', locale: 'en' })).body).split('\n');
         expect(csv.slice(1)).toEqual([
             `"${day(1)}","member","TBT","Deleted item","","1.50","90","Yes","120.00","180.00","kept text"`,
             `"${day(7)}","member","TBT","Deleted item","","0.50","30","Yes","120.00","60.00",""`,
