@@ -26,6 +26,9 @@ export async function assertCanManageChatConnections(ctx: RequestContext, connec
     if (!isPersonContext(ctx)) await refusePm(ctx, 'ChatConnection', connectionId, 'NOT_A_PERSON', 'Slack is connected by the signed-in person, never by an API key, an agent or an automation.');
 }
 
+/** Whether the caller links an account of their own: asked by the page that leads there. */
+export const mayLinkChatAccount = (ctx: RequestContext): boolean => holdsPmKey(ctx, 'pm_work_items', 'view') && isPersonContext(ctx);
+
 /** The module gate, `pm_work_items.view`, then a person, each refusal audited. */
 export async function assertCanLinkChatAccount(ctx: RequestContext): Promise<void> {
     await assertPm(ctx, ['pm_work_items', 'view'], 'ChatIdentity');
