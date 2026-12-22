@@ -22,6 +22,7 @@ import type { StoredPageContentData } from '@/lib/pm/pages/types';
 import { PAGE_PATHS } from '../use-pages';
 import { drawableContent } from './drawable-content';
 import { drawnPageExtensions } from './page-extensions';
+import { ReferenceProvider } from './references';
 import './page-text.css';
 
 export default function StoredPageText({ pageId }: { pageId: string }) {
@@ -34,10 +35,10 @@ export default function StoredPageText({ pageId }: { pageId: string }) {
     // Something was stored that cannot be shown: never told as an empty page.
     if (!data.content && data.contentUpdatedAt) return <ErrorState title={t('storedFailed')} onRetry={() => void mutate()} />;
     if (!drawable) return <p className="text-sm text-content-muted">{tPages('noContent')}</p>;
-    return <Shown key={data.contentUpdatedAt ?? ''} content={drawable.content} leftOut={drawable.leftOut} label={t('storedAria')} />;
+    return <Shown key={data.contentUpdatedAt ?? ''} pageId={pageId} content={drawable.content} leftOut={drawable.leftOut} label={t('storedAria')} />;
 }
 
-function Shown({ content, leftOut, label }: { content: Record<string, unknown>; leftOut: boolean; label: string }) {
+function Shown({ pageId, content, leftOut, label }: { pageId: string; content: Record<string, unknown>; leftOut: boolean; label: string }) {
     const t = useTranslations('modules.pm.pages.editor');
     const extensions = useMemo(() => drawnPageExtensions(), []);
     const editor = useEditor({
@@ -50,7 +51,9 @@ function Shown({ content, leftOut, label }: { content: Record<string, unknown>; 
     return (
         <Card elevation="inset" density="none">
             {leftOut && <InlineNotice variant="warning">{t('leftOut')}</InlineNotice>}
-            <EditorContent editor={editor} />
+            <ReferenceProvider editor={editor} pageId={pageId}>
+                <EditorContent editor={editor} />
+            </ReferenceProvider>
         </Card>
     );
 }

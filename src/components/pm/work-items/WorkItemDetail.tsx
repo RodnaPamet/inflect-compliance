@@ -60,6 +60,7 @@ import { SubItemsPanel } from './detail/SubItemsPanel';
 import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
 
 /** The review section, with its dialogs, loads apart from the page (A13d). */
+const MentionedInPages = dynamic(() => import('./detail/page-panels').then((m) => m.MentionedInPages), { ssr: false });
 const LazyReviewSteps = dynamic(() => import('./detail/ReviewSteps').then((m) => m.ReviewSteps), {
     ssr: false,
     loading: () => <Skeleton className="h-20 w-full" />,
@@ -386,6 +387,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     <div className="space-y-section">
                         <RelationsPanel workItemId={item.id} canEdit={mayEdit} />
                         <LinksPanel workItemId={item.id} canEdit={mayEdit} />
+                        <MentionedInPages workItemId={item.id} />
                     </div>
                 );
             case 'comments':
