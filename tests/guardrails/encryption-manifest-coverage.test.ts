@@ -123,6 +123,13 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "the browser's or the person's.",
     'Attachment.commentId': "A comment's id (Islestone module A31a), never its text.",
     'FileUpload.commentId': "A comment's id (Islestone module A31a), never its text.",
+    'ErpSalesDocument.contentHash':
+        'The hex SHA-256 of a sales document\'s canonical frozen content (Inflect Business P16.1), never the ' +
+        'content: frozen by the document trigger and recomputed on every rendering to prove the stored ' +
+        'document is the one issued, so it must be plaintext.',
+    'ErpSalesDocument.noteReason':
+        'A closed code (PRICE_CHANGE, RETURN, DISCOUNT, CANCELLATION, ERROR_CORRECTION) naming why a debit or ' +
+        'credit note was issued (Inflect Business P16.1); never free text, and a statutory field of the note.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +

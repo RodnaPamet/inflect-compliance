@@ -1146,6 +1146,12 @@ api	erp/routed-sources	GET	REFUSE	REFUSE	REFUSE
 api	erp/routed-sources	POST	REFUSE	REFUSE	REFUSE
 api	erp/routed-sources/[sourceId]/external-result	POST	REFUSE	REFUSE	REFUSE
 api	erp/routed-sources/[sourceId]/review	POST	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents	GET	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents	POST	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]/document	GET	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]/notes	POST	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]/void	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	GET	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers/[supplierId]	GET	REFUSE	REFUSE	REFUSE

@@ -4253,3 +4253,43 @@ enum ErpRoutingStatus {
 
   @@schema("public")
 }
+
+/// What an ERP sales document is (Inflect Business P16.1).
+enum ErpSalesDocumentKind {
+  INVOICE
+  DEBIT_NOTE
+  CREDIT_NOTE
+
+  @@schema("public")
+}
+
+/// HELD is never numbered; ISSUED is numbered; VOIDED keeps its number.
+enum ErpSalesDocumentStatus {
+  HELD
+  ISSUED
+  VOIDED
+
+  @@schema("public")
+}
+
+/// How the buyer settles a sale, by its actual settlement mechanism.
+enum ErpPaymentChannel {
+  BANK_TRANSFER
+  LICENSED_POSTAL_TRANSFER
+  CASH
+  CARD
+  COURIER_CASH
+  NOT_CLASSIFIED
+
+  @@schema("public")
+}
+
+/// What a sale's settlement means under Наредба Н-18.
+enum ErpFiscalTreatment {
+  NO_RECEIPT
+  FISCAL_RECEIPT
+  STORNO_RECEIPT
+  NOT_CLASSIFIED
+
+  @@schema("public")
+}
