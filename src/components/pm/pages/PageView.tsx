@@ -11,7 +11,9 @@
  * `./comments/PageCommentsPanel.tsx`) and meet the editor through one bridge.
  * Every reader has its versions (A27b), its Markdown file and its print view
  * (A27c); the last two are recorded as exports, so nothing prefetches them.
+ * Beside the title stand the other people who have it open (A28c).
  */
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
@@ -25,6 +27,7 @@ import type { PageData, PageDetail, PageTreeOption } from '@/lib/pm/pages/types'
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
+import { LazyPageHereNow } from '../presence/lazy-here-now';
 import type { CommentBridgeSlot } from './comments/comment-bridge';
 import { PageBodySlot } from './editor/PageBodySlot';
 import { MovePageDialog } from './MovePageDialog';
@@ -58,6 +61,8 @@ export function PageView({
     const [moving, setMoving] = useState<PageData | null>(null);
     // One slot a page; whichever of the editor and the panel loads first puts the bridge in it.
     const [comments] = useState<CommentBridgeSlot>(() => ({}));
+    // The page's own connection while it is open, whose awareness says who is here (A28c).
+    const [connection, setConnection] = useState<HocuspocusProvider | null>(null);
     const tree = treeKeyOf(scope);
     const treeHref = scope.kind === 'project' ? tenantHref(`/pm/projects/${encodeURIComponent(scope.keyPrefix)}/pages`) : tenantHref('/pm/pages');
 
@@ -75,7 +80,14 @@ export function PageView({
             back={back}
             breadcrumbs={breadcrumbs}
             title={page.title}
-            meta={scope.kind === 'project' && scope.archived ? <span className="text-xs text-content-muted">{t('archived')}</span> : undefined}
+            meta={
+                (scope.kind === 'project' && scope.archived) || connection ? (
+                    <span className="flex flex-wrap items-center gap-tight">
+                        {scope.kind === 'project' && scope.archived && <span className="text-xs text-content-muted">{t('archived')}</span>}
+                        {connection && <LazyPageHereNow provider={connection} />}
+                    </span>
+                ) : undefined
+            }
             actions={
                 <span className="flex flex-wrap gap-tight">
                     <PageWatchButton pageId={page.id} />
@@ -106,7 +118,7 @@ export function PageView({
                 <Heading level={2} id="pm-page-body-heading" className="sr-only">
                     {t('bodyHeading')}
                 </Heading>
-                <PageBodySlot pageId={page.id} comments={comments} />
+                <PageBodySlot pageId={page.id} comments={comments} onProvider={setConnection} />
             </section>
             <section aria-labelledby="pm-page-subpages-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-subpages-heading">
