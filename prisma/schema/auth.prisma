@@ -610,6 +610,9 @@ model Tenant {
   pmChecklistVersions       ChecklistVersion[]
   pmChecklistSections       ChecklistSection[]
   pmChecklistChecks         ChecklistCheck[]
+  pmChecklistRecords        ChecklistRecord[]
+  pmCheckResults            CheckResult[]
+  pmChecklistSignOffs       ChecklistSignOff[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1686,6 +1689,8 @@ model User {
   pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
   pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
   pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
+  /// Islestone module A33b: the checklist sections the person is named to sign.
+  pmChecklistSignOffs        ChecklistSignOff[] @relation("PmChecklistSignOffSigner")
   /// Islestone module A20b: the person's own billable rates.
   pmBillableRates            BillableRate[]     @relation("PmBillableRateMember")
   pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")

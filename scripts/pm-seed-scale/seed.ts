@@ -20,7 +20,8 @@
  *
  * Each feature area adds its rows beside its tables (A2 the configuration and
  * the work items, `./work.ts`; A24 the pages, `./pages.ts`; A26a what they name,
- * `./references.ts`; A31b the files, `./attachments.ts`; later areas the activity, …) and extends
+ * `./references.ts`; A31b the files, `./attachments.ts`; A33b the checklists and their records, `./checklists.ts`;
+ * later areas the activity, …) and extends
  * `verifyShape` with them.
  */
 import { randomUUID } from 'node:crypto';
@@ -34,6 +35,7 @@ import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 
 import { ensureAttachments, verifyAttachments } from './attachments';
+import { ensureChecklists, verifyChecklists } from './checklists';
 import { ensurePageComments, verifyPageComments } from './page-comments';
 import { ensurePages, verifyPages } from './pages';
 import { ensurePageReferences, verifyPageReferences } from './references';
@@ -111,6 +113,7 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
         problems.push(...(await verifyPageReferences(tenant.id, slug)));
         problems.push(...(await verifyPageComments(tenant.id, slug)));
         problems.push(...(await verifyAttachments(tenant.id, slug)));
+        problems.push(...(await verifyChecklists(tenant.id, slug)));
     }
     return problems;
 }
@@ -129,6 +132,7 @@ async function main(): Promise<void> {
             await ensurePageReferences(tenantId, slug, writers);
             await ensurePageComments(tenantId, slug, writers);
             await ensureAttachments(tenantId, slug, writers);
+            await ensureChecklists(tenantId, slug, writers);
         }
     }
     const problems = await verifyShape(shape);

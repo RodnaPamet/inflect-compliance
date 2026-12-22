@@ -16,6 +16,10 @@
 //  workspace's), the deferred trigger `checklist_version_not_empty` (zero is
 //  never complete), row-level security with the module-visibility policy, and
 //  the grants (no DELETE for `app_user` on any table here).
+//
+//  A record is one run of one version in a project, with each check's result
+//  and each section's sign-off (A33b, migration
+//  `20270120110000_pm_checklist_records`).
 // ─────────────────────────────────────────────────────────────────
 
 /// A checklist (ADR 0006 "Checklist"; never Template, Inspection or Form): its
@@ -80,6 +84,7 @@ model ChecklistVersion {
   tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   checklist Checklist          @relation(fields: [checklistId, tenantId], references: [id, tenantId], onDelete: Cascade)
   sections  ChecklistSection[]
+  records   ChecklistRecord[]
 
   @@unique([id, tenantId])
   /// Target of a record's key `(versionId, checklistId, tenantId)`.
@@ -117,6 +122,8 @@ model ChecklistSection {
   tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   version ChecklistVersion @relation(fields: [versionId, tenantId], references: [id, tenantId], onDelete: Cascade)
   checks  ChecklistCheck[]
+
+  signOffs ChecklistSignOff[]
 
   @@unique([id, versionId, tenantId])
   @@unique([versionId, sectionKey])
@@ -157,12 +164,195 @@ model ChecklistCheck {
 
   tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   section ChecklistSection @relation(fields: [sectionId, versionId, tenantId], references: [id, versionId, tenantId], onDelete: Cascade)
+  results CheckResult[]
 
   @@unique([id, versionId, tenantId])
   @@unique([versionId, checkKey])
   @@unique([versionId, position])
   /// A version's checks in order.
   @@index([tenantId, versionId, position])
+  /// The section's key.
+  @@index([tenantId, sectionId])
+  @@schema("pm")
+}
+
+/// A record's life: one way out of Started, and never back.
+enum ChecklistRecordStatus {
+  STARTED
+  COMPLETED
+  CANCELLED
+
+  @@schema("pm")
+}
+
+/// What a check answered (ADR 0006 "Check result": Pass, Fail, Not applicable).
+enum CheckResultValue {
+  PASSED
+  FAILED
+  NOT_APPLICABLE
+
+  @@schema("pm")
+}
+
+/// One run of one checklist version in a project (Islestone's ADR 0018, ADR 0006
+/// "Checklist record"; never Run, Execution, Inspection or Audit). Not a work item.
+///
+/// What Prisma cannot declare lives in migration
+/// `20270120110000_pm_checklist_records`: the CHECKs pairing the status
+/// with its stamps, the name's length, the triggers
+/// `checklist_record_frozen`, `check_result_frozen`,
+/// `check_result_on_record_version` and `checklist_sign_off_one_way`,
+/// and the move marker (`app.checklist_record_move`). `app_user` holds no
+/// DELETE on any of the three tables: a record is cancelled, never
+/// deleted; its rows go only with its project or its workspace. Files as a
+/// result's evidence join with the attachments' own area (A31b).
+model ChecklistRecord {
+  id                          String                @id @default(cuid())
+  tenantId                    String
+  /// Always set: `(projectId, tenantId)` → `Project`, cascading with its hard
+  /// delete.
+  projectId                   String
+  /// The version it runs, with its checklist: `(versionId, checklistId,
+  /// tenantId)` → `ChecklistVersion(id, checklistId, tenantId)`, NO ACTION so
+  /// a project's or a workspace's cascade passes. Changed only by the move
+  /// (Islestone's decision 468), under the move marker.
+  checklistId                 String
+  versionId                   String
+  /// The work item it was run against: a plain column, no FK (the item's
+  /// purge leaves the record). Fixed at the start.
+  workItemId                  String?
+  /// Plaintext, sanitised, at most 200 characters (CHECK).
+  name                        String?
+  status                      ChecklistRecordStatus @default(STARTED)
+  /// Who is told when it completes: `(recipientListId, tenantId)`
+  /// → `RecipientList`, NO ACTION (lists are never deleted).
+  recipientListId             String?
+  /// Actor stamps: plain columns, no FK.
+  startedByUserId             String
+  startedAt                   DateTime              @default(now())
+  completedByUserId           String?
+  completedAt                 DateTime?
+  cancelledByUserId           String?
+  cancelledAt                 DateTime?
+  /// Encrypted (the manifest), sanitised, at most 2,000 characters.
+  cancelReason                String?
+  /// Set at completion: SHA-256 (hex) of the record's canonical content.
+  contentHash                 String?
+  /// A completed record of the same checklist and project this one
+  /// corrects: a plain column, checked when it is named.
+  supersedesChecklistRecordId String?
+  /// The `If-Match` token of the record's own writes.
+  version                     Int                   @default(1)
+  updatedAt                   DateTime              @updatedAt
+
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project          Project            @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  checklistVersion ChecklistVersion   @relation(fields: [versionId, checklistId, tenantId], references: [id, checklistId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  recipientList    RecipientList?     @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  results          CheckResult[]
+  signOffs         ChecklistSignOff[]
+
+  @@unique([id, tenantId])
+  /// A project's records by status, newest first; the Records tab.
+  @@index([tenantId, projectId, status, startedAt])
+  /// One checklist's records, newest first.
+  @@index([tenantId, checklistId, startedAt])
+  /// The records run against an item.
+  @@index([tenantId, workItemId])
+  /// Completed records by time (the tab's date filter).
+  @@index([tenantId, status, completedAt])
+  /// The version's key.
+  @@index([tenantId, versionId])
+  /// The recipient list's key.
+  @@index([tenantId, recipientListId])
+  @@schema("pm")
+}
+
+/// One check's result in one record (ADR 0006 "Check result"; never
+/// Answer, Response or Outcome). At most one per check; a check with no row
+/// has no result. Written only by `recordCheckResult`; repointed or marked
+/// removed only by the move (`tests/guards/pm-checklist-result-seam.test.ts`).
+model CheckResult {
+  id                     String           @id @default(cuid())
+  tenantId               String
+  recordId               String
+  /// The check of a version: `(checkId, versionId, tenantId)` →
+  /// `ChecklistCheck(id, versionId, tenantId)`, NO ACTION. The record's
+  /// current version for a live result (the trigger
+  /// `check_result_on_record_version`); the version it was left on for
+  /// one a move removed.
+  versionId              String
+  checkId                String
+  /// NULL on a live result. Set by a move whose new version has no check of
+  /// this result's key: kept, read-only, not counted (Islestone's decision 468).
+  removedInVersionNumber Int?
+  value                  CheckResultValue
+  /// Encrypted (the manifest), sanitised plain text, at most 4,000
+  /// characters; no mention is recorded from it.
+  remark                 String?
+  /// The failure item: a plain column, no FK. Kept when the
+  /// value later changes.
+  workItemId             String?
+  /// True when this result created the item (CHECK: only with an item).
+  workItemOpenedHere     Boolean          @default(false)
+  /// An actor stamp: a plain column, no FK.
+  recordedByUserId       String
+  recordedAt             DateTime         @default(now())
+  /// The `If-Match` token of one result (0 while no row exists).
+  version                Int              @default(1)
+
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  record      ChecklistRecord @relation(fields: [recordId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  check       ChecklistCheck  @relation(fields: [checkId, versionId, tenantId], references: [id, versionId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([id, tenantId])
+  @@unique([recordId, checkId])
+  /// A record's results.
+  @@index([tenantId, recordId])
+  /// The item's "Opened from" read.
+  @@index([tenantId, workItemId])
+  /// The check's key.
+  @@index([tenantId, checkId])
+  @@schema("pm")
+}
+
+/// A section's sign-off in one record (ADR 0006 "Sign-off"; never
+/// Approval or Signature): one row per section that needs one in the
+/// record's current version, made when the record starts or moves.
+/// One-way (the trigger `checklist_sign_off_one_way`): a signed row never
+/// changes; a move supersedes the rows of the version it leaves.
+model ChecklistSignOff {
+  id                   String    @id @default(cuid())
+  tenantId             String
+  recordId             String
+  /// The section of a version: `(sectionId, versionId, tenantId)` →
+  /// `ChecklistSection(id, versionId, tenantId)`, NO ACTION.
+  versionId            String
+  sectionId            String
+  /// The named person (Islestone's decision 471); NULL when nobody is named (they left the workspace).
+  signerUserId         String?
+  /// Set once, by the signer (Islestone's decision 472).
+  signedByUserId       String?
+  signedAt             DateTime?
+  /// SHA-256 (hex) of the section's results as signed.
+  resultsHash          String?
+  /// Set once, by a move, on the rows of the version the record leaves.
+  supersededAt         DateTime?
+  /// On a row a move made for a section whose sign-off carried: the
+  /// superseded row it copies. A plain column.
+  carriedFromSignOffId String?
+  createdAt            DateTime  @default(now())
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  record  ChecklistRecord  @relation(fields: [recordId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  section ChecklistSection @relation(fields: [sectionId, versionId, tenantId], references: [id, versionId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  signer  User?            @relation("PmChecklistSignOffSigner", fields: [signerUserId], references: [id], onDelete: SetNull)
+
+  @@unique([recordId, sectionId])
+  /// A record's sign-offs.
+  @@index([tenantId, recordId])
+  /// The sign-offs naming a person (member removal; "waiting for me").
+  @@index([tenantId, signerUserId])
   /// The section's key.
   @@index([tenantId, sectionId])
   @@schema("pm")

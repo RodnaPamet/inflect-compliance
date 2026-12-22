@@ -1040,6 +1040,9 @@ enum NotificationType {
   PM_PAGE_COMMENTED
   PM_FILE_QUARANTINED
   PM_FILE_UNCHECKED
+  // A33b, readers-first: a sign-off asked of a person, and a completed record.
+  PM_CHECKLIST_SIGN_OFF_REQUESTED
+  PM_CHECKLIST_RECORD_COMPLETED
 
   @@schema("public")
 }
@@ -1141,6 +1144,9 @@ enum EmailNotificationType {
   PM_WORK_ITEM_REVIEW_RETURNED
   PM_TIMESHEET_RETURNED
   PM_PAGE_MENTIONED
+  // A33b, readers-first.
+  PM_CHECKLIST_SIGN_OFF_REQUESTED
+  PM_CHECKLIST_RECORD_COMPLETED
 
   @@schema("public")
 }
