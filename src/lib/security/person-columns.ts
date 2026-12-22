@@ -266,6 +266,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Milestone.name': "A PM module project milestone's name.",
     'PageVersion.name': "The name a person gave a saved version of a PM module page.",
     'WorkItemTemplate.name': "A PM module project item template's name.",
+    'PmAutomationRule.name': "A PM module automation rule's name (Islestone module A35a).",
     'WorkItemReviewStep.name': "A PM module work item's review step's name (A13a).",
     'Checklist.name': "A PM module checklist's name (A33a).",
     'ChecklistVersion.name': "The name a PM module checklist's version was saved under (A33a).",
