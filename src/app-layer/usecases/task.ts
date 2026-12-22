@@ -41,6 +41,7 @@ import {
     REVIEWER_ELIGIBILITY_SELECT,
 } from './task-reviewer-eligibility';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { refuseModuleTaskWrite } from './task-module';
 
 // Every tasks route reaches the domain through this module (see
@@ -1321,7 +1322,8 @@ export async function assignTask(ctx: RequestContext, taskId: string, assigneeUs
  * title, key and tenant slug. That is both a cross-tenant disclosure and a
  * user-id existence oracle (mail sent vs not). Joining through
  * TenantMembership makes the notification reachable only for someone who
- * is genuinely in this tenant.
+ * is genuinely in this tenant, and the role term only for someone who may open
+ * the task.
  */
 async function resolveTaskAssignmentEmailParties(
     db: PrismaTx,
@@ -1333,6 +1335,7 @@ async function resolveTaskAssignmentEmailParties(
             userId: assigneeUserId,
             tenantId: ctx.tenantId,
             status: 'ACTIVE',
+            role: { notIn: [...CONFINED_ROLES] },
         },
         select: { user: { select: { email: true, name: true } } },
     });

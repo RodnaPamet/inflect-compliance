@@ -31,6 +31,7 @@ import type { PrismaClient } from '@prisma/client';
 import { logger } from '@/lib/observability/logger';
 import { runInTenantContext } from '@/lib/db-context';
 import { dayIn, dayAsDate, releaseFailureOf, type ReleaseFailure } from '@/lib/audit-evidence-requests/release';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { buildTenantSystemJobContext, resolveMemberContextWithReason } from '../context-system';
 import { openEvidenceRequests, recordReleaseFailureInTx } from '../usecases/audit-evidence-requests';
 import { createEvidenceRequestNotifications } from '../notifications/evidence-request';
@@ -251,7 +252,13 @@ async function recordFailure(
     const activeIds = new Set(
         (
             await db.tenantMembership.findMany({
-                where: { tenantId: d.tenantId, userId: { in: recipients }, status: 'ACTIVE' },
+                // The request is still a draft, which a confined role never sees.
+                where: {
+                    tenantId: d.tenantId,
+                    userId: { in: recipients },
+                    status: 'ACTIVE',
+                    role: { notIn: [...CONFINED_ROLES] },
+                },
                 select: { userId: true },
                 take: recipients.length,
             })

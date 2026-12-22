@@ -96,7 +96,11 @@ beforeEach(() => {
     mockApprovalRepo.supersedePending.mockResolvedValue({ count: 0 });
     mockApprovalRepo.request.mockResolvedValue({ id: 'a-new' });
     mockDb.user = { findUnique: jest.fn().mockResolvedValue({ name: 'Requester', email: 'req@example.test' }) };
-    mockDb.tenantMembership = { findMany: jest.fn().mockResolvedValue([]) };
+    mockDb.tenantMembership = {
+        findMany: jest.fn().mockResolvedValue([]),
+        // The requester, read through their membership when the decision is emailed.
+        findFirst: jest.fn().mockResolvedValue({ user: { name: 'Requester', email: 'req@example.test' } }),
+    };
     mockDb.policyVersion = { findFirst: jest.fn().mockResolvedValue({ createdById: 'u-author' }) };
     mockDb.policy = { update: jest.fn() };
     mockDb.policyAcknowledgementAssignment = { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn() };

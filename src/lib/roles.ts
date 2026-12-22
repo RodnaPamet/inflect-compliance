@@ -231,6 +231,25 @@ export function ownerManagedSessionRevokeMessage(role: string): string {
  */
 export const BUILT_IN_SCOPE_ROLES = ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT'] as const satisfies readonly Role[];
 
+/**
+ * The roles that reach one namespace of their own and hold nothing outside it
+ * (`EXTERNAL_AUDITOR`: `external-audit/`, `CLIENT`: `client/`).
+ *
+ * Whoever addresses a person as a member of the workspace leaves these out: a
+ * sender choosing whom to email or ring about the workspace's own records, a
+ * job picking an accountable person, a grant that would reach nothing. Records
+ * go on naming somebody who has since come back in one of these roles, so an
+ * ACTIVE membership alone does not say they may read what the notice is about.
+ * A Client IS told of the evidence it was asked for; that sender names the role
+ * itself. `tests/guards/workspace-notice-recipients-name-a-role.test.ts` asks
+ * every recipient read which roles it admits.
+ */
+export const CONFINED_ROLES = ['EXTERNAL_AUDITOR', 'CLIENT'] as const satisfies readonly Role[];
+
+export function isConfinedRole(role: string): boolean {
+    return (CONFINED_ROLES as readonly string[]).includes(role);
+}
+
 export function mayCarryCustomRole(role: string): boolean {
     return !(BUILT_IN_SCOPE_ROLES as readonly string[]).includes(role);
 }

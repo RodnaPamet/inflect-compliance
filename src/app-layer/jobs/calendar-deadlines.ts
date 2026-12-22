@@ -336,6 +336,7 @@ async function scanEvidenceRequests(
         if (!classified) continue;
         rowsEmitted++;
         const people = [...new Set([...r.requesters, ...r.requestees].map((p) => p.userId))].sort();
+        const asked = new Set(r.requestees.map((p) => p.userId));
         for (const ownerUserId of people) {
             items.push({
                 entityType: 'AUDIT_EVIDENCE_REQUEST',
@@ -347,6 +348,7 @@ async function scanEvidenceRequests(
                 dueDate: r.dueDate.toISOString(),
                 daysRemaining: classified.daysRemaining,
                 ownerUserId,
+                ...(asked.has(ownerUserId) ? { askedOfOwner: true as const } : {}),
             });
         }
     }

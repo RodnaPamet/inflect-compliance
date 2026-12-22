@@ -13,6 +13,7 @@ import {
 } from '../policies/policy.policies';
 import { logEvent } from '../events/audit';
 import { enqueueEmail } from '../notifications/enqueue';
+import { resolveWorkspaceRecipient } from '../notifications/workspace-recipient';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
 import { notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
@@ -900,17 +901,15 @@ export async function decidePolicyApproval(ctx: RequestContext, policyId: string
             metadata: { approvalId, decision: decision.decision, comment: comment || null, ...(isRevisionReview ? { revisionReview: true } : {}) },
         });
 
-        // Notify the requester about the decision
+        // Notify the requester about the decision, while they are still
+        // somebody the workspace writes to about its policies.
         try {
-            const requester = await db.user.findUnique({
-                where: { id: approval.requestedByUserId },
-                select: { email: true, name: true },
-            });
+            const requester = await resolveWorkspaceRecipient(db, ctx.tenantId, approval.requestedByUserId);
             const decider = await db.user.findUnique({
                 where: { id: ctx.userId },
                 select: { name: true },
             });
-            if (requester?.email) {
+            if (requester) {
                 const emailType = decision.decision === 'APPROVED' ? 'POLICY_APPROVED' as const : 'POLICY_REJECTED' as const;
                 await enqueueEmail(db, {
                     tenantId: ctx.tenantId,

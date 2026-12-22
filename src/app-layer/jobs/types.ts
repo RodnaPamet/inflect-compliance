@@ -150,6 +150,12 @@ export interface DueItem {
     daysRemaining: number;
     /** Owner user ID (for notification routing), if known */
     ownerUserId?: string;
+    /**
+     * The owner was ASKED for this item (an evidence request put to them). It
+     * is the one kind a Client is told about, so a digest leaves out of a
+     * Client's email every item that does not say so.
+     */
+    askedOfOwner?: true;
 }
 
 // ─── Job Payload Definitions ───

@@ -22,11 +22,10 @@ import type { Role } from '@prisma/client';
 
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import type { ModuleRoleLayer } from '@/lib/modules/role-layers';
+import { isConfinedRole } from '@/lib/roles';
 
 /** The option that stands for "no row": the default from the inflect role. */
 export const MODULE_ROLE_DEFAULT = 'DEFAULT';
-
-const CONFINED_ROLES: readonly string[] = ['EXTERNAL_AUDITOR', 'CLIENT'];
 
 export type ModuleRoleMember = {
     id: string;
@@ -76,7 +75,7 @@ export function ModuleRoleCell({
         [t, layer, defaultRole, ownerRole, canManageOwnerRoles],
     );
 
-    const fixed = member.role === 'OWNER' || CONFINED_ROLES.includes(member.role);
+    const fixed = member.role === 'OWNER' || isConfinedRole(member.role);
     const editable =
         canManageMembers &&
         !fixed &&

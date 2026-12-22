@@ -1242,6 +1242,14 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+- **A read that turns members into recipients names the role.** A person
+  re-invited as an External auditor or a Client can still be named on older
+  records, and opens none of them, so the read carries
+  `role: { notIn: [...CONFINED_ROLES] }` (`src/lib/roles.ts`), or one stored
+  person goes through `resolveWorkspaceRecipient`. The exception is an evidence
+  request: a Client hears of one it is asked for (`mayHearOfEvidenceRequest`).
+  `tests/guards/workspace-notice-recipients-name-a-role.test.ts` holds it, with
+  no exemption list.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **A role-layered module's keys come from the person's role WITHIN the module**
   (owner decision 802; the Islestone module map, section 5; today only PM). The
