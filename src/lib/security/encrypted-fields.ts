@@ -218,6 +218,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  `repositories/pm/CalendarSyncRepository.ts` is its only reader and writer.
     CalendarConnection: ['tokenEncrypted'],
 
+    // ─── The Islestone module's files (A31a) ─────
+    //  A file's name is what the person called it, and an allowance's reason is
+    //  free text. Everything else of a file is an id, a size, a hash or a type.
+    StoredFile: ['fileName', 'allowReason'],
+    FileUpload: ['fileName'],
+
     // ─── Work IQ delegated token (Agent 365 Step 5) ─────
     //  A member's Microsoft access token, issued for the customer's blueprint,
     //  held for ONE run and deleted when that run settles (owner decision of

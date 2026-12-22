@@ -1156,7 +1156,7 @@ sub-phases it brings and its rough size.
 | A28 (built) | Live views and presence | 4.3b–c | M |
 | A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
-| A31 | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
+| A31 (in three parts; the first is built) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
 | A33 | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
@@ -4364,6 +4364,62 @@ As built (A23d, the dashboards page; A23 is complete):
   on a phone, where the grid is a stack.
 - **As in Islestone**: a widget stored in a form this version cannot read shows a
   sentence, and the next layout change leaves it out.
+
+As built (A31a, files on the server: the model, the upload, the check; A31 is
+Islestone's 4.4a and 4.4b in three parts: a, this; b, attachments on items and
+comments as people read, download, preview and remove them; c, the browser):
+- **Off everywhere** until the deployment sets `PM_FILES=1`. Closed, every file
+  route is a 404 and no file job reads anything. Islestone opens files as soon as
+  a store is configured; here Platform's store always is, while the check also
+  needs a staging directory that `app` and `worker` share. A production process
+  with the switch and no `PM_FILE_UPLOAD_STAGING_PATH`, `CLAMAV_HOST` or store
+  does not start.
+- **What is Platform's**: the store and its credentials (`src/lib/storage`, local
+  or S3; an object is read and deleted by the provider that wrote it), the
+  scanner's client (`av-scan.ts`, which now takes a time limit and no longer
+  waits for ever on a daemon that hangs up), the `clamav` service (pinned by
+  digest at 1.4.7, decision 826), encryption, the job runner and the workspace
+  purge. **What is the module's**: `StoredFile`, `Attachment`, `FileUpload`, the
+  workspace's counter, its limits and its removal queue (schema `pm`), and the
+  rules below. `FileRecord` and the evidence routes are not used.
+- **An upload** is tus (`@tus/server`, chunks that resume) into the staging
+  directory. The route reads the size and the name, asks the item's own key
+  (`pm_work_items.edit`, or `.comment` for a comment's file), reserves the bytes
+  on the workspace's counter under its lock, and only then hands the request to
+  tus under the row's id. 100 MB a file and 10 GB a workspace unless the
+  deployment says otherwise (`PM_FILE_MAX_BYTES`, `PM_FILE_WORKSPACE_MAX_BYTES`)
+  or an administrator sets less; 200 files an item, 20 a comment, 60 starts an
+  hour and 600 chunks a minute a person. Anyone else's upload is a 404.
+- **The check** (`pm-file-check`) reads the type from the bytes, never from the
+  browser or the name; refuses programs, installers and scripts (decision 454);
+  scans; and writes the object under `pm-files/` when clean, under `pm-held/`
+  when malware was found or the scanner could not look inside. No answer is
+  asked again after 1, 5, 30, 120 and 360 minutes, then held. A file is never
+  called clean without a scan, whatever `AV_SCAN_MODE` says.
+- **Every byte has an end.** `pm-file-sweep` (each quarter of an hour, through
+  Platform's dispatch) queues checks nobody took, ends uploads older than a day
+  and deletes the objects of deleted files, which a trigger queued.
+  `pm-attachment-purge` (nightly) deletes attachments removed, and held files
+  nobody allowed, 30 days before. Platform's purge of a deleted workspace runs
+  the module's new hook (`tenant-purge-hooks.ts`): its staged chunks and its
+  objects go too, and an object the store refuses is tried again by the next run.
+- **Before a deployment sets the switch**: apply `deploy/docker-compose.prod.yml`
+  (the pinned scanner, `PM_FILE_UPLOAD_STAGING_PATH` on `app` and `worker`, on
+  the volume both mount). Two files at the 100 MB ceiling add about 200 MB to a
+  worker whose measured peak is 452 MB of its 768.
+- **The audit** holds ids, byte counts and the scanner's signature, never a
+  file's name, type, hash or key. Names are encrypted at rest.
+- Differences from Islestone: a refused upload's row, which holds a name, ends
+  after a day (theirs stays); the caps are read under the counter's lock, so two
+  starts never both take the last place; a check reads its file into memory once
+  (theirs streams it three times), at most two at once a worker; a check that
+  cannot be queued at the finish is left to the sweep (theirs fails the upload);
+  a resume probe (`HEAD`) has no budget of its own, because Platform's wrapper
+  limits writes only.
+- **Not here yet**: files on pages and canvases, an image in a page, "Allow this
+  file" and the re-check (A32; the allowance's columns are in the table); the
+  files of an intake email (Islestone's 4.4d, no row in this map); file names in
+  search (A11, decision 841); a check result's evidence (A33).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
