@@ -51,7 +51,7 @@ import {
 } from '@/app-layer/usecases/inherited-control-data';
 import { getFinding } from '@/app-layer/usecases/finding';
 import { getIncident } from '@/app-layer/usecases/incident';
-import { getPolicy } from '@/app-layer/usecases/policy';
+import { getPolicy, updatePolicyMetadata } from '@/app-layer/usecases/policy';
 import { listPolicyEvidenceItems } from '@/app-layer/usecases/policy-evidence';
 
 const prisma = new PrismaClient({
@@ -231,6 +231,12 @@ describeFn('a role that may not view evidence', () => {
         expect(seen.includes(TITLE)).toBe(true);
         const withheld = JSON.stringify(await RECORDS_NAMING_EVIDENCE[name](blind()));
         expect(withheld.includes(TITLE)).toBe(false);
+    });
+
+    it('is answered a change to a policy without the evidence its checklist names', async () => {
+        const change = (ctx: RequestContext) => updatePolicyMetadata(ctx, id.policy, { description: 'Reviewed yearly' });
+        expect(JSON.stringify(await change(member('ADMIN'))).includes(TITLE)).toBe(true);
+        expect(JSON.stringify(await change(blind())).includes(TITLE)).toBe(false);
     });
 });
 

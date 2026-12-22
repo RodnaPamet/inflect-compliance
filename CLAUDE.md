@@ -1490,7 +1490,9 @@ new tenant-membership creation path).
   file's bytes or a signed URL to a member also asks `evidence.download`
   (`assertCanDownloadEvidence`, before `serveEvidenceFileInTx`), never the coarse
   `canRead`. A surface that is ABOUT evidence refuses; one that shows it beside a
-  control, a risk or another record leaves it out (`canReadEvidence`). No route
+  control, a risk or another record leaves it out (`canReadEvidence`). A task's
+  link list and an audit's evidence request still name a linked record by its
+  title, under their own keys. No route
   serves a file by its storage key, and the local storage provider has no signed
   URL: a file is reached through the record that holds it. An access review's
   own page serves its closing report under `access_reviews.view`.
