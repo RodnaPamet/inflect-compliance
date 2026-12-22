@@ -235,6 +235,9 @@ describe('an executor that computes a refusal must report one', () => {
             // store as an error that is not retried; the other two refuse
             // nothing: an object the store would not delete is counted failed
             // and kept for the next pass, and a failure throws.
+            // 101 since `pm-api-idempotency-purge` (Islestone module A37b),
+            // which refuses nothing: a row deleted first is not counted, and
+            // a failure throws.
             // 97 since `pm-search-index-rebuild` (Islestone module A11a), two
             // results: its one refusal (the admin who asked left or lost the
             // key) is an error that is not retried, and the run refuses nothing.
@@ -250,9 +253,9 @@ describe('an executor that computes a refusal must report one', () => {
             // execution, counted failed here. The sweep and the purge refuse
             // nothing: an event the queue would not take is counted failed and
             // kept for the next sweep; a failure throws.
-            callSites: 105,
+            callSites: 106,
             carryingASignal: 21,
-            withoutASignal: 84,
+            withoutASignal: 85,
         });
     });
 

@@ -79,6 +79,7 @@
     "smoke:prod": "node scripts/smoke-prod.mjs",
     "collab": "tsx scripts/collab.ts",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "openapi:pm": "tsx scripts/openapi-pm-v1.ts",
     "load:auth": "k6 run tests/load/auth.js",
     "load:lists": "k6 run tests/load/lists.js",
     "load:auth:50": "k6 run -e VUS=50 -e DURATION=2m tests/load/auth.js",

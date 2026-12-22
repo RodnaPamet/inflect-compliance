@@ -277,7 +277,7 @@ describeFn('mentions', () => {
             expect(await recorded(item.id)).toEqual([]);
         });
 
-        it('a person’s own create records its people; nobody else’s text does', async () => {
+        it('a person’s own create records its people, by hand or by their own key; nobody else’s text does', async () => {
             const item = await newItem('Review', { description: `For ${at('olive')}` }, as('max'));
             expect((await getWorkItem(owner(), item.id)).descriptionMentions).toEqual([users.olive]);
             expect(await rung(item.key)).toEqual([`olive: PM_WORK_ITEM_MENTIONED Max mentioned you in the description of ${item.key} "Review".`]);
@@ -298,7 +298,7 @@ describeFn('mentions', () => {
             for (const id of [templated.id, copy.id, byKey.id, byAgent.id, byJob.id]) {
                 const read = await getWorkItem(owner(), id);
                 expect(textOf(read.description)).toContain(at('max'));
-                expect(read.descriptionMentions).toEqual([]);
+                expect(read.descriptionMentions).toEqual(id === byKey.id ? [users.max] : []);
             }
         });
 

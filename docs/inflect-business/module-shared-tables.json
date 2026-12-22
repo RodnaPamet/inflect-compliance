@@ -48,6 +48,12 @@
       ],
       "reason": "The module's bells are Platform's notification rows, tagged with the module (owner decision 812): one writer (src/app-layer/notifications/pm/bells.ts), after each person's choice under the mute list is asked, and one repository of the module's own rows (PmInboxRepository: the daily digest reads them; the Inbox, A12f, reads the caller's own and marks them read or Done). As a service, PM would ask the notification service to ring named people with its own sentence, and for its own rows of a person."
     },
+    "TenantApiKey": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "GET /pm/v1/workspace answers the calling key's expiry with its workspace's slug and name (ApiKeyLimitRepository.callingKey, A37b). As a service, PM would be handed the verified key with those three."
+    },
     "Tenant": {
       "kinds": [
         "read"
