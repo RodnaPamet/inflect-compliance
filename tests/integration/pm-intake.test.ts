@@ -72,7 +72,16 @@ const ORG = `pm-int-org-${SUITE}`;
 const users: Record<string, string> = {};
 let orgId = '';
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
-const TABLES = ['ProjectIntake', 'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest'] as const;
+const TABLES = [
+    'ProjectIntake',
+    'IntakeNotifyMember',
+    'IntakeForm',
+    'IntakeRequest',
+    // A9c: intake by email and blocked senders.
+    'IntakeFollowUp',
+    'IntakeBlockedSender',
+    'IntakeInboundEmail',
+] as const;
 
 /** A context of `key` in `tenantId`, holding `pmRole`'s keys. */
 function as(key: string, pmRole: string | null, tenantId = A, inflectRole: Role = 'OWNER', heldModules: GrantedModuleId[] = ['PM']) {
@@ -168,7 +177,7 @@ describeFn('the PM intake', () => {
         it('app_user may not delete a project intake or a form, only requests and notify rows', async () => {
             const grants = await prisma.$queryRaw<Array<{ table_name: string; privilege_type: string }>>`
                 SELECT table_name, privilege_type FROM information_schema.role_table_grants
-                 WHERE table_schema = 'pm' AND grantee = 'app_user' AND table_name IN ('ProjectIntake', 'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest')`;
+                 WHERE table_schema = 'pm' AND grantee = 'app_user' AND table_name IN ('ProjectIntake', 'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'IntakeFollowUp', 'IntakeBlockedSender', 'IntakeInboundEmail')`;
             const by = (t: string) => grants.filter((g) => g.table_name === t).map((g) => g.privilege_type).sort();
             expect(by('ProjectIntake')).toEqual(['INSERT', 'SELECT', 'UPDATE']);
             expect(by('IntakeForm')).toEqual(['INSERT', 'SELECT', 'UPDATE']);
@@ -181,13 +190,20 @@ describeFn('the PM intake', () => {
                 SELECT conname FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
                  WHERE n.nspname = 'pm' AND contype = 'c' AND conname LIKE 'Intake%'`;
             expect(checks.map((c) => c.conname).sort()).toEqual([
+                'IntakeFollowUp_attachments_dropped_nonnegative',
+                'IntakeFollowUp_body_present',
                 'IntakeForm_daily_cap_range',
                 'IntakeForm_name_length',
+                'IntakeInboundEmail_dropped_has_outcome',
+                'IntakeInboundEmail_pending_has_no_outcome',
                 'IntakeRequest_accepted_has_item',
                 'IntakeRequest_address_with_hash',
+                'IntakeRequest_attachments_dropped_nonnegative',
                 'IntakeRequest_confirmed_was_requested',
                 'IntakeRequest_decided_when_decided',
                 'IntakeRequest_declined_has_reason',
+                'IntakeRequest_email_tokens',
+                'IntakeRequest_email_updates_need_verified',
                 'IntakeRequest_internal_has_requester',
                 'IntakeRequest_merged_has_one_target',
                 'IntakeRequest_not_merged_into_itself',
@@ -195,6 +211,7 @@ describeFn('the PM intake', () => {
                 'IntakeRequest_public_has_form',
                 'IntakeRequest_public_tokens',
                 'IntakeRequest_requester_from_outside',
+                'IntakeRequest_sender_check_with_email',
                 'IntakeRequest_snoozed_has_date',
                 'IntakeRequest_title_length',
                 'IntakeRequest_updates_need_address',
@@ -216,9 +233,51 @@ describeFn('the PM intake', () => {
                 [{ ...base, updatesConfirmedAt: new Date() }, 'confirmed_was_requested'],
                 [{ ...base, formTokenNonce: 'n'.repeat(22) }, 'public_tokens'],
                 [{ ...base, confirmTokenHash: 'h'.repeat(64) }, 'public_tokens'],
+                // A9c: a request by email.
+                [{ ...base, senderCheck: 'VERIFIED' }, 'sender_check_with_email'],
+                [{ ...base, channel: 'EMAIL', requesterUserId: null }, 'sender_check_with_email'],
+                [{ ...base, channel: 'EMAIL', senderCheck: 'FAILED' }, 'outside_names_no_member'],
+                [{ ...base, replyToken: 'r'.repeat(16) }, 'email_tokens'],
+                [{ ...base, sourceDedupeHash: 'd'.repeat(64) }, 'email_tokens'],
+                [{ ...base, attachmentsDropped: -1 }, 'attachments_dropped_nonnegative'],
+                [
+                    { ...base, channel: 'EMAIL', requesterUserId: null, senderCheck: 'NONE', requesterAddress: 'a@example.com', requesterAddressHash: 'h'.repeat(64), updatesRequested: true },
+                    'email_updates_need_verified',
+                ],
             ] as Array<[Record<string, unknown>, string]>) {
                 expect(await refusal(prisma.intakeRequest.create({ data: data as never }))).toContain(name);
             }
+        });
+
+        it('A9c: an address needs a token, a follow-up a text, a dropped delivery a reason; one block per address and scope', async () => {
+            const intakeKey = { projectId_tenantId: { projectId: otherProjectId, tenantId: A } };
+            await prisma.projectIntake.upsert({ where: intakeKey, create: { tenantId: A, projectId: otherProjectId, enabled: false }, update: {} });
+            expect(await refusal(prisma.projectIntake.update({ where: intakeKey, data: { emailEnabled: true } }))).toContain('ProjectIntake_email_needs_token');
+
+            const emailed = { tenantId: A, projectId: otherProjectId, channel: 'EMAIL' as const, title: 'Mail', senderCheck: 'NONE' as const, sourceDedupeHash: `${SUITE}-msg` };
+            const request = await prisma.intakeRequest.create({ data: emailed });
+            await expect(prisma.intakeRequest.create({ data: emailed })).rejects.toMatchObject({ code: 'P2002' });
+            const follow = { tenantId: A, requestId: request.id, followUpBody: 'x', sourceDedupeHash: `${SUITE}-f` };
+            expect(await refusal(prisma.intakeFollowUp.create({ data: { ...follow, followUpBody: '' } }))).toContain('IntakeFollowUp_body_present');
+            expect(await refusal(prisma.intakeFollowUp.create({ data: { ...follow, attachmentsDropped: -1 } }))).toContain('IntakeFollowUp_attachments_dropped_nonnegative');
+
+            const inbound = (n: number, data: Record<string, unknown>) =>
+                refusal(prisma.intakeInboundEmail.create({ data: { tenantId: A, projectId: otherProjectId, svixId: `${SUITE}-s${n}`, emailId: `${SUITE}-e${n}`, ...data } as never }));
+            expect(await inbound(1, { status: 'DROPPED' })).toContain('IntakeInboundEmail_dropped_has_outcome');
+            expect(await inbound(2, { status: 'FAILED' })).toContain('IntakeInboundEmail_dropped_has_outcome');
+            expect(await inbound(3, { outcome: 'BLOCKED' })).toContain('IntakeInboundEmail_pending_has_no_outcome');
+            expect(await inbound(4, { status: 'DROPPED', outcome: 'BLOCKED' })).toBe('written');
+
+            // A NULL project is not distinct here: a partial unique index keeps one workspace-wide block per address.
+            const block = (blockedProjectId: string | null) => prisma.intakeBlockedSender.create({ data: { tenantId: A, projectId: blockedProjectId, addressHash: `${SUITE}-h`, createdByUserId: users.owner! } });
+            await block(null);
+            await expect(block(null)).rejects.toMatchObject({ code: 'P2002' });
+            await block(otherProjectId);
+            await expect(block(otherProjectId)).rejects.toMatchObject({ code: 'P2002' });
+
+            await prisma.intakeBlockedSender.deleteMany({ where: { tenantId: A } });
+            await prisma.intakeInboundEmail.deleteMany({ where: { tenantId: A } });
+            await prisma.intakeRequest.delete({ where: { id: request.id } });
         });
     });
 
@@ -230,6 +289,11 @@ describeFn('the PM intake', () => {
             await setProjectIntake(ownerB, projectB.id, { enabled: true });
             const form = await createIntakeForm(ownerB, { projectId: projectB.id, name: 'B form', definition: { fields: [] } });
             await sendIntakeRequest(ownerB, form.id, { title: 'B request', answers: {} });
+            // A9c, by the row: the follow-up hangs off the request.
+            const request = (await prisma.intakeRequest.findFirst({ where: { tenantId: B } }))!;
+            await prisma.intakeFollowUp.create({ data: { tenantId: B, requestId: request.id, followUpBody: 'More', sourceDedupeHash: `${SUITE}-b` } });
+            await prisma.intakeBlockedSender.create({ data: { tenantId: B, projectId: null, addressHash: `${SUITE}-b`, createdByUserId: users.ownerB! } });
+            await prisma.intakeInboundEmail.create({ data: { tenantId: B, projectId: projectB.id, svixId: `${SUITE}-b`, emailId: `${SUITE}-b` } });
         });
 
         async function count(table: string, tenantId: string, heldModules: GrantedModuleId[]) {

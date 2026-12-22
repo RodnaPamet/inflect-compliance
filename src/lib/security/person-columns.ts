@@ -126,6 +126,10 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // Islestone module A9b — a PM public form's requester, as they gave
     // themselves: the name, the address and the address's keyed hash.
     IntakeRequest: ['requesterDisplayName', 'requesterAddress', 'requesterAddressHash'],
+    // A9c: a blocked sender and an inbound email's sender, each only the
+    // address's keyed hash.
+    IntakeBlockedSender: ['addressHash'],
+    IntakeInboundEmail: ['senderAddressHash'],
     CrmChannelFixtureMessage: ['fixtureSender', 'fixtureRecipients'],
     // P08.2 — the address a reply is sent to, taken from the conversation's
     // latest inbound message, and its keyed hash (the same address).
@@ -261,6 +265,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Milestone.name': "A PM module project milestone's name.",
     'WorkItemTemplate.name': "A PM module project item template's name.",
     'IntakeForm.name': "A PM module project intake form's name.",
+    'ProjectIntake.emailToken': "The random local part of a PM module project's intake address (A9c): a mailbox, not a person's. Redacted in the diff as a token.",
+    'IntakeInboundEmail.emailId': "The mail provider's id of a received email (A9c).",
     'ProjectTemplate.name': "A PM module project template's name.",
     'WorkingCalendar.name': "A PM module working calendar's name, chosen by a module Admin.",
     'WorkingCalendarHoliday.name': "A PM module working calendar holiday's name.",

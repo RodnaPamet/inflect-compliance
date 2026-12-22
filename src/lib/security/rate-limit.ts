@@ -528,6 +528,17 @@ export const PM_INTAKE_CONFIRM_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * The PM module's inbound email webhook (Islestone module A9c): 300 a minute
+ * per IP. An abuse bound in front of the signature check, not a business
+ * limit: every delivery comes from the provider's few addresses, and each
+ * address's and sender's own throttle is counted in the database.
+ */
+export const PM_INTAKE_EMAIL_WEBHOOK_LIMIT: RateLimitConfig = {
+    maxAttempts: 300,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Opening a CRM quote customer link (Inflect Business P06.3a): 30 per minute
  * per IP. A customer opens an offer a handful of times; the budget bounds a
  * caller guessing tokens (256 random bits each) and a link passed around too

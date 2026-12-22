@@ -35,7 +35,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { codeOf } from '../helpers/source-blocks';
+import { braceBlockAfter, codeOf } from '../helpers/source-blocks';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
@@ -123,7 +123,8 @@ describe('GAP-13 ratchet — runtime startup hook', () => {
         // SKIP_ENV_VALIDATION=1 escape hatch unguarded. Schema is the
         // primary gate; this is the runtime backstop.
         expect(src).toMatch(/REDIS_URL/);
-        expect(src).toMatch(/process\.exit\(1\)/);
+        // In the Redis check's own block: every startup check here exits.
+        expect(braceBlockAfter(src, 'if \\([^{}]*!process\\.env\\.REDIS_URL\\)')).toMatch(/process\.exit\(1\)/);
         // Must be in a NODE_ENV=production conditional — never run
         // unconditionally (would break dev/test ergonomics).
         expect(src).toMatch(/NODE_ENV.*['"]production['"]/);
