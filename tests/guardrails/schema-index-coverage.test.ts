@@ -417,6 +417,16 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         justification: "repositories/pm/WorkItemCollabRepository.ts::CommentRepository.list pages an item's live comments newest first (A2c).",
     },
     {
+        model: 'PmComment',
+        fields: ['tenantId', 'pageId', 'createdAt'],
+        justification: "repositories/pm/PageCommentRepository.ts::listForPage reads a page's live comments oldest first (A26b).",
+    },
+    {
+        model: 'PmComment',
+        fields: ['tenantId', 'parentCommentId'],
+        justification: "repositories/pm/PageCommentRepository.ts::liveReplyIds reads one conversation's replies; the key's cascade walks it (A26b).",
+    },
+    {
         model: 'WorkItem',
         fields: ['tenantId', 'parentId', 'sortKey'],
         justification: "WorkItemRepository.listSubItems pages an item's sub-items in manual order; the subtree reads walk it.",

@@ -546,7 +546,7 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         if (deleted !== deletedCount(count)) problems.push(`${slug} has ${deleted} deleted items, the seed ${deletedCount(count)}`);
         const nested = await prisma.workItem.count({ where: { tenantId, parentId: { not: null } } });
         if (nested === 0) problems.push(`${slug} has no sub-items`);
-        const comments = await prisma.pmComment.count({ where: { tenantId } });
+        const comments = await prisma.pmComment.count({ where: { tenantId, workItemId: { not: null } } });
         if (comments < count) problems.push(`${slug} has ${comments} comments, fewer than one an item on average`);
         const globalKey = await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM "pm"."PmComment" WHERE "tenantId" = ${tenantId} AND "body" NOT LIKE 'v2:%'`;
         if (Number(globalKey[0]?.n ?? 0) > 0) problems.push(`${slug} has comments not under the workspace's own key`);
