@@ -8,12 +8,15 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { NextRequest } from 'next/server';
+
 import {
     isTemplateSecret,
     templatePasswordRefusal,
     templateSecretRefusal,
 } from '@/lib/security/template-secrets';
 import { register } from '@/instrumentation';
+import { POST } from '@/app/api/staging/seed/route';
 import { REPO_ROOT, repoRelativeFiles } from '../../helpers/repo-files';
 
 const PROD = { NODE_ENV: 'production' } as NodeJS.ProcessEnv;
@@ -182,5 +185,24 @@ describe('the web startup hook, which still runs when schema validation is skipp
         const line = String(printed.mock.calls[0][0]);
         expect(line).toContain('[startup] FATAL: AUTH_SECRET');
         expect(line).not.toContain(value);
+    });
+});
+
+describe('the staging seed route', () => {
+    const saved = { ...process.env };
+    afterEach(() => {
+        process.env = { ...saved };
+    });
+
+    it('is closed while its token is the published one, even to a caller who sends it', async () => {
+        const [seed] = published('STAGING_SEED_TOKEN');
+        process.env = { ...saved, NODE_ENV: 'test', STAGING_SEED_TOKEN: seed.value };
+        const res = await POST(
+            new NextRequest('http://staging.example/api/staging/seed', {
+                method: 'POST',
+                headers: { 'x-seed-token': seed.value },
+            }),
+        );
+        expect(res.status).toBe(503);
     });
 });

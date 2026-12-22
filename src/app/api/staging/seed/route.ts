@@ -14,6 +14,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { logger } from '@/lib/observability/logger';
 import { jsonResponse } from '@/lib/api-response';
 import { hashForLookup } from '@/lib/security/encryption';
+import { isTemplateSecret } from '@/lib/security/template-secrets';
 
 export async function POST(req: NextRequest) {
     // ── Gate 1: Environment check ──
@@ -25,8 +26,9 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Gate 2: Token check ──
+    // The value the environment template publishes is no token: anybody can read it.
     const seedToken = process.env.STAGING_SEED_TOKEN;
-    if (!seedToken) {
+    if (!seedToken || isTemplateSecret(seedToken)) {
         return jsonResponse(
             { error: 'STAGING_SEED_TOKEN env var not set' },
             { status: 503 }
