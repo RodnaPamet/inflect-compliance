@@ -88,7 +88,7 @@ async function mount(records: ReadonlyArray<{ id: string }>, over: Partial<React
     const doc = canvasDocumentOf([DOCUMENT, PAGE, ...records]);
     renderTimeline(
         <div style={{ width: 1200, height: 800 }}>
-            <CanvasEditor pageId="cv-1" theme="light" doc={doc} provider={fakeCanvasProvider().provider} userId="u-ana" editable variant="editor" items={EDITOR} onStatus={() => undefined} {...over} />
+            <CanvasEditor pageId="cv-1" kind="whiteboard" theme="light" doc={doc} provider={fakeCanvasProvider().provider} userId="u-ana" editable variant="editor" items={EDITOR} onStatus={() => undefined} {...over} />
         </div>,
     );
     const editor = await waitFor(() => {
