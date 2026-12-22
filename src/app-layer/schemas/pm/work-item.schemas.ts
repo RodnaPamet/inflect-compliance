@@ -123,6 +123,8 @@ export const WorkItemQuerySchema = z
         initiativeId: z.string().max(2000).optional(),
         /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
         waitingOnId: z.string().max(2000).optional(),
+        /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
+        reviewerId: z.string().max(2000).optional(),
         createdById: z.string().max(2000).optional(),
         /** Only `me`: the caller's watched items, resolved from the request context. */
         watching: z.enum(['me']).optional(),
