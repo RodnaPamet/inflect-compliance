@@ -6,6 +6,7 @@
  *   2. purgeExpiredEvidenceOlderThan — hard-delete archived evidence past grace period
  *   3. runRetentionSweep — cross-model sweep that marks expired records
  *   4. purgeRetiredAgentMemories — agent memories expired or replaced (Step 8)
+ *   5. finishFileReleases — stored files claimed for deletion whose bytes remain
  *
  * All operations are:
  *   - Tenant-scoped (never cross-tenant in one pass)
@@ -22,7 +23,14 @@ import { prisma as defaultPrisma } from '@/lib/prisma';
 import { SOFT_DELETE_MODELS, withDeleted } from '@/lib/soft-delete';
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
-import { purgeEvidenceBlobs } from '../services/evidence-blob-purge';
+import { runWithAuditContext } from '@/lib/audit-context';
+import {
+    claimUnheldFiles,
+    deleteFileBytes,
+    lockFiles,
+    releaseClaimedFiles,
+    type FileReleaseOutcome,
+} from '../services/stored-file-release';
 import { deleteKnowledgeOfPurgedRow } from '../services/knowledge-purge';
 import { AgentMemoryRepository } from '../repositories/AgentMemoryRepository';
 import {
@@ -33,7 +41,7 @@ import { recordAgentMemoryPurge } from '@/lib/observability/integration-metrics'
 
 /** Minimal delegate interface for dynamic model access by string key */
 interface ModelDelegate {
-    findMany(args: object): Promise<Array<{ id: string; tenantId: string }>>;
+    findMany(args: object): Promise<Array<{ id: string; tenantId: string; fileRecordId?: string | null }>>;
     update(args: object): Promise<unknown>;
 }
 
@@ -169,6 +177,79 @@ export interface RetentionSweepResult {
 // 1. Purge Soft-Deleted Records (across all models)
 // ═══════════════════════════════════════════════════════════════════
 
+type LifecycleDb = typeof defaultPrisma;
+
+/** One owning-client transaction about one tenant's row. */
+async function inTenantTx<T>(db: LifecycleDb, tenantId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return runWithAuditContext({ tenantId, source: 'job' }, () => db.$transaction(fn));
+}
+
+/**
+ * Delete one evidence row and, when nothing else holds it, its stored file:
+ * the row and the file's claim in one transaction, the bytes after it. A row a
+ * RESTRICT child holds down takes its claim back with it, and keeps its file.
+ */
+async function purgeEvidenceRow(
+    db: LifecycleDb,
+    row: { id: string; tenantId: string; fileRecordId?: string | null },
+): Promise<FileReleaseOutcome> {
+    const claim = await inTenantTx(db, row.tenantId, async (tx) => {
+        await deleteKnowledgeOfPurgedRow(tx, 'Evidence', row.tenantId, row.id);
+        await tx.$executeRawUnsafe('DELETE FROM "Evidence" WHERE "id" = $1', row.id);
+        return claimUnheldFiles(tx, { tenantId: row.tenantId, fileRecordIds: [row.fileRecordId], reader: tx });
+    });
+    return releaseClaimedFiles(claim);
+}
+
+/**
+ * Delete one soft-deleted file record, and its bytes first. False when the row
+ * must stay: something still holds the file, or its bytes could not be deleted
+ * and the row is the only pointer to them.
+ */
+async function purgeFileRecordRow(db: LifecycleDb, row: { id: string; tenantId: string }): Promise<boolean> {
+    const file = await inTenantTx(db, row.tenantId, async (tx) => {
+        const [locked] = await lockFiles(tx, row.tenantId, [row.id]);
+        if (!locked || locked.status === 'DELETED') return locked ?? null;
+        const { claimed } = await claimUnheldFiles(tx, { tenantId: row.tenantId, fileRecordIds: [row.id], reader: tx });
+        return claimed[0] ?? null;
+    });
+    if (!file || !(await deleteFileBytes(file))) return false;
+    await db.$executeRawUnsafe('DELETE FROM "FileRecord" WHERE "id" = $1', row.id);
+    return true;
+}
+
+/** How long a claimed file is left to the request that claimed it. */
+const FILE_RELEASE_GRACE_MS = 10 * 60_000;
+/** Files one pass finishes. The rest wait for the next day's. */
+const FILE_RELEASE_BATCH = 1_000;
+
+/**
+ * Finish the file deletions a request could not: claimed (`DELETED`) with no
+ * `deletedAt`, because the storage provider refused or the process stopped
+ * between the commit and the delete.
+ */
+export async function finishFileReleases(options: PurgeOptions = {}): Promise<FileReleaseOutcome> {
+    return runJob('finish-file-releases', async () => {
+        const db = options.db ?? defaultPrisma;
+        const now = options.now ?? new Date();
+        const owed = await db.fileRecord.findMany({
+            where: {
+                status: 'DELETED',
+                deletedAt: null,
+                updatedAt: { lt: new Date(now.getTime() - FILE_RELEASE_GRACE_MS) },
+                ...(options.tenantId ? { tenantId: options.tenantId } : {}),
+            },
+            orderBy: { updatedAt: 'asc' },
+            take: FILE_RELEASE_BATCH,
+            select: { id: true, tenantId: true, pathKey: true, storageProvider: true },
+        });
+        if (options.dryRun || owed.length === 0) return { deleted: 0, held: 0, failed: 0 };
+        const outcome = await releaseClaimedFiles({ claimed: owed, held: 0 });
+        logger.info('finish-file-releases', { component: 'job', scanned: owed.length, ...outcome });
+        return outcome;
+    }, { tenantId: options.tenantId });
+}
+
 /**
  * Permanently removes soft-deleted records older than graceDays.
  *
@@ -235,7 +316,8 @@ export async function purgeSoftDeletedOlderThan(
 
             const candidates = await delegate.findMany(withDeleted({
                 where: whereClause,
-                select: { id: true, tenantId: true },
+                // Evidence is the only other model here with a stored file.
+                select: { id: true, tenantId: true, ...(model === 'Evidence' ? { fileRecordId: true } : {}) },
             }));
 
             const scanned = candidates.length;
@@ -243,26 +325,6 @@ export async function purgeSoftDeletedOlderThan(
             let blocked = 0;
 
             if (!dryRun) {
-                // Evidence is the only model in this loop whose rows point at
-                // an object in storage, so it is the only one with bytes to
-                // reclaim. Done once for the whole batch rather than per row so
-                // the sibling check sees the entire purge set — otherwise two
-                // deduped rows purged in the same pass would each retain the
-                // blob "for the other one" and neither would ever free it.
-                if (model === 'Evidence') {
-                    const blobs = await purgeEvidenceBlobs(
-                        db,
-                        candidates.map((c) => c.id),
-                    );
-                    if (blobs.failed > 0) {
-                        logger.error('data-lifecycle: evidence blobs survived the sweep', {
-                            component: 'data-lifecycle',
-                            model,
-                            ...blobs,
-                        });
-                    }
-                }
-
                 for (const record of candidates) {
                     // ── ONE BLOCKED ROW USED TO STOP THE WHOLE JOB (#5083) ──
                     //
@@ -289,17 +351,32 @@ export async function purgeSoftDeletedOlderThan(
                     // child is a per-edge product decision, not something to
                     // guess at inside a sweep.
                     try {
-                        // The row's knowledge chunks first: they name it
-                        // polymorphically, so no FK takes them, and a policy's
-                        // versions cascade away with it and could not be named
-                        // after. Harmless if the DELETE below is then refused —
-                        // a soft-deleted row is not indexable anyway
-                        // (services/knowledge-purge.ts).
-                        await deleteKnowledgeOfPurgedRow(db, model, record.tenantId, record.id);
-                        await db.$executeRawUnsafe(
-                            `DELETE FROM "${model}" WHERE "id" = $1`,
-                            record.id,
-                        );
+                        if (model === 'Evidence') {
+                            await purgeEvidenceRow(db, record);
+                        } else if (model === 'FileRecord') {
+                            if (!(await purgeFileRecordRow(db, record))) {
+                                blocked++;
+                                logger.warn('data-lifecycle: stored file still held, or its bytes not deleted', {
+                                    component: 'data-lifecycle',
+                                    model,
+                                    recordId: record.id,
+                                    tenantId: record.tenantId,
+                                });
+                                continue;
+                            }
+                        } else {
+                            // The row's knowledge chunks first: they name it
+                            // polymorphically, so no FK takes them, and a policy's
+                            // versions cascade away with it and could not be named
+                            // after. Harmless if the DELETE below is then refused —
+                            // a soft-deleted row is not indexable anyway
+                            // (services/knowledge-purge.ts).
+                            await deleteKnowledgeOfPurgedRow(db, model, record.tenantId, record.id);
+                            await db.$executeRawUnsafe(
+                                `DELETE FROM "${model}" WHERE "id" = $1`,
+                                record.id,
+                            );
+                        }
                     } catch (err) {
                         if (!isForeignKeyViolation(err)) throw err;
                         blocked++;
@@ -383,33 +460,15 @@ export async function purgeExpiredEvidenceOlderThan(
 
         const candidates = await db.evidence.findMany(withDeleted({
             where,
-            select: { id: true, tenantId: true, title: true },
+            select: { id: true, tenantId: true, title: true, fileRecordId: true },
         }));
 
         const scanned = candidates.length;
         let purged = 0;
 
         if (!dryRun) {
-            // Reclaim the stored bytes BEFORE the rows go. This is the
-            // documented 365-day hard purge, and it deleted rows only — so the
-            // DATA_PURGED entries below attested destructions that had not
-            // happened. Batched across all candidates so the sibling check
-            // (SHA-256 dedup: several Evidence rows can share one FileRecord)
-            // sees the whole purge set and does not retain a blob for a
-            // sibling that is also being purged in this same pass.
-            const blobs = await purgeEvidenceBlobs(db, candidates.map((c) => c.id));
-            if (blobs.failed > 0) {
-                logger.error('data-lifecycle: evidence blobs survived the purge', {
-                    component: 'data-lifecycle',
-                    ...blobs,
-                });
-            }
-
             for (const ev of candidates) {
-                await db.$executeRawUnsafe(
-                    'DELETE FROM "Evidence" WHERE "id" = $1',
-                    ev.id,
-                );
+                const files = await purgeEvidenceRow(db, ev);
 
                 await db.auditLog.create({
                     data: {
@@ -422,7 +481,7 @@ export async function purgeExpiredEvidenceOlderThan(
                             reason: 'expired_evidence_grace_exceeded',
                             graceDays,
                             purgedAt: now.toISOString(),
-                            blobPurge: blobs,
+                            files,
                         }),
                     },
                 });
