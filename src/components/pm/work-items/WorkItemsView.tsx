@@ -3,10 +3,12 @@
 /**
  * The PM work-item view (Islestone module A3; Islestone's `WorkItemsView.tsx`,
  * same licensor, cut to A2's surface: saved views arrive with their area):
- * the list or the board (A3c) on `EntityListPage` over ONE set of filters
- * synced to the URL, a row or card opening the item's detail in a sheet, the
- * create dialog, the bulk actions and the Deleted view with restore. The
- * layout and the board's swimlanes are remembered per view in the browser.
+ * the list, the board (A3c) or the timeline (A15) on `EntityListPage` over
+ * ONE set of filters synced to the URL, a row, card or bar opening the item's
+ * detail in a sheet, the create dialog, the bulk actions and the Deleted view
+ * with restore. The
+ * layout, the board's swimlanes and the timeline's settings are remembered
+ * per view in the browser, the timeline's Chart or Table per person.
  * Used by the
  * workspace's list (`/pm/work-items`) and a project's (`/pm/projects/<key>`).
  *
@@ -41,6 +43,7 @@ import { useSavedView } from './data/use-saved-views';
 import type { buildWorkItemFilterDefs } from './filter-defs';
 import { NewWorkItemModal } from './NewWorkItemModal';
 import { SavedViewsMenu } from './SavedViewsMenu';
+import { DEFAULT_TIMELINE_SETTINGS, type TimelineMode, type TimelineSettings } from './timeline/timeline-settings';
 import { WorkItemSheet } from './WorkItemSheet';
 import { AssigneePicker } from './pickers';
 import { useWorkItemColumnChoices, useWorkItemColumns } from './use-work-item-columns';
@@ -51,6 +54,12 @@ import { useListFiltersFromContext, useWorkItemFilterContext } from './use-work-
 // A5c: loaded when a person who may define the project's fields opens them.
 const CustomFieldsManager = dynamic(() => import('./fields/CustomFieldsManager').then((m) => m.CustomFieldsManager), { ssr: false });
 const WorkItemBoard = dynamic(() => import('./board/WorkItemBoard').then((m) => m.WorkItemBoard), { ssr: false });
+// The timeline, the scheduling engine it runs and (behind it, in a chunk of its own) the chart widget.
+const TimelineView = dynamic(() => import('./timeline/TimelineView').then((m) => m.TimelineView), { ssr: false });
+
+type WorkItemLayout = 'list' | 'board' | 'timeline';
+const layoutOf = (stored: string): WorkItemLayout => (stored === 'board' || stored === 'timeline' ? stored : 'list');
+const SAVED_LAYOUT = { list: 'LIST', board: 'BOARD', timeline: 'TIMELINE' } as const;
 
 export interface WorkItemsViewProps {
     /** The view's fixed scope: a project (and its team), a cycle (and its team, A6c), or none (every visible item). */
@@ -202,6 +211,10 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const [storedLayout, setLayout] = useLocalStorage<string>(`inflect:pm:work-items:layout:${viewKey}`, 'list');
     const [storedLaneBy, setLaneBy] = useLocalStorage<string>(`inflect:pm:work-items:lanes:${viewKey}`, 'none');
     const [storedSort, setSort] = useLocalStorage<string>(`inflect:pm:work-items:sort:${viewKey}`, 'manual');
+    // A15: the timeline's settings per view, and Chart or Table per person.
+    const [storedTimeline, setTimelineSettings] = useLocalStorage<TimelineSettings>(`inflect:pm:work-items:timeline:${viewKey}`, DEFAULT_TIMELINE_SETTINGS);
+    const [storedTimelineMode, setTimelineMode] = useLocalStorage<TimelineMode>('inflect:pm:work-items:timeline-mode', 'chart');
+    const timelineSettings = useMemo(() => ({ ...DEFAULT_TIMELINE_SETTINGS, ...storedTimeline }), [storedTimeline]);
     // The remembered layout and sort are read from storage after the first render (the hook's effect, which runs
     // before this one); no rows are read until they are known, so a view never reads a list it will not show.
     // Until then the list is loading, never empty: the server's page would else say "No work items yet".
@@ -220,7 +233,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
         : (LIST_SORTS as readonly string[]).includes(storedSort)
           ? (storedSort as ListOrder)
           : 'manual';
-    const layout = storedLayout === 'board' ? 'board' : 'list';
+    const layout = layoutOf(storedLayout);
     const laneBy = laneByOf(storedLaneBy, config.customFields);
     const columnChoices = useWorkItemColumnChoices();
     const columnsGear = useColumnsDropdown({ storageKey: `inflect:pm:col-vis:work-items:${viewKey}`, columns: columnChoices });
@@ -233,23 +246,25 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     // A5c4: the current state as a view stores it, and a view applied over it.
     const snapshot = useCallback(
         () => ({
-            layout: layout === 'board' ? ('BOARD' as const) : ('LIST' as const),
+            layout: SAVED_LAYOUT[layout],
             config: {
                 filters: Object.fromEntries(Object.entries(filterApi.state).filter(([, v]) => v.length > 0)),
                 ...(filterApi.search ? { q: filterApi.search } : {}),
                 sort,
                 laneBy,
                 columns: columnChoices.filter((c) => columnsGear.columnVisibility[c.id] !== false).map((c) => c.id),
+                timeline: timelineSettings,
             },
         }),
-        [layout, filterApi.state, filterApi.search, sort, laneBy, columnChoices, columnsGear.columnVisibility],
+        [layout, filterApi.state, filterApi.search, sort, laneBy, columnChoices, columnsGear.columnVisibility, timelineSettings],
     );
     const applyView = useCallback(
         (view: SavedViewData) => {
             filterApi.clearAll();
             for (const [key, values] of Object.entries(view.config.filters ?? {})) if (values.length) filterApi.add(key, values);
             filterApi.setSearch(view.config.q ?? '');
-            setLayout(view.layout === 'BOARD' ? 'board' : 'list');
+            setLayout(layoutOf(view.layout.toLowerCase()));
+            if (view.config.timeline) setTimelineSettings(view.config.timeline);
             setLaneBy(view.config.laneBy || 'none');
             setSort(view.config.sort || 'manual');
             if (view.config.columns) {
@@ -259,7 +274,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 columnsGear.setColumnVisibility(map);
             }
         },
-        [filterApi, setLayout, setLaneBy, setSort, columnChoices, columnsGear],
+        [filterApi, setLayout, setLaneBy, setSort, setTimelineSettings, columnChoices, columnsGear],
     );
     // `?view=<id>` (the Views page's links) applies that view once it has loaded.
     const deepLinkId = savedViews ? (searchParams?.get('view') ?? null) : null;
@@ -284,10 +299,15 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
         }),
         [fromContext, scope.projectId, scope.cycleId, scope.milestoneId, scope.teamId, sort],
     );
-    // The board reads one list per column; the list's own read is off while it shows.
+    // The board reads one list per column and the timeline its whole scope; the list's own read is off while either shows.
     const list = useWorkItemList(filters, { enabled: rememberedKnown && layout === 'list' });
     const baseColumns = useWorkItemColumns({ extended: true });
     const columns = useMemo(() => columnsGear.orderColumns(baseColumns), [columnsGear, baseColumns]);
+    // A15: a cycle's page shades the cycle's days on the timeline.
+    const cycleRange = useMemo(() => {
+        const cycle = scope.cycleId ? config.cycles.find((c) => c.id === scope.cycleId) : undefined;
+        return cycle ? { start: cycle.startsOn, end: cycle.endsOn } : undefined;
+    }, [config, scope.cycleId]);
     const boardColumns = useMemo(() => (scope.teamId ? stateColumns(config.statesOfTeam(scope.teamId)) : categoryColumns()), [scope.teamId, config]);
     const laneOptions: ComboboxOption[] = [
         ...LANE_BY_VALUES.map((v) => ({ value: v, label: tBody(`lanes.${v}`) })),
@@ -320,9 +340,10 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 options={[
                     { value: 'list', label: tBody('layout.list') },
                     { value: 'board', label: tBody('layout.board') },
+                    { value: 'timeline', label: tBody('layout.timeline') },
                 ]}
                 selected={layout}
-                selectAction={(v) => setLayout(v === 'board' ? 'board' : 'list')}
+                selectAction={(v) => setLayout(layoutOf(v))}
             />
             {layout === 'list' && (
                 <Combobox
@@ -376,6 +397,30 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
             )}
         </>
     );
+    if (layout === 'timeline') {
+        return (
+            <EntityListPage<WorkItemRow>
+                header={header}
+                kpis={summary}
+                filters={filterBar}
+                body={
+                    <TimelineView
+                        filters={filters}
+                        scopeProjectId={scope.projectId}
+                        settings={timelineSettings}
+                        onSettingsChange={setTimelineSettings}
+                        mode={storedTimelineMode === 'table' ? 'table' : 'chart'}
+                        onModeChange={setTimelineMode}
+                        onOpen={setSheetId}
+                        highlightRange={cycleRange}
+                        canEdit={can.edit}
+                    />
+                }
+            >
+                {overlays}
+            </EntityListPage>
+        );
+    }
     if (layout === 'board') {
         return (
             <EntityListPage<WorkItemRow>
