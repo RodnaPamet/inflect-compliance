@@ -656,6 +656,11 @@ export interface PurgeCleanupSummary {
  * BEFORE its rows are deleted, so the key, the ledger and the provisions can
  * still be read. Never throws and never waits past `deadlineMs`: the purge
  * goes on whatever happens here.
+ *
+ * ONE RECORD PER PURGE AND CONNECTION. A purge whose own transaction then fails
+ * rolls the tenant's rows back, key included, and is run again the next day.
+ * That run's attempt continues the record the first one wrote: it takes what
+ * was left, updates the row in place, and reports only a status that changed.
  */
 export async function cleanUpManagedAgentsBeforePurge(
     tenantId: string,
@@ -666,14 +671,17 @@ export async function cleanUpManagedAgentsBeforePurge(
     const records: Array<{ id: string; connectionId: string; status: CleanupStatus; reason: string | null }> = [];
     try {
         if (!(await hasManagedAgentsFootprint(tenantId))) return { records };
-        const [connections, ledger, agents, openRecords] = await Promise.all([
+        const [connections, ledger, agents, earlierRecords] = await Promise.all([
             readCleanupConnections(tenantId),
             readLedgerSessions(tenantId),
             readRecordedAgents(tenantId),
             runInTenantJobContext({ tenantId, source: CLEANUP_SOURCE }, (db) =>
                 db.managedAgentsCleanup.findMany({
                     where: { tenantId },
-                    select: { id: true, connectionId: true, status: true, pendingSessionIds: true, deletedSessionIds: true, archivedAgentIds: true },
+                    select: {
+                        id: true, connectionId: true, trigger: true, status: true, outcome: true,
+                        pendingSessionIds: true, pendingAgentIds: true, deletedSessionIds: true, archivedAgentIds: true,
+                    },
                     orderBy: { createdAt: 'asc' },
                     take: 1_000,
                 }),
@@ -687,25 +695,34 @@ export async function cleanUpManagedAgentsBeforePurge(
             ...connections.map((c) => c.connectionId),
             ...agents.map((a) => a.connectionId),
             ...[...ledger.sessions.values()].map((s) => s.connectionId),
-            ...openRecords.filter((r) => r.status === 'OPEN').map((r) => r.connectionId),
+            ...earlierRecords.filter((r) => r.status === 'OPEN').map((r) => r.connectionId),
         ]);
-        const doneSessions = new Set(openRecords.flatMap((r) => r.deletedSessionIds));
-        const doneAgents = new Set(openRecords.flatMap((r) => r.archivedAgentIds));
+        const doneSessions = new Set(earlierRecords.flatMap((r) => r.deletedSessionIds));
+        const doneAgents = new Set(earlierRecords.flatMap((r) => r.archivedAgentIds));
+        const continued = new Set<string>();
 
         for (const connectionId of [...connectionIds].sort()) {
             const connection = connections.find((c) => c.connectionId === connectionId) ?? null;
+            const earlier = earlierRecords.filter((r) => r.connectionId === connectionId);
+            const mine = earlier.filter((r) => r.trigger === 'TENANT_PURGE' && r.status !== 'SUPERSEDED_BY_PURGE').at(-1) ?? null;
             const sessionIds = new Set<string>();
             for (const s of ledger.sessions.values()) {
                 if (s.connectionId === connectionId && sessionIsPending(s.lifecycles, false) && !doneSessions.has(s.sessionId)) sessionIds.add(s.sessionId);
             }
             // What earlier records found and could not finish (the crash
             // window included): an open removal or erasure, or an earlier
-            // purge attempt whose transaction then failed.
-            for (const r of openRecords) {
-                if (r.connectionId === connectionId) for (const id of r.pendingSessionIds) if (!doneSessions.has(id)) sessionIds.add(id);
-            }
-            const agentIds = agents.filter((a) => a.connectionId === connectionId && !doneAgents.has(a.agentId)).map((a) => a.agentId);
+            // purge attempt whose transaction then failed. The agents too: once
+            // the rows are purged, the record is all that names them.
+            for (const id of earlier.flatMap((r) => r.pendingSessionIds)) if (!doneSessions.has(id)) sessionIds.add(id);
+            const agentIds = [...new Set([
+                ...agents.filter((a) => a.connectionId === connectionId).map((a) => a.agentId),
+                ...earlier.flatMap((r) => r.pendingAgentIds),
+            ])].filter((id) => !doneAgents.has(id));
             const plan: CleanupPlan = { tenantId, sessionIds: [...sessionIds], agentIds, listAgentIds: agentIds };
+            if (mine?.status === 'DONE' && plan.sessionIds.length === 0 && plan.agentIds.length === 0) {
+                records.push({ id: mine.id, connectionId, status: 'DONE', reason: mine.outcome });
+                continue;
+            }
 
             let pass: PassOutcome;
             try {
@@ -722,7 +739,9 @@ export async function cleanUpManagedAgentsBeforePurge(
                 ? (pass.result.reason ?? (ledger.truncated ? 'LEDGER_TRUNCATED' : null))
                 : pass.reason;
             const finished = reason === null && pendingSessionIds.length === 0 && pendingAgentIds.length === 0;
-            const nothing = finished && deleted.length === 0 && archived.length === 0;
+            const deletedSessionIds = [...(mine?.deletedSessionIds ?? []), ...deleted];
+            const archivedAgentIds = [...(mine?.archivedAgentIds ?? []), ...archived];
+            const nothing = finished && deletedSessionIds.length === 0 && archivedAgentIds.length === 0;
             // INFLECT'S OWN WORKSPACE IS RETRIED (Step 6b). Decision 7's one
             // attempt follows from destroying the CUSTOMER's key with the
             // tenant's rows. Inflect's key is deployment configuration that no
@@ -731,30 +750,37 @@ export async function cleanUpManagedAgentsBeforePurge(
             // or ABANDONED after CLEANUP_ABANDON_AFTER_DAYS. A migration CHECK
             // admits OPEN for this connection id only.
             const hosted = connectionId === INFLECT_HOSTED_CONNECTION_ID;
-            const status: CleanupStatus = finished ? 'DONE' : hosted ? 'OPEN' : 'PURGED_KEY_DESTROYED_UNFINISHED';
+            const unfinished: CleanupStatus = !hosted ? 'PURGED_KEY_DESTROYED_UNFINISHED' : mine?.status === 'ABANDONED' ? 'ABANDONED' : 'OPEN';
+            const status: CleanupStatus = finished ? 'DONE' : unfinished;
             const finalReason = finished ? (nothing ? 'NOTHING_RECORDED' : null) : (reason ?? 'CLEANUP_FAILED');
-            const row = await runInTenantJobContext({ tenantId, source: CLEANUP_SOURCE }, (db) =>
-                db.managedAgentsCleanup.create({
-                    data: {
-                        tenantId,
-                        trigger: 'TENANT_PURGE',
-                        connectionId,
-                        workspaceId: connection?.workspaceId ?? '',
-                        status,
-                        outcome: finalReason,
-                        coversUntil: now,
-                        pendingSessionIds,
-                        pendingAgentIds,
-                        deletedSessionIds: deleted,
-                        archivedAgentIds: archived,
-                        attempts: 1,
-                        lastAttemptAt: new Date(),
-                        closedAt: status === 'OPEN' ? null : new Date(),
-                    },
-                    select: { id: true },
-                }),
-            );
+            const result = {
+                status,
+                outcome: finalReason,
+                coversUntil: now,
+                pendingSessionIds,
+                pendingAgentIds,
+                deletedSessionIds,
+                archivedAgentIds,
+                lastAttemptAt: new Date(),
+                closedAt: status === 'OPEN' ? null : new Date(),
+            };
+            const row = await runInTenantJobContext({ tenantId, source: CLEANUP_SOURCE }, async (db) => {
+                if (!mine) {
+                    return db.managedAgentsCleanup.create({
+                        data: { tenantId, trigger: 'TENANT_PURGE', connectionId, workspaceId: connection?.workspaceId ?? '', attempts: 1, ...result },
+                        select: { id: true },
+                    });
+                }
+                await db.managedAgentsCleanup.updateMany({
+                    where: { tenantId, id: mine.id },
+                    data: { ...result, attempts: { increment: 1 } },
+                });
+                return { id: mine.id };
+            });
+            continued.add(row.id);
             records.push({ id: row.id, connectionId, status, reason: finalReason });
+            // The same status again is the same fact about the same purge.
+            if (mine?.status === status) continue;
             settle('TENANT_PURGE', status, finalReason);
             if (!finished && status !== 'OPEN') {
                 alertUnfinished({ id: row.id, tenantId, trigger: 'TENANT_PURGE', status, reason: finalReason, sessions: pendingSessionIds.length, agents: pendingAgentIds.length });
@@ -764,7 +790,7 @@ export async function cleanUpManagedAgentsBeforePurge(
         // The open records of removed connections and erasures cannot be
         // retried once the purge has taken their keys: the purge's own
         // records above now carry what they had left.
-        const open = openRecords.filter((r) => r.status === 'OPEN').map((r) => r.id);
+        const open = earlierRecords.filter((r) => r.status === 'OPEN' && !continued.has(r.id)).map((r) => r.id);
         if (open.length > 0) {
             await runInTenantJobContext({ tenantId, source: CLEANUP_SOURCE }, (db) =>
                 db.managedAgentsCleanup.updateMany({

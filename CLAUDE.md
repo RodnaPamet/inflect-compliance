@@ -5177,7 +5177,10 @@ undone:
   `ManagedAgentsCleanup` row in `PURGED_KEY_DESTROYED_UNFINISHED`, ids only,
   with the `AgenticManagedAgentsCleanupUnfinished` alert; nothing retries it (a
   CHECK keeps a purge record from being OPEN). Do not add a retry that needs a
-  key: there is none after the purge, by decision.
+  key: there is none after the purge, by decision. A purge whose transaction
+  failed still has its rows and the key, so the next run attempts again and
+  CONTINUES that purge's one record per connection: never a second one, and the
+  metric and the alert only when its status changes.
 - **Done is removed or 404, and nothing else.** A 401/403 is `AUTH_REFUSED`, a
   running session `SESSION_STILL_RUNNING`, a cut-off pass `DEADLINE`; each keeps
   the record open. A removal or DSAR record is retried by `data-lifecycle`,

@@ -850,7 +850,11 @@ What remains at Anthropic afterwards, and why:
   completed clean-up.
 
 Inflect never keeps the customer's key past the purge (owner decision 7). So
-the attempt is made once and is never retried. Whatever it could not finish (the
+the attempt is made once and is never retried after it. A purge whose own
+transaction failed has deleted nothing, the key included, so the next run is the
+same purge again: its attempt starts from what the earlier one left and continues
+the same record. One purge has one record per connection, and the alert is
+raised again only when that record's status changes. Whatever it could not finish (the
 provider was unreachable, the key was refused, the deadline passed) is written,
 ids only, to a retained `ManagedAgentsCleanup` row in the terminal status
 `PURGED_KEY_DESTROYED_UNFINISHED`, with an operator alert and the metric
