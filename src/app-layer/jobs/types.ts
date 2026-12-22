@@ -1093,8 +1093,10 @@ export interface JobPayloadMap {
     'pm-automation-rule-chain-dispatch': { tenantId: string; ruleId: string; sourceExecutionId: string; branch: 'next' | 'otherwise' };
     /** Islestone module A35d: run a PM automation execution a person asked for. */
     'pm-automation-execution-run': { tenantId: string; executionId: string };
-    /** Islestone module A35b: end a workspace's stuck PM executions and queue its waiting events again. */
+    /** Islestone modules A35b and A36a: fire a workspace's recurring PM rules, end its stuck executions and queue its waiting events again. */
     'pm-automation-sweep': { tenantId: string };
+    /** Islestone module A36a: fire a workspace's PM rules on a date that comes today. */
+    'pm-automation-date-sweep': { tenantId: string };
     /** Islestone module A35b: purge a workspace's PM automation executions past 90 days. */
     'pm-automation-purge': { tenantId: string };
     /** Islestone module A37b: delete a workspace's idempotent requests past their 24 hours. */
@@ -2495,6 +2497,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         // ONE attempt: the next quarter of an hour takes what this one left.
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-date-sweep': {
+        // Retried: a fire that ran is not made again, and one still waiting runs once.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },
