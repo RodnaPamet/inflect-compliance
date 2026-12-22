@@ -223,6 +223,7 @@ describe('owners', () => {
             'jobs.pm-intake-purge',
             'jobs.pm-intake-snooze-wake',
             'jobs.pm-notification-digest',
+            'jobs.pm-notification-purge',
             'jobs.pm-page-purge',
             'jobs.pm-page-sortkey-rebalance',
             'jobs.pm-work-item-due',

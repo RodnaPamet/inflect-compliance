@@ -132,6 +132,8 @@ export interface ProjectIntakeSettings {
     keyPrefix: string;
     enabled: boolean;
     notifyUserIds: string[];
+    /** The one recipient list rung beside the notify list (A12g), or none. */
+    recipientListId: string | null;
     pendingCount: number;
     /** Whether the project's email address takes mail (A9c). */
     emailEnabled: boolean;
