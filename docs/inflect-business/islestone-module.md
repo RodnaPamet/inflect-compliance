@@ -1170,7 +1170,7 @@ sub-phases it brings and its rough size.
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 (built, in four parts) | Automation triggers, actions and builder, and the rules as a flow | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
-| A38 (in parts; comment by email, Slack's connection, its pages, creating from a message and previews are built, its posts to channels are left) | Slack and comment by email | 5.4 | L |
+| A38 (built, in five parts; Microsoft Teams, its 5.4c, is a later choice) | Slack and comment by email | 5.4 | L |
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 (built, in two parts) | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
@@ -5292,7 +5292,7 @@ As built (A35e, the Automations pages; Islestone's 5.1b):
 - **"Notify" on a checklist's event** asks each recipient for `pm_checklists.view`,
   and for `pm_work_items.view` too when the record is against an item, since the
   notice names and opens it. Islestone asked for the checklists alone.
-- **Left out**: posting to chat channels (A38). The flow view, date and recurring
+- **Left out**: posting to chat channels (built with A38e). The flow view, date and recurring
   triggers, "Add review step" and "Call webhook" came with A36.
 
 As built (A36a, triggers on a date and recurring rules; the server. A36 is
@@ -5535,7 +5535,7 @@ decisions 714 to 717 and 755 to 760):
 As built (A38b, Slack's connection, the linked accounts and the signed receiver, on
 the server; the first half of its 5.4a, its ADR 0022 and owner decisions 698 to
 709 and 785). Creating from a message and previews are A38c, the pages A38d and
-channel posts A38e, so it does nothing for a person yet and nobody should open it:
+channel posts A38e:
 - **Closed everywhere until `PM_SLACK=1`** and the four values of the operator's own
   Slack app (`PM_SLACK_APP_ID`, `…_CLIENT_ID`, `…_CLIENT_SECRET`,
   `…_SIGNING_SECRET`). Closed, each of its nine routes is a 404 before its
@@ -5575,7 +5575,7 @@ channel posts A38e, so it does nothing for a person yet and nobody should open i
   stored, so another workspace's app is never uninstalled by it; a bare 401 from
   Slack does not count as "the app is gone"; an event is remembered after its job is
   queued, not before; a failed disconnect can be queued again.
-- **To open it, after A38d, the owner** follows `docs/deployment.md`, "Slack for the
+- **To open it, the owner** follows `docs/deployment.md`, "Slack for the
   PM module".
 
 As built (A38c, creating a work item from Slack and previews of links, on the
@@ -5629,6 +5629,36 @@ As built (A38d, Slack's two pages; the pages of its 5.4a):
   Slack is closed, only that it is not available, reading nothing.
 - **Changed from Islestone**: its `/account/chat` is a page of the Inbox, where the
   person's own preferences are; a card's "Link" is not the page's primary button.
+
+As built (A38e, a rule's posts to Slack channels; its 5.4b, its owner decisions 710
+to 712 and 790 to 797):
+- **A channel** (`ChatChannel`, its name encrypted, fifty a workspace) is added where
+  it is, `/islestone channel add`, by a linked member who holds
+  `pm_integrations.manage`, once Slack says that the app is in it and that it is the
+  organisation's own; what Slack does not say counts as shared. It is removed there or
+  in Settings, Chat, which lists each with its state and the live rules that name it.
+- **"Notify"** takes up to five channels beside its people, or instead of them.
+  Whoever saves such a rule holds `pm_integrations.manage`, as for a webhook; the
+  execution does not. After the bells each channel gets one `pm-chat-channel-post` job;
+  the execution fails when no channel takes one, though people were told (its 790).
+- **A post** says the rule's words, then the item's preview (A38c's fields) or a button
+  to the page. The job reads the rule, the item and Slack's word on the channel again: a
+  rule that no longer names the channel posts nothing, a project's rule only its own
+  project's items. It is not stored; its result is the job's and a log line's code.
+- **Tries**: a throttle after Slack's `Retry-After` (a minute at most), an outage or a
+  lost answer after 5 and 30 seconds, three in all, each a job of its own, so a post
+  whose answer was lost may come twice (its 794). Any other answer is final.
+- **A channel Slack no longer takes posts for** (the app left, archived, gone, shared
+  outside) stops, audited, with one bell `PM_CHAT_CHANNEL_REMOVED` to whoever manages
+  integrations. It says why and never names the channel. Adding it again starts it.
+- **The rule builder** offers channels, and the two templates that post to one, where
+  the deployment opened Slack and the viewer holds the key (`chatChannels`).
+- **Changed from Islestone**: the limit is counted under a lock of the workspace, not
+  of the connection, so two Slack workspaces cannot pass it together; a rule is refused
+  (404) for a channel the workspace does not have; the templates are not offered where
+  they could not be saved.
+- **Plan checks**: the chat tables are not guarded ones, as in Islestone (its 784 and
+  796), and `liveNotices` reads one workspace's rules. Seed rows for them are A41's.
 
 As built (A39a, the importer's framework with CSV on the server; its pages are
 A39b, Jira A39c to A39e):

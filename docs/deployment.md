@@ -559,7 +559,7 @@ Revoke the token in Atlassian as well.
 
 Open, an administrator can connect the company's Slack, and a member who links their
 own Slack account can create work items from messages; a link to a work item posted
-there shows a preview. It needs one Slack app of your own, for every workspace of
+there shows a preview; and automation rules can post to channels. It needs one Slack app of your own, for every workspace of
 this deployment.
 
 1. **The app.** At <https://api.slack.com/apps>: Create New App, From a manifest, and
@@ -580,10 +580,15 @@ this deployment.
 5. In the workspace: Admin, Islestone settings, Chat, "Connect Slack". Each member
    then links their own account under Linked accounts, which their notification
    preferences lead to.
+6. For automation rules to post to a channel: in Slack, invite the app to it
+   (`/invite @Islestone`), then run `/islestone channel add` there, as a member who
+   linked their account and manages integrations. A channel shared with another
+   organisation is refused. The rule names it under "Notify", Slack channels.
 
 **Before closing it**, disconnect Slack in each workspace: that is what takes the app
 out of the customer's Slack and destroys its token here. Closed again, every Slack
-address is "not found" and Slack is never called.
+address is "not found", Slack is never called, and a rule that posts only to a channel
+fails.
 
 ---
 

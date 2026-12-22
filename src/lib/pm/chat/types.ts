@@ -3,7 +3,7 @@
  * `src/lib/chat/types.ts`, sub-phase 5.4a, same licensor): what the settings
  * page and a member's "linked accounts" page read (A38d).
  */
-import type { ChatConnectionState, ChatConnectionStopReason, ChatProvider } from '@prisma/client';
+import type { ChatChannelRemovalReason, ChatChannelStatus, ChatConnectionState, ChatConnectionStopReason, ChatProvider } from '@prisma/client';
 
 export interface ChatConnectionData {
     id: string;
@@ -51,6 +51,31 @@ export interface MyChatAccount {
 
 export interface MyChatAccountsView {
     accounts: MyChatAccount[];
+}
+
+/** A Slack channel automation rules may post to (A38e), as the settings and the rule builder read it. */
+export interface ChatChannelData {
+    id: string;
+    connectionId: string;
+    /** The channel's name as Slack gave it when it was added. */
+    name: string;
+    status: ChatChannelStatus;
+    removalReason: ChatChannelRemovalReason | null;
+    /** Slack said it is shared with another organisation: nothing is posted until it is added again. */
+    sharedOutside: boolean;
+    /** Whether a rule's post reaches it now. */
+    postable: boolean;
+    /** Null for a former member. */
+    addedBy: string | null;
+    addedAt: string;
+    /** The live rules that post to it: how many, how many of them the workspace's own, and the projects of the others that the reader sees. */
+    rules: { count: number; ofWorkspace: number; projects: string[] };
+}
+
+export interface ChatChannelsView {
+    channels: ChatChannelData[];
+    /** Whether the caller removes one: the key and a signed-in person. */
+    mayManage: boolean;
 }
 
 /** How a round trip to Slack ended: the closed list its callbacks answer as `?slack=`. */

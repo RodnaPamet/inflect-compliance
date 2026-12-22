@@ -36,6 +36,7 @@ import { assertCanManageAutomations, assertCanReadAutomations } from '@/app-laye
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AUTOMATION_DEFAULT_LIMITS, AutomationUsageRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { AutomationRuleRepository, type RuleRow } from '@/app-layer/repositories/pm/AutomationRuleRepository';
+import { ChatRepository } from '@/app-layer/repositories/pm/ChatRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { WebhookRepository } from '@/app-layer/repositories/pm/WebhookRepository';
 import type { AutomationRuleListQuery, AutomationSettingsInput, CreateAutomationRuleInput, UpdateAutomationRuleInput } from '@/app-layer/schemas/pm/automation.schemas';
@@ -204,6 +205,11 @@ async function checkWebhook(db: PrismaTx, ctx: RequestContext, webhookId: string
     if (webhook.projectId && webhook.projectId !== projectId) throw badRequest("A rule calls the workspace's webhooks, or its own project's.", { reason: 'OUT_OF_SCOPE' });
 }
 
+/** Slack channels of the workspace; one that takes no posts now may stay named. */
+async function checkChatChannels(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<void> {
+    if ((await ChatRepository.channelsByIds(db, ctx, ids)).length !== ids.length) throw notFound('Chat channel not found');
+}
+
 /** Every check a whole rule passes, a new one and a changed one alike, under the workspace's rule lock. */
 async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | null, rule: PlannedRule, status: string): Promise<void> {
     checkTrigger(rule);
@@ -216,6 +222,7 @@ async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | nul
         if (rule.projectId) throw badRequest("A project's rule makes work items in its own project.", { reason: 'OUT_OF_SCOPE' });
         await checkProject(db, ctx, rule.action.config.projectId);
     }
+    if (rule.action.actionType === 'NOTIFY') await checkChatChannels(db, ctx, rule.action.config.chatChannelIds);
     if (rule.action.actionType === 'WEBHOOK') await checkWebhook(db, ctx, rule.action.config.webhookId, rule.projectId);
     await checkChain(db, ctx, ruleId, rule);
     if (rule.triggerEvent === RECURRING_TRIGGER && status === 'ENABLED' && (await AutomationRuleRepository.countRecurringOn(db, ctx, ruleId)) >= RECURRING_RULES_MAX) {
@@ -225,6 +232,13 @@ async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | nul
 
 const jsonOrNull = (value: unknown) => (value === null || value === undefined ? Prisma.DbNull : (value as Prisma.InputJsonValue));
 
+/**
+ * What is stored of an action. A notice that posts to no Slack channel is stored without the field: the
+ * release before the channels reads a configuration strictly, and would hold such a rule if it took over again.
+ */
+const storedAction = ({ actionType, config }: PlannedRule['action']) =>
+    actionType === 'NOTIFY' && config.chatChannelIds.length === 0 ? { ...config, chatChannelIds: undefined } : config;
+
 /** The columns a checked rule is stored in. */
 const columnsOf = (rule: PlannedRule) => ({
     triggerEvent: rule.triggerEvent,
@@ -232,7 +246,7 @@ const columnsOf = (rule: PlannedRule) => ({
     conditionJson: jsonOrNull(rule.conditions),
     scheduleConfigJson: jsonOrNull(rule.schedule),
     actionType: rule.action.actionType,
-    actionConfigJson: JSON.stringify(rule.action.config),
+    actionConfigJson: JSON.stringify(storedAction(rule.action)),
     nextRuleId: rule.nextRuleId,
     elseRuleId: rule.elseRuleId,
 });
