@@ -788,7 +788,7 @@ export async function describeClientRequestItem(
  * it (an identical upload elsewhere reuses a STORED record).
  */
 export async function removeClientRequestItem(ctx: RequestContext, requestId: string, itemId: string): Promise<void> {
-    const files = await runInTenantContext(ctx, async (db) => {
+    const dropped = await runInTenantContext(ctx, async (db) => {
         const row = await loadVisibleRequest(db, ctx, requestId);
         const facts = factsOf(row);
         await assertClientMay(ctx, requestId, facts, 'READ');
@@ -819,7 +819,7 @@ export async function removeClientRequestItem(ctx: RequestContext, requestId: st
             deletedByUserId: ctx.userId,
         });
     });
-    await releaseClaimedFiles(files);
+    await releaseClaimedFiles(dropped);
 }
 
 // ─── Submitting and recalling ───────────────────────────────────────
