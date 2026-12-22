@@ -286,3 +286,22 @@ export function nextRecord(
     if (last !== null && last.result === 'RETURNED' && last.recordCode === 'DELETE') return { code: 'DELETE', why: 'CHANGE_RETURNED' };
     return { code: null, why: 'NOTHING_CHANGED' };
 }
+
+/** Where a document stands, from its certificates alone. Opening it also compares what is filed with today's records. */
+export type DocumentState =
+    | 'ON_HOLD' | 'TO_PREPARE' | 'IN_PREPARATION' | 'TO_FILE' | 'AWAITING_ANSWER' | 'RETURNED' | 'ACCEPTED' | 'TO_DELETE' | 'CLOSED';
+
+export function documentStateOf(documentStatus: DocumentStatus, past: ReadonlyArray<PastCertificate & { readonly attempted: boolean }>): DocumentState {
+    const open = past.find((c) => c.status !== 'DISCARDED' && c.result === 'PENDING');
+    if (open) return open.status !== 'APPROVED' ? 'IN_PREPARATION' : open.attempted ? 'AWAITING_ANSWER' : 'TO_FILE';
+    const last = past.filter((c) => c.status !== 'DISCARDED').at(-1) ?? null;
+    const next = nextRecord(documentStatus, past, null);
+    if (next.why === 'ON_HOLD') return 'ON_HOLD';
+    if (next.why === 'NEVER_FILED') return 'CLOSED';
+    if (last?.result === 'RETURNED') return 'RETURNED';
+    if (next.code === 'DELETE') return 'TO_DELETE';
+    return next.code === 'PRESENT' ? 'TO_PREPARE' : 'ACCEPTED';
+}
+
+/** Something is still to be prepared, filed or answered. */
+export const isOpenState = (state: DocumentState): boolean => state !== 'ACCEPTED' && state !== 'CLOSED';
