@@ -16,7 +16,7 @@ import { symbolItemTitle, type ElectricalTranslator } from './table-words';
 
 export function useElectricalWords(): RefObject<ElectricalWords> {
     const t = useTranslations('modules.pm.electrical');
-    const words = (): ElectricalWords => ({
+    const words: ElectricalWords = {
         itemTitle: (props) => symbolItemTitle(t as unknown as ElectricalTranslator, props),
         symbol: (symbol) => t(`symbols.${symbol}`),
         conductor: t('inspector.conductor'),
@@ -26,11 +26,10 @@ export function useElectricalWords(): RefObject<ElectricalWords> {
         notToScale: t('layout.notToScale'),
         facing: (tilt, azimuth) =>
             [tilt === undefined ? null : t('layout.tilt', { value: tilt }), azimuth === undefined ? null : t('layout.azimuth', { value: azimuth })].filter((part) => part !== null).join(', '),
-    });
-    const ref = useRef<ElectricalWords>(undefined as unknown as ElectricalWords);
-    if (ref.current === undefined) ref.current = words();
+    };
+    const ref = useRef(words);
     useLayoutEffect(() => {
-        ref.current = words();
+        ref.current = words;
     });
     return ref;
 }
