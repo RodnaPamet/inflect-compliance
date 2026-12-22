@@ -1062,6 +1062,12 @@ export interface JobPayloadMap {
     'pm-notification-purge': { tenantId: string };
     /** Islestone module A9c: fetch one received email and make its intake request or follow-up. */
     'pm-intake-email-fetch': { tenantId: string; inboundId: string };
+    /** Islestone module A38a: read one emailed reply and post it as its member's comment, or settle why not. */
+    'pm-comment-email-fetch': { tenantId: string; inboundId: string };
+    /** Islestone module A38a: queue again a workspace's pending emailed replies whose job was lost. */
+    'pm-comment-email-sweep': { tenantId: string };
+    /** Islestone module A38a: delete a workspace's emailed replies past 30 days, and its expired reply addresses. */
+    'pm-comment-email-purge': { tenantId: string };
     /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
     'pm-page-purge': { tenantId: string };
     /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
@@ -2353,6 +2359,30 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
     'pm-notification-purge': {
         // Retried: a row already deleted is not found again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-comment-email-fetch': {
+        // Retried: the reply is claimed per attempt under a lease, a settled one
+        // is skipped, and a message becomes one comment by its hash. The
+        // attempts are the usecase's `COMMENT_EMAIL_MAX_ATTEMPTS`, whose last
+        // one settles the reply FAILED.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-comment-email-sweep': {
+        // Retried: it only queues what is still pending, under one id per reply and attempt.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-comment-email-purge': {
+        // Retried: a page a transaction, deleting only what is past its days.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
