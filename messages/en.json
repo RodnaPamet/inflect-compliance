@@ -28974,7 +28974,8 @@
         "intake": "Intake",
         "inbox": "Inbox",
         "roadmap": "Roadmap",
-        "analytics": "Analytics"
+        "analytics": "Analytics",
+        "workload": "Workload"
       },
       "home": {
         "title": "Islestone",
@@ -30026,6 +30027,11 @@
             "title": "Time tracking",
             "body": "Whether members' weeks of time need approval, who is told of a submitted one, and the billable rates.",
             "open": "Manage time tracking"
+          },
+          "workload": {
+            "title": "Workload",
+            "body": "The default hours a week, each member's capacity from a date, and anyone's time off.",
+            "open": "Manage workload"
           }
         },
         "common": {
@@ -30164,7 +30170,8 @@
           "intake": "Intake",
           "workingCalendars": "Working calendars",
           "recipientLists": "Recipient lists",
-          "timeTracking": "Time tracking"
+          "timeTracking": "Time tracking",
+          "workload": "Workload"
         },
         "projects": {
           "title": "Projects",
@@ -30484,6 +30491,66 @@
           "noRate": "No rate",
           "notYet": "Not yet in force",
           "pickMember": "Choose a member"
+        },
+        "workload": {
+          "title": "Workload",
+          "description": "The hours a week members can work, their changes, and anyone's time off.",
+          "readOnly": "Only whoever manages workload changes capacity and other members' time off.",
+          "default": {
+            "heading": "Default capacity",
+            "body": "The hours a week of a member with no capacity of their own, shared over the working days of the workspace calendar.",
+            "label": "Hours a week",
+            "hint": "For example 40h or 37h 30m; at most 100h.",
+            "save": "Save default",
+            "saved": "Default capacity saved",
+            "value": "{hours} a week",
+            "invalid": "Enter 0h to 100h.",
+            "loadFailed": "The default capacity could not be loaded."
+          },
+          "members": {
+            "heading": "Members' capacity",
+            "body": "Each change applies from a Monday; earlier weeks keep theirs.",
+            "name": "Member",
+            "capacity": "Capacity this week",
+            "calendar": "Working calendar",
+            "next": "Next change",
+            "actions": "Actions",
+            "usesDefault": "Default ({hours})",
+            "workspaceCalendar": "Workspace calendar",
+            "teamGone": "A removed team",
+            "nextValue": "{hours} from {date}",
+            "none": "None",
+            "removeNext": "Remove",
+            "removeNextNamed": "Remove the next capacity change of {name}",
+            "change": "Change capacity",
+            "changeNamed": "Change the capacity of {name}",
+            "unnamed": "Unnamed member",
+            "empty": "No members",
+            "resource": "member",
+            "resourcePlural": "members",
+            "loadFailed": "Members' capacity could not be loaded."
+          },
+          "capacity": {
+            "title": "Change capacity: {name}",
+            "description": "From a Monday until the next change.",
+            "unnamed": "Unnamed member",
+            "from": "From",
+            "fromHint": "A Monday.",
+            "hours": "Hours a week",
+            "hoursHint": "For example 24h; 0h for no hours.",
+            "calendar": "Working calendar",
+            "calendarHint": "The calendar whose working days and holidays the hours are shared over.",
+            "workspaceCalendar": "Workspace calendar",
+            "notMonday": "Choose a Monday.",
+            "invalid": "Enter 0h to 100h.",
+            "save": "Save"
+          },
+          "timeOff": {
+            "heading": "Time off",
+            "body": "Record or change a member's time off. They are told when someone else does.",
+            "member": "Member",
+            "unnamed": "Unnamed member"
+          }
         },
         "typeReviewSteps": {
           "title": "{type} review steps",
@@ -32046,6 +32113,179 @@
           "former": "Former members",
           "unnamed": "A member with no name",
           "deactivated": "{name} (deactivated)"
+        }
+      },
+      "workload": {
+        "title": "Workload",
+        "description": "Each person's work by week against the hours they can work: their hours a week, less holidays and time off.",
+        "loadingAria": "Loading workload",
+        "mine": {
+          "heading": "My capacity and time off",
+          "capacityWorkspaceCalendar": "{hours} a week · Workspace calendar",
+          "capacityTeamCalendar": "{hours} a week · A team's working calendar",
+          "capacityDefault": "{hours} a week (the workspace's default)",
+          "next": "From {date}: {hours} a week",
+          "loadFailed": "Your capacity could not be loaded."
+        },
+        "timeOff": {
+          "add": "Add time off",
+          "previousMonth": "Previous month",
+          "nextMonth": "Next month",
+          "gridLabel": "Time off in {month}",
+          "cellLabel": "{date}: time off, {value}",
+          "cellNone": "{date}: no time off",
+          "holiday": "Holiday",
+          "wholeDay": "Whole day",
+          "addedForPerson": "Recorded by someone else",
+          "loading": "Loading time off…",
+          "loadFailed": "Time off could not be loaded.",
+          "type": {
+            "VACATION": "Vacation",
+            "SICK": "Sick",
+            "OTHER": "Other"
+          }
+        },
+        "dialog": {
+          "title": "Add time off",
+          "description": "Choose the dates and whether it is all day or for some hours. Each working day is recorded on its own, so one can be changed later.",
+          "editTitle": "Time off on {date}",
+          "from": "From",
+          "to": "To",
+          "type": "Type",
+          "typeNote": "Only the person and whoever manages workload see the type.",
+          "extent": "How much of each day",
+          "whole": "Whole days",
+          "hoursChoice": "Some hours each day",
+          "hours": "Hours off each day",
+          "hoursHint": "For example 4h or 2h 30m.",
+          "previewEmpty": "No working days chosen",
+          "preview": "{count, plural, one {# working day} other {# working days}}",
+          "previewNone": "No working days in these dates.",
+          "replaces": "The time off already on {count, plural, one {# date} other {# dates}} is replaced.",
+          "replacesDay": "replaces {value}",
+          "wholeDay": "Whole day",
+          "removeDate": "Leave out",
+          "keepDate": "Keep",
+          "removeDateNamed": "Leave out {date}",
+          "keepDateNamed": "Keep {date}",
+          "pickRange": "Choose the dates, at most a year.",
+          "invalidHours": "Enter 1 minute to 23h 59m, or choose whole days.",
+          "loadFailed": "The time off already on these dates could not be loaded.",
+          "save": "Save",
+          "cancel": "Cancel",
+          "remove": "Remove"
+        },
+        "grid": {
+          "heading": "Workload by week",
+          "gridLabel": "Workload by week, {range}",
+          "person": "Person",
+          "weekOf": "Week of {date}",
+          "cellLabel": "{name}, week of {week}: {allocated} allocated of {capacity}",
+          "cellLabelUnassigned": "Unassigned, week of {week}: {allocated} allocated",
+          "cellLabelOver": ", over by {over}",
+          "cellLabelOff": "; time off on {count, plural, one {# day} other {# days}}, {off}",
+          "cellLabelShare": "; {share} in {scope}",
+          "cellText": "{allocated} / {capacity}",
+          "overBy": "Over by {over}",
+          "share": "{share} of {allocated} in {scope}",
+          "thisProject": "this project",
+          "thisTeam": "this team",
+          "timeOffMark": "Time off {off}",
+          "inactive": "Deactivated",
+          "unnamed": "Unnamed member",
+          "unassigned": "Unassigned",
+          "unassignedNote": "Work assigned to nobody",
+          "figures": "Not placed",
+          "noDates": "No dates: {count} · {hours}",
+          "notEstimated": "Not estimated: {count}",
+          "pointsWork": "Points work: {count} · {points, plural, one {# point} other {# points}}",
+          "later": "Later: {hours}",
+          "previous": "Previous weeks",
+          "thisWeek": "This week",
+          "next": "Next weeks",
+          "loading": "Loading workload…",
+          "loadFailed": "Workload could not be loaded.",
+          "tooLarge": "Too much to show at once: narrow it with the filters.",
+          "timeSpentNotCounted": "Each item counts its whole estimate: you cannot see the time recorded on items.",
+          "empty": "Nobody to show",
+          "filteredEmpty": "Nobody matches these filters"
+        },
+        "writes": {
+          "capacityRemoved": "Capacity change removed",
+          "timeOffRemoved": "Time off removed on {count, plural, one {# date} other {# dates}}",
+          "undo": "Undo",
+          "failed": "That did not work. Try again."
+        },
+        "filters": {
+          "people": "People",
+          "project": "Project",
+          "team": "Team",
+          "recipientList": "Recipient list",
+          "over": "Capacity",
+          "overOnly": "Over capacity only"
+        },
+        "cell": {
+          "title": "{name}, week of {week}",
+          "titleUnassigned": "Unassigned work, week of {week}",
+          "summary": "{allocated} allocated of {capacity}",
+          "summaryOver": "{allocated} allocated of {capacity}, over by {over}",
+          "summaryUnassigned": "{allocated} allocated",
+          "timeOff": "Time off: {dates}",
+          "timeOffDay": "{date} ({value})",
+          "wholeDay": "whole day",
+          "inactive": "Deactivated: no capacity until reactivated.",
+          "itemsHeading": "Items filling this week",
+          "empty": "No counted work in this week",
+          "moreItems": "{count, plural, one {# more item} other {# more items}} not listed.",
+          "itemsHidden": "You cannot see work items, so the items are not listed.",
+          "loading": "Loading the week…",
+          "loadFailed": "The week could not be loaded.",
+          "resource": "item",
+          "resourcePlural": "items",
+          "col": {
+            "key": "Key",
+            "title": "Title",
+            "hours": "This week",
+            "dates": "Dates",
+            "why": "Why"
+          },
+          "why": {
+            "OVERDUE": "Overdue: on the next working day",
+            "ONE_DAY": "On {date}",
+            "SPREAD": "Spread over {count, plural, one {# working day} other {# working days}}, {from} to {to}"
+          },
+          "remaining": "{remaining} left of {estimate}",
+          "rebalanceTooFar": "Ways to rebalance are worked out for weeks up to a year ahead."
+        },
+        "myWork": {
+          "label": "Your workload:",
+          "thisWeek": "This week {allocated} of {capacity}",
+          "thisWeekOver": "This week over by {over}",
+          "nextWeek": "next week {allocated} of {capacity}",
+          "nextWeekOver": "next week over by {over}",
+          "open": "Open Workload"
+        },
+        "rebalance": {
+          "heading": "Ways to rebalance",
+          "intro": "Each opens the usual confirmation; nothing changes until you confirm.",
+          "thisWeek": "{hours} this week",
+          "assignTo": "Assign to {name}",
+          "free": "{hours} free that week",
+          "moveDates": "Move dates to {dates}",
+          "assignNone": "Nobody else on this project has room in every week it covers.",
+          "moveNone": "No later dates fit within {weeks, plural, one {# week} other {# weeks}}.",
+          "assignUnavailable": "This workspace has too much counted work to say who else has room.",
+          "dueDuringTimeOff": "Due during time off",
+          "dueOnDayOff": "{title} is due on {date}, a day {name} is off.",
+          "someone": "Someone",
+          "assign": {
+            "title": "Assign {key}",
+            "assignee": "Assignee",
+            "hint": "{name} has {hours} free that week and stays within capacity in every week it covers.",
+            "confirm": "Assign",
+            "loading": "Reading {key}…",
+            "loadFailed": "The item could not be read. Try again."
+          }
         }
       }
     }
