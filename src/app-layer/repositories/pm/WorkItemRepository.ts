@@ -317,6 +317,7 @@ const dueReminderSelect = {
     stateCategory: true,
     assigneeId: true,
     waitingOnUserId: true,
+    projectId: true,
     project: { select: { keyPrefix: true } },
 } satisfies Prisma.WorkItemSelect;
 
@@ -832,8 +833,42 @@ export class WorkItemRepository {
         return db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
             take: ids.length,
-            select: { version: true, ...dueReminderSelect },
+            select: { version: true, type: { select: { name: true } }, ...dueReminderSelect },
         });
+    }
+
+    /**
+     * The daily digest's due items (A12e, Islestone's decision 133): open items
+     * assigned to, or waiting on, one of `userIds`, due on or before
+     * `dueOnOrBefore`, overdue included, the earliest first. Live, unarchived
+     * projects only, as a job sees them; the digest narrows each person to the
+     * projects they see.
+     */
+    static async digestDueItems(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], dueOnOrBefore: Date, take: number): Promise<DueReminderRow[]> {
+        if (userIds.length === 0) return [];
+        return db.workItem.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                deletedAt: null,
+                stateCategory: OPEN_CATEGORY_FILTER,
+                dueDate: { lte: dueOnOrBefore },
+                AND: [JOB_PROJECT_VISIBILITY_WHERE, { OR: [{ assigneeId: { in: [...userIds] } }, { waitingOnUserId: { in: [...userIds] } }] }],
+            },
+            orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+            take,
+            select: dueReminderSelect,
+        });
+    }
+
+    /** Of `ids`, the live items of live, unarchived projects, each with its project (what a stored bell is about, asked again before it is shown or mailed; A12e). */
+    static async projectsOfLiveItems(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<Map<string, string>> {
+        if (ids.length === 0) return new Map();
+        const rows = await db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
+            take: ids.length,
+            select: { id: true, projectId: true },
+        });
+        return new Map(rows.map((r) => [r.id, r.projectId]));
     }
 
     /**

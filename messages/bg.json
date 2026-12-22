@@ -22116,6 +22116,7 @@
       "WORK_ITEM_CYCLE_CHANGED": "Променен цикъл на работен елемент",
       "WORK_ITEMS_RESCHEDULED": "Заедно променени дати на работни елементи",
       "WORK_ITEM_ESTIMATE_CHANGED": "Променена оценка на работен елемент",
+      "PM_NOTIFICATION_PREFERENCES_UPDATED": "Променени предпочитания за известия",
       "TIME_ENTRY_CREATED": "Добавен запис за време",
       "TIME_ENTRY_UPDATED": "Променен запис за време",
       "TIME_ENTRY_DELETED": "Изтрит запис за време",
@@ -22656,6 +22657,7 @@
       "intake_follow_up": "Последващ имейл към заявка",
       "intake_blocked_sender": "Блокиран подател на заявки",
       "intake_inbound_email": "Входящ имейл за прием",
+      "pm_notification_preference": "Предпочитания за известия по проекти",
       "working_calendar": "Работен календар",
       "working_calendar_holiday": "Почивен ден в работен календар",
       "audit_evidence_request_relation": "Свързани заявки за доказателства",
@@ -30574,6 +30576,52 @@
             "line": "Получихме заявката ви. Номерът ѝ е {reference}.",
             "add": "За да допълните заявката, пишете от този адрес на {address}.",
             "later": "Ще ви пишем, когато има решение по нея."
+          }
+        },
+        "notice": {
+          "greeting": "Здравейте, {name},",
+          "openItem": "Към работния елемент",
+          "openMyWork": "Към вашата работа",
+          "assigned": {
+            "subject": "Възложено ви е: {label}",
+            "heading": "Възложен ви е работен елемент",
+            "line": "{who} ви възложи работен елемент:",
+            "lineNobody": "Възложен ви е работен елемент:"
+          },
+          "assignedList": {
+            "subject": "{count, plural, one {Възложен ви е # работен елемент} other {Възложени са ви # работни елемента}}",
+            "heading": "Възложени са ви работни елементи",
+            "line": "{count, plural, one {{who} ви възложи # работен елемент:} other {{who} ви възложи # работни елемента:}}",
+            "lineNobody": "{count, plural, one {Възложен ви е # работен елемент:} other {Възложени са ви # работни елемента:}}"
+          },
+          "waitingOn": {
+            "subject": "Изчаква вас: {label}",
+            "heading": "Работен елемент изчаква вас",
+            "line": "{who} отбеляза, че работен елемент изчаква вас:",
+            "lineNobody": "Работен елемент вече изчаква вас:"
+          },
+          "mentioned": {
+            "subject": "Споменаване в {label}",
+            "heading": "Споменаха ви",
+            "comment": "{who} ви спомена в коментар към работен елемент:",
+            "description": "{who} ви спомена в описанието на работен елемент:",
+            "somebody": "Някой"
+          },
+          "digest": {
+            "subject": "Дневен преглед: {parts}",
+            "subjectDue": "{count, plural, one {# работен елемент със срок} other {# работни елемента със срок}}",
+            "subjectBells": "{count, plural, one {# известие} other {# известия}}",
+            "heading": "Вашият дневен преглед",
+            "dueHeading": "Работни елементи със срок",
+            "overdue": "Просрочени",
+            "today": "Със срок днес",
+            "soon": "С наближаващ срок",
+            "dueLine": "[{key}] {title}, срок {date}",
+            "dueLineWaiting": "[{key}] {title}, срок {date} (изчаква вас)",
+            "moreDue": "И още {count}",
+            "bellsHeading": "Известия",
+            "moreBells": "И още {count}",
+            "why": "Получавате този имейл, защото сте избрали тези известия да идват веднъж на ден."
           }
         }
       }

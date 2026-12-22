@@ -1,0 +1,42 @@
+// ─────────────────────────────────────────────────────────────────
+//  What each member hears about from the PM module (Islestone; module map,
+//  A12e; Islestone's sub-phase 2.7c, same licensor; its owner decision 132),
+//  in the `pm` schema. The bell rows and the outbox are Platform's (owner
+//  decision 812); only the person's own choice per type is the module's.
+//
+//  What Prisma cannot declare (the CHECKs, row-level security with the
+//  module-visibility policy, the grants) lives in migration
+//  `20261229100000_pm_notification_preferences`.
+// ─────────────────────────────────────────────────────────────────
+
+/// How a member takes a type of notification by email: not at all, when it
+/// happens, or in the daily digest.
+enum EmailDelivery {
+  OFF
+  IMMEDIATE
+  DAILY
+
+  @@schema("pm")
+}
+
+/// One member's choice for one type of the module's notifications. No row is
+/// the type's default (`src/lib/modules/pm/notification-preferences.ts`). The
+/// workspace's settings are the ceiling: a choice only narrows them. CHECKs
+/// hold the types to the module's own and IMMEDIATE to those that offer it.
+/// The membership cascades, so a removed member's choices go.
+model PmNotificationPreference {
+  tenantId      String
+  userId        String
+  type          NotificationType
+  /// The bell.
+  inApp         Boolean
+  emailDelivery EmailDelivery
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  member TenantMembership @relation("PmNotificationPreferenceMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([tenantId, userId, type])
+  @@schema("pm")
+}
