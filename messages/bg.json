@@ -32608,6 +32608,18 @@
           }
         }
       },
+      "hereNow": {
+        "label": "Тук в момента",
+        "viewing": "Разглежда",
+        "editingDescription": "Редактира описанието",
+        "writingComment": "Пише коментар",
+        "personDoing": "{name}: {doing}",
+        "personAway": "{name} (отсъства)",
+        "personDoingAway": "{name}: {doing} (отсъства)",
+        "unnamed": "Човек без име",
+        "more": "+{count}",
+        "moreLabel": "Още {count}: {names}"
+      },
       "liveUpdates": {
         "paused": "Обновяването е прекъснато",
         "pausedTooltip": "Промените на другите ще се покажат, когато връзката се възстанови"
