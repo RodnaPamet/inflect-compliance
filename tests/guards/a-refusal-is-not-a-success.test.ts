@@ -257,8 +257,12 @@ describe('an executor that computes a refusal must report one', () => {
             // execution, counted failed here. The sweep and the purge refuse
             // nothing: an event the queue would not take is counted failed and
             // kept for the next sweep; a failure throws.
-            callSites: 108,
-            carryingASignal: 21,
+            // 109 since `pm-automation-execution-run` (Islestone module A35d),
+            // which carries how the execution ended and says it passed, as a rule
+            // that follows another does: a refused action is the execution's own
+            // FAILED row, counted failed here.
+            callSites: 109,
+            carryingASignal: 22,
             withoutASignal: 87,
         });
     });

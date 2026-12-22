@@ -1,5 +1,5 @@
 /**
- * Queueing automation's jobs (Islestone module A35b; Islestone's
+ * Queueing automation's jobs (Islestone modules A35b and A35d; Islestone's
  * `automation/bus-bootstrap.ts` and `enqueueChainedRule`, sub-phase 5.1a, same
  * licensor). Always after the commit of what they are about, and never throwing
  * into it: an event that could not be queued is still in the outbox, and the
@@ -54,5 +54,19 @@ export async function enqueueChainedRule(tenantId: string, ruleId: string, sourc
         );
     } catch (err) {
         logger.error('an automation rule that follows another could not be queued', { component: 'pm-automation', ruleId, sourceExecutionId, err: asError(err) });
+    }
+}
+
+function byHandJobId(executionId: string): string {
+    return `pm-automation-execution-${executionId}`;
+}
+
+/** Queue an execution a person asked for (A35d). One that cannot be queued stays PENDING, and the sweep ends it `NEVER_STARTED`. Never throws. */
+export async function enqueueExecutionByHand(tenantId: string, executionId: string): Promise<void> {
+    try {
+        const { enqueue } = await import('@/app-layer/jobs/queue');
+        await enqueue('pm-automation-execution-run', { tenantId, executionId }, { jobId: byHandJobId(executionId) });
+    } catch (err) {
+        logger.error('an automation execution asked for by hand could not be queued', { component: 'pm-automation', executionId, err: asError(err) });
     }
 }

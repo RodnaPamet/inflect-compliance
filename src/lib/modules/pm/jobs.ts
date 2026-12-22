@@ -238,6 +238,12 @@ export async function runPmAutomationRuleChainDispatch(payload: { tenantId: stri
     return runChainedRule(payload);
 }
 
+/** Run an execution a person asked for by hand (`pm-automation-execution-run`, A35d). */
+export async function runPmAutomationExecutionRun(payload: { tenantId: string; executionId: string }): Promise<RunOutcome> {
+    const { runExecutionByHand } = await import('@/app-layer/usecases/pm/automation-engine');
+    return runExecutionByHand(payload);
+}
+
 /** Every quarter of an hour, end one workspace's stuck executions and queue its waiting events again (`pm-automation-sweep`, A35b). */
 export async function runPmAutomationSweep(payload: { tenantId: string }): Promise<AutomationSweepOutcome> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
