@@ -17,6 +17,7 @@
  * These assert the sanitiser's OUTPUT, not that it was called.
  */
 import {
+    contentDispositionHeaderWithLetters as withLetters,
     sanitizeContentDispositionFilename as clean,
     contentDispositionHeader as header,
 } from '@/lib/http/content-disposition';
@@ -116,5 +117,21 @@ describe('contentDispositionHeader', () => {
         expect((out.match(/"/g) ?? []).length).toBe(2);
         expect(out.startsWith('attachment; filename="')).toBe(true);
         expect(out.endsWith('"')).toBe(true);
+    });
+});
+
+describe('contentDispositionHeaderWithLetters', () => {
+    it('keeps a Bulgarian name beside the ASCII one, percent-encoded', () => {
+        expect(withLetters('Договор 1.pdf')).toBe(`attachment; filename="_______ 1.pdf"; filename*=UTF-8''${encodeURIComponent('Договор 1.pdf')}`);
+        expect(withLetters('снимка.png', 'inline')).toMatch(/^inline; filename="______.png"; filename\*=UTF-8''/);
+    });
+
+    it('is the plain header for an ASCII name, and lets no name end its parameter or its line', () => {
+        expect(withLetters('report.pdf')).toBe('attachment; filename="report.pdf"');
+        expect(withLetters(null)).toBe('attachment; filename="download"');
+        const out = withLetters('я";\r\nSet-Cookie: a=b\'.pdf');
+        expect(out.split("UTF-8''")[1]).toBe('%D1%8F%22%3BSet-Cookie%3A%20a%3Db%27.pdf');
+        expect((out.match(/"/g) ?? []).length).toBe(2);
+        expect(/[\r\n]/.test(out)).toBe(false);
     });
 });

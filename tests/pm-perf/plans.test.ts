@@ -31,6 +31,7 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
@@ -60,6 +61,7 @@ import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/Pa
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
+import { mostAttachedItem } from '../../scripts/pm-seed-scale/attachments';
 import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
 import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
@@ -110,6 +112,8 @@ interface PerfWorld {
     mentionedItemId: string;
     /** A26b: the page with the most comments. */
     commentedPageId: string;
+    /** A31b: the item with the most files, its comments' included. */
+    attachedItemId: string;
     namedItemIds: string[];
     /** A full week of the heavy member's (its Monday), and the item with the most time (A19c). */
     timeWeek: string;
@@ -368,6 +372,22 @@ const RUNNERS: Record<string, Runner> = {
     },
     'pages: "Mentioned in pages" (the most named item)': async (db, c) =>
         PageItemMentionRepository.pagesNaming(db, c, await visibleProjects(c, db), w.mentionedItemId, MENTIONING_PAGES_MAX),
+    // As `listWorkItems` reads them (A31b): the page, then one grouped count of its items' own files.
+    "list: the page's paperclip counts": async (db, c) => {
+        const rows = await WorkItemRepository.list(db, c, await visibleProjects(c, db), { projectId: w.projectId }, page('manual'));
+        return FileRepository.countListedByItems(db, c, [w.attachedItemId, ...rows.slice(0, 50).map((r) => r.id)]);
+    },
+    // As the detail reads them (A31b): the item's own files, then its first page of comments'.
+    "attachments: an item's and its comments'": async (db, c) => {
+        await FileRepository.listItemAttachments(db, c, w.attachedItemId);
+        const comments = await CommentRepository.list(db, c, w.attachedItemId, { limit: 50 });
+        return FileRepository.listCommentAttachments(db, c, w.attachedItemId, comments.map((x) => x.id));
+    },
+    // Both pages as the purge takes them: every seeded file is attached and none was removed ninety days ago, so the cost is finding that out.
+    'job: the attachment purge': async (db, c) => {
+        await FileRepository.purgeRemovedAttachments(db, c, new Date(Date.now() - 90 * DAY_MS));
+        return FileRepository.lockUnattachedFiles(db, c);
+    },
     "pages: a page's comments": (db, c) => PageCommentRepository.listForPage(db, c, w.commentedPageId, PAGE_COMMENTS_MAX + 1),
     'live: the rows read (100 ids)': async (db, c) => WorkItemRepository.rowsByIds(db, c, await visibleProjects(c, db), w.namedItemIds),
     'refs: work items (100 ids)': async (db, c) => WorkItemRepository.refsByIds(db, c, await visibleProjects(c, db), w.namedItemIds),
@@ -487,14 +507,16 @@ async function pagesOf(tenantId: string, projectId: string): Promise<Pick<PerfWo
     return { pageParentId: parent.id, pageLeafId: leaf!.id };
 }
 
-/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments. */
-async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId'>> {
+/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments; A31b: the item with the most files. */
+async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId' | 'attachedItemId'>> {
     const hot = await mostNamedItem(tenantId);
     if (!hot) throw new Error('pm-perf: no page names a work item (run the seed again)');
     const items = await prisma.pageItemMention.findMany({ where: { tenantId }, distinct: ['workItemId'], orderBy: { workItemId: 'asc' }, select: { workItemId: true }, take: WORK_ITEM_REFS_MAX });
     const busy = await busiestPage(tenantId);
     if (!busy) throw new Error('pm-perf: no page has a comment (run the seed again)');
-    return { commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
+    const attached = await mostAttachedItem(tenantId);
+    if (!attached) throw new Error('pm-perf: no item holds a file (run the seed again)');
+    return { attachedItemId: attached.id, commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
 }
 
 const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');

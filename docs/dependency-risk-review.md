@@ -832,6 +832,17 @@ exact versions Islestone pins, its decisions 453 and 454, adopted by decisions
 | **Input** | A request reaches it only after the route has found the person, their permission and the upload's row, reserved the size and refused a deferred length. The upload's id is the row's, never the request's, so no path is built from what a person sent. |
 | **Decision** | **Adopt**, exact. |
 
+### `sharp` — `0.35.5` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | An uploaded image's thumbnail and its preview copy with no metadata (Islestone module A31b; its decisions 458 and 459). |
+| **Usage** | One file, `src/app-layer/usecases/pm/file-thumbnail.ts`, in the thumbnail job, which the worker runs. Loaded by a dynamic import, so no route holds it. |
+| **Classification** | `dependencies` ✓: the worker runs it. It was in the image before, as an optional dependency of `next`, at the version the `overrides` block pins; declaring it adds no package. |
+| **Licence** | Apache-2.0, as is its binding. The prebuilt `@img/sharp-libvips-*` library is LGPL-3.0-or-later, loaded as a shared library and not changed. |
+| **Input** | A person's image, only after the malware check called it clean and its bytes say PNG, JPEG, GIF or WebP: an SVG never reaches it. An image above 100 million pixels is refused before it is decoded; an animation's first frame is read. A failure to read leaves the file without a preview. |
+| **Decision** | **Adopt**, exact. The advisories against its libraries (libvips, librsvg) are answered by moving the pin and the override together. |
+
 ### Summary — 2026-12-22, files
 
 | Package | Classification | Version | Decision |
@@ -839,6 +850,7 @@ exact versions Islestone pins, its decisions 453 and 454, adopted by decisions
 | `file-type` | `dependencies` ✓ | `22.3.0` exact | Adopt; parses untrusted input |
 | `@tus/server` | `dependencies` ✓ | `2.4.7` exact | Adopt; parses untrusted input |
 | `@tus/file-store` | `dependencies` ✓ | `2.1.2` exact | Adopt |
+| `sharp` | `dependencies` ✓ | `0.35.5` exact | Adopt; parses untrusted input |
 
 ## Re-running this review
 
