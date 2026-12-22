@@ -70,7 +70,7 @@ describeFn('the PM review reminders', () => {
     /** An item whose first step is open and due on `dueOn`. */
     async function inReview(title: string, dueOn: Date, { project = projectId, reviewers = [max.userId, rae.userId], send = true } = {}) {
         const item = await createWorkItem(owner, { projectId: project, typeId, title });
-        const step = (name: string) => ({ name, mode: 'ALL' as const, dueInWorkingDays: 1, memberIds: reviewers });
+        const step = (name: string) => ({ name, mode: 'ALL' as const, dueInWorkingDays: 1, memberIds: reviewers, recipientListIds: [] });
         const planned = await setWorkItemReviewSteps(owner, item.id, { steps: [step('Peer'), step('Legal')] });
         if (send) await sendWorkItemReview(owner, item.id, planned.rounds[0]!.version);
         const first = (await getWorkItemReview(owner, item.id)).rounds[0]!.steps[0]!;

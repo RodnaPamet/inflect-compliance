@@ -283,7 +283,7 @@ describeFn('the PM notification preferences', () => {
         });
 
         it('a review asked of a person and an item returned are emailed by default, never the response’s text; a completed round is not', async () => {
-            const step = { name: 'Legal', mode: 'ALL' as const, dueInWorkingDays: 2, memberIds: [users.ana!, users.vera!] };
+            const step = { name: 'Legal', mode: 'ALL' as const, dueInWorkingDays: 2, memberIds: [users.ana!, users.vera!], recipientListIds: [] };
             const item = await newItem('Contract', { assigneeId: users.boris });
             const planned = await setWorkItemReviewSteps(owner(), item.id, { steps: [step] });
             await clean();

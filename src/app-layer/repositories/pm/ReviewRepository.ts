@@ -1,6 +1,7 @@
 /**
- * A work item's review rounds, their steps and reviewers (Islestone module
- * A13a; Islestone's `ReviewRepository.ts`, its ADR 0009, same licensor).
+ * A work item's review rounds, their steps, the lists they name and their
+ * reviewers (Islestone modules A13a and A13e; Islestone's
+ * `ReviewRepository.ts`, its ADR 0009, same licensor).
  * Every query filters by `tenantId` (RLS also scopes it); the caller has
  * already passed the item's gate (`loadWritableItem` / `loadVisibleItem`),
  * which carries `deletedAt` and project visibility, and a writer holds the
@@ -24,6 +25,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice, rowNotices, type RowResolver } from '@/lib/pm/live/collector';
 import type { ChangeNotice } from '@/lib/pm/live/notice-schema';
+import { RECIPIENT_LIST_MEMBERS_MAX } from '@/lib/pm/recipient-lists/types';
 
 import { itemPartNotices } from './work-item-notices';
 
@@ -58,8 +60,12 @@ function reviewNotices(table: ReviewTable, ids: readonly string[]) {
 export const REVIEW_ROUNDS_TAKE = 50;
 /** A person's pending rows across the workspace (member removal). */
 export const REVIEWER_PENDING_TAKE = 2_000;
-/** Rows of one step: far beyond the members one may name. */
-const STEP_REVIEWERS_TAKE = 1_000;
+/**
+ * Rows of one step: every person its lists can bring, and far more members
+ * than one may name. A step is decided from these rows, so the bound is above
+ * what a step can hold, never a page of it.
+ */
+const STEP_REVIEWERS_TAKE = REVIEW_LIMITS.maxListsPerStep * RECIPIENT_LIST_MEMBERS_MAX + 500;
 
 const reviewerSelect = {
     id: true,
@@ -67,6 +73,7 @@ const reviewerSelect = {
     roundId: true,
     workItemId: true,
     userId: true,
+    viaRecipientListId: true,
     outcome: true,
     respondedAt: true,
     responseText: true,
@@ -90,6 +97,11 @@ const stepSelect = {
     endedAt: true,
     skippedByUserId: true,
     skipReason: true,
+    lists: {
+        select: { recipientListId: true, list: { select: { name: true, archivedAt: true } } },
+        orderBy: [{ createdAt: 'asc' }, { recipientListId: 'asc' }],
+        take: REVIEW_LIMITS.maxListsPerStep * 2,
+    },
     reviewers: { select: reviewerSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: STEP_REVIEWERS_TAKE },
 } satisfies Prisma.WorkItemReviewStepSelect;
 
@@ -119,10 +131,11 @@ export interface NewStep {
     mode: ReviewStepMode;
     dueInWorkingDays: number;
     memberIds: readonly string[];
+    recipientListIds: readonly string[];
 }
 
 export class ReviewRepository {
-    /** The item's PLANNED or OPEN round, with its steps and reviewers. */
+    /** The item's PLANNED or OPEN round, with its steps, lists and reviewers. */
     static async liveRound(db: PrismaTx, ctx: Ctx, workItemId: string): Promise<ReviewRoundRow | null> {
         return db.workItemReviewRound.findFirst({
             where: { tenantId: ctx.tenantId, workItemId, status: { in: ['PLANNED', 'OPEN'] } },
@@ -262,7 +275,7 @@ export class ReviewRepository {
         });
     }
 
-    /** Remove a round's PENDING steps (their named reviewers go with them). */
+    /** Remove a round's PENDING steps (their lists and named reviewers go with them). */
     static async deletePendingSteps(db: PrismaTx, ctx: Ctx, roundId: string, stepIds: readonly string[]) {
         if (stepIds.length === 0) return 0;
         const result = await db.workItemReviewStep.deleteMany({
@@ -272,7 +285,7 @@ export class ReviewRepository {
         return result.count;
     }
 
-    /** Add PENDING steps with their named members. */
+    /** Add PENDING steps with their named members and lists. */
     static async createSteps(db: PrismaTx, ctx: Ctx, round: { id: string; workItemId: string }, steps: readonly NewStep[]) {
         if (steps.length > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('review', [round.workItemId]));
         for (const s of steps) {
@@ -289,6 +302,11 @@ export class ReviewRepository {
                 },
                 select: { id: true },
             });
+            if (s.recipientListIds.length > 0) {
+                await db.workItemReviewStepList.createMany({
+                    data: s.recipientListIds.map((recipientListId) => ({ tenantId: ctx.tenantId, stepId: step.id, recipientListId })),
+                });
+            }
             if (s.memberIds.length > 0) {
                 await db.workItemReviewer.createMany({
                     data: s.memberIds.map((userId) => ({
@@ -304,21 +322,22 @@ export class ReviewRepository {
         }
     }
 
-    /** Add people to a PENDING or OPEN step. */
+    /** Add people to a PENDING or OPEN step: a list's when it opens, or one person added (`viaRecipientListId` null). */
     static async addReviewers(
         db: PrismaTx,
         ctx: Ctx,
         step: { id: string; roundId: string; workItemId: string },
-        userIds: readonly string[],
+        rows: ReadonlyArray<{ userId: string; viaRecipientListId: string | null }>,
     ) {
-        if (userIds.length === 0) return 0;
+        if (rows.length === 0) return 0;
         const result = await db.workItemReviewer.createMany({
-            data: userIds.map((userId) => ({
+            data: rows.map((r) => ({
                 tenantId: ctx.tenantId,
                 stepId: step.id,
                 roundId: step.roundId,
                 workItemId: step.workItemId,
-                userId,
+                userId: r.userId,
+                viaRecipientListId: r.viaRecipientListId,
                 addedById: ctx.userId,
             })),
             skipDuplicates: true,
