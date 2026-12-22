@@ -9,7 +9,9 @@ analytics, a tokenizer download) fails here rather than in the nightly.
 from __future__ import annotations
 
 import ipaddress
+import json
 import os
+import re
 import socket
 from pathlib import Path
 from typing import Any
@@ -45,16 +47,28 @@ def canned(name: str, prompt: str) -> dict:
     raise AssertionError(f"the fake judge has no answer for {name}")
 
 
+def by_text(name: str, prompt: str) -> dict:
+    """The noise-sensitivity judge by rule: a sentence is a statement, and a passage supports one it holds word for word."""
+    given = json.loads(prompt.rsplit("input: ", 1)[-1].rsplit("\nOutput:", 1)[0])
+    if name == "StatementGeneratorOutput":
+        return {"statements": re.findall(r"[^.]+\.", given["answer"])}
+    if name == "StatementFaithfulnessOutput":
+        held = given["context"]
+        return {"statements": [{"statement": s, "reason": "by rule", "verdict": int(s.strip() in held)} for s in given["statements"]]}
+    raise AssertionError(f"the noise judge was asked for {name}")
+
+
 class FakeLLM(InstructorBaseRagasLLM):
-    def __init__(self) -> None:
+    def __init__(self, rule: Any = canned) -> None:
         self.calls: list[str] = []
+        self.rule = rule
 
     def generate(self, prompt: str, response_model: type) -> Any:  # pragma: no cover
         raise TypeError("async only")
 
     async def agenerate(self, prompt: str, response_model: type) -> Any:
         self.calls.append(response_model.__name__)
-        return response_model.model_validate(canned(response_model.__name__, prompt))
+        return response_model.model_validate(self.rule(response_model.__name__, prompt))
 
 
 class FakeEmbeddings(BaseRagasEmbedding):

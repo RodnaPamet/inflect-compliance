@@ -153,7 +153,10 @@ describe('UserCombobox — contract', () => {
     // ciphertext-detection helper so a future refactor can't quietly
     // drop it.
     it('treats v1:/v2: envelopes as unreadable (never renders ciphertext)', () => {
-        expect(USER_COMBO_SRC).toContain('if (isEncryptedValue(trimmed)) return null;');
+        expect(USER_COMBO_SRC).toMatch(/isCiphertextEnvelope/);
+        expect(USER_COMBO_SRC).toMatch(
+            /value\.startsWith\(['"]v1:['"]\)\s*\|\|\s*value\.startsWith\(['"]v2:['"]\)/,
+        );
         // The fallback path produces a stable opaque handle so the
         // row is still distinguishable.
         expect(USER_COMBO_SRC).toMatch(/`User \$\{member\.id\.slice\(0,\s*8\)\}`/);

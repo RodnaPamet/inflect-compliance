@@ -70,7 +70,9 @@ const CTX = { tenantId: 't-1', userId: 'u-1' } as never;
 beforeEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
+    const { configSchema } = registry.getProvider('active-directory')!;
     jest.spyOn(registry, 'getProvider').mockReturnValue({
+        configSchema,
         validateConnection: (...a: unknown[]) => validateConnection(...a),
     } as never);
     validateConnection.mockResolvedValue({ valid: true });
@@ -107,7 +109,24 @@ describe('a caller cannot point a stored credential at a host they chose', () =>
             configJson: { url: 'ldaps://newdc.corp.example.com:636' },
             secrets: { bindPassword: 'freshly-typed' },
         });
-        expect(validateConnection).toHaveBeenCalled();
+        // What was typed, and nothing filled in from the row: the stored bind
+        // DN belongs to the host it was saved for.
+        expect(validateConnection.mock.calls[0][1]).toEqual({ bindPassword: 'freshly-typed' });
+        // And nothing the provider hands back is written over the stored pair.
+        expect(validateConnection.mock.calls[0][2]).toEqual({ persistSecret: undefined });
+    });
+
+    it('fills a partly typed credential from the row only for the stored host', async () => {
+        await testConnectionCredentials(CTX, {
+            connectionId: 'c-1',
+            provider: 'active-directory',
+            configJson: { url: 'ldaps://dc.corp.example.com:636' },
+            secrets: { bindPassword: 'freshly-typed' },
+        });
+        expect(validateConnection.mock.calls[0][1]).toEqual({
+            bindDN: 'CN=svc,DC=corp',
+            bindPassword: 'freshly-typed',
+        });
     });
 
     it('allows a config change that does NOT move the host', async () => {

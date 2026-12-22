@@ -55,6 +55,7 @@ describe('findInternalSecret', () => {
     it.each([
         ['v2:', encryptWithKey(randomBytes(32), 'whatever')],
         ['v1:', encryptField('whatever')],
+        ['a wrapped tenant key, dk1:', encryptField('whatever').replace(/^v1:/, 'dk1:')],
         // The shortest a ciphertext can be: an IV and a tag around nothing.
         ['an empty v2:', encryptWithKey(randomBytes(32), '')],
         ['a v2: with a word after it', `${encryptWithKey(randomBytes(32), 'whatever')} please`],

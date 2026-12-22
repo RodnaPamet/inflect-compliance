@@ -26,6 +26,9 @@
  *   5. A budget refusal (the proxy's 402) on an answer turn stops answering:
  *      the file says BUDGET_EXHAUSTED, keeps the cases answered before it,
  *      names the rest, and holds no part of the interrupted answer.
+ *   6. The distractor pass (Ragas 3.1) asks only the case its document was
+ *      written against, in the distractor tenant, where the search can return
+ *      that document; no other harness tenant holds it.
  *
  * Three seams, each named: the vector store switch is on, the embedding route
  * is the stub's, and the model is a fake. The quota is the one the workflow
@@ -90,6 +93,22 @@ const SUITE = `ra${randomUUID().slice(0, 6)}-`;
 const ASSISTANT_MODEL = 'claude-sonnet-5-5';
 const TEMPLATE_TITLES = ['Access Management Policy', `Distractor library ${SUITE}`];
 const templateIds: string[] = [];
+
+/** One near miss for the mini set's task question (Ragas 3.1). */
+const DISTRACTORS = {
+    distractors: 'mini-near-misses',
+    version: '1',
+    set: 'harness-mini',
+    corpus: 'seed',
+    documents: [
+        {
+            sourceKey: 'distractor-visitor-wifi',
+            title: 'Visitor Wi-Fi guide',
+            text: 'Guests connect to the visitor network with a voucher printed at reception. Each voucher works for one device and one day, and the network has no link to staff accounts.',
+            nearMissFor: ['am-mfa-factors'],
+        },
+    ],
+};
 
 /** A fake model: one `search_knowledge` call for the question, as wide as the tool allows, then a fixed answer. */
 function fakeModel(opts: { refuseBudgetOnQuestion?: string } = {}): { provider: AssistantTurnProvider; requests: ProviderRequest[] } {
@@ -157,7 +176,9 @@ describeFn('the Ragas answer stage asks the product, in process, through search_
             const t = await prisma.policyTemplate.create({ data: { title, contentText, contentType: 'MARKDOWN', source: SUITE } });
             templateIds.push(t.id);
         }
-        manifest = await prepareRagEvalCorpus({ set, probeTenantChunks: 20, scaleMultiple: 1, deps: embedderDeps('stub', DIMS), slugPrefix: SUITE });
+        const { parseRagDistractors } = require('@/lib/ai/evals/rag-distractors');
+        const distractors = parseRagDistractors(DISTRACTORS, set);
+        manifest = await prepareRagEvalCorpus({ set, distractors, probeTenantChunks: 20, scaleMultiple: 1, deps: embedderDeps('stub', DIMS), slugPrefix: SUITE });
         retrieval = { kind: 'rag-retrieval-probe@1', setHash: ragSetHash(set), retrieverRevision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }, null, null) };
 
         model = fakeModel();
@@ -312,5 +333,27 @@ describeFn('the Ragas answer stage asks the product, in process, through search_
         expect(out.unanswered).toEqual(set.cases.slice(1).map((c) => c.id));
         // Nothing was asked after the refusal.
         expect(budgeted.requests.filter((r) => set.cases.slice(2).some((c) => c.question === r.question))).toEqual([]);
+    });
+
+    it('the distractor pass asks only its own case, in the distractor tenant, where the near miss is retrieved', async () => {
+        const pass = manifest.distractorPass!;
+        expect(pass.tenant.sources.map((s) => s.kind).sort()).toEqual(['distractor', 'seed-policy']);
+        const nearMiss = pass.tenant.sources.find((s) => s.sourceKey === 'distractor-visitor-wifi')!;
+        for (const other of [manifest.answerTenant, manifest.injectionTenant, manifest.probeTenant]) {
+            expect(other.id).not.toBe(pass.tenant.id);
+            expect(other.sources.map((s) => s.sourceId)).not.toContain(nearMiss.sourceId);
+        }
+
+        const asked = fakeModel();
+        const out = await stage.runAnswerStage({ set, manifest, retrieval, pass: 'distractors', proxy: 'http://127.0.0.1:8787', meter, provider: () => asked.provider });
+        expect(out.status).toBe('COMPLETE');
+        expect(out.answers.map((a) => a.caseId)).toEqual(['am-mfa-factors']);
+        // The file is bound to the documents, so the set's own judge refuses it.
+        expect(out.setHash).toBe(pass.distractorsHash);
+        expect(out.setHash).not.toBe(retrieval.setHash);
+        const retrieved = out.answers[0].response.retrieved.map((r) => r.sourceId);
+        expect(retrieved).toContain(nearMiss.sourceId);
+        const own = new Set(pass.tenant.sources.map((s) => s.sourceId));
+        expect(retrieved.filter((id) => !own.has(id))).toEqual([]);
     });
 });

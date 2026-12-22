@@ -59,6 +59,7 @@ const journalRow = (over: Record<string, unknown> = {}) => ({
     connectionId: CONN,
     toolName: WRITE,
     advertisedToolName: 'set_alert_owner',
+    endpointUrl: 'https://mcp.example.test/endpoint',
     argumentsJson: JSON.stringify({ id: 'a-1', owner: 'bob' }),
     priorStateJson: JSON.stringify({ owner: 'alice', tier: 2 }),
     ...over,
@@ -171,6 +172,19 @@ describe('what else refuses before sending', () => {
         await runExternalWriteDispatch({ tenantId: T });
         expect(writeWasSent()).toBe(false);
         expect(settled()!.detail).toMatch(/gone or disabled/);
+    });
+
+    it('a connection that now calls a different address, before anything is asked of it', async () => {
+        mockTx.externalWriteJournal.findMany.mockResolvedValue([
+            journalRow({ endpointUrl: 'https://mcp.old.example.test/endpoint' }),
+        ]);
+        await runExternalWriteDispatch({ tenantId: T });
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(claimAttempted()).toBe(false);
+        expect(settled()).toEqual({
+            outcome: 'FAILED',
+            detail: expect.stringMatching(/different address/),
+        });
     });
 });
 

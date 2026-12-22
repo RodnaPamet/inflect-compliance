@@ -94,8 +94,7 @@ describe('OAuth Token Encryption', () => {
     });
 
     test('isEncryptedValue detects encrypted vs plaintext', () => {
-        expect(isEncryptedValue(encryptField('ya29.plaintext_token'))).toBe(true);
-        expect(isEncryptedValue('v1:abc123==')).toBe(false);
+        expect(isEncryptedValue('v1:abc123==')).toBe(true);
         expect(isEncryptedValue('ya29.plaintext_token')).toBe(false);
         expect(isEncryptedValue(null)).toBe(false);
         expect(isEncryptedValue(undefined)).toBe(false);

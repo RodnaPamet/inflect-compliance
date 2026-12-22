@@ -616,6 +616,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/lib/auth/entra-group-sync.ts': reader('ROLE', 'A mapped role outside the edition is left undecided'),
     'src/lib/auth/password-management.ts': reader('BEHAVIOUR', 'Email branding'),
     'src/lib/auth/sign-in-destinations.ts': reader('RULE', "Carries each membership's edition to the sign-in picker"),
+    'src/lib/billing/module-trial.ts': reader('RULE', "An owner's trial is refused to an audit-edition organization, as the operator's subscription is"),
     'src/lib/email/invite-email.ts': reader('BEHAVIOUR', 'Email branding'),
     'src/lib/mcp/auth.ts': reader('DOOR', 'mcp'),
     'src/lib/modules/module-page.ts': reader('BEHAVIOUR', "Names the edition's home as where a module page the workspace does not hold goes; the module gate refuses it first"),

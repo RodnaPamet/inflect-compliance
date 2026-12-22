@@ -34,6 +34,7 @@ import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { LIST_ORDERS, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
+import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { bufferBudgetAt, PM_PLAN_CHECKED_QUERIES } from './plan-checked-queries';
 
 jest.setTimeout(300_000);
@@ -97,6 +98,12 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemRepository.prevSortKeyBefore(db, c, w.projectId, { sortKey: last ?? row!.sortKey, id: row!.id });
     },
     'deletion: a deletion group': (db, c) => WorkItemRepository.idsOfDeletion(db, c, w.deletionId),
+    'job: the purge sweep': (db, c) => WorkItemRepository.purgeableIds(db, c, new Date(Date.now() - 30 * 86_400_000), 500),
+    'job: a purged project': (db, c) => WorkItemRepository.projectItemIds(db, c, w.projectId, 500),
+    'job: the sort-key rebalance': async (db, c) => {
+        await WorkItemRepository.projectsNeedingRebalance(db, c, SORT_KEY_REBALANCE_LENGTH);
+        return WorkItemRepository.orderedPageIncludingDeleted(db, c, w.projectId, undefined, 500);
+    },
 };
 
 /** The rows the runners name, read through the owning client from the seed's fixed names. */

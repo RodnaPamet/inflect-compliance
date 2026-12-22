@@ -358,6 +358,23 @@ export async function readModuleSeatTerms(
     return { granted: true, access: term.access, seats: term.seats };
 }
 
+/**
+ * The commercially governed modules the platform operator has granted to the
+ * organization now (revoked grants left out), for the organization's plans
+ * and the owner's trial (`usecases/module-subscriptions.ts`, P12.2d): a trial
+ * of an offer is taken only where every module of it is granted, since the
+ * term never grants. The release flag is not asked: a plan is the
+ * organization's, not a workspace's.
+ */
+export async function readOrganizationGrantedModules(organizationId: string): Promise<GrantedModuleId[]> {
+    const grants = await prisma.organizationModuleGrant.findMany({
+        where: { organizationId, revokedAt: null },
+        select: { module: true },
+        take: GRANTED_MODULES.length,
+    });
+    return GRANTED_MODULES.filter((m) => isCommerciallyGoverned(m) && grants.some((g) => g.module === m));
+}
+
 /** Why a workspace's owner may not export a module's records now (P12.2a). */
 export type ModuleExportRefusal =
     | 'MODULE_EXPORT_NOT_OFFERED'
@@ -789,4 +806,33 @@ export async function assertTenantHoldsModule(
         select: { id: true, slug: true, organizationId: true, deletedAt: true },
     });
     if (!row || row.deletedAt || !(await tenantMayReadModule(row, module))) throw refuse();
+}
+
+/** At most this many workspaces a module's nightly jobs are enqueued for in one pass. */
+export const MODULE_WORKSPACES_TAKE = 5000;
+
+/**
+ * The live workspaces that hold `module` now, ids in order (Islestone module
+ * A2d): the organizations with a live grant, their live workspaces, then each
+ * workspace's own answer (the release flag and its opt-out). No read at all
+ * while the release flag names no workspace. Bounded; a pass past the bound
+ * reports `truncated`, never a silent cut.
+ */
+export async function listWorkspacesHoldingModule(module: GrantedModuleId): Promise<{ tenantIds: string[]; truncated: boolean }> {
+    if (!moduleNamesAnyWorkspace(module)) return { tenantIds: [], truncated: false };
+    const grants = await prisma.organizationModuleGrant.findMany({
+        where: { module, revokedAt: null },
+        select: { organizationId: true },
+        take: MODULE_WORKSPACES_TAKE,
+    });
+    if (grants.length === 0) return { tenantIds: [], truncated: false };
+    const rows = await prisma.tenant.findMany({
+        where: { organizationId: { in: grants.map((g) => g.organizationId) }, deletedAt: null },
+        orderBy: { id: 'asc' },
+        take: MODULE_WORKSPACES_TAKE + 1,
+        select: { id: true },
+    });
+    const truncated = rows.length > MODULE_WORKSPACES_TAKE;
+    const held = await readHeldModulesByTenantIds(rows.slice(0, MODULE_WORKSPACES_TAKE).map((r) => r.id));
+    return { tenantIds: [...held].filter(([, modules]) => modules.includes(module)).map(([id]) => id).sort(), truncated };
 }

@@ -31,10 +31,8 @@
  *
  * Each tenant's DEK is independent random bytes wrapped under the
  * global KEK. Decrypting tenant A's `v2:` ciphertext with tenant B's
- * DEK produces an AES-GCM auth-tag failure — the middleware logs the
- * warn, returns the raw ciphertext, and continues. The caller sees
- * undecrypted material (not a decrypt-crash); ops sees the incident
- * via the `decrypt_failed` log line.
+ * DEK produces an AES-GCM auth-tag failure, and the read is refused
+ * (`DecryptIntegrityError`; see `onDecryptFailure`).
  *
  * ## Recursion guard
  *
@@ -44,16 +42,25 @@
  * but we also skip DEK resolution entirely when `params.model ===
  * 'Tenant'` to avoid any risk of infinite recursion.
  *
- * ## Idempotency
+ * ## A write is text
  *
- * A write payload can be walked twice (one object used for both sides
- * of an upsert, a retried operation), so a value that is already our
- * ciphertext is left as it is. "Already ours" means it has the shape
- * of an envelope AND a key we hold opens it. Neither the prefix nor
- * the shape is enough on its own: a person can type "v2: rollout
- * plan", or forty base64 characters after a `v2:`, and text stored
- * unencrypted on the strength of how it looks is text every later
- * read tries to decrypt and fails on.
+ * Every value written to one of these fields is sealed, whatever it
+ * looks like. A prefix in what a caller hands over is part of the text.
+ * Code that must store an envelope as it is (the rotation sweeps, the
+ * backfills) uses raw SQL, which does not pass through here.
+ *
+ * A value is still sealed only once, by three facts and none of them its
+ * text: Prisma hands each extension its own copy of the arguments, so a
+ * retry or a second use starts from what the caller wrote; one operation
+ * records which field of which object it has sealed (`SealRecord`); and
+ * the extension cannot be composed twice onto one client.
+ *
+ * ## A read opens what a write sealed
+ *
+ * The read walk follows the same rule from the other side: the listed
+ * fields of a manifest model, by name on any other, and only through
+ * real relations. A clear column that shares its name with a sealed one,
+ * or a key inside a Json value, is returned as stored.
  *
  * ## Nested writes
  *
@@ -77,7 +84,7 @@ import {
     decryptField,
     encryptWithKey,
     decryptWithKeyOrPrevious,
-    isEncryptedValue,
+    isSealedEnvelope,
     getCiphertextVersion,
 } from '@/lib/security/encryption';
 import {
@@ -259,9 +266,8 @@ async function resolveTenantDekPair(
 
 /**
  * Encrypt a single value with either the tenant DEK (v2) or the
- * global KEK (v1). `null` dek → v1 fallback. All other safety
- * checks (null/empty/already-encrypted) are the caller's
- * responsibility.
+ * global KEK (v1). `null` dek → v1 fallback. Leaving out null and
+ * empty values is the caller's responsibility.
  */
 function encryptValue(plaintext: string, dek: Buffer | null): string {
     if (dek) return encryptWithKey(dek, plaintext);
@@ -279,32 +285,23 @@ function asList(value: unknown): unknown[] {
 }
 
 /**
- * Whether a value is ciphertext this deployment wrote, so that a second walk of
- * the same payload must leave it alone. The shape is only the cheap first
- * question; the answer is whether a key opens it.
+ * Which field of which object one operation has already sealed.
  *
- * One case cannot be answered: a `v2:` shape when the tenant's key lookup
- * FAILED. A read in that state hands the caller its ciphertext unchanged, so a
- * write may be returning a genuine one, and encrypting it again would bury it
- * under a second envelope. It is left alone. Where there is no tenant key by
- * design, a read gives `null` instead, so no caller can hold a genuine one and
- * the value is text.
+ * A caller may use one object in two places (an upsert whose `create` and
+ * `update` are the same object). The second visit finds an envelope there, and
+ * an envelope looks exactly like text a caller supplied, so the visit is
+ * recorded instead of read off the value.
  */
-function isOwnCiphertext(value: string, deks: TenantDekPair): boolean {
-    const version = getCiphertextVersion(value);
-    if (version === null) return false;
-    if (version === 'v2' && !deks.primary) return deks.reason === 'resolve-failed';
-    try {
-        decryptValue(value, deks);
-        return true;
-    } catch {
-        return false;
-    }
-}
+class SealRecord {
+    private readonly sealed = new WeakMap<object, Set<string>>();
 
-/** Whether a value still has to be encrypted: text, not empty, not our ciphertext. */
-function isPlaintext(value: unknown, deks: TenantDekPair): value is string {
-    return typeof value === 'string' && value.length > 0 && !isOwnCiphertext(value, deks);
+    /** True the first time `field` of `node` is claimed, false after that. */
+    claim(node: object, field: string): boolean {
+        const fields = this.sealed.get(node) ?? new Set<string>();
+        if (fields.has(field)) return false;
+        this.sealed.set(node, fields.add(field));
+        return true;
+    }
 }
 
 /**
@@ -316,28 +313,31 @@ function encryptFieldOf(
     data: Record<string, unknown>,
     modelName: string,
     field: string,
-    deks: TenantDekPair,
+    dek: Buffer | null,
+    seals: SealRecord,
 ): void {
     const value = data[field];
-    if (isPlaintext(value, deks)) {
-        data[field] = encryptValue(value, deks.primary);
-    } else if (isRecord(value) && isPlaintext(value.set, deks) && !isJsonColumnOf(modelName, field)) {
-        value.set = encryptValue(value.set, deks.primary);
-    }
+    const operator = isRecord(value) && !isJsonColumnOf(modelName, field) ? value : null;
+    const text = operator ? operator.set : value;
+    if (typeof text !== 'string' || text.length === 0 || !seals.claim(data, field)) return;
+    const sealed = encryptValue(text, dek);
+    // A new operator object: one `{ set }` may be given to several fields.
+    data[field] = operator ? { ...operator, set: sealed } : sealed;
 }
 
 /**
  * Encrypt manifest fields on a single data node. Mutates in place.
- * Uses the tenant's primary DEK when present (B.2), else the global KEK.
+ * Uses `dek` when present (B.2), else falls back to the global KEK.
  */
 function encryptDataNode(
     data: Record<string, unknown>,
     modelName: string,
-    deks: TenantDekPair,
+    dek: Buffer | null,
+    seals: SealRecord = new SealRecord(),
 ): void {
     const fields = getEncryptedFields(modelName);
     if (!fields) return;
-    for (const field of fields) encryptFieldOf(data, modelName, field, deks);
+    for (const field of fields) encryptFieldOf(data, modelName, field, dek, seals);
 }
 
 /**
@@ -348,11 +348,12 @@ function encryptDataNode(
 function encryptDataNodeAllModels(
     data: Record<string, unknown>,
     modelName: string,
-    deks: TenantDekPair,
+    dek: Buffer | null,
+    seals: SealRecord,
 ): void {
     if (!nodeHasAnyEncryptedFieldKey(data)) return;
     for (const field of Object.keys(data)) {
-        if (ALL_ENCRYPTED_FIELD_NAMES.has(field)) encryptFieldOf(data, modelName, field, deks);
+        if (ALL_ENCRYPTED_FIELD_NAMES.has(field)) encryptFieldOf(data, modelName, field, dek, seals);
     }
 }
 
@@ -368,23 +369,26 @@ function encryptDataNodeAllModels(
  * A read of a manifest model decrypts only that model's own fields, so a nested
  * write that encrypted one more (because some other model lists the name) would
  * store a value its own reads hand back as ciphertext.
+ *
+ * `seals` belongs to one operation: pass the same record for every payload of it.
  */
 function walkWriteArgument(
     payload: unknown,
     modelName: string,
-    deks: TenantDekPair,
+    dek: Buffer | null,
+    seals: SealRecord = new SealRecord(),
 ): void {
     if (Array.isArray(payload)) {
-        for (const item of payload) walkWriteArgument(item, modelName, deks);
+        for (const item of payload) walkWriteArgument(item, modelName, dek, seals);
         return;
     }
     if (!isRecord(payload)) return;
 
     // 1. Encrypt fields on this node (direct or fan-out).
     if (isEncryptedModel(modelName)) {
-        encryptDataNode(payload, modelName, deks);
+        encryptDataNode(payload, modelName, dek, seals);
     } else {
-        encryptDataNodeAllModels(payload, modelName, deks);
+        encryptDataNodeAllModels(payload, modelName, dek, seals);
     }
 
     // 2. Descend into the relations written through it. A column is never
@@ -393,7 +397,7 @@ function walkWriteArgument(
     //    as an unknown model, so that a gap here encrypts rather than skips.
     for (const [field, value] of Object.entries(payload)) {
         if (!isRecord(value) || isColumnOf(modelName, field)) continue;
-        walkNestedWrites(value, relationTargetOf(modelName, field) ?? '*', deks);
+        walkNestedWrites(value, relationTargetOf(modelName, field) ?? '*', dek, seals);
     }
 }
 
@@ -408,31 +412,32 @@ function walkWriteArgument(
 function walkNestedWrites(
     nested: Record<string, unknown>,
     target: string,
-    deks: TenantDekPair,
+    dek: Buffer | null,
+    seals: SealRecord,
 ): void {
-    walkWriteArgument(nested.create, target, deks);
+    walkWriteArgument(nested.create, target, dek, seals);
 
     for (const item of asList(nested.createMany)) {
-        if (isRecord(item)) walkWriteArgument(item.data, target, deks);
+        if (isRecord(item)) walkWriteArgument(item.data, target, dek, seals);
     }
     for (const item of asList(nested.connectOrCreate)) {
-        if (isRecord(item)) walkWriteArgument(item.create, target, deks);
+        if (isRecord(item)) walkWriteArgument(item.create, target, dek, seals);
     }
     for (const item of asList(nested.upsert)) {
         if (!isRecord(item)) continue;
-        walkWriteArgument(item.create, target, deks);
-        walkWriteArgument(item.update, target, deks);
+        walkWriteArgument(item.create, target, dek, seals);
+        walkWriteArgument(item.update, target, dek, seals);
     }
     for (const item of asList(nested.update)) {
         if (!isRecord(item)) continue;
         // `{ where, data }` on a to-many relation, and optionally on a to-one;
         // the data itself otherwise. No model has a column named `data`
         // that could make the two look alike, and walking both encrypts either.
-        walkWriteArgument(item, target, deks);
-        walkWriteArgument(item.data, target, deks);
+        walkWriteArgument(item, target, dek, seals);
+        walkWriteArgument(item.data, target, dek, seals);
     }
     for (const item of asList(nested.updateMany)) {
-        if (isRecord(item)) walkWriteArgument(item.data, target, deks);
+        if (isRecord(item)) walkWriteArgument(item.data, target, dek, seals);
     }
 }
 
@@ -485,7 +490,7 @@ function decryptValue(ciphertext: string, deks: TenantDekPair): string {
         // under it on AES-GCM auth failure.
         return decryptWithKeyOrPrevious(deks.primary, deks.previous, ciphertext);
     }
-    // Shouldn't happen — caller gates on isEncryptedValue.
+    // Shouldn't happen — caller gates on isSealedEnvelope.
     throw new Error('encryption-middleware: unknown ciphertext envelope');
 }
 
@@ -682,49 +687,52 @@ function checkWriteTenantContext(
     }
 }
 
+/**
+ * Open one field of a result row. A value that is not an envelope is text: the
+ * write path seals everything, so it predates the encryption of the column.
+ */
+function decryptFieldOf(
+    node: Record<string, unknown>,
+    modelName: string,
+    field: string,
+    deks: TenantDekPair,
+): void {
+    const value = node[field];
+    if (typeof value !== 'string' || !isSealedEnvelope(value)) return;
+    try {
+        node[field] = decryptValue(value, deks);
+    } catch (err) {
+        node[field] = onDecryptFailure(err, value, modelName, field);
+    }
+}
+
+/** The mirror of `encryptDataNode`: the fields the manifest lists. */
 function decryptResultNode(
     node: Record<string, unknown>,
     modelName: string,
     deks: TenantDekPair,
 ): void {
-    const fields = getEncryptedFields(modelName);
-    if (!fields) return;
-    for (const field of fields) {
-        const value = node[field];
-        if (value === null || value === undefined) continue;
-        if (typeof value !== 'string') continue;
-        if (value.length === 0) continue;
-        if (!isEncryptedValue(value)) continue;
-        try {
-            node[field] = decryptValue(value, deks);
-        } catch (err) {
-            node[field] = onDecryptFailure(err, value, modelName, field);
-        }
-    }
+    for (const field of getEncryptedFields(modelName) ?? []) decryptFieldOf(node, modelName, field, deks);
 }
 
+/** The mirror of `encryptDataNodeAllModels`: by field name. */
 function decryptResultNodeAllModels(
     node: Record<string, unknown>,
+    modelName: string,
     deks: TenantDekPair,
 ): void {
+    if (!nodeHasAnyEncryptedFieldKey(node)) return;
     for (const key of Object.keys(node)) {
-        if (!ALL_ENCRYPTED_FIELD_NAMES.has(key)) continue;
-        const value = node[key];
-        if (value === null || value === undefined) continue;
-        if (typeof value !== 'string') continue;
-        if (value.length === 0) continue;
-        if (!isEncryptedValue(value)) continue;
-        try {
-            node[key] = decryptValue(value, deks);
-        } catch (err) {
-            node[key] = onDecryptFailure(err, value, '*', key);
-        }
+        if (ALL_ENCRYPTED_FIELD_NAMES.has(key)) decryptFieldOf(node, modelName, key, deks);
     }
 }
 
 /**
- * Walk a Prisma result tree and decrypt every manifest field we
- * find. Handles single objects, arrays, and included relations.
+ * Walk a Prisma result tree and open every field `walkWriteArgument` seals, by
+ * the same rule, at every depth. `modelName` is the model the rows belong to.
+ *
+ * Only a real relation is followed, to the model it points at. Nothing seals a
+ * column stored in clear or a key inside a Json value, so nothing opens one.
  *
  * Accepts `null` as a shorthand for "no DEKs available" — same
  * semantics as `{ primary: null, previous: null }` (callers that
@@ -736,37 +744,22 @@ function walkReadResult(
     deks: TenantDekPair | null,
 ): void {
     const pair = deks ?? NO_DEK_PAIR;
-    if (result === null || result === undefined) return;
     if (Array.isArray(result)) {
         for (const item of result) walkReadResult(item, modelName, pair);
         return;
     }
-    if (typeof result !== 'object') return;
+    if (!isRecord(result)) return;
 
-    const node = result as Record<string, unknown>;
-
-    if (modelName === '*') {
-        // Fast path: if the node has zero keys matching ANY manifest
-        // field name, we can skip the per-key iteration AND the per-
-        // field type/prefix checks.
-        if (nodeHasAnyEncryptedFieldKey(node)) {
-            decryptResultNodeAllModels(node, pair);
-        }
+    if (isEncryptedModel(modelName)) {
+        decryptResultNode(result, modelName, pair);
     } else {
-        decryptResultNode(node, modelName, pair);
+        decryptResultNodeAllModels(result, modelName, pair);
     }
 
-    // Walk nested object / array values — might be included relations.
-    for (const [key, value] of Object.entries(node)) {
-        if (value === null || value === undefined) continue;
-        if (typeof value !== 'object') continue;
-        if (
-            modelName !== '*' &&
-            getEncryptedFields(modelName)?.includes(key)
-        ) {
-            continue;
-        }
-        walkReadResult(value, '*', pair);
+    for (const [key, value] of Object.entries(result)) {
+        if (typeof value !== 'object' || value === null) continue;
+        const target = relationTargetOf(modelName, key);
+        if (target) walkReadResult(value, target, pair);
     }
 }
 
@@ -796,18 +789,21 @@ export function registerEncryptionMiddleware(_client: unknown): void {
  * adapt the call site and otherwise preserve the encrypt-on-write /
  * decrypt-on-read body byte-for-byte.
  *
- * Idempotency: the original `$use` form had a module-level
- * `installed` flag to prevent double-registration. Extensions don't
- * mutate the client; calling this twice would just produce two
- * stacked extensions. Callers (today: `runInTenantContext` in
- * `rls-middleware.ts`) wire it exactly once on the inner
- * transactional client.
+ * A client carries this layer once. Two would seal a value twice, so
+ * the layer marks the client it returns, the mark follows the client
+ * into every further `$extends`, and a client that carries it is
+ * returned as it is.
  */
 export function withEncryptionExtension<T extends object>(
     client: T,
 ): T {
+    // Local, not a module constant: the import cycle through `@/lib/prisma`
+    // calls this before the module body has run.
+    const mark = '$fieldEncryption';
+    if (mark in client) return client;
     return (client as { $extends: (cfg: unknown) => unknown }).$extends({
         name: 'field-encryption',
+        client: { [mark]: true },
         query: {
             $allModels: {
                 async $allOperations({
@@ -836,33 +832,15 @@ export function withEncryptionExtension<T extends object>(
 
                     // ── Write path ──
                     if (isWrite) {
-                        // Writes always encrypt with the primary DEK (or
-                        // the global KEK when null). The previous slot
-                        // never encrypts; it lets a write recognise its
-                        // own ciphertext from before a rotation.
-                        if (args?.data) {
-                            checkWriteTenantContext(args.data, model, operation);
-                            walkWriteArgument(
-                                args.data,
-                                model,
-                                deks,
-                            );
-                        }
-                        if (operation === 'upsert') {
-                            if (args?.create) {
-                                walkWriteArgument(
-                                    args.create,
-                                    model,
-                                    deks,
-                                );
-                            }
-                            if (args?.update) {
-                                walkWriteArgument(
-                                    args.update,
-                                    model,
-                                    deks,
-                                );
-                            }
+                        // Writes always use the primary DEK (or fall
+                        // back to global KEK when null). The previous
+                        // slot is irrelevant for writes — it exists
+                        // solely so reads of stale rows can find
+                        // their key during a rotation.
+                        checkWriteTenantContext(args?.data, model, operation);
+                        const seals = new SealRecord();
+                        for (const payload of [args?.data, args?.create, args?.update]) {
+                            walkWriteArgument(payload, model, deks.primary, seals);
                         }
                     }
 
@@ -870,10 +848,7 @@ export function withEncryptionExtension<T extends object>(
 
                     // ── Read / result-decrypt path ──
                     if (isRead) {
-                        const targetModel = isEncryptedModel(model)
-                            ? model
-                            : '*';
-                        walkReadResult(result, targetModel, deks);
+                        walkReadResult(result, model, deks);
                     }
 
                     return result;
@@ -894,20 +869,12 @@ export function _resetEncryptionMiddlewareForTests(): void {
     /* no-op — see docstring */
 }
 
-/** The write walks take a DEK pair; a test may pass one key, or null for none. */
-function asDekPair(dek: Buffer | null | TenantDekPair): TenantDekPair {
-    if (dek === null) return NO_DEK_PAIR;
-    return Buffer.isBuffer(dek) ? { primary: dek, previous: null, reason: 'resolved' } : dek;
-}
-
 /** @internal — exposed for direct unit-testing of the traversal logic. */
 export const _internals = {
     checkWriteTenantContext,
-    walkWriteArgument: (payload: unknown, modelName: string, dek: Buffer | null | TenantDekPair) =>
-        walkWriteArgument(payload, modelName, asDekPair(dek)),
+    walkWriteArgument,
     walkReadResult,
-    encryptDataNode: (data: Record<string, unknown>, modelName: string, dek: Buffer | null | TenantDekPair) =>
-        encryptDataNode(data, modelName, asDekPair(dek)),
+    encryptDataNode,
     decryptResultNode,
     resolveTenantDekPair,
 };

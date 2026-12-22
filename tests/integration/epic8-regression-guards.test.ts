@@ -76,8 +76,8 @@ describe('Encryption Infrastructure', () => {
         expect(decryptField(ct)).toBe('hello world');
     });
 
-    it('isEncryptedValue tells ciphertext from text', () => {
-        expect(isEncryptedValue(encryptField('abc'))).toBe(true);
+    it('isEncryptedValue detects v1: prefix', () => {
+        expect(isEncryptedValue('v1:abc')).toBe(true);
         expect(isEncryptedValue('plaintext')).toBe(false);
         expect(isEncryptedValue('')).toBe(false);
     });

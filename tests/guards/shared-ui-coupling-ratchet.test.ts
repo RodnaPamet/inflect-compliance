@@ -139,16 +139,7 @@ const CEILINGS: Record<CouplingKind, { max: number; allowance: number }> = {
     // so this records an edge on a file nobody would vendor, not a shared
     // primitive gaining one. The lookup cannot be a slot the host supplies
     // without every one of its callers threading a translator through.
-    //
-    // 34 -> 35: `ui/user-combobox.tsx` imports `isEncryptedValue` from
-    // `@/lib/security/ciphertext-envelope`. The file already knew what
-    // ciphertext looks like: it carried its own copy of the check, which this
-    // detector cannot see, and the copy was wrong (it hid a person named
-    // "v2: …"). The import replaces the copy with the one definition. It is not
-    // in `NEUTRAL_LIB` because that set names whole directories under `@/lib`,
-    // and `security` is not neutral. The file is MIXED by audit already: it
-    // calls a tenant API route by name.
-    'domain-import': { max: 35, allowance: 1 },
+    'domain-import': { max: 34, allowance: 1 },
     // Re-seated 16 -> 10 by #3096, which replaced the brand fill token with
     // `text-content-brand` in the six files where it painted real rendered
     // TEXT and so owed WCAG 1.4.3's 4.5:1 (badge, checklist-gear-button,

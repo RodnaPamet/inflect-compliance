@@ -17,9 +17,12 @@
  *      was primed in the web process, and this worker's cache may still
  *      hold the OLD key as the current one (#5057).
  *
- *   2. For each (model, field) in the encrypted-fields manifest, and in
- *      `TENANT_SEALED_COLUMNS` (#5969), that has a `tenantId` column, walk
- *      rows carrying a v2 ciphertext:
+ *   2. For each (model, field) the field-encryption layer writes
+ *      (`encryptedColumns`, wider than the manifest), and in
+ *      `TENANT_SEALED_COLUMNS` (#5969), walk rows carrying a v2 ciphertext.
+ *      A table with no `tenantId` can hold this tenant's values too, sealed
+ *      in its context; there, a value that opens under neither of its keys is
+ *      another tenant's, and is left alone rather than counted as an error.
  *        - Decrypt under the previous DEK (NOT the dual-key helper —
  *          rows that primary-decrypt are by definition not what we
  *          want to rewrite, and silently re-encrypting them is just
@@ -62,13 +65,14 @@
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { encryptedColumns, idAsText } from '@/lib/db/encrypted-columns';
 import { modelTable } from '@/lib/db/model-table';
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import {
     encryptWithKey,
     decryptWithKey,
-    getCiphertextVersion,
+    isSealedEnvelope,
 } from '@/lib/security/encryption';
 import {
     unwrapDek,
@@ -77,7 +81,7 @@ import {
     clearTenantDekCache,
     clearTenantPreviousDekCache,
 } from '@/lib/security/tenant-key-manager';
-import { ENCRYPTED_FIELDS, TENANT_SEALED_COLUMNS } from '@/lib/security/encrypted-fields';
+import { TENANT_SEALED_COLUMNS } from '@/lib/security/encrypted-fields';
 import { appendAuditEntry } from '@/lib/audit/audit-writer';
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -103,7 +107,7 @@ export interface TenantDekRotationProgress {
     /** Current (model, field) when phase = 'sweeping'. */
     currentModel?: string;
     currentField?: string;
-    /** 0-indexed position of the current field across the manifest. */
+    /** 0-indexed position of the current field across the swept columns. */
     fieldIndex: number;
     /** Total fields the sweep will touch. Set at phase=starting. */
     fieldsTotal: number;
@@ -231,10 +235,12 @@ async function sweepV2Field(
     batchSize: number,
     /**
      * Whether the column holds text people type, and so may hold a `v2:` value
-     * that never was ciphertext. A manifest field may; a `TENANT_SEALED_COLUMNS`
+     * that never was ciphertext. A tenant's encrypted field may; a `TENANT_SEALED_COLUMNS`
      * credential may not, so there an unreadable value stays an error.
      */
     holdsTypedText: boolean,
+    /** The table has no `tenantId`, so its rows may be another tenant's. */
+    shared: boolean,
     onBatch?: (batch: TenantDekRotationPerFieldResult) => Promise<void>,
 ): Promise<TenantDekRotationPerFieldResult> {
     assertIdentifier(model, 'model');
@@ -261,36 +267,21 @@ async function sweepV2Field(
     let lastId: string | null = null;
 
     while (true) {
-        const sql = lastId === null
-            ? `
-                SELECT id, "${field}" AS value
-                FROM ${modelTable(model)}
-                WHERE "tenantId" = $1
-                  AND "${field}" IS NOT NULL
-                  AND "${field}" LIKE 'v2:%'
-                ORDER BY id
-                LIMIT $2
-            `
-            : `
-                SELECT id, "${field}" AS value
-                FROM ${modelTable(model)}
-                WHERE "tenantId" = $1
-                  AND "${field}" IS NOT NULL
-                  AND "${field}" LIKE 'v2:%'
-                  AND id > $3
-                ORDER BY id
-                LIMIT $2
-            `;
+        const sql = `
+            SELECT ${idAsText(model)} AS id, "${field}" AS value
+            FROM ${modelTable(model)}
+            WHERE "${field}" IS NOT NULL
+              AND "${field}" LIKE 'v2:%'
+              AND ($2::text IS NULL OR ${idAsText(model)} > $2)
+              ${shared ? '' : 'AND "tenantId" = $3'}
+            ORDER BY ${idAsText(model)}
+            LIMIT $1
+        `;
+        const binds = shared ? [batchSize, lastId] : [batchSize, lastId, tenantId];
 
         let rows: Array<{ id: string; value: string }>;
         try {
-            rows = lastId === null
-                ? await prisma.$queryRawUnsafe<
-                    Array<{ id: string; value: string }>
-                >(sql, tenantId, batchSize)
-                : await prisma.$queryRawUnsafe<
-                    Array<{ id: string; value: string }>
-                >(sql, tenantId, batchSize, lastId);
+            rows = await prisma.$queryRawUnsafe<Array<{ id: string; value: string }>>(sql, ...binds);
         } catch (err) {
             logger.error('tenant-dek-rotation.select_failed', {
                 component: 'tenant-dek-rotation',
@@ -312,7 +303,7 @@ async function sweepV2Field(
             // (by us in a prior run, or by a read-modify-write
             // through the middleware) and doesn't need a second pass
             // — count it as skipped, not an error.
-            const typedText = holdsTypedText && getCiphertextVersion(row.value) === null;
+            const typedText = holdsTypedText && !isSealedEnvelope(row.value);
             let plaintext: string;
             try {
                 plaintext = typedText ? row.value : decryptWithKey(previousDek, row.value);
@@ -322,7 +313,7 @@ async function sweepV2Field(
                 // the previous DEK is kept: clearing it on a row we could
                 // not account for is how a sweep turns an anomaly into
                 // permanent loss (#5057).
-                if (readsUnder(newDek, row.value)) {
+                if (shared || readsUnder(newDek, row.value)) {
                     out.skipped++;
                 } else {
                     out.errors++;
@@ -358,7 +349,7 @@ async function sweepV2Field(
                 // landed after the SELECT is not reverted to the old
                 // plaintext (#5109).
                 const updated = await prisma.$executeRawUnsafe(
-                    `UPDATE ${modelTable(model)} SET "${field}" = $1 WHERE id = $2 AND "${field}" = $3`,
+                    `UPDATE ${modelTable(model)} SET "${field}" = $1 WHERE ${idAsText(model)} = $2 AND "${field}" = $3`,
                     fresh,
                     row.id,
                     row.value,
@@ -371,9 +362,14 @@ async function sweepV2Field(
                     // cleared); otherwise keep the previous DEK.
                     const current = await prisma.$queryRawUnsafe<
                         Array<{ value: string | null }>
-                    >(`SELECT "${field}" AS value FROM ${modelTable(model)} WHERE id = $1`, row.id);
+                    >(`SELECT "${field}" AS value FROM ${modelTable(model)} WHERE ${idAsText(model)} = $1`, row.id);
                     const value = current[0]?.value ?? null;
-                    if (value === null || getCiphertextVersion(value) !== 'v2' || readsUnder(newDek, value)) {
+                    const settled = value === null || !value.startsWith('v2:') || (
+                        // On a shared table the new value may be another
+                        // tenant's, which neither of our keys opens.
+                        shared ? !readsUnder(previousDek, value) : readsUnder(newDek, value)
+                    );
+                    if (settled) {
                         out.skipped++;
                     } else {
                         out.errors++;
@@ -428,8 +424,8 @@ async function sweepV2Field(
  *   2. Resolve previous DEK directly (bypass cache — we want a fresh
  *      read of the column).
  *   3. Resolve new primary DEK via the manager's cache.
- *   4. For each (model, field) in the manifest that has a tenantId
- *      column, sweep v2 ciphertexts.
+ *   4. For each encrypted (model, field), shared tables included,
+ *      sweep v2 ciphertexts.
  *   5. On totalErrors === 0: clear `previousEncryptedDek`, drop the
  *      previous-DEK cache, log + audit completion.
  *   6. On totalErrors > 0: leave `previousEncryptedDek` populated for
@@ -550,7 +546,6 @@ export async function runTenantDekRotation(
                 );
             }
 
-            // Sweep every (model, field) whose model carries a tenantId.
             const perField: TenantDekRotationPerFieldResult[] = [];
             let totalScanned = 0;
             let totalRewritten = 0;
@@ -560,30 +555,28 @@ export async function runTenantDekRotation(
             // First pass — enumerate the (model, field) pairs we'll
             // sweep so the progress payload can include `fieldsTotal`
             // from the very first update.
-            const fieldsToSweep: Array<{ model: string; field: string; holdsTypedText: boolean }> = [];
-            // The manifest, and the columns sealed explicitly under the
-            // tenant's key through `sealTenantSecret` (#5969): every
-            // integration's credentials. Their `v2:` values are the same
-            // envelope under the same key, so the same sweep rewrites them.
-            const sweepable = [
-                ...Object.entries(ENCRYPTED_FIELDS).map(
-                    ([model, fields]) => ({ model, fields, holdsTypedText: true }),
-                ),
-                ...Object.entries(TENANT_SEALED_COLUMNS).map(
-                    ([model, fields]) => ({ model, fields, holdsTypedText: false }),
-                ),
-            ];
-            for (const { model, fields, holdsTypedText } of sweepable) {
-                const hasTenantId = await modelHasTenantIdColumn(model);
-                if (!hasTenantId) continue;
+            const fieldsToSweep: Array<{ model: string; field: string; holdsTypedText: boolean; shared: boolean }> =
+                encryptedColumns().map(({ model, field, hasTenant }) => ({
+                    model,
+                    field,
+                    // Typed text on a shared table belongs to no tenant's key.
+                    holdsTypedText: hasTenant,
+                    shared: !hasTenant,
+                }));
+            // The columns sealed explicitly under the tenant's key through
+            // `sealTenantSecret` (#5969): every integration's credentials.
+            // Their `v2:` values are the same envelope under the same key, so
+            // the same sweep rewrites them.
+            for (const [model, fields] of Object.entries(TENANT_SEALED_COLUMNS)) {
+                if (!(await modelHasTenantIdColumn(model))) continue;
                 for (const field of fields) {
-                    fieldsToSweep.push({ model, field, holdsTypedText });
+                    fieldsToSweep.push({ model, field, holdsTypedText: false, shared: false });
                 }
             }
             const fieldsTotal = fieldsToSweep.length;
 
             for (let idx = 0; idx < fieldsToSweep.length; idx++) {
-                const { model, field, holdsTypedText } = fieldsToSweep[idx];
+                const { model, field, holdsTypedText, shared } = fieldsToSweep[idx];
 
                 // Initial per-field update — useful for surfacing the
                 // model+field name even before the first batch lands.
@@ -607,6 +600,7 @@ export async function runTenantDekRotation(
                     field,
                     batchSize,
                     holdsTypedText,
+                    shared,
                     // Per-batch progress: roll the running per-field
                     // counters into the cumulative totals so the GET
                     // status endpoint shows monotonic increase.

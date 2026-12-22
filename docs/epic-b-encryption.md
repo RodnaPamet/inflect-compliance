@@ -17,7 +17,7 @@
 │     ▼                                                                 │
 │  LAYER 1 — GLOBAL KEK   (256-bit, cached per key generation)         │
 │     │                                                                 │
-│     │  AES-256-GCM(iv, base64(DEK_bytes))                            │
+│     │  AES-256-GCM(iv, base64(DEK_bytes)); 'v1:' or 'dk1:' (below)   │
 │     ▼                                                                 │
 │  LAYER 2 — PER-TENANT DEK (32 bytes per Tenant row)                  │
 │  Stored wrapped on Tenant.encryptedDek                               │
@@ -37,7 +37,26 @@
 | 0 root secret | env / operator | `DATA_ENCRYPTION_KEY` (+ optional `_PREVIOUS`) |
 | 1 global KEK | `src/lib/security/encryption.ts` | HKDF derivation, `encryptField`/`decryptField` (v1), `encryptWithKey`/`decryptWithKey` (v2) |
 | 2 per-tenant DEK | `src/lib/security/tenant-keys.ts` + `tenant-key-manager.ts` | DEK generation, wrap/unwrap, in-memory cache |
-| 3 field ciphertext | `src/lib/db/encryption-middleware.ts` | Prisma `$use` hook; transparent encrypt-on-write + decrypt-on-read; manifest-driven |
+| 3 field ciphertext | `src/lib/db/encryption-middleware.ts` | Prisma `$extends` query extension; transparent encrypt-on-write + decrypt-on-read; manifest-driven |
+
+**The two forms of a wrapped DEK.** `unwrapDek` reads both, so either may stand
+in `Tenant.encryptedDek` and `Tenant.previousEncryptedDek`:
+
+| Form | Key | Written |
+|---|---|---|
+| `v1:` | the KEK that also seals `v1:` field values | while `DEK_WRAPPED_UNDER_OWN_KEY` is `false` (today) |
+| `dk1:` | a key derived from `DATA_ENCRYPTION_KEY` for wrapping alone (HKDF info `inflect-tenant-dek-wrap`) | once the constant is `true` |
+
+The constant is in `src/lib/security/dek-wrap-activation.ts`. The change goes
+out in two deploys, because a container built before the `dk1:` form cannot
+open one:
+
+1. Deploy the build that reads both forms, on every container (web, worker,
+   scheduler). Nothing stored changes.
+2. In a later change, set the constant to `true`. New tenants and rotated DEKs
+   are then wrapped in the `dk1:` form, and the next master-key rotation
+   re-wraps every existing one. To go back, set the constant to `false`; do not
+   deploy a build from before step 1 while a `dk1:` wrap exists.
 
 ## Environment variables
 
@@ -73,6 +92,11 @@ data anomaly, and failing a whole page over it is its own outage.
 The v1 (global-KEK) path is covered too. A corrupt legacy row throws wherever
 it is encountered, not only in per-tenant v2 reads.
 
+A value is taken for ciphertext when it has the shape of an envelope: a prefix,
+then the base64 of at least an IV and a tag (`isSealedEnvelope`). A value that
+begins with `v1:` or `v2:` and does not have that shape is text, and is returned
+as stored.
+
 ### The rotation ordering this makes load-bearing
 
 **`Tenant.previousEncryptedDek` must stay populated until the per-tenant
@@ -96,6 +120,18 @@ tells you which of the three causes you are looking at.
 14 models / 32 fields — business-content narratives (Finding.description, Risk.treatmentNotes, PolicyVersion.contentText, etc.). See the module's JSDoc for the full list + philosophy.
 
 **Also encrypted by the legacy PII middleware** (`src/lib/security/pii-middleware.ts`): email, name, phone, OAuth tokens, MFA secrets. Epic B leaves that layer untouched.
+
+**A write is always sealed.** Every non-empty value written to one of these
+fields through Prisma is encrypted, also when the text begins with `v1:` or
+`v2:`, and it reads back exactly as it was written. The layer never asks a value
+whether it is encrypted already. Code that stores an envelope as it is (the
+rotation sweeps, the backfills) writes with raw SQL. One value is sealed once:
+Prisma gives each extension its own copy of the arguments, one operation records
+the fields it has sealed, and a client carries each encryption layer once.
+
+**A read opens what a write seals.** The manifest's fields on a manifest model,
+fields of the same name on any other model, and the rows of included relations.
+A column stored in clear and a key inside a JSON value are returned as stored.
 
 **Nested writes.** Prisma runs the middleware once, for the outermost
 model, so a write inside another write (`task.update({ data: { comments: {
@@ -147,10 +183,7 @@ The system tolerates mixed state at every stage. A given environment can sit at 
   5. Operate in steady state.
         New writes from authenticated API requests → v2 (tenant DEK)
         New writes from seed / system / cross-tenant sweeps → v1 (global KEK)
-        Reads dispatch per-value on the envelope: the prefix AND a payload
-        at least as long as an empty text encrypts to. Text a person
-        typed that merely starts "v1:" or "v2:" is plaintext, and is
-        encrypted like any other (src/lib/security/ciphertext-envelope.ts).
+        Reads dispatch per-value on envelope prefix.
 
   6. Periodic master-KEK rotation (Epic B.3):
         a0. FIRST, if LOOKUP_HASH_KEY and DERIVED_SUBKEY_KEY are not
@@ -184,9 +217,10 @@ The system tolerates mixed state at every stage. A given environment can sit at 
            re-sealed through `sealTenantSecret` (#5969), which moves each
            `v1:` value onto the tenant's own key (`v2:`), so a rotation
            also finishes moving a tenant's credentials off the master key.
-        c2. ONCE, for the GLOBAL PII columns the per-tenant job cannot
-           reach (User and Account carry no tenantId, so its sweep
-           skips them by design):
+        c2. ONCE, for the GLOBAL columns the per-tenant job cannot
+           reach, because their table has no tenantId and its sweep
+           skips them by design: the PII of User and Account, and the
+           encrypted text of tables every tenant shares:
               npx tsx scripts/rotate-global-pii.ts            # dry run
               npx tsx scripts/rotate-global-pii.ts --execute
            It exits non-zero if any row failed. Before #5070 nothing
@@ -236,13 +270,60 @@ npx tsx scripts/encrypt-existing-data.ts --execute --verify
 #    (run inside psql / Prisma Studio against the live DB)
 SELECT COUNT(*) FROM "Risk"
   WHERE "treatmentNotes" IS NOT NULL
-    AND "treatmentNotes" !~ '^(v[12]):[A-Za-z0-9+/]{38,}={0,2}$';
+    AND "treatmentNotes" NOT LIKE 'v1:%'
+    AND "treatmentNotes" NOT LIKE 'v2:%';
 -- Expected: 0
 ```
 
-Rerun is safe: the SELECT skips every value that already has the
-envelope's shape (`CIPHERTEXT_ENVELOPE_SQL_REGEX`). It does not skip on the
-prefix alone, so text such as "v2: rollout plan" is encrypted too.
+Rerun is safe — idempotent via the `NOT LIKE 'v1:%'` SELECT filter. The same
+filter leaves out a text that begins with a prefix; the next section covers
+those.
+
+### Values that begin with a prefix
+
+A build from before the rule "a write is always sealed" stored a text that
+begins with `v1:` or `v2:` as it was. Such a row stays in clear until its next
+save or the next key rotation that reads its prefix. `scripts/seal-prefixed-text.ts`
+finds and encrypts them all.
+
+A value with the full shape of an envelope that no key opens is different: both
+key rotations count it as an error, and a rotation with an error does not
+finish. `previousEncryptedDek` stays set, and `DATA_ENCRYPTION_KEY_PREVIOUS` has
+to stay too.
+
+Run it:
+
+- once, after every container runs the build that contains the script;
+- when a rotation reports `decrypt_failed` rows, to list them.
+
+```bash
+# In a checkout. In the worker container: node dist/seal-prefixed-text.mjs
+npx tsx scripts/seal-prefixed-text-main.ts                                 # dry run
+npx tsx scripts/seal-prefixed-text-main.ts --confirm                       # encrypt the text
+npx tsx scripts/seal-prefixed-text-main.ts --confirm --include-unreadable  # see below
+```
+
+It prints counts, column names, row ids and tenant ids, never a value. Each
+value with a prefix is one of:
+
+| Verdict | Meaning | What the run does |
+|---|---|---|
+| sealed | opens under a key of its row | nothing, and does not list it |
+| `text` | does not have the shape of an envelope | `--confirm` encrypts it under the row's key |
+| `unreadable` | has the shape, and no key opens it | lists it; `--confirm --include-unreadable` encrypts it as text |
+| `noKey` | the tenant has no DEK | lists it; run `scripts/generate-tenant-deks.ts` first |
+
+Read the `unreadable` list before you add `--include-unreadable`. A page that
+reads such a row is refused today. If the rows were sealed under a key that has
+been removed, put the key back instead (`DATA_ENCRYPTION_KEY_PREVIOUS`):
+encrypting them keeps the stored characters and does not recover the text.
+
+A second run finds nothing left to do. It may run while the application serves
+traffic and during a rotation: each row is judged and written under a lock on
+its tenant, and only if it still holds the value that was judged. After it, run
+again any rotation that ended with errors. Exit code 1 means a row failed (its
+line says why), 2 that the run was refused, for example because
+`DATA_ENCRYPTION_KEY` does not open this database's tenant keys.
 
 ### Backfilling tenant DEKs
 
@@ -265,6 +346,7 @@ Pre-flight:
 - [ ] New `DATA_ENCRYPTION_KEY` generated (`openssl rand -base64 48`).
 - [ ] Both replicas have the new key deployed in env AND the old key as `DATA_ENCRYPTION_KEY_PREVIOUS`.
 - [ ] Rolling restart completed; smoke-test reads/writes still work.
+- [ ] `scripts/seal-prefixed-text.ts` reports no `text` and no `unreadable` value ("Values that begin with a prefix").
 
 Per tenant:
 
@@ -297,8 +379,8 @@ Success looks like:
 ```
 
 Post-flight, once every tenant is rotated:
-- [ ] Every tenant's rotation ran on a build that includes #5942, and its `KEY_ROTATION_COMPLETED` audit row shows `totalErrors: 0`. A run on an earlier build did not rotate integration credentials (`IntegrationConnection.secretEncrypted`): run that tenant again on a current build before going on.
-- [ ] Global PII columns swept once: `npx tsx scripts/rotate-global-pii.ts --execute` reports `errors=0` and a re-run reports zero rows. **`User` and `Account` are not covered by any per-tenant run** (#5070) — the per-tenant job's sweep skips a model with no `tenantId`, so its "zero v1 rows" says nothing about them.
+- [ ] Every tenant's rotation ran on a build that includes #5942, and its `KEY_ROTATION_COMPLETED` audit row shows `totalErrors: 0`. A run on an earlier build did not rotate integration credentials (`IntegrationConnection.secretEncrypted`): run that tenant again on a current build before going on. The same goes for a run whose per-field result does not name `Policy.description`: builds before that swept the manifest's columns alone.
+- [ ] Global columns swept once (the PII of `User` and `Account`, and encrypted text on tables every tenant shares, such as `Cve.summary`): `npx tsx scripts/rotate-global-pii.ts --execute` reports `errors=0` and a re-run reports zero rows. **`User` and `Account` are not covered by any per-tenant run** (#5070) — the per-tenant job's sweep skips a model with no `tenantId`, so its "zero v1 rows" says nothing about them.
 - [ ] Remove `DATA_ENCRYPTION_KEY_PREVIOUS` from env.
 - [ ] Rolling restart.
 - [ ] Verify smoke-test reads still work.
@@ -326,7 +408,7 @@ Grep the structured log stream for these keys when troubleshooting:
 | `tenant-key-manager.dek_backfilled` | key manager | `ensureTenantDek` wrote a DEK for a previously-NULL tenant (usually from the backfill script or lazy init). |
 | `tenant-key-manager.dek_backfill_raced` | key manager | Two writers concurrently tried to backfill; the loser's UPDATE was a no-op. Not an error — expected under concurrency. |
 | `key-rotation.complete` | rotation job | Rotation finished for a tenant. Includes totalScanned / totalRewritten / totalErrors / durationMs / jobRunId. |
-| `key-rotation.decrypt_failed` | rotation job | A specific v1 row couldn't decrypt. If both KEKs are configured and this fires, the row may be corrupt or encrypted with a completely unrelated key. |
+| `key-rotation.decrypt_failed` | rotation job | A specific v1 row couldn't decrypt. If both KEKs are configured and this fires, the row may be corrupt, encrypted with a completely unrelated key, or a text with the full shape of an envelope ("Values that begin with a prefix"). |
 | `key-rotation.update_failed` | rotation job | A specific v1 row's UPDATE blew up (DB transient, likely). Counted as an error; batch continues. |
 | `AUTH`-prefixed `AuditLog` rows | audit writer | `KEY_ROTATION_INITIATED` / `KEY_ROTATION_STARTED` / `KEY_ROTATION_COMPLETED` — the hash-chained audit trail for who fired rotation when. |
 
@@ -338,13 +420,13 @@ Grep the structured log stream for these keys when troubleshooting:
 | Plaintext backfill | Irreversible without the KEK + a reverse script. In practice: don't. |
 | Tenant-DEK column | `ALTER TABLE "Tenant" DROP COLUMN "encryptedDek"` — safe but deprecates every v2 ciphertext (they require the wrapped DEK). Only sensible if you immediately re-encrypt everything as v1. |
 | Rotation in flight | Remove `DATA_ENCRYPTION_KEY_PREVIOUS` before completing the job ⇒ partially-rotated tenants can't read rows written under the old KEK. **Never** remove the previous key mid-rotation. |
-| Failed rotation | The job's `attempts: 1` policy means no auto-retry. Re-enqueue manually after diagnosing the per-tenant error. The job is idempotent: a row it moved to the tenant's key no longer matches `LIKE 'v1:%'`, and re-encrypting one still under the master key changes nothing it says. |
+| Failed rotation | The job's `attempts: 1` policy means no auto-retry. Re-enqueue manually after diagnosing the per-tenant error. The job is idempotent: already-rewritten rows match `NOT LIKE 'v1:%'` on a second run and are skipped. |
 
 ## Remaining non-blocking caveats
 
 1. **`AuditLog` is not encrypted.** It carries the hash-chained integrity contract; encrypting the fields would break `entryHash` and our immutability trigger. Investigation needs plaintext audit entries anyway.
 
-2. **Per-tenant DEK rotation is implemented.** Both master-KEK rotation and per-tenant DEK rotation are shipped. `rotateTenantDek` in `src/lib/security/tenant-key-manager.ts` generates a fresh DEK, moves the old wrapped DEK into `Tenant.previousEncryptedDek`, and the `tenant-dek-rotation` BullMQ sweep re-encrypts every v2 ciphertext for that tenant: the manifest's columns and `TENANT_SEALED_COLUMNS`, the integration credentials sealed under the tenant's key by `sealTenantSecret` (#5969). Every credential written since #5969 is under the tenant's key. One written before it, still `v1:`, is not the tenant DEK's to rewrite; a master-key rotation of the tenant (`POST /api/t/{slug}/admin/key-rotation`, safe to run at any time) moves it onto the tenant's key, and so does the connection's next save. The admin surface is `POST /api/t/:slug/admin/tenant-dek-rotation` (OWNER-only). See the "Field Encryption" section of `CLAUDE.md` for the full flow.
+2. **Per-tenant DEK rotation is implemented.** Both master-KEK rotation and per-tenant DEK rotation are shipped. `rotateTenantDek` in `src/lib/security/tenant-key-manager.ts` generates a fresh DEK, moves the old wrapped DEK into `Tenant.previousEncryptedDek`, and the `tenant-dek-rotation` BullMQ sweep re-encrypts every v2 ciphertext for that tenant: every column the field-encryption layer writes (`encryptedColumns()`, wider than the manifest, shared tables included) and `TENANT_SEALED_COLUMNS`, the integration credentials sealed under the tenant's key by `sealTenantSecret` (#5969). Every credential written since #5969 is under the tenant's key. One written before it, still `v1:`, is not the tenant DEK's to rewrite; a master-key rotation of the tenant (`POST /api/t/{slug}/admin/key-rotation`, safe to run at any time) moves it onto the tenant's key, and so does the connection's next save. The admin surface is `POST /api/t/:slug/admin/tenant-dek-rotation` (OWNER-only). See the "Field Encryption" section of `CLAUDE.md` for the full flow.
 
 3. **Raw-SQL paths bypass the middleware.** Seeds, backfill scripts, and `$queryRawUnsafe` calls see on-disk ciphertext. This is intentional (the backfill scripts rely on it) but means debugging against a Prisma Studio session will show ciphertext for encrypted columns on production-like databases.
 
@@ -358,11 +440,16 @@ Grep the structured log stream for these keys when troubleshooting:
 
 | Test | What it guarantees |
 |---|---|
-| `tests/unit/encryption-middleware.test.ts` (29) | Manifest, write path, read path, nested relations, idempotency, null/empty safety |
+| `tests/unit/encryption-middleware.test.ts` (29) | Manifest, write path, read path, nested relations, null/empty safety |
 | `tests/unit/encryption-middleware.perf.test.ts` (8) | Work per query shape, counted not timed: one decryption per encrypted field on detail / list / list+includes reads, one encryption per field on a nested `createMany`, zero crypto for a model with no manifest fields, and decryption count linear in row count |
 | `tests/unit/encryption-middleware.tenant-dek.test.ts` (21) | Tenant-DEK write/read, v1/v2 dispatch, cross-tenant isolation, bypass-source fallback, recursion guard |
 | `tests/unit/db/nested-write-encryption.test.ts` | Every relation in the schema, in every nested-write form, encrypts what a direct write on the same model encrypts and nothing else |
 | `tests/integration/nested-write-encryption.test.ts` | The same against real Postgres: the stored column is ciphertext and reads back as written |
+| `tests/unit/db/field-encryption-caller-text.test.ts` | Text that begins with a prefix is sealed like any other, once, in every write shape; a read opens only what a write seals |
+| `tests/integration/field-encryption-caller-text.test.ts` | The same against real Postgres, with the field and PII layers composed |
+| `tests/unit/dek-wrap-own-key.test.ts` | Both wrap forms are read, a field read opens no `dk1:` wrap, and the writer follows the constant |
+| `tests/integration/seal-prefixed-text.test.ts` | The repair command: dry run, what it encrypts and leaves, the tenant's key, write-once tables, a rotation that finishes after it |
+| `tests/integration/key-rotation-reaches-every-encrypted-column.test.ts` | Both rotations and the global sweep over columns outside the manifest: they read with the old key gone, another tenant's stay as they were |
 | `tests/unit/encryption-dual-key.test.ts` (9) | Dual-KEK fallback during master-key rotation, three-generation round-trip |
 | `tests/unit/tenant-keys.test.ts` (20) | DEK primitives: generate/wrap/unwrap, round-trip, length + privacy invariants |
 | `tests/unit/tenant-key-manager.test.ts` (13) | Runtime layer: createTenantWithDek, ensureTenantDek, getTenantDek, LRU cache |

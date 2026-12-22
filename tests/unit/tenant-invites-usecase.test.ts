@@ -91,12 +91,12 @@ describe('createInviteToken', () => {
 
     it('allows OWNER to invite an OWNER', async () => {
         (mockTenantDb.user.findUnique as jest.Mock).mockResolvedValue(null);
-        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1', token: 'abc' });
+        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1' });
 
         const res = await createInviteToken(ownerCtx, { email: 'new@e', role: 'OWNER' });
 
         expect(res.invite).toMatchObject({ id: 'inv-1' });
-        expect(res.url).toBe('/invite/abc');
+        expect(res.url).toMatch(/^\/invite\/[\w-]{43}$/);
     });
 
     it('rejects when the email already has an ACTIVE membership', async () => {
@@ -110,15 +110,15 @@ describe('createInviteToken', () => {
     it('permits an invite when the user exists but membership is INACTIVE', async () => {
         (mockTenantDb.user.findUnique as jest.Mock).mockResolvedValue({ id: 'u-existing' });
         (mockTenantDb.tenantMembership.findUnique as jest.Mock).mockResolvedValue({ status: 'DEACTIVATED' });
-        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1', token: 'abc' });
+        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1' });
 
         await expect(createInviteToken(adminCtx, { email: 'former@e', role: 'EDITOR' }))
-            .resolves.toMatchObject({ url: '/invite/abc' });
+            .resolves.toMatchObject({ url: expect.stringMatching(/^\/invite\/[\w-]{43}$/) });
     });
 
     it('normalises the email (lowercase + trim) before persistence', async () => {
         (mockTenantDb.user.findUnique as jest.Mock).mockResolvedValue(null);
-        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1', token: 'abc' });
+        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1' });
 
         await createInviteToken(adminCtx, { email: '  USER@Example.COM  ', role: 'EDITOR' });
 
@@ -129,7 +129,7 @@ describe('createInviteToken', () => {
 
     it('uses a 7-day TTL on expiresAt', async () => {
         (mockTenantDb.user.findUnique as jest.Mock).mockResolvedValue(null);
-        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1', token: 'abc' });
+        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1' });
         const before = Date.now();
 
         await createInviteToken(adminCtx, { email: 'x@e', role: 'EDITOR' });
@@ -144,7 +144,7 @@ describe('createInviteToken', () => {
 
     it('emits MEMBER_INVITED audit', async () => {
         (mockTenantDb.user.findUnique as jest.Mock).mockResolvedValue(null);
-        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1', token: 'abc' });
+        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1' });
 
         await createInviteToken(adminCtx, { email: 'x@e', role: 'EDITOR' });
 
@@ -155,7 +155,7 @@ describe('createInviteToken', () => {
 
     it('reuses the existing invite row on re-invite (upsert update branch clears revokedAt/acceptedAt)', async () => {
         (mockTenantDb.user.findUnique as jest.Mock).mockResolvedValue(null);
-        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1', token: 'NEW-TOKEN' });
+        (mockTenantDb.tenantInvite.upsert as jest.Mock).mockResolvedValue({ id: 'inv-1' });
 
         await createInviteToken(adminCtx, { email: 'x@e', role: 'EDITOR' });
 
@@ -189,7 +189,7 @@ describe('listPendingInvites', () => {
         await listPendingInvites(adminCtx);
         const args = (mockTenantDb.tenantInvite.findMany as jest.Mock).mock.calls[0][0];
         expect(args.orderBy).toEqual({ createdAt: 'desc' });
-        expect(args.include.invitedBy.select).toEqual({ id: true, name: true });
+        expect(args.select.invitedBy.select).toEqual({ id: true, name: true });
     });
 
     it('rejects READER (admin gate)', async () => {

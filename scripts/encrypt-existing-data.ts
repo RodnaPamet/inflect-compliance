@@ -37,8 +37,8 @@
  * decide whether work is needed.
  *
  * ## Idempotency
- * Mode 1: the SELECT filters out values that already are a `v1:`
- * or `v2:` envelope, so a resumed run after a partial crash picks up
+ * Mode 1: the SELECT filters out values that already start with the
+ * `v1:` or `v2:` prefix, so a resumed run after a partial crash picks up
  * exactly where the last batch ended. A belt-and-braces per-row
  * `isEncryptedValue()` check inside the loop catches anything that
  * slipped through the SELECT (e.g. a writer landed a ciphertext
@@ -91,9 +91,6 @@ const {
     isEncryptedValue,
     hashForLookup,
 } = require('../src/lib/security/encryption') as typeof import('../src/lib/security/encryption');
-const {
-    CIPHERTEXT_ENVELOPE_SQL_REGEX,
-} = require('../src/lib/security/ciphertext-envelope') as typeof import('../src/lib/security/ciphertext-envelope');
 const {
     ENCRYPTED_FIELDS,
 } = require('../src/lib/security/encrypted-fields') as typeof import('../src/lib/security/encrypted-fields');
@@ -270,9 +267,8 @@ export async function encryptFieldForModel(
     // SELECT excludes:
     //   - NULL values (nothing to encrypt)
     //   - empty strings (middleware passes them through as well)
-    //   - ciphertext, under 'v1:' (global KEK) or 'v2:' (per-tenant DEK).
-    //     Asked as the whole envelope, not the prefix: "v2: rollout plan" is
-    //     text, and still needs encrypting
+    //   - values that start with either encryption version prefix,
+    //     'v1:' (global KEK) or 'v2:' (per-tenant DEK)
     //
     // KEYSET-PAGINATED on id (#5243). The loop used to re-read the head of
     // the table and rely on its own UPDATE to move the rows out of the
@@ -286,7 +282,8 @@ export async function encryptFieldForModel(
         FROM ${modelTable(model)}
         WHERE "${field}" IS NOT NULL
           AND "${field}" <> ''
-          AND "${field}" !~ '${CIPHERTEXT_ENVELOPE_SQL_REGEX}'
+          AND "${field}" NOT LIKE 'v1:%'
+          AND "${field}" NOT LIKE 'v2:%'
           AND id > $2
         ORDER BY id
         LIMIT $1
@@ -314,8 +311,10 @@ export async function encryptFieldForModel(
         lastId = rows[rows.length - 1].id;
 
         for (const row of rows) {
-            // Belt-and-braces: the SELECT already left ciphertext out, by
-            // the same pattern this asks.
+            // Belt-and-braces — the SELECT already filtered `v1:%` out
+            // but a stray value beating the filter (e.g. a ciphertext
+            // that somehow doesn't start with the prefix on exactly
+            // this row) would still be caught here.
             if (isEncryptedValue(row.value)) {
                 result.skippedAlreadyEncrypted++;
                 continue;

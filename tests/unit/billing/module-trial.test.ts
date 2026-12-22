@@ -1,0 +1,47 @@
+/**
+ * Whether an organization's owner may start a module trial (Inflect Business
+ * P12.2d): the one rule the plans screen and the trial command both ask.
+ */
+import { moduleTrialRefusal, type ModuleTrialFacts } from '@/lib/billing/module-trial';
+import { MODULE_OFFERS } from '@/lib/billing/module-plans';
+
+const open: Omit<ModuleTrialFacts, 'offer'> = {
+    edition: 'COMPLIANCE',
+    billingMode: 'SAAS',
+    granted: ['CRM', 'ERP'],
+    subscribedOffers: [],
+};
+
+describe('moduleTrialRefusal', () => {
+    it('admits a trial of every offer in a SaaS organization granted both modules and holding no subscription', () => {
+        for (const offer of MODULE_OFFERS) expect(moduleTrialRefusal({ ...open, offer })).toBeNull();
+    });
+
+    it('refuses an audit-edition organization first, whatever else holds', () => {
+        expect(moduleTrialRefusal({ ...open, offer: 'CRM', edition: 'AUDIT', billingMode: 'SELFHOSTED', granted: [] })).toBe(
+            'NOT_OFFERED',
+        );
+    });
+
+    it('refuses a self-hosted deployment, where every granted module is already held in full', () => {
+        expect(moduleTrialRefusal({ ...open, offer: 'CRM', billingMode: 'SELFHOSTED' })).toBe('SELF_HOSTED');
+    });
+
+    it('refuses an offer unless every one of its modules is granted', () => {
+        const crmOnly = { ...open, granted: ['CRM'] as const };
+        expect(moduleTrialRefusal({ ...crmOnly, offer: 'CRM' })).toBeNull();
+        expect(moduleTrialRefusal({ ...crmOnly, offer: 'ERP' })).toBe('NOT_GRANTED');
+        expect(moduleTrialRefusal({ ...crmOnly, offer: 'BUSINESS' })).toBe('NOT_GRANTED');
+        expect(moduleTrialRefusal({ ...open, granted: [], offer: 'CRM' })).toBe('NOT_GRANTED');
+    });
+
+    it('refuses an offer sharing a module with one the organization has or had, and only those', () => {
+        const afterCrm = { ...open, subscribedOffers: ['CRM'] as const };
+        expect(moduleTrialRefusal({ ...afterCrm, offer: 'CRM' })).toBe('ALREADY_SUBSCRIBED');
+        expect(moduleTrialRefusal({ ...afterCrm, offer: 'BUSINESS' })).toBe('ALREADY_SUBSCRIBED');
+        expect(moduleTrialRefusal({ ...afterCrm, offer: 'ERP' })).toBeNull();
+
+        const afterBusiness = { ...open, subscribedOffers: ['BUSINESS'] as const };
+        for (const offer of MODULE_OFFERS) expect(moduleTrialRefusal({ ...afterBusiness, offer })).toBe('ALREADY_SUBSCRIBED');
+    });
+});

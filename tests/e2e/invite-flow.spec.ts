@@ -121,8 +121,9 @@ test.describe('Invitation journey (Epic 1)', () => {
             );
 
             expect(result.status).toBe(201);
-            expect(result.invite?.token).toBeTruthy();
-            expect(result.url).toContain('/invite/');
+            // The link is the only place its token appears.
+            expect(result.invite?.email).toBe(inviteeEmail);
+            expect(result.url).toMatch(/^\/invite\/[\w-]{43}$/);
             invitePath = result.url as string;
         });
 

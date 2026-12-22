@@ -94,7 +94,7 @@ jest.mock('@/lib/prisma', () => ({
 import {
     runKeyRotation,
     _resetKeyRotationForTests,
-    rotateGlobalPiiColumns,
+    rotateGlobalColumns,
 } from '@/app-layer/jobs/key-rotation';
 import { keyRotationOutcome } from '@/app-layer/jobs/executor-registry';
 import {
@@ -532,7 +532,7 @@ describe('runKeyRotation — audit 2026-11 fixes', () => {
         const update = executeRawUnsafe.mock.calls.find(
             (c) => typeof c[0] === 'string' && c[0].includes('UPDATE'),
         )!;
-        expect(update[0]).toMatch(/WHERE id = \$2 AND "\w+" = \$3$/);
+        expect(update[0]).toMatch(/WHERE "id" = \$2 AND "\w+" = \$3$/);
         expect(update[3]).toBe(old);
         expect(result.totalRewritten).toBe(0);
         expect(result.totalErrors).toBe(0);
@@ -609,7 +609,7 @@ describe('runKeyRotation — the PII columns (#5070)', () => {
     });
 });
 
-describe('rotateGlobalPiiColumns — the half a per-tenant job cannot do (#5070)', () => {
+describe('rotateGlobalColumns — the half a per-tenant job cannot do (#5070)', () => {
     test('sweeps User and Account with NO tenant predicate', async () => {
         const selected: string[] = [];
         queryRawUnsafe.mockImplementation(async (sql: string) => {
@@ -617,7 +617,7 @@ describe('rotateGlobalPiiColumns — the half a per-tenant job cannot do (#5070)
             return [];
         });
 
-        await rotateGlobalPiiColumns();
+        await rotateGlobalColumns();
 
         expect(selected.filter((sql) => sql.includes('FROM "public"."User"')).length)
             .toBeGreaterThan(0);
@@ -640,7 +640,7 @@ describe('rotateGlobalPiiColumns — the half a per-tenant job cannot do (#5070)
             return [];
         });
 
-        const out = await rotateGlobalPiiColumns();
+        const out = await rotateGlobalColumns();
 
         expect({ scanned: out.scanned, rewritten: out.rewritten, errors: out.errors })
             .toEqual({ scanned: 1, rewritten: 1, errors: 0 });
