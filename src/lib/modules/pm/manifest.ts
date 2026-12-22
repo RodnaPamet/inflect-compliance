@@ -17,13 +17,17 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/time', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
+    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/time', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
         'pm/change-notices',
         'pm/cycles',
         'pm/cycles/[cycleId]',
         'pm/cycles/[cycleId]/burn-up',
+        'pm/inbox',
+        'pm/inbox/[notificationId]',
+        'pm/inbox/mark-all-read',
+        'pm/inbox/unread-count',
         'pm/labels',
         'pm/labels/[labelId]',
         'pm/members',
@@ -145,6 +149,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // (`sectionKey`) and the key that shows it (`permission`).
     navigation: [
         { href: 'pm', labelKey: 'pm.nav.home', permission: 'pm.view' },
+        // A12f: what happened to the person, with the unread count beside it.
+        { href: 'pm/inbox', labelKey: 'pm.nav.inbox', permission: 'pm.view', count: { api: 'pm/inbox/unread-count', labelKey: 'pm.inbox.railCount' } },
         // A19d: the person's own week of time, beside their own work.
         { href: 'pm/time', labelKey: 'pm.nav.time', permission: 'pm_time.track' },
         { href: 'pm/work-items', labelKey: 'pm.nav.workItems', permission: 'pm_work_items.view' },
