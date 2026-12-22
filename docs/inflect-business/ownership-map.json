@@ -1329,6 +1329,10 @@
       "owner": "PM",
       "note": "Islestone module A39a: deletes one workspace's staged copies 30 days after their import ended. It runs whatever the switch says."
     },
+    "pm-import-source-expiry": {
+      "owner": "PM",
+      "note": "Islestone module A39d: removes one workspace's import sources unused for 30 days and destroys their credentials. It runs whatever the switch says."
+    },
     "pm-automation-event-dispatch": {
       "owner": "PM",
       "note": "Islestone module A35b: runs one workspace's automation rules that listen to one recorded event."

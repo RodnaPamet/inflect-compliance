@@ -269,6 +269,17 @@ export class FileRepository {
         return attached + inFlight;
     }
 
+    /** How many files of their own these items hold (an import's plan keeps each under the cap, A39d). */
+    static async countOwnOfItems(db: PrismaTx, ctx: Ctx, workItemIds: readonly string[]): Promise<Map<string, number>> {
+        if (workItemIds.length === 0) return new Map();
+        const rows = await db.attachment.groupBy({
+            by: ['workItemId'],
+            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, parent: 'WORK_ITEM', deletedAt: null },
+            _count: { _all: true },
+        });
+        return new Map(rows.flatMap((r) => (r.workItemId ? [[r.workItemId, r._count._all] as const] : [])));
+    }
+
     /** The caller's files waiting for a comment on this item or page (the per-comment cap). */
     static async countCommentDrafts(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId' | 'userId'>, place: FilePlace, now: Date): Promise<number> {
         return db.fileUpload.count({

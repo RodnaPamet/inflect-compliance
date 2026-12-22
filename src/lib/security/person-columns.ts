@@ -125,6 +125,8 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     CrmMailMessage: ['senderAddress', 'senderHash', 'recipientAddresses'],
     // Islestone module A9b — a PM public form's requester, as they gave
     // themselves: the name, the address and the address's keyed hash.
+    // A39a: a person a source of an import names, encrypted.
+    ImportPersonMatch: ['displayNameEncrypted'],
     IntakeRequest: ['requesterDisplayName', 'requesterAddress', 'requesterAddressHash'],
     // A9c: a blocked sender and an inbound email's sender, each only the
     // address's keyed hash.
