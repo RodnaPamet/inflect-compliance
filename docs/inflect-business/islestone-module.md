@@ -2892,6 +2892,49 @@ As built (A24b, the page trees and a page in the browser):
   records its `page` and `pageTree` notices; another person's change shows
   when the module's live views (A28) read them.
 
+As built (A25a, the page schema, the store and the access checks; A25 is
+Islestone's 4.1b in three parts: a, this; b, the collaboration server and its
+deploy files; c, the editor in the browser):
+- **One page schema for the browser and the server** (`lib/pm/pages/schema.ts`,
+  revision 1; Islestone's decision 351): text blocks, lists, a plain code
+  block, tables, toggles, callouts and a table of contents. References to
+  people, items and pages come with A26, images with A32; each raises the
+  revision, and no stored state changes. Links keep only the sanitiser's
+  schemes and same-origin paths, one rule shared with item text.
+- **Nothing a client wrote is trusted** (`lib/pm/pages/projection.ts`): a store
+  walks the Yjs state against the schema, drops and counts what it does not
+  know, and builds `contentJson` and `plainText`. A document the schema refuses
+  keeps the projections stored before it. `PageContent` has one writer,
+  `storePageContent`, which only the collaboration server may call. It is a file
+  of its own (`page-content-store.ts`), not beside the token's usecase as in
+  Islestone: it loads Tiptap, which `next build --webpack` refuses in a route's
+  graph even behind a dynamic import (`pm-page-content-write-seam` holds both).
+- **A page says which schema it is at** (`lib/pm/pages/schema-revision.ts`; the
+  module's own, the text pages' half of a canvas's rule). y-tiptap deletes from
+  the shared document what its editor's schema lacks, for everybody, so a tab of
+  an older release would take a later one's nodes out of any page it opens. The
+  revision travels in the Yjs document, beside the content. A node added later
+  needs `PAGE_SCHEMA_REVISION` raised and nothing else. Code older than a
+  document keeps the projections stored before it and writes nothing into it.
+- **The token** (`lib/pm/collab/token.ts`): 60 seconds, signed, naming the
+  person, their sign-in session and its version, the workspace, the page and
+  `write` or `read`. `POST /pm/pages/:pageId/collaboration-token`
+  (`pm_pages.view`) mints it, never for an API key; 120 a minute a person, in
+  its own scope, since every open page asks again each 45 seconds.
+- **What a connection is asked, each time** (`authorizeCollaboration`): the
+  session is live, the workspace holds PM, the person is an active member with
+  `pm_pages.view`, the page and its project are live. An archived project or a
+  narrowed role reads only. The names carets show come from here.
+- **`GET /pm/pages/:pageId/content`** is the module's own: the stored
+  projection, for a reader whose browser cannot reach the collaboration server.
+- **Audited** as `PAGE_EDITED`, once per person per page per ten minutes, never
+  with what they wrote. A person who has left is named by id in the system
+  user's entry.
+- A page that is gone, or a workspace that gave PM up, never loads as an empty
+  document: a store after it would write over what is there.
+- Packages: `yjs`, `y-protocols`, `@tiptap/y-tiptap` and three Tiptap
+  extensions, pinned exactly (decision 828; `docs/dependency-risk-review.md`).
+
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
 entries on the server; d, timers and time in the browser):
