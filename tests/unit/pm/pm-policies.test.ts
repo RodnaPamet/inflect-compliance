@@ -76,6 +76,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
     'comment.ts isMarkedAnswer',
+    'recipient-list.ts assertCanManageListsOf',
     'saved-view.ts maySaveSavedView',
     'saved-view.ts mayChangeSavedView',
     'saved-view.ts savedViewDeleteBasis',
@@ -126,6 +127,18 @@ describe("the PM module's policies", () => {
         expect(Object.keys(all).length).toBeGreaterThan(0);
         expect(Object.values(all).every((v) => v === true)).toBe(true);
         expect(Object.values(none).every((v) => v === false)).toBe(true);
+    });
+});
+
+describe("the PM module's recipient lists", () => {
+    const { assertCanManageListsOf } = jest.requireActual('@/app-layer/policies/pm/recipient-list') as typeof import('@/app-layer/policies/pm/recipient-list');
+
+    it("a workspace list takes the administration key, a project's the key that edits projects", async () => {
+        for (const role of ['OWNER', 'ADMIN']) for (const scope of [null, 'p-1']) await expect(assertCanManageListsOf(ctxOf(role), scope)).resolves.toBeUndefined();
+        await expect(assertCanManageListsOf(ctxOf('MEMBER'), 'p-1')).resolves.toBeUndefined();
+        await expect(assertCanManageListsOf(ctxOf('MEMBER'), null)).rejects.toMatchObject({ status: 403 });
+        for (const role of ['VIEWER', null]) for (const scope of [null, 'p-1']) await expect(assertCanManageListsOf(ctxOf(role), scope)).rejects.toMatchObject({ status: 403 });
+        expect(mockAudit).toHaveBeenCalledTimes(5);
     });
 });
 

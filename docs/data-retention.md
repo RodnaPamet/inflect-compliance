@@ -198,6 +198,8 @@ a `userId` but stores no contact PII).
 | `WorkItemWatcher` | Operational | ind. | Cascade with the item, the membership (a removed member leaves) or the tenant | A member following a PM item. Indefinite while both exist |
 | `Mention` | Operational | ind. | Deleted when an edit drops the mention or its comment is deleted; cascade with the item, the comment, the membership (a removed member's mentions go, and then read as text) or the tenant | Who a comment or a description of a PM work item mentions, and who mentioned them (A12d). Never the text. Indefinite while its source exists |
 | `PmNotificationPreference` | Configuration | ind. | Deleted when the member goes back to a default; cascade with the membership (a removed member's choices go) or the tenant | What one member hears about from the PM module, per kind of notification: the bell on or off, email off, at once or daily (A12e). Kept while they are a member |
+| `RecipientList` | Configuration | No | Archived and restored, never deleted in the app; cascade with its project or the tenant | A named set of people the PM module notifies, the workspace's or one project's (A12g) |
+| `RecipientListMember` | Configuration | No | Replaced with the list's people; cascade with the list, the membership (a removed member leaves every list) or the tenant | One person on a PM recipient list (A12g) |
 | `WorkItemLink` | Business record | ind. | Cascade with the item or the tenant | A URL, pull request or commit linked from a PM item, and who linked it. Indefinite while the item exists |
 | `CrmAutomationRuleRevision` | Configuration | No | Written once (trigger: each revision is the rule's next number; no UPDATE, no DELETE for `app_user`); its rule cannot be deleted under it (NO ACTION); cascade with the tenant | One revision of a CRM idle-deal rule (Inflect Business P11.3a): how many idle days, the cooldown, the daily limit, the pipeline it watches, the follow-up's title and due days, the hash of that configuration and who wrote it. Kept while the tenant is active, as the record of what each follow-up was created under |
 | `CrmAutomationRun` | Operational | No | Written once (no UPDATE, no DELETE for `app_user`); cascade with the tenant | One sweep of one rule: its outcome (swept, paused, author no longer authorised, brake on), how many deals it considered, how many events it emitted, how many the daily limit held back and whether its read was cut short. Counts and ids only. No TTL today; kept while the tenant is active |
@@ -306,7 +308,7 @@ a `userId` but stores no contact PII).
 | `AiGovQuestion` | Configuration | No | Global seed reference (AISVS CC-BY-SA-4.0 / ISO 42001 clause refs / EU AI Act public domain) — reseeded, never tenant-purged | Lives with the deployment; refreshed from the AI-governance fixture |
 | `AiGovSelfAssessment` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `AiGovSelfAssessmentAnswer` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active; `note` encrypted at rest |
-| `Notification` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune |
+| `Notification` | Operational | No | The PM module's own rows (`sourceModule` PM): marked Done 90 days ago, or read 180 days ago, removed nightly (`pm-notification-purge`, A12g); an unread one is kept. None today for the others: cascade on parent/tenant delete only | No TTL today for the other products' rows — candidate for time-boxed prune |
 | `NotificationOutbox` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune |
 | `OrgAuditLog` | Regulatory artefact | ind. | Immutable + hash-chained (never deleted) | Regulatory min/max — **needs legal/auditor input** |
 | `OrgDashboardWidget` | Configuration | No | Removed by its own org-plane flow (member removal / widget removal) | Lives with the ORGANIZATION, not the tenant. A tenant deletion does not touch it. |
@@ -628,8 +630,10 @@ regulation may force) · **Mechanism** · **Owner** · **Cleanup wiring** ·
   point: **90-day hard-delete** for notifications/executions/webhook events;
   snapshots retained as long as their trend window needs (e.g. 13 months).
 - **Mechanism:** `IntegrationWebhookEvent` is pruned by `data-lifecycle` (see
-  *Integration webhook deliveries* below). For the rest this is the largest gap:
-  no job prunes `Notification`, `AutomationExecution`, `NotificationOutbox`, etc.
+  *Integration webhook deliveries* below), and the PM module's own `Notification`
+  rows by `pm-notification-purge`. For the rest this is the largest gap: no job
+  prunes the other products' `Notification` rows, `AutomationExecution`,
+  `NotificationOutbox`, etc.
 - **Owner:** Engineering (these are not regulated).
 - **Cleanup wiring:** to be added — see the candidate jobs in the cleanup
   inventory.

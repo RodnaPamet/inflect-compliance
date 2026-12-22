@@ -824,6 +824,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/WorkItemRelationRepository.ts lists one item's relations in each direction (equality on tenantId and "
         + 'fromId, or tenantId and toId, ORDER BY createdAt, id, take 100), served by the unique [tenantId, fromId, type, toId] '
         + 'and [tenantId, toId, type] (A2b).',
+    RecipientList:
+        "repositories/pm/RecipientListRepository.ts lists one scope's lists (equality on tenantId and projectId, archivedAt null, ORDER BY "
+        + 'projectId, name, id, take 200), or those usable on some projects (projectId null or IN, take 2,000), served by '
+        + '[tenantId, projectId, archivedAt] (A12g).',
+    RecipientListMember:
+        "repositories/pm/RecipientListRepository.ts reads some lists' people (equality on tenantId, listId IN, at most 500 a list), "
+        + 'served by [tenantId, listId] (A12g).',
     PmNotificationPreference:
         "repositories/pm/PmNotificationPreferenceRepository.ts reads the choices of the named people (equality on tenantId, "
         + 'userId IN at most a page of members, type IN), served by the primary key [tenantId, userId, type] (A12e).',
