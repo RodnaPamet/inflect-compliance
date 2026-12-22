@@ -1,0 +1,63 @@
+/**
+ * Request schemas for the PM module's pages (Islestone module A24;
+ * Islestone's `src/lib/schemas/page.ts`, sub-phase 4.1a, same licensor). The
+ * usecases sanitise and check what these let through (lengths after
+ * sanitising, the tree's rules under the page-tree lock).
+ */
+import { z } from 'zod';
+
+import { PAGE_TITLE_MAX } from '@/lib/pm/pages/types';
+
+const Id = z.string().min(1).max(64);
+
+/** Where a page goes among its new siblings: after one, before one, or last. */
+const placement = {
+    afterId: Id.nullish(),
+    beforeId: Id.nullish(),
+};
+
+const NAME_ONE_TREE = 'Name the workspace or one project.';
+
+/** Which tree a read names: `scope=workspace`, or a project. */
+export const PageTreeQuerySchema = z
+    .object({
+        scope: z.enum(['workspace']).optional(),
+        projectId: Id.optional(),
+        parentId: Id.optional(),
+        after: Id.optional(),
+    })
+    .strict()
+    .refine((q) => (q.scope === 'workspace') !== (q.projectId !== undefined), NAME_ONE_TREE);
+
+export const DeletedPagesQuerySchema = z
+    .object({ scope: z.enum(['workspace']).optional(), projectId: Id.optional() })
+    .strict()
+    .refine((q) => (q.scope === 'workspace') !== (q.projectId !== undefined), NAME_ONE_TREE);
+
+/** `GET /pm/pages/search`: a title, optionally in one tree. */
+export const PageSearchQuerySchema = z
+    .object({ q: z.string().max(200), scope: z.enum(['workspace']).optional(), projectId: Id.optional() })
+    .strict()
+    .refine((q) => !(q.scope === 'workspace' && q.projectId !== undefined), 'Name the workspace or one project, not both.');
+
+export const CreatePageSchema = z
+    .object({
+        /** null: a workspace page. */
+        projectId: Id.nullable(),
+        parentId: Id.nullish(),
+        title: z.string().max(PAGE_TITLE_MAX * 2).optional(),
+        ...placement,
+    })
+    .strict();
+
+export const RenamePageSchema = z.object({ title: z.string().max(PAGE_TITLE_MAX * 2) }).strict();
+
+export const MovePageSchema = z
+    .object({
+        /** The tree it goes to: null the workspace's, else a project's. */
+        projectId: Id.nullable(),
+        /** The new parent in that tree; null: the top level. */
+        parentId: Id.nullable(),
+        ...placement,
+    })
+    .strict();

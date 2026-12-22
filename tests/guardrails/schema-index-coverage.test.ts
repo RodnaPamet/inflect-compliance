@@ -825,6 +825,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/MilestoneRepository.ts lists a project's milestones (equality on tenantId and projectId, ORDER BY "
         + 'sortKey, id, take 200), served by [tenantId, projectId, sortKey], and the views\' milestones of a set of projects '
         + '(projectId IN, take 2,000) by the same index; a project holds a handful (A7a).',
+    Page:
+        "repositories/pm/PageRepository.ts lists one parent's live children in a tree (equality on tenantId, projectId, parentId and "
+        + 'deletedAt null, ORDER BY sortKey, id, take 201), served by [tenantId, projectId, parentId, sortKey] and the partial '
+        + 'indexes Page_live_project_tree and Page_live_workspace_tree of its migration; a delete group by [tenantId, deletionId]. '
+        + 'The title search reads one workspace\'s live pages, at most 50 returned, until the search areas bring its indexes. Each '
+        + 'list is plan-checked nightly on the 10k seed (A24).',
     WorkingCalendar:
         "repositories/pm/WorkingCalendarRepository.ts lists the workspace's calendars (equality on tenantId, ORDER BY teamId, id, take "
         + '1,000), one per team and one for the workspace, served by [tenantId, teamId] (A14).',

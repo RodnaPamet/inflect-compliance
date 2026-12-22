@@ -198,9 +198,12 @@ describe('an executor that computes a refusal must report one', () => {
             // 81 since `pm-intake-snooze-wake` and `pm-intake-purge` (Islestone
             // module A8), which refuse nothing: a request another run woke or
             // deleted first is not counted, and a failure throws.
-            callSites: 82,
+            // 83 since `pm-page-purge` and `pm-page-sortkey-rebalance`
+            // (Islestone module A24), which refuse nothing: a page restored
+            // first is not deleted or counted, and a failure throws.
+            callSites: 84,
             carryingASignal: 15,
-            withoutASignal: 67,
+            withoutASignal: 69,
         });
     });
 
