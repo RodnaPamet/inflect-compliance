@@ -1,6 +1,6 @@
 /**
- * The PM module's bells in words (Islestone module A12b, A12c; Islestone's copy
- * in `src/app-layer/notifications/{assignment,watcher,work-item-due,intake}.ts`,
+ * The PM module's bells in words (Islestone module A12b to A12d; Islestone's
+ * copy in `src/app-layer/notifications/{assignment,watcher,work-item-due,mention,intake}.ts`,
  * same licensor): the English each row stores, and how it is read back in the
  * reader's language. Reached by the platform only through
  * `src/lib/modules/notification-sentences.ts`; the module's writer
@@ -33,12 +33,18 @@ export const PM_BELLS = sentences({
     PM_WORK_ITEM_WAITING_ON_DUE_WEEK: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due in one week', body: '{label} is waiting on you and is due in one week.' },
     PM_WORK_ITEM_WAITING_ON_DUE_DAY: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due tomorrow', body: '{label} is waiting on you and is due tomorrow.' },
     PM_WORK_ITEM_WAITING_ON_DUE_TODAY: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due today', body: '{label} is waiting on you and is due today.' },
+    // A mention (A12d): who, and where, never the text (Islestone's decision 130).
+    PM_WORK_ITEM_MENTIONED_COMMENT: { type: 'PM_WORK_ITEM_MENTIONED', title: 'You were mentioned', body: '{who} mentioned you in a comment on {label}.' },
+    PM_WORK_ITEM_MENTIONED_DESCRIPTION: { type: 'PM_WORK_ITEM_MENTIONED', title: 'You were mentioned', body: '{who} mentioned you in the description of {label}.' },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
     PM_INTAKE_REQUEST_RECEIVED: { type: 'PM_INTAKE_REQUEST_RECEIVED', title: 'New intake request', body: '{project}: "{title}" arrived in intake.' },
     PM_INTAKE_REQUEST_WOKEN: { type: 'PM_INTAKE_REQUEST_WOKEN', title: 'Snoozed request is back', body: '{project}: "{title}" is back in intake.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;
+
+/** Who mentioned them, when that person gave no name (their address is encrypted at rest, a bell is not). */
+export const SOMEBODY = 'Someone';
 
 /**
  * What a watched item's bell says happened (Islestone's `detail` phrases). A
@@ -160,6 +166,7 @@ export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
                 return message === null ? undefined : { title: tTitles(`stock.${kind}`), message };
             }
             const params = parseSentence(s.body, row.message);
+            if (params?.who === SOMEBODY) params.who = tBodies('stock.pmSomebody');
             if (params) return { title: tTitles(`stock.${kind}`), message: tBodies(`stock.${kind}`, withDays(params, day)) };
         }
         return undefined;

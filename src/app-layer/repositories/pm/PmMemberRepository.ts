@@ -43,6 +43,15 @@ export class PmMemberRepository {
         return activeAmong(db, ctx, userIds, false, (role) => may(pmPermissionsForRole(role)));
     }
 
+    /** A member's own name, for a sentence about what they did (A12d), or null when they gave none. */
+    static async nameOf(db: PrismaTx, ctx: RequestContext, userId: string): Promise<string | null> {
+        const member = await db.tenantMembership.findUnique({
+            where: { tenantId_userId: { tenantId: ctx.tenantId, userId } },
+            select: { user: { select: { name: true } } },
+        });
+        return member?.user.name?.trim() || null;
+    }
+
     /**
      * The members a picker offers (Islestone's `GET /users/assignable`): the
      * ACTIVE members holding a nameable module role, oldest first, with what a
