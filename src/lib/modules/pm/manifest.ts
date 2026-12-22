@@ -17,12 +17,13 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm'],
+    pages: ['pm', 'pm/projects', 'pm/projects/[projectKey]', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
         'pm/change-notices',
         'pm/labels',
         'pm/labels/[labelId]',
+        'pm/members',
         'pm/projects',
         'pm/projects/[projectId]',
         'pm/projects/[projectId]/archive',
@@ -58,21 +59,35 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/by-key/[key]',
         'pm/work-items/deleted',
     ],
-    adminPages: [],
+    // The module's section of the admin console (A4a; decision 822): its own
+    // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config
+    // routes above, which take `pm_admin.manage`.
+    adminPages: ['admin/pm', 'admin/pm/labels', 'admin/pm/projects', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/work-item-types'],
     adminApis: [],
-    adminNavigation: [],
+    adminNavigation: [
+        { href: 'admin/pm', labelKey: 'pm.settings.nav.overview', permission: 'pm_admin.view' },
+        { href: 'admin/pm/teams', labelKey: 'pm.settings.nav.teams', permission: 'pm_admin.view' },
+        { href: 'admin/pm/work-item-types', labelKey: 'pm.settings.nav.workItemTypes', permission: 'pm_admin.view' },
+        { href: 'admin/pm/labels', labelKey: 'pm.settings.nav.labels', permission: 'pm_admin.view' },
+        { href: 'admin/pm/projects', labelKey: 'pm.settings.nav.projects', permission: 'pm_admin.view' },
+    ],
     orgPages: ['pm'],
     orgApis: [],
     // Islestone's sidebar has groups (D4): an entry names its group's heading
     // (`sectionKey`) and the key that shows it (`permission`).
-    navigation: [{ href: 'pm', labelKey: 'pm.nav.home', permission: 'pm.view' }],
+    navigation: [
+        { href: 'pm', labelKey: 'pm.nav.home', permission: 'pm.view' },
+        { href: 'pm/work-items', labelKey: 'pm.nav.workItems', permission: 'pm_work_items.view' },
+        { href: 'pm/projects', labelKey: 'pm.nav.projects', permission: 'pm_projects.view' },
+    ],
     // Every key of the module's domains (P4): they come from a person's role
     // in the module (`roleLayer`), never from an inflect role.
     permissions: Object.entries(PM_PERMISSION_SCHEMA).flatMap(([domain, actions]) =>
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: [],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance'],
     search: [],
     taskPage: null,
 };

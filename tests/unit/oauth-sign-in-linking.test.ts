@@ -125,6 +125,36 @@ describe('a returning sign-in', () => {
     });
 });
 
+describe('an address other than the one the provider reported', () => {
+    // A provider account stays linked to a user whose stored address is not
+    // the one it reports. NextAuth then hands `signIn` the stored user, and the
+    // provider has said nothing about that user's address.
+    const linkedTo = (reported: Record<string, unknown>, provider: string) =>
+        signIn({
+            user: { id: 'existing-user', email: 'owner@example.com' },
+            account: { provider, type: 'oauth', providerAccountId: `${provider}-sub-1` },
+            profile: reported,
+        });
+
+    it.each([
+        ['google', { email: 'other@example.net', email_verified: true }],
+        ['microsoft-entra-id', { email: 'other@example.net', xms_edov: true }],
+        ['google', { email_verified: true }],
+        // `xms_edov` is about the `email` claim, not the sign-in name.
+        ['microsoft-entra-id', { preferred_username: 'owner@example.com', xms_edov: true }],
+    ])('claims nothing and redeems nothing by address (%s, %j)', async (provider, reported) => {
+        await expect(linkedTo(reported, provider)).resolves.toBe(true);
+        expect(claimAccountForVerifiedEmail).not.toHaveBeenCalled();
+        expect(redeemPendingInvitesByEmail).not.toHaveBeenCalled();
+    });
+
+    it('reads the same address in another case as the same address', async () => {
+        await expect(linkedTo({ email: ' Owner@Example.com', email_verified: true }, 'google')).resolves.toBe(true);
+        expect(claimAccountForVerifiedEmail).toHaveBeenCalled();
+        expect(redeemPendingInvitesByEmail).toHaveBeenCalled();
+    });
+});
+
 describe('a provider that reports email_verified=false (#5306)', () => {
     it('is refused, and the log line carries the hashed identifier, never the address', async () => {
         const warn = jest.spyOn(edgeLogger, 'warn').mockImplementation(() => undefined);

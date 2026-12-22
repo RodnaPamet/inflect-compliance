@@ -1,0 +1,285 @@
+'use client';
+
+/**
+ * The PM work-item view (Islestone module A3; Islestone's `WorkItemsView.tsx`,
+ * same licensor, cut to A2's surface: saved views arrive with their area):
+ * the list or the board (A3c) on `EntityListPage` over ONE set of filters
+ * synced to the URL, a row or card opening the item's detail in a sheet, the
+ * create dialog, the bulk actions and the Deleted view with restore. The
+ * layout and the board's swimlanes are remembered per view in the browser.
+ * Used by the
+ * workspace's list (`/pm/work-items`) and a project's (`/pm/projects/<key>`).
+ *
+ * Every row comes from the server's cursor pages through `useWorkItemList`,
+ * and every mutation is optimistic with rollback (`useWorkItemMutations`).
+ * What the page offers comes from the server (`WorkItemAffordances`).
+ */
+import { Plus } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { useTranslations } from 'next-intl';
+import { useMemo, useState } from 'react';
+
+import { EntityListPage } from '@/components/layout/EntityListPage';
+import { Button } from '@/components/ui/button';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
+import { FilterProvider, useFilters } from '@/components/ui/filter';
+import { useLocalStorage } from '@/components/ui/hooks';
+import { BatchActionButton, createColumns, useColumnsDropdown, type TableInstance } from '@/components/ui/table';
+import { ToggleGroup } from '@/components/ui/toggle-group';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { WORKFLOW_STATE_CATEGORIES, type WorkItemRow, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
+
+import { LANE_BY_VALUES, categoryColumns, laneByOf, stateColumns } from './board/board-model';
+import type { WorkItemListFilters } from './data/list-filters';
+import { useWorkConfig } from './data/use-work-config';
+import { useWorkItemList } from './data/use-work-item-list';
+import { useWorkItemMutations } from './data/use-work-item-mutations';
+import type { buildWorkItemFilterDefs } from './filter-defs';
+import { NewWorkItemModal } from './NewWorkItemModal';
+import { WorkItemSheet } from './WorkItemSheet';
+import { AssigneePicker } from './pickers';
+import { useWorkItemColumnChoices, useWorkItemColumns } from './use-work-item-columns';
+import { useListFiltersFromContext, useWorkItemFilterContext } from './use-work-item-filter-context';
+
+// The board and its drag-and-drop library load only when a person opens the
+// board, so the list's first load carries neither.
+const WorkItemBoard = dynamic(() => import('./board/WorkItemBoard').then((m) => m.WorkItemBoard), { ssr: false });
+
+export interface WorkItemsViewProps {
+    /** The view's fixed scope: a project (and its team), or none (every visible item). */
+    scope: { projectId?: string; teamId?: string };
+    title: string;
+    description?: string;
+    /** Per-view key for the remembered columns, layout and swimlanes. */
+    viewKey: string;
+    /** The filters the server page read from the address, so the first render reads the page it lands on. */
+    serverFilters?: Record<string, string>;
+    /** A subpage's back affordance (a project's page goes back to the projects). */
+    back?: { smart: true };
+}
+
+interface DeletedRow extends WorkItemRow {
+    deletedAt: string;
+}
+
+function BulkBar({ table, teamId }: { table: TableInstance<WorkItemRow>; teamId: string | undefined }) {
+    const tBulk = useTranslations('modules.pm.workItems');
+    const config = useWorkConfig();
+    const can = config.affordances;
+    const mutations = useWorkItemMutations();
+    const rows = table.getSelectedRowModel().rows.map((r) => r.original);
+    const done = () => table.resetRowSelection();
+    // The scope's states for one team; across teams, the five categories
+    // (each item goes to its own team's default state of that category).
+    const stateOptions: ComboboxOption[] = teamId
+        ? config.statesOfTeam(teamId).map((s) => ({ value: `state:${s.id}`, label: s.name }))
+        : WORKFLOW_STATE_CATEGORIES.map((c) => ({ value: `category:${c}`, label: tBulk(`category.${c}`) }));
+    return (
+        <>
+            {can.edit && (
+                <Combobox
+                    selected={null}
+                    setSelected={(o) => {
+                        if (!o) return;
+                        const [kind, value] = o.value.split(':') as [string, string];
+                        void mutations.bulkState(rows, kind === 'state' ? { stateId: value } : { stateCategory: value as WorkflowStateCategory });
+                        done();
+                    }}
+                    options={stateOptions}
+                    hideSearch
+                    trigger={<BatchActionButton>{tBulk('bulk.setState')}</BatchActionButton>}
+                />
+            )}
+            {can.assign && (
+                <AssigneePicker
+                    label={tBulk('bulk.assign')}
+                    value={null}
+                    onChange={(assigneeId) => {
+                        void mutations.bulkAssign(rows, assigneeId);
+                        done();
+                    }}
+                />
+            )}
+            {can.delete && (
+                <BatchActionButton
+                    variant="danger"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        mutations.bulkRemove(rows);
+                        done();
+                    }}
+                >
+                    {tBulk('bulk.delete')}
+                </BatchActionButton>
+            )}
+        </>
+    );
+}
+
+function DeletedView({ onBack }: { onBack: () => void }) {
+    const tDeleted = useTranslations('modules.pm.workItems');
+    const mutations = useWorkItemMutations();
+    const { data, error, isLoading } = useTenantSWR<{ rows: DeletedRow[]; truncated: boolean }>('/pm/work-items/deleted');
+    const columns = useMemo(
+        () =>
+            createColumns<DeletedRow>([
+                { id: 'key', header: tDeleted('col.key'), cell: ({ row }) => <span className="font-mono text-xs">{row.original.key}</span> },
+                { id: 'title', header: tDeleted('col.title'), cell: ({ row }) => row.original.title },
+                {
+                    id: 'restore',
+                    header: '',
+                    cell: ({ row }) => (
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            text={tDeleted('deleted.restore')}
+                            aria-label={tDeleted('deleted.restoreItem', { key: row.original.key })}
+                            onClick={() => void mutations.restore(row.original)}
+                        />
+                    ),
+                },
+            ]),
+        [tDeleted, mutations],
+    );
+    return (
+        <EntityListPage<DeletedRow>
+            header={{
+                title: tDeleted('deleted.title'),
+                description: data?.truncated ? tDeleted('deleted.truncated') : tDeleted('deleted.description'),
+                actions: <Button variant="secondary" text={tDeleted('deleted.back')} onClick={onBack} />,
+            }}
+            table={{
+                data: data?.rows ?? [],
+                columns,
+                loading: isLoading,
+                error: error ? tDeleted('list.loadFailed') : undefined,
+                getRowId: (r) => r.id,
+                selectionEnabled: false,
+                emptyState: tDeleted('deleted.empty'),
+                'data-testid': 'pm-work-items-deleted-table',
+            }}
+        />
+    );
+}
+
+export function WorkItemsView(props: WorkItemsViewProps) {
+    const filterScope = useMemo(() => ({ projectId: props.scope.projectId, teamId: props.scope.teamId }), [props.scope.projectId, props.scope.teamId]);
+    const { filterCtx, filterDefs } = useWorkItemFilterContext(filterScope, props.serverFilters);
+    return (
+        <FilterProvider value={filterCtx}>
+            <WorkItemsViewBody {...props} filterDefs={filterDefs} />
+        </FilterProvider>
+    );
+}
+
+function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
+    const tBody = useTranslations('modules.pm.workItems');
+    const config = useWorkConfig();
+    const can = config.affordances;
+    const [creating, setCreating] = useState<{ stateId?: string } | null>(null);
+    const [sheetId, setSheetId] = useState<string | null>(null);
+    const [showDeleted, setShowDeleted] = useState(false);
+    const [storedLayout, setLayout] = useLocalStorage<string>(`inflect:pm:work-items:layout:${viewKey}`, 'list');
+    const [storedLaneBy, setLaneBy] = useLocalStorage<string>(`inflect:pm:work-items:lanes:${viewKey}`, 'none');
+    const layout = storedLayout === 'board' ? 'board' : 'list';
+    const laneBy = laneByOf(storedLaneBy);
+    const columnChoices = useWorkItemColumnChoices();
+    const columnsGear = useColumnsDropdown({ storageKey: `inflect:pm:col-vis:work-items:${viewKey}`, columns: columnChoices });
+    const fromContext = useListFiltersFromContext();
+    const { search } = useFilters();
+    const filters = useMemo<WorkItemListFilters>(() => ({ ...fromContext, ...(scope.projectId ? { projectId: scope.projectId } : {}), order: 'manual' }), [fromContext, scope.projectId]);
+    // The board reads one list per column; the list's own read is off while it shows.
+    const list = useWorkItemList(filters, { enabled: layout === 'list' });
+    const baseColumns = useWorkItemColumns();
+    const columns = useMemo(() => columnsGear.orderColumns(baseColumns), [columnsGear, baseColumns]);
+    const boardColumns = useMemo(() => (scope.teamId ? stateColumns(config.statesOfTeam(scope.teamId)) : categoryColumns()), [scope.teamId, config]);
+    const laneOptions: ComboboxOption[] = LANE_BY_VALUES.map((v) => ({ value: v, label: tBody(`lanes.${v}`) }));
+
+    if (showDeleted) return <DeletedView onBack={() => setShowDeleted(false)} />;
+
+    const createButton = can.create ? <Button id="pm-new-work-item-btn" variant="primary" icon={<Plus className="size-4" aria-hidden />} text={tBody('list.create')} onClick={() => setCreating({})} /> : null;
+    const actions = (
+        <div className="flex flex-wrap items-center gap-tight">
+            <ToggleGroup
+                ariaLabel={tBody('layout.label')}
+                options={[
+                    { value: 'list', label: tBody('layout.list') },
+                    { value: 'board', label: tBody('layout.board') },
+                ]}
+                selected={layout}
+                selectAction={(v) => setLayout(v === 'board' ? 'board' : 'list')}
+            />
+            {layout === 'list' && columnsGear.dropdown}
+            {layout === 'board' && (
+                <Combobox
+                    selected={laneOptions.find((o) => o.value === laneBy) ?? null}
+                    setSelected={(o) => o && setLaneBy(o.value)}
+                    options={laneOptions}
+                    hideSearch
+                    caret
+                    buttonProps={{ 'aria-label': tBody('lanes.choose') }}
+                />
+            )}
+            {can.delete && layout === 'list' && <Button id="pm-deleted-work-items-btn" variant="ghost" text={tBody('deleted.open')} onClick={() => setShowDeleted(true)} />}
+        </div>
+    );
+    const header = { title, description, actions, ...(back ? { back } : {}) };
+    const filterBar = { defs: filterDefs, searchId: 'pm-work-items-search', searchPlaceholder: tBody('list.searchPlaceholder'), toolbarLeading: createButton };
+    const overlays = (
+        <>
+            <NewWorkItemModal
+                open={creating !== null}
+                onOpenChange={(open) => {
+                    if (!open) setCreating(null);
+                }}
+                initial={{ projectId: scope.projectId, stateId: creating?.stateId }}
+                onCreated={(item) => setSheetId(item.id)}
+            />
+            <WorkItemSheet workItemId={sheetId} onClose={() => setSheetId(null)} onOpenItem={(r) => setSheetId(r.id)} />
+        </>
+    );
+    if (layout === 'board') {
+        return (
+            <EntityListPage<WorkItemRow>
+                header={header}
+                filters={filterBar}
+                body={
+                    <WorkItemBoard
+                        scope={filters}
+                        columns={boardColumns}
+                        laneBy={laneBy}
+                        onOpen={(row) => setSheetId(row.id)}
+                        onCreate={can.create ? (stateId) => setCreating({ stateId }) : undefined}
+                        canEdit={can.edit}
+                        canAssign={can.assign}
+                    />
+                }
+            >
+                {overlays}
+            </EntityListPage>
+        );
+    }
+    return (
+        <EntityListPage<WorkItemRow>
+            header={header}
+            filters={filterBar}
+            table={{
+                data: list.items,
+                columns,
+                columnVisibility: columnsGear.columnVisibility,
+                loading: list.isLoading,
+                error: list.error ? tBody('list.loadFailed') : undefined,
+                getRowId: (r) => r.id,
+                onRowClick: (row) => setSheetId(row.original.id),
+                onReachEnd: list.hasMore ? list.loadMore : undefined,
+                selectionEnabled: can.edit || can.assign || can.delete,
+                selectionControls: (table) => <BulkBar table={table} teamId={scope.teamId} />,
+                emptyState: search ? tBody('list.noMatches') : tBody('list.empty'),
+                resourceName: (plural) => (plural ? tBody('list.resourcePlural') : tBody('list.resource')),
+                'data-testid': 'pm-work-items-table',
+            }}
+        >
+            {overlays}
+        </EntityListPage>
+    );
+}

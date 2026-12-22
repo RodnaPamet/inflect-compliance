@@ -88,6 +88,7 @@ import { logger } from '@/lib/observability/logger';
 import { campaignSettingsEditable, isMemberScope, mayReadAgentSubjects } from '@/lib/access-review/scope';
 import { assertNotAgentCampaign } from './access-review-scope-gate';
 import { assertReviewerIsActiveMember } from './access-review-reviewer';
+import { ownAccountRowIds } from './access-review-own-account';
 
 // ─── Read paths ───────────────────────────────────────────────────────
 
@@ -174,7 +175,15 @@ export async function getAccessReviewWithActivity(
     const review = await runInTenantContext(ctx, async (db) => {
         const found = await AccessReviewRepository.getById(db, ctx, id);
         if (!found) throw notFound('Access review not found');
-        return found;
+        // Which accounts are the viewer's own, so the page offers no decision
+        // the server would refuse. An agent subject has its owner rule instead.
+        const own = found.scope === 'AGENT'
+            ? new Set<string>()
+            : await ownAccountRowIds(db, ctx, found.connectedDecisions.map((d) => ({ ...d, userId: ctx.userId })));
+        return {
+            ...found,
+            connectedDecisions: found.connectedDecisions.map((d) => ({ ...d, isViewersOwn: own.has(d.id) })),
+        };
     });
     const narrowed = narrowAgentSubjects(ctx, review);
     const lastSignInByUser = await latestSignInByUser(

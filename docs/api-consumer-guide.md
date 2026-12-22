@@ -190,6 +190,10 @@ session lifetime. Prefer an API key for anything programmatic.
 | A partner / customer integration, a script, a CI job, an SDK | **API key** (`Authorization: Bearer iflk_…`) |
 | A developer clicking "Try it out" in Swagger UI on dev/staging | **Session cookie** (just sign in first) |
 
+A few endpoints answer a signed-in person only, whatever a key's scopes. The
+personal notifications (`/api/t/{tenantSlug}/notifications`, its live stream and
+marking one read) are among them: a key gets `403` with reason `NOT_A_PERSON`.
+
 ### Tenant scoping
 
 Almost every data endpoint is tenant-scoped: `/api/t/{tenantSlug}/…`.

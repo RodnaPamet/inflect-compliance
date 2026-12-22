@@ -528,6 +528,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeIdentityArtefactsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
+        purgeTrustCenterAgentVisitsOlderThan,
         runRetentionSweep,
     } = await import('./data-lifecycle');
 
@@ -563,6 +564,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     // replaced ones past the tenant's keep period. Before the tenant purge,
     // which cascades whatever is left of a purged tenant's memories.
     const agentMemoryPurge = await purgeRetiredAgentMemories({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+
+    // Signed-agent visit counts past their year (web-bot-auth 3.3).
+    const agentVisitPurge = await purgeTrustCenterAgentVisitsOlderThan({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -640,6 +647,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + identityPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
+        + agentVisitPurge.scanned
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
         + tenantPurge.length;
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
@@ -647,6 +655,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + identityPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
+        + agentVisitPurge.purged
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
 
@@ -655,7 +664,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
-            retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
         },
     );
 });
@@ -1001,6 +1010,42 @@ executorRegistry.register('audit-outbox-flush', async (payload) => {
 // consumer, once, and only while the workspace holds the module. It must be
 // scheduled for the outbox to deliver anything. `tenantId` and `limit` are
 // named, not spread: a tenant-scoped re-run must stay tenant-scoped.
+
+// Islestone module A2d. A module's job needs a workspace in its payload, so a
+// module's nightly work is enqueued per workspace by this Platform pass.
+executorRegistry.register('module-maintenance-dispatch', async () => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runModuleMaintenanceDispatch } = await import('./module-maintenance-dispatch');
+    const r = await runModuleMaintenanceDispatch();
+    return makeResult('module-maintenance-dispatch', startedAt, startMs, r.enqueued + r.failed, r.enqueued, r.failed, {
+        enqueued: r.enqueued,
+        failed: r.failed,
+        workspaces: r.workspaces,
+        truncated: r.truncated,
+    });
+});
+
+// Islestone module A2d: the PM purge for one workspace, through the seam into
+// `src/lib/modules/pm/jobs`. The admission check above runs first.
+executorRegistry.register('pm-work-item-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWorkItemPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWorkItemPurge({ tenantId });
+    return makeResult('pm-work-item-purge', startedAt, startMs, r.items + r.projects, r.items + r.projects, 0, { tenantId, items: r.items, projects: r.projects });
+});
+
+// Islestone module A2d: the PM sort-key rebalance for one workspace.
+executorRegistry.register('pm-work-item-sortkey-rebalance', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmSortKeyRebalance } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmSortKeyRebalance({ tenantId });
+    return makeResult('pm-work-item-sortkey-rebalance', startedAt, startMs, r.items, r.items, 0, { tenantId, projects: r.projects, items: r.items });
+});
 
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();

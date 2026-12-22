@@ -13,7 +13,7 @@
  * ## Mode 2 — GAP-21 PII backfill (`PII_BACKFILL_MANIFEST`)
  *
  * For models with PARALLEL columns — a legacy plaintext column
- * (e.g. `User.email`) plus dedicated `*Encrypted` and optional
+ * (e.g. `VendorContact.email`) plus dedicated `*Encrypted` and optional
  * `*Hash` lookup columns — copy the plaintext into the encrypted
  * column under the current KEK and populate the lookup hash.
  * The plaintext column stays untouched: a follow-up migration
@@ -67,6 +67,10 @@
  *     after trimming. Never double-encrypts.
  *   - `--dry-run` is the DEFAULT. Writes require an explicit
  *     `--execute` flag.
+ *   - `--execute` refuses to run without the deployment's own
+ *     `DATA_ENCRYPTION_KEY`: what it wrote under the development key
+ *     would be unreadable there. `--allow-dev-key` is for a local
+ *     database whose app runs on that key too.
  *   - Per-row errors are isolated — a single corrupted row does not
  *     abort the whole migration.
  *   - Never logs field values. Logs record counts, model, field,
@@ -99,6 +103,7 @@ const { modelTable } = require('../src/lib/db/model-table') as typeof import('..
 
 import { PrismaClient } from '@prisma/client';
 import { assertNoUnknownArgs, readValueFlag } from './lib/value-flag';
+import { assertWriteKey } from './lib/write-target';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -184,12 +189,11 @@ export interface BackfillReport {
 //   2. The script picks it up automatically — no other change needed.
 //   3. Add a unit test asserting the new row is in the manifest so a
 //      schema rename can't silently drop it.
+//
+// `User` and `UserIdentityLink` have no row: their plaintext columns are
+// gone, and the schema maps `User.email` onto the ciphertext column itself.
 
 export const PII_BACKFILL_MANIFEST: readonly PiiBackfillTarget[] = [
-    // User — auth identity. emailHash backs the indexed login lookup.
-    { model: 'User', plaintextColumn: 'email', encryptedColumn: 'emailEncrypted', hashColumn: 'emailHash' },
-    { model: 'User', plaintextColumn: 'name', encryptedColumn: 'nameEncrypted' },
-
     // VendorContact — third-party vendor contact records.
     { model: 'VendorContact', plaintextColumn: 'email', encryptedColumn: 'emailEncrypted', hashColumn: 'emailHash' },
     { model: 'VendorContact', plaintextColumn: 'name', encryptedColumn: 'nameEncrypted' },
@@ -197,10 +201,6 @@ export const PII_BACKFILL_MANIFEST: readonly PiiBackfillTarget[] = [
 
     // NotificationOutbox — outbound email recipients.
     { model: 'NotificationOutbox', plaintextColumn: 'toEmail', encryptedColumn: 'toEmailEncrypted' },
-
-    // UserIdentityLink — SSO link record. Hash supports the
-    // "find linked user by email at link time" lookup.
-    { model: 'UserIdentityLink', plaintextColumn: 'emailAtLinkTime', encryptedColumn: 'emailAtLinkTimeEncrypted', hashColumn: 'emailAtLinkTimeHash' },
 
     // Account — NextAuth-managed OAuth token storage. Snake_case
     // column names mirror the upstream NextAuth schema; quoted in raw
@@ -418,7 +418,7 @@ export async function encryptFieldForModel(
  * Null/empty handling: rows with NULL plaintext or empty-string
  * plaintext are filtered at the SELECT — there's nothing to back
  * up. The plaintext column may be required-NOT-NULL at the schema
- * level (e.g. `User.email`) but the script
+ * level (e.g. `VendorContact.email`) but the script
  * is defensive against future nullable additions.
  *
  * The encrypted column receives the original plaintext value
@@ -698,7 +698,7 @@ export function parseArgs(argv: readonly string[]): BackfillOptions {
     // filter, i.e. every model in the manifest rewritten.
     assertNoUnknownArgs(
         args,
-        ['execute', 'verify', 'pii-only', 'skip-pii'],
+        ['execute', 'verify', 'pii-only', 'skip-pii', 'allow-dev-key'],
         ['batch-size', 'models'],
     );
 
@@ -821,6 +821,7 @@ export function printReport(report: BackfillReport): void {
 
 async function main(): Promise<void> {
     const options = parseArgs(process.argv);
+    assertWriteKey(process.argv.slice(2), process.env);
     const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL ?? '' }) });
     try {
         const log: BackfillDeps['log'] = (level, msg, fields) => {

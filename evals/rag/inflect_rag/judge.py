@@ -167,23 +167,12 @@ def _clip(text: str) -> str:
     return text[: MAX_OUTPUT_CHARS - len(marker)] + marker
 
 
-class Judge:
-    """Scores one case. `exhausted` is asked after any failure, so a refused call stops the run."""
+class Scorer:
+    """Runs one metric at a time. `exhausted` is asked after any failure, so a refused call stops the run."""
 
-    def __init__(self, llm: Any, embeddings: Any, exhausted: Callable[[], bool], strictness: int = 3):
-        from ragas.metrics.collections import (  # imported late: tests construct the judge with fakes
-            AnswerRelevancy,
-            ContextPrecisionWithReference,
-            ContextRecall,
-            Faithfulness,
-        )
-
+    def __init__(self, llm: Any, exhausted: Callable[[], bool]):
         self.llm = RecordingLLM(llm)
         self.exhausted = exhausted
-        self.faithfulness = Faithfulness(llm=self.llm)
-        self.answer_relevancy = AnswerRelevancy(llm=self.llm, embeddings=embeddings, strictness=strictness)
-        self.context_precision = ContextPrecisionWithReference(llm=self.llm)
-        self.context_recall = ContextRecall(llm=self.llm)
 
     async def _metric(self, name: str, fn: Callable[[], Any], errors: list[tuple[str, str]]) -> float | None:
         token = _current_metric.set(name)
@@ -198,6 +187,24 @@ class Judge:
             return None
         finally:
             _current_metric.reset(token)
+
+
+class Judge(Scorer):
+    """Scores one case of the set."""
+
+    def __init__(self, llm: Any, embeddings: Any, exhausted: Callable[[], bool], strictness: int = 3):
+        from ragas.metrics.collections import (  # imported late: tests construct the judge with fakes
+            AnswerRelevancy,
+            ContextPrecisionWithReference,
+            ContextRecall,
+            Faithfulness,
+        )
+
+        super().__init__(llm, exhausted)
+        self.faithfulness = Faithfulness(llm=self.llm)
+        self.answer_relevancy = AnswerRelevancy(llm=self.llm, embeddings=embeddings, strictness=strictness)
+        self.context_precision = ContextPrecisionWithReference(llm=self.llm)
+        self.context_recall = ContextRecall(llm=self.llm)
 
     async def score(
         self,

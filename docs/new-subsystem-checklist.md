@@ -97,7 +97,15 @@ alertable signal.
       every refusal that can be attributed to a tenant. If it writes to a
       directory, list its Graph client and usecase in `IDENTITY_WRITE_PATH` in
       `tests/guards/identity-log-identifier-scrub.test.ts`.
-- **Ratchet:** an untriaged route fails `api-route-has-some-authorization`.
+- [ ] A route whose response stays open (`text/event-stream`) is admitted once
+      and then lives for minutes. Hold `guardStream`
+      (`src/lib/http/stream-guard.ts`) over `streamAuthority`
+      (`src/app-layer/stream-authority.ts`), and prove a revoked session, a
+      withdrawn membership and a revoked key each end it (see
+      `tests/integration/open-stream-authority.test.ts`).
+- **Ratchet:** an untriaged route fails `api-route-has-some-authorization`; an
+      event stream that asks nothing while open fails
+      `open-streams-reask-authority`.
 
 ## 6. Renders on a 360 px phone (new page or UI surface)
 

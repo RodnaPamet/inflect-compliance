@@ -30,6 +30,8 @@ const prisma: PrismaClient = prismaTestClient();
 const A = 'client-scope-it-a';
 const B = 'client-scope-it-b';
 const EMAIL = '@client-scope-it.test';
+/** Everybody the suite creates, cleared by name before and after. */
+const KEYS = ['auditor', 'manager', 'contributor', 'colleague', 'outsideClient', 'nolevel', 'levelled-reader'] as const;
 const CHECK = 'TenantMembership_client_level_iff_client';
 
 const people: Record<string, string> = {};
@@ -47,17 +49,18 @@ async function clear() {
     }
     await deleteAuditRowsForTenants(prisma, [A, B]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
+    // By hash: the address itself is stored encrypted, so matching it finds nobody.
+    await prisma.user.deleteMany({ where: { emailHash: { in: KEYS.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
-async function user(key: string): Promise<string> {
+async function user(key: (typeof KEYS)[number]): Promise<string> {
     const email = `${key}${EMAIL}`;
     const u = await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: key } });
     people[key] = u.id;
     return u.id;
 }
 
-async function member(key: string, tenantId: string, role: Role, clientLevel?: ClientLevel) {
+async function member(key: (typeof KEYS)[number], tenantId: string, role: Role, clientLevel?: ClientLevel) {
     const userId = await user(key);
     await prisma.tenantMembership.create({ data: { tenantId, userId, role, ...(clientLevel ? { clientLevel } : {}) } });
     ctx[key] = makeRequestContext(role, {

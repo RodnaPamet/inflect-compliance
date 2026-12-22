@@ -3,6 +3,7 @@
  * organisation it belongs to. A session opened by one workspace's single
  * sign-on is vouched for in that workspace only, so it may change them only
  * while the account belongs to nothing else (`src/lib/account/sso-scope.ts`).
+ * A session held at its primary workspace's MFA challenge changes neither.
  */
 const getServerSessionMock = jest.fn();
 const tenantMembershipCount = jest.fn();
@@ -74,6 +75,14 @@ describe.each(WRITES)('%s', (_name, call, write) => {
         expect((await call()).status).toBe(200);
         expect(write).toHaveBeenCalled();
         expect(tenantMembershipCount).not.toHaveBeenCalled();
+    });
+
+    it('is refused while the primary workspace still wants an MFA code, and written once it is given', async () => {
+        getServerSessionMock.mockResolvedValue({ user: { id: 'u1', ssoTenantId: null, mfaPending: true } });
+        expect((await call()).status).toBe(403);
+        expect(write).not.toHaveBeenCalled();
+        getServerSessionMock.mockResolvedValue({ user: { id: 'u1', ssoTenantId: null, mfaPending: false } });
+        expect((await call()).status).toBe(200);
     });
 
     it('an SSO session writes when the account belongs to nothing else', async () => {

@@ -19,7 +19,7 @@ Click a request on [{{ui:audits.evidenceRequests.title}}](audit-evidence-request
 | Edit, send, accept, return, reopen or cancel | The requesters |
 | Attach or remove template files | The requesters, while it is a draft, open or returned |
 | Put tags on or take them off | People doing audit fieldwork, at any status, until the audit is completed or cancelled |
-| Relate it to other requests, or unlink one | People doing audit fieldwork, at any status, until either request's audit is completed or cancelled |
+| Relate it to other requests, or unlink one | People doing audit fieldwork, at any status, while this request's audit is not completed or cancelled |
 | Discuss it | Everyone who can see it |
 
 The buttons on the page are exactly what you can do now. A button you do not see is something the request's status, or your part in it, does not allow. Nobody accepts their own answer: if a requester also submitted it, another requester accepts it.
@@ -90,11 +90,13 @@ All three are off until somebody turns one on. Anyone who can change the request
 
 On the **{{ui:requestPage.tabs.related}}** tab, choose a request under **{{ui:requestPage.related.pick}}** and click **{{ui:requestPage.related.link}}**. The request can be in any audit of the workspace, so this year's bank statements can sit beside last year's. A link works both ways: the other request lists this one too. Click **{{ui:requestPage.related.unlink}}** to take a link off (you can undo it for a few seconds).
 
-Related requests are your firm's own working links: the company's users never see them. A request has up to 20 related requests. Once either request's audit is completed or cancelled, that link no longer changes. Links are not copied when requests are copied to next year's audit. Each link and unlink is recorded in the audit log.
+Related requests are your firm's own working links: the company's users never see them. A request has up to 20 related requests. You link from a request whose audit is still open; the other request's audit may be completed, so this year's request can point to last year's. Once both audits are completed or cancelled, the link no longer changes. Links are not copied when requests are copied to next year's audit. Each link and unlink is recorded in the audit log.
 
 ### Change or cancel it
 
-Under **{{ui:common.ui.moreActions}}**, **{{ui:audits.evidenceRequests.detail.edit}}** changes what is asked, the due date and the people, while the request is a draft, open or returned. **{{ui:audits.evidenceRequests.transition.CANCEL}}** closes it for good; it keeps its history.
+Under **{{ui:common.ui.moreActions}}**, **{{ui:audits.evidenceRequests.detail.edit}}** changes what is asked, the due date and the people, while the request is a draft, open or returned. **{{ui:audits.evidenceRequests.transition.CANCEL}}** closes it for good; it keeps its history. A draft cancelled before it was sent stays between the people doing audit fieldwork, and tells nobody.
+
+Only what you changed in the form is saved. If somebody else changed the request after you opened the form, nothing is saved and the form says so, with what you typed still in it. **{{ui:audits.evidenceRequests.form.loadLatest}}** replaces it with the request as it is now.
 
 ## What happens next
 

@@ -147,6 +147,11 @@ for (const [model, specs] of Object.entries(PII_FIELD_MAP)) {
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
+/**
+ * Seal every managed field of one row. A value is always text here, whatever it
+ * looks like: a name may start with an envelope prefix, and the lookup hash is
+ * of what the caller wrote.
+ */
 function encryptOnWrite(
     data: Record<string, unknown>,
     fields: PiiFieldSpec[],
@@ -431,11 +436,11 @@ async function runPiiEncryption(
             params.action === 'updateMany'
         ) {
             if (params.action === 'upsert') {
-                if (params.args.create && typeof params.args.create === 'object') {
-                    encryptOnWrite(params.args.create as Record<string, unknown>, fields);
-                }
-                if (params.args.update && typeof params.args.update === 'object') {
-                    encryptOnWrite(params.args.update as Record<string, unknown>, fields);
+                // A set: both halves may be one object, and it is sealed once.
+                for (const half of new Set([params.args.create, params.args.update])) {
+                    if (half && typeof half === 'object') {
+                        encryptOnWrite(half as Record<string, unknown>, fields);
+                    }
                 }
             } else {
                 if (params.args.data && typeof params.args.data === 'object') {
@@ -446,7 +451,7 @@ async function runPiiEncryption(
 
         // createMany
         if (params.action === 'createMany' && Array.isArray(params.args?.data)) {
-            for (const item of params.args.data) {
+            for (const item of new Set(params.args.data)) {
                 if (item && typeof item === 'object') {
                     encryptOnWrite(item as Record<string, unknown>, fields);
                 }
@@ -545,12 +550,18 @@ export const piiEncryptionMiddleware = async (
  *     audit row's `detailsJson.after` carries safe values)
  *
  * The chain order is enforced in `src/lib/prisma.ts`.
+ *
+ * A client carries this layer once: a second one would seal the first one's
+ * ciphertext and hash it. A client already marked is returned as it is.
  */
 export function withPiiEncryptionExtension<T extends object>(
     client: T,
 ): T {
+    const mark = '$piiEncryption';
+    if (mark in client) return client;
     return (client as { $extends: (cfg: unknown) => unknown }).$extends({
         name: 'pii-encryption',
+        client: { [mark]: true },
         query: {
             $allModels: {
                 async $allOperations({

@@ -21,7 +21,8 @@ import { assertCanAdmin, assertCanRead } from '../policies/common';
 import { logEvent } from '../events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { badRequest, notFound, forbidden, DomainError } from '@/lib/errors/types';
+import { badRequest, notFound, forbidden, ConflictError, DomainError } from '@/lib/errors/types';
+import { MEMBER_DECISION_REFUSAL, MEMBER_DECISION_REFUSAL_MESSAGE } from '@/lib/access-review/member-decision-rules';
 import { generateAccessReviewPdf, type DirectorySnapshotRole, type DirectorySnapshotStatus } from '../reports/pdf/accessReview';
 import { collectPdfBuffer } from '../reports/pdf/collect-buffer';
 import { getStorageProvider, buildTenantObjectKey } from '@/lib/storage';
@@ -31,6 +32,7 @@ import { mayReadAgentSubjects } from '@/lib/access-review/scope';
 import { frozenCampaignCoverage, type PopulationCoverage } from '@/lib/legacy-access/coverage';
 import { assertNotAgentCampaign } from './access-review-scope-gate';
 import { assertReviewerIsActiveMember } from './access-review-reviewer';
+import { ownAccountRowIds } from './access-review-own-account';
 
 const IDENTITY_PROVIDERS = ['okta', 'google-workspace', 'entra-id', 'active-directory'];
 const MAX_SUBJECTS = 5000;
@@ -269,7 +271,7 @@ export async function submitConnectedDecision(ctx: RequestContext, decisionId: s
         // assertCanRead ONLY — any read-only member could record verdicts.
         const decision = await db.accessReviewConnectedDecision.findFirst({
             where: { id: decisionId, tenantId: ctx.tenantId },
-            select: { id: true, decision: true, accessReview: { select: { reviewerUserId: true, status: true, deletedAt: true, scope: true } } },
+            select: { id: true, decision: true, connectedAccountId: true, snapshotJson: true, accessReview: { select: { reviewerUserId: true, status: true, deletedAt: true, scope: true } } },
         });
         if (!decision || !decision.accessReview || decision.accessReview.deletedAt !== null) throw notFound('Decision not found.');
         if (decision.accessReview.status === 'CLOSED') throw badRequest('This campaign is closed; decisions are immutable.');
@@ -281,6 +283,14 @@ export async function submitConnectedDecision(ctx: RequestContext, decisionId: s
         const isAssignedReviewer = decision.accessReview.reviewerUserId === ctx.userId;
         if (!isAssignedReviewer && !ctx.permissions?.canAdmin) {
             throw forbidden('Only the assigned reviewer (or a tenant admin) may submit connected-app decisions.');
+        }
+        // The member flow's rule (#4130), for an account rather than a
+        // membership: nobody decides the row that is their own access, the
+        // assigned reviewer and an admin included.
+        const own = await ownAccountRowIds(db, ctx, [{ ...decision, userId: ctx.userId }]);
+        if (own.has(decision.id)) {
+            const reason = MEMBER_DECISION_REFUSAL.DECIDER_IS_SUBJECT;
+            throw forbidden(`${reason}: ${MEMBER_DECISION_REFUSAL_MESSAGE[reason]}`, { reason });
         }
 
         const res = await db.accessReviewConnectedDecision.updateMany({
@@ -463,7 +473,7 @@ export async function closeConnectedAccessReview(
         // the sample — and `closeAgentAccessReview` closes it (#3674).
         assertNotAgentCampaign(review.scope, 'close');
 
-        const decisions = await db.accessReviewConnectedDecision.findMany({ where: { tenantId: ctx.tenantId, accessReviewId }, select: { id: true, subjectRef: true, decision: true, decidedAt: true, executedAt: true, notes: true, snapshotJson: true }, orderBy: { subjectRef: 'asc' } });
+        const decisions = await db.accessReviewConnectedDecision.findMany({ where: { tenantId: ctx.tenantId, accessReviewId }, select: { id: true, subjectRef: true, connectedAccountId: true, decision: true, decidedAt: true, decidedByUserId: true, executedAt: true, notes: true, snapshotJson: true }, orderBy: { subjectRef: 'asc' } });
 
         // ZERO IS NOT COMPLETE.
         //
@@ -484,6 +494,19 @@ export async function closeConnectedAccessReview(
         const pending = decisions.filter((d) => d.decision === null);
         if (pending.length > 0) {
             throw badRequest(`Cannot close: ${pending.length} decision(s) are still pending. Every account must be CONFIRMed, REVOKEd, or MODIFYd before close.`);
+        }
+
+        // Asked again here, as the member close asks it: a verdict recorded
+        // before the rule, or before the link that shows whose account it is,
+        // is never executed and never filed as evidence. A connected verdict
+        // is a one-way stamp, so the remedy is a new campaign.
+        const selfDecided = await ownAccountRowIds(db, ctx, decisions.map((d) => ({ ...d, userId: d.decidedByUserId })));
+        if (selfDecided.size > 0) {
+            const reason = MEMBER_DECISION_REFUSAL.DECIDER_IS_SUBJECT;
+            throw new ConflictError(
+                `Cannot close: ${selfDecided.size} decision(s) refused — ${reason}. ${MEMBER_DECISION_REFUSAL_MESSAGE[reason]} A recorded decision on an account cannot be changed, so review these accounts in a new campaign. Decision(s): ${[...selfDecided].join(', ')}.`,
+                { reason, decisionIds: [...selfDecided] },
+            );
         }
 
         // H4 — atomically CLAIM the close (conditional on not-yet-CLOSED) BEFORE

@@ -21,6 +21,7 @@ import {
 } from '../../domain/control-test-due';
 import { effectiveDueAt } from '../due-planning';
 import { urgencyFromDaysUntil, DAY_MS } from '@/lib/urgency';
+import { LIVE_AUDIT_STATUSES } from '@/lib/audit-lifecycle';
 import { env } from '@/env';
 import type { TaskStatus } from '@prisma/client';
 import type { RequestContext } from '../../types';
@@ -684,7 +685,8 @@ export async function loadRiskEvents(
  * every requestee's "My deadlines" and pushed calendar; the push keys its
  * record per user, so the copies never collide. A draft is on nobody's
  * calendar and a cancelled request is gone; a submitted or accepted one is
- * done. A deleted audit takes its requests with it. The title is the number
+ * done. A deleted audit takes its requests with it, and one completed or
+ * cancelled takes those still waiting. The title is the number
  * and the title, never the description.
  */
 export async function loadEvidenceRequestEvents(
@@ -698,7 +700,12 @@ export async function loadEvidenceRequestEvents(
         where: {
             tenantId: ctx.tenantId,
             dueDate: { not: null, gte: range.from, lte: range.to },
-            status: { notIn: ['DRAFT', 'CANCELLED'] },
+            // One still waiting is due only while its audit is: a completed or
+            // cancelled audit's can no longer be answered (4UH).
+            OR: [
+                { status: { in: ['SUBMITTED', 'ACCEPTED'] } },
+                { status: { in: ['OPEN', 'RETURNED'] }, audit: { status: { in: [...LIVE_AUDIT_STATUSES] } } },
+            ],
             // The soft-delete extension never descends into a relation.
             audit: { deletedAt: null },
         },

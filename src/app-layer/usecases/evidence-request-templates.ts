@@ -97,6 +97,7 @@ const requestFactsSelect = {
     number: true,
     auditId: true,
     status: true,
+    openedAt: true,
     submittedByUserId: true,
     audit: { select: { status: true } },
     requesters: { select: { userId: true } },
@@ -105,13 +106,13 @@ const requestFactsSelect = {
 
 type RequestFactsRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof requestFactsSelect }>;
 
-/** The request as the firm's side reads it: a draft the caller may not see reads as missing. */
+/** The request as the firm's side reads it: one never sent that the caller may not see reads as missing. */
 async function readRequest(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestFactsRow> {
     const row = await db.auditEvidenceRequest.findFirst({
         where: { id: requestId, tenantId: ctx.tenantId, audit: { deletedAt: null } },
         select: requestFactsSelect,
     });
-    if (!row || !maySeeEvidenceRequest(ctx, row.status as EvidenceRequestStatus)) {
+    if (!row || !maySeeEvidenceRequest(ctx, row)) {
         throw notFound('Evidence request not found');
     }
     return row;

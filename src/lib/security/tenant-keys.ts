@@ -27,27 +27,20 @@
  *
  * ## Design decisions
  *
- * - **Reuse `encryptField` for wrapping.** A separate HKDF-derived
- *   "key-wrapping key" would add a layer of key-purpose separation,
- *   but it doesn't help if the operator's `DATA_ENCRYPTION_KEY` is
- *   compromised (the root secret deriving all downstream keys is the
- *   same). AES-256-GCM with random IVs is already safe under the
- *   same key for millions of messages. Keep the primitive surface
- *   minimal; introduce a KWK derivation only when we move the root
- *   secret into a KMS.
+ * - **Two wrap forms, one derived key per purpose.** The first form
+ *   reuses `encryptField` (`v1:`). The second (`dk1:`,
+ *   `wrapKeyMaterial`) has its own HKDF derivation and prefix, so a
+ *   wrapped key and a field value are never taken for one another.
+ *   Both derive from `DATA_ENCRYPTION_KEY` and both rotate with it.
+ *   `unwrapDek` reads both; which one `wrapDek` writes is
+ *   `DEK_WRAPPED_UNDER_OWN_KEY` (`dek-wrap-activation.ts`).
  *
- * - **Base64-encode the DEK before wrapping.** `encryptField()`
- *   operates on strings — so the 32 raw bytes get base64'd. The
- *   unwrap pairs `decryptField()` with `Buffer.from(…, 'base64')`
- *   to recover the original bytes.
+ * - **Base64-encode the DEK before wrapping.** Both forms seal a
+ *   string, so the 32 raw bytes get base64'd and the unwrap reverses
+ *   it with `Buffer.from(…, 'base64')`.
  *
  * - **Strict length validation.** A DEK that isn't exactly 32 bytes
  *   is an invariant violation — fail loud, don't silently accept.
- *
- * - **Envelope versioning is inherited.** The `v1:` prefix from
- *   `encryptField()` is already on the stored ciphertext. When the
- *   master KEK rotates, the envelope upgrades to `v2:…` without
- *   changing this module's public contract.
  *
  * ## What this file does NOT do
  *
@@ -74,7 +67,11 @@ import {
     encryptField,
     decryptField,
     isEncryptedValue,
+    isWrappedKeyMaterial,
+    unwrapKeyMaterial,
+    wrapKeyMaterial,
 } from './encryption';
+import { DEK_WRAPPED_UNDER_OWN_KEY } from './dek-wrap-activation';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -85,8 +82,8 @@ import {
 export type TenantDek = Buffer;
 
 /**
- * The at-rest form of a DEK — a string in the `encryptField`
- * envelope (`v1:base64(...)`), stored on `Tenant.encryptedDek`.
+ * The at-rest form of a DEK — `v1:base64(...)` or `dk1:base64(...)`,
+ * stored on `Tenant.encryptedDek`.
  * Distinguishable from plaintext via `isWrappedDek()`.
  */
 export type WrappedDek = string;
@@ -125,9 +122,10 @@ export function wrapDek(dek: TenantDek): WrappedDek {
             `wrapDek: DEK must be exactly ${DEK_LENGTH_BYTES} bytes, got ${dek.length}`,
         );
     }
-    // encryptField takes a string — base64 gives a lossless string
+    // Both forms seal a string — base64 gives a lossless string
     // view of the raw bytes. The decode path in unwrapDek reverses.
-    return encryptField(dek.toString('base64'));
+    const encoded = dek.toString('base64');
+    return DEK_WRAPPED_UNDER_OWN_KEY ? wrapKeyMaterial(encoded) : encryptField(encoded);
 }
 
 /**
@@ -137,12 +135,12 @@ export function wrapDek(dek: TenantDek): WrappedDek {
  *         the wrong byte length (indicates corruption or a key mismatch).
  */
 export function unwrapDek(wrapped: WrappedDek): TenantDek {
-    if (!isEncryptedValue(wrapped)) {
+    if (!isWrappedDek(wrapped)) {
         throw new Error(
             'unwrapDek: value is not in the expected encrypted envelope',
         );
     }
-    const encoded = decryptField(wrapped);
+    const encoded = isWrappedKeyMaterial(wrapped) ? unwrapKeyMaterial(wrapped) : decryptField(wrapped);
     const dek = Buffer.from(encoded, 'base64');
     if (dek.length !== DEK_LENGTH_BYTES) {
         // `Buffer.from` silently produces a too-short buffer on
@@ -156,13 +154,9 @@ export function unwrapDek(wrapped: WrappedDek): TenantDek {
     return dek;
 }
 
-/**
- * Predicate — does this string look like a stored wrapped DEK?
- * Thin alias for `isEncryptedValue()` that reads better at call
- * sites working with tenant-key payloads specifically.
- */
+/** Predicate — does this string look like a stored wrapped DEK, in either form? */
 export function isWrappedDek(value: string | null | undefined): boolean {
-    return isEncryptedValue(value);
+    return isWrappedKeyMaterial(value) || isEncryptedValue(value);
 }
 
 /**

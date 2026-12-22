@@ -154,17 +154,27 @@ const LINK_TARGET_MODEL = {
 } as const;
 
 /**
- * Assert the parent task exists IN THIS TENANT before writing a child row
- * (comment / watcher / link). Without it the child insert succeeds against a
- * foreign taskId and the FK-error-vs-201 difference leaks task existence.
+ * The task as this caller may see it, or a 404. The row policies on `Task`
+ * hide a module's task without the module and a task on a private record from
+ * everybody but its reader, so a read keyed by a task id asks this first
+ * wherever the rows it returns carry no such policy of their own.
  */
-async function assertTaskInTenant(db: PrismaTx, ctx: RequestContext, taskId: string) {
+async function requireVisibleTask(db: PrismaTx, ctx: RequestContext, taskId: string) {
     const task = await db.task.findFirst({
         where: { id: taskId, tenantId: ctx.tenantId },
         select: { id: true, sourceModule: true },
     });
     if (!task) throw notFound('Task not found');
-    refuseModuleTaskWrite([task]);
+    return task;
+}
+
+/**
+ * Assert the parent task exists IN THIS TENANT before writing a child row
+ * (comment / watcher / link). Without it the child insert succeeds against a
+ * foreign taskId and the FK-error-vs-201 difference leaks task existence.
+ */
+async function assertTaskInTenant(db: PrismaTx, ctx: RequestContext, taskId: string) {
+    refuseModuleTaskWrite([await requireVisibleTask(db, ctx, taskId)]);
 }
 
 /** Assert every supplied user id is an ACTIVE member of this tenant. */
@@ -612,20 +622,16 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
         const beforeReviewerUserId = existing.reviewerUserId;
 
         if (patch.reviewerUserId !== undefined) {
-            // (a) OPT-OUT HOLE — once a task actually REQUIRES review (it has a
-            // reviewer AND has reached or passed IN_REVIEW), an editor could
-            // PATCH `reviewerUserId: null` to escape sign-off entirely. Only the
-            // sitting reviewer (handing off / stepping down) or an admin may
-            // change it from that point on.
-            const reviewRequired =
-                !!existing.reviewerUserId &&
-                (existing.status === 'IN_REVIEW' || isTerminalStatus(existing.status));
+            // (a) Once a task names a reviewer, only that reviewer (handing
+            // off, stepping down) or an admin changes or clears it, whatever
+            // its status. Every edge of the graph that leaves review leads
+            // back to an active status, so a rule tied to the status would
+            // hold only until the next status change. Naming the first
+            // reviewer, and re-sending the current one, stay open to editors.
+            const reviewerChanges = (patch.reviewerUserId || null) !== existing.reviewerUserId;
             const isReviewer = ctx.userId === existing.reviewerUserId;
-            const isAdmin = ctx.permissions.canAdmin;
-            if (reviewRequired && !isReviewer && !isAdmin) {
-                throw forbidden(
-                    'This task is under review — only the assigned reviewer or an admin can change or clear its reviewer.',
-                );
+            if (existing.reviewerUserId && reviewerChanges && !isReviewer && !ctx.permissions.canAdmin) {
+                throw forbidden('Only the assigned reviewer or an admin can change or clear this task’s reviewer.');
             }
 
             // (b) SELF-REVIEW HOLE — segregation of duties: the doer cannot be
@@ -1583,7 +1589,9 @@ async function emitTaskAssignedNotifications(
  *
  * Loads the task title/key + watcher set itself (only needs the taskId),
  * so all three call sites (comment-add, status-change, assign) share one
- * shape. Excludes the actor — you are never notified of your own action.
+ * shape. Excludes the actor — you are never notified of your own action —
+ * and anybody who is not an ACTIVE member: leaving keeps the watch row, and
+ * the row says what they watched, not that they may still be told about it.
  * Same fire-and-forget posture as the assignee emitters: runs AFTER the
  * task write commits, in its own short transaction, and swallows errors
  * so a notification failure never surfaces to the task operation.
@@ -1607,7 +1615,7 @@ interface TaskWatcherActivityInput {
 }
 
 /**
- * Batched form of the fan-out above: ONE transaction and TWO reads for
+ * Batched form of the fan-out above: ONE transaction and THREE reads for
  * the whole set, whatever its size. The bulk status path fans out to
  * every task it changed, so a per-task transaction here would be a
  * round trip per row; the reads are hoisted out of the loop (only the
@@ -1634,10 +1642,22 @@ async function emitTaskWatcherActivityBatch(
                 where: { taskId: { in: taskIds }, tenantId: ctx.tenantId },
                 select: { taskId: true, userId: true },
             });
+            const active = new Set(
+                (
+                    await db.tenantMembership.findMany({
+                        where: {
+                            tenantId: ctx.tenantId,
+                            status: 'ACTIVE',
+                            userId: { in: [...new Set(watchers.map((w) => w.userId))] },
+                        },
+                        select: { userId: true },
+                    })
+                ).map((m) => m.userId),
+            );
             const targetsByTask = new Map<string, string[]>();
             for (const w of watchers) {
                 // You are never notified of your own action.
-                if (w.userId === ctx.userId) continue;
+                if (w.userId === ctx.userId || !active.has(w.userId)) continue;
                 const list = targetsByTask.get(w.taskId);
                 if (list) list.push(w.userId);
                 else targetsByTask.set(w.taskId, [w.userId]);
@@ -1752,11 +1772,7 @@ export async function removeTaskLink(
 export async function getTaskEvidenceTab(ctx: RequestContext, taskId: string) {
     assertCanReadTasks(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const task = await db.task.findFirst({
-            where: { id: taskId, tenantId: ctx.tenantId },
-            select: { id: true },
-        });
-        if (!task) throw notFound('Task not found');
+        await requireVisibleTask(db, ctx, taskId);
         const evidence = await db.evidence.findMany({
             where: { taskId, tenantId: ctx.tenantId, deletedAt: null },
             orderBy: { createdAt: 'desc' },
@@ -1940,14 +1956,15 @@ export async function getTaskMetrics(ctx: RequestContext) {
 
 export async function getTaskActivity(ctx: RequestContext, taskId: string) {
     assertCanReadTasks(ctx);
-    return runInTenantContext(ctx, (db) =>
-        db.auditLog.findMany({
+    return runInTenantContext(ctx, async (db) => {
+        await requireVisibleTask(db, ctx, taskId);
+        return db.auditLog.findMany({
             where: { tenantId: ctx.tenantId, entity: 'Task', entityId: taskId },
             orderBy: { createdAt: 'desc' },
             take: 50,
             include: { user: { select: { id: true, name: true, email: true } } },
-        })
-    );
+        });
+    });
 }
 
 // ─── Bulk Actions ───

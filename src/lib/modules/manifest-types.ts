@@ -102,6 +102,12 @@ export interface GrantedModuleManifest {
     readonly roleLayer?: ModuleRoleLayer;
     /** Its background job names. */
     readonly jobs: readonly string[];
+    /**
+     * The jobs of `jobs` the Platform's nightly `module-maintenance-dispatch`
+     * enqueues once a day for every live workspace holding the module, each
+     * with that workspace's `tenantId` (Islestone module A2d). Absent: none.
+     */
+    readonly nightlyJobs?: readonly string[];
     /** The search providers it feeds into the shared search (each checks the grant). */
     readonly search: readonly string[];
     /**

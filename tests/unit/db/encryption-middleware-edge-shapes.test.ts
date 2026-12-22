@@ -7,8 +7,8 @@
  *   other than an `Error` must still be reported, not crash the warning.
  * - Fan-out (`*`) encrypt and decrypt, for a model the manifest does not name
  *   but whose payload or row carries a manifest field NAME: a value that is
- *   not a string, null, empty, already encrypted or legacy plaintext must be
- *   left exactly as it is.
+ *   not a string, null, empty or (on a read) legacy plaintext must be left
+ *   exactly as it is.
  * - Nested write shapes the walk descends into: a to-one `update`, and the
  *   `upsert` / `connectOrCreate` / `createMany` nests with a half missing or
  *   absent.
@@ -47,7 +47,7 @@ jest.mock('@/lib/security/tenant-key-manager', () => ({
     getTenantPreviousDek: (tenantId: string) => mockGetTenantPreviousDek(tenantId),
 }));
 
-import { encryptField, isEncryptedValue } from '@/lib/security/encryption';
+import { decryptField, encryptField, isEncryptedValue } from '@/lib/security/encryption';
 import { _internals, withEncryptionExtension } from '@/lib/db/encryption-middleware';
 import { logger } from '@/lib/observability/logger';
 
@@ -128,11 +128,11 @@ describe('resolveTenantDekPair', () => {
 
 describe('fan-out encrypt (target model unknown)', () => {
     it('encrypts a plaintext manifest field name and leaves every other value of one as it is', () => {
-        const already = encryptField('already sealed');
+        const pasted = encryptField('sealed elsewhere');
         const payload: Record<string, unknown> = {
             threat: 'insider exfiltration',
             vulnerability: 42,
-            treatmentNotes: already,
+            treatmentNotes: pasted,
             rootCause: '',
             correctiveAction: null,
         };
@@ -141,7 +141,7 @@ describe('fan-out encrypt (target model unknown)', () => {
 
         expect(isEncryptedValue(payload.threat as string)).toBe(true);
         expect(payload.vulnerability).toBe(42);
-        expect(payload.treatmentNotes).toBe(already);
+        expect(decryptField(payload.treatmentNotes as string)).toBe(pasted);
         expect(payload.rootCause).toBe('');
         expect(payload.correctiveAction).toBeNull();
     });

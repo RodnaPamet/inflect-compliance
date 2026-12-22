@@ -1430,7 +1430,11 @@ describe('evidence request due dates (#6040)', () => {
         );
 
         const where = (findMany.mock.calls[0] as unknown as [{ where: Record<string, unknown> }])[0].where;
-        expect(where.status).toEqual({ notIn: ['DRAFT', 'CANCELLED'] });
+        // One still waiting only while its audit is live (4UH); an answered one stays, done.
+        expect(where.OR).toEqual([
+            { status: { in: ['SUBMITTED', 'ACCEPTED'] } },
+            { status: { in: ['OPEN', 'RETURNED'] }, audit: { status: { in: ['PLANNED', 'IN_PROGRESS'] } } },
+        ]);
         expect(where.audit).toEqual({ deletedAt: null });
         expect(res.capped).toBe(false);
         expect(

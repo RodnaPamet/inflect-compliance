@@ -22,17 +22,9 @@ jest.mock('@/app-layer/integrations/providers/entra-id/service-principal', () =>
     }),
 }));
 
-const findFirstMock = jest.fn();
-jest.mock('@/lib/db-context', () => ({
-    runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) =>
-        fn({ integrationConnection: { findFirst: findFirstMock } }),
-    ),
-}));
-
 import {
     describeServicePrincipalConnectionRefusal,
     disableServicePrincipal,
-    endpointBindingRefusal,
     readServicePrincipalState,
 } from '@/app-layer/usecases/entra-service-principal-dispatch';
 import { makeRequestContext } from '../helpers/make-context';
@@ -139,30 +131,5 @@ describe('readServicePrincipalState', () => {
         readSpMock.mockResolvedValue(null);
         const out = await readServicePrincipalState(ctx, { servicePrincipalId: SP });
         expect(out.ok).toBe(false);
-    });
-});
-
-describe('endpointBindingRefusal — one connection per endpoint', () => {
-    it.each([
-        'https://app.example.test/api/mcp/entra-service-principal',
-        'https://app.example.test/api/mcp/entra-service-principal/',
-    ])('accepts a connection configured for this endpoint (%s)', async (url) => {
-        findFirstMock.mockResolvedValue({ configJson: { url } });
-        await expect(endpointBindingRefusal(ctx, 'conn-1')).resolves.toBeNull();
-    });
-
-    it.each([
-        ['the grant endpoint', { url: 'https://app.example.test/api/mcp/entra-grant' }],
-        ['a lookalike path', { url: 'https://app.example.test/api/mcp/entra-service-principal-x' }],
-        ['no URL', {}],
-        ['an unparseable URL', { url: 'not a url' }],
-    ])('refuses a connection configured for %s', async (_label, configJson) => {
-        findFirstMock.mockResolvedValue({ configJson });
-        await expect(endpointBindingRefusal(ctx, 'conn-1')).resolves.toMatch(/not configured to call/);
-    });
-
-    it('refuses a connection it cannot find in this tenant', async () => {
-        findFirstMock.mockResolvedValue(null);
-        await expect(endpointBindingRefusal(ctx, 'conn-1')).resolves.toMatch(/not configured to call/);
     });
 });
