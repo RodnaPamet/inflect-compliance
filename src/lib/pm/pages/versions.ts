@@ -4,6 +4,7 @@
  * owner decisions 348 to 350). The routes answer these; the Versions page
  * reads them.
  */
+import type { CanvasRecord } from '../canvas/schema';
 import type { PageData } from './types';
 
 /** A saved version's name (the CHECK `PageVersion_name`). */
@@ -54,6 +55,8 @@ export interface PageVersionContentData {
     content: Record<string, unknown> | null;
     /** The same content as Markdown, its references resolved for this reader: the compare's input. */
     markdown: string;
+    /** A canvas's validated records (A30b): what its version is drawn and compared from. Absent on a text page. */
+    canvas?: { records: CanvasRecord[] };
 }
 
 /** What a save or a restore answered. */
