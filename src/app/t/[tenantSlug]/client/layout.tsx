@@ -8,13 +8,15 @@
  * It names the two parties (owner decision 57): the client company, which is
  * this workspace, leads, and the audit firm, its organization, stands beside
  * it as the auditor. It carries the language switch (58), a link to the
- * person's own account pages (59), a sign-out, and the namespace's one
+ * person's own account pages (59), a link to the client's help guides
+ * (5b), a sign-out, and the namespace's one
  * navigation link, Requests (60; 3b, #6237).
  */
 import { getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
 import { NotificationsBell } from '@/components/layout/notifications-bell';
 import { TextLink } from '@/components/ui/text-link';
+import { AUDIT_CLIENT_HELP_URL } from '@/lib/edition/help-links';
 import { loadClient } from './load';
 import { SignOutButton } from './SignOutButton';
 
@@ -53,6 +55,18 @@ export default async function ClientLayout({
                     <div className="flex flex-wrap items-center gap-default">
                         <NotificationsBell client />
                         <LocaleSwitcher />
+                        {/* The client's guides on the help site (5b). */}
+                        <TextLink
+                            href={AUDIT_CLIENT_HELP_URL}
+                            external
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            id="client-area-help"
+                            tone="muted"
+                            className="text-sm"
+                        >
+                            {t('help')}
+                        </TextLink>
                         <TextLink href="/account/profile" id="client-area-account" tone="muted" className="text-sm">
                             {t('account')}
                         </TextLink>

@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { PATHNAME_HEADER } from '@/lib/auth/guard';
 import { editionAdmitsOrgPath, orgEditionHome } from '@/lib/edition/edition';
+import { frameHelpHref } from '@/lib/edition/help-links';
 import { unstable_noStore as noStore } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { auth } from '@/auth';
@@ -120,6 +121,8 @@ export default async function OrgLayout({
                 // The palette's touch trigger (#5821), phone-only. No assistant
                 // here: it is mounted by the tenant layout alone.
                 topBarActions={<CommandPaletteTopBarButton />}
+                // The account menu's Help row: the audit firm's guides (5b).
+                helpHref={frameHelpHref(orgCtx.edition)}
             >
                 <ClientProviders>{children}</ClientProviders>
             </AppShell>
