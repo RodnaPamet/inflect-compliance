@@ -71,6 +71,7 @@ export function attachmentDataOf(ctx: RequestContext, row: AttachmentReadRow, na
         imageHeight: file.imageHeight,
         createdAt: row.createdAt.toISOString(),
         createdBy: { id: row.createdByUserId, name: names.get(row.createdByUserId)?.name ?? null },
+        ...(row.placement === 'GENERATED' ? { generated: true as const } : {}),
         removable,
         allowed: file.allowedAt !== null,
         allowable: held && isPerson(ctx) && mayAllowFiles(ctx),
@@ -140,7 +141,7 @@ export async function takeCommentUploadsInTx(db: PrismaTx, ctx: RequestContext, 
     await FileRepository.bindCommentDrafts(db, ctx, wanted, commentId);
     for (const { storedFile } of uploads) {
         // guardrail-allow: n+1 — at most COMMENT_UPLOADS_MAX files a comment, each its own row and audit entry.
-        if (storedFile) await attachFileInTx(db, ctx, storedFile, { parent: 'COMMENT', ...place, commentId });
+        if (storedFile) await attachFileInTx(db, ctx, storedFile, { parent: 'COMMENT', ...place, commentId, placement: 'LISTED' });
     }
     return uploads.length;
 }

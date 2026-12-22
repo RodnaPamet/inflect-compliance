@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────
 //  The PM module's files (Islestone; module map, A31 and A32; Islestone's
 //  `prisma/schema/files.prisma`, sub-phases 4.4a to 4.4c, same licensor; its
-//  ADR 0017 and owner decisions 448 to 465), in the `pm` schema.
+//  ADR 0017 and owner decisions 448 to 465, 474 and 475), in the `pm` schema.
 //
 //  The bytes live in the Platform's store (`src/lib/storage`) under the
 //  module's own prefixes; these tables are the module's own, beside GRC's
@@ -24,8 +24,9 @@
 //  What Prisma cannot declare (the CHECKs, the write-once and the removal
 //  trigger, row-level security with the module-visibility policy, the grants)
 //  lives in migration `20270115100000_pm_files`, a page's in
-//  `20270125100100_pm_page_files`, and a check result's in
-//  `20270125120100_pm_check_result_files`.
+//  `20270125100100_pm_page_files`, a check result's in
+//  `20270125120100_pm_check_result_files`, and a checklist record's in
+//  `20270131100100_pm_checklist_record_pdf`.
 // ─────────────────────────────────────────────────────────────────
 
 /// The Platform's store that wrote an object (`src/lib/storage`).
@@ -47,14 +48,26 @@ enum FileCheck {
   @@schema("pm")
 }
 
-/// What a file is attached to: an item, a page (A32a), a comment on either, or
-/// one result of a checklist record, as its evidence (A32d).
-/// Embedded images and an intake request's email files come with their areas.
+/// What a file is attached to: an item, a page (A32a), a comment on either, one
+/// result of a checklist record, as its evidence (A32d), or a completed
+/// checklist record, as its filed PDF (A32f).
+/// An intake request's email files come with their area.
 enum AttachmentParent {
   WORK_ITEM
   COMMENT
   PAGE
   CHECK_RESULT
+  CHECKLIST_RECORD
+
+  @@schema("pm")
+}
+
+/// How a file stands on its parent: LISTED among its attachments, or GENERATED,
+/// a checklist record's PDF, which the module made itself (A32f) and nobody
+/// removes.
+enum AttachmentPlacement {
+  LISTED
+  GENERATED
 
   @@schema("pm")
 }
@@ -129,44 +142,51 @@ model StoredFile {
 /// One placement of a file (Islestone's ADR 0006 "Attachment"): a sub-resource
 /// of its parent, never a field or a link.
 model Attachment {
-  id              String           @id @default(cuid())
-  tenantId        String
+  id                String              @id @default(cuid())
+  tenantId          String
   /// NO ACTION: a plain delete of a file still named is refused; the purge
   /// deletes attachments first, then the files none names.
-  storedFileId    String
-  parent          AttachmentParent
+  storedFileId      String
+  parent            AttachmentParent
   /// The item, and for a COMMENT on an item the comment's item. One of the item,
-  /// the page and the check result is set (CHECK).
-  workItemId      String?
+  /// the page, the check result and the checklist record is set (CHECK).
+  workItemId        String?
   /// The page, a canvas included (A32a), and for a COMMENT on a page the
   /// comment's page.
-  pageId          String?
+  pageId            String?
   /// COMMENT: under `(commentId, workItemId, tenantId)` or `(commentId, pageId,
   /// tenantId)`, so it is a comment of that item or page.
-  commentId       String?
+  commentId         String?
   /// CHECK_RESULT: the result this is evidence of (A32d). Added and removed only
   /// while its record is Started and its section not signed (the trigger
   /// `check_result_attachment_frozen`).
-  checkResultId   String?
+  checkResultId     String?
+  /// CHECKLIST_RECORD: the completed record this is the PDF of (A32f). One live
+  /// GENERATED file a record (a partial unique index, in SQL).
+  checklistRecordId String?
+  /// Only a checklist record's file is GENERATED, and it is always so (CHECK).
+  placement         AttachmentPlacement @default(LISTED)
   /// An actor stamp, no FK.
-  createdByUserId String
-  createdAt       DateTime         @default(now())
-  deletedAt       DateTime?
+  createdByUserId   String
+  createdAt         DateTime            @default(now())
+  deletedAt         DateTime?
   /// The delete group (the comment's, when the comment goes).
-  deletionId      String?
+  deletionId        String?
 
-  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  storedFile  StoredFile   @relation(fields: [storedFileId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
-  workItem    WorkItem?    @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
-  comment     PmComment?   @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  storedFile      StoredFile       @relation(fields: [storedFileId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  workItem        WorkItem?        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  comment         PmComment?       @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade, onUpdate: NoAction)
   /// A purged page takes its files with it.
-  page        Page?        @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
-  pageComment PmComment?   @relation("PmAttachmentPageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade, onUpdate: NoAction)
-  checkResult CheckResult? @relation(fields: [checkResultId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  page            Page?            @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  pageComment     PmComment?       @relation("PmAttachmentPageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  checkResult     CheckResult?     @relation(fields: [checkResultId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  checklistRecord ChecklistRecord? @relation(fields: [checklistRecordId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([tenantId, workItemId, createdAt])
   @@index([tenantId, pageId, createdAt])
   @@index([tenantId, checkResultId])
+  @@index([tenantId, checklistRecordId])
   @@index([tenantId, commentId])
   @@index([tenantId, storedFileId])
   /// The purge's pages: attachments soft-deleted before the window.
@@ -177,30 +197,33 @@ model Attachment {
 /// An upload in flight (Islestone's ADR 0006 "Upload").
 model FileUpload {
   /// The tus upload's id.
-  id               String             @id @default(cuid())
-  tenantId         String
-  uploadedByUserId String
+  id                String              @id @default(cuid())
+  tenantId          String
+  uploadedByUserId  String
   /// The intended parent, checked again when the upload is claimed; plain
   /// columns: a parent gone by then ends the upload `PARENT_GONE`.
-  parent           AttachmentParent
-  /// One of the item, the page and the check result is set (CHECK).
-  workItemId       String?
-  pageId           String?
-  checkResultId    String?
+  parent            AttachmentParent
+  /// One of the item, the page, the check result and the checklist record is set (CHECK).
+  workItemId        String?
+  pageId            String?
+  checkResultId     String?
+  /// The record its PDF is filed for (A32f).
+  checklistRecordId String?
+  placement         AttachmentPlacement @default(LISTED)
   /// NULL for a comment's draft: the comment is not posted yet.
-  commentId        String?
+  commentId         String?
   /// ENCRYPTED, sanitised.
-  fileName         String
+  fileName          String
   /// From `Upload-Length` (deferred length refused); reserved on the usage row.
-  byteCount        BigInt
+  byteCount         BigInt
   /// When the last byte arrived; NULL while uploading.
-  completedAt      DateTime?
+  completedAt       DateTime?
   /// 24 hours after the upload started.
-  expiresAt        DateTime
+  expiresAt         DateTime
   /// Once its file exists.
-  storedFileId     String?
-  failure          FileUploadFailure?
-  createdAt        DateTime           @default(now())
+  storedFileId      String?
+  failure           FileUploadFailure?
+  createdAt         DateTime            @default(now())
 
   tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   storedFile StoredFile? @relation(fields: [storedFileId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)

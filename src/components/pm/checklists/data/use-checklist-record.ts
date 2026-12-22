@@ -72,8 +72,12 @@ export function useChecklistRecordList(query: ChecklistRecordListQuery) {
 export function useChecklistRecord(id: string, fallback?: ChecklistRecordData) {
     const path = recordApiPath(id);
     useLiveRevalidate(RECORD_AND_CHECKLIST_KINDS, (notice) => (notice.kind === 'checklist' || (notice.kind === 'checklistRecord' && notice.id === id) ? [path] : null));
-    return useTenantSWR<ChecklistRecordData>(path, fallback ? { fallbackData: fallback } : {});
+    return useTenantSWR<ChecklistRecordData>(path, { refreshInterval: pdfPollMs, ...(fallback ? { fallbackData: fallback } : {}) });
 }
+
+/** A record's page reads it again this often while its PDF is being filed or checked (A32f), beside the change notices; never otherwise. */
+export const PDF_POLL_MS = 10_000;
+const pdfPollMs = (record: ChecklistRecordData | undefined): number => (record?.pdf && (record.pdf.preparing || record.pdf.attachment?.state === 'checking') ? PDF_POLL_MS : 0);
 
 /** The records carried out against an item, and the result it was opened from. */
 export function useWorkItemChecklistRecords(workItemId: string | null) {

@@ -112,12 +112,13 @@ export async function removeCheckResultEvidence(ctx: RequestContext, recordId: s
     });
 }
 
-/** The files one record's routes read: its results' evidence, a removed result's included, for whoever reads the record. */
+/** The files one record's routes read: its results' evidence, a removed result's included, and its filed PDF (A32f), for whoever reads the record. */
 export function filesOfChecklistRecord(recordId: string): FileReadScope {
     return {
         assertRead: (ctx) => assertCanReadChecklists(ctx, recordId),
         shows: async (db, ctx, row) => {
-            if (row.checkResultId === null || (await ChecklistRecordRepository.recordOfResult(db, ctx, row.checkResultId)) !== recordId) return false;
+            const of = row.checklistRecordId ?? (row.checkResultId === null ? null : await ChecklistRecordRepository.recordOfResult(db, ctx, row.checkResultId));
+            if (of !== recordId) return false;
             await assertRecordVisible(db, ctx, recordId);
             return true;
         },
