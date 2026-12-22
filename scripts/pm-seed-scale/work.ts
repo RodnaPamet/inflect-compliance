@@ -30,6 +30,8 @@
  *
  * A14: the workspace's working calendar and the first team's, each with
  * twelve holidays around today, as Islestone's seed writes them.
+ *
+ * A15: blocks relations within each project (`./relations.ts`).
  */
 import { randomUUID } from 'node:crypto';
 
@@ -47,6 +49,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 
 import { seedHistory, verifyHistory } from './history';
 import { stream, zipf } from './random';
+import { seedRelations, verifyRelations } from './relations';
 import { memberEmail } from './shapes';
 import { seedTimeEntries, verifyTimeEntries } from './time';
 
@@ -459,6 +462,9 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     // (2,942 buffers for a list whose settled plan reads 1,369). The nightly
     // checks plans straight after the seed.
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItem"');
+    // A15: a handful of rows autovacuum never analyzes; with the figures of rows long gone, every read that joins
+    // the project is planned as a merge join over the wrong index.
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Project"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemLabel"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."PmComment"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."CustomFieldValue"');
@@ -468,6 +474,8 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Milestone"');
     // A19c: half a year of time.
     await seedTimeEntries(tenantId, slug, w.writerIds, w.writerIds[0]!);
+    // A15: what blocks what.
+    await seedRelations(tenantId, slug, w.writerIds[0]!);
     return w.writerIds;
 }
 
@@ -557,6 +565,8 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         problems.push(...(await verifyHistory(tenantId, slug, count)));
         // A19c: about three entries a live item, none past a day's 24 hours.
         problems.push(...(await verifyTimeEntries(tenantId, slug)));
+        // A15: about three blocks relations in ten items, none of them a cycle.
+        problems.push(...(await verifyRelations(tenantId, slug)));
     }
     return problems;
 }
