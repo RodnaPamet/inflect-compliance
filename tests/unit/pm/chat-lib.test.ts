@@ -204,7 +204,7 @@ describe('what a person does in Slack', () => {
     });
 
     it('a command is new with its title, link, or help', () => {
-        expect(['new', ' NEW  a  b ', 'link', 'link me', 'channel add', ''].map(slashIntent)).toEqual([{ word: 'new', title: '' }, { word: 'new', title: 'a  b' }, { word: 'link' }, { word: 'help' }, { word: 'help' }, { word: 'help' }]);
+        expect(['new', ' NEW  a  b ', 'link', 'link me', 'Channel  add', 'channel remove', 'channel', 'channel add #x', ''].map(slashIntent)).toEqual([{ word: 'new', title: '' }, { word: 'new', title: 'a  b' }, { word: 'link' }, { word: 'help' }, { word: 'channelAdd' }, { word: 'channelRemove' }, { word: 'help' }, { word: 'help' }, { word: 'help' }]);
     });
 
     it('is answered at Slack\'s own address alone', () => {
