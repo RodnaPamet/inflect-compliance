@@ -30287,6 +30287,7 @@
           "source": "Imported from {kind}",
           "sourceKey": "Imported from {kind} as {key}",
           "change": "In {kind}: {field} from {from} to {to}",
+          "changed": "In {kind}: {field} changed",
           "empty": "nothing",
           "someone": "someone",
           "more": "Show more changes"
@@ -35299,7 +35300,7 @@
       },
       "import": {
         "title": "Import",
-        "description": "Bring work items in from a CSV file or a Jira Cloud project. Nothing is written until you start the import, and an import can be undone for 30 days.",
+        "description": "Bring work items in from a CSV file, a Jira Cloud project or a Linear team. Nothing is written until you start the import, and an import can be undone for 30 days.",
         "readOnly": "Running an import, and seeing the ones run, is for the people who manage these settings.",
         "closed": "Imports are not switched on for this deployment.",
         "fileHint": "A CSV file of at most 10 MB in UTF-8, UTF-16 or Windows-1251, with a header row. Jira's and Linear's CSV exports are recognised.",
@@ -35557,6 +35558,70 @@
             "downloadRefused": "Download what was refused",
             "defaultTypeHint": "Issues whose type is not mapped take this type.",
             "defaultsHint": "Used for open items that Jira leaves empty, when a type requires the field."
+          }
+        },
+        "linear": {
+          "heading": "The Linear team",
+          "sourceRemoved": "The workspace was removed: this import can no longer read it.",
+          "staging": "Reading Linear: {count, plural, one {# issue} other {# issues}} so far…",
+          "readAgain": "Read Linear again",
+          "notImported": "Not imported: {initiatives, plural, one {# initiative} other {# initiatives}}, {trashed, plural, one {# issue in the trash} other {# issues in the trash}}, {reactions, plural, one {# reaction} other {# reactions}}, {external, plural, one {# link} other {# links}} to other services, {comments, plural, one {# comment} other {# comments}} past 1,000 an issue, {links, plural, one {# relation} other {# relations}} of types not imported",
+          "statuses": "Linear statuses",
+          "stateType": {
+            "triage": "Triage",
+            "backlog": "Backlog",
+            "unstarted": "To do",
+            "started": "In progress",
+            "completed": "Done",
+            "canceled": "Cancelled",
+            "duplicate": "Duplicate"
+          },
+          "defaultType": "Type for the issues",
+          "links": "Linear relations",
+          "linksHint": "Linear's Duplicate is suggested as Relates: marking a duplicate here cancels the item.",
+          "linkType": {
+            "blocks": "Blocks",
+            "related": "Related",
+            "duplicate": "Duplicate",
+            "similar": "Similar (Linear's own suggestion)"
+          },
+          "say": {
+            "keyPrefixHint": "Use the Linear team's own key to keep its issues' keys.",
+            "peopleHint": "Each person the team's issues name becomes a member, or nobody. An exact address match is suggested; you confirm it.",
+            "defaultTypeHint": "Linear issues have no type: each takes this one.",
+            "defaultsHint": "Used for open items that Linear leaves empty, when a type requires the field."
+          },
+          "code": {
+            "SOURCE_REFUSED": "Linear refused the API key",
+            "SOURCE_RATE_LIMITED": "Linear asked for a pause for too long",
+            "SOURCE_EGRESS_REFUSED": "Linear pointed to an address this product may not reach",
+            "SOURCE_UNREACHABLE": "Linear did not answer",
+            "SOURCE_NOT_FOUND": "Linear has no such team, or the key cannot see it",
+            "SOURCE_UNREADABLE": "Linear answered in a form this product cannot read",
+            "SOURCE_REMOVED": "The connected workspace was removed",
+            "CYCLE_ENDED": "A Linear cycle to be imported has ended since the check",
+            "CYCLE_OVERLAP": "A cycle made here since the check overlaps one of Linear's"
+          },
+          "sources": {
+            "heading": "Connected Linear workspaces",
+            "hint": "Connect a Linear workspace with an API key to import one of its teams. The key is kept encrypted, used only to read, and removed after 30 days unused. Removing it here does not revoke it in Linear: revoke it in your Linear account.",
+            "closed": "Imports from Linear are not switched on for this deployment. A connected workspace can still be removed.",
+            "connectLinear": "Connect Linear",
+            "connectTitle": "Connect a Linear workspace",
+            "connectHint": "The key is checked with Linear before anything is kept. A key that may only read is enough.",
+            "token": "API key",
+            "tokenHint": "Create one in Linear under Settings, Account, Security & Access. Only its last four characters are shown again.",
+            "connectFailed": "The workspace could not be connected.",
+            "loadFailed": "The connected workspaces could not be read.",
+            "empty": "There is no connected Linear workspace yet.",
+            "line": "{site} · key ending {hint} · connected by {by} · last used {used}",
+            "refused": "Linear refused this workspace's key. Connect it again with a new one.",
+            "importFrom": "Import from Linear",
+            "importFromHint": "Choose one team. Its statuses are read now, and its issues when you check the import; nothing is written until you start it.",
+            "project": "Linear team",
+            "projectsLoading": "Reading the workspace's teams…",
+            "projectsFailed": "The workspace's teams could not be read.",
+            "removed": "Removed {site}. Its key is destroyed here; revoke it in your Linear account."
           }
         },
         "code": {
