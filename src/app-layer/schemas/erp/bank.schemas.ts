@@ -11,7 +11,7 @@ import {
     BANK_FILE_DELIMITERS,
     BANK_FILE_ENCODINGS,
 } from '@/lib/erp/bank-file';
-import { BANK_REJECTION_CODES, BANK_TARGET_KINDS } from '@/lib/erp/bank-matching';
+import { BANK_REJECTION_CODES, BANK_TARGET_KINDS, BANK_UNMATCH_CODES } from '@/lib/erp/bank-matching';
 
 /** The largest statement upload, form fields included. */
 export const ERP_BANK_UPLOAD_MAX_BYTES = 2 * 1024 * 1024 + 64 * 1024;
@@ -130,3 +130,9 @@ export const ErpBankMatchBody = z
     .strict();
 
 export const ErpBankMatchRejectBody = z.object({ expectedVersion: version, rejectionCode: z.enum(BANK_REJECTION_CODES) }).strict();
+
+export const ErpBankMatchApproveBody = z.object({ expectedVersion: version }).strict();
+
+export const ErpBankUnmatchBody = z.object({ expectedVersion: version, unmatchCode: z.enum(BANK_UNMATCH_CODES), unmatchDay: day }).strict();
+
+export const ErpBankUnmatchDecisionBody = z.object({ expectedVersion: version, decision: z.enum(['APPROVE', 'DECLINE']) }).strict();

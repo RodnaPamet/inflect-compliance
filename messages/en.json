@@ -21881,7 +21881,12 @@
       "ERP_BANK_FEED_GAP_ACCEPTED": "Gap in a bank feed accepted",
       "ERP_BANK_FEED_ROLLED_BACK": "Bank feed rolled back to a checkpoint",
       "ERP_BANK_MATCH_PROPOSED": "Bank match proposed",
-      "ERP_BANK_MATCH_REJECTED": "Bank match rejected"
+      "ERP_BANK_MATCH_REJECTED": "Bank match rejected",
+      "ERP_BANK_MATCH_APPROVED": "Bank match approved and posted",
+      "ERP_BANK_MATCH_RETURNED": "Matched payment returned by the bank",
+      "ERP_BANK_UNMATCH_REQUESTED": "Unmatch requested",
+      "ERP_BANK_UNMATCH_DECLINED": "Unmatch declined",
+      "ERP_BANK_MATCH_UNMATCHED": "Bank match undone"
     },
     "entity": {
       "access_review": "Access review",

@@ -564,7 +564,11 @@ export async function proposeErpBankMatch(ctx: RequestContext, bookId: string, i
         const byId = new Map((await withRemaining(db, ctx, found)).map((m) => [m.id, m]));
         const items = new Map((await readOpenBankItems(db, ctx, bookId, named)).map((i) => [i.id, i]));
 
-        const latest = [...found.map((m) => dateAsDay(m.bookingDay)), ...[...items.values()].map((i) => i.entryDay)].sort().pop() as string;
+        const returnsId = input.targets.find((t) => t.kind === 'RETURN')?.returnsMatchId;
+        const returned = returnsId && isErpRecordId(returnsId) ? await db.erpBankMatch.findFirst({ where: { id: returnsId, tenantId: ctx.tenantId, bookId }, select: { entryDay: true } }) : null;
+        const latest = [
+            ...found.map((m) => dateAsDay(m.bookingDay)), ...[...items.values()].map((i) => i.entryDay), ...(returned ? [dateAsDay(returned.entryDay)] : []),
+        ].sort().pop() as string;
         const entryDay = input.entryDay ?? latest;
         if (entryDay < latest) invalid('entryDay', 'A match posts on or after the days of what it matches.', 'ERP_BANK_ENTRY_DAY');
         const currency = await bookCurrencyOn(db, ctx, bookId, entryDay);
@@ -573,8 +577,8 @@ export async function proposeErpBankMatch(ctx: RequestContext, bookId: string, i
         const movements = input.movements.map((m, i) => {
             const row = byId.get(m.movementId) as OpenMovement;
             const takenMinor = m.amount === undefined ? row.remainingMinor : parseSignedMinor(m.amount);
-            if (takenMinor === null || takenMinor === 0) invalid(`movements.${i}.amount`, 'An amount is signed decimal text with at most two decimals.', 'ERP_AMOUNT_PRECISION');
-            if (Math.sign(takenMinor) !== Math.sign(row.signedMinor) || Math.abs(takenMinor) > Math.abs(row.remainingMinor)) {
+            if (takenMinor === null || (takenMinor === 0 && row.remainingMinor !== 0)) invalid(`movements.${i}.amount`, 'An amount is signed decimal text with at most two decimals.', 'ERP_AMOUNT_PRECISION');
+            if (takenMinor === 0 || Math.sign(takenMinor) !== Math.sign(row.signedMinor) || Math.abs(takenMinor) > Math.abs(row.remainingMinor)) {
                 throw new ConflictError('The transaction does not hold that much unmatched.', { reason: 'ERP_BANK_MOVEMENT_EXCEEDED', movementId: row.id, remaining: minorAsText(row.remainingMinor) });
             }
             let rate = '1';

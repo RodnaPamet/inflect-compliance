@@ -21881,7 +21881,12 @@
       "ERP_BANK_FEED_GAP_ACCEPTED": "Приета липса в банков канал",
       "ERP_BANK_FEED_ROLLED_BACK": "Банков канал върнат до контролна точка",
       "ERP_BANK_MATCH_PROPOSED": "Предложено банково равнение",
-      "ERP_BANK_MATCH_REJECTED": "Отхвърлено банково равнение"
+      "ERP_BANK_MATCH_REJECTED": "Отхвърлено банково равнение",
+      "ERP_BANK_MATCH_APPROVED": "Одобрено и осчетоводено банково равнение",
+      "ERP_BANK_MATCH_RETURNED": "Изравнено плащане, върнато от банката",
+      "ERP_BANK_UNMATCH_REQUESTED": "Поискано разваляне на банково равнение",
+      "ERP_BANK_UNMATCH_DECLINED": "Отказано разваляне на банково равнение",
+      "ERP_BANK_MATCH_UNMATCHED": "Развалено банково равнение"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
