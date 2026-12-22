@@ -187,6 +187,7 @@ describeFn("a type's default review steps and the Done check", () => {
         await prisma.tenant.updateMany({ where: { id: both }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId: both }, data: { assigneeId: null, waitingOnUserId: null } });
         await prisma.notification.deleteMany({ where: { tenantId: both } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: both } });
         await prisma.tenantModuleRole.deleteMany({ where: { tenantId: both } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: both } });
         await prisma.tenant.deleteMany({ where: { id: both } });
