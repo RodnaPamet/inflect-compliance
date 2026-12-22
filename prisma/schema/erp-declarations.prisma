@@ -264,6 +264,7 @@ model ErpDeclarationAttempt {
 
   book        ErpBook                      @relation(fields: [bookId], references: [id], onDelete: Cascade)
   declaration ErpDeclaration?              @relation(fields: [declarationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  certificate ErpNoiCertificate?           @relation(fields: [certificateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   tenant      Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   events      ErpDeclarationAttemptEvent[]
   protocols   ErpDeclarationProtocol[]
@@ -328,5 +329,167 @@ model ErpDeclarationProtocol {
 
   @@unique([attemptId, protocolSha256])
   @@index([tenantId, attemptId])
+  @@schema("public")
+}
+
+/// A document an employee handed to the employer for a benefit: a sick note,
+/// or an application for a maternity or childcare benefit. One row for each
+/// employment it concerns. What it says is encrypted, the number and the
+/// reason included; beside it stand only the day it was handed over, the day
+/// НОИ expects the certificate, and keyed hashes.
+model ErpSickDocument {
+  id                      String    @id @default(cuid())
+  tenantId                String
+  bookId                  String
+  employmentId            String
+  /// The approved sickness absence it explains; null until one is approved.
+  absenceId               String?
+  /// `SICK_NOTE` or `BENEFIT_APPLICATION`.
+  documentKind            String
+  /// `RECORDED`, `ON_HOLD` (under a medical appeal), `ANNULLED` by its issuer
+  /// or `CANCELLED` (recorded in error).
+  documentStatus          String    @default("RECORDED")
+  /// The day the employee handed it over: the deadline counts from it.
+  presentedOn             DateTime  @db.Date
+  dueOn                   DateTime  @db.Date
+  /// Encrypted JSON: number, reason, issue day, period, what it says it
+  /// continues, and the employer's log number.
+  sickDocumentDetails     String
+  /// Keyed hash of the number.
+  sickNumberHash          String
+  /// Keyed hash of everything the document says.
+  sickDocumentHash        String
+  /// Encrypted JSON: six and twelve months of insured service, the day either
+  /// is reached, and where the evidence is kept.
+  insuredServiceStatement String?
+  serviceStatedByUserId   String?
+  serviceStatedAt         DateTime?
+  /// Encrypted: where the appeal's paper is kept.
+  sickHoldReference       String?
+  heldByUserId            String?
+  heldAt                  DateTime?
+  releasedByUserId        String?
+  releasedAt              DateTime?
+  /// `ISSUER_ANNULLED`, `REISSUED` or `RECORDED_IN_ERROR`.
+  withdrawalCode          String?
+  withdrawnByUserId       String?
+  withdrawnAt             DateTime?
+  recordedByUserId        String
+  commandId               String
+  commandHash             String
+  version                 Int       @default(1)
+  createdAt               DateTime  @default(now())
+
+  absence      ErpAbsence?         @relation(fields: [absenceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  book         ErpBook             @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  employment   ErpEmployment       @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  certificates ErpNoiCertificate[]
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, documentStatus, dueOn])
+  @@index([tenantId, employmentId])
+  @@index([tenantId, absenceId])
+  @@index([tenantId, sickNumberHash])
+  @@schema("public")
+}
+
+/// Who may sign and file with НОИ for an employer (annex 13). НОИ's own
+/// authority: one given for НАП proves nothing here. In force once somebody
+/// other than the person who asked has activated it.
+model ErpNoiMandate {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  signerUserId      String
+  /// Where the signed annex 13 is kept, and the SHA-256 of its copy.
+  evidenceReference String
+  evidenceSha256    String
+  validFrom         DateTime  @db.Date
+  validTo           DateTime? @db.Date
+  requestedByUserId String
+  activatedByUserId String?
+  activatedAt       DateTime?
+  revokedByUserId   String?
+  revokedAt         DateTime?
+  /// `EMPLOYER_WITHDREW`, `SIGNER_LEFT`, `REPLACED` or `RECORDED_IN_ERROR`.
+  revocationCode    String?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, signerUserId])
+  @@schema("public")
+}
+
+/// One certificate to НОИ (annex 9 or 10) about one document and one
+/// employment. What it says is written once, encrypted; a correction or a
+/// deletion is another one. НОИ's answer is written once too.
+model ErpNoiCertificate {
+  id                    String    @id @default(cuid())
+  tenantId              String
+  bookId                String
+  employmentId          String
+  documentId            String
+  /// `ANNEX_9` or `ANNEX_10`.
+  annex                 String
+  /// `PRESENT`, `CORRECT` or `DELETE`.
+  recordCode            String
+  sequence              Int
+  /// The accepted certificate a correction or a deletion is about.
+  aboutCertificateId    String?
+  /// Encrypted JSON of every field.
+  certificatePayload    String
+  contentHash           String
+  /// Keyed hash of the fields НОИ knows a certificate by.
+  keyHash               String
+  /// Keyed hash of the records it was worked out from.
+  sourceHash            String
+  /// Keyed hash of the account it carries, when it carries one.
+  accountHash           String?
+  warningCodes          String[]
+  acceptedWarnings      String[]
+  dueOn                 DateTime  @db.Date
+  /// `DRAFT`, `PENDING_APPROVAL`, `APPROVED` or `DISCARDED`.
+  certificateStatus     String    @default("DRAFT")
+  preparedByUserId      String
+  submittedByUserId     String?
+  submittedAt           DateTime?
+  decidedByUserId       String?
+  decidedAt             DateTime?
+  /// `PREPARED_IN_ERROR`, `SOURCE_CHANGED` or `NOT_SUBMITTED`.
+  discardCode           String?
+  /// НОИ's answer: `PENDING`, `ACCEPTED` or `RETURNED`.
+  certificateResult     String    @default("PENDING")
+  resultCodes           String[]
+  /// НОИ's incoming number it was accepted under.
+  acceptedReference     String?
+  resultAt              DateTime?
+  /// By when a returned certificate is filed again.
+  refileDueDay          DateTime? @db.Date
+  commandId             String
+  commandHash           String
+  version               Int       @default(1)
+  createdAt             DateTime  @default(now())
+
+  about       ErpNoiCertificate?      @relation("ErpNoiCertificateAbout", fields: [aboutCertificateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  changes     ErpNoiCertificate[]     @relation("ErpNoiCertificateAbout")
+  book        ErpBook                 @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  document    ErpSickDocument         @relation(fields: [documentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employment  ErpEmployment           @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant      Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attempts    ErpDeclarationAttempt[]
+
+  @@unique([tenantId, commandId])
+  @@unique([documentId, sequence])
+  @@index([tenantId, bookId, certificateStatus])
+  @@index([tenantId, employmentId])
+  @@index([tenantId, documentId])
+  @@index([tenantId, aboutCertificateId])
   @@schema("public")
 }

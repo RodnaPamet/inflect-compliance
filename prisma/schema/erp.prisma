@@ -293,6 +293,9 @@ model ErpBook {
   declarationAttempts ErpDeclarationAttempt[]
   declarationDisputes ErpDeclarationDispute[]
   declarationDetail   ErpDeclarationEmployerDetail?
+  sickDocuments       ErpSickDocument[]
+  noiMandates         ErpNoiMandate[]
+  noiCertificates     ErpNoiCertificate[]
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
