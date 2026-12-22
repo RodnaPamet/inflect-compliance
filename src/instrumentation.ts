@@ -147,6 +147,16 @@ export async function register() {
                 console.error('[startup] FATAL: ' + calendarSync.reason);
                 process.exit(1);
             }
+
+            // The PM module's files opened without a store, a scanner or a
+            // staging directory (Islestone module A31a).
+            const { checkProductionPmFiles } = await import('@/lib/security/startup-pm-files-check');
+            const pmFiles = checkProductionPmFiles(process.env);
+            if (!pmFiles.ok) {
+
+                console.error('[startup] FATAL: ' + pmFiles.reason);
+                process.exit(1);
+            }
         }
 
         // GAP-05 — Next 15's bundler resolves `await import('node:events')`

@@ -111,6 +111,15 @@ if (process.env.NODE_ENV === 'production') {
             process.exit(1);
         }
 
+        // The worker checks the PM module's files (Islestone module A31a):
+        // refuse the switch without a store, a scanner or a staging directory.
+        const { checkProductionPmFiles } = await import('../src/lib/security/startup-pm-files-check');
+        const pmFiles = checkProductionPmFiles(process.env);
+        if (!pmFiles.ok) {
+            log.fatal('[startup] FATAL: ' + pmFiles.reason);
+            process.exit(1);
+        }
+
         log.info('encryption key check passed (presence + sentinel round-trip)');
     })();
 }
