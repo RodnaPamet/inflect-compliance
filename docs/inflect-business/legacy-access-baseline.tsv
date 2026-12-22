@@ -1426,6 +1426,7 @@ api	pm/work-items/[workItemId]/links/[linkId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/milestone	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/pages	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/presence-token	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/recurrence	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/recurrence	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/recurrence	DELETE	REFUSE	REFUSE	REFUSE
