@@ -28806,7 +28806,9 @@
           "labelRemoved": "Label removed",
           "relationRemoved": "Relation removed",
           "linkRemoved": "Link removed",
-          "answerCleared": "Answer of {key} cleared"
+          "answerCleared": "Answer of {key} cleared",
+          "watchersAdded": "Watchers added: {count}.",
+          "watchersAddedSome": "Watchers added: {count}. People on the list who cannot see this item: {skipped}."
         },
         "detail": {
           "unassigned": "Unassigned",
@@ -28871,7 +28873,9 @@
           "loadingAria": "Loading the work item",
           "linkUrlPlaceholder": "https://",
           "waitingOnNobody": "Nobody",
-          "waitingOnClosed": "A closed item waits on nobody."
+          "waitingOnClosed": "A closed item waits on nobody.",
+          "addRecipientList": "Add a recipient list",
+          "searchRecipientLists": "Search recipient lists…"
         },
         "filters": {
           "category": "Category",
@@ -29544,6 +29548,11 @@
             "title": "Working calendars",
             "body": "The working weekdays, holidays and time zone the schedule counts working days on, for the workspace and for each team.",
             "open": "Manage working calendars"
+          },
+          "recipientLists": {
+            "title": "Recipient lists",
+            "body": "Named sets of people to notify: add one to an item's watchers, or have a project's intake ring it.",
+            "open": "Manage recipient lists"
           }
         },
         "common": {
@@ -29676,7 +29685,8 @@
           "projects": "Projects",
           "projectTemplates": "Project templates",
           "intake": "Intake",
-          "workingCalendars": "Working calendars"
+          "workingCalendars": "Working calendars",
+          "recipientLists": "Recipient lists"
         },
         "projects": {
           "title": "Projects",
@@ -29761,6 +29771,12 @@
           "notifyHint": "The members to tell about each new request.",
           "notifyNone": "Nobody",
           "notifyFor": "Notify list of {project}",
+          "recipientList": "Recipient list",
+          "recipientListHint": "Also tell the people on one recipient list, the workspace's or this project's. Each person is told once, and only while they can still see intake.",
+          "recipientListNone": "No recipient list",
+          "recipientListWorkspace": "{name} (workspace)",
+          "recipientListArchived": "An archived list (tells nobody)",
+          "recipientListFor": "Recipient list for {project}",
           "forms": "Forms",
           "newForm": "New form",
           "newFormFor": "New form for {project}",
@@ -30669,6 +30685,48 @@
           "toggleRead": "Inbox: mark the selected notification read or unread"
         },
         "keyboardHint": "In the list: J and K move, E marks Done, U marks read or unread, Enter opens."
+      },
+      "recipientLists": {
+        "workspaceTitle": "Recipient lists",
+        "workspaceDescription": "The workspace's named sets of people to notify. Add one to a work item's watchers, or have a project's intake ring it.",
+        "projectTitle": "{project}: recipient lists",
+        "projectDescription": "This project's named sets of people to notify. The workspace's lists can be used here too.",
+        "readOnly": "You can see these lists; changing them is for the people who manage them.",
+        "projectArchived": "The project is archived, so its lists cannot be changed.",
+        "open": "Recipient lists",
+        "loadingAria": "Loading recipient lists",
+        "create": "Recipient list",
+        "createTitle": "New recipient list",
+        "createSubmit": "Create list",
+        "editTitle": "Edit recipient list",
+        "hint": "Adding a list to a work item's watchers copies the people on it at that moment; each can stop watching on their own.",
+        "save": "Save",
+        "name": "Name",
+        "descriptionLabel": "Description",
+        "nameRequired": "Give the list a name.",
+        "empty": "No recipient lists yet",
+        "loadFailed": "The recipient lists could not be loaded.",
+        "failed": "That did not work. Try again.",
+        "memberCount": "{count, plural, one {# person} other {# people}}",
+        "noMembers": "Nobody is on this list yet",
+        "membersOf": "People on {name}",
+        "formerMember": "Former member",
+        "addPerson": "Add a person",
+        "addPersonTo": "Add a person to {name}",
+        "searchMembers": "Search members…",
+        "remove": "Remove",
+        "removeNamed": "Remove {name} from {list}",
+        "memberRemoved": "Removed {name} from {list}.",
+        "undo": "Undo",
+        "edit": "Edit",
+        "editNamed": "Edit {name}",
+        "archive": "Archive",
+        "archiveNamed": "Archive {name}",
+        "restore": "Restore",
+        "restoreNamed": "Restore {name}",
+        "archived": "Archived {name}. It notifies nobody until it is restored.",
+        "restored": "Restored {name}.",
+        "archivedLists": "{count, plural, one {# archived list} other {# archived lists}}"
       }
     }
   },
