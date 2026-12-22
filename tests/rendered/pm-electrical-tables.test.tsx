@@ -79,6 +79,7 @@ describe('the Tables view', () => {
         expect(bill.getByText('44 m × Cable, DC')).toBeInTheDocument();
         fireEvent.click(strings.getByRole('button', { name: 'Show S2 on the canvas' }));
         expect(props.onShowShapes).toHaveBeenCalledWith(['shape:s2']);
+        expect(screen.getByRole('link', { name: 'Print view (opens in a new tab)' })).toHaveAttribute('href', '/t/acme/pm/pages/cv-1/print');
     });
 
     it('downloads the string table with its formulas neutralised and the commissioning columns empty, once it is recorded', async () => {

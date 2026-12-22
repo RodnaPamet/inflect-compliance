@@ -18,7 +18,8 @@
  *     is (`recordCanvasExport`); Islestone records none;
  *   - "Create work items" from the ticked strings and lines (decision 409),
  *     where the person may make items on this canvas: a string already linked
- *     to an item shows its key and has no box.
+ *     to an item shows its key and has no box;
+ *   - the print view, which holds both beside the drawing (A34g).
  *
  * The rows come from `src/lib/pm/electrical/tables.ts`, computed by the editor
  * on every change and never stored. No tldraw here.
@@ -27,6 +28,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/components/ui/hooks';
 import { ShadedRow } from '@/components/ui/shaded-row';
@@ -35,6 +37,7 @@ import type { CanvasItemRow } from '@/lib/pm/canvas/work-items';
 import { BILL_OF_MATERIALS_FIELDS, type BillOfMaterialsSettings } from '@/lib/pm/electrical/spec';
 import { billOfMaterialsExport, electricalTableLines, stringTableExport, type ElectricalExportTable, type ElectricalTables as Tables } from '@/lib/pm/electrical/tables';
 import { downloadDataUrl } from '@/lib/processes/canvas-export-shared';
+import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { useCanvasItemRefs } from '../CanvasItems';
@@ -45,6 +48,8 @@ import { billOfMaterialsWords, lineItemTitle, stringItemTitle, stringTableWords,
 export type ElectricalTableName = 'stringTable' | 'billOfMaterials';
 
 export interface ElectricalTablesProps {
+    /** The canvas, for the address of its print view. */
+    pageId: string;
     tables: Tables | null;
     billSettings: BillOfMaterialsSettings;
     /** May the person change the canvas now? */
@@ -66,12 +71,14 @@ function tableFilename(filename: string, table: string): string {
     return filename.replace(/\.csv$/, `-${name}.csv`);
 }
 
-export function ElectricalTables({ tables, billSettings, editable, recordExport, mayCreate, room, onCreate, onMarginChange, onShow }: ElectricalTablesProps) {
+export function ElectricalTables({ pageId, tables, billSettings, editable, recordExport, mayCreate, room, onCreate, onMarginChange, onShow }: ElectricalTablesProps) {
     const tTables = useTranslations('modules.pm.electrical.tables');
     const t = useTranslations('modules.pm.electrical') as unknown as ElectricalTranslator;
     const tTools = useTranslations('modules.pm.pages.canvas.tools');
     const locale = useLocale();
     const toast = useToast();
+    const tPrint = useTranslations('modules.pm.pages.print');
+    const tenantHref = useTenantHref();
     const stringsId = useId();
     const billId = useId();
     const strings = useMemo(() => tables?.stringTable ?? [], [tables]);
@@ -237,6 +244,10 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
                     {rows.length > room && <p className="text-xs text-content-error">{tTables('roomLeft', { room })}</p>}
                 </div>
             )}
+            <a href={tenantHref(`/pm/pages/${encodeURIComponent(pageId)}/print`)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                {t('print.open')}
+                <span className="sr-only"> {tPrint('opensInNewTab')}</span>
+            </a>
         </div>
     );
 }

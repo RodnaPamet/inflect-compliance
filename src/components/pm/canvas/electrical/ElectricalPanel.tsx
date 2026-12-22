@@ -100,6 +100,7 @@ export interface ElectricalItemsOffer {
 }
 
 export interface ElectricalPanelProps {
+    pageId: string;
     /** May the person change the canvas now (its binding is editing)? */
     editable: boolean;
     selection: ElectricalSelection | null;
@@ -188,6 +189,7 @@ export function ElectricalPanel(props: ElectricalPanelProps) {
                 </>
             ) : view === 'tables' ? (
                 <ElectricalTables
+                    pageId={props.pageId}
                     tables={props.tables}
                     billSettings={props.billSettings}
                     editable={props.editable}
