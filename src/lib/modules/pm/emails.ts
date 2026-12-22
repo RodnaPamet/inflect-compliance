@@ -4,11 +4,13 @@
  * reached only through Platform's `buildModuleEmail` seam
  * (`src/lib/modules/email-templates.ts`).
  *
- * The requester emails of a public intake form: "confirm your address", and
- * once it is confirmed, the request's acceptance, decline and merge. They
- * name the form and the request's short reference and never repeat the
- * request's text or link into the app: the requester is not a member. A
- * type without a template here throws, so a writer added before its
+ * The requester emails of intake from outside. A public form's: "confirm
+ * your address", and once it is confirmed, the request's acceptance, decline
+ * and merge. An emailed request's (A9c), only to a verified sender: that it
+ * was received, with the address to write to for adding to it, then the same
+ * three decisions, worded for a request that has no form. They name the form
+ * and the request's short reference and never repeat the request's text or
+ * link into the app: the requester is not a member. A type without a template here throws, so a writer added before its
  * template fails loudly rather than sending nothing.
  */
 import type { EmailNotificationType } from '@prisma/client';
@@ -24,6 +26,7 @@ const KINDS = {
     PM_INTAKE_ACCEPTED: 'accepted',
     PM_INTAKE_DECLINED: 'declined',
     PM_INTAKE_MERGED: 'merged',
+    PM_INTAKE_RECEIVED_ACK: 'received',
 } as const satisfies Partial<Record<EmailNotificationType, string>>;
 
 type Kind = (typeof KINDS)[keyof typeof KINDS];
@@ -52,18 +55,23 @@ export async function buildPmEmail(type: EmailNotificationType, fields: Fields, 
     if (!kind) throw new Error(`The PM module has no template for ${type}`);
     const t = await workspaceTranslator(locale, 'modules.pm.emails.intake');
     const reference = field(fields, 'reference');
-    const formName = oneLine(fields.formName ?? '') || t('aForm');
+    const form = oneLine(fields.formName ?? '');
+    const formName = form || t('aForm');
     const confirmUrl = kind === 'confirm' ? field(fields, 'confirmUrl') : null;
+    // A decision on a request with no form is about one that came by email.
+    const decided = (k: 'accepted' | 'declined' | 'merged') => (form ? t(`${k}.line`, { form, reference }) : t(`${k}.lineByEmail`, { reference }));
     const lines: string[] =
         kind === 'confirm'
             ? [t('confirm.line', { form: formName, reference }), t('confirm.ignore')]
-            : kind === 'declined'
-              ? [
-                    t('declined.line', { form: formName, reference }),
-                    t('declined.reason', { reason: oneLine(fields.reasonLabel ?? '') || t('declined.noReason') }),
-                    ...(fields.explanation ? [fields.explanation] : []),
-                ]
-              : [t(`${kind}.line`, { form: formName, reference })];
+            : kind === 'received'
+              ? [t('received.line', { reference }), t('received.add', { address: field(fields, 'replyAddress') }), t('received.later')]
+              : kind === 'declined'
+                ? [
+                      decided('declined'),
+                      t('declined.reason', { reason: oneLine(fields.reasonLabel ?? '') || t('declined.noReason') }),
+                      ...(fields.explanation ? [fields.explanation] : []),
+                  ]
+                : [decided(kind)];
     const heading = t(`${kind}.heading`);
     const subject = oneLine(kind === 'confirm' ? t('confirm.subject', { form: formName }) : t(`${kind}.subject`, { reference }));
     const paragraph = (text: string) => `<p style="color: #444; line-height: 1.5; white-space: pre-wrap;">${escapeHtml(text)}</p>`;
