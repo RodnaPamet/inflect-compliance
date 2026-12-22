@@ -2544,8 +2544,7 @@ As built (A19c, time entries on the server; Islestone's 3.4b without its timer):
 - **Left out**: the timer (A19d), the week's freeze, the project's billable
   default, rates and totals (A20), so an entry is billable only when the person
   says so; the business metric Islestone counts entries with; the public API
-  (A37). Nothing in the browser yet: A19d brings My time, the item's Time panel
-  and the timer.
+  (A37). The browser came with A19d2.
 
 As built (A19d1, the timer on the server):
 - **One timer a person a workspace** (Islestone's decisions 262 and 263). `POST
@@ -2572,6 +2571,38 @@ As built (A19d1, the timer on the server):
   check "a day's total" now covers the running timer's read.
 - **Left out**: Islestone's business metric; the palette's Start and Stop timer
   commands (the palette offers the module's pages, not its acts); the public API (A37).
+
+As built (A19d2, time in the browser):
+- **My time** (`/pm/time`, `MyTimeView`; the rail's second entry, for
+  `pm_time.track`): the person's Monday-to-Sunday week as a grid, a row an item
+  and a column a day, with the day, item and week totals. An empty cell adds an
+  entry, a cell with one entry changes it, a cell with several lists them in a
+  sheet. The arrow keys, Home and End move between cells. The week is in
+  `?week=`; the server picks this week in `NOTIFICATIONS_TZ` when the address
+  names none, and answers 404 to whoever records no time.
+- **An item's Time panel** (`TimePanel`, on the item's page and sheet): time
+  spent, everyone's or one's own as the server answers, beside an hours
+  estimate; Add time, Start and Stop timer; the entries, one's own with Edit and
+  Delete. The item's affordances gained `time` (`view`, `track`), so a person
+  offered neither never asks for it.
+- **One dialog** (`TimeEntryDialog`) for both. A duration is read by the
+  estimate's parser, so "1h 30m", "1.5h" and "1 ч 30 мин" all work, and is shown
+  in the reader's language. The server's refusal (a full day) stays in the
+  dialog. A delete leaves the lists at once and is sent when the undo toast
+  closes.
+- **The timer bar** (`TimerBar`) stands above every page of the module's two
+  frames, `/pm` and `/admin/pm`: the item, the time counted on the server's
+  clock, Stop, and "Stopped counting at 12 hours". Islestone's sits in its
+  product's top chrome; here that bar is shared with the other products, whose
+  pages carry none of this. It takes no room while no timer is on, and is read
+  again when the window gains focus.
+- **Not here**: a way to state fewer minutes at Stop, or to discard a running
+  timer. The server takes both; Islestone's browser offers neither. The week's
+  timesheet and its status, everyone's totals and the project's billable default
+  are A20's.
+- **Tests**: `tests/rendered/pm-time.test.tsx` (both languages, axe),
+  `tests/unit/pm/time-week-grid.test.ts`, and the page's read in
+  `tests/integration/pm-time-entries.test.ts`.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
