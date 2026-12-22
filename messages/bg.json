@@ -31143,6 +31143,25 @@
             "placeThem": "Поставяне на платното",
             "dependencyAdded": "{from} вече блокира {to}.",
             "dependencyFailed": "Зависимостта не можа да бъде добавена. Опитайте отново."
+          },
+          "tools": {
+            "label": "Инструменти за платното",
+            "tidyUp": "Подреждане",
+            "tidySelection": "Подрежда избраните {count, number} фигури",
+            "tidyCanvas": "Подрежда цялото платно",
+            "leftToRight": "Отляво надясно",
+            "topToBottom": "Отгоре надолу",
+            "nothingToTidy": "Няма какво да се подрежда: фигурите вече са на място.",
+            "tidyFailed": "Платното не можа да се подреди. Опитайте отново.",
+            "export": "Изнасяне",
+            "exportSelection": "Изнася {count, plural, one {# избрана фигура} other {# избрани фигури}}",
+            "exportCanvas": "Изнася цялото платно",
+            "pngLight": "PNG, светъл фон",
+            "pngDark": "PNG, тъмен фон",
+            "svgLight": "SVG, светъл фон",
+            "svgDark": "SVG, тъмен фон",
+            "nothingToExport": "На това платно няма какво да се изнесе.",
+            "exportFailed": "Платното не можа да се изнесе. Опитайте отново."
           }
         },
         "editor": {
