@@ -1650,6 +1650,42 @@ executorRegistry.register('crm-automation-sweep', async (payload) => {
     );
 });
 
+// ── erp-crm-request-answer ───────────────────────────────────────────
+//
+// Inflect Business. ERP answers a CRM invoice request with the invoice it
+// issued (or voided since), by value, through CRM's published contract. It
+// asks nothing about CRM: CRM's own job below is not run where CRM is not held.
+
+executorRegistry.register('erp-crm-request-answer', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, outboxEventId } = payload;
+    const { runErpCrmRequestAnswer } = await import('@/lib/modules/erp/jobs');
+    const outcome = await runErpCrmRequestAnswer(payload);
+    const answered = outcome === 'ANSWERED' ? 1 : 0;
+    return makeResult('erp-crm-request-answer', startedAt, startMs, 1, answered, 1 - answered, { outcome, tenantId, outboxEventId });
+});
+
+// ── crm-invoice-issued ───────────────────────────────────────────────
+//
+// Inflect Business. CRM records that an invoice request has its invoice. The
+// admission check above runs first, so a workspace without CRM records
+// nothing. Every outcome is CRM working: an answer already applied, one for no
+// intent of this workspace, and one a person must settle are named, not failed.
+
+executorRegistry.register('crm-invoice-issued', async (message) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runCrmInvoiceIssued } = await import('@/lib/modules/crm/jobs');
+    const outcome = await runCrmInvoiceIssued(message);
+    const applied = outcome === 'LINKED' || outcome === 'IN_REVIEW' || outcome === 'HELD' || outcome === 'VOIDED' ? 1 : 0;
+    return makeResult('crm-invoice-issued', startedAt, startMs, 1, applied, 1 - applied, {
+        outcome,
+        tenantId: message.tenantId,
+        documentId: message.documentId,
+    });
+});
+
 // ── notification-dispatch ────────────────────────────────────────────
 
 executorRegistry.register('notification-dispatch', async (payload) => {

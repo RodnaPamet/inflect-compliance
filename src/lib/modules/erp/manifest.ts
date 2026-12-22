@@ -107,7 +107,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp_accounting.accounting_approve',
         'erp_accounting.filings_manage',
     ],
-    jobs: [],
+    jobs: ['erp-crm-request-answer'],
     search: [],
     taskPage: null,
 };

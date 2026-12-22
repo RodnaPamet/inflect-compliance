@@ -204,9 +204,15 @@ export function changedHandoffPreviewOf(details: Readonly<Record<string, unknown
 /** A reference's states, the reasons one waits for review, and the reasons a review is decided by: the server's. */
 export const LINK_STATE_VALUES = ['EFFECTIVE', 'IN_REVIEW', 'DISMISSED', 'SUPERSEDED'] as const;
 export type LinkStateValue = (typeof LINK_STATE_VALUES)[number];
-export const REVIEW_REASON_VALUES = ['REFERENCE_DIFFERS', 'REFERENCE_ON_ANOTHER_INTENT'] as const;
+export const REVIEW_REASON_VALUES = ['REFERENCE_DIFFERS', 'REFERENCE_ON_ANOTHER_INTENT', 'ISSUED_BY_ERP'] as const;
 export type ReviewReasonValue = (typeof REVIEW_REASON_VALUES)[number];
-export const CONFIRM_REASON_VALUES = ['PRIOR_REFERENCE_WRONG', 'DISTINCT_INVOICES', 'OTHER'] as const;
+export const CONFIRM_REASON_VALUES = ['PRIOR_REFERENCE_WRONG', 'DISTINCT_INVOICES', 'ERP_INVOICE_STANDS', 'OTHER'] as const;
+/** The confirmation that fits each reason a reference waits for. */
+const CONFIRM_FITS: Record<ReviewReasonValue, (typeof CONFIRM_REASON_VALUES)[number]> = {
+    REFERENCE_DIFFERS: 'PRIOR_REFERENCE_WRONG',
+    REFERENCE_ON_ANOTHER_INTENT: 'DISTINCT_INVOICES',
+    ISSUED_BY_ERP: 'ERP_INVOICE_STANDS',
+};
 export const DISMISS_REASON_VALUES = ['ENTERED_IN_ERROR', 'DUPLICATE', 'OTHER'] as const;
 export type ReviewDecisionValue = 'CONFIRM' | 'DISMISS';
 
@@ -226,14 +232,13 @@ export const REFERENCE_NOTE_MAX = 2000;
  * The reasons a review may be decided by, as the server judges them: a
  * confirmation names the reason that fits why the reference waits (a
  * different number replaces a wrong one; a number on another entry is a
- * different invoice), or another reason with a note; a dismissal names any
+ * different invoice; ERP's invoice is the one), or another reason with a note; a dismissal names any
  * of its own.
  */
 export function reviewReasonOptions(decision: ReviewDecisionValue | null, reviewReason: ReviewReasonValue | null): string[] {
     if (decision === 'DISMISS') return [...DISMISS_REASON_VALUES];
     if (decision !== 'CONFIRM') return [];
-    const fits = reviewReason === 'REFERENCE_DIFFERS' ? 'PRIOR_REFERENCE_WRONG' : reviewReason === 'REFERENCE_ON_ANOTHER_INTENT' ? 'DISTINCT_INVOICES' : null;
-    return fits ? [fits, 'OTHER'] : ['OTHER'];
+    return reviewReason ? [CONFIRM_FITS[reviewReason], 'OTHER'] : ['OTHER'];
 }
 
 /** The reference an entry in review waits on, if any. */

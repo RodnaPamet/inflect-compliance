@@ -242,9 +242,13 @@ describe('an executor that computes a refusal must report one', () => {
             // what became of the image and passes: a file gone or not an image
             // has no copies to make, one that cannot be read is still
             // downloaded, and a store that does not answer throws.
-            callSites: 101,
+            // 103 since `erp-crm-request-answer` and `crm-invoice-issued` (ERP
+            // answers a CRM invoice request), which refuse nothing: an answer
+            // already applied, one for no entry of the workspace and one a
+            // person must settle are named in `outcome`.
+            callSites: 103,
             carryingASignal: 19,
-            withoutASignal: 82,
+            withoutASignal: 84,
         });
     });
 

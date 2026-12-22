@@ -68,7 +68,7 @@ export const CrmInvoiceIntentReleaseBody = z
 
 /** P07.1: the review decisions and their reasons, spelled out as the usecase and the CHECK hold them. */
 export const CRM_INVOICE_REVIEW_DECISION_VALUES = ['CONFIRM', 'DISMISS'] as const;
-export const CRM_INVOICE_REVIEW_REASON_VALUES = ['PRIOR_REFERENCE_WRONG', 'DISTINCT_INVOICES', 'ENTERED_IN_ERROR', 'DUPLICATE', 'OTHER'] as const;
+export const CRM_INVOICE_REVIEW_REASON_VALUES = ['PRIOR_REFERENCE_WRONG', 'DISTINCT_INVOICES', 'ERP_INVOICE_STANDS', 'ENTERED_IN_ERROR', 'DUPLICATE', 'OTHER'] as const;
 
 /** Plan, or make, a handoff of 1 to 100 finance queue entries, in this order. */
 export const CrmInvoiceHandoffPreviewBody = z

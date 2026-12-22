@@ -387,6 +387,8 @@
     "crm-marketing-optout-push": {"owner": "CRM", "note": "P09.2a2: tells the marketing sink about one e-mail suppression, lift, withdrawal or grant from the CRM outbox, so a stop CRM later loses to a restore still stops a send."},
     "crm-marketing-sink-events": {"owner": "CRM", "note": "P09.3a: records what the marketing sink reported about the messages it accepted, each event once; a hard bounce or complaint suppresses the address, an unsubscribe withdraws consent."},
     "crm-automation-sweep": {"owner": "CRM", "note": "P11.3a: sweeps one workspace's enabled CRM rules and emits one CRM_DEAL_IDLE event per deal due a follow-up; CRM's rule action decides again before it creates one."},
+    "crm-invoice-issued": {"owner": "CRM", "note": "Records the invoice ERP issued for a CRM invoice request on CRM's own invoice intent, from the by-value answer crm-invoice-issued/1."},
+    "erp-crm-request-answer": {"owner": "ERP", "note": "Answers a CRM invoice request with the invoice ERP issued or voided for it, from the ERP outbox, by value through CRM's published contract; it reads no CRM record."},
     "module-automation-sweep-dispatch": {"owner": "PLATFORM", "note": "P11.3a: enqueues each module's automation sweep per workspace with an enabled module rule; names no module's logic."},
     "audit-pack-snapshot-encryption": {"owner": "GRC"},
     "audit-workpaper-sample-review": {"owner": "GRC"},
