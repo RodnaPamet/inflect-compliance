@@ -374,6 +374,7 @@ import PmLabelsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/labels/pag
 import PmProjectsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/projects/page';
 import PmProjectTemplatesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/project-templates/page';
 import PmIntakeSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/intake/page';
+import PmRecipientListsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/recipient-lists/page';
 import PmWorkingCalendarsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/page';
 import PmTeamWorkingCalendarSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page';
 import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
@@ -439,6 +440,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/projects': PmProjectsSettingsPage,
     '/admin/pm/project-templates': PmProjectTemplatesSettingsPage,
     '/admin/pm/intake': PmIntakeSettingsPage,
+    '/admin/pm/recipient-lists': PmRecipientListsSettingsPage,
     '/admin/pm/working-calendars': PmWorkingCalendarsSettingsPage,
     '/admin/pm/working-calendars/[teamId]': PmTeamWorkingCalendarSettingsPage,
     '/admin/privacy': PrivacyPage,
@@ -658,7 +660,7 @@ describe('audit log — paged, so an entry older than one page can be reached', 
 });
 
 describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
-    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]'] as const;
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]'] as const;
     /** A built-in membership holding `moduleRole` in the PM module. */
     const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
         makeRequestContext(role, {
@@ -681,6 +683,9 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
             expect(el.type).not.toBe(ForbiddenPage);
             if (route === '/admin/pm/intake') {
                 expect(el.props.affordances).toEqual({ view: true, triage: true, createItems: true, manage: true });
+            } else if (route === '/admin/pm/recipient-lists') {
+                // The workspace's lists, changed under `pm_admin.manage` (A12g2).
+                expect(el.props).toMatchObject({ project: null, canManage: true });
             } else if (route === '/admin/pm/project-templates') {
                 expect(el.props.templates).toEqual({ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true });
             } else {
