@@ -17,10 +17,12 @@
  *     settled: received, waiting for its next attempt, or failed.
  *   - **Holds**: only failing for 3 days, with at least 20 deliveries, puts a
  *     webhook on hold; a refused URL at once; an archived project's webhook at
- *     its next event. A person turns it On again.
- *   - **The upkeep** (`maintainWebhookDeliveries`): lapsed leases are taken back,
- *     due deliveries whose job was lost are queued again, due holds put on, and
- *     deliveries past the log's 30 days deleted.
+ *     its next event. Those who manage webhooks are told in the bell, and a
+ *     person turns it On again.
+ *   - **The upkeep** (`maintainWebhookDeliveries`), every quarter of an hour:
+ *     lapsed leases are taken back, due deliveries whose job was lost are queued
+ *     again and due holds put on. **The purge** (`purgeWebhookDeliveries`),
+ *     nightly: deliveries past the log's 30 days are deleted.
  *
  * A delivery records no event of its own. No order is promised: each payload
  * carries the item's version and `occurredAt`. Logs carry ids, codes, hosts and
@@ -43,6 +45,8 @@ import { sendWebhookRequest, type WebhookSendResult } from '@/lib/pm/webhooks/se
 import { signatureHeader } from '@/lib/pm/webhooks/signature';
 import { WEBHOOK_LIMITS } from '@/lib/pm/webhooks/types';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
+
+import { ringWebhookHeld } from './bells';
 
 /** A claimed attempt's lease: the ten seconds, and room for the settle. */
 export const WEBHOOK_LEASE_MS = 2 * 60_000;
@@ -125,7 +129,7 @@ function deliveryBody(input: Omit<Parameters<typeof serializeWebhookPayload>[0],
 
 // ─── Holds ───────────────────────────────────────────────────────────
 
-/** Put one webhook on hold, audited as the system user; whether this call did. */
+/** Put one webhook on hold, audited as the system user and told to those who manage webhooks; whether this call did. */
 async function holdInTx(db: PrismaTx, ctx: RequestContext, webhookId: string, reason: WebhookHold, now: Date): Promise<boolean> {
     if (!(await WebhookRepository.hold(db, ctx.tenantId, webhookId, reason, now))) return false;
     const row = await WebhookRepository.getById(db, ctx.tenantId, webhookId);
@@ -137,6 +141,7 @@ async function holdInTx(db: PrismaTx, ctx: RequestContext, webhookId: string, re
         detailsJson: { category: 'status_change', entityName: 'Webhook', fromStatus: 'ENABLED', toStatus: 'HELD', reason },
         metadata: { reason, host: row?.urlHost, consecutiveFailures: row?.consecutiveFailures },
     });
+    if (row) ringWebhookHeld(db, ctx, row, reason, now);
     logger.info('webhook put on hold', { component: 'pm-webhooks', webhookId, host: row?.urlHost, reason });
     return true;
 }
@@ -364,7 +369,6 @@ export interface WebhookUpkeepResult {
     leasesTakenBack: number;
     requeued: number;
     held: number;
-    purged: number;
 }
 
 /** One workspace's upkeep (the `pm-webhook-upkeep` job). `ctx` is its system context. */
@@ -372,7 +376,7 @@ export async function maintainWebhookDeliveries(ctx: RequestContext, deps: Attem
     const now = (deps.now ?? (() => new Date()))();
     const random = deps.random ?? Math.random;
     const { tenantId } = ctx;
-    const result: WebhookUpkeepResult = { leasesTakenBack: 0, requeued: 0, held: 0, purged: 0 };
+    const result: WebhookUpkeepResult = { leasesTakenBack: 0, requeued: 0, held: 0 };
 
     const requeue: Array<{ id: string; nextAttemptAt: Date | null }> = [];
     for (const row of await runInPmContext(ctx, (db) => WebhookRepository.lapsedSending(db, tenantId, now, UPKEEP_PAGE))) {
@@ -403,25 +407,31 @@ export async function maintainWebhookDeliveries(ctx: RequestContext, deps: Attem
         }
         return held;
     });
+    return result;
+}
 
+/** One workspace's delivery log past its 30 days, in bounded pages, with one counts-only audit entry (the `pm-webhook-purge` job). */
+export async function purgeWebhookDeliveries(ctx: RequestContext, now: Date = new Date()): Promise<{ purged: number }> {
+    const { tenantId } = ctx;
+    let purged = 0;
     const logEnds = new Date(now.getTime() - WEBHOOK_LIMITS.logDays * DAY_MS);
     for (let page = 0; page < PURGE_PAGES_PER_RUN; page += 1) {
         // guardrail-allow: n+1 — a bounded drain, one committed page at a time.
         const n = await runInPmContext(ctx, (db) => WebhookRepository.purgePage(db, tenantId, logEnds, PURGE_PAGE));
-        result.purged += n;
+        purged += n;
         if (n < PURGE_PAGE) break;
     }
-    if (result.purged > 0) {
+    if (purged > 0) {
         await runInPmContext(ctx, (db) =>
             logEvent(db, ctx, {
                 action: 'WEBHOOK_DELIVERIES_PURGED',
                 entityType: 'Tenant',
                 entityId: tenantId,
-                details: `Purged ${result.purged} webhook deliveries older than ${WEBHOOK_LIMITS.logDays} days`,
-                detailsJson: { category: 'data_lifecycle', operation: 'purged', model: 'WebhookDelivery', recordCount: result.purged },
-                metadata: { deliveries: result.purged, retentionDays: WEBHOOK_LIMITS.logDays },
+                details: `Purged ${purged} webhook deliveries older than ${WEBHOOK_LIMITS.logDays} days`,
+                detailsJson: { category: 'data_lifecycle', operation: 'purged', model: 'WebhookDelivery', recordCount: purged },
+                metadata: { deliveries: purged, retentionDays: WEBHOOK_LIMITS.logDays },
             }),
         );
     }
-    return result;
+    return { purged };
 }
