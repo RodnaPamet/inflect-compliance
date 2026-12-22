@@ -8,7 +8,8 @@
  * the server: the choices each kind offers, the person's choice or the
  * default, and where the workspace's settings cap it, as a disabled control
  * with the reason. A change is saved at once. Calendar sync's section (A18c) is
- * its own part, loaded only where the server offers it.
+ * its own part, loaded only where the server offers it, and so is the way to the
+ * person's linked accounts (A38d).
  */
 import type { EmailDelivery } from '@prisma/client';
 import { useTranslations } from 'next-intl';
@@ -24,14 +25,18 @@ import { useNotificationPreferences } from './use-notification-preferences';
 
 const CalendarSyncSection = dynamic(() => import('@/components/pm/calendar-sync/CalendarSyncSection').then((m) => m.CalendarSyncSection), { ssr: false });
 
+const ChatAccountsLink = dynamic(() => import('@/components/pm/chat/ChatAccountsLink').then((m) => m.ChatAccountsLink), { ssr: false });
+
 export interface NotificationPreferencesViewProps {
     initial: PreferencesData;
     /** The person may connect a calendar here: what connecting one ended with, if they just came back from it. `null` offers nothing. */
     calendarSync?: { outcome: string | null } | null;
+    /** The person may link a Slack account here. */
+    linkedAccounts?: boolean;
     back?: { smart: true };
 }
 
-export function NotificationPreferencesView({ initial, calendarSync, back }: NotificationPreferencesViewProps) {
+export function NotificationPreferencesView({ initial, calendarSync, linkedAccounts, back }: NotificationPreferencesViewProps) {
     const t = useTranslations('modules.pm.inbox');
     const { rows, loadFailed, saving, save } = useNotificationPreferences(initial);
 
@@ -73,6 +78,7 @@ export function NotificationPreferencesView({ initial, calendarSync, back }: Not
                 </table>
             </div>
             {calendarSync && <CalendarSyncSection outcome={calendarSync.outcome} />}
+            {linkedAccounts && <ChatAccountsLink />}
         </DashboardLayout>
     );
 }
