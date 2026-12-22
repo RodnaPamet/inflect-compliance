@@ -71,6 +71,12 @@ export async function viewGoalsInTx(db: PrismaTx, ctx: RequestContext): Promise<
     return { goals, initiatives: await InitiativeRepository.listLinkable(db, ctx) };
 }
 
+/** The same options for the Roadmap entry's pages (A16d: the parent and goal pickers, the goal filter), asking `pm_goals.view`. */
+export async function listViewGoals(ctx: RequestContext): Promise<{ goals: ViewGoal[]; initiatives: ViewInitiative[] }> {
+    await assertCanReadGoals(ctx);
+    return runInPmReadContext(ctx, (db) => viewGoalsInTx(db, ctx));
+}
+
 export interface ListGoalsQuery {
     status?: string;
     archived?: 'true' | 'false';

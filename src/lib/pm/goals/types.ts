@@ -188,3 +188,14 @@ export interface GoalAffordances {
     /** Name an item's goal: `pm_work_items.edit` and `pm_goals.view`. */
     setItemGoal: boolean;
 }
+
+/** What the Roadmap entry's pages offer their viewer: `goalAffordances`, and whether a project may be created for an initiative. */
+export type RoadmapAffordances = GoalAffordances & { createProject: boolean };
+
+/** A project an initiative's page may link; an archived one too, since an initiative's finished projects are usually archived. */
+export interface LinkableProject {
+    id: string;
+    name: string;
+    keyPrefix: string;
+    archived: boolean;
+}
