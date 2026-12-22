@@ -8,6 +8,7 @@
  */
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
+import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
@@ -106,4 +107,12 @@ export async function runPmPageSortKeyRebalance(payload: { tenantId: string }): 
     const { rebalanceWorkspacePageSortKeys } = await import('@/app-layer/usecases/pm/page-purge');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-sortkey-rebalance' });
     return rebalanceWorkspacePageSortKeys(ctx);
+}
+
+/** Purge one workspace's goals and initiatives deleted past the window (`pm-goal-purge`, A16). */
+export async function runPmGoalPurge(payload: { tenantId: string }): Promise<GoalPurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceGoals } = await import('@/app-layer/usecases/pm/goal-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-goal-purge' });
+    return purgeWorkspaceGoals(ctx);
 }
