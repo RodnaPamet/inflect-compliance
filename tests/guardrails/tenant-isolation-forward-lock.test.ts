@@ -52,6 +52,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpNapAuthority: 'tests/integration/erp-filings.test.ts',
     ErpIssuerRoute: 'tests/integration/erp-routing.test.ts',
     ErpRoutedSource: 'tests/integration/erp-routing.test.ts',
+    ErpCorrectionApprovalRule: 'tests/integration/erp-routing.test.ts',
     ErpSalesDocument: 'tests/integration/erp-sales-documents.test.ts',
     ErpSupplierBill: 'tests/integration/erp-supplier-bills.test.ts',
     ErpAllocation: 'tests/integration/erp-open-items.test.ts',

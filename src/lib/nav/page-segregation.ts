@@ -255,6 +255,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/stock',
     // P10.3b: its delivery-note templates.
     '/admin/crm/delivery-notes',
+    // P16.H: ERP's section of the admin console (behind the module gate).
+    '/admin/erp',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',

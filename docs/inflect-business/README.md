@@ -52,11 +52,10 @@ npx jest tests/unit/module-gate.test.ts tests/unit/module-registry.test.ts \
 |---|---|---|---|
 | U01 | Which views and actions does a signed-in role have in the reference product? | P00 (stays open) | Reference labelled public; Inflect defines its own permissions |
 | U02 | Is a sales order mandatory before invoicing? | P06 | Manual handoff with finance review |
-| U16 | Which module combinations may launch together? | P00 proposes the fallback ([module-contracts.md](module-contracts.md)); the owner approves it before any combination is enabled, first at P10 | Separate CRM, ERP, GRC and Audit workspaces; Business only after contract tests pass |
 
 ### Decided
 
-The owner answered these on 2026-12-12, each with the recommended option. The
+The owner answered these on 2026-12-12 unless a row says otherwise, each with the recommended option. The
 phase named applies the answer.
 
 | Id | Question | Applied by | Decision |
@@ -65,6 +64,7 @@ phase named applies the answer.
 | U20 | Do OWNER and ADMIN see payroll and bank data by default? | P02 | No. Payroll and bank keys are off for OWNER and ADMIN until granted explicitly, and the grant is audited |
 | U21 | Which retention period applies to each ERP record? | P14 | The statutory minimums: accounting registers, statements and tax documents 10 years, payroll records 50 years; every other record is purged 90 days after soft deletion, as today |
 | U22 | Is ERP HR the source of record, or does an HRIS stay authoritative? | P22 | The HRIS stays the record for `Employee`. ERP employment links to it by id, read-only, and never writes `Employee.status` |
+| U16 | Which modules may one organization combine? | P12 | Any mix of GRC, CRM and ERP. An audit firm's organization is refused CRM and ERP (decided 2026-12-22) |
 
 P00 depends on none of U19 to U22.
 
