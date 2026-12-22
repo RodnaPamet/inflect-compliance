@@ -38,6 +38,8 @@ export interface TemplateItemSource {
     estimatePoints?: number | null;
     estimateMinutes?: number | null;
     milestoneId?: string | null;
+    /** The goal the source names (A16b): a repeat source's only; no template carries one. */
+    goalId?: string | null;
     customFields: Readonly<Record<string, unknown>>;
     subItems: ReadonlyArray<{ title: string }>;
 }
@@ -74,6 +76,12 @@ export interface TemplateUseContext {
      * `estimate:unit`. Absent: treated as `null`.
      */
     estimateUnit?: 'POINTS' | 'HOURS' | null;
+    /**
+     * The source's goal as it is now (A16b): `live`, `archived`, or
+     * `unreadable` (the person the copy is made as may not read goals); a goal
+     * not in the map is deleted or gone. Only a repeat's source names a goal.
+     */
+    goalStates?: ReadonlyMap<string, 'live' | 'archived' | 'unreadable'>;
 }
 
 export interface TemplateProjection {
@@ -85,12 +93,13 @@ export interface TemplateProjection {
     assigneeId: string | null;
     dueDate: string | null;
     milestoneId: string | null;
+    goalId: string | null;
     /** At most one is set, unless the request named both: the column of the team's current unit. */
     estimatePoints: number | null;
     estimateMinutes: number | null;
     customFields: Record<string, unknown>;
     subItems: Array<{ title: string }>;
-    /** What the template held that the project no longer takes (`label:<id>`, `assignee:<id>`, `field:<id>`, `estimate:unit`). */
+    /** What the template held that the project no longer takes (`label:<id>`, `assignee:<id>`, `field:<id>`, `goal:<why>`, `estimate:unit`). */
     skipped: string[];
 }
 
@@ -139,6 +148,15 @@ export function templateToCreateInput(source: TemplateItemSource, body: Template
     }
     Object.assign(customFields, body.customFields ?? {});
 
+    // A goal no longer linkable is skipped and named, never a refusal (A16b):
+    // `goal:deleted`, `goal:archived`, `goal:unreadable`.
+    let goalId: string | null = null;
+    if (source.goalId) {
+        const state = use.goalStates?.get(source.goalId);
+        if (state === 'live') goalId = source.goalId;
+        else skipped.push(`goal:${state ?? 'deleted'}`);
+    }
+
     // The estimate (A19a; Islestone's decision 258): the request's wins; else
     // the source's value in the column of the team's CURRENT unit. A source
     // whose only value is in the other column (or a team that does not
@@ -169,6 +187,7 @@ export function templateToCreateInput(source: TemplateItemSource, body: Template
         assigneeId,
         dueDate,
         milestoneId: body.milestoneId !== undefined ? body.milestoneId : (source.milestoneId ?? null),
+        goalId,
         estimatePoints,
         estimateMinutes,
         customFields,
