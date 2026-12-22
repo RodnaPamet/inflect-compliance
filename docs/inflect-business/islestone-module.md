@@ -2318,6 +2318,15 @@ As built (A14c, the calendars' pages and a project's due date in the browser):
   registries. Islestone's end-to-end test (`working-calendars.spec.ts`) is not
   ported: the module has no end-to-end tests here yet.
 
+As built (A12a, My Work's "Waiting on me"; A12 is Islestone's 2.7c to 2.7e and
+the section of its 2.7a, in parts: a, this; b, the module's bells; then
+mentions; preferences and the digest; the Inbox page; recipient lists and
+retention):
+- **My Work** has Islestone's section, second after "Assigned to me": the open
+  items that wait on the reader, `waitingOnId=me` (the server reads the
+  caller, as `watching=me` does; `me` joins ids and `none`). A waiting-on
+  write reads those lists again, since the browser cannot place the row.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
