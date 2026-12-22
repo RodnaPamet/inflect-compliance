@@ -261,6 +261,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'CustomField.name': "A PM module project's custom field's name.",
     'CustomFieldOption.name': "A PM module custom field option's name.",
     'SavedView.name': "A PM module saved view's name, chosen by the person who saved it.",
+    'Dashboard.name': "A PM module dashboard's name, chosen by the person who saved it.",
     'Cycle.name': "A PM module cycle's optional name.",
     'Milestone.name': "A PM module project milestone's name.",
     'WorkItemTemplate.name': "A PM module project item template's name.",
