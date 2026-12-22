@@ -613,6 +613,52 @@ describe('Projects', () => {
         expect(mockToasts).toContainEqual({ kind: 'warning', message: 'The template named things this workspace does not have, so they were left out: Spike, Ops' });
     });
 
+    const INITIATIVES = { initiatives: [{ id: 'i-1', name: 'Self-serve checkout' }, { id: 'i-2', name: 'Faster onboarding' }] };
+
+    it("shows each project's initiative to a reader of goals, and changes it through the project's own route (A16d)", async () => {
+        mockReads['/pm/projects?includeArchived=true'] = [{ ...PROJECTS[0], initiativeId: 'i-1' }, { ...PROJECTS[1], initiativeId: 'i-gone' }];
+        mockReads['/pm/initiatives'] = INITIATIVES;
+        mockSend.mockResolvedValue({});
+        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} goals={{ view: true, linkProject: true }} />);
+        const row = (await screen.findByRole('link', { name: 'Islands' })).closest('tr')!;
+        expect(await within(row).findByText('Self-serve checkout')).toBeInTheDocument();
+        // One archived or deleted since is not listed by name.
+        expect(within(screen.getByRole('link', { name: 'Old' }).closest('tr')!).getByText('An initiative no longer offered')).toBeInTheDocument();
+        fireEvent.click(within(row).getByRole('button', { name: 'Change the initiative of Islands' }));
+        const dialog = screen.getByRole('dialog', { name: 'Initiative of Islands' });
+        expect(await axe(dialog)).toHaveNoViolations();
+        await userEvent.click(document.getElementById('pm-project-change-initiative-input')!);
+        await userEvent.click(await screen.findByRole('option', { name: 'Faster onboarding' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PUT', '/api/t/acme/pm/projects/p-1/initiative', { initiativeId: 'i-2' }));
+        expect(mockToasts).toContainEqual({ kind: 'success', message: 'Initiative of Islands saved' });
+    });
+
+    it('creates a project in an initiative, and shows and reads none without the goals keys (A16d)', async () => {
+        mockReads['/pm/initiatives'] = INITIATIVES;
+        mockSend.mockResolvedValue({ id: 'p-3', teamId: 'team-1', name: 'Growth app', keyPrefix: 'GRO', version: 1, archivedAt: null });
+        const { unmount } = renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} goals={{ view: true, linkProject: false }} />);
+        await screen.findByRole('link', { name: 'Islands' });
+        expect(screen.queryByRole('button', { name: /^Change the initiative/ })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+        const dialog = screen.getByRole('dialog');
+        await waitFor(() => expect(document.getElementById('pm-project-initiative-input')).not.toBeNull());
+        await userEvent.click(document.getElementById('pm-project-initiative-input')!);
+        await userEvent.click(await screen.findByRole('option', { name: 'Self-serve checkout' }));
+        fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Growth app' } });
+        fireEvent.change(within(dialog).getByLabelText(/Key prefix/), { target: { value: 'GRO' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create project' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects', { teamId: 'team-1', name: 'Growth app', keyPrefix: 'GRO', initiativeId: 'i-1' }));
+        unmount();
+
+        delete mockReads['/pm/initiatives'];
+        renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
+        await screen.findByRole('link', { name: 'Islands' });
+        expect(screen.queryByRole('columnheader', { name: 'Initiative' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+        expect(document.getElementById('pm-project-initiative-input')).toBeNull();
+    });
+
     it("offers a live project's fields to a reader who may define them (A5c)", async () => {
         renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
         expect(await screen.findByRole('button', { name: 'Fields of Islands' })).toBeInTheDocument();
