@@ -38,8 +38,10 @@ import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
+import { ringWatchers } from './bells';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { applyStateAudit, assertParentAllowed, getWorkItem, sortKeyForPosition } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -165,6 +167,7 @@ export async function reparentWorkItem(ctx: RequestContext, id: string, input: {
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['parentId'] },
                 metadata: { fromParentId: item.parentId, toParentId: input.parentId },
             });
+            ringWatchers(db, ctx, id, 'updated', watchPhrase(input.parentId ? 'nested' : 'unnested'));
         }),
     );
     return getWorkItem(ctx, id);
@@ -251,6 +254,7 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['projectId'] },
                 metadata: { fromProjectId: item.projectId, toProjectId: dest.id, fromKey, toKey, movedCount: rows.length, stateRemapped, clearedCustomFieldValues },
             });
+            ringWatchers(db, ctx, id, 'updated', watchPhrase('moved', { from: fromKey, to: toKey }));
             return { fromKey, toKey, movedCount: rows.length };
         }),
     );
