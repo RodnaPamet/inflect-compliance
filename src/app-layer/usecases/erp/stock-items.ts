@@ -66,9 +66,9 @@ function stockItemView(row: StockItemRow): ErpStockItemView {
 
 // ─── Reading ────────────────────────────────────────────────────────────────
 
-/** The goods of the workspace, with how each is counted and tracked. */
+/** The goods of the workspace, with how each is counted and tracked; `ids` reads the named ones. */
 export async function listErpStockItems(
-    ctx: RequestContext, query: { q?: string; status?: 'ACTIVE' | 'ARCHIVED'; cursor?: string; pageSize?: number } = {},
+    ctx: RequestContext, query: { q?: string; status?: 'ACTIVE' | 'ARCHIVED'; ids?: readonly string[]; cursor?: string; pageSize?: number } = {},
 ): Promise<{ items: ErpStockItemView[]; nextCursor: string | null }> {
     await assertErpInventory(ctx, 'view', 'ErpItem');
     const take = erpPageSize(query.pageSize);
@@ -78,6 +78,7 @@ export async function listErpStockItems(
             where: {
                 tenantId: ctx.tenantId,
                 itemKind: 'GOODS',
+                ...(query.ids ? { id: { in: query.ids.filter(isErpRecordId) } } : {}),
                 ...(query.status ? { status: query.status } : {}),
                 ...(key ? { OR: [{ itemLabelKey: { contains: key } }, { sku: { contains: query.q?.trim() ?? '', mode: 'insensitive' } }] } : {}),
             },

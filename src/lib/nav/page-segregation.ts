@@ -157,11 +157,14 @@ export const MAIN_PAGES: readonly string[] = [
     '/dashboard',
     '/erp',
     '/erp/accounting',
+    // P25.2c: stock and the clerk's warehouse page, rail destinations.
+    '/erp/inventory',
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
     // P25.3d2: the direct sales orders, a rail destination.
     '/erp/sales-orders',
+    '/erp/warehouse',
     '/evidence',
     '/findings',
     '/framework-updates',

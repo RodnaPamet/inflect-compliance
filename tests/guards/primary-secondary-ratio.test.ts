@@ -740,7 +740,14 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // Three surfaces, one primary each: "Sales order" on the list's header,
 // "Outlet" on the outlets page's, and the confirm button of `ActDialog`, the
 // one frame all eight of an order's dialogs and the outlet form share.
-const MAX_PRIMARY_COUNT = 244;
+//
+// 2026-12-22 — Inflect Business P25.2c ERP stock and warehouse screens: 244 ->
+// 248. Four primaries are earned: the confirm of the one dialog shell every
+// stock act uses, "Correction" and "Warehouse" (the header create of two
+// views, never on screen together), and the clerk's one submit on the
+// warehouse page. Every trigger in a sheet, and that page's start over, are
+// secondary or ghost.
+const MAX_PRIMARY_COUNT = 248;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -29,7 +29,13 @@ export const ErpBinCreateBody = z.object({ binCode: z.string().max(30), binUse: 
 export const ErpBinUpdateBody = z.object({ expectedVersion: version, active: z.boolean() }).strict();
 
 export const ErpStockItemListQuery = z
-    .object({ q: z.string().max(200).optional(), status: z.enum(['ACTIVE', 'ARCHIVED']).optional(), ...page })
+    .object({
+        q: z.string().max(200).optional(),
+        status: z.enum(['ACTIVE', 'ARCHIVED']).optional(),
+        /** Named items, separated by commas: a page's worth, for a screen that holds ids and needs names. */
+        ids: z.string().max(6500).transform((v) => v.split(',')).pipe(z.array(id).min(1).max(100)).optional(),
+        ...page,
+    })
     .strip();
 
 export const ErpItemStockRuleBody = z

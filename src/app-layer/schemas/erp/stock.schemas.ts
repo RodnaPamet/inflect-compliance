@@ -165,7 +165,8 @@ export const ErpStockDecisionListQuery = z
     .object({ warehouseId: id.optional(), status: z.enum(['PREPARED', 'APPROVED', 'REJECTED']).optional(), ...page })
     .strip();
 export const ErpStockBalanceListQuery = z.object({ warehouseId: id.optional(), binId: id.optional(), itemId: id.optional(), ...page }).strip();
-export const ErpStockReservationListQuery = z.object({ warehouseId: id.optional(), itemId: id.optional(), ...page }).strip();
+export const ErpStockReservationListQuery = z.object({ warehouseId: id.optional(), itemId: id.optional(), sourceId: id.optional(), ...page }).strip();
+export const ErpStockOverviewQuery = z.object({ warehouseId: id.optional(), q: z.string().max(200).optional(), ...page }).strip();
 export const ErpStockAvailabilityQuery = z.object({ itemId: id, warehouseId: id.optional() }).strip();
 export const ErpStockMovementListQuery = z
     .object({ warehouseId: id.optional(), itemId: id.optional(), kind: z.enum(ERP_STOCK_MOVEMENT_KINDS).optional(), sourceId: id.optional(), ...page })

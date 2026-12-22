@@ -78,7 +78,7 @@ export async function getErpStockAvailability(ctx: RequestContext, query: { item
     return runInTenantContext(ctx, async (db) => {
         const item = await db.erpItem.findFirst({
             where: { tenantId: ctx.tenantId, id: query.itemId },
-            select: { id: true, sku: true, unit: { select: { unitCode: true } }, stockRule: { select: { tracking: true, expiryTracked: true } } },
+            select: { id: true, sku: true, itemLabel: true, unit: { select: { unitCode: true } }, stockRule: { select: { tracking: true, expiryTracked: true } } },
         });
         if (!item) throw notFound('Item not found.');
         const warehouses = await warehousesWithWriter(db, ctx, query.warehouseId);
@@ -132,7 +132,7 @@ export async function getErpStockAvailability(ctx: RequestContext, query: { item
         const total = (of: (row: StockAvailabilityRow) => string | null | undefined): string =>
             formatQuantity(answer.reduce((sum, row) => sum + quantityOf(of(row) ?? '0'), BigInt(0)));
         return {
-            item: { id: item.id, sku: item.sku, unitCode: item.unit.unitCode, tracking: item.stockRule?.tracking ?? 'NONE', expiryTracked: item.stockRule?.expiryTracked ?? false },
+            item: { id: item.id, sku: item.sku, itemLabel: item.itemLabel, unitCode: item.unit.unitCode, tracking: item.stockRule?.tracking ?? 'NONE', expiryTracked: item.stockRule?.expiryTracked ?? false },
             warehouses: answer,
             /** Over the warehouses listed. A frozen one is on hand and promises nothing, so it is in no `available`. */
             totals: {
@@ -181,8 +181,8 @@ export async function listErpStockBalances(ctx: RequestContext, query: { warehou
     });
 }
 
-/** What is still held, oldest first. */
-export async function listErpStockReservations(ctx: RequestContext, query: { warehouseId?: string; itemId?: string } & PageQuery = {}) {
+/** What is still held, oldest first; `sourceId` reads what one order holds. */
+export async function listErpStockReservations(ctx: RequestContext, query: { warehouseId?: string; itemId?: string; sourceId?: string } & PageQuery = {}) {
     await assertErpInventory(ctx, 'view', 'ErpStockReservation', query.warehouseId ?? '-');
     const take = erpPageSize(query.pageSize);
     return runInTenantContext(ctx, async (db) => {
@@ -190,10 +190,11 @@ export async function listErpStockReservations(ctx: RequestContext, query: { war
             `SELECT r."id" FROM "ErpStockReservation" r
               WHERE r."tenantId" = $1 AND r."quantity" > r."consumed" + r."released"
                 AND ($2::text IS NULL OR r."warehouseId" = $2) AND ($3::text IS NULL OR r."itemId" = $3)
+                AND ($5::text IS NULL OR r."sourceId" = $5)
                 AND ($4::text IS NULL OR (r."createdAt", r."id") >
                      (SELECT c."createdAt", c."id" FROM "ErpStockReservation" c WHERE c."tenantId" = $1 AND c."id" = $4))
               ORDER BY r."createdAt", r."id" LIMIT ${take + 1}`,
-            ctx.tenantId, query.warehouseId ?? null, query.itemId ?? null, query.cursor ?? null,
+            ctx.tenantId, query.warehouseId ?? null, query.itemId ?? null, query.cursor ?? null, query.sourceId ?? null,
         );
         const rows = await db.erpStockReservation.findMany({
             where: { tenantId: ctx.tenantId, id: { in: open.slice(0, take).map((r) => r.id) } },

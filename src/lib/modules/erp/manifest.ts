@@ -10,7 +10,19 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     owner: 'ERP product lead',
     root: 'erp',
     home: 'erp',
-    pages: ['erp', 'erp/accounting', 'erp/journals', 'erp/journals/[journalId]', 'erp/ledger', 'erp/ledger/accounts/[accountId]', 'erp/sales-orders', 'erp/sales-orders/deliveries', 'erp/sales-orders/outlets'],
+    pages: [
+        'erp',
+        'erp/accounting',
+        'erp/inventory',
+        'erp/journals',
+        'erp/journals/[journalId]',
+        'erp/ledger',
+        'erp/ledger/accounts/[accountId]',
+        'erp/sales-orders',
+        'erp/sales-orders/deliveries',
+        'erp/sales-orders/outlets',
+        'erp/warehouse',
+    ],
     apis: [
         'erp/access',
         'erp/accounting',
@@ -72,6 +84,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/inventory/relocations',
         'erp/inventory/reservations',
         'erp/inventory/reservations/release',
+        'erp/inventory/stock',
         'erp/inventory/transfers',
         'erp/inventory/transfers/[transferId]',
         'erp/inventory/transfers/[transferId]/receipts',
@@ -167,6 +180,8 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         { href: 'erp/ledger', labelKey: 'erp.nav.ledger' },
         { href: 'erp/journals', labelKey: 'erp.nav.journals' },
         { href: 'erp/sales-orders', labelKey: 'erp.nav.salesOrders', permission: 'erp_inventory.view' },
+        { href: 'erp/inventory', labelKey: 'erp.nav.inventory', permission: 'erp_inventory.view' },
+        { href: 'erp/warehouse', labelKey: 'erp.nav.warehouse', permission: 'erp_inventory.view' },
     ],
     // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
     // included; an OWNER grants them to a member (`RESTRICTED_PERMISSION_KEYS`).

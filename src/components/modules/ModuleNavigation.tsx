@@ -38,6 +38,7 @@ import {
     MoneyBills2,
     Msgs,
     OfficeBuilding,
+    PaperPlane,
     Receipt2,
     ShieldCheck,
     SquareCheck,
@@ -79,7 +80,9 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/accounting': Receipt2,
     'erp/ledger': Book2,
     'erp/journals': BulletList,
-    'erp/sales-orders': BoxArchive,
+    'erp/sales-orders': PaperPlane,
+    'erp/inventory': BoxArchive,
+    'erp/warehouse': SquareCheck,
     pm: SquareLayoutGrid5,
 };
 
