@@ -34,7 +34,8 @@
  *     wrote with another scheme is neither rendered nor followed, and the
  *     server's projection drops the mark (`./projection.ts`).
  *
- * Images join with A32 and raise `PAGE_SCHEMA_REVISION`. Adding a node needs no
+ * An image (A32h, Islestone's 4.4c) names one of the page's own embedded files by
+ * id. `PAGE_SCHEMA_REVISION` is 3 since it. Adding a node needs no
  * change to a stored state. The projections record the revision they were
  * built with (`PageContent.schemaRevision`).
  *
@@ -55,7 +56,7 @@ import { PersonMention, hardenedLink } from '../item-text-schema';
 import { isRefId } from '../ref-id';
 
 /** The node set's revision. Bump with any change to the extensions below. */
-export const PAGE_SCHEMA_REVISION = 2;
+export const PAGE_SCHEMA_REVISION = 3;
 
 /** The Yjs fragment a page's content lives in (Collaboration's default). */
 export const PAGE_FRAGMENT = 'default';
@@ -175,6 +176,48 @@ export const WorkItemEmbed = referenceNode('workItemEmbed', 'div', true);
 /** Another page, by id: shown with its current title. */
 export const PageLink = referenceNode('pageLink', 'span', false);
 
+/** The image node's name, as the document stores it. */
+export const PAGE_IMAGE = 'image';
+
+/**
+ * An image in a page (A32h; Islestone's decision 457, its ADR 0005 §6.7): a block
+ * atom that names one embedded file of the same page by id and holds nothing
+ * else. No `src`, `alt` or `title` is ever stored or parsed, so no URL and no
+ * `data:` URI enters a page through it: a pasted `<img>` is not one. The browser
+ * draws the file's preview copy from the page's own route; the collaboration
+ * server drops a node whose id is not one of the page's embedded files. Nothing
+ * in it is text. Islestone extends Tiptap's image node and replaces all of it;
+ * this one is written out, so no package is added.
+ */
+export const PageImage = Node.create({
+    name: PAGE_IMAGE,
+    group: 'block',
+    atom: true,
+    selectable: true,
+    draggable: true,
+    addAttributes() {
+        return {
+            attachmentId: {
+                default: null,
+                parseHTML: (el: HTMLElement) => {
+                    const id = el.getAttribute('data-attachment-id');
+                    return isRefId(id) ? id : null;
+                },
+                renderHTML: (attrs: { attachmentId?: unknown }) => (isRefId(attrs.attachmentId) ? { 'data-attachment-id': attrs.attachmentId } : {}),
+            },
+        };
+    },
+    parseHTML() {
+        return [{ tag: 'figure[data-page-image]' }];
+    },
+    renderHTML({ HTMLAttributes }) {
+        return ['figure', mergeAttributes(HTMLAttributes, { 'data-page-image': '' })];
+    },
+    renderText() {
+        return '';
+    },
+});
+
 /** Every node, mark and attribute a page may hold (decision 351). The editor binds history to Yjs, so Tiptap's own undo is off. */
 export function pageSchemaExtensions(): Extensions {
     return [
@@ -197,5 +240,6 @@ export function pageSchemaExtensions(): Extensions {
         WorkItemMention,
         WorkItemEmbed,
         PageLink,
+        PageImage,
     ];
 }
