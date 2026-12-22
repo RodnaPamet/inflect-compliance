@@ -13,7 +13,7 @@
  *   - A person's week summed (A20a) reads the person's index, a page of weeks one
  *     lateral read of it each.
  *
- * The totals, the export and the frozen rates arrive with A20b.
+ * Time totals (A20b) and the export (A20d) read a window of dates here too.
  */
 import { Prisma, type BillableRateLevel, type TimeEntrySource } from '@prisma/client';
 
