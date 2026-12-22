@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getTenantCtx } from '@/app-layer/context';
 import { getCrmPerson } from '@/app-layer/usecases/crm/people';
-import { holdsCrmKey } from '@/app-layer/usecases/crm/policy';
+import { holdsCrmKey, maySwitchRecordVisibility } from '@/app-layer/usecases/crm/policy';
 import { listCrmTimeline } from '@/app-layer/usecases/crm/timeline';
 import { NotFoundError } from '@/lib/errors/types';
 import { personRowOf, timelineRowOf } from '../../_shared/crm-ui';
@@ -36,6 +36,7 @@ export default async function CrmPersonPage({ params }: { params: Promise<{ tena
             timeline={timeline.items.map(timelineRowOf)}
             timelineCapped={timeline.nextCursor !== null}
             mayEdit={mayEdit}
+            visibilityLock={maySwitchRecordVisibility(ctx, person) ? null : 'NOT_YOURS'}
         />
     );
 }

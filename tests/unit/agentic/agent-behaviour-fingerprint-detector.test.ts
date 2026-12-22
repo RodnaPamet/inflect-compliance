@@ -7,20 +7,24 @@
  *     baseline days around it is flagged — precision on baseline days is the
  *     roadmap's eval;
  *   - no verdict without a baseline (LEARNING, never a finding);
- *   - a flat history cannot make every deviation infinite (σ floor);
+ *   - a flat history cannot make every deviation infinite (spread floor);
  *   - a quiet agent's tripling is not an anomaly (absolute delta);
  *   - only upward departures score;
+ *   - one unusual day among the learning days hides nothing after it;
+ *   - an uneven agent's ordinary busy day is not a new peak, and not an anomaly;
  *   - the detector does not learn from the anomaly (inBaseline=false);
- *   - only the most recent BASELINE_MAX_DAYS judge, whatever order they arrive in;
+ *   - only the most recent BASELINE_PEAK_DAYS judge, whatever order they arrive in;
  *   - a change a person ACCEPTED on the breaker re-baselines the fingerprint, and
  *     only a person's epoch does — a latch's row-creation default does not.
  */
 import {
     BASELINE_MAX_DAYS,
     BASELINE_MIN_DAYS,
+    BASELINE_PEAK_DAYS,
     baselineDaysSinceEpoch,
     buildFeatures,
     FINGERPRINT_FEATURES,
+    PEAK_MULTIPLE,
     personSetBaselineEpoch,
     previousUtcDay,
     scoreDay,
@@ -122,7 +126,7 @@ describe('false-positive suppressions', () => {
         buildFeatures({ readCalls: 10, modelCalls: 5, activeHours: 2, ...overrides });
     const flatBaseline = Array.from({ length: 20 }, (_, i) => ({ day: dayKey(i), features: flat({}) }));
 
-    it('a flat history does not make a one-unit change infinite (σ floor)', () => {
+    it('a flat history does not make a one-unit change infinite (spread floor)', () => {
         const r = scoreDay({ today: flat({ readCalls: 11 }), baseline: flatBaseline });
         expect(r.verdict).toBe('STEADY');
         for (const reading of r.readings) expect(Number.isFinite(reading.z)).toBe(true);
@@ -154,20 +158,70 @@ describe('the detector does not learn from the anomaly', () => {
     });
 });
 
+describe('one unusual day among the learning days', () => {
+    const rand = lcg(11);
+    const days = Array.from({ length: BASELINE_MAX_DAYS }, (_, i) => ({ day: dayKey(i), features: normalDay(rand) }));
+    const usual = days.reduce((s, d) => s + d.features.readCalls, 0) / days.length;
+    const withSpike = days.map((d, i) =>
+        i === 10 ? { ...d, features: { ...d.features, readCalls: Math.round(usual * 8) } } : d,
+    );
+    const tripled = { ...days[0].features, readCalls: Math.round(usual * 3) };
+
+    it('does not hide a tripled day after it', () => {
+        const clean = scoreDay({ today: tripled, baseline: days });
+        const spiked = scoreDay({ today: tripled, baseline: withSpike });
+        expect(clean.verdict).toBe('ANOMALOUS');
+        expect(spiked.verdict).toBe('ANOMALOUS');
+        expect(spiked.drivers.map((d) => d.feature)).toEqual(['readCalls']);
+    });
+
+    it('a second such day in the window is a level the agent reaches, so the same day is not a new peak', () => {
+        const twice = withSpike.map((d, i) =>
+            i === 20 ? { ...d, features: { ...d.features, readCalls: Math.round(usual * 8) } } : d,
+        );
+        const r = scoreDay({ today: tripled, baseline: twice });
+        expect(r.verdict).toBe('STEADY');
+        expect(r.readings.find((x) => x.feature === 'readCalls')!.z).toBeGreaterThanOrEqual(Z_FINDING);
+    });
+});
+
+describe('the new-peak condition', () => {
+    // Uneven by nature: 20 reads on most days, 90 on every fifth.
+    const uneven = Array.from({ length: 40 }, (_, i) => ({
+        day: dayKey(i),
+        features: buildFeatures({ readCalls: i % 5 === 0 ? 90 : 20, activeHours: 2 }),
+    }));
+    const judge = (readCalls: number) => scoreDay({ today: buildFeatures({ readCalls, activeHours: 2 }), baseline: uneven });
+
+    it('an ordinary busy day is steady however high its z', () => {
+        const r = judge(90);
+        expect(r.readings.find((x) => x.feature === 'readCalls')!.z).toBeGreaterThanOrEqual(Z_LATCH);
+        expect(r.verdict).toBe('STEADY');
+    });
+
+    it('a day PEAK_MULTIPLE times the busy days is anomalous', () => {
+        expect(judge(90 * PEAK_MULTIPLE - 1).verdict).toBe('STEADY');
+        expect(judge(90 * PEAK_MULTIPLE).verdict).toBe('ANOMALOUS');
+    });
+});
+
 describe('the baseline window', () => {
-    it('uses only the most recent BASELINE_MAX_DAYS, whatever order they arrive in', () => {
-        const old = Array.from({ length: 40 }, (_, i) => ({
-            day: dayKey(i),
-            features: buildFeatures({ readCalls: 1000, activeHours: 1 }),
-        }));
-        const recent = Array.from({ length: BASELINE_MAX_DAYS }, (_, i) => ({
-            day: dayKey(100 + i),
-            features: buildFeatures({ readCalls: 100, activeHours: 1 }),
-        }));
-        const shuffled = [...recent, ...old].reverse();
-        const r = scoreDay({ today: buildFeatures({ readCalls: 1000, activeHours: 1 }), baseline: shuffled });
+    const block = (from: number, length: number, readCalls: number) =>
+        Array.from({ length }, (_, i) => ({ day: dayKey(from + i), features: buildFeatures({ readCalls, activeHours: 1 }) }));
+    const today = buildFeatures({ readCalls: 1000, activeHours: 1 });
+
+    it('uses only the most recent BASELINE_PEAK_DAYS, whatever order they arrive in', () => {
+        const baseline = [...block(100, BASELINE_PEAK_DAYS, 100), ...block(0, 40, 1000)].reverse();
+        const r = scoreDay({ today, baseline });
         expect(r.baselineDays).toBe(BASELINE_MAX_DAYS);
         expect(r.verdict).toBe('ANOMALOUS');
+    });
+
+    it('a load the agent carried inside those days is not a new peak, though the median has moved on', () => {
+        const baseline = [...block(100, BASELINE_MAX_DAYS, 100), ...block(60, 40, 1000)];
+        const r = scoreDay({ today, baseline });
+        expect(r.readings.find((x) => x.feature === 'readCalls')).toMatchObject({ median: 100, driving: false });
+        expect(r.verdict).toBe('STEADY');
     });
 });
 

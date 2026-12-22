@@ -75,6 +75,26 @@ matched rule, which fires the real side effect for the rule's
 and marks the execution `SUCCEEDED`/`FAILED` accordingly — see
 "Extending the dispatcher" below.
 
+**A rule acts as one person.** `actingUserIdOf`
+(`src/app-layer/automation/acting-person.ts`) is
+`AutomationRule.decidedByUserId`, else the author. Changing what a rule does
+(its trigger, conditions, schedule, action or the action's settings) or
+turning it on makes the person who did so the one it acts as. A rename, a
+priority change, a pause and a change to the steps after it do not. Their
+membership and permissions are read when the rule fires, so a task it creates,
+a status it changes and an agent run it starts all happen under their current
+authority. A module's rule acts as its author and is not covered.
+
+**A webhook rule's credentials are sealed.** The address and the header values
+are stored in `AutomationRule.webhookDestinationEncrypted`, the signing key in
+`webhookSecretEncrypted`. `actionConfigJson`, every read, the audit trail and
+the execution history hold the address's origin and the header names only. A
+masked value sent back in an edit keeps the stored one; a stored header value
+is kept only for the same host. Rules stored before that are sealed by their
+next edit or by the daily `data-lifecycle` job (`webhook-backfill.ts`).
+A value found in clear beside a sealed one was written by a build that does not
+know the sealed column: it is the newer one, so it is used, and sealed the same way.
+
 **Sub-flow groups are canvas nesting.** `INVOKE_SUBFLOW` names a group node
 by its `nodeKey` (`targetGroupId`, chosen in the rule builder from the
 tenant's groups on live automation canvases). The subflow dispatcher starts

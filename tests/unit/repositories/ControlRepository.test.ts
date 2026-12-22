@@ -61,6 +61,8 @@ function freshDb() {
         fileRecord: {
             findFirst: jest.fn(),
         },
+        // `holdForAttach`: every file asked for is still there.
+        $queryRaw: jest.fn(async (_sql: unknown, _tenantId: string, ids: string[]) => ids.map((id) => ({ id }))),
         asset: {
             findFirst: jest.fn(),
         },

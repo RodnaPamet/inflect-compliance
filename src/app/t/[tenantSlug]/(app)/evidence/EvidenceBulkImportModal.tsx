@@ -79,6 +79,20 @@ const IMPORT_STATE_LABEL: Record<string, ImportStateLabel> = {
     failed: 'failed',
 };
 
+/** Why the import job skipped a file, as the list of skipped files says it. */
+const SKIP_REASON_KEY = {
+    'file-too-large': 'fileTooLarge',
+    'extension-not-allowed': 'extensionNotAllowed',
+    'unsafe-path': 'unsafePath',
+    'zip-bomb-ratio': 'compressionRatio',
+} as const;
+
+function skipReasonKey(reason: string): (typeof SKIP_REASON_KEY)[keyof typeof SKIP_REASON_KEY] | 'other' {
+    return Object.hasOwn(SKIP_REASON_KEY, reason)
+        ? SKIP_REASON_KEY[reason as keyof typeof SKIP_REASON_KEY]
+        : 'other';
+}
+
 interface ImportProgress {
     extracted: number;
     skipped: number;
@@ -316,6 +330,7 @@ export function EvidenceBulkImportModal({
             ? (status.progress as ImportProgress)
             : null;
     const result = status?.result?.details ?? null;
+    const skippedFiles = result?.skipReasons ?? [];
     const isTerminal =
         status?.state === 'completed' || status?.state === 'failed';
 
@@ -435,6 +450,23 @@ export function EvidenceBulkImportModal({
                                             {tx('bulkImport.firstError', { error: result.firstError })}
                                         </li>
                                     )}
+                                </ul>
+                            )}
+                            {isTerminal && skippedFiles.length > 0 && (
+                                <ul
+                                    id="bulk-import-skipped-files"
+                                    className="mt-2 max-h-40 space-y-0.5 overflow-y-auto text-xs text-content-muted"
+                                >
+                                    {skippedFiles.map((file, i) => (
+                                        <li key={`${i}-${file.path}`} className="break-words">
+                                            {tx('bulkImport.skippedFile', {
+                                                path: file.path,
+                                                reason: tx(
+                                                    `bulkImport.skipReasons.${skipReasonKey(file.reason)}`,
+                                                ),
+                                            })}
+                                        </li>
+                                    ))}
                                 </ul>
                             )}
                             {status?.state === 'failed' && (

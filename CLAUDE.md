@@ -618,7 +618,11 @@ ONE person out — per-user or one device — of an OWNER or AI_ADMIN needs
 `admin.owner_management`, as deactivating one does
 (`assertMayRevokeSessionsOf`, `REVOKING_OWNER_MANAGED_SESSIONS_IS_OWNER_TIER`;
 owner decision, 2026-10-25); Revoke All does not ask it, being the incident
-lever.
+lever. Both, and a workspace's removal from its organization, end EVERY session
+only of a person this workspace may reach that far (`splitByReach`, Epic 1
+"Membership creation is explicit"); for anybody else they stamp only the
+`UserSession` rows opened for this workspace, bump nothing, and say so
+(`reach: 'THIS_WORKSPACE'`, `usersLimitedToThisWorkspace`).
 
 **An open stream answers to the authority that opened it.** A
 `text/event-stream` response outlives the check that admitted it, so the bell's
@@ -960,6 +964,31 @@ allowlisted in `tests/guardrails/no-auto-join.test.ts` with a
 one-line reason; a ninth-not-listed site fails CI. `OrgMembership` has
 its own `ALLOWLISTED_ORG_MEMBERSHIP_SITES` list in the same file.
 
+**SCIM invites a person who already has an account.** `POST /Users` makes an
+ACTIVE membership only for a new account, for an earlier membership here, or
+for an ACTIVE member of another workspace of the same organization. Anybody
+else gets an invitation (`usecases/scim-invited-users.ts`): the `TenantInvite`,
+marked `scimProvisionedAt`, is the SCIM resource, its id stays the person's
+after they join, and it says `active: false` until they accept. Not an INVITED
+membership: `resolveTenantContext` refuses only DEACTIVATED and REMOVED. The
+answer is built from the request and the invitation, never from the account,
+and signing in does not redeem it (the link does).
+
+**A membership does not say the person agreed to it; `acceptedAt` does.**
+`TenantMembership.acceptedAt` is set only by the person's own act (a redeemed
+link, creating the workspace, signing up with it; an invitation redeemed at
+sign-in counts only for somebody who belongs to no other customer) or copied
+from the organization's row. SSO JIT, a SCIM-made account and a direct
+organization add leave it NULL.
+`src/lib/auth/membership-agreement.ts` is its one reader for an administrator's
+acts that land on the ACCOUNT (`sessionVersion`, every `UserSession`,
+`User.name`): allowed when it is set or the person belongs to no other
+customer, else limited to this workspace and reported as such. The
+data-subject register applies the first half in SQL, twice, and the two change
+together: `scopedToTenantMembers` and the table's row policy, which also admit
+a request recorded here (`recordedInTenantId`). A new writer of the account
+from a workspace asks `readPersonReach`.
+
 **Middleware tenant-access gate.** `/t/:slug/**` and
 `/api/t/:slug/**` require the URL's slug to appear in the JWT's
 `memberships[]` array — R-1 replaced the old single-slug `tenantSlug`
@@ -1247,7 +1276,12 @@ new tenant-membership creation path).
   `TenantMembership.clientWeeklySummary` (default on), one writer
   `setClientWeeklySummary` (`usecases/client-weekly-summary.ts`), read and set
   at `…/client/notification-settings` (the ninth write template), from Email
-  settings on the requests page.
+  settings on the requests page. Every email about an audit firm's workspace
+  links to the audit domain (5a, decision 183): templates link against
+  `APP_URL` through `appLink`, and the SEND moves those links
+  (`rebaseAppLinks`, `src/lib/edition/workspace-email-links.ts`, in
+  `processOutbox` and the invitation email), so never build an audit link in
+  a template and never move a host that is not `APP_URL`'s.
   **Its proofs** (3H, #6241; decisions 77-80): a client request read carries
   `uploadLimits` (`services/file-safety.ts`, the deployment's own
   `FILE_MAX_SIZE_BYTES` / `FILE_ALLOWED_MIME`), shown before a file is chosen;
@@ -1343,6 +1377,15 @@ new tenant-membership creation path).
   `tests/guards/membership-restricted-access-single-writer.test.ts` holds the
   writer. A later phase's restricted key joins the same list and CHECK; it never
   becomes a role default. The custom-role grid offers none of them.
+- **What was given to a membership ends with it**: `restrictedAccess`,
+  `lineOfDefence` and its `TenantModuleRole` rows, which no role brings.
+  Whatever ends a membership (members page, SCIM, access-review close, the
+  organization's fan-in, a firm's unassign or handover, a workspace's removal)
+  or brings one back clears them in the same transaction and names them in its
+  audit row (`standingCleared`), through `usecases/membership-standing.ts`; each
+  one-writer file holds a clear-only function that only that module calls. Take
+  `lockAuditorIndependence` first, before the owner lock.
+  `tests/guards/ended-membership-clears-its-standing.test.ts` lists every such act.
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:
@@ -1370,6 +1413,30 @@ new tenant-membership creation path).
   removal takes no tenant access with it. Keep the trigger function VOLATILE:
   its count reads a fresh snapshot only because it runs after the lock.
 - `appPermissions` on `RequestContext` is already custom-role–aware
+- **Nobody hands out, to anyone including themselves, authority they do not
+  hold.** A custom role can give an ADMIN less than ADMIN has, so a built-in role
+  and a cleared custom role are grants too, not only the custom roles
+  `assertGrantWithinOwnAuthority` judges. `assertMayGrantBuiltInRole` /
+  `assertMayGrant` (`src/app-layer/policies/role-grant.policies.ts`) is asked by
+  the members-page role change, an invitation (and the custom role a
+  re-invitation puts back in force), a campaign MODIFY when it is recorded and
+  again at the close, an Entra group mapping (created, moved to another role, or
+  raised in priority), and every path that clears a custom role: `assignCustomRole`
+  with null, a role deletion for each carrier, one's own membership included. 403,
+  `CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER`, with the keys in `details.exceeded`. It
+  judges only what the change ADDS to what the person already has, and masks both
+  sides with the workspace's modules, so a demotion always passes and a built-in
+  OWNER or ADMIN is refused nothing they could do before. Clearing a legacy custom
+  role from an AI_ADMIN is exempt, as before. The OWNER-tier rules are asked first
+  and stay where they are. `tests/unit/built-in-role-grant-writers.test.ts` lists
+  every writer of a built-in role, and why the platform's, an organization's,
+  SCIM's and SSO's do not ask: a new writer joins that list.
+- **An API key is created by a person, and grants nothing they lack.**
+  `createApiKey` refuses a key, an agent and a job (`NOT_A_PERSON`, with an
+  `AUTHZ_DENIED` row), then asks `assertMayGrant` about `scopesToPermissions` of
+  the requested scopes. Every scope, `*` included, is within a built-in ADMIN's
+  own set, so there is no exception list; a new scope that is not would refuse
+  ADMINs, and `tests/unit/role-grant-policies.test.ts` fails first.
 - **An OWNER or AI_ADMIN membership never carries a custom role** (#3720, #3699).
   A custom role REPLACES the membership's permissions, so on an OWNER it was a
   demotion an ADMIN could perform while the enum role — and so every last-OWNER
@@ -1515,7 +1582,8 @@ multi-tenant endpoint any directory's admin can set the plain `email`). Otherwis
 account is not linked (`OAuthAccountNotLinked`) and only the emailed invite link redeems. A
 vouched sign-in CLAIMS an account whose `emailVerified` is NULL and that carries a competing
 credential (a password or another provider link): the password and the other links are removed,
-every session is revoked and reset links are spent, audited `AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. An
+every session is revoked, reset links are spent and memberships lose `acceptedAt`, audited
+`AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. An
 account with no competing credential is only stamped verified. MFA enrolments are kept. Do not
 widen the trusted providers or drop the claim: an unverified registration is somebody else's
 address until proved. It vouches only for the `email` claim it sent, so that claim must equal the
@@ -1639,6 +1707,20 @@ that had run an agent could be purged); it now admits exactly the FK action's
 write, from a nested trigger with every other column unchanged.
 `tests/integration/tenant-purge-retained-set-null-admitted.test.ts` exercises
 every such FK against its table's real triggers, from the live catalogue.
+Once a tenant's rows commit, never inside the transaction, the purge deletes its
+stored files by the prefix `tenants/<tenantId>/` on every provider in reach
+(`services/tenant-stored-files.ts`), and tries again the next day for any the
+provider refused. Every tombstone is selected every day, so the first run also
+deletes what workspaces purged before this left behind (owner decision,
+2026-12-22).
+**A stored file's bytes go only through `services/stored-file-release.ts`**, when
+nothing holds the `FileRecord` any more: one record can back many, because
+identical uploads share it. Holders are every foreign key onto it, read from the
+live catalogue, plus `PLAIN_FILE_REFERENCES`; a new reference without a foreign
+key is listed there or `tests/guards/stored-file-references.test.ts` fails. The
+claim is made in the transaction that removes the holder and the bytes go after
+the commit. Code that points a record at an existing file calls
+`FileRepository.holdForAttach` first, in its own transaction.
 An agent's memories (`AgentMemory`) are deleted by no person in two places only,
 both through `AgentMemoryRepository` (agent memory, Step 8, owner decision
 D-MEM-10): the `data-lifecycle` job's `purgeRetiredAgentMemories` (a row past
@@ -1778,7 +1860,7 @@ sequence.
 | --- | --- |
 | `ConnectedIdentityAccount` | `identity-sync.ts` (upsert + the deprovision `updateMany`) and `identity-account-protection.ts` (the never-offboard flag) — nothing else |
 | `IdentityAccountLink` | `identity-account-link.ts::reconcileIdentityAccountLinks`, whose ONLY caller is `reconcileLinksAfterSync` inside `runIdentitySyncJob` |
-| `Employee` | `personnel.ts::createEmployee` (MANUAL), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
+| `Employee` | `personnel.ts::createEmployee` (MANUAL; a `TERMINATED` row takes `admin.tenant_lifecycle`, 403 `TERMINATED_EMPLOYEE_IS_OWNER_TIER`, and one `emailKey` is one row), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
 
 **The link reconcile lives in the JOB, not the usecase.** `runIdentitySync` (which
 the manual "Sync now" route calls) enumerates the directory; `runIdentitySyncJob`
@@ -3202,7 +3284,8 @@ auditor is not the auditee". Five rules, each held by a test:
   caller inserts around it; the trigger `registered_agent_auditor_independence`
   backs all three. DRAFT and SUSPENDED agents are audited agents. Every LATER
   break — transfer completion, an agent registered to the owner, an auditor
-  unmarked, the owner's line moved — raises one HIGH finding per auditor
+  unmarked, the owner's line moved, the owner's membership ended — raises one
+  HIGH finding per auditor
   (`sourceKind = AUDITOR_INDEPENDENCE`) and never suspends or refuses. Do not
   turn the finding into a refusal: it would block an accountability handover two
   people agreed.
@@ -3589,6 +3672,19 @@ from being undone:
   lives there and carries no gate of its own: retirement is one act under
   `admin.agent_registry`, and borrowing the emitter's `assertCanWrite` would add
   a gate nobody decided.
+- **`AGENT_SPENDING_AUTHORITY_PER_AGENT` (Agent Pay 3.1) has no tenant-wide
+  twin, and its source is a row CHANGED IN PLACE.** A closed month is re-emitted
+  only for an agent none of whose envelopes changed after the month ended
+  (`loadSpendingAuthorityMonth`); drop that filter and December's limits are
+  printed as October's. Its body carries limits, currency and merchant COUNTS;
+  the fact types in `spending-authority-evidence.ts` are the complete set of
+  fields it may render, so do not add a token requestor or reference, a merchant,
+  a person, an agent name or free text to them.
+- **"No agent pays undeclared" is a number only when a scan LOOKED**
+  (`paymentDiscoveryBasis`, read by that body and by report 7): every trusted
+  scanner that reads code read it in full, under a contract that reports payment
+  clients (`/4` on, `AgentHarnessScan.contract`; NULL is not known to have
+  looked). Otherwise it is NOT_ASSESSED, and an open finding is still counted.
 
 **The integration passport** (#3672, `docs/integration-passport.md` is the
 specification) is one record per `mcp-server` connection, built by the pure
@@ -5654,7 +5750,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
   writes `AUTHZ_DENIED`). A PRIVATE account or person is its owner's alone:
   every read, list and suggestion takes `visibleRecordWhere` /
-  `visiblePersonWhere`, and an unseen record is a 404, never named. A lead is
+  `visiblePersonWhere`, and an unseen record is a 404, never named. Who sees a
+  TEAM account or person, and who owns it, is changed only by its owner or a
+  `crm.team_manage` holder (`assertMayPlaceRecord`, 403 `CRM_RECORD_NOT_YOURS`;
+  a record nobody owns is the manager's to give), and an account stays the
+  team's while an open deal there is not the caller's own (409
+  `CRM_ACCOUNT_HAS_OTHERS_DEALS`); its other fields stay any
+  `crm.accounts_manage` holder's. A lead is
   its owner's, all leads a `crm.team_manage` holder's. Conversion claims the
   lead by a version bump FIRST, so a replay or a concurrent loser returns the
   first result; the database keeps one `LEAD_CONVERTED` per lead (partial
@@ -5684,9 +5786,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   lead). A new lead goes to the first listed assignee who can still work
   leads, else to the review queue (no owner). Consent is a history per
   contact point (keyed hash) and purpose in `CrmConsentEvent`, never a flag
-  on a person: the latest applicable fact decides (`consentEligibility`, a
-  withdrawal wins a tie, a `*` withdrawal covers every purpose), and one
-  database read returns that fact (`readDecidingConsentFacts`). A grant
+  on a person: any applicable withdrawal outranks every grant, earlier or
+  later (`consentEligibility`; a `*` withdrawal covers every purpose), because
+  a public form does not show that its sender holds the address: a form sent
+  in after a withdrawal is recorded as evidence and makes nothing eligible.
+  One database read returns the deciding fact (`readDecidingConsentFacts`),
+  and every other reader orders as it does, the sink's record included. A grant
   exists only from a form, with the version and a hash of the words agreed
   to (CHECK `CrmConsentEvent_grant_evidence`), so an import, a seller or a
   merge can withdraw and never grant. Versions, submissions and consent are
@@ -5969,7 +6074,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   current, and any change after insert (a key-rotation re-wrap of its three
   encrypted columns apart). Within the workspace's limits
   (`CrmQuoteSettings.approvalDiscountBp`, a discount strictly ABOVE it needs
-  approval; `approvalForCustomLines`) a SUBMIT goes straight to APPROVED;
+  approval; `approvalForCustomLines`; only a person changes either, a key is
+  403 `CRM_QUOTE_LIMITS_NEED_A_PERSON`) a SUBMIT goes straight to APPROVED;
   otherwise to PENDING_APPROVAL, refused at a PRIVATE account
   (`CRM_QUOTE_APPROVAL_NEEDS_TEAM_ACCOUNT`), where only `crm.quotes_approve`
   (OWNER and ADMIN by default, no API-key scope) approves or returns, and
@@ -6445,8 +6551,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   asks everything again under the connection's and the reply's locks (author
   still active, sees the conversation and may reply; mailbox live, unpaused
   and still allowed to send; text still kept; recipient not suppressed) and
-  settles a refusal FAILED or SUPPRESSED with its code. Suppression is the
-  latest consent fact for the address under purpose `mail_reply` or `*`;
+  settles a refusal FAILED or SUPPRESSED with its code. Suppression is a
+  withdrawal of the address from purpose `mail_reply` or `*`;
   no record is not suppression. Before the provider is asked the reply is
   committed SENDING, so the attempt is on record first. The answer settles it
   once: SENT (with the provider's id and an OUTBOUND copy on the
@@ -6596,7 +6702,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   The AUDIENCE is never stored: `decideAudienceInTx` decides it on every
   read from the list's ACTIVE subscriptions, the segment's strict rules
   (languages, account statuses, subscribed between), and per address the
-  latest consent fact for the purpose (a withdrawal from `*` counts) and the
+  deciding consent fact for the purpose (a withdrawal from `*` counts) and the
   latest suppression, each one batched read. Reasons are asked in one order
   (RESTRICTED, NO_ADDRESS, DUPLICATE_ADDRESS, SUPPRESSED, then consent), and
   anything not known is excluded (NO_CONSENT_RECORDED). A reviewer gets
@@ -6751,9 +6857,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   unsubscribe withdraws consent for the message's purpose at the time it
   happened (`UNSUBSCRIBED`, never `*`); each is audited and pushed to the
   sink like every stop. A late event never overrides a later decision: a
-  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`), a
-  person who agreed again after an unsubscribe stays agreed
-  (`GRANTED_SINCE`), and an address already stopped or withdrawn is not
+  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`). A form
+  sent in after an unsubscribe is no such decision, so the withdrawal is
+  recorded (`GRANTED_SINCE` is on older rows only), and an address already stopped or withdrawn is not
   stopped twice. The stop or withdrawal takes its id from the event
   (`deliveryEventFactId`), so recording an event again after CRM was
   restored finds the fact the read-back wrote back under that id

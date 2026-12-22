@@ -228,6 +228,8 @@ describe('createTenantUnderOrg — happy path', () => {
                 userId: 'u-1',
                 role: 'OWNER',
                 status: 'ACTIVE',
+                // The creator joined by their own act.
+                acceptedAt: expect.any(Date),
             },
         });
         expect(txCalls.tenantOnboardingCreate).toHaveBeenCalledWith({

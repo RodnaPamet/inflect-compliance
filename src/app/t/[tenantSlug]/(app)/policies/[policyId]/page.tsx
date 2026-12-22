@@ -47,7 +47,7 @@ import { useToast } from '@/components/ui/hooks';
 import { cn } from '@inflect/ui/lib/cn';
 import { InheritedMappingsPanel } from '@/components/InheritedMappingsPanel';
 import LinkedTasksPanel from '@/components/LinkedTasksPanel';
-import { apiErrorMessage } from '@/lib/api-error';
+import { apiErrorMessage, apiRefusalMessage } from '@/lib/api-error';
 import {
     isApprovalDecidable,
     isRevisionOf,
@@ -347,7 +347,7 @@ export default function PolicyDetailPage() {
                 const data = await res.json().catch(() => ({}));
                 // The error body is `{ error: { code, message } }`; reading
                 // `data.error` as the message rendered "[object Object]".
-                throw new Error(apiErrorMessage(data, t('detail.errCreateVersion')));
+                throw new Error(apiRefusalMessage(data, t('detail.errCreateVersion')));
             }
             setEditorContent(''); setExternalUrl(''); setChangeSummary(''); setEditorContentType('MARKDOWN');
             setTab('versions');

@@ -18,7 +18,7 @@ Click **{{ui:nav.admin}}**, the gear icon at the bottom of the sidebar. The {{ui
 | Create a key, and bind it to an agent | Owner, Admin |
 | Revoke a key, including one somebody else created | Owner, Admin |
 
-Editors, Readers, Auditors and AI admins see **{{ui:admin.forbidden.title}}** instead of the page. An Admin whose membership carries a custom role can do only what that custom role allows. If it cannot read the workspace's agent register, the form cannot bind a key to an agent.
+Editors, Readers, Auditors and AI admins see **{{ui:admin.forbidden.title}}** instead of the page. An Admin whose membership carries a custom role can do only what that custom role allows, and can give a key only the permissions they hold themselves. If it cannot read the workspace's agent register, the form cannot bind a key to an agent.
 
 ## What it is for
 
@@ -85,7 +85,7 @@ The bin icon at the end of a row is **{{ui:admin.apiKeys.revokeAria}}**. Times o
 
 ### Create a key
 
-Click **{{ui:admin.apiKeys.headerButton}}**, fill in the form and click **{{ui:admin.apiKeys.createKey}}**. The button stays greyed out until the key has a name and at least one scope. Copy the key from the box into the other system before you click **{{ui:admin.apiKeys.dismissKey}}**: the full key is shown only once. After you dismiss it, or leave the page, nobody can see it again, Owners included.
+Click **{{ui:admin.apiKeys.headerButton}}**, fill in the form and click **{{ui:admin.apiKeys.createKey}}**. The button stays greyed out until the key has a name and at least one scope. Only a person can create a key, here on this page: a key cannot be used to create another. Copy the key from the box into the other system before you click **{{ui:admin.apiKeys.dismissKey}}**: the full key is shown only once. After you dismiss it, or leave the page, nobody can see it again, Owners included.
 
 The other system sends the key with every request, as a bearer token in the `Authorization` header: `Authorization: Bearer iflk_…`. The key works only in this workspace.
 
@@ -116,6 +116,7 @@ A key cannot be edited once it exists, and its agent can be chosen only when it 
 | A note in place of the agent list says you do not have permission to read the agent register | Your role cannot see the workspace's agents | For a key an agent will use, ask an Owner or an Admin who can read the agent register to create it |
 | A note in place of the agent list says the agent register could not be loaded | The list of agents did not load | Reload the page before you create a key that an agent will use |
 | A message saying only an active agent can be bound to a key | The agent was suspended or retired after the page loaded | Reload the page and choose an active agent |
+| A message that starts **Cannot grant permissions you do not hold** | One of the scopes gives a permission your custom role does not include | Choose narrower scopes, or ask someone who holds those permissions to create the key |
 | A message starting **Too many requests** | More than five attempts to create a key came from your network within an hour | Wait for the time the message gives. It can be up to an hour |
 | **{{ui:admin.apiKeys.copyFailedToast}}** | Your browser blocked the copy | Click **{{ui:admin.apiKeys.showKey}}**, then select the key and copy it by hand |
 | You dismissed the key before copying it | The full key is never shown again | Create a new key, then revoke the one you could not copy |
