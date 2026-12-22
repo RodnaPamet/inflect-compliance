@@ -495,35 +495,9 @@ export function keyedChangeDigest(domain: string, value: string): string {
         .digest('hex');
 }
 
-/**
- * Checks whether a string looks like an encrypted field (has a
- * recognised version prefix — v1 or v2).
- *
- * Accepts both envelopes so idempotency gates and manifest
- * traversal don't need to know which key model produced the
- * ciphertext.
- */
-export function isEncryptedValue(value: string | null | undefined): boolean {
-    if (typeof value !== 'string') return false;
-    return (
-        value.startsWith(VERSION_PREFIX_V1) ||
-        value.startsWith(VERSION_PREFIX_V2)
-    );
-}
-
-/**
- * Return the envelope version for a ciphertext, or null if the input
- * is not a recognised encrypted value. The encryption middleware
- * dispatches on this to route each ciphertext to the right key.
- */
-export function getCiphertextVersion(
-    value: string | null | undefined,
-): 'v1' | 'v2' | null {
-    if (typeof value !== 'string') return null;
-    if (value.startsWith(VERSION_PREFIX_V1)) return 'v1';
-    if (value.startsWith(VERSION_PREFIX_V2)) return 'v2';
-    return null;
-}
+// Whether a value is ciphertext is decided by its shape, in a leaf module that
+// a client component can import too. Shape is not proof: see its header.
+export { getCiphertextVersion, isEncryptedValue } from './ciphertext-envelope';
 
 // ─── Per-tenant (v2) primitives ──────────────────────────────────────
 //

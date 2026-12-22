@@ -257,6 +257,62 @@ describe('write path — v2 when DEK present, v1 fallback otherwise', () => {
     });
 });
 
+describe('write path — text that only looks like ciphertext is encrypted', () => {
+    const dek = generateDek();
+    const shaped = (version: 'v1' | 'v2') => `${version}:${'QUJD'.repeat(12)}`;
+
+    it.each(['v2: rollout plan', 'v1: first draft', 'v2:', shaped('v1'), shaped('v2')])(
+        'encrypts %j, and it reads back as typed',
+        (typed) => {
+            for (const pairOf of [pair(dek), pair(null)]) {
+                const data: Record<string, unknown> = { treatmentNotes: typed };
+                walkWriteArgument(data, 'Risk', pairOf);
+                expect(data.treatmentNotes).not.toBe(typed);
+                walkReadResult(data, 'Risk', pairOf);
+                expect(data.treatmentNotes).toBe(typed);
+            }
+        },
+    );
+
+    it("encrypts another tenant's ciphertext as the text it is here", () => {
+        const foreign = encryptWithKey(generateDek(), 'theirs');
+        const data = { treatmentNotes: foreign };
+        walkWriteArgument(data, 'Risk', pair(dek));
+        expect(decryptWithKey(dek, data.treatmentNotes)).toBe(foreign);
+    });
+
+    it('leaves its own ciphertext alone while a key rotation is in flight', () => {
+        const next = generateDek();
+        const written = encryptWithKey(dek, 'before the rotation');
+        const data = { treatmentNotes: written };
+        walkWriteArgument(data, 'Risk', pair(next, dek));
+        expect(data.treatmentNotes).toBe(written);
+    });
+
+    it('walking the same payload twice encrypts it once', () => {
+        const data = { treatmentNotes: 'v2: rollout plan' };
+        walkWriteArgument(data, 'Risk', pair(dek));
+        const once = data.treatmentNotes;
+        walkWriteArgument(data, 'Risk', pair(dek));
+        expect(data.treatmentNotes).toBe(once);
+    });
+
+    it('leaves a v2 shape alone when the key lookup failed, since a read then hands ciphertext back', () => {
+        const genuine = encryptWithKey(dek, 'read during the failure');
+        const failed = { primary: null, previous: null, reason: 'resolve-failed' as const };
+        const data = { treatmentNotes: genuine, threat: 'v2: rollout plan' };
+        walkWriteArgument(data, 'Risk', failed);
+        expect(data.treatmentNotes).toBe(genuine);
+        expect(decryptField(data.threat)).toBe('v2: rollout plan');
+    });
+
+    it('reads text stored unencrypted before the check asked for the whole shape', () => {
+        const row = { treatmentNotes: 'v2: rollout plan', threat: 'v1: first draft' };
+        walkReadResult(row, 'Risk', pair(dek));
+        expect(row).toEqual({ treatmentNotes: 'v2: rollout plan', threat: 'v1: first draft' });
+    });
+});
+
 describe('read path — per-value dispatch on v1 / v2', () => {
     it('decrypts v2 with the supplied tenant DEK', () => {
         const dek = generateDek();

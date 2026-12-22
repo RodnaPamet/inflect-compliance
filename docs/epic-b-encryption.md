@@ -147,7 +147,10 @@ The system tolerates mixed state at every stage. A given environment can sit at 
   5. Operate in steady state.
         New writes from authenticated API requests → v2 (tenant DEK)
         New writes from seed / system / cross-tenant sweeps → v1 (global KEK)
-        Reads dispatch per-value on envelope prefix.
+        Reads dispatch per-value on the envelope: the prefix AND a payload
+        at least as long as an empty text encrypts to. Text a person
+        typed that merely starts "v1:" or "v2:" is plaintext, and is
+        encrypted like any other (src/lib/security/ciphertext-envelope.ts).
 
   6. Periodic master-KEK rotation (Epic B.3):
         a0. FIRST, if LOOKUP_HASH_KEY and DERIVED_SUBKEY_KEY are not
@@ -233,12 +236,13 @@ npx tsx scripts/encrypt-existing-data.ts --execute --verify
 #    (run inside psql / Prisma Studio against the live DB)
 SELECT COUNT(*) FROM "Risk"
   WHERE "treatmentNotes" IS NOT NULL
-    AND "treatmentNotes" NOT LIKE 'v1:%'
-    AND "treatmentNotes" NOT LIKE 'v2:%';
+    AND "treatmentNotes" !~ '^(v[12]):[A-Za-z0-9+/]{38,}={0,2}$';
 -- Expected: 0
 ```
 
-Rerun is safe — idempotent via the `NOT LIKE 'v1:%'` SELECT filter.
+Rerun is safe: the SELECT skips every value that already has the
+envelope's shape (`CIPHERTEXT_ENVELOPE_SQL_REGEX`). It does not skip on the
+prefix alone, so text such as "v2: rollout plan" is encrypted too.
 
 ### Backfilling tenant DEKs
 
@@ -334,7 +338,7 @@ Grep the structured log stream for these keys when troubleshooting:
 | Plaintext backfill | Irreversible without the KEK + a reverse script. In practice: don't. |
 | Tenant-DEK column | `ALTER TABLE "Tenant" DROP COLUMN "encryptedDek"` — safe but deprecates every v2 ciphertext (they require the wrapped DEK). Only sensible if you immediately re-encrypt everything as v1. |
 | Rotation in flight | Remove `DATA_ENCRYPTION_KEY_PREVIOUS` before completing the job ⇒ partially-rotated tenants can't read rows written under the old KEK. **Never** remove the previous key mid-rotation. |
-| Failed rotation | The job's `attempts: 1` policy means no auto-retry. Re-enqueue manually after diagnosing the per-tenant error. The job is idempotent: already-rewritten rows match `NOT LIKE 'v1:%'` on a second run and are skipped. |
+| Failed rotation | The job's `attempts: 1` policy means no auto-retry. Re-enqueue manually after diagnosing the per-tenant error. The job is idempotent: a row it moved to the tenant's key no longer matches `LIKE 'v1:%'`, and re-encrypting one still under the master key changes nothing it says. |
 
 ## Remaining non-blocking caveats
 

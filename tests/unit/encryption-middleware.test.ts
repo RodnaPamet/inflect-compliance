@@ -324,7 +324,8 @@ describe('decryptResultNode', () => {
     });
 
     it('logs warn + THROWS on malformed ciphertext', () => {
-        // Valid prefix, gibberish payload — AES-GCM rejects it.
+        const MALFORMED = `v1:${'garbage'.repeat(8)}`;
+        // The shape of an envelope, gibberish payload — AES-GCM rejects it.
         //
         // NOTE THIS IS A v1 ROW: decrypted under the global KEK, so no tenant
         // DEK is involved and `NO_DEKS` is irrelevant to the outcome. The
@@ -333,7 +334,7 @@ describe('decryptResultNode', () => {
         // wherever it is encountered rather than passing `v1:garbage…` on to
         // a renderer as if it were content.
         const node: Record<string, unknown> = {
-            treatmentNotes: 'v1:garbage-that-is-not-valid-base64-or-ciphertext',
+            treatmentNotes: MALFORMED,
         };
         expect(() => decryptResultNode(node, 'Risk', NO_DEKS)).toThrow(
             /failed to decrypt Risk\.treatmentNotes/,
@@ -349,7 +350,7 @@ describe('decryptResultNode', () => {
         // The node is left untouched — no partial write of a half-decrypted
         // row, and nothing that could be mistaken for plaintext.
         expect(node.treatmentNotes).toBe(
-            'v1:garbage-that-is-not-valid-base64-or-ciphertext',
+            MALFORMED,
         );
     });
 

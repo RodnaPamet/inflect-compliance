@@ -51,7 +51,6 @@
  */
 import type { RequestContext } from '../types';
 import { runInTenantContext, runInTenantJobContext, type PrismaTx } from '@/lib/db-context';
-import { isEncryptedValue } from '@/lib/security/encryption';
 import { badRequest, notFound, InternalError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { logEvent } from '../events/audit';
@@ -491,12 +490,13 @@ export async function recordCalendarConnectFailure(
 }
 
 /**
- * The stored payload, or a refusal. A value still carrying an envelope prefix
- * is a ciphertext the extension could not decrypt (no DEK in this context) —
- * parsing it would throw an error quoting it, and using it would be worse.
+ * The stored payload, or a refusal. The payload is a JSON object, so a value
+ * that does not open one is a ciphertext the extension could not decrypt (no
+ * DEK in this context) — parsing it would throw an error quoting it, and using
+ * it would be worse.
  */
 function parseStoredToken(stored: string): CalendarTokenPayload {
-    if (!stored || isEncryptedValue(stored)) {
+    if (!stored.startsWith('{')) {
         throw new InternalError('calendar token could not be decrypted in this context');
     }
     return JSON.parse(stored) as CalendarTokenPayload;

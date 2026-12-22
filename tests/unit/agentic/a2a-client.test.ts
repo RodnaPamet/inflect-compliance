@@ -5,6 +5,7 @@
  */
 import { sendA2aMessage } from '@/lib/agentic/a2a/client';
 import { buildA2aSendBody } from '@/lib/agentic/a2a/protocol';
+import { encryptField } from '@/lib/security/encryption';
 
 const okFetch = jest.fn(async () => new Response('{"jsonrpc":"2.0","id":"j1","result":{"kind":"message"}}', {
     status: 200,
@@ -32,7 +33,7 @@ describe('sendA2aMessage', () => {
 
     it('refuses an Inflect credential or ciphertext in the task before a socket opens', async () => {
         // A ciphertext envelope is a whole value; a key is found anywhere in one.
-        for (const leak of ['see iflk_live_abc', 'see iflp_abc', 'v2:abc:def:ghi']) {
+        for (const leak of ['see iflk_live_abc', 'see iflp_abc', encryptField('abc')]) {
             const r = await sendA2aMessage({ url: 'https://peer.example/a2a', body: body(leak), receiptHeader: 'h', fetchImpl: okFetch });
             expect({ leak, r }).toMatchObject({ leak, r: { ok: false, mayHaveArrived: false } });
         }

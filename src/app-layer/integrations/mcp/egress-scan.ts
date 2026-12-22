@@ -13,7 +13,9 @@
  * kinds of marker that mean "this came from inside and cannot have a legitimate reason
  * to leave", both matched exactly rather than guessed at:
  *
- *   - a CIPHERTEXT envelope — a `v1:`/`v2:` value is a raw encrypted column.
+ *   - a CIPHERTEXT envelope — `v1:` or `v2:` followed by at least 38 base64
+ *     characters is a raw encrypted column. The prefix alone is not: people
+ *     write "v2: rollout plan", and that may leave.
  *     An external server cannot decrypt it, so sending it is never useful and
  *     always evidence that something read a field it should have let the
  *     middleware decrypt.
@@ -36,7 +38,7 @@
  * value does not reach the replacer it does not reach the network either.
  */
 import { API_KEY_PREFIX } from '@/lib/auth/api-key-auth';
-import { isEncryptedValue } from '@/lib/security/encryption';
+import { startsWithCiphertext } from '@/lib/security/ciphertext-envelope';
 import { PEER_INBOUND_TOKEN_PREFIX } from '@/lib/agentic/a2a/credential';
 
 /**
@@ -53,7 +55,7 @@ export function findInternalSecret(payload: unknown): string | null {
 
     JSON.stringify(payload, (_key, value) => {
         if (found === null && typeof value === 'string') {
-            if (isEncryptedValue(value)) {
+            if (startsWithCiphertext(value)) {
                 found = 'an encrypted field value';
             } else if (value.includes(API_KEY_PREFIX)) {
                 found = 'an Inflect API key';

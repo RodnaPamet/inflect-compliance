@@ -253,6 +253,8 @@ describe('pii-middleware — full middleware propagation', () => {
 });
 
 describe('pii-middleware — decrypt-failure containment', () => {
+    const UNDECRYPTABLE = `v1:${'bm90LXJlYWwK'.repeat(4)}`;
+
     // When a stored ciphertext can't be decrypted (KEK mismatch,
     // missing DATA_ENCRYPTION_KEY_PREVIOUS during rotation, corruption),
     // the read path MUST replace the field with null instead of leaking
@@ -264,11 +266,10 @@ describe('pii-middleware — decrypt-failure containment', () => {
     test('User row with undecryptable email/name → both fields nulled', async () => {
         const next = jest.fn(async () => ({
             id: 'u1',
-            // Looks like a v1 envelope (passes isEncryptedValue) but
-            // the base64 body is too short for a valid IV+tag pair, so
-            // decryptField throws on the GCM auth check.
-            email: 'v1:bm90LXJlYWwK',
-            name: 'v1:bm90LXJlYWwK',
+            // Has the shape of a v1 envelope (passes isEncryptedValue) but
+            // no key made it, so decryptField throws on the GCM auth check.
+            email: UNDECRYPTABLE,
+            name: UNDECRYPTABLE,
         }));
         const result = await piiEncryptionMiddleware(
             {
@@ -322,8 +323,8 @@ describe('pii-middleware — decrypt-failure containment', () => {
                 userId: 'u1',
                 user: {
                     id: 'u1',
-                    email: 'v1:bm90LXJlYWwK',
-                    name: 'v1:bm90LXJlYWwK',
+                    email: UNDECRYPTABLE,
+                    name: UNDECRYPTABLE,
                 },
             },
         ]);

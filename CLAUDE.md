@@ -383,6 +383,18 @@ existing tenants get one via `scripts/generate-tenant-deks.ts`.
 Ciphertexts carry `v1:` (global KEK, legacy) or `v2:` (per-tenant
 DEK) envelope — the middleware dispatches per-value on read.
 
+**A `v1:` or `v2:` prefix is not ciphertext; people type it.** Ask
+`src/lib/security/ciphertext-envelope.ts` (a leaf, safe for client code),
+which wants the prefix AND a payload of ciphertext length; never
+`startsWith('v2:')`. The write path asks more: `isOwnCiphertext` leaves a
+value alone only if it also decrypts under this deployment's or this tenant's
+keys, because otherwise "v2: rollout plan" was stored in plaintext and then
+failed on every read. The rotation sweeps encrypt such a stored row where the
+column holds typed text, and still report it as an error in a sealed credential
+column (`TENANT_SEALED_COLUMNS`), where it can only be damage. SQL that
+SELECTS candidates or a trigger that admits a re-wrap may keep matching the
+prefix, since real ciphertext always has it.
+
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
 process whose `DATA_ENCRYPTION_KEY` is missing, shorter than 32

@@ -34,6 +34,7 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Combobox, type ComboboxOption } from "./combobox";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
+import { isEncryptedValue } from "@/lib/security/ciphertext-envelope";
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -179,14 +180,10 @@ export function useTenantMembers(
  * middleware not running on the read path at all). Treat ciphertext
  * the same as missing: the user shouldn't see encryption artefacts.
  */
-function isCiphertextEnvelope(value: string): boolean {
-    return value.startsWith('v1:') || value.startsWith('v2:');
-}
-
 function readableField(value: string | null | undefined): string | null {
     const trimmed = value?.trim();
     if (!trimmed) return null;
-    if (isCiphertextEnvelope(trimmed)) return null;
+    if (isEncryptedValue(trimmed)) return null;
     return trimmed;
 }
 

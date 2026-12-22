@@ -35,6 +35,7 @@ import {
     hashForLookup,
     isEncryptedValue,
 } from '@/lib/security/encryption';
+import { CIPHERTEXT_ENVELOPE_SQL_REGEX } from '@/lib/security/ciphertext-envelope';
 
 function makeDeps(options?: {
     batches?: Array<Array<{ id: string; value: string }>>;
@@ -122,10 +123,10 @@ describe('encryptFieldForModel', () => {
         }
     });
 
-    test("SELECT includes the idempotency guard (NOT LIKE 'v1:%')", async () => {
+    test('SELECT leaves out ciphertext by its whole envelope, not its prefix', async () => {
         const deps = makeDeps({ batches: [[]] });
         await encryptFieldForModel(deps, 'Risk', 'treatmentNotes', DEFAULTS);
-        expect(deps.queryCalls[0].sql).toContain("NOT LIKE 'v1:%'");
+        expect(deps.queryCalls[0].sql).toContain(`"treatmentNotes" !~ '${CIPHERTEXT_ENVELOPE_SQL_REGEX}'`);
         expect(deps.queryCalls[0].sql).toContain(`FROM "public"."Risk"`);
         expect(deps.queryCalls[0].sql).toContain(`"treatmentNotes"`);
     });
@@ -842,7 +843,7 @@ describe('the backfill loops terminate (#5243)', () => {
         return { deps: { prisma, log: () => undefined } as Parameters<typeof encryptFieldForModel>[0], queryCalls };
     }
     const fieldFilter = (sql: string, v: string) =>
-        v !== '' && !v.startsWith('v1:') && !(sql.includes("NOT LIKE 'v2:%'") && v.startsWith('v2:'));
+        v !== '' && !(sql.includes(`!~ '${CIPHERTEXT_ENVELOPE_SQL_REGEX}'`) && isEncryptedValue(v));
 
     it('a dry run reads every plaintext row once and stops', async () => {
         const rows = Array.from({ length: 25 }, (_, i) => ({ id: `r${String(i).padStart(3, '0')}`, value: `plain-${i}` }));
@@ -856,10 +857,11 @@ describe('the backfill loops terminate (#5243)', () => {
         const rows = [
             { id: 'a', value: encryptField('already') .replace(/^v1:/, 'v2:') },
             { id: 'b', value: 'plain' },
+            { id: 'c', value: 'v2: rollout plan' },
         ];
         const { deps } = tableDeps(rows, fieldFilter);
         const r = await encryptFieldForModel(deps, 'Risk', 'treatmentNotes', { ...DEFAULTS, execute: false });
-        expect(r).toMatchObject({ scanned: 1, encrypted: 1, skippedAlreadyEncrypted: 0 });
+        expect(r).toMatchObject({ scanned: 2, encrypted: 2, skippedAlreadyEncrypted: 0 });
     });
 
     it('the parallel-column backfill stops on a dry run too', async () => {

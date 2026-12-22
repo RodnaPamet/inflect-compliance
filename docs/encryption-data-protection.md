@@ -445,7 +445,7 @@ All 12 critical entity models are intercepted by `SOFT_DELETE_MODELS` in the sof
 
 ### Rows written before a column was encrypted
 
-Adding a column to `ENCRYPTED_FIELDS` encrypts every write from then on, and nothing else. Existing plaintext rows keep reading correctly because the read path passes a value with no `v1:`/`v2:` envelope through, and for the same reason they stay in plaintext: neither rotation job selects them, since both rewrite only values that already carry an envelope.
+Adding a column to `ENCRYPTED_FIELDS` encrypts every write from then on, and nothing else. Existing plaintext rows keep reading correctly because the read path passes a value with no `v1:`/`v2:` envelope through, and for the same reason they stay in plaintext: neither rotation job selects them, since both rewrite only values that already carry an envelope. The one exception is text that starts with `v1:` or `v2:` without being an envelope, such as "v2: rollout plan": the write path used to take that prefix for ciphertext and store the text as typed. It reads correctly, and the next rotation, or the next edit, encrypts it.
 
 `AuditPackItem.snapshotJson` is the column this applies to today. It was added in #5150, and audit packs frozen before that hold test-run notes, finding summaries and the executor's email in plaintext. The daily `audit-pack-snapshot-encryption` job (02:23 UTC, #5455) encrypts them:
 

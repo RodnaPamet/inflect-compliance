@@ -52,8 +52,11 @@
  *     tenant's wrapped-DEK under the new master KEK.
  *   - v1 ciphertexts. Those carry no tenant-DEK envelope; they're
  *     untouched by a per-tenant DEK rotation.
- *   - Re-encrypting plaintext or pre-encryption legacy values. Only
- *     `v2:` ciphertexts are touched.
+ *   - Pre-encryption legacy values. Only values starting `v2:` are read.
+ *     Most are ciphertext; the rest are text somebody typed ("v2: rollout
+ *     plan"), stored unencrypted while the write path judged ciphertext by
+ *     its prefix. Those are encrypted here, because counting them as
+ *     unreadable would keep the previous DEK for ever.
  */
 
 import crypto from 'crypto';
@@ -65,6 +68,7 @@ import { logger } from '@/lib/observability/logger';
 import {
     encryptWithKey,
     decryptWithKey,
+    getCiphertextVersion,
 } from '@/lib/security/encryption';
 import {
     unwrapDek,
@@ -225,6 +229,12 @@ async function sweepV2Field(
     model: string,
     field: string,
     batchSize: number,
+    /**
+     * Whether the column holds text people type, and so may hold a `v2:` value
+     * that never was ciphertext. A manifest field may; a `TENANT_SEALED_COLUMNS`
+     * credential may not, so there an unreadable value stays an error.
+     */
+    holdsTypedText: boolean,
     onBatch?: (batch: TenantDekRotationPerFieldResult) => Promise<void>,
 ): Promise<TenantDekRotationPerFieldResult> {
     assertIdentifier(model, 'model');
@@ -302,9 +312,10 @@ async function sweepV2Field(
             // (by us in a prior run, or by a read-modify-write
             // through the middleware) and doesn't need a second pass
             // — count it as skipped, not an error.
+            const typedText = holdsTypedText && getCiphertextVersion(row.value) === null;
             let plaintext: string;
             try {
-                plaintext = decryptWithKey(previousDek, row.value);
+                plaintext = typedText ? row.value : decryptWithKey(previousDek, row.value);
             } catch {
                 // Skipped only when the row provably reads under the NEW
                 // DEK. A row that reads under neither key is an error, so
@@ -362,7 +373,7 @@ async function sweepV2Field(
                         Array<{ value: string | null }>
                     >(`SELECT "${field}" AS value FROM ${modelTable(model)} WHERE id = $1`, row.id);
                     const value = current[0]?.value ?? null;
-                    if (value === null || !value.startsWith('v2:') || readsUnder(newDek, value)) {
+                    if (value === null || getCiphertextVersion(value) !== 'v2' || readsUnder(newDek, value)) {
                         out.skipped++;
                     } else {
                         out.errors++;
@@ -549,26 +560,30 @@ export async function runTenantDekRotation(
             // First pass — enumerate the (model, field) pairs we'll
             // sweep so the progress payload can include `fieldsTotal`
             // from the very first update.
-            const fieldsToSweep: Array<{ model: string; field: string }> = [];
+            const fieldsToSweep: Array<{ model: string; field: string; holdsTypedText: boolean }> = [];
             // The manifest, and the columns sealed explicitly under the
             // tenant's key through `sealTenantSecret` (#5969): every
             // integration's credentials. Their `v2:` values are the same
             // envelope under the same key, so the same sweep rewrites them.
-            const sweepable: Array<[string, readonly string[]]> = [
-                ...Object.entries(ENCRYPTED_FIELDS),
-                ...Object.entries(TENANT_SEALED_COLUMNS),
+            const sweepable = [
+                ...Object.entries(ENCRYPTED_FIELDS).map(
+                    ([model, fields]) => ({ model, fields, holdsTypedText: true }),
+                ),
+                ...Object.entries(TENANT_SEALED_COLUMNS).map(
+                    ([model, fields]) => ({ model, fields, holdsTypedText: false }),
+                ),
             ];
-            for (const [model, fields] of sweepable) {
+            for (const { model, fields, holdsTypedText } of sweepable) {
                 const hasTenantId = await modelHasTenantIdColumn(model);
                 if (!hasTenantId) continue;
                 for (const field of fields) {
-                    fieldsToSweep.push({ model, field });
+                    fieldsToSweep.push({ model, field, holdsTypedText });
                 }
             }
             const fieldsTotal = fieldsToSweep.length;
 
             for (let idx = 0; idx < fieldsToSweep.length; idx++) {
-                const { model, field } = fieldsToSweep[idx];
+                const { model, field, holdsTypedText } = fieldsToSweep[idx];
 
                 // Initial per-field update — useful for surfacing the
                 // model+field name even before the first batch lands.
@@ -591,6 +606,7 @@ export async function runTenantDekRotation(
                     model,
                     field,
                     batchSize,
+                    holdsTypedText,
                     // Per-batch progress: roll the running per-field
                     // counters into the cumulative totals so the GET
                     // status endpoint shows monotonic increase.

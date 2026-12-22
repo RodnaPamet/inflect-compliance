@@ -98,6 +98,7 @@ import {
 } from '@/app-layer/jobs/key-rotation';
 import { keyRotationOutcome } from '@/app-layer/jobs/executor-registry';
 import {
+    decryptField,
     encryptField,
     isEncryptedValue,
 } from '@/lib/security/encryption';
@@ -249,6 +250,27 @@ describe('runKeyRotation — v1 ciphertext re-encrypt', () => {
             const fresh = c[1] as string;
             expect(isEncryptedValue(fresh)).toBe(true);
         }
+    });
+
+    test('typed "v1:" text is encrypted in a field people type in, and an error in a sealed column', async () => {
+        const dek = generateDek();
+        tenantFindUnique.mockResolvedValueOnce({ encryptedDek: wrapDek(dek) });
+        queryRawUnsafe.mockImplementation(async (sql: string, ...args) => {
+            if (sql.includes('LIMIT 0') || !sql.includes("LIKE 'v1:%'") || args[2] !== null) return [];
+            if (sql.includes('"Risk"') && sql.includes('"threat"')) return [{ id: 'typed', value: 'v1: first draft' }];
+            if (sql.includes('"IntegrationConnection"') && sql.includes('"secretEncrypted"')) {
+                return [{ id: 'sealed', value: 'v1: first draft' }];
+            }
+            return [];
+        });
+
+        const result = await runKeyRotation({ tenantId: 'tenant-A', initiatedByUserId: 'admin' });
+
+        expect(result).toMatchObject({ totalScanned: 2, totalRewritten: 1, totalErrors: 1 });
+        const updates = executeRawUnsafe.mock.calls.filter((c) => String(c[0]).includes('UPDATE'));
+        expect(updates).toHaveLength(1);
+        expect(updates[0]).toContain('typed');
+        expect(decryptField(updates[0][1] as string)).toBe('v1: first draft');
     });
 
     test('idempotent — no v1 rows found means no writes', async () => {

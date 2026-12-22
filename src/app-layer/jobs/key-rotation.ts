@@ -21,6 +21,11 @@
  *      `sealTenantSecret` instead (#5969), which moves it under the
  *      tenant's own key (`v2:`) once that brake is off.
  *
+ *      A manifest field can also hold text somebody typed that starts
+ *      `v1:` ("v1: first draft"), stored unencrypted while the write path
+ *      judged ciphertext by its prefix. It is encrypted here rather than
+ *      reported as a value no key opens.
+ *
  *      v2 ciphertexts are out of scope — they're wrapped under the
  *      tenant DEK, not the master KEK, so master rotation leaves
  *      them untouched.
@@ -68,6 +73,7 @@ import { logger } from '@/lib/observability/logger';
 import {
     encryptField,
     decryptField,
+    getCiphertextVersion,
 } from '@/lib/security/encryption';
 import {
     unwrapDek,
@@ -208,6 +214,13 @@ async function rewriteV1Field(
      * (#5969).
      */
     seal: (plaintext: string) => string | Promise<string> = encryptField,
+    /**
+     * Whether the column holds text people type, and so may hold a `v1:` value
+     * that never was ciphertext. True for a manifest field. A credential or a
+     * PII column is always written encrypted, so there a value that does not
+     * decrypt stays an error.
+     */
+    holdsTypedText = false,
 ): Promise<KeyRotationPerFieldResult> {
     assertIdentifier(model, 'model');
     assertIdentifier(field, 'field');
@@ -285,7 +298,8 @@ async function rewriteV1Field(
             let plaintext: string;
             try {
                 // Dual-KEK decrypt — handles both keys.
-                plaintext = decryptField(row.value);
+                const typedText = holdsTypedText && getCiphertextVersion(row.value) === null;
+                plaintext = typedText ? row.value : decryptField(row.value);
             } catch (err) {
                 out.errors++;
                 logger.error('key-rotation.decrypt_failed', {
@@ -461,19 +475,28 @@ export async function runKeyRotation(
             // rotation also moves them under the tenant's own key.
             const tenantSeal = (plaintext: string): Promise<string> =>
                 sealTenantSecret(options.tenantId, plaintext);
-            const rotatable: Array<[string, readonly string[], (plaintext: string) => string | Promise<string>]> = [
+            interface Rotatable {
+                model: string;
+                fields: readonly string[];
+                seal: (plaintext: string) => string | Promise<string>;
+                holdsTypedText: boolean;
+            }
+            const rotatable: Rotatable[] = [
                 ...Object.entries(ENCRYPTED_FIELDS).map(
-                    ([m, f]) => [m, f, encryptField] as [string, readonly string[], typeof encryptField],
+                    ([model, fields]): Rotatable => ({ model, fields, seal: encryptField, holdsTypedText: true }),
                 ),
                 ...Object.entries(TENANT_SEALED_COLUMNS).map(
-                    ([m, f]) => [m, f, tenantSeal] as [string, readonly string[], typeof tenantSeal],
+                    ([model, fields]): Rotatable => ({ model, fields, seal: tenantSeal, holdsTypedText: false }),
                 ),
-                ...PII_TENANT_SCOPED_MODELS.map(
-                    (m) => [m, PII_ENCRYPTED_COLUMNS[m] ?? [], encryptField] as [string, readonly string[], typeof encryptField],
-                ),
+                ...PII_TENANT_SCOPED_MODELS.map((model): Rotatable => ({
+                    model,
+                    fields: PII_ENCRYPTED_COLUMNS[model] ?? [],
+                    seal: encryptField,
+                    holdsTypedText: false,
+                })),
             ];
 
-            for (const [model, fields, seal] of rotatable) {
+            for (const { model, fields, seal, holdsTypedText } of rotatable) {
                 // Probe — does this model have a tenantId column? We
                 // infer from the Prisma model by attempting a small
                 // COUNT(*). Cheaper than walking DMMF; the probe
@@ -488,6 +511,7 @@ export async function runKeyRotation(
                         field,
                         batchSize,
                         seal,
+                        holdsTypedText,
                     );
                     perField.push(result);
                     totalScanned += result.scanned;

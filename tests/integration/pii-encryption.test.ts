@@ -56,7 +56,7 @@ describeFn('PII Encryption', () => {
         });
 
         it('detects encrypted values', () => {
-            expect(isEncryptedValue('v1:abc123')).toBe(true);
+            expect(isEncryptedValue(encryptField('abc123'))).toBe(true);
             expect(isEncryptedValue('plaintext')).toBe(false);
             expect(isEncryptedValue(null)).toBe(false);
             expect(isEncryptedValue(undefined)).toBe(false);
