@@ -1147,7 +1147,7 @@ sub-phases it brings and its rough size.
 | A19 (built) | Estimates, time entries, timers | 3.4a–b | L |
 | A20 (built) | Timesheets, rates, totals, export | 3.4c–d | L |
 | A21 | Capacity, time off, workload, ways to rebalance | 3.5 | L |
-| A22 | Analytics and time waiting | 3.6a–b | L |
+| A22 (built) | Analytics and time waiting | 3.6a–b | L |
 | A23 | Forecasting and dashboards | 3.6c–d | L |
 | A24 (built) | Pages and the tree | 4.1a | M |
 | A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
@@ -3701,7 +3701,7 @@ As built (A22a, the flow measures on the server; A22 is Islestone's 3.6a and
 - **The reads** (`GET /pm/analytics/counts`, `/throughput`, `/durations` and
   `/flow`, each behind `pm_analytics.view`; Islestone's decisions 310 to 316,
   330 and 331): open and started items now with the items completed and created
-  in the window; completions per day, week or month; cycle time, lead time and
+  in the window; completions per day or week; cycle time, lead time and
   the age of started items; and cumulative flow, with the burn-up of any scope.
   Computed on every read from `WorkItemTransition`, stored, cached and audited
   nowhere. No measure is grouped by a person.
@@ -3744,6 +3744,27 @@ As built (A22b, time waiting on the server; Islestone's 3.6b):
   review steps' end.
 - Rows recorded before A10a brought waiting on hold NULL and count as waiting on
   nobody, as Islestone's do.
+
+As built (A22c, the Analytics page; A22 is complete):
+- **The page** (`/pm/analytics`, `pm_analytics.view`, after Roadmap in the
+  rail) is Islestone's fixed page of 3.6a and 3.6b. The dashboards a person
+  arranges, which replaced it there, and forecasting are A23.
+- **What it says**: the counts, then throughput, cycle time with the age of
+  started items, lead time, cumulative flow, the burn-up of any scope and time
+  waiting, over 4, 8, 12 (the default, kept per browser), 26 or 52 weeks ending
+  today in the workspace calendar's zone. Every figure names what it counts,
+  and a chart over its bound says the count while the others draw. Each chart
+  has its table, always in the document.
+- **Filters** are the list's. State and due date are not offered, and one in an
+  old link is dropped.
+- **Time waiting** draws a bar a person when the server gives everyone's rows;
+  otherwise the reader's own row, and the page says so. Names stand in the
+  server's order, longest wait first, as in Islestone.
+- **Loading**: one file behind `next/dynamic`, one read a chart. The burn-up is
+  the cycle page's chart, and counting items it shares the flow's read.
+- **The shared `TimeSeriesChart`** takes an `ariaLabel`: its svg was an image
+  with no name, which axe refuses once a chart draws. The cycle page's burn-up
+  gives one too.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

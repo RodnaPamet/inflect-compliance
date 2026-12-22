@@ -28902,7 +28902,8 @@
         "forms": "Forms",
         "intake": "Intake",
         "inbox": "Inbox",
-        "roadmap": "Roadmap"
+        "roadmap": "Roadmap",
+        "analytics": "Analytics"
       },
       "home": {
         "title": "Islestone",
@@ -31752,6 +31753,142 @@
           "roadmap": "Roadmap"
         },
         "emptyNone": "No initiatives yet"
+      },
+      "analytics": {
+        "title": "Analytics",
+        "description": "How work moves through the projects you can see, from the recorded history of each item.",
+        "loadingAria": "Loading analytics",
+        "frame": "{range}, over the work items you can see that match the filters. Days are cut in {timeZone}. Filters on state and due date are not offered here, because an item's state is part of what is measured.",
+        "window": {
+          "label": "Window",
+          "weeks": "{weeks} weeks"
+        },
+        "counts": {
+          "label": "Counts",
+          "open": "Open now",
+          "started": "Started now",
+          "done": "Done in the window",
+          "created": "Created in the window"
+        },
+        "chart": {
+          "showTable": "Show as table",
+          "showChart": "Show as chart",
+          "loading": "Loading the figures…",
+          "failed": "This chart could not be loaded.",
+          "empty": "Nothing to show for these filters and this window",
+          "tooLarge": {
+            "completions": "More than {limit, number} items were done in this window ({count, number}). Narrow the filters or the window.",
+            "items": "These filters and this window follow more than {limit, number} items ({count, number}). Narrow the filters or the window.",
+            "filter": "The filters select more than {limit, number} items ({count, number}). Narrow them.",
+            "reviews": "More than {limit, number} reviewers were asked in this window ({count, number}). Narrow the filters or the window."
+          }
+        },
+        "throughput": {
+          "title": "Throughput",
+          "legend": {
+            "week": "Done per week",
+            "day": "Done per day"
+          },
+          "summary": {
+            "week": "{total, plural, one {# item} other {# items}} done; a median of {median, number} in a whole week.",
+            "day": "{total, plural, one {# item} other {# items}} done; a median of {median, number} a day."
+          },
+          "summaryNoMedian": "{total, plural, one {# item} other {# items}} done; no whole week in the window yet.",
+          "tooltip": "{count, plural, one {# item} other {# items}} done",
+          "caption": "Items done per period",
+          "from": "From",
+          "to": "To",
+          "done": "Done"
+        },
+        "flow": {
+          "title": "Cumulative flow",
+          "band": {
+            "backlog": "Backlog",
+            "unstarted": "Unstarted",
+            "started": "Started",
+            "done": "Done in the window"
+          },
+          "summary": "{items, plural, one {# item} other {# items}} followed. On the last day: {backlog, number} in backlog, {unstarted, number} unstarted, {started, number} started, {done, number} done in the window.",
+          "tooltip": "{backlog, number} backlog, {unstarted, number} unstarted, {started, number} started, {done, number} done",
+          "caption": "Items in each state category at the end of each day",
+          "date": "Day"
+        },
+        "burnUp": {
+          "title": "Burn-up"
+        },
+        "durations": {
+          "cycleTitle": "Cycle time",
+          "cycleAbout": "From an item's first start to the day it was done, in working days.",
+          "leadTitle": "Lead time",
+          "leadAbout": "From an item's creation to the day it was done, in working days.",
+          "legend": {
+            "done": "Done",
+            "age": "Age of open, started items",
+            "percentiles": "50th, 85th and 95th percentiles",
+            "items": "Items"
+          },
+          "percentiles": "{count, plural, one {# item} other {# items}} done: half within {p50, number} working days, 85% within {p85, number}, 95% within {p95, number}.",
+          "noneDone": "Nothing measured in this window.",
+          "doneWithoutStarting": "{count, plural, one {# item was done without a recorded start and has} other {# items were done without a recorded start and have}} no cycle time.",
+          "ageSummary": "{count, plural, one {# open item has} other {# open items have}} started, marked at today.",
+          "ageShown": "The oldest {shown, number} are drawn.",
+          "newestOnly": "The newest {count, number} are drawn; the percentiles are over all of them.",
+          "newestOnlyDistribution": "The bars show the newest {count, number}; the percentiles are over all of them.",
+          "cycleCaption": "Cycle time of the newest items done",
+          "ageCaption": "Age of open, started items, the oldest first",
+          "leadCaption": "Items by lead time in whole working days",
+          "item": "Item",
+          "title": "Title",
+          "completedOn": "Done on",
+          "cycleTime": "Cycle time",
+          "notStarted": "No recorded start",
+          "days": "{days, plural, one {# day} other {# days}}",
+          "startedOn": "Started on",
+          "age": "Age",
+          "leadDays": "Lead time",
+          "items": "Items",
+          "daysRange": "{from, number} to {to, number} days"
+        },
+        "waiting": {
+          "title": "Time waiting",
+          "about": "How long open work waited on a person, named in Waiting on or asked for a review, in working days.",
+          "legend": {
+            "waitingOn": "Waiting on",
+            "review": "As a reviewer"
+          },
+          "summary": {
+            "share": "Unstarted and started items spent {share, number}% of their time waiting on someone ({waiting, number} of {open, number} working days).",
+            "shareNone": "No item was unstarted or started in this window.",
+            "ended": "{count, plural, one {# wait ended} other {# waits ended}}: a median of {p50, number} working days, 85% within {p85, number}.",
+            "now": "{count, plural, one {# item waits} other {# items wait}} on someone now.",
+            "nowNone": "Nothing waits on anyone now.",
+            "ownRow": "You see your own row. Other people's figures and the totals are shown to the module's owners and admins."
+          },
+          "aria": "Work waited on {name} for {days, number} working days, {review, number} of them as a reviewer.",
+          "caption": "Time waited on each person in the window, in working days",
+          "nowCaption": "What waits now, the oldest first",
+          "nowCut": "Only the oldest waits are listed.",
+          "person": "Waited on",
+          "waited": "Waited",
+          "asReviewer": "As a reviewer",
+          "items": "Items",
+          "ended": "Waits ended",
+          "noneEnded": "None ended",
+          "endedFigures": "{count, number}: median {p50, number} days, 85% within {p85, number}",
+          "waitingNow": "Waiting now",
+          "item": "Item",
+          "itemTitle": "Title",
+          "age": "Waiting for",
+          "kind": {
+            "label": "Waiting as",
+            "waitingOn": "Waiting on",
+            "review": "Reviewer"
+          },
+          "days": "{days, plural, one {# day} other {# days}}",
+          "former": "Former members",
+          "unnamed": "A member with no name",
+          "deactivated": "{name} (deactivated)"
+        }
       }
     }
   },
