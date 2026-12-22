@@ -1,5 +1,5 @@
 /**
- * A rule's configuration in words (Islestone modules A35e and A36b; Islestone's
+ * A rule's configuration in words (Islestone modules A35e, A36b and A36c; Islestone's
  * `rule-words.ts`, sub-phases 5.1b and 5.1d, same licensor): the trigger, its filter, the
  * conditions and the action, as a person reads them. Pure: the translator (of
  * `modules.pm.automations`) and the names come in, so a unit test reads every
@@ -68,6 +68,26 @@ export function filterWords(t: Translate, filter: unknown, names: RuleNames): st
         const value = (Array.isArray(c.value) ? c.value : [c.value]).map((v) => valueWords(t, names, c.field, v)).join(', ');
         return [t('words.filterCondition', { field: t(`fields.${c.field}`), operator: t(`operators.${c.operator}`), value })];
     });
+}
+
+/** A rule's own date or schedule in one sentence ("3 days before", "Every Monday, Friday at 08:30"); `null` for a change, which has none. */
+export function scheduleWords(t: Translate, { scheduleConfig: s }: Pick<AutomationRuleData, 'scheduleConfig'>): string | null {
+    if (!s) return null;
+    if (s.kind === 'DATE') {
+        if (s.offsetDays === 0) return t('schedule.words.onTheDay');
+        return t(s.offsetDays < 0 ? 'schedule.words.daysBefore' : 'schedule.words.daysAfter', { days: Math.abs(s.offsetDays) });
+    }
+    const { time } = s;
+    switch (s.frequency) {
+        case 'DAILY':
+            return t('schedule.words.daily', { time });
+        case 'WORKING_DAYS':
+            return t('schedule.words.workingDays', { time });
+        case 'WEEKLY':
+            return t('schedule.words.weekly', { days: (s.weekdays ?? []).map((d) => t(`schedule.everyWeekday.${d}`)).join(', '), time });
+        case 'MONTHLY':
+            return s.dayOfMonth === 'LAST' ? t('schedule.words.monthlyLast', { time }) : t('schedule.words.monthly', { day: s.dayOfMonth ?? 1, time });
+    }
 }
 
 /** How many conditions on the item the rule has. */
