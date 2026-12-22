@@ -525,6 +525,23 @@ try it without writing, run it, and undo it for 30 days.
 Closed again, an import that is running waits where it is until the switch is
 opened.
 
+### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
+
+Open beside `PM_IMPORTS`, an administrator can connect their company's Jira Cloud
+site and import one of its projects. The module only reads there.
+
+1. Open `PM_IMPORTS` and `PM_FILES` first: an issue's attachments go through the
+   files' store and malware check. A production process refuses to start with
+   `PM_IMPORT_JIRA=1` and no files.
+2. The server must reach `*.atlassian.net`, `api.atlassian.com` and
+   `api.media.atlassian.com` over HTTPS.
+3. Set `PM_IMPORT_JIRA=1` and recreate `app` and `worker`.
+4. In the workspace: Settings, Import, "Connect Jira", with the account's email and
+   an API token made in Atlassian's account settings.
+
+Closed again, a connected site can still be removed, which destroys its token here.
+Revoke the token in Atlassian as well.
+
 ---
 
 ## The production VM's Compose file is repo-canonical
