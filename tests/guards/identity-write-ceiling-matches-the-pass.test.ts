@@ -58,11 +58,12 @@ jest.mock('@/app-layer/usecases/identity-write-policy', () => ({
     getIdentityWritePolicy: () => getPolicyMock(),
 }));
 
-// The route also names the HR feeds that are on, which is a database read. This
-// guard reads the published ceiling only, and its job has no database.
-jest.mock('@/app-layer/usecases/hris-feed-trust', () => ({
-    ...jest.requireActual('@/app-layer/usecases/hris-feed-trust'),
-    listEnabledHrisFeeds: async () => [],
+// The route also names the HR feeds and directories that are on, which is a
+// database read. This guard reads the published ceiling only, and its job has no
+// database.
+jest.mock('@/app-layer/usecases/identity-connection-trust', () => ({
+    ...jest.requireActual('@/app-layer/usecases/identity-connection-trust'),
+    listEnabledIdentityConnections: async () => ({ hrisFeeds: [], directories: [] }),
 }));
 
 import * as fs from 'node:fs';
