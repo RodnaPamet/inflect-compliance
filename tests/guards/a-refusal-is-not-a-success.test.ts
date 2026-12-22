@@ -214,9 +214,11 @@ describe('an executor that computes a refusal must report one', () => {
             // 88 since `pm-notification-purge` (Islestone module A12g), which
             // refuses nothing: a row deleted first is not counted, and a
             // failure throws.
-            callSites: 88,
+            // 87 since `pm-goal-purge` (Islestone module A16), which refuses
+            // nothing: a goal restored first is not deleted or counted, and a
+            callSites: 89,
             carryingASignal: 15,
-            withoutASignal: 73,
+            withoutASignal: 74,
         });
     });
 

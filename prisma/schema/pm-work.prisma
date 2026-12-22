@@ -24,9 +24,10 @@
 //    - row-level security, the module-visibility policy and the grants for
 //      every table; key bookkeeping takes no DELETE.
 //
-//  Columns later feature areas own (a cycle, a milestone, waiting on, an
-//  answer, a goal, the priority's sort rank, a project's initiative) arrive
-//  with them (the estimate's did in `20261225100000_pm_estimates`); waiting on's CHECK
+//  Columns later feature areas own arrived with them: a cycle, a milestone,
+//  waiting on, an answer, the priority's sort rank, the estimate
+//  (`20261225100000_pm_estimates`), an item's goal and a project's initiative
+//  (`20261231100000_pm_goals`). Waiting on's CHECK
 //  (`WorkItem_waiting_on_open_only`: a closed item names nobody) is in
 //  `20261222100000_pm_waiting_on`.
 // ─────────────────────────────────────────────────────────────────
@@ -113,6 +114,10 @@ model Project {
   /// decision 188): optional, date-only, never refused against its items'
   /// or milestones' dates.
   dueDate         DateTime? @db.Date
+  /// A16: the initiative the project belongs to, at most one, by the
+  /// composite FK to `Initiative(id, tenantId)`, `ON DELETE SET NULL
+  /// ("initiativeId")` in SQL: only the purge deletes an initiative.
+  initiativeId    String?
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?
@@ -147,12 +152,15 @@ model Project {
   pages               Page[]
   /// A19c: the time recorded in the project.
   timeEntries         TimeEntry[]
+  initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
   @@unique([id, teamId, tenantId])
   @@unique([tenantId, keyPrefix])
   @@index([tenantId, teamId])
+  /// A16: an initiative's projects.
+  @@index([tenantId, initiativeId])
   /// The purge sweep across every workspace (Islestone's ADR 0002 §13's one exception).
   @@index([deletedAt])
   @@schema("pm")
@@ -314,6 +322,12 @@ model WorkItem {
   /// is kept, hidden.
   estimatePoints  Int?
   estimateMinutes Int?
+  /// A16: the one goal the item names directly (Islestone's decision 211),
+  /// beside whatever its project's initiative serves: only what a person set
+  /// on this item, never inherited. By the composite FK to `Goal(id,
+  /// tenantId)`, `ON DELETE SET NULL ("goalId")` in SQL; the transition record
+  /// does not watch it. Kept on a move.
+  goalId          String?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
@@ -327,6 +341,7 @@ model WorkItem {
   milestone Milestone?        @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   subItems  WorkItem[]        @relation("PmWorkItemParent")
+  goal      Goal?             @relation(fields: [goalId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
   recurrence  WorkItemRecurrence? @relation("PmRecurrenceOccurrences", fields: [recurrenceId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
   /// A7d: the repeat set on this item.
   repeat      WorkItemRecurrence? @relation("PmRecurrenceSource")
@@ -375,6 +390,9 @@ model WorkItem {
   @@index([tenantId, cycleId, stateCategory])
   /// A7a: a milestone's progress and its delete's items.
   @@index([tenantId, milestoneId, stateCategory])
+  /// A16: the items naming a goal directly (a goal's progress). The project
+  /// path's index is partial and only in SQL (`WorkItem_progress_project_path`).
+  @@index([tenantId, goalId, stateCategory])
   /// A7d: a rule's occurrences (the series mark, the job's check).
   @@index([tenantId, recurrenceId])
   /// Deleting or merging a state finds its items across projects.

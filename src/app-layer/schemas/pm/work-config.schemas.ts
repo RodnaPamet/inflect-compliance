@@ -47,7 +47,7 @@ const KeyPrefix = z.string().trim().min(2).max(10);
 
 /** A project, optionally from a project template of the workspace (A7c2) and with a due date (A14). */
 export const CreateProjectSchema = z
-    .object({ teamId: Id, name: Name, keyPrefix: KeyPrefix, templateId: Id.optional(), dueDate: DateOnly.nullable().optional() })
+    .object({ teamId: Id, name: Name, keyPrefix: KeyPrefix, templateId: Id.optional(), dueDate: DateOnly.nullable().optional(), initiativeId: Id.nullable().optional() })
     .strict();
 export const UpdateProjectSchema = z
     .object({ name: Name.optional(), keyPrefix: KeyPrefix.optional(), teamId: Id.optional(), dueDate: DateOnly.nullable().optional() })
