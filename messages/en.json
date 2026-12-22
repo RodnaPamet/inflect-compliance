@@ -19666,7 +19666,8 @@
     "matchedIn": {
       "description": "In the description",
       "comment": "In a comment",
-      "body": "In the page"
+      "body": "In the page",
+      "attachment": "In a file's name"
     },
     "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full."
   },
@@ -22233,6 +22234,7 @@
       "asset_key_sequence": "Asset key sequence",
       "asset_risk_link": "Asset risk link",
       "asset_vulnerability": "Asset vulnerability",
+      "attachment_search_vector": "Attachment search index",
       "audit": "Audit",
       "audit_checklist_item": "Audit checklist item",
       "audit_cycle": "Audit cycle",
@@ -33987,7 +33989,7 @@
       },
       "search": {
         "title": "Search",
-        "description": "Work items by title, key, description and comment, projects by name and key, and pages by title, text and comment, among what you can see.",
+        "description": "Work items by title, key, description, comment and attached file's name, projects by name and key, and pages by title, text, comment and attached file's name, among what you can see.",
         "loadingAria": "Loading the search",
         "label": "Words, a phrase in quotes, or a key",
         "placeholder": "Search work items, projects and pages…",
@@ -34004,7 +34006,8 @@
         "matchedIn": {
           "description": "In the description",
           "comment": "In a comment",
-          "body": "In the page"
+          "body": "In the page",
+          "attachment": "In a file's name"
         },
         "recentPages": "Many page texts and page comments match: showing the best of the most recent ones. Page titles are searched in full."
       },

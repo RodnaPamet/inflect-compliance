@@ -436,6 +436,8 @@ describeFn("the PM module's attachments", () => {
             const added = await Promise.all(files.map((f) => audits('ATTACHMENT_ADDED', f.id)));
             expect(added.map((e) => e.length)).toEqual([1, 1]);
             expect((await listWorkItemAttachments(ctx('meg'), at)).attachments.map((a) => a.fileName)).toEqual(['items.pdf']);
+            // Each is found by its name as it is attached (A32g): the item's own and the two sent with a comment.
+            expect(await prisma.attachmentSearchVector.count({ where: { workItemId: at } })).toBe(3);
         });
 
         it('are removed by the author alone, not from the marked answer, and go with the comment', async () => {

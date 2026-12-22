@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { judgeFixtureReadings } from '@/lib/modules/pm/contract/search-configuration';
-import { MAX_VECTORISED_LENGTH, SEARCH_CONFIGURATION, SEARCH_CONFIGURATION_FIXTURES, searchableText } from '@/lib/pm/search/configuration';
+import { MAX_VECTORISED_LENGTH, SEARCH_CONFIGURATION, SEARCH_CONFIGURATION_FIXTURES, fileNameSearchText, searchableText } from '@/lib/pm/search/configuration';
 import { computeContentScore, computeRankScore } from '@/lib/pm/search/rank';
 import { buildSnippet } from '@/lib/pm/search/snippet';
 import { SNIPPET_LENGTH } from '@/lib/pm/search/types';
@@ -79,6 +79,21 @@ describe('content ranking', () => {
         expect(computeContentScore(0.2)).toBeGreaterThan(computeContentScore(0.1));
         expect(computeContentScore(Number.NaN)).toBe(computeContentScore(0));
         expect(computeContentScore(5)).toBe(computeContentScore(1));
+    });
+});
+
+describe('fileNameSearchText', () => {
+    it.each([
+        ['Отчет_final-v2.PDF', 'Отчет final v2 PDF'],
+        ['invoiceMarch.pdf', 'invoice March pdf'],
+        ['PDFReport 2026.docx', 'PDF Report 2026 docx'],
+    ])('%s: its joined words are found on their own', (name, text) => {
+        expect(fileNameSearchText(name)).toBe(text);
+    });
+
+    it('is empty for nothing', () => {
+        expect(fileNameSearchText(null)).toBe('');
+        expect(fileNameSearchText('___')).toBe('');
     });
 });
 

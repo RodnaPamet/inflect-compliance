@@ -253,6 +253,7 @@ describeFn("the PM module's page attachments", () => {
             expect(last.status).toBe(204);
             const row = await prisma.attachment.findUniqueOrThrow({ where: { id: last.headers.get(ATTACHMENT_ID_HEADER)! } });
             expect(row).toMatchObject({ parent: 'PAGE', pageId: ids.canvas, workItemId: null, commentId: null, createdByUserId: users.meg });
+            expect(await prisma.attachmentSearchVector.count({ where: { attachmentId: row.id, pageId: ids.canvas } })).toBe(1);
             expect(await check(id)).toBe('CLEAN');
             const [startedEntry] = await audits('FILE_UPLOAD_STARTED', id);
             expect(startedEntry!.metadataJson).toMatchObject({ parent: 'PAGE', pageId: ids.canvas });

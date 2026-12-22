@@ -13,6 +13,8 @@
 //                       DETECTED type, byte count, hash and malware check. It
 //                       lives exactly as long as some Attachment names it.
 //    Attachment         one row per placement of a file.
+//    AttachmentSearchVector
+//                       the stemmed words of a listed file's name (A32g).
 //    FileUpload         an upload in flight, with its reserved bytes.
 //    TenantFileUsage    the workspace's stored and reserved bytes, a counter
 //                       row locked by every reservation and removal.
@@ -25,8 +27,9 @@
 //  trigger, row-level security with the module-visibility policy, the grants)
 //  lives in migration `20270115100000_pm_files`, a page's in
 //  `20270125100100_pm_page_files`, a check result's in
-//  `20270125120100_pm_check_result_files`, and a checklist record's in
-//  `20270131100100_pm_checklist_record_pdf`.
+//  `20270125120100_pm_check_result_files`, a checklist record's in
+//  `20270131100100_pm_checklist_record_pdf`, and the names' vectors in
+//  `20270131110000_pm_attachment_search`.
 // ─────────────────────────────────────────────────────────────────
 
 /// The Platform's store that wrote an object (`src/lib/storage`).
@@ -173,16 +176,21 @@ model Attachment {
   /// The delete group (the comment's, when the comment goes).
   deletionId        String?
 
-  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  storedFile      StoredFile       @relation(fields: [storedFileId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
-  workItem        WorkItem?        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
-  comment         PmComment?       @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  tenant          Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  storedFile      StoredFile              @relation(fields: [storedFileId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  workItem        WorkItem?               @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  comment         PmComment?              @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade, onUpdate: NoAction)
   /// A purged page takes its files with it.
-  page            Page?            @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
-  pageComment     PmComment?       @relation("PmAttachmentPageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade, onUpdate: NoAction)
-  checkResult     CheckResult?     @relation(fields: [checkResultId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
-  checklistRecord ChecklistRecord? @relation(fields: [checklistRecordId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  page            Page?                   @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  pageComment     PmComment?              @relation("PmAttachmentPageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  checkResult     CheckResult?            @relation(fields: [checkResultId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  /// Its name's stemmed words (A32g).
+  searchVector    AttachmentSearchVector?
+  checklistRecord ChecklistRecord?        @relation(fields: [checklistRecordId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
 
+  /// The key a name's vector points at (A32g), and the search rebuild's walk.
+  @@unique([id, tenantId])
+  @@index([tenantId, id])
   @@index([tenantId, workItemId, createdAt])
   @@index([tenantId, pageId, createdAt])
   @@index([tenantId, checkResultId])
@@ -191,6 +199,45 @@ model Attachment {
   @@index([tenantId, storedFileId])
   /// The purge's pages: attachments soft-deleted before the window.
   @@index([tenantId, deletedAt])
+  @@schema("pm")
+}
+
+/// The stemmed words of one listed attachment's name, on an item, a page or a
+/// comment on either (A32g; Islestone's decision 452). Never a check result's
+/// (its decision 477) nor a checklist record's PDF's. Written only by
+/// `AttachmentSearchVectorRepository`, in the transaction that attaches or
+/// removes the file, and by the `pm-search-index-rebuild` job.
+model AttachmentSearchVector {
+  id           String                  @id @default(cuid())
+  tenantId     String
+  /// One vector per attachment; it goes with it.
+  attachmentId String
+  /// The attachment's own place, copied for the match's WHERE: the item or the
+  /// page (one of the two, CHECK), and the comment for a comment's file.
+  workItemId   String?
+  pageId       String?
+  commentId    String?
+  /// PLAINTEXT stemmed words with positions, by decision 452: a derivative of an
+  /// encrypted field (`PLAINTEXT_DERIVATIVES` of the manifest's guard).
+  lexemes      Unsupported("tsvector")
+  /// The text-search configuration it was built with (CHECK: `pm.pm_bg_en`).
+  configName   String
+  /// The build's revision; the rebuild rewrites older rows.
+  revision     Int
+  /// When the file was attached: a rebuild keeps it, and the match ranks the
+  /// newest first (Islestone's decision 250).
+  updatedAt    DateTime                @updatedAt
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attachment Attachment @relation(fields: [attachmentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// One row per attachment; the GIN index and the recency index are in SQL
+  /// (partial).
+  @@unique([attachmentId, tenantId])
+  @@index([tenantId, workItemId])
+  @@index([tenantId, pageId])
+  /// The rebuild's stale rows.
+  @@index([tenantId, revision])
   @@schema("pm")
 }
 

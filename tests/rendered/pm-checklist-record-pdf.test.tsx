@@ -41,7 +41,7 @@ const FILED: AttachmentData = {
     imageWidth: null,
     imageHeight: null,
     createdAt: '2027-01-31T10:00:00.000Z',
-    createdBy: null,
+    createdBy: { id: '', name: null },
     removable: false,
     allowed: false,
     allowable: false,

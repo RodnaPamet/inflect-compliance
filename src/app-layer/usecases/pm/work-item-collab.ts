@@ -39,6 +39,7 @@ import { mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
+import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem } from '@/app-layer/repositories/pm/FileRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
@@ -216,6 +217,7 @@ export async function deleteComment(ctx: RequestContext, workItemId: string, com
         await MentionRepository.removeForComment(db, ctx, workItemId, commentId);
         // Its files go with it (A31b), as one deletion; the nightly purge deletes them later.
         await FileRepository.softDeleteAttachments(db, ctx, onItem(workItemId), { commentIds: [commentId] }, new Date());
+        await AttachmentSearchVectorRepository.removeForComments(db, ctx, { workItemId }, [commentId]);
         // An administrator removing someone else's comment is moderation, and the trail says so.
         const moderation = basis === 'moderation';
         await logEvent(db, ctx, {

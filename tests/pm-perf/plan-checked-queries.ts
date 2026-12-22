@@ -331,6 +331,30 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 12_000,
         conditions: [{ index: 'PageSearchVector_search_lexemes', operator: '@@' }],
     },
+    // Attached files' names (A32g): Islestone's three entries and budgets; 1,487, 706 and 3,103 measured at 10k (2026-12-22).
+    {
+        name: 'search: attachment names',
+        methods: ['AttachmentSearchVectorRepository.matchItems', 'WorkItemRepository.findSearchRows'],
+        indexes: ['AttachmentSearchVector_search_lexemes', 'WorkItem_search_live_ids'],
+        maxBuffers: 3700,
+        maxBuffers100k: 37_000,
+        conditions: [{ index: 'AttachmentSearchVector_search_lexemes', operator: '@@' }],
+    },
+    {
+        name: 'search: page attachment names',
+        methods: ['AttachmentSearchVectorRepository.matchPages', 'PageRepository.findSearchRows'],
+        indexes: ['AttachmentSearchVector_search_lexemes'],
+        maxBuffers: 2600,
+        maxBuffers100k: 26_000,
+        conditions: [{ index: 'AttachmentSearchVector_search_lexemes', operator: '@@' }],
+    },
+    {
+        name: "job: the search-index rebuild's attachment names",
+        methods: ['AttachmentSearchVectorRepository.stalePage', 'AttachmentSearchVectorRepository.names'],
+        indexes: ['Attachment_tenantId_id_idx', 'AttachmentSearchVector_attachmentId_tenantId_key|AttachmentSearchVector_tenantId_revision_idx'],
+        maxBuffers: 3300,
+        maxBuffers100k: 6000,
+    },
     {
         name: "job: the search-index rebuild's pages",
         methods: ['PageSearchVectorRepository.staleBodies', 'PageSearchVectorRepository.staleCommentPage'],
@@ -396,12 +420,15 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 550,
         maxBuffers100k: 700,
     },
+    // Islestone's budgets were 700 and 1,000, on Postgres 17, which reads the ids of one array in one walk of the index.
+    // Postgres 16 walks `Attachment_tenantId_checkResultId_idx` from the root for each of the 300 results: two pages each,
+    // so 730 measured at 10k (2026-12-22). The 100k figure is an estimate: one index level more.
     {
         name: 'checklist record: its results and evidence (300 checks)',
         methods: ['ChecklistRecordRepository.results', 'ChecklistRecordRepository.evidenceOf', 'FileRepository.listCheckResultAttachments'],
         indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key', 'Attachment_tenantId_checkResultId_idx'],
-        maxBuffers: 700,
-        maxBuffers100k: 1000,
+        maxBuffers: 850,
+        maxBuffers100k: 1200,
     },
     {
         name: 'checklist records: against an item, and "Opened from"',
@@ -410,23 +437,24 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 40,
         maxBuffers100k: 60,
     },
-    // The filed PDF (A32f). Its evidence: Islestone's entry and budgets; the condition holds that the attachments are
-    // probed by result (its issue #219), never walked for the workspace. The sweep's read is the port's own, over every
-    // completed record of the seed, where the job asks for the last day's.
+    // The filed PDF (A32f). Its evidence: Islestone's entry, whose condition holds that the attachments are probed by
+    // result (its issue #219), never walked for the workspace; its 10k budget of 200 is Postgres 17's (above), and 671 is
+    // measured here (2026-12-22). The sweep's read is the port's own, over the job's window of 25 hours: 5
+    // measured at 10k.
     {
         name: 'checklist record PDF: its evidence files (300 checks)',
         methods: ['ChecklistRecordRepository.evidenceFilesOf'],
         indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key', 'Attachment_tenantId_checkResultId_idx'],
         conditions: [{ index: 'Attachment_tenantId_checkResultId_idx', operator: '"checkResultId" = ' }],
-        maxBuffers: 200,
+        maxBuffers: 800,
         maxBuffers100k: 1500,
     },
     {
         name: 'checklist record PDFs: those to file, or to draw once more',
         methods: ['ChecklistRecordRepository.pdfsDue'],
         indexes: ['ChecklistRecord_tenantId_status_completedAt_idx', 'Attachment_generated_pdfs|Attachment_one_live_generated_per_record|Attachment_tenantId_checklistRecordId_idx'],
-        maxBuffers: 500,
-        maxBuffers100k: 600,
+        maxBuffers: 40,
+        maxBuffers100k: 60,
     },
     // ── Imports (A39a): Islestone's entries of its 5.5a and their budgets. The import's own tables are not guarded, so
     // only the undo's walk names a method; each runner reads what its name says ──
