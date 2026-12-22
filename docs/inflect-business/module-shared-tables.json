@@ -72,6 +72,12 @@
         "read"
       ],
       "reason": "The workspace's ceiling over each person's own choices: its emails on or off, and the bells it mutes (src/app-layer/notifications/pm/deliveries.ts, A12e). Read in the writer's transaction, once a batch. As a service, PM would ask the notification service what the workspace allows."
+    },
+    "User": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The names of the people behind Time totals' groups (TimeEntryRepository.peopleOf, A20b), those who left the workspace included: at most the 2,000 ids of an answer, only of people with time recorded in this workspace, and only the name. As a service, PM would ask the identity service for names by id."
     }
   }
 }

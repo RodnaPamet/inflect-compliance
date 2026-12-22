@@ -1,8 +1,8 @@
 /**
  * The PM module's projects and their key prefixes and sequences (Islestone
  * module A2; Islestone's `ProjectRepository.ts`, same licensor; search,
- * the roadmap, time and tombstones arrive with their areas; A14 the due date,
- * A16 the initiative).
+ * the roadmap and tombstones arrive with their areas; A14 the due date, A16 the
+ * initiative, A20b the billable default).
  *
  * Reads carry the caller's project visibility (`projectRowVisibilityWhere`),
  * so a guest sees only granted projects and a deleted project reads as absent.
@@ -24,6 +24,7 @@ export const projectSelect = {
     keyPrefix: true,
     initiativeId: true,
     dueDate: true,
+    timeBillableByDefault: true,
     version: true,
     archivedAt: true,
     deletedAt: true,
@@ -180,6 +181,30 @@ export class ProjectRepository {
         });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
         return r.count;
+    }
+
+    /**
+     * Whether new time entries on the project are billable by default (A20b;
+     * Islestone's decision 271): a versioned write; 0 rows when the version
+     * moved or the project is deleted.
+     */
+    static async setTimeBillableByDefault(db: PrismaTx, ctx: RequestContext, id: string, expectedVersion: number, value: boolean): Promise<number> {
+        const r = await db.project.updateMany({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null, version: expectedVersion },
+            data: { timeBillableByDefault: value, version: { increment: 1 } },
+        });
+        if (r.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
+        return r.count;
+    }
+
+    /** The projects Time totals name: any row of the workspace among `ids`, deleted ones included (A20b; time stays with the project it was recorded in). */
+    static async labelsForTime(db: PrismaTx, ctx: RequestContext, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.project.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] } },
+            take: ids.length,
+            select: { id: true, name: true, keyPrefix: true, teamId: true, deletedAt: true },
+        });
     }
 
     /** The live, visible projects of the given initiatives (the list's `initiativeId` and `goalId` filters, A16b). */
