@@ -3355,6 +3355,14 @@
       "progressLine": "{extracted} extracted · {skipped} skipped · {errored} errored · {total} total entries",
       "extracted": "Extracted: {count}",
       "skipped": "Skipped: {count}",
+      "skippedFile": "{path}: {reason}",
+      "skipReasons": {
+        "fileTooLarge": "larger than one evidence file may be",
+        "extensionNotAllowed": "this type of file is not imported",
+        "unsafePath": "its name or folder path is not allowed",
+        "compressionRatio": "compressed far more than an ordinary file, so it was not unpacked",
+        "other": "not imported"
+      },
       "errored": "Errored: {count}",
       "firstError": "First error: {error}",
       "jobFailed": "Job failed",
@@ -18181,7 +18189,8 @@
       "collapseSidebar": "Collapse sidebar",
       "initiatives": "Initiatives",
       "firm": "Audit firm",
-      "clients": "Clients"
+      "clients": "Clients",
+      "modules": "Modules and plans"
     },
     "switcher": {
       "switchContextAria": "Switch context",
@@ -18914,6 +18923,92 @@
       "back": "Back to the portfolio overview",
       "drillDown": "This list names controls, risks and evidence inside the organization's workspaces. Organization owners and admins can open it; readers see the portfolio summary.",
       "newWorkspace": "Only an organization owner can create a workspace. Ask one of this organization's owners."
+    },
+    "modules": {
+      "forbiddenMessage": "Only an organization owner or admin manages its modules and plans. Ask one of this organization's owners.",
+      "heading": "Modules and plans",
+      "intro": "The modules this organization holds, how each plan stands, and which workspaces use each module.",
+      "plans": {
+        "title": "Plans",
+        "description": "A plan opens its modules to every workspace of the organization that has them switched on.",
+        "checkoutOff": "Plans are bought through your provider. Paying in the product is not available yet.",
+        "selfHosted": "This installation is self-hosted: every module the organization holds is open in full, with no plan.",
+        "offer": {
+          "CRM": "CRM",
+          "ERP": "ERP",
+          "BUSINESS": "Business (CRM and ERP)"
+        },
+        "noSubscription": "No plan",
+        "status": {
+          "TRIALING": "Trial",
+          "ACTIVE": "Active",
+          "PAST_DUE": "Payment due",
+          "SUSPENDED": "Suspended",
+          "ENDED": "Ended"
+        },
+        "trialEnds": "Trial ends on {date}",
+        "graceEnds": "Full use continues until {date}",
+        "ended": "Ended on {date}",
+        "exportUntil": "Owners may export the data until {date}",
+        "seats": "{count, plural, one {# seat} other {# seats}}",
+        "seatsUnlimited": "No seat limit",
+        "paymentHeld": "A payment has been waiting for confirmation since {date}. Nothing changes until it is confirmed.",
+        "startTrial": "Start trial",
+        "trialStarted": "The {offer} trial has started.",
+        "ownerOnly": "Only an organization owner can start a trial.",
+        "trialRefusal": {
+          "NOT_OFFERED": "This plan is not offered to this organization.",
+          "SELF_HOSTED": "No trial is needed: the modules are open in full here.",
+          "NOT_GRANTED": "The organization does not hold every module of this plan. The platform operator grants them.",
+          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started."
+        }
+      },
+      "terms": {
+        "title": "What each module allows now",
+        "description": "A workspace uses a module only where its switch below is on.",
+        "access": {
+          "FULL": "Full use",
+          "READ_ONLY": "Read only",
+          "NONE": "Closed"
+        },
+        "phase": {
+          "NOT_GOVERNED": "Not sold by plan",
+          "SELF_HOSTED_DEFAULT": "Self-hosted: open in full",
+          "NO_SUBSCRIPTION": "No plan",
+          "TRIAL": "Trial",
+          "TRIAL_GRACE": "Trial ended: full use during the grace period",
+          "ACTIVE": "Active plan",
+          "PAST_DUE_GRACE": "Payment failed: full use during the grace period",
+          "LAPSED": "Read only until a plan is bought",
+          "SUSPENDED": "Suspended: read only",
+          "ENDED_EXIT_WINDOW": "Ended: owners may still export",
+          "ENDED": "Ended",
+          "UNKNOWN": "State not known: closed"
+        },
+        "exportOpen": "Owners may export the data."
+      },
+      "trial": {
+        "title": "Start a {offer} trial",
+        "body": "The trial runs for {trialDays} days. Full use then continues for {graceDays} more days, after which the modules turn read only until a plan is bought.",
+        "paymentNote": "No payment is taken and nothing is charged.",
+        "confirm": "Start trial",
+        "cancel": "Cancel",
+        "failed": "The trial did not start. Try again."
+      },
+      "switches": {
+        "title": "Workspaces",
+        "description": "Switch a module off for a workspace that should not use it. A workspace can use only the modules its organization holds.",
+        "grantsMissing": "This organization holds no module yet. The platform operator grants them.",
+        "noWorkspaces": "No workspaces yet",
+        "switchLabel": "{module} in {workspace}",
+        "saving": "Saving…",
+        "saveFailed": "The change was not saved. Try again.",
+        "confirmOff": {
+          "title": "Switch {module} off for {workspace}?",
+          "body": "People in {workspace} lose {module} at once. Nothing is deleted: its records come back when it is switched on again.",
+          "confirm": "Switch off"
+        }
+      }
     }
   },
   "automation": {
