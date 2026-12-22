@@ -29,10 +29,11 @@ import {
     ASSET_CLOSED_CODES, assertAssetAccounts, assertNoJournalStands, assertNothingUnfinished, assertPeriodOpen, assertShares, assetEventIds, audit, cleanAccountCode, cleanDay, cleanMinor, cleanMonths, cleanShares,
     journalToFinishInTx, postAssetJournal, refuseSelfApproval, type AssetShareInput,
 } from './support';
+import { approvedAloneInTx } from '../close/approver';
 
 const eventSelect = {
     id: true, bookId: true, assetId: true, eventNo: true, eventKind: true, effectiveOn: true, contentJson: true, evidenceReference: true, eventStatus: true, journalId: true,
-    proposedByUserId: true, decidedByUserId: true, decidedAt: true, closedCode: true, commandHash: true, version: true, createdAt: true,
+    proposedByUserId: true, decidedByUserId: true, approvedAlone: true, decidedAt: true, closedCode: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.FixedAssetEventSelect;
 export type AssetEventRow = Prisma.FixedAssetEventGetPayload<{ select: typeof eventSelect }>;
 export { eventSelect as assetEventSelect };
@@ -141,6 +142,7 @@ async function readEvent(db: PrismaTx, ctx: RequestContext, bookId: string, asse
 
 const eventAudit = (e: AssetEventRow, event: string) => audit(event, {
     bookId: e.bookId, assetId: e.assetId, eventNo: e.eventNo, eventKind: e.eventKind, effectiveOn: dateAsDay(e.effectiveOn), journalId: e.journalId, closedCode: e.closedCode, version: e.version,
+    approvedAlone: e.approvedAlone,
 });
 
 export async function proposeErpAssetEvent(
@@ -226,7 +228,7 @@ async function applyChange(db: PrismaTx, ctx: RequestContext, e: AssetEventRow):
     }
 }
 
-/** Approve a change another person proposed. */
+/** Approve a proposed change. */
 export async function approveErpAssetEvent(ctx: RequestContext, bookId: string, assetId: string, eventId: string, input: { expectedVersion: number }, now = new Date()) {
     await assertErpPerson(ctx, 'accounting_approve', 'FixedAssetEvent', eventId);
     const isMine = (e: AssetEventRow) => e.eventStatus === 'APPROVED' && e.version === input.expectedVersion + 1 && e.decidedByUserId === ctx.userId;
@@ -236,7 +238,7 @@ export async function approveErpAssetEvent(ctx: RequestContext, bookId: string, 
         const e = await readEvent(db, ctx, bookId, assetId, eventId);
         if (isMine(e)) return { kind: 'DONE' as const, event: e };
         assertProposed(e, input.expectedVersion);
-        if (e.proposedByUserId === ctx.userId) return { kind: 'SELF' as const };
+        if ((await approvedAloneInTx(db, ctx, bookId, e.proposedByUserId)) === null) return { kind: 'SELF' as const };
         const journalId = await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.change(e.id));
         const asset = await readAssetInTx(db, ctx, bookId, assetId);
         return { kind: 'READY' as const, event: e, assetNumber: asset.assetNumber, journalId, postings: journalId ? [] : (await planStored(db, ctx, e)).postings };
@@ -249,6 +251,7 @@ export async function approveErpAssetEvent(ctx: RequestContext, bookId: string, 
     const recheck = async (db: PrismaTx) => {
         const again = await readEvent(db, ctx, bookId, assetId, eventId);
         assertProposed(again, input.expectedVersion);
+        if ((await approvedAloneInTx(db, ctx, bookId, again.proposedByUserId)) === null) return refuseSelfApproval(ctx, 'FixedAssetEvent', eventId);
         await planStored(db, ctx, again);
     };
     const journalId = ready.journalId ?? (postings.length === 0 ? null : await postAssetJournal(ctx, bookId, {
@@ -261,15 +264,17 @@ export async function approveErpAssetEvent(ctx: RequestContext, bookId: string, 
         const current = await readEvent(db, ctx, bookId, assetId, eventId);
         if (isMine(current)) return { ...assetEventView(current), replayed: true };
         assertProposed(current, input.expectedVersion);
+        const approvedAlone = await approvedAloneInTx(db, ctx, bookId, current.proposedByUserId);
+        if (approvedAlone === null) return refuseSelfApproval(ctx, 'FixedAssetEvent', eventId);
         if (journalId === null) await recheck(db);
         else await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.change(current.id));
-        const row = await moveEvent(db, ctx, current, { eventStatus: 'APPROVED', decidedByUserId: ctx.userId, decidedAt: now, journalId }, 'ERP_ASSET_CHANGE_APPROVED', 'erp_asset_change_approved');
+        const row = await moveEvent(db, ctx, current, { eventStatus: 'APPROVED', decidedByUserId: ctx.userId, approvedAlone, decidedAt: now, journalId }, 'ERP_ASSET_CHANGE_APPROVED', 'erp_asset_change_approved');
         await applyChange(db, ctx, row);
         return { ...assetEventView(row), replayed: false };
     });
 }
 
-/** Refuse another person's change, or take one's own back. */
+/** Refuse a proposed change, or take one's own back. */
 export async function closeErpAssetEvent(
     ctx: RequestContext, bookId: string, assetId: string, eventId: string, input: { expectedVersion: number; closedCode: string; as: 'REJECTED' | 'WITHDRAWN' }, now = new Date(),
 ) {
@@ -281,7 +286,7 @@ export async function closeErpAssetEvent(
         const e = await readEvent(db, ctx, bookId, assetId, eventId);
         if (e.eventStatus === input.as && e.version === input.expectedVersion + 1 && e.decidedByUserId === ctx.userId && e.closedCode === closedCode) return { row: e, replayed: true };
         assertProposed(e, input.expectedVersion);
-        if (input.as === 'REJECTED' && e.proposedByUserId === ctx.userId) return 'SELF' as const;
+        if (input.as === 'REJECTED' && (await approvedAloneInTx(db, ctx, bookId, e.proposedByUserId)) === null) return 'SELF' as const;
         await assertNoJournalStands(db, ctx.tenantId, bookId, assetEventIds.change(e.id));
         const rejected = input.as === 'REJECTED';
         const row = await moveEvent(db, ctx, e, { eventStatus: input.as, closedCode, decidedByUserId: ctx.userId, decidedAt: now },

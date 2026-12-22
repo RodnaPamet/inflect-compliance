@@ -31,11 +31,12 @@ import {
     ASSET_CLOSED_CODES, ASSET_COMPONENTS_MAX, ASSET_CURRENCY, assertAssetAccounts, assertShares, assetEventIds, audit, cleanAccountCode, cleanAssetLabel, cleanDay, cleanMinor,
     assertNoJournalStands, cleanMonths, cleanShares, refuseBeforeEuro, refuseSelfApproval, type AssetClosedCode, type AssetShareInput,
 } from './support';
+import { approvedAloneInTx } from '../close/approver';
 
 export const assetSelect = {
     id: true, bookId: true, assetNumber: true, label: true, classId: true, currency: true, sourceKind: true, sourceBillId: true, sourceJournalId: true, sourceAccount: true,
     sourceReference: true, itAssetId: true, acquiredOn: true, inServiceOn: true, costMinor: true, accountsJson: true, assetStatus: true, contentHash: true,
-    capitalizationJournalId: true, preparedByUserId: true, submittedAt: true, approvedByUserId: true, approvedAt: true, disposedOn: true, closedCode: true, closedByUserId: true,
+    capitalizationJournalId: true, preparedByUserId: true, submittedAt: true, approvedByUserId: true, approvedAlone: true, approvedAt: true, disposedOn: true, closedCode: true, closedByUserId: true,
     closedAt: true, commandHash: true, version: true, createdAt: true,
     assetClass: { select: { code: true, label: true, taxCategory: true } },
 } satisfies Prisma.FixedAssetSelect;
@@ -284,7 +285,7 @@ async function closeAsset(ctx: RequestContext, bookId: string, assetId: string, 
             throw new ConflictError('The asset is not at this step.', { reason: 'ERP_ASSET_STATE', assetStatus: a.assetStatus });
         }
         if (a.version !== input.expectedVersion) throw erpStaleVersion('fixed asset', assetView(a));
-        if (to === 'REJECTED' && a.preparedByUserId === ctx.userId) return 'SELF' as const;
+        if (to === 'REJECTED' && (await approvedAloneInTx(db, ctx, bookId, a.preparedByUserId)) === null) return 'SELF' as const;
         await assertNoJournalStands(db, ctx.tenantId, bookId, assetEventIds.capitalisation(a.id));
         const row = await moveAsset(db, ctx, a, { assetStatus: to, closedCode, closedByUserId: ctx.userId, closedAt: now });
         await logEvent(db, ctx, {
@@ -303,7 +304,7 @@ export async function withdrawErpAsset(ctx: RequestContext, bookId: string, asse
     return closeAsset(ctx, bookId, assetId, input, now, 'WITHDRAWN');
 }
 
-/** Refuse what another person submitted. */
+/** Refuse a submitted asset. */
 export async function rejectErpAsset(ctx: RequestContext, bookId: string, assetId: string, input: { expectedVersion: number; closedCode: string }, now = new Date()) {
     await assertErpPerson(ctx, 'accounting_approve', 'FixedAsset', assetId);
     return closeAsset(ctx, bookId, assetId, input, now, 'REJECTED');

@@ -34,18 +34,20 @@ import {
 } from '@/lib/erp/close/close-ui';
 import { DecisionModal, type CloseDecisionStep } from '../DecisionModal';
 import { ImportModal } from './ImportModal';
+import type { ClosePersonName } from '../use-people';
 
-function ImportCard({ row, rights, open, nameOf, onStep }: { row: CloseImportRow; rights: CloseRights; open: boolean; nameOf: (id: string | null) => string; onStep: (step: CloseDecisionStep) => void }) {
+function ImportCard({ row, rights, open, nameOf, onStep }: { row: CloseImportRow; rights: CloseRights; open: boolean; nameOf: ClosePersonName; onStep: (step: CloseDecisionStep) => void }) {
     const t = useTranslations('modules');
     const locale = useLocale();
     const waiting = open && row.importStatus === 'PENDING_REVIEW';
     const own = row.preparedByUserId === rights.userId;
-    const steps: CloseDecisionStep[] = waiting && rights.approve && !own ? ['approve', 'reject'] : [];
+    const steps: CloseDecisionStep[] = waiting && rights.approve && (!own || rights.onePersonAllowed) ? ['approve', 'reject'] : [];
     return (
         <ShadedRow as="li" className="space-y-compact text-sm" data-testid={`erp-close-import-${row.id}`}>
             <div className="flex flex-wrap items-center gap-compact">
                 <StatusBadge variant={closeVariant(CLOSE_IMPORT_VARIANT, row.importStatus)}>{t(`erp.close.importStatus.${closeCodeKey(CLOSE_IMPORT_VARIANT, row.importStatus)}`)}</StatusBadge>
-                <span className="text-content-muted">{t('erp.close.balances.statedBy', { name: nameOf(row.preparedByUserId), when: formatDateTime(row.createdAt) })}</span>
+                {row.approvedAlone && <StatusBadge variant="warning">{t('erp.close.approvedAlone')}</StatusBadge>}
+                <span className="text-content-muted">{t('erp.close.balances.statedBy', { name: nameOf(row.preparedByUserId, 'by'), when: formatDateTime(row.createdAt) })}</span>
                 {steps.map((s) => (
                     <Button key={s} variant="secondary" size="sm" onClick={() => onStep(s)} id={`erp-close-import-${s}-${row.sourceCode}`}>
                         {t(`erp.close.step.${s}`)}
@@ -73,7 +75,7 @@ function ImportCard({ row, rights, open, nameOf, onStep }: { row: CloseImportRow
                 </div>
             )}
             <p className="break-words text-content-muted">{t('erp.close.evidenceNamed', { reference: row.evidenceReference })}</p>
-            {waiting && steps.length === 0 && <p className="text-content-muted">{t(own ? 'erp.close.waitsForOther' : 'erp.close.waitsForApprover')}</p>}
+            {waiting && steps.length === 0 && <p className="text-content-muted">{t(own && !rights.onePersonAllowed ? 'erp.close.waitsForOther' : 'erp.close.waitsForApprover')}</p>}
         </ShadedRow>
     );
 }
@@ -91,7 +93,7 @@ export function RunBalances({
     imports: CloseImportsWire;
     period: ClosePeriod;
     rights: CloseRights;
-    nameOf: (id: string | null) => string;
+    nameOf: ClosePersonName;
     onStale: () => void;
     onDone: (message: string) => void;
 }) {
@@ -169,6 +171,7 @@ export function RunBalances({
                     step={deciding.step}
                     path={`${closeBase(run.bookId)}/imports/${deciding.row.id}`}
                     version={deciding.row.version}
+                    own={deciding.row.preparedByUserId === rights.userId}
                     onClose={() => setDeciding(null)}
                     onStale={() => {
                         setDeciding(null);

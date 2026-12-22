@@ -133,10 +133,12 @@ import {
     CLOSE_REOPENING_VARIANT,
     CLOSE_RUN_VARIANT,
     CLOSE_WAITS,
+    closeApproverPath,
     closeReopeningsPath,
     closeRunsPath,
     groupBlockers,
     type CloseAdjustmentRow,
+    type CloseApproverSettingWire,
     type CloseImportRow,
     type CloseItemWire,
     type ClosePeriod,
@@ -150,9 +152,11 @@ import { ERP_CLOSE_ADJUSTMENT_KINDS, ERP_CLOSE_PENDING_CODES, ERP_REOPENING_CODE
 import { ERP_CLOSE_SOURCES, ERP_CLOSE_STEPS } from '@/lib/erp/close/contract';
 
 const BOOK = { id: 'b1', code: 'MAIN', entityLabel: 'Acme Ltd', archived: false };
-const PREPARER: CloseRights = { prepare: true, approve: false, userId: 'u-me' };
-const APPROVER: CloseRights = { prepare: true, approve: true, userId: 'u-me' };
-const READER: CloseRights = { prepare: false, approve: false, userId: 'u-me' };
+const PREPARER: CloseRights = { prepare: true, approve: false, userId: 'u-me', onePersonAllowed: false };
+const APPROVER: CloseRights = { ...PREPARER, approve: true };
+const READER: CloseRights = { ...PREPARER, prepare: false };
+/** An approver of a book where the owner let one person approve. */
+const ALONE: CloseRights = { ...APPROVER, onePersonAllowed: true };
 
 function period(code: string, status = 'OPEN', version = 3): ClosePeriod {
     return { id: `p-${code}`, periodCode: code, startsOn: `${code}-01`, endsOn: `${code}-28`, currency: 'EUR', status, version };
@@ -222,17 +226,21 @@ const choose = (id: string, value: string) => fireEvent.change(screen.getByTestI
 const type = (id: string, value: string) => fireEvent.change(byId(id) as HTMLInputElement, { target: { value } });
 const tab = (name: RegExp) => act(async () => void fireEvent.click(screen.getByRole('tab', { name })));
 
-function renderMonths(periods: ClosePeriod[], rights = PREPARER, runs: Array<Partial<CloseRunRow>> = [], reopenings: Array<Partial<CloseReopeningRow>> = [], view: ErpCloseView = 'months') {
+function setting(over: Partial<CloseApproverSettingWire> = {}): CloseApproverSettingWire {
+    return { bookId: 'b1', secondApprover: true, revision: 0, history: [], can: { change: true }, ...over } as CloseApproverSettingWire;
+}
+function renderMonths(periods: ClosePeriod[], rights = PREPARER, runs: Array<Partial<CloseRunRow>> = [], reopenings: Array<Partial<CloseReopeningRow>> = [], view: ErpCloseView = 'months', approver = setting({ secondApprover: !rights.onePersonAllowed })) {
     const runsWire = { runs, truncated: false } as unknown as React.ComponentProps<typeof CloseClient>['runs'];
     const reopeningsWire = { reopenings, truncated: false } as unknown as React.ComponentProps<typeof CloseClient>['reopenings'];
     mockSwrStore.set('/erp/books/b1', { periods });
     mockSwrStore.set(closeRunsPath('b1'), runsWire);
     mockSwrStore.set(closeReopeningsPath('b1'), reopeningsWire);
+    mockSwrStore.set(closeApproverPath('b1'), approver);
     return render(
-        <CloseClient books={[BOOK]} initialBookId="b1" initialView={view} serverFilters={{ book: 'b1' }} periods={periods} runs={runsWire} reopenings={reopeningsWire} rights={rights} />,
+        <CloseClient books={[BOOK]} initialBookId="b1" initialView={view} serverFilters={{ book: 'b1' }} periods={periods} runs={runsWire} reopenings={reopeningsWire} approver={approver} rights={rights} />,
     );
 }
-function renderRun(over: Partial<CloseRunWire> = {}, rights = PREPARER, rows: { adjustments?: CloseAdjustmentRow[]; imports?: CloseImportRow[]; earlierOpen?: string; latestClosed?: boolean } = {}) {
+function renderRun(over: Partial<CloseRunWire> = {}, rights = PREPARER, rows: { adjustments?: CloseAdjustmentRow[]; imports?: CloseImportRow[]; earlierOpen?: string; latestClosed?: boolean; reopeningAsked?: boolean } = {}) {
     return render(
         <RunClient
             run={run(over)}
@@ -241,6 +249,7 @@ function renderRun(over: Partial<CloseRunWire> = {}, rights = PREPARER, rows: { 
             period={period('2026-02')}
             earlierOpen={rows.earlierOpen ?? null}
             latestClosed={rows.latestClosed ?? false}
+            reopeningAsked={rows.reopeningAsked ?? false}
             rights={rights}
         />,
     );
@@ -300,6 +309,68 @@ describe('the months of a book', () => {
     });
 });
 
+describe('who approves in this book', () => {
+    const openSetting = (over: Partial<CloseApproverSettingWire> = {}) => renderMonths([period('2026-01')], APPROVER, [], [], 'months', setting(over));
+    const card = () => byId('erp-close-approver')?.textContent;
+
+    it('is shown to everybody and offered to the owner alone', () => {
+        const { unmount } = openSetting({ can: { change: false } });
+        expect(card()).toMatch(/Second person needed.*Only the workspace owner/);
+        expect(byId('erp-close-approver-edit')).toBeNull();
+        unmount();
+        openSetting();
+        expect(byId('erp-close-approver-edit')).not.toBeNull();
+        expect(card()).not.toMatch(/Only the workspace owner/);
+    });
+
+    it('says what turning it off covers before it sends the revision on screen', async () => {
+        fetchMock.mockReturnValue(respond(200, {}));
+        openSetting({ revision: 2 });
+        await press('erp-close-approver-edit');
+        const dialog = screen.getByRole('dialog').textContent;
+        expect(dialog).toMatch(/an asset, a month close or a yearly statement/);
+        expect(dialog).toMatch(/depreciation, closing entries, outside balances and opening a month again/);
+        expect(dialog).toMatch(/marked for good/);
+        await press('erp-close-approver-change-confirm');
+        expect(sent()).toEqual({ url: '/api/t/acme/erp/books/b1/close/approver-setting', body: { secondApprover: false, expectedRevision: 2 } });
+        expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('PUT');
+        expect(mockToast.success).toHaveBeenCalled();
+        expect(mockMutate).toHaveBeenCalled();
+    });
+
+    it('turns it back on, and keeps when it was changed', async () => {
+        fetchMock.mockReturnValue(respond(200, {}));
+        openSetting({
+            secondApprover: false, revision: 1,
+            history: [{ id: 'h1', revision: 1, secondApprover: false, changedByUserId: 'u-owner', createdAt: '2026-04-05T08:00:00.000Z' }] as unknown as CloseApproverSettingWire['history'],
+        });
+        expect(card()).toMatch(/One person is enough.*One person enough from/);
+        await press('erp-close-approver-edit');
+        await press('erp-close-approver-change-confirm');
+        expect(sent().body).toEqual({ secondApprover: true, expectedRevision: 1 });
+    });
+
+    it('is read again when somebody changed it meanwhile, never sent again by itself', async () => {
+        fetchMock.mockReturnValue(refuse('ERP_STALE_VERSION'));
+        openSetting();
+        await press('erp-close-approver-edit');
+        await press('erp-close-approver-change-confirm');
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(mockToast.error).toHaveBeenCalledWith(expect.stringMatching(/changed since it was read/));
+        expect(mockMutate).toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('says in words that only the owner may change it', async () => {
+        fetchMock.mockReturnValue(refuse('ERP_CLOSE_APPROVER_OWNER_ONLY'));
+        openSetting();
+        await press('erp-close-approver-edit');
+        await press('erp-close-approver-change-confirm');
+        expect(byId('erp-close-approver-change-error')?.textContent).toMatch(/owner/i);
+        expect(screen.getByRole('dialog').textContent).not.toMatch(/ERP_|Refused by the server/);
+    });
+});
+
 describe('the requests to reopen', () => {
     const request = (over: Partial<CloseReopeningRow> = {}) =>
         ({
@@ -326,6 +397,34 @@ describe('the requests to reopen', () => {
         expect(byId('erp-close-reopening-approve')).toBeNull();
         expect(byId('erp-close-reopening-withdraw')).not.toBeNull();
         expect(byId('erp-close-reopening-waits')).not.toBeNull();
+    });
+
+    it('offers their own request where one person is enough, and says it will be marked', async () => {
+        fetchMock.mockReturnValue(respond(200, {}));
+        const own = await open(request({ requestedByUserId: 'u-me' }), ALONE);
+        await press('erp-close-reopening-approve');
+        expect(byId('erp-close-decide-alone')?.textContent).toMatch(/marked as approved by one person/);
+        await press('erp-close-decide-confirm');
+        expect(sent().body).toEqual({ expectedVersion: 1, decision: 'APPROVE' });
+        own.unmount();
+        await open(request(), ALONE);
+        await press('erp-close-reopening-approve');
+        expect(byId('erp-close-decide-alone')).toBeNull();
+    });
+
+    it('marks one that one person asked for and approved', async () => {
+        await open(request({ reopeningStatus: 'APPROVED', requestedByUserId: 'u-ana', decidedByUserId: 'u-ana', decidedAt: '2026-03-06T08:00:00.000Z', approvedAlone: true }), READER);
+        expect(document.body.textContent).toMatch(/Approved by one person/);
+    });
+
+    it('tells the reason to open the month apart from the reason for the decision', async () => {
+        const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        await open(request({ reopeningStatus: 'REJECTED', decidedByUserId: 'u-me', decidedAt: '2026-03-06T08:00:00.000Z', closedCode: 'NOT_NEEDED' }), APPROVER);
+        const labels = Array.from(document.querySelectorAll('dt')).map((dt) => dt.textContent);
+        expect(new Set(labels).size).toBe(labels.length);
+        expect(labels).toEqual(expect.arrayContaining(['Reason', 'Reason for the decision']));
+        expect(errors.mock.calls.filter(([m]) => String(m).includes('same key'))).toEqual([]);
+        errors.mockRestore();
     });
 });
 
@@ -381,6 +480,53 @@ describe('one close', () => {
         expect(byId('erp-close-step-error')?.textContent).not.toMatch(/ERP_/);
     });
 
+    it('is locked by the person who froze it where one person is enough, after saying so', async () => {
+        fetchMock.mockReturnValue(respond(200, {}));
+        const own = renderRun({ ...FROZEN, frozenByUserId: 'u-me' }, ALONE);
+        await press('erp-close-run-lock');
+        expect(byId('erp-close-step-alone')?.textContent).toMatch(/marked as approved by one person/);
+        await press('erp-close-step-confirm');
+        expect(sent()).toEqual({ url: '/api/t/acme/erp/books/b1/close/runs/r1/lock', body: { expectedVersion: 5 } });
+        own.unmount();
+        renderRun(FROZEN, ALONE);
+        await press('erp-close-run-lock');
+        expect(byId('erp-close-step-alone')).toBeNull();
+    });
+
+    it('says when one person froze and locked it', () => {
+        const locked = { ...FROZEN, closeStatus: 'LOCKED', lockedByUserId: 'u-ana', lockedAt: '2026-03-03T09:00:00.000Z' } as Partial<CloseRunWire>;
+        const two = renderRun({ ...locked, approvedAlone: false } as Partial<CloseRunWire>, READER);
+        expect(byId('erp-close-run-locked')?.textContent).not.toMatch(/one person/);
+        two.unmount();
+        const one = renderRun({ ...locked, approvedAlone: true } as Partial<CloseRunWire>, READER);
+        expect(byId('erp-close-run-locked')?.textContent).toMatch(/frozen and locked by one person/);
+        one.unmount();
+        // The mark stays when the month is opened again.
+        renderRun({ ...locked, closeStatus: 'REOPENED', approvedAlone: true } as Partial<CloseRunWire>, READER);
+        expect(byId('erp-close-run-reopened')?.textContent).toMatch(/frozen and locked by one person/);
+    });
+
+    it('shows a dash, not zero, for a balance nobody has stated, and the zero once one is', () => {
+        const zero = [{ figure: 'ACCOUNT_BALANCE', accountCode: '503', currency: 'EUR', ledgerMinor: '240000', sourceMinor: '0', differenceMinor: '240000' }];
+        const missing = renderRun({ items: [item('BANK', {}, [{ code: 'IMPORT_MISSING' }], zero)] });
+        const values = () => Array.from(screen.getByTestId('erp-close-figures-BANK').querySelectorAll('dd')).map((dd) => dd.textContent);
+        expect(values()).toEqual([expect.stringMatching(/2,400\.00/), '\u2014', '\u2014']);
+        missing.unmount();
+        renderRun({ items: [item('BANK', {}, [{ code: 'DIFFERENCE' }], zero)] });
+        expect(values()).toEqual([expect.stringMatching(/2,400\.00/), expect.stringMatching(/0\.00/), expect.stringMatching(/2,400\.00/)]);
+    });
+
+    it('offers a reopening only while nobody has asked for one', () => {
+        const LOCKED = { closeStatus: 'LOCKED', lockedByUserId: 'u-me', lockedAt: '2026-03-03T08:00:00.000Z' } as Partial<CloseRunWire>;
+        const free = renderRun(LOCKED, PREPARER, { latestClosed: true });
+        expect(byId('erp-close-run-reopen')).not.toBeNull();
+        expect(byId('erp-close-run-locked')?.textContent).toMatch(/^Locked by you,/);
+        free.unmount();
+        renderRun(LOCKED, PREPARER, { latestClosed: true, reopeningAsked: true });
+        expect(byId('erp-close-run-reopen')).toBeNull();
+        expect(byId('erp-close-run-reopening-asked')?.querySelector('a')?.getAttribute('href')).toBe('/t/acme/erp/close?book=b1&view=reopenings');
+    });
+
     it('shows a reader everything and offers nothing', async () => {
         renderRun({ items: [item('RECEIVABLES'), item('BANK')] }, READER, { adjustments: [entry()], imports: [balances()] });
         for (const id of ['refresh', 'freeze', 'lock', 'reopen']) expect(byId(`erp-close-run-${id}`)).toBeNull();
@@ -427,6 +573,20 @@ describe('outside balances', () => {
         await press('erp-close-import-approve-BANK');
         await press('erp-close-decide-confirm');
         expect(sent()).toEqual({ url: '/api/t/acme/erp/books/b1/close/imports/i1/decision', body: { expectedVersion: 4, decision: 'APPROVE' } });
+    });
+
+    it('are approved by the person who entered them where one person is enough, and marked', async () => {
+        const items = [item('BANK', {}, [{ code: 'IMPORT_NOT_REVIEWED' }])];
+        const own = renderRun({ items }, ALONE, { imports: [balances({ preparedByUserId: 'u-me' })] });
+        await tab(/Outside balances/);
+        await press('erp-close-import-approve-BANK');
+        expect(byId('erp-close-decide-alone')).not.toBeNull();
+        own.unmount();
+        renderRun({ items: [signed('BANK')] }, READER, {
+            imports: [balances({ importStatus: 'APPROVED', decidedByUserId: 'u-ana', decidedAt: '2026-03-02T08:00:00.000Z', approvedAlone: true })],
+        });
+        await tab(/Outside balances/);
+        expect(document.body.textContent).toMatch(/Approved by one person/);
     });
 });
 
@@ -493,6 +653,19 @@ describe('closing entries', () => {
         await press('erp-close-decide-confirm');
         expect(sent()).toEqual({ url: '/api/t/acme/erp/books/b1/close/adjustments/a1/decision', body: { expectedVersion: 2, decision: 'APPROVE' } });
         expect(byId('erp-close-decide-error')?.textContent).toMatch(/waits for another person to post it in Journals/);
+    });
+
+    it('is decided by its author where one person is enough, and marked', async () => {
+        const own = renderRun({}, ALONE, { adjustments: [entry({ proposedByUserId: 'u-me' })] });
+        await tab(/Closing entries/);
+        await act(async () => void fireEvent.click(screen.getByText('Accrual')));
+        await press('erp-close-entry-approve');
+        expect(byId('erp-close-decide-alone')).not.toBeNull();
+        own.unmount();
+        renderRun({}, READER, { adjustments: [entry({ adjustmentStatus: 'POSTED', decidedByUserId: 'u-ana', decidedAt: '2026-03-02T08:00:00.000Z', approvedAlone: true })] });
+        await tab(/Closing entries/);
+        await act(async () => void fireEvent.click(screen.getByText('Accrual')));
+        expect(screen.getByRole('dialog').textContent).toMatch(/Approved by one person/);
     });
 });
 

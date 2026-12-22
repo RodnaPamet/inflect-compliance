@@ -74,12 +74,15 @@ async function monthBeforeOpen(db: PrismaTx, tenantId: string, bookId: string): 
     return newest?.periodCode ?? null;
 }
 
-function scheduleView(c: ComponentFacts, purpose: SchedulePurpose, afterPeriod: string | null, ended: boolean) {
+function scheduleView(c: ComponentFacts, purpose: SchedulePurpose, afterPeriod: string | null, status: string) {
     const writtenOff = componentWrittenOff(c, purpose);
+    const ended = !['DRAFT', 'PENDING_APPROVAL', 'ACTIVE'].includes(status);
     const after = [afterPeriod, c.lastChargedPeriod].filter((p): p is string => p !== null).sort().at(-1) ?? '2025-12';
     const forecast = ended ? { months: [], truncated: false } : forecastAfter(c.schedules, purpose, c.costMinor, after, writtenOff, ASSET_FORECAST_MONTHS_MAX);
     return {
-        purpose, writtenOffMinor: String(writtenOff), carryingMinor: String(c.costMinor - writtenOff), chargedMinor: String(c.charged[purpose]),
+        purpose, writtenOffMinor: String(writtenOff),
+        // A disposed asset is carried at nothing, as the register says; its disposal keeps what it left at.
+        carryingMinor: String(status === 'DISPOSED' ? 0 : c.costMinor - writtenOff), chargedMinor: String(c.charged[purpose]),
         revisions: c.schedules.filter((s) => s.purpose === purpose).map((s) => ({
             revision: s.revision, firstPeriod: s.firstPeriod, priorMinor: String(s.priorMinor), depreciableMinor: String(s.depreciableMinor), residualMinor: String(s.residualMinor),
             lifeMonths: s.lifeMonths, annualRateBp: s.annualRateBp,
@@ -98,12 +101,11 @@ export async function getErpAsset(ctx: RequestContext, bookId: string, assetId: 
         const facts = (await requireRegisterInTx(db, ctx.tenantId, bookId, { throughPeriod: ALL_PERIODS, assetIds: [asset.id], anyStatus: true }))[0];
         const afterPeriod = await monthBeforeOpen(db, ctx.tenantId, bookId);
         const events = await db.fixedAssetEvent.findMany({ where: { tenantId: ctx.tenantId, assetId: asset.id }, select: assetEventSelect, orderBy: { eventNo: 'desc' }, take: EVENTS_SHOWN_MAX + 1 });
-        const ended = !['DRAFT', 'PENDING_APPROVAL', 'ACTIVE'].includes(asset.assetStatus);
         return {
             ...assetView(asset), recognisedOn: facts.recognisedOn,
             components: facts.components.map((c) => ({
                 id: c.id, componentNo: c.componentNo, label: c.label, costMinor: String(c.costMinor), impairedMinor: String(c.impairedMinor), lastChargedPeriod: c.lastChargedPeriod,
-                schedules: ERP_SCHEDULE_PURPOSES.map((purpose) => scheduleView(c, purpose, afterPeriod, ended)),
+                schedules: ERP_SCHEDULE_PURPOSES.map((purpose) => scheduleView(c, purpose, afterPeriod, asset.assetStatus)),
             })),
             allocations: facts.allocations,
             events: events.slice(0, EVENTS_SHOWN_MAX).map(assetEventView), eventsTruncated: events.length > EVENTS_SHOWN_MAX,

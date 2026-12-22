@@ -22,7 +22,7 @@ import { useToast } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
 import {
-    assetMoney, assetNumberText, assetPath, assetStatusVariant, assetSteps, carryingOf, closedReasonKey, sumMinor, type AssetDetailWire, type AssetEventWire, type AssetViewer,
+    assetMoney, assetNumberText, assetPath, assetStatusVariant, assetSteps, carryingOf, changeSteps, closedReasonKey, writtenOffOf, type AssetDetailWire, type AssetEventWire, type AssetViewer,
 } from '@/lib/erp/assets/register-ui';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { CloseModal } from '../CloseModal';
@@ -48,15 +48,14 @@ export function AssetClient({ asset, viewer }: { asset: AssetDetailWire; viewer:
 
     const status = asset.assetStatus;
     const may = assetSteps(asset, viewer);
-    const carrying = carryingOf(asset);
     const waiting = asset.events.some((e) => e.eventStatus === 'PROPOSED');
     const money = (minor: string) => assetMoney(minor, asset.currency, locale);
     const meta: MetaItem[] = [
         { kind: 'status', label: t('erp.assetRegister.colStatus'), value: t(`erp.assetRegister.status.${status}`), variant: assetStatusVariant(status), id: 'erp-asset-status' },
         { label: t('erp.assetRegister.detail.number'), value: assetNumberText(asset.assetNumber) },
         { label: t('erp.assetRegister.register.colCost'), value: money(asset.costMinor), id: 'erp-asset-cost' },
-        { label: t('erp.assetRegister.register.colWrittenOff'), value: money(sumMinor([asset.costMinor, String(0 - Number(carrying))])), id: 'erp-asset-written-off' },
-        { label: t('erp.assetRegister.register.colCarrying'), value: money(carrying), id: 'erp-asset-carrying' },
+        { label: t('erp.assetRegister.register.colWrittenOff'), value: money(writtenOffOf(asset)), id: 'erp-asset-written-off' },
+        { label: t('erp.assetRegister.register.colCarrying'), value: money(carryingOf(asset)), id: 'erp-asset-carrying' },
     ];
     const offered = (
         [
@@ -137,7 +136,7 @@ export function AssetClient({ asset, viewer }: { asset: AssetDetailWire; viewer:
             </div>
 
             {dialog?.act === 'submit' && <StepModal act="submitAsset" {...modal} />}
-            {dialog?.act === 'approve' && <StepModal act={dialog.about === 'asset' ? 'approveAsset' : 'approveChange'} asksEntryDate={dialog.about === 'asset' && movesCost} {...modal} />}
+            {dialog?.act === 'approve' && <StepModal act={dialog.about === 'asset' ? 'approveAsset' : 'approveChange'} alone={dialog.about === 'asset' ? may.alone : changeSteps(dialog.event, viewer).alone} asksEntryDate={dialog.about === 'asset' && movesCost} {...modal} />}
             {dialog?.act === 'reject' && <CloseModal act={dialog.about === 'asset' ? 'rejectAsset' : 'rejectChange'} {...modal} />}
             {dialog?.act === 'withdraw' && <CloseModal act={dialog.about === 'asset' ? 'withdrawAsset' : 'withdrawChange'} {...modal} />}
             {dialog?.act === 'change' && (

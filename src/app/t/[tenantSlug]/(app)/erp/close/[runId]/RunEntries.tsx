@@ -3,7 +3,7 @@
 /**
  * The closing entries of a month (Inflect Business P18): accruals, exchange
  * differences, the tax charge and the year-end transfer, each proposed with
- * its document and posted only when a second person approves it.
+ * its document and posted only when it is approved.
  */
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';

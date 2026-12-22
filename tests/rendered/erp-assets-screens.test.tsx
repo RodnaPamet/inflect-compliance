@@ -127,13 +127,16 @@ import {
     type DepreciationRunRow,
     type RollForwardWire,
 } from '@/lib/erp/assets/register-ui';
+import { closeApproverPath } from '@/lib/erp/close/close-ui';
 
 const BOOK = { id: 'b1', code: 'MAIN', entityLabel: 'Acme Ltd' };
 const PERIODS = ['2026-01', '2026-02', '2026-03'].map((periodCode) => ({ periodCode, status: 'OPEN' }));
-const KEEPER: AssetViewer = { userId: 'u-ana', manages: true, approves: false };
-const APPROVER: AssetViewer = { userId: 'u-boris', manages: false, approves: true };
-const BOTH: AssetViewer = { userId: 'u-ana', manages: true, approves: true };
-const READER: AssetViewer = { userId: 'u-rea', manages: false, approves: false };
+const KEEPER: AssetViewer = { userId: 'u-ana', manages: true, approves: false, onePersonAllowed: false };
+const APPROVER: AssetViewer = { ...KEEPER, userId: 'u-boris', manages: false, approves: true };
+const BOTH: AssetViewer = { ...KEEPER, approves: true };
+const READER: AssetViewer = { ...KEEPER, userId: 'u-rea', manages: false };
+/** The preparer, in a book where the owner let one person approve. */
+const ALONE: AssetViewer = { ...BOTH, onePersonAllowed: true };
 
 const ACCOUNTS = {
     costAccount: '204', accumulatedAccount: '2414', expenseAccount: '603', impairmentAccount: '608', gainAccount: '709', lossAccount: '609',
@@ -255,6 +258,7 @@ function renderRegister({ view = 'register', viewer = KEEPER, assets = [], class
                 assets: { path: bookId && assetListPath(bookId, { status: filters.status }), data: { assets, nextCursor: null } as never },
                 movements: { path: bookId && rollForwardPath(bookId, '2026-01', '2026-03'), data: movements ?? null },
                 runs: { path: bookId && depreciationPath(bookId), data: { runs, nextCursor: null } as never },
+                approver: { path: bookId && closeApproverPath(bookId), data: { bookId, secondApprover: !viewer.onePersonAllowed, revision: 0, history: [], can: { change: false } } as never },
             }}
         />,
     );
@@ -351,6 +355,8 @@ describe('a new asset', () => {
         await press('erp-assets-new');
         await press('erp-asset-new-confirm');
         expect(byId('erp-asset-new-error')?.textContent).toBe('Name the asset.');
+        // Beside the buttons, not at the end of the part that scrolls.
+        expect(byId('erp-asset-new')?.contains(byId('erp-asset-new-error'))).toBe(false);
         expect(fetchMock).not.toHaveBeenCalled();
         fill();
         fetchMock.mockReturnValueOnce(refuse('ERP_ASSET_ABOVE_SOURCE', { remainingMinor: '250000' }));
@@ -430,6 +436,18 @@ describe('the depreciation batches', () => {
         expect(byId('erp-depreciation-approve')).toBeNull();
         expect(byId('erp-depreciation-discard')).toBeInTheDocument();
         expect(within(screen.getByTestId('erp-depreciation-lines-table')).getByText('Tax')).toBeInTheDocument();
+    });
+
+    it('offers it to the person who prepared it where one person is enough, and says it will be marked', async () => {
+        openBatch(runRow(), ALONE);
+        expect(byId('erp-depreciation-batch-stands')?.textContent).not.toMatch(/You prepared this batch/);
+        await press('erp-depreciation-approve');
+        expect(byId('erp-asset-step-alone')?.textContent).toMatch(/marked as approved by one person/);
+    });
+
+    it('marks a batch one person prepared and approved', () => {
+        openBatch(runRow({ runStatus: 'POSTED', approvedAt: '2026-03-02T08:00:00.000Z', approvedAlone: true }), READER);
+        expect(screen.getByRole('dialog').textContent).toMatch(/Approved by one person/);
     });
 
     it('approves at the version on screen, and a batch that changed is read again', async () => {
@@ -520,6 +538,30 @@ describe('one asset', () => {
         expect(byId('erp-asset-withdraw')).toBeInTheDocument();
     });
 
+    it('lets the preparer decide where one person is enough, after saying so', async () => {
+        const { unmount } = render(<AssetClient asset={detail({ assetStatus: 'PENDING_APPROVAL', sourceAccount: '204' })} viewer={ALONE} />);
+        expect(byId('erp-asset-own-work')).toBeNull();
+        expect(byId('erp-asset-reject')).toBeInTheDocument();
+        await press('erp-asset-approve');
+        expect(byId('erp-asset-step-alone')?.textContent).toMatch(/marked as approved by one person/);
+        unmount();
+        render(<AssetClient asset={detail({ assetStatus: 'PENDING_APPROVAL', sourceAccount: '204' })} viewer={{ ...ALONE, userId: 'u-boris' }} />);
+        await press('erp-asset-approve');
+        expect(byId('erp-asset-step-alone')).toBeNull();
+    });
+
+    it('marks an asset and a change one person approved alone', () => {
+        const { unmount } = render(<AssetClient asset={detail({ approvedAlone: false })} viewer={READER} />);
+        expect(document.body.textContent).not.toMatch(/Approved by one person/);
+        unmount();
+        const own = render(<AssetClient asset={detail({ approvedAlone: true })} viewer={READER} />);
+        expect(document.body.textContent).toMatch(/Approved by one person/);
+        own.unmount();
+        render(<AssetClient asset={detail({ events: [event({ eventStatus: 'POSTED', approvedAlone: true })] })} viewer={READER} />);
+        openTab('Changes');
+        expect(screen.getByTestId('erp-asset-change-1').textContent).toMatch(/Approved by one person/);
+    });
+
     it('approves at the version on screen, with an entry date only where an entry moves the cost', async () => {
         const { unmount } = render(<AssetClient asset={detail({ assetStatus: 'PENDING_APPROVAL', sourceAccount: '204' })} viewer={APPROVER} />);
         await press('erp-asset-approve');
@@ -543,6 +585,15 @@ describe('one asset', () => {
         expect(byId('erp-asset-step')).toBeNull();
         expect(mockRefresh).toHaveBeenCalled();
         expect(mockToast.error).toHaveBeenCalledWith(expect.stringMatching(/repeat your step/));
+    });
+
+    it('carries nothing once disposed of, and says only what was written off before', () => {
+        const sold = detail({ assetStatus: 'DISPOSED' });
+        for (const c of sold.components) for (const s of c.schedules) s.carryingMinor = '0';
+        render(<AssetClient asset={sold} viewer={READER} />);
+        expect(money(byId('erp-asset-written-off')?.textContent)).toContain('20000');
+        expect(money(byId('erp-asset-written-off')?.textContent)).not.toContain('1200000');
+        expect(money(byId('erp-asset-carrying')?.textContent)).toMatch(/\D0+$|^0+$/);
     });
 
     it('says why a closed asset was closed', () => {
@@ -593,6 +644,11 @@ describe('a change to an asset', () => {
         expect(byId('erp-asset-change-approve')).toBeNull();
         expect(byId('erp-asset-change-withdraw')).toBeInTheDocument();
         unmount();
+        const alone = render(<AssetClient asset={detail({ events: [event()] })} viewer={ALONE} />);
+        openTab('Changes');
+        await press('erp-asset-change-approve');
+        expect(byId('erp-asset-step-alone')).toBeInTheDocument();
+        alone.unmount();
 
         render(<AssetClient asset={detail({ events: [event()] })} viewer={APPROVER} />);
         openTab('Changes');

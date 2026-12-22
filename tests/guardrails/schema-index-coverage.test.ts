@@ -811,6 +811,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/assets/depreciation.ts lists one book\'s batches (equality on tenantId and bookId, optional period and status, ORDER BY periodCode, runNo, take + 1), served by the unique [tenantId, bookId, periodCode, runNo].',
     ErpDepreciationLine:
         'usecases/erp/assets reads one batch\'s lines (equality on runId, take + 1) by the unique [runId, componentId, schedulePurpose], and one asset\'s charges (equality on assetId, take + 1) by [assetId].',
+    ErpCloseApproverSetting:
+        'usecases/erp/close/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
     ErpCloseRun:
         'usecases/erp/close/runs.ts::listErpCloseRuns lists one book\'s closes (equality on tenantId and bookId, optional periodCode, ORDER BY periodCode, revision, take + 1), served by the unique [tenantId, bookId, periodCode, revision]; a year reads its twelve months by the same.',
     ErpCloseSnapshot:

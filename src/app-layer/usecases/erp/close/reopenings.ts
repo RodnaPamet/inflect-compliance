@@ -16,13 +16,14 @@ import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPage
 import { invalidateStatementsInTx } from '../statements/invalidate';
 import { asJson, cleanPeriodCode, cleanTaxRef, frozenPackagesInTx, invalidateDraftsInTx, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { assertVersion, commandReused } from './support';
+import { approvedAloneInTx } from './approver';
 
 /** Why an approver refuses to reopen a month. */
 export const ERP_REOPENING_REJECTION_CODES = ['NOT_NEEDED', 'CORRECT_IN_OPEN_MONTH', 'EVIDENCE_MISSING'] as const;
 
 const reopeningSelect = {
     id: true, bookId: true, periodId: true, periodCode: true, periodVersion: true, closeRunId: true, requestCode: true, evidenceReference: true, reopeningStatus: true,
-    effectsJson: true, requestedByUserId: true, decidedByUserId: true, decidedAt: true, closedCode: true, commandHash: true, version: true, createdAt: true,
+    effectsJson: true, requestedByUserId: true, decidedByUserId: true, approvedAlone: true, decidedAt: true, closedCode: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpPeriodReopeningSelect;
 type ReopeningRow = Prisma.ErpPeriodReopeningGetPayload<{ select: typeof reopeningSelect }>;
 
@@ -120,7 +121,7 @@ async function closeRequestInTx(db: PrismaTx, ctx: RequestContext, row: Reopenin
 }
 
 /** Open the month again and tell everything made from it. The caller holds the book's lock. */
-async function reopenInTx(db: PrismaTx, ctx: RequestContext, row: ReopeningRow, now: Date) {
+async function reopenInTx(db: PrismaTx, ctx: RequestContext, row: ReopeningRow, approvedAlone: boolean, now: Date) {
     const { bookId, periodCode } = row;
     const period = await assertReopenableInTx(db, ctx, bookId, periodCode, row.periodVersion);
     const kept = await frozenPackagesInTx(db, ctx.tenantId, bookId, periodCode);
@@ -133,7 +134,7 @@ async function reopenInTx(db: PrismaTx, ctx: RequestContext, row: ReopeningRow, 
     };
     const approved = await db.erpPeriodReopening.update({
         where: { id: row.id },
-        data: { reopeningStatus: 'APPROVED', effectsJson: asJson(effects), decidedByUserId: ctx.userId, decidedAt: now, version: row.version + 1 },
+        data: { reopeningStatus: 'APPROVED', effectsJson: asJson(effects), decidedByUserId: ctx.userId, approvedAlone, decidedAt: now, version: row.version + 1 },
         select: reopeningSelect,
     });
     await db.erpFiscalPeriod.update({ where: { id: period.id }, data: { status: 'OPEN', version: period.version + 1, closedAt: null, closedByUserId: null } });
@@ -146,14 +147,14 @@ async function reopenInTx(db: PrismaTx, ctx: RequestContext, row: ReopeningRow, 
     await logEvent(db, ctx, {
         action: 'ERP_PERIOD_REOPENED', entityType: 'ErpPeriodReopening', entityId: row.id,
         detailsJson: reopeningAudit('erp_period_reopened', approved, {
-            requestedByUserId: row.requestedByUserId, packagesInvalidated, packagesToCorrect: kept.map((p) => p.id),
+            requestedByUserId: row.requestedByUserId, approvedAlone, packagesInvalidated, packagesToCorrect: kept.map((p) => p.id),
             statementsInvalidated: statements.invalidated, statementsToCorrect: statements.toCorrect,
         }),
     });
     return { ...reopeningView(approved), replayed: false };
 }
 
-/** Approve or refuse a request to reopen. Never the person who asked. */
+/** Approve or refuse a request to reopen. The person who asked decides it only where the book's owner allows it. */
 export async function decideErpPeriodReopening(
     ctx: RequestContext, bookId: string, reopeningId: string, input: { decision: 'APPROVE' | 'REJECT'; rejectionCode?: string; expectedVersion: number },
 ) {
@@ -169,8 +170,9 @@ export async function decideErpPeriodReopening(
         if (row.reopeningStatus === target && row.version === expectedVersion + 1 && row.decidedByUserId === ctx.userId) return { ...reopeningView(row), replayed: true };
         if (row.reopeningStatus !== 'REQUESTED') throw new ConflictError('This request was already decided.', { reason: 'ERP_REOPENING_STATE', reopeningStatus: row.reopeningStatus });
         if (row.version !== expectedVersion) throw erpStaleVersion('request', reopeningView(row));
-        if (row.requestedByUserId === ctx.userId) return { selfApproval: true as const };
-        return rejectionCode ? closeRequestInTx(db, ctx, row, 'REJECTED', rejectionCode) : reopenInTx(db, ctx, row, new Date());
+        const approvedAlone = await approvedAloneInTx(db, ctx, bookId, row.requestedByUserId);
+        if (approvedAlone === null) return { selfApproval: true as const };
+        return rejectionCode ? closeRequestInTx(db, ctx, row, 'REJECTED', rejectionCode) : reopenInTx(db, ctx, row, approvedAlone, new Date());
     });
     if ('selfApproval' in result) {
         await recordErpDenial(ctx, 'ErpPeriodReopening', reopeningId, 'ERP_REOPENING_SELF_APPROVAL');

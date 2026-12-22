@@ -20,6 +20,7 @@ CREATE TABLE "ErpCloseRun" (
     "frozenByUserId" TEXT,
     "startedByUserId" TEXT NOT NULL,
     "lockedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "lockedAt" TIMESTAMP(3),
     "lockedPeriodVersion" INTEGER,
     "supersedesRunId" TEXT,
@@ -82,6 +83,7 @@ CREATE TABLE "ErpCloseImport" (
     "importStatus" TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
     "preparedByUserId" TEXT NOT NULL,
     "decidedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "decidedAt" TIMESTAMP(3),
     "closedCode" TEXT,
     "commandId" TEXT NOT NULL,
@@ -109,6 +111,7 @@ CREATE TABLE "ErpCloseAdjustment" (
     "reversalJournalId" TEXT,
     "proposedByUserId" TEXT NOT NULL,
     "decidedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "decidedAt" TIMESTAMP(3),
     "closedCode" TEXT,
     "commandId" TEXT NOT NULL,
@@ -133,6 +136,7 @@ CREATE TABLE "ErpPeriodReopening" (
     "effectsJson" JSONB,
     "requestedByUserId" TEXT NOT NULL,
     "decidedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "decidedAt" TIMESTAMP(3),
     "closedCode" TEXT,
     "commandId" TEXT NOT NULL,
@@ -195,17 +199,25 @@ ALTER TABLE "ErpPeriodReopening" ADD CONSTRAINT "ErpPeriodReopening_tenantId_fke
 ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_status" CHECK ("closeStatus" IN ('OPEN','PROVISIONAL','LOCKED','REOPENED') AND "revision" >= 1 AND "version" >= 1 AND "periodCode" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
 ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_frozen" CHECK ("closeStatus" NOT IN ('PROVISIONAL','LOCKED','REOPENED') OR ("snapshotNo" IS NOT NULL AND "frozenHash" IS NOT NULL AND "frozenAt" IS NOT NULL AND "frozenByUserId" IS NOT NULL));
 ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_locked" CHECK (("closeStatus" IN ('LOCKED','REOPENED')) = ("lockedByUserId" IS NOT NULL AND "lockedAt" IS NOT NULL AND "lockedPeriodVersion" IS NOT NULL));
-ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_two_people" CHECK ("lockedByUserId" IS NULL OR "lockedByUserId" <> "frozenByUserId");
+ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_two_people" CHECK ("approvedAlone" = COALESCE("lockedByUserId" = "frozenByUserId", false));
 ALTER TABLE "ErpCloseItem" ADD CONSTRAINT "ErpCloseItem_shape" CHECK ("itemKind" IN ('SOURCE','STEP') AND "itemStatus" IN ('OPEN','SIGNED','STALE','NOT_APPLICABLE') AND ("itemStatus" <> 'SIGNED' OR ("signedWatermark" IS NOT NULL AND "signedByUserId" IS NOT NULL AND "signedAt" IS NOT NULL)));
 ALTER TABLE "ErpCloseImport" ADD CONSTRAINT "ErpCloseImport_shape" CHECK ("sourceCode" IN ('BANK','PAYROLL','INVENTORY') AND "importStatus" IN ('PENDING_REVIEW','APPROVED','REJECTED','SUPERSEDED') AND "pendingCount" >= 0 AND "revision" >= 1);
 ALTER TABLE "ErpCloseImport" ADD CONSTRAINT "ErpCloseImport_decided" CHECK (("importStatus" = 'PENDING_REVIEW') = ("decidedByUserId" IS NULL AND "decidedAt" IS NULL));
-ALTER TABLE "ErpCloseImport" ADD CONSTRAINT "ErpCloseImport_two_people" CHECK ("importStatus" NOT IN ('APPROVED','SUPERSEDED') OR ("decidedByUserId" IS NOT NULL AND "decidedByUserId" <> "preparedByUserId"));
+ALTER TABLE "ErpCloseImport" ADD CONSTRAINT "ErpCloseImport_two_people" CHECK (("importStatus" NOT IN ('APPROVED','SUPERSEDED') OR "decidedByUserId" IS NOT NULL) AND "approvedAlone" = COALESCE("importStatus" IN ('APPROVED','SUPERSEDED') AND "decidedByUserId" = "preparedByUserId", false));
 ALTER TABLE "ErpCloseAdjustment" ADD CONSTRAINT "ErpCloseAdjustment_shape" CHECK ("adjustmentKind" IN ('ACCRUAL','PREPAYMENT','FX_REMEASUREMENT','CLOSING_TRANSFER','CORPORATE_TAX','OTHER') AND "adjustmentStatus" IN ('PROPOSED','POSTED','REJECTED','WITHDRAWN') AND "adjustmentNo" >= 1);
 ALTER TABLE "ErpCloseAdjustment" ADD CONSTRAINT "ErpCloseAdjustment_decided" CHECK (("adjustmentStatus" = 'PROPOSED') = ("decidedByUserId" IS NULL AND "decidedAt" IS NULL));
-ALTER TABLE "ErpCloseAdjustment" ADD CONSTRAINT "ErpCloseAdjustment_posted" CHECK ("adjustmentStatus" <> 'POSTED' OR ("decidedByUserId" <> "proposedByUserId" AND ("journalId" IS NOT NULL OR ("adjustmentKind" = 'FX_REMEASUREMENT' AND "reversesOn" IS NULL AND COALESCE(jsonb_array_length("contentJson"->'lines'), 1) = 0))));
+ALTER TABLE "ErpCloseAdjustment" ADD CONSTRAINT "ErpCloseAdjustment_posted" CHECK ("adjustmentStatus" <> 'POSTED' OR ("decidedByUserId" IS NOT NULL AND ("journalId" IS NOT NULL OR ("adjustmentKind" = 'FX_REMEASUREMENT' AND "reversesOn" IS NULL AND COALESCE(jsonb_array_length("contentJson"->'lines'), 1) = 0))));
+ALTER TABLE "ErpCloseAdjustment" ADD CONSTRAINT "ErpCloseAdjustment_two_people" CHECK ("approvedAlone" = COALESCE("adjustmentStatus" = 'POSTED' AND "decidedByUserId" = "proposedByUserId", false));
 ALTER TABLE "ErpPeriodReopening" ADD CONSTRAINT "ErpPeriodReopening_shape" CHECK ("reopeningStatus" IN ('REQUESTED','APPROVED','REJECTED','WITHDRAWN') AND "periodVersion" >= 1);
 ALTER TABLE "ErpPeriodReopening" ADD CONSTRAINT "ErpPeriodReopening_decided" CHECK (("reopeningStatus" = 'REQUESTED') = ("decidedByUserId" IS NULL AND "decidedAt" IS NULL));
-ALTER TABLE "ErpPeriodReopening" ADD CONSTRAINT "ErpPeriodReopening_two_people" CHECK ("reopeningStatus" <> 'APPROVED' OR ("decidedByUserId" IS NOT NULL AND "decidedByUserId" <> "requestedByUserId" AND "effectsJson" IS NOT NULL));
+ALTER TABLE "ErpPeriodReopening" ADD CONSTRAINT "ErpPeriodReopening_two_people" CHECK (("reopeningStatus" <> 'APPROVED' OR ("decidedByUserId" IS NOT NULL AND "effectsJson" IS NOT NULL)) AND "approvedAlone" = COALESCE("reopeningStatus" = 'APPROVED' AND "decidedByUserId" = "requestedByUserId", false));
+
+-- A record one person both prepared and approved needs the book's owner to
+-- have allowed it (see the fixed-asset migration).
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "ErpCloseRun" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "ErpCloseImport" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "ErpCloseAdjustment" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "ErpPeriodReopening" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
 
 -- ─── Guards ────────────────────────────────────────────────────────────────
 -- A run starts OPEN on an open month, one revision after the last. It freezes,
@@ -214,7 +226,7 @@ ALTER TABLE "ErpPeriodReopening" ADD CONSTRAINT "ErpPeriodReopening_two_people" 
 CREATE OR REPLACE FUNCTION erp_close_run_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    moving text[] := ARRAY['closeStatus','snapshotNo','frozenHash','frozenAt','frozenByUserId','lockedByUserId','lockedAt','lockedPeriodVersion','closedCode','closedByUserId','closedAt','version'];
+    moving text[] := ARRAY['closeStatus','snapshotNo','frozenHash','frozenAt','frozenByUserId','lockedByUserId','approvedAlone','lockedAt','lockedPeriodVersion','closedCode','closedByUserId','closedAt','version'];
     period "ErpFiscalPeriod";
     last_revision integer;
 BEGIN
@@ -360,7 +372,7 @@ CREATE TRIGGER erp_close_item_guard BEFORE INSERT OR UPDATE ON "ErpCloseItem"
 CREATE OR REPLACE FUNCTION erp_close_import_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    moving text[] := ARRAY['importStatus','decidedByUserId','decidedAt','closedCode','version'];
+    moving text[] := ARRAY['importStatus','decidedByUserId','approvedAlone','decidedAt','closedCode','version'];
     last_revision integer;
     month_open boolean;
 BEGIN
@@ -405,7 +417,7 @@ CREATE TRIGGER erp_close_import_guard BEFORE INSERT OR UPDATE ON "ErpCloseImport
 CREATE OR REPLACE FUNCTION erp_close_adjustment_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    moving text[] := ARRAY['adjustmentStatus','journalId','reversalJournalId','decidedByUserId','decidedAt','closedCode','version'];
+    moving text[] := ARRAY['adjustmentStatus','journalId','reversalJournalId','decidedByUserId','approvedAlone','decidedAt','closedCode','version'];
     last_no integer;
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -458,7 +470,7 @@ CREATE TRIGGER erp_close_adjustment_guard BEFORE INSERT OR UPDATE ON "ErpCloseAd
 CREATE OR REPLACE FUNCTION erp_period_reopening_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    moving text[] := ARRAY['reopeningStatus','effectsJson','decidedByUserId','decidedAt','closedCode','version'];
+    moving text[] := ARRAY['reopeningStatus','effectsJson','decidedByUserId','approvedAlone','decidedAt','closedCode','version'];
     still_closed boolean;
 BEGIN
     still_closed := EXISTS (SELECT 1 FROM "ErpFiscalPeriod" p WHERE p."id" = NEW."periodId" AND p."tenantId" = NEW."tenantId" AND p."bookId" = NEW."bookId"
@@ -487,8 +499,10 @@ CREATE TRIGGER erp_period_reopening_guard BEFORE INSERT OR UPDATE ON "ErpPeriodR
 
 -- Whether a month can close only through a close run: it holds a posting or a
 -- draft, it ends a year that holds a posting, a document or a source of the
--- month still waits, a closing entry still has to be reversed in it, or a
--- close was started for it.
+-- month still waits, a closing entry still has to be reversed in it, the
+-- asset register still owes it a decision or a charge, an outside balance was
+-- stated for it, or a close was started for it. What the application reads
+-- beyond this (a VAT return, a balance nobody confirmed) it asks first.
 CREATE OR REPLACE FUNCTION erp_period_needs_close_run(period "ErpFiscalPeriod") RETURNS boolean
 LANGUAGE sql STABLE AS $$
     SELECT EXISTS (
@@ -514,6 +528,32 @@ LANGUAGE sql STABLE AS $$
         SELECT 1 FROM "ErpCloseAdjustment" a
          WHERE a."tenantId" = period."tenantId" AND a."bookId" = period."bookId" AND a."adjustmentStatus" = 'POSTED' AND a."reversalJournalId" IS NULL
            AND a."reversesOn" BETWEEN period."startsOn" AND period."endsOn")
+        OR EXISTS (
+        SELECT 1 FROM "FixedAsset" f
+         WHERE f."tenantId" = period."tenantId" AND f."bookId" = period."bookId" AND f."assetStatus" = 'PENDING_APPROVAL' AND f."acquiredOn" <= period."endsOn")
+        OR EXISTS (
+        SELECT 1 FROM "FixedAssetEvent" e
+         WHERE e."tenantId" = period."tenantId" AND e."bookId" = period."bookId" AND e."eventStatus" = 'PROPOSED' AND e."effectiveOn" <= period."endsOn")
+        OR EXISTS (
+        SELECT 1 FROM "ErpDepreciationRun" d
+         WHERE d."tenantId" = period."tenantId" AND d."bookId" = period."bookId" AND d."runStatus" = 'PREPARED' AND d."periodCode" <= period."periodCode")
+        OR EXISTS (
+        -- A component whose latest schedule still has something to write off and that no posted charge of this month or later caught up with.
+        SELECT 1 FROM "FixedAsset" f JOIN "FixedAssetSchedule" s ON s."tenantId" = f."tenantId" AND s."assetId" = f."id"
+         WHERE f."tenantId" = period."tenantId" AND f."bookId" = period."bookId" AND f."assetStatus" = 'ACTIVE' AND s."firstPeriod" <= period."periodCode"
+           AND NOT EXISTS (SELECT 1 FROM "FixedAssetSchedule" n WHERE n."tenantId" = s."tenantId" AND n."componentId" = s."componentId"
+                              AND n."schedulePurpose" = s."schedulePurpose" AND n."revision" > s."revision" AND n."firstPeriod" <= period."periodCode")
+           AND NOT EXISTS (SELECT 1 FROM "ErpDepreciationLine" l JOIN "ErpDepreciationRun" d ON d."tenantId" = l."tenantId" AND d."id" = l."runId"
+                            WHERE l."tenantId" = s."tenantId" AND l."componentId" = s."componentId" AND l."schedulePurpose" = s."schedulePurpose"
+                              AND l."periodCode" >= period."periodCode" AND d."runStatus" = 'POSTED')
+           AND s."depreciableMinor" + s."priorDepreciatedMinor" > COALESCE((
+                SELECT o."priorDepreciatedMinor" FROM "FixedAssetSchedule" o WHERE o."tenantId" = s."tenantId" AND o."componentId" = s."componentId"
+                   AND o."schedulePurpose" = s."schedulePurpose" AND o."revision" = 1), 0) + COALESCE((
+                SELECT SUM(l."amountMinor") FROM "ErpDepreciationLine" l JOIN "ErpDepreciationRun" d ON d."tenantId" = l."tenantId" AND d."id" = l."runId"
+                 WHERE l."tenantId" = s."tenantId" AND l."componentId" = s."componentId" AND l."schedulePurpose" = s."schedulePurpose" AND d."runStatus" = 'POSTED'), 0))
+        OR EXISTS (
+        SELECT 1 FROM "ErpCloseImport" i
+         WHERE i."tenantId" = period."tenantId" AND i."bookId" = period."bookId" AND i."periodCode" = period."periodCode" AND i."importStatus" IN ('PENDING_REVIEW','APPROVED'))
         OR EXISTS (
         SELECT 1 FROM "ErpCloseRun" r
          WHERE r."tenantId" = period."tenantId" AND r."bookId" = period."bookId" AND r."periodId" = period."id" AND r."closeStatus" IN ('OPEN','PROVISIONAL'))

@@ -2,7 +2,7 @@
 
 /**
  * The figures filed for the year before (Inflect Business P18.3), entered
- * from the filed statements and approved by another person. They are needed
+ * from the filed statements and approved. They are needed
  * only where the year before was not prepared and approved here.
  */
 import { useState } from 'react';
@@ -56,6 +56,7 @@ export function ComparativesView({ scope, comparatives, filterDefs, strip, notic
                                 kind="prior"
                                 title={t('prior.cardTitle', { year: String(c.fiscalYear) })}
                                 proposal={{ ...c, status: c.comparativeStatus, canDecide: c.can.decide }}
+                                onePersonAllowed={comparatives?.onePersonAllowed ?? false}
                                 decisionPath={`${statementsRoot(scope.bookId)}/comparatives/${c.id}/decision`}
                                 onDecide={open}
                             >

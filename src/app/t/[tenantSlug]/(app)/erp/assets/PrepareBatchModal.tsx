@@ -3,7 +3,7 @@
 /**
  * Prepares a month's depreciation (Inflect Business P18): a line per
  * component for accounting and one for tax, worked out by the server from the
- * register. Nothing is posted until another person approves the batch.
+ * register. Nothing is posted until the batch is approved.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';

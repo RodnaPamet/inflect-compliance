@@ -6,10 +6,12 @@
  * version on screen, so what changed meanwhile is refused and read again. The
  * day of the entry is asked only where approving an asset moves its cost from
  * one account to another; left empty, the server dates it the first day the
- * purchase was both acquired and posted.
+ * purchase was both acquired and posted. Approving one's own work says first
+ * that it will be marked.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { AssetFormModal } from './AssetFormModal';
 import { DayField } from './fields';
 import { useAssetSend } from './use-asset-send';
@@ -20,6 +22,7 @@ export function StepModal({
     act,
     path,
     expectedVersion,
+    alone = false,
     asksEntryDate = false,
     onClose,
     onStale,
@@ -29,6 +32,8 @@ export function StepModal({
     act: StepAct;
     path: string;
     expectedVersion: number;
+    /** The reader approves what they prepared themselves. */
+    alone?: boolean;
     asksEntryDate?: boolean;
     onClose: () => void;
     onStale: () => void;
@@ -55,6 +60,11 @@ export function StepModal({
             onClose={onClose}
             onConfirm={() => void submit()}
         >
+            {alone && (
+                <InlineNotice variant="warning" id="erp-asset-step-alone">
+                    {t('erp.assetRegister.approveAlone')}
+                </InlineNotice>
+            )}
             {asksEntryDate && (
                 <DayField
                     id="erp-asset-step-entry-date"

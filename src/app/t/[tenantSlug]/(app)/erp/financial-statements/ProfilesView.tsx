@@ -52,6 +52,7 @@ export function ProfilesView({ scope, profiles, filterDefs, strip, notice, refre
                                 kind="profile"
                                 title={t('profile.cardTitle', { framework: t(`framework.${p.framework}`), year: String(p.fiscalYear) })}
                                 proposal={{ ...p, status: p.profileStatus, canDecide: p.can.decide }}
+                                onePersonAllowed={profiles?.onePersonAllowed ?? false}
                                 decisionPath={`${statementsRoot(scope.bookId)}/profiles/${p.id}/decision`}
                                 onDecide={open}
                             >

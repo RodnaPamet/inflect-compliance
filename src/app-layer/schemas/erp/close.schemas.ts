@@ -25,6 +25,9 @@ export const ErpCloseVersionBody = z.object({ expectedVersion: version }).strict
 export const ErpCloseListQuery = z.object({ periodCode: periodCode.optional(), limit }).strict();
 export const ErpCloseLimitQuery = z.object({ limit }).strict();
 
+/** `expectedRevision` is the setting read: 0 while nobody has set one. */
+export const ErpCloseApproverSettingBody = z.object({ secondApprover: z.boolean(), expectedRevision: z.number().int().min(0) }).strict();
+
 export const ErpCloseStartBody = z.object({ periodCode, assigneeUserId: id.optional(), commandId }).strict();
 
 export const ErpCloseImportListQuery = z.object({ periodCode: periodCode.optional(), sourceCode: z.enum(ERP_EXTERNAL_CLOSE_SOURCES).optional(), limit }).strict();

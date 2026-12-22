@@ -18,6 +18,7 @@ import { invalidateStatementsInTx } from '../statements/invalidate';
 import { refreshCloseRunInTx, type RefreshedClose } from './items';
 import { closeRunDetailInTx } from './runs';
 import { assertVersion, assertWorking, closeAudit, closeRunView, readCloseRunInTx, type CloseRunRow } from './support';
+import { approvedAloneInTx } from './approver';
 
 const snapshotSelect = { snapshotNo: true, frozenJson: true, frozenHash: true, differencesJson: true, frozenByUserId: true, createdAt: true } as const;
 
@@ -111,7 +112,8 @@ export async function lockErpCloseRun(ctx: RequestContext, bookId: string, runId
         assertWorking(run);
         if (run.version !== expectedVersion) throw erpStaleVersion('close', closeRunView(run));
         if (run.closeStatus !== 'PROVISIONAL') throw new ConflictError('Freeze the month before it is locked.', { reason: 'ERP_CLOSE_NOT_FROZEN' });
-        if (run.frozenByUserId === ctx.userId) return { selfApproval: true as const };
+        const approvedAlone = await approvedAloneInTx(db, ctx, bookId, run.frozenByUserId);
+        if (approvedAlone === null) return { selfApproval: true as const };
         const period = await db.erpFiscalPeriod.findFirst({
             where: { id: run.periodId, tenantId: ctx.tenantId, bookId }, select: { id: true, version: true, startsOn: true, status: true },
         });
@@ -133,12 +135,12 @@ export async function lockErpCloseRun(ctx: RequestContext, bookId: string, runId
         }
         await db.erpCloseRun.update({
             where: { id: run.id },
-            data: { closeStatus: 'LOCKED', lockedByUserId: ctx.userId, lockedAt: now, lockedPeriodVersion: period.version + 1, version: run.version + 1 },
+            data: { closeStatus: 'LOCKED', lockedByUserId: ctx.userId, approvedAlone, lockedAt: now, lockedPeriodVersion: period.version + 1, version: run.version + 1 },
         });
         await db.erpFiscalPeriod.update({ where: { id: period.id }, data: { status: 'CLOSED', version: period.version + 1, closedAt: now, closedByUserId: ctx.userId } });
         await logEvent(db, ctx, {
             action: 'ERP_CLOSE_LOCKED', entityType: 'ErpCloseRun', entityId: run.id,
-            detailsJson: closeAudit('erp_close_locked', run, { snapshotNo: run.snapshotNo, frozenHash: run.frozenHash, periodVersion: period.version + 1 }),
+            detailsJson: closeAudit('erp_close_locked', run, { snapshotNo: run.snapshotNo, frozenHash: run.frozenHash, periodVersion: period.version + 1, approvedAlone }),
         });
         await logEvent(db, ctx, {
             action: 'ERP_PERIOD_CLOSED', entityType: 'ErpFiscalPeriod', entityId: period.id,

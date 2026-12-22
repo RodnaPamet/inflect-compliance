@@ -143,6 +143,7 @@ export function assetWorld(prisma: PrismaClient, w: LedgerWorld) {
             (q: Q) => prisma.fixedAssetComponent.deleteMany(q),
             (q: Q) => prisma.fixedAsset.deleteMany(q),
             (q: Q) => prisma.erpAssetClass.deleteMany(q),
+            (q: Q) => prisma.erpCloseApproverSetting.deleteMany(q),
             ...t.tables(),
         ];
     }

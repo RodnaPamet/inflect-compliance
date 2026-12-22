@@ -59,9 +59,11 @@ export default async function ErpFinancialStatementsPage({
               ])
             : [null, null, null, null];
 
+    // Only what the URL names: the browser reads its filters from the URL, so a
+    // default put here would draw a filter the first render there does not have.
     const serverFilters: Record<string, string> = {};
-    if (book) serverFilters.book = book.id;
-    if (year) serverFilters.year = year;
+    if (book && book.id === askedBook) serverFilters.book = book.id;
+    if (year && year === first(sp.year)) serverFilters.year = year;
     if (basis) serverFilters.basis = basis;
 
     return (

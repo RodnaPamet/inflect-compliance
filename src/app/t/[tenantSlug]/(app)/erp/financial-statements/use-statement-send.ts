@@ -78,10 +78,10 @@ export function useStatementSend({
     const [error, setError] = useState<string | null>(null);
 
     const send = useCallback(
-        async <T,>(path: string, body: unknown): Promise<T | null> => {
+        async <T,>(path: string, body: unknown, method: 'POST' | 'PATCH' = 'POST'): Promise<T | null> => {
             setSaving(true);
             setError(null);
-            const result = await erpSend<T>(apiUrl(path), body, '');
+            const result = await erpSend<T>(apiUrl(path), body, '', method);
             setSaving(false);
             if (result.ok) return result.body;
             if (result.reason === 'ERP_STALE_VERSION') {

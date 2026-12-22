@@ -21912,6 +21912,7 @@
       "ERP_CLOSE_ADJUSTMENT_PROPOSED": "Closing adjustment proposed",
       "ERP_CLOSE_ADJUSTMENT_REJECTED": "Closing adjustment rejected",
       "ERP_CLOSE_ADJUSTMENT_WITHDRAWN": "Closing adjustment withdrawn",
+      "ERP_CLOSE_APPROVER_SETTING_CHANGED": "Second approver setting changed for closing the books",
       "ERP_CLOSE_ADJUSTMENT_POSTED": "Closing adjustment posted",
       "ERP_CLOSE_ADJUSTMENT_REVERSED": "Closing adjustment reversed",
       "ERP_PERIOD_REOPENING_REQUESTED": "Reopening of a month requested",
@@ -22434,6 +22435,7 @@
       "fixed_asset_event": "Change to a fixed asset",
       "erp_depreciation_run": "Depreciation of a month",
       "erp_depreciation_line": "Depreciation line",
+      "erp_close_approver_setting": "Second approver setting for closing the books",
       "erp_close_run": "Month close",
       "erp_close_snapshot": "Frozen figures of a close",
       "erp_close_item": "Close item",
@@ -29560,7 +29562,7 @@
       },
       "financialStatements": {
         "title": "Financial statements",
-        "description": "Prepare the annual statements of a book, see what holds them back, and have another person approve them.",
+        "description": "Prepare the annual statements of a book, see what holds them back, and have them approved.",
         "loadFailed": "This could not be read. Reload the page to try again.",
         "stale": "Somebody changed this while you were looking at it. It has been read again: check it and repeat the step.",
         "cancel": "Cancel",
@@ -29634,8 +29636,8 @@
           "basis": "Kind",
           "provisionalDesc": "For the months closed so far. It is never signed or published.",
           "finalDesc": "Needs every month of the year locked. Only final statements are signed and published.",
-          "profileWaiting": "The reporting profile for {year} waits for approval by another person. Statements can be prepared after that.",
-          "profileMissing": "There is no reporting profile for {year}. Add one under Reporting profile and have another person approve it.",
+          "profileWaiting": "The reporting profile for {year} waits for approval. Statements can be prepared after that.",
+          "profileMissing": "There is no reporting profile for {year}. Add one under Reporting profile and have it approved.",
           "ifrs": "Statements are prepared here under the national standards only. A company that reports under IFRS prepares them elsewhere."
         },
         "sets": {
@@ -29660,10 +29662,11 @@
           "when": "Revision {revision}, proposed {day}",
           "decided": "Decided {day}",
           "needsAnother": "Waits for approval by somebody other than the person who proposed it.",
-          "newestOnly": "Only the newest are shown."
+          "newestOnly": "Only the newest are shown.",
+          "waits": "Waits for approval."
         },
         "profile": {
-          "description": "What the company reports, under which rules, and why a part is left out. Another person approves it.",
+          "description": "What the company reports, under which rules, and why a part is left out. It takes effect once approved.",
           "new": "Profile",
           "noProfiles": "No reporting profile for {year} yet",
           "noProfilesDesc": "Add the size of the company, whether it is audited, and the parts of its report.",
@@ -29681,7 +29684,7 @@
           "leftOut": "Left out: {ground} ({ref})",
           "framework": "Rules",
           "formTitle": "Reporting profile for {year}",
-          "formDesc": "Say what this year is reported on. Another person approves it before statements can be prepared.",
+          "formDesc": "Say what this year is reported on. It then waits for approval, and statements can be prepared after that.",
           "propose": "Send for approval",
           "proposed": "The profile waits for approval.",
           "evidenceDesc": "Where the paper behind these facts is kept, such as a file number.",
@@ -29737,7 +29740,7 @@
           "THOUSANDS": "In whole thousands"
         },
         "mappings": {
-          "description": "Which line of the statements each account goes to. The balance sheet or income line is set in the chart of accounts; cash flow and equity are set here.",
+          "description": "Which line of the statements each account goes to. Choose an account to change its line, its cash flow line or its kind of equity.",
           "colAccount": "Account",
           "colLine": "Statement line",
           "colCash": "Cash flow line",
@@ -29756,7 +29759,7 @@
           "formTitle": "Account {account}",
           "formDesc": "Where the movements of this account appear. Statements already prepared stay as they are and go out of date.",
           "save": "Save account",
-          "lineInChart": "The balance sheet or income line of an account is changed in the chart of accounts."
+          "restFollows": "The cash flow line and the kind of equity follow the new line. Change them after this is saved."
         },
         "placement": {
           "LINE": "In the statements",
@@ -29857,13 +29860,13 @@
           "CASH": "Check which cash flow line each account goes to, under Accounts and lines.",
           "RESULT": "Post the closing entry that carries income and expenses to the result of the year, then close the month again.",
           "EQUITY": "Check the kind of equity of each capital account, under Accounts and lines.",
-          "UNMAPPED": "Give each account below a line in the chart of accounts, then prepare the statements again.",
+          "UNMAPPED": "Give each account below a line under Accounts and lines, then prepare the statements again.",
           "OFF_BALANCE": "The off-balance accounts do not cancel out. Find the entry with one side only and correct it.",
           "OPENING_RESULT": "These accounts carried a balance into the year. The year before was not closed to its result.",
           "OPENING_CURRENCY": "The opening balances are still in the earlier currency. Convert the book first.",
           "OPENING_TRACE": "Opening balances differ from the figures at the end of the year before. Correct the opening entries or the figures entered for that year.",
           "PRIOR_YEAR": "A month of that year was opened again after its statements were approved. Approve corrected statements for it first.",
-          "MONTHS": "Close these months first. Final statements need every month locked.",
+          "MONTHS": "Go to Month close first. Provisional statements need every month with entries frozen or locked; final ones need every month locked.",
           "generic": "Ask the person who keeps the books to look at it."
         },
         "checks": {
@@ -29982,7 +29985,9 @@
           "unit": {
             "thousands": "Thousands",
             "exact": "Exact"
-          }
+          },
+          "revision": "Revision",
+          "approvedAlone": "{day}, by one person"
         },
         "line": {
           "description": "In {currency}, before rounding.",
@@ -30103,13 +30108,15 @@
           "toPublish": "Approved and signed. Once the owners adopt the statements, prepare the publication package.",
           "packaged": "Approved and signed, with a publication package.",
           "closed": "{reason}. These statements are kept as they were. To go on, prepare the year again.",
-          "layoutNotReviewed": "No accountant has reviewed the layout of these statements yet. Check the lines with yours before you rely on them."
+          "layoutNotReviewed": "No accountant has reviewed the layout of these statements yet. Check the lines with yours before you rely on them.",
+          "replaced": "{reason}. These statements are kept as they were. Go on in the newest revision.",
+          "waits": "Waiting for approval by somebody who may approve accounting entries."
         },
         "steps": {
           "submit": {
             "action": "Send for approval",
             "title": "Send statements for approval",
-            "description": "Another person reads them and approves or returns them. If anything changed since they were prepared, they are refused and need preparing again.",
+            "description": "They then wait to be approved or returned. If anything changed since they were prepared, they are refused and need preparing again.",
             "confirm": "Send for approval",
             "done": "The statements wait for approval."
           },
@@ -30146,7 +30153,9 @@
           "publish": {
             "action": "Prepare package"
           }
-        }
+        },
+        "approveAlone": "You also prepared this. It will be marked as approved by one person.",
+        "approvedAlone": "Approved by one person"
       },
       "assetRegister": {
         "title": "Fixed assets",
@@ -30202,7 +30211,7 @@
         },
         "kpi": {
           "waiting": "Assets waiting",
-          "waitingDesc": "For approval by another person",
+          "waitingDesc": "Waiting for a decision",
           "batches": "Batches waiting",
           "batchesDesc": "Depreciation for {period}",
           "through": "Depreciated through",
@@ -30220,8 +30229,8 @@
           "WITHDRAWN": "Withdrawn"
         },
         "statusHint": {
-          "DRAFT": "This is a draft. Check it, then submit it; another person approves it. A draft is not edited: withdraw a wrong one and draft it again.",
-          "PENDING_APPROVAL": "This asset waits for approval by somebody other than the person who prepared it. It is not depreciated until then.",
+          "DRAFT": "This is a draft. Check it, then submit it for approval. A draft is not edited: withdraw a wrong one and draft it again.",
+          "PENDING_APPROVAL": "This asset waits for approval. It is not depreciated until then.",
           "DISPOSED": "This asset has left the books. Its history stays here.",
           "REJECTED": "This asset was rejected and is not in the books. Draft it again if it should be.",
           "WITHDRAWN": "This asset was withdrawn and is not in the books."
@@ -30330,7 +30339,7 @@
           "colCarrying": "Carried at",
           "emptyMatchingTitle": "No matching assets",
           "noAssets": "No assets yet",
-          "noAssetsDesc": "Draft an asset from a posted supplier bill, a journal entry or an opening record. Another person approves it.",
+          "noAssetsDesc": "Draft an asset from a posted supplier bill, a journal entry or an opening record. It then waits for approval.",
           "needsClass": "An asset takes its accounts and life from a class. Add a class first.",
           "resourcePlural": "assets",
           "resourceSingular": "asset"
@@ -30365,19 +30374,19 @@
           "colBook": "Accounting",
           "colTax": "Tax",
           "colPrepared": "Prepared",
-          "description": "One batch a month, prepared by one person and approved by another.",
+          "description": "One batch a month, posted once it is approved.",
           "newBatch": "Batch",
           "loadFailed": "The batches could not be read. Reload the page.",
-          "waits": "The batch for {period} waits for approval by another person. The next month can be prepared after it is posted.",
+          "waits": "The batch for {period} waits for approval. The next month can be prepared after it is posted.",
           "emptyMatchingTitle": "No matching batches",
           "noBatches": "No batches yet",
           "noBatchesDesc": "Prepare the first month once an asset is in use. Accounting depreciation starts the month after it is put in service.",
           "resourcePlural": "batches",
           "resourceSingular": "batch",
-          "prepared": "The batch is prepared. Another person approves it.",
+          "prepared": "The batch is prepared and waits for approval.",
           "approved": "The depreciation is posted.",
           "prepareTitle": "Prepare depreciation",
-          "prepareDescription": "Works out the month for every asset in use. Nothing reaches the ledger until another person approves the batch.",
+          "prepareDescription": "Works out the month for every asset in use. Nothing reaches the ledger until the batch is approved.",
           "prepareConfirm": "Prepare batch",
           "taxNotPosted": "Tax depreciation is kept for the tax return and is not posted to the ledger."
         },
@@ -30392,14 +30401,14 @@
           "colCumulative": "Written off after it",
           "approvedAt": "Approved {at}",
           "ownWork": "You prepared this batch, so another person approves it.",
-          "waits": "This batch waits for approval by somebody other than the person who prepared it.",
+          "waits": "This batch waits for approval.",
           "approve": "Approve batch",
           "discard": "Discard batch",
           "discarded": "The batch is discarded.",
           "bookTotal": "Accounting depreciation",
           "taxTotal": "Tax depreciation",
           "nothingPosted": "Nothing to post",
-          "notPosted": "Not posted yet",
+          "notPosted": "Not posted",
           "lines": "Charges",
           "noLines": "No charges yet"
         },
@@ -30436,7 +30445,7 @@
           "entryDateHint": "Leave it empty for the first day the purchase was both acquired and posted.",
           "submitAsset": {
             "title": "Submit asset",
-            "description": "Another person with approval rights checks it and approves or rejects it.",
+            "description": "It then waits for somebody with approval rights to approve or reject it.",
             "confirm": "Submit asset"
           },
           "approveAsset": {
@@ -30471,7 +30480,7 @@
         },
         "new": {
           "title": "New asset",
-          "description": "Drafts an asset. It enters the books once another person approves it.",
+          "description": "Drafts an asset. It enters the books once it is approved.",
           "confirm": "Create asset",
           "label": "Name",
           "inServiceHint": "Accounting depreciation starts the month after this day."
@@ -30592,7 +30601,7 @@
           "taxCategoryHint": "The category of the asset under the corporate tax act, and its largest rate a year.",
           "categoryOption": "{category}, up to {rate}",
           "accounts": "Accounts",
-          "accountsLine": "{cost} cost · {accumulated} written off · {expense} expense",
+          "accountsLine": "{cost} cost · {accumulated} written off · {expense} expense",
           "accountsFailed": "The accounts could not be read. Close the window and try again.",
           "accountsTruncated": "The chart is longer than this list. An account that is missing here cannot be chosen.",
           "active": "In use",
@@ -30649,7 +30658,8 @@
           "residual": "Residual value",
           "lastForecast": "Fully depreciated in",
           "ownWork": "You prepared this asset, so another person with approval rights approves or rejects it.",
-          "changeWaits": "A change to this asset waits for a decision. See Changes."
+          "changeWaits": "A change to this asset waits for a decision. See Changes.",
+          "approval": "Approval"
         },
         "schedule": {
           "description": "Only the accounting depreciation is posted to the ledger. A dash means nothing is charged that month.",
@@ -30692,7 +30702,7 @@
           "noChangesNotActive": "Changes are proposed once the asset is in use",
           "title": "{kind}, {day}",
           "evidence": "Document: {reference}",
-          "waits": "Another person approves or rejects this. The asset stays as it is until then.",
+          "waits": "This change waits for approval. The asset stays as it is until then.",
           "ownWork": "You proposed this, so another person approves or rejects it.",
           "truncated": "Only the latest changes are shown.",
           "fromPeriod": "Counts from",
@@ -30705,7 +30715,7 @@
           "loss": "Loss",
           "componentAfter": "Component {number}: {amount} over {months, plural, one {# month} other {# months}}, residual value {residual}",
           "newTitle": "Propose change",
-          "newDescription": "The figures are worked out now and take effect once another person approves them.",
+          "newDescription": "The figures are worked out now and take effect once they are approved.",
           "newConfirm": "Propose change",
           "kind": "What changes",
           "effectiveOn": "Date",
@@ -30729,11 +30739,13 @@
             "proceeds": "The proceeds are an amount like 100.00.",
             "proceedsAccount": "Choose the account the proceeds stand on."
           }
-        }
+        },
+        "approveAlone": "You also prepared this. It will be marked as approved by one person.",
+        "approvedAlone": "Approved by one person"
       },
       "close": {
         "title": "Month close",
-        "description": "Close each month in order: check every source, freeze the figures, and have a second person lock them.",
+        "description": "Close each month in order: check every source, freeze the figures, then lock them.",
         "cancel": "Cancel",
         "you": "You",
         "someone": "Somebody who has left",
@@ -30801,7 +30813,7 @@
           "next": "Next month to close",
           "last": "Last closed month",
           "waiting": "Reopenings waiting",
-          "waitingDesc": "A second person decides"
+          "waitingDesc": "Waiting for a decision"
         },
         "step": {
           "approve": "Approve",
@@ -30842,10 +30854,10 @@
         },
         "reopen": {
           "title": "Ask to reopen {month}",
-          "description": "A second person decides. If they approve, the month opens, its locked figures are kept, and tax returns and financial statements built on them have to be made again.",
+          "description": "The request waits for approval. Once approved, the month opens, its locked figures are kept, and tax returns and financial statements built on them have to be made again.",
           "confirm": "Send request",
           "reason": "Reason",
-          "done": "The request was sent. A second person decides.",
+          "done": "The request was sent and waits for a decision.",
           "newReopening": "Reopening",
           "searchPlaceholder": "Search reopenings…",
           "resourceSingular": "reopening",
@@ -30986,7 +30998,7 @@
           "SALE_HELD": "Some sales are held back and did not reach the ledger. Clear what holds them.",
           "SOURCE_HELD": "Some documents from other systems are held back and did not reach the ledger. Clear what holds them.",
           "REVERSAL_DUE": "Closing entries of an earlier month still have to be taken back this month.",
-          "IMPORT_NOT_REVIEWED": "The balances are entered and wait for a second person to approve them.",
+          "IMPORT_NOT_REVIEWED": "The balances are entered and wait for approval.",
           "IMPORT_MISSING": "No approved balances for this month. Enter them from the outside system.",
           "ITEM_PENDING": "The outside system still has corrections on their way. Post them, then enter the balances again without them.",
           "VAT_NOT_REGISTERED": "The VAT accounts moved, but the book has no VAT registration for the month. Correct the entries or the registration.",
@@ -31004,7 +31016,8 @@
           "DEPRECIATION_AWAITING_APPROVAL": "The depreciation is prepared and waits for approval.",
           "DEPRECIATION_NOT_POSTED": "Some assets have no depreciation posted for this month.",
           "ASSET_CHANGES_UNDECIDED": "Some changes to assets wait for a decision.",
-          "generic": "Something else holds this line. Read the sources again, and ask support if it stays."
+          "generic": "Something else holds this line. Read the sources again, and ask support if it stays.",
+          "VAT_RETURN_OUTDATED": "A document of the month was decided or taken back after the VAT return was prepared. Prepare the return again."
         },
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
@@ -31030,7 +31043,7 @@
           "generic": "Another state"
         },
         "wait": {
-          "FREEZE": "Every line is signed. Freeze the figures, and a second person can lock the month.",
+          "FREEZE": "Every line is signed. Freeze the figures, and the month can be locked.",
           "FREEZE_AGAIN": "Something changed since the figures were frozen. Freeze them again before the month locks.",
           "LINES": "Lines still to clear before the month locks: {count}. Each one below says what it needs.",
           "OTHER_PERSON": "You froze these figures, so somebody else locks the month.",
@@ -31063,7 +31076,7 @@
               "title": "Sign {line}",
               "description": "You confirm that you checked these figures. If anything here changes later, the line has to be signed again.",
               "confirm": "Sign",
-              "done": "{line} is signed."
+              "done": "Signed: {line}."
             },
             "freeze": {
               "title": "Freeze the figures of {month}",
@@ -31073,7 +31086,7 @@
             },
             "lock": {
               "title": "Lock {month}",
-              "description": "After this nothing posts to the month. Opening it again takes a request and a second person’s approval.",
+              "description": "After this nothing posts to the month. Opening it again takes a request and an approval.",
               "confirm": "Lock month",
               "done": "{month} is locked."
             },
@@ -31085,10 +31098,13 @@
               "awaiting": "Some reversals touch a restricted account and wait for another person to post them in Journals.",
               "more": "Some entries were taken back, and more are left. Repeat the step."
             }
-          }
+          },
+          "reopeningAsked": "A request to open this month waits for a decision.",
+          "reopeningSee": "See the request",
+          "lockedAlone": "The month was frozen and locked by one person."
         },
         "balances": {
-          "intro": "The balances of these systems as of {day}. Enter them from the document, and a second person approves them.",
+          "intro": "The balances of these systems as of {day}. Enter them from the document. They count once they are approved.",
           "state": "Enter balances",
           "stateAgain": "Enter new balances",
           "statedBy": "Entered by {name}, {when}",
@@ -31097,7 +31113,7 @@
           "noBalancesDesc": "Enter what the outside system shows on the last day of the month.",
           "notNeeded": "The ledger holds nothing on these accounts this month, so no balances are needed.",
           "past": "{when}, {name}. {outcome}",
-          "done": "The balances are entered. A second person approves them."
+          "done": "The balances are entered and wait for approval."
         },
         "importStatus": {
           "PENDING_REVIEW": "Waiting for approval",
@@ -31130,7 +31146,7 @@
         "accountsFailed": "The accounts of the book could not be read. Close this window and try again.",
         "accountsTruncated": "The book has more accounts than can be listed here. Some are missing from the choices.",
         "entries": {
-          "intro": "Entries that belong to the close: accruals, exchange differences, tax and the transfer of the result. Each posts when a second person approves it.",
+          "intro": "Entries that belong to the close: accruals, exchange differences, tax and the transfer of the result. Each posts when it is approved.",
           "newEntry": "Entry",
           "name": "Closing entry {no}",
           "colNo": "No.",
@@ -31188,7 +31204,7 @@
         "dimensionFailed": "The list could not be read. Close this window and try again.",
         "propose": {
           "title": "Propose a closing entry for {month}",
-          "description": "Nothing posts until a second person approves the entry.",
+          "description": "Nothing posts until the entry is approved.",
           "confirm": "Propose entry",
           "kind": "Kind",
           "account": "Account, line {no}",
@@ -31204,7 +31220,7 @@
           "resultAccount": "Result account",
           "resultHint": "The balance sheet account that carries the profit or loss of the year.",
           "noAccounts": "The book has no accounts to post to, so add them in Accounting first",
-          "done": "The entry is proposed. A second person decides."
+          "done": "The entry is proposed and waits for a decision."
         },
         "remeasure": {
           "intro": "Give the closing rate of every currency that is still open. ERP computes the differences in {currency}.",
@@ -31304,7 +31320,37 @@
           "ERP_REOPENING_SELF_APPROVAL": "You asked for this, so somebody else approves it.",
           "ERP_REOPENING_NOT_REQUESTER": "Only the person who asked can withdraw the request.",
           "NO_ANSWER": "No answer arrived, so it is not known whether this was saved. Press the button again: the same request is never carried out twice.",
-          "generic": "This could not be done. Reload the page and try again."
+          "generic": "This could not be done. Reload the page and try again.",
+          "ERP_CLOSE_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed."
+        },
+        "byYou": "you",
+        "decisionReason": "Reason for the decision",
+        "approveAlone": "You also prepared this. It will be marked as approved by one person.",
+        "approvedAlone": "Approved by one person",
+        "approver": {
+          "name": "Who approves",
+          "covers": "This covers assets, depreciation, month closes and yearly statements of this company.",
+          "two": "Second person needed",
+          "one": "One person is enough",
+          "twoHint": "Whoever prepares something cannot approve it.",
+          "oneHint": "One person may prepare and approve. Each such record is marked.",
+          "turnedOn": "Second person needed from {at}",
+          "turnedOff": "One person enough from {at}",
+          "ownerOnly": "Only the workspace owner can change this.",
+          "change": "Change",
+          "saved": "The approval setting is changed.",
+          "failed": "The approval setting could not be read.",
+          "turnOff": {
+            "title": "Let one person approve?",
+            "description": "Whoever prepares an asset, a month close or a yearly statement may also approve it. The same goes for depreciation, closing entries, outside balances and opening a month again.",
+            "marked": "Everything one person approves alone is marked for good. You can turn this back on at any time.",
+            "confirm": "Let one person approve"
+          },
+          "turnOn": {
+            "title": "Ask for a second person?",
+            "description": "From now on, whoever prepares an asset, a month close or a yearly statement cannot approve it. Records already approved by one person stay approved and marked.",
+            "confirm": "Ask for a second person"
+          }
         }
       },
       "settings": {

@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { getErpBook, listErpBooks } from '@/app-layer/usecases/erp/books';
+import { getErpCloseApproverSetting } from '@/app-layer/usecases/erp/close/approver';
 import { listErpPeriodReopenings } from '@/app-layer/usecases/erp/close/reopenings';
 import { listErpCloseRuns } from '@/app-layer/usecases/erp/close/runs';
 import { holdsErpKey, isErpPerson } from '@/app-layer/usecases/erp/policy';
@@ -15,7 +16,7 @@ export const dynamic = 'force-dynamic';
 /**
  * Month close of one ERP book (Inflect Business P18): every month, where it
  * stands and the close behind it, and the requests to open a closed month
- * again. Read through the usecases the API uses. What this person may do is
+ * again, with who approves in this book. Read through the usecases the API uses. What this person may do is
  * decided here, by the keys the usecases ask for.
  */
 export default async function ErpClosePage({
@@ -38,12 +39,19 @@ export default async function ErpClosePage({
     const asked = first(sp.book);
     const book = books.find((b) => b.id === asked) ?? books.find((b) => b.status === 'OPEN') ?? books[0] ?? null;
     const limit = { limit: ERP_LEDGER_PAGE_SIZE };
-    const [detail, runs, reopenings] = book
-        ? await Promise.all([getErpBook(ctx, book.id), listErpCloseRuns(ctx, book.id, limit), listErpPeriodReopenings(ctx, book.id, limit)])
-        : [null, null, null];
+    const [detail, runs, reopenings, approver] = book
+        ? await Promise.all([
+              getErpBook(ctx, book.id),
+              listErpCloseRuns(ctx, book.id, limit),
+              listErpPeriodReopenings(ctx, book.id, limit),
+              getErpCloseApproverSetting(ctx, { bookId: book.id }),
+          ])
+        : [null, null, null, null];
 
+    // Only what the URL names: the browser reads its filters from the URL, so a
+    // default put here would draw a filter the first render there does not have.
     const serverFilters: Record<string, string> = {};
-    if (book) serverFilters.book = book.id;
+    if (book && book.id === asked) serverFilters.book = book.id;
     const state = CLOSE_MONTH_STATES.find((s) => s === first(sp.state));
     const status = CLOSE_REOPENING_STATUSES.find((s) => s === first(sp.status));
     if (state) serverFilters.state = state;
@@ -67,9 +75,11 @@ export default async function ErpClosePage({
             }
             runs={runs ? toWire(runs) : null}
             reopenings={reopenings ? toWire(reopenings) : null}
+            approver={approver ? toWire(approver) : null}
             rights={{
                 prepare: person && holdsErpKey(ctx, 'accounting_manage'),
                 approve: person && holdsErpKey(ctx, 'accounting_approve'),
+                onePersonAllowed: approver?.secondApprover === false,
                 userId: ctx.userId,
             }}
         />

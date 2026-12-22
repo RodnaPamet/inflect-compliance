@@ -15,8 +15,9 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { isWorkingClose, type CloseRunWire } from '@/lib/erp/close/close-ui';
 import { SnapshotSheet } from './SnapshotSheet';
+import type { ClosePersonName } from '../use-people';
 
-export function RunSnapshots({ run, nameOf }: { run: CloseRunWire; nameOf: (id: string | null) => string }) {
+export function RunSnapshots({ run, nameOf }: { run: CloseRunWire; nameOf: ClosePersonName }) {
     const t = useTranslations('modules');
     const [openNo, setOpenNo] = useState<number | null>(null);
     const rows = [...run.snapshots].sort((a, b) => b.snapshotNo - a.snapshotNo);
@@ -37,7 +38,7 @@ export function RunSnapshots({ run, nameOf }: { run: CloseRunWire; nameOf: (id: 
                             <span className="flex min-w-0 flex-wrap items-center gap-compact">
                                 <span className="font-medium text-content-emphasis">{t('erp.close.frozen.name', { no: s.snapshotNo })}</span>
                                 {s.snapshotNo === run.snapshotNo && <StatusBadge variant="info">{t('erp.close.frozen.newest')}</StatusBadge>}
-                                <span className="text-content-muted">{t('erp.close.frozen.by', { name: nameOf(s.frozenByUserId), when: formatDateTime(s.createdAt) })}</span>
+                                <span className="text-content-muted">{t('erp.close.frozen.by', { name: nameOf(s.frozenByUserId, 'by'), when: formatDateTime(s.createdAt) })}</span>
                             </span>
                             <Button variant="secondary" size="sm" onClick={() => setOpenNo(s.snapshotNo)} id={`erp-close-snapshot-${s.snapshotNo}`}>
                                 {t('erp.close.frozen.open')}

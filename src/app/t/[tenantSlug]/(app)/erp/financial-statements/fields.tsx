@@ -41,7 +41,10 @@ export function ChoiceField({
                 hideSearch={!search}
                 options={list}
                 selected={list.find((o) => o.value === value) ?? null}
-                setSelected={(o) => onChange(o?.value ?? '')}
+                // Choosing the chosen one again keeps it: a required field is never emptied by a click.
+                setSelected={(o) => {
+                    if (o) onChange(o.value);
+                }}
                 matchTriggerWidth
                 buttonProps={{ className: 'w-full' }}
                 caret

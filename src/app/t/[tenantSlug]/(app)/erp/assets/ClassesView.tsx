@@ -98,7 +98,7 @@ export function ClassesView({ bookId, filterDefs, strip, notice, classes, viewer
                     id: 'accounts',
                     header: t('erp.assetRegister.classes.accounts'),
                     cell: ({ row }) => (
-                        <span className="font-mono text-xs text-content-muted">
+                        <span className="block max-w-40 whitespace-normal text-xs tabular-nums text-content-muted">
                             {t('erp.assetRegister.classes.accountsLine', {
                                 cost: row.original.costAccount, accumulated: row.original.accumulatedAccount, expense: row.original.expenseAccount,
                             })}

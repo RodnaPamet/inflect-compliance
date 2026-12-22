@@ -30,6 +30,7 @@ import { requireRegisterInTx } from './register';
 import {
     ASSET_CLOSED_CODES, ASSET_CURRENCY, assertAssetAccounts, assertNoJournalStands, assertNothingUnfinished, assertPeriodOpen, assetEventIds, audit, journalToFinishInTx, postAssetJournal, refuseBeforeEuro, refuseSelfApproval,
 } from './support';
+import { approvedAloneInTx } from '../close/approver';
 
 export const DEPRECIATION_RUN_STATUSES = ['PREPARED', 'POSTED', 'DISCARDED'] as const;
 /** Lines are written in groups, so one statement never grows with the register. */
@@ -37,7 +38,7 @@ const LINES_PER_WRITE = 1000;
 
 const runSelect = {
     id: true, bookId: true, periodCode: true, runNo: true, currency: true, runStatus: true, contentHash: true, bookTotalMinor: true, taxTotalMinor: true, journalId: true,
-    preparedByUserId: true, approvedByUserId: true, approvedAt: true, closedCode: true, closedByUserId: true, closedAt: true, commandHash: true, version: true, createdAt: true,
+    preparedByUserId: true, approvedByUserId: true, approvedAlone: true, approvedAt: true, closedCode: true, closedByUserId: true, closedAt: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpDepreciationRunSelect;
 type RunRow = Prisma.ErpDepreciationRunGetPayload<{ select: typeof runSelect }>;
 
@@ -147,7 +148,7 @@ async function moveRun(db: PrismaTx, ctx: RequestContext, run: RunRow, data: Pri
     const row = await readRun(db, ctx, run.bookId, run.id);
     await logEvent(db, ctx, {
         action, entityType: 'ErpDepreciationRun', entityId: row.id,
-        detailsJson: audit(event, { bookId: row.bookId, periodCode: row.periodCode, runNo: row.runNo, journalId: row.journalId, bookTotalMinor: String(row.bookTotalMinor), taxTotalMinor: String(row.taxTotalMinor), closedCode: row.closedCode, version: row.version }),
+        detailsJson: audit(event, { bookId: row.bookId, periodCode: row.periodCode, runNo: row.runNo, journalId: row.journalId, bookTotalMinor: String(row.bookTotalMinor), taxTotalMinor: String(row.taxTotalMinor), closedCode: row.closedCode, ...(row.approvedByUserId ? { approvedAlone: row.approvedAlone } : {}), version: row.version }),
     });
     return row;
 }
@@ -162,7 +163,7 @@ function changedSince(): ConflictError {
     return new ConflictError('An asset or a charge changed since this batch was prepared. Prepare the month again.', { reason: CHANGED });
 }
 
-/** Approve a batch another person prepared, and post its journal. */
+/** Approve a prepared batch and post its journal. */
 export async function approveErpDepreciation(ctx: RequestContext, bookId: string, runId: string, input: { expectedVersion: number }, now = new Date()) {
     await assertErpPerson(ctx, 'accounting_approve', 'ErpDepreciationRun', runId);
     const ready = await runInTenantContext(ctx, async (db) => {
@@ -171,7 +172,7 @@ export async function approveErpDepreciation(ctx: RequestContext, bookId: string
         const run = await readRun(db, ctx, bookId, runId);
         if (run.runStatus === 'POSTED' && run.version === input.expectedVersion + 1 && run.approvedByUserId === ctx.userId) return { kind: 'DONE' as const, run };
         assertPrepared(run, input.expectedVersion);
-        if (run.preparedByUserId === ctx.userId) return { kind: 'SELF' as const };
+        if ((await approvedAloneInTx(db, ctx, bookId, run.preparedByUserId)) === null) return { kind: 'SELF' as const };
         const journalId = await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.depreciation(run.id));
         if (journalId) return { kind: 'READY' as const, run, journalId, postings: [] };
         await assertPeriodOpen(db, ctx, bookId, run.periodCode);
@@ -192,6 +193,7 @@ export async function approveErpDepreciation(ctx: RequestContext, bookId: string
     const { run, postings } = ready;
     const recheck = async (db: PrismaTx) => {
         assertPrepared(await readRun(db, ctx, bookId, runId), input.expectedVersion);
+        if ((await approvedAloneInTx(db, ctx, bookId, run.preparedByUserId)) === null) return refuseSelfApproval(ctx, 'ErpDepreciationRun', runId);
         await assertNothingUnfinished(db, ctx, bookId, runId);
         const batch = await planBatch(db, ctx, bookId, run.periodCode);
         if (batch.contentHash !== run.contentHash) throw changedSince();
@@ -211,9 +213,11 @@ export async function approveErpDepreciation(ctx: RequestContext, bookId: string
             await recheck(db);
         }
         assertPrepared(current, input.expectedVersion);
+        const approvedAlone = await approvedAloneInTx(db, ctx, bookId, current.preparedByUserId);
+        if (approvedAlone === null) return refuseSelfApproval(ctx, 'ErpDepreciationRun', runId);
         // Reversed since it was read: what no longer stands is not stamped.
         if (journalId !== null) await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.depreciation(run.id));
-        const row = await moveRun(db, ctx, current, { runStatus: 'POSTED', approvedByUserId: ctx.userId, approvedAt: now, journalId }, 'ERP_DEPRECIATION_POSTED', 'erp_depreciation_posted');
+        const row = await moveRun(db, ctx, current, { runStatus: 'POSTED', approvedByUserId: ctx.userId, approvedAlone, approvedAt: now, journalId }, 'ERP_DEPRECIATION_POSTED', 'erp_depreciation_posted');
         return { ...runView(row), replayed: false };
     });
 }

@@ -36,7 +36,7 @@ function routeFiles(dir: string): string[] {
 /** `POST runs/[runId]/freeze` for every handler on disk. */
 const ROUTES = routeFiles(ROOT).flatMap((file) =>
     [...readFileSync(file, 'utf8').matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\b/g)].map((m) => `${m[1]} ${file.slice(ROOT.length + 1, -'/route.ts'.length)}`)).sort();
-const WRITES = ROUTES.filter((r) => r.startsWith('POST'));
+const WRITES = ROUTES.filter((r) => !r.startsWith('GET'));
 
 type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 interface Answer { readonly status: number; readonly json: Record<string, unknown> & { readonly error?: { readonly details?: { readonly reason?: string } } } }
@@ -121,6 +121,9 @@ describe('the close routes', () => {
         expect(opened.json.reopeningStatus).toBe('APPROVED');
         await step('GET reopenings', 'reader');
 
+        expect((await step('GET approver-setting', 'reader')).json).toMatchObject({ secondApprover: true, revision: 0, can: { change: false } });
+        expect((await step('PUT approver-setting', 'owner', { secondApprover: false, expectedRevision: 0 })).json).toMatchObject({ secondApprover: false, revision: 1 });
+
         expect(ROUTES.filter((r) => !walked.has(r))).toEqual([]);
     });
 
@@ -128,7 +131,7 @@ describe('the close routes', () => {
         const reader: string[] = [];
         const stranger: string[] = [];
         for (const route of ROUTES) {
-            if (route.startsWith('POST')) reader.push(`${route}: ${(await ask(route, 'reader', w.T1, bodies.get(route))).status}`);
+            if (WRITES.includes(route)) reader.push(`${route}: ${(await ask(route, 'reader', w.T1, bodies.get(route))).status}`);
             stranger.push(`${route}: ${(await ask(route, 'owner2', w.T2, bodies.get(route))).status}`);
         }
         expect(reader).toEqual(WRITES.map((r) => `${r}: 403`));

@@ -254,7 +254,9 @@ describe('ERP sales issuance', () => {
         const owner = await w.ctxOf(w.T1, 'owner');
         const period = async (code: string) => prisma.erpFiscalPeriod.findFirstOrThrow({ where: { tenantId: w.T1, bookId, periodCode: code } });
         const january = await period('2026-01');
-        await closeErpFiscalPeriod(owner, january.id, { expectedVersion: january.version });
+        // January holds nothing, but a registered month still owes its return.
+        expect(await reasonOf(closeErpFiscalPeriod(owner, january.id, { expectedVersion: january.version }))).toBe('ERP_PERIOD_NEEDS_CLOSE_RUN');
+        await lockPeriodForTest(prisma, january.id, w.user.owner);
         // February holds an invoice nobody posted, so it closes only through a period close.
         const february = await period('2026-02');
         expect(await reasonOf(closeErpFiscalPeriod(owner, february.id, { expectedVersion: february.version }))).toBe('ERP_PERIOD_NEEDS_CLOSE_RUN');

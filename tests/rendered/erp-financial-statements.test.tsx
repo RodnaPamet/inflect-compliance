@@ -45,7 +45,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('@/lib/tenant-context-provider', () => {
-    const context = { tenantSlug: 'acme' };
+    const context = { tenantSlug: 'acme', userId: 'u-me' };
     const apiUrl = (path: string) => `/api/t/acme${path}`;
     return {
         ...jest.requireActual('@/lib/tenant-context-provider'),
@@ -130,7 +130,8 @@ import {
     statementCataloguePath,
     type ErpStatementView,
 } from '@/lib/erp/statements/statements-ui';
-import { CASH_FLOW_LINES, EQUITY_COLUMNS, STATEMENT_LINES } from '@/lib/erp/statements/catalogue';
+import { accountLineOptions } from '@/app/t/[tenantSlug]/(app)/erp/financial-statements/MappingModal';
+import { CASH_FLOW_LINES, EQUITY_COLUMNS, STATEMENT_LINES, placementOf } from '@/lib/erp/statements/catalogue';
 import {
     ACTIVITY_STATUSES,
     ENTITY_SIZES,
@@ -154,16 +155,16 @@ const profileRow = (over: Record<string, unknown> = {}) => ({
         component === 'AUDIT_REPORT' ? { component, included: false, omissionCode: 'AUDIT_NOT_REQUIRED', omissionBasis: 'ACC-12' } : { component, included: true },
     ),
     requiredSigners: ['PREPARER', 'MANAGER'], evidenceReference: 'Board file 7', profileStatus: 'APPROVED', closedCode: null, version: 2,
-    createdAt: '2027-01-05T08:00:00.000Z', decidedAt: '2027-01-06T08:00:00.000Z', can: { decide: false }, ...over,
+    createdAt: '2027-01-05T08:00:00.000Z', decidedAt: '2027-01-06T08:00:00.000Z', preparedByUserId: 'u-ana', approvedAlone: false, can: { decide: false }, ...over,
 });
 const priorRow = (over: Record<string, unknown> = {}) => ({
     id: 'c1', fiscalYear: 2025, revision: 1, sourceCurrency: 'BGN', statedIn: 'THOUSANDS', lines: [{ line: 'BS.B.IV.2', minor: '1200000' }],
     evidenceReference: 'Registry 2026-041', comparativeStatus: 'PROPOSED', closedCode: null, version: 5, createdAt: '2027-01-05T08:00:00.000Z', decidedAt: null,
-    can: { decide: true }, ...over,
+    preparedByUserId: 'u-ana', approvedAlone: false, can: { decide: true }, ...over,
 });
 const mapRow = (over: Record<string, unknown> = {}) => ({
     accountId: 'a1', accountCode: '101', label: 'Share capital', statementLine: 'BS.C.I', placement: 'LINE', unmappedWhy: null, cashFlowLine: 'CF.C.1',
-    cashFlowSet: false, equityColumn: 'BS.C.I', equitySet: false, revision: 0, ...over,
+    cashFlowSet: false, equityColumn: 'BS.C.I', equitySet: false, revision: 0, accountVersion: 4, ...over,
 });
 
 interface Year {
@@ -174,13 +175,15 @@ interface Year {
     unmappedCount?: number;
     /** Whether the server lets this person prepare, propose and map. */
     acts?: boolean;
+    /** Whether the owner let one person approve in this book. */
+    onePersonAllowed?: boolean;
 }
 
-function renderYear(view: ErpStatementView, { sets = [], profiles = [profileRow()], comparatives = [], mappings = [], unmappedCount = 0, acts = true }: Year = {}) {
+function renderYear(view: ErpStatementView, { sets = [], profiles = [profileRow()], comparatives = [], mappings = [], unmappedCount = 0, acts = true, onePersonAllowed = false }: Year = {}) {
     const seeds = {
         sets: { fiscalYear: 2026, items: sets, nextCursor: null, can: { prepare: acts } },
-        profiles: { items: profiles, truncated: false, can: { propose: acts } },
-        comparatives: { items: comparatives, truncated: false, can: { propose: acts } },
+        profiles: { items: profiles, truncated: false, onePersonAllowed, can: { propose: acts } },
+        comparatives: { items: comparatives, truncated: false, onePersonAllowed, can: { propose: acts } },
         mappings: { items: mappings, unmappedCount, truncated: false, can: { manage: acts } },
     } as unknown as StatementReads;
     return render(
@@ -272,7 +275,7 @@ describe('preparing them', () => {
 
     it.each([
         ['no profile', [], 'There is no reporting profile for'],
-        ['a profile that waits', [profileRow({ profileStatus: 'PROPOSED' })], 'waits for approval by another person'],
+        ['a profile that waits', [profileRow({ profileStatus: 'PROPOSED' })], 'waits for approval. Statements can be prepared after that'],
         ['another framework', [profileRow({ framework: 'IFRS' })], 'under the national standards only'],
     ])('says first what would refuse it: %s', async (_name, profiles, words) => {
         renderYear('statements', { profiles });
@@ -331,6 +334,30 @@ describe('the reporting profile', () => {
         expect(sent()).toEqual({ url: `${ROOT}/profiles/p1/decision`, body: { expectedVersion: 2, decision: 'APPROVE' } });
         expect(byId('erp-statements-profile-approve-error')?.textContent).toMatch(/another person approves it/);
     });
+
+    it('is approved by its author only after the page says it will be marked', async () => {
+        const waiting = { profileStatus: 'PROPOSED', decidedAt: null, can: { decide: true } };
+        const own = renderYear('profile', { profiles: [profileRow({ ...waiting, preparedByUserId: 'u-me' })], onePersonAllowed: true });
+        await press('erp-statements-profile-approve-open');
+        expect(byId('erp-statements-profile-approve-alone')?.textContent).toMatch(/marked as approved by one person/);
+        own.unmount();
+        renderYear('profile', { profiles: [profileRow(waiting)], onePersonAllowed: true });
+        await press('erp-statements-profile-approve-open');
+        expect(byId('erp-statements-profile-approve-alone')).toBeNull();
+    });
+
+    it('asks for another person only where one is needed, and marks what one person approved', () => {
+        const waiting = profileRow({ profileStatus: 'PROPOSED', decidedAt: null });
+        const two = renderYear('profile', { profiles: [waiting] });
+        expect(document.body.textContent).toMatch(/somebody other than the person who proposed/);
+        two.unmount();
+        const one = renderYear('profile', { profiles: [waiting], onePersonAllowed: true });
+        expect(document.body.textContent).not.toMatch(/somebody other than the person who proposed/);
+        expect(document.body.textContent).not.toMatch(/Approved by one person/);
+        one.unmount();
+        renderYear('profile', { profiles: [profileRow({ approvedAlone: true })] });
+        expect(document.body.textContent).toMatch(/Approved by one person/);
+    });
 });
 
 describe('the figures of the year before', () => {
@@ -368,6 +395,15 @@ describe('the figures of the year before', () => {
         });
     });
 
+    it('are approved alone with the same notice, and marked', async () => {
+        const own = renderYear('prior', { comparatives: [priorRow({ preparedByUserId: 'u-me' })], onePersonAllowed: true });
+        await press('erp-statements-prior-approve-open');
+        expect(byId('erp-statements-prior-approve-alone')).not.toBeNull();
+        own.unmount();
+        renderYear('prior', { comparatives: [priorRow({ comparativeStatus: 'APPROVED', approvedAlone: true, can: { decide: false } })] });
+        expect(document.body.textContent).toMatch(/Approved by one person/);
+    });
+
     it('add up by the catalogue, and an empty line is not a zero', () => {
         const totals = filedTotals(STATEMENT_LINES, { 'BS.B.IV.2': '1 200,50', 'BS.C.I': '1200.50', 'BS.C.II': '' });
         expect(totals.assets).toBe(120050);
@@ -393,6 +429,29 @@ describe('accounts and lines', () => {
         choose('erp-statements-mapping-equity', 'BS.C.II');
         await press('erp-statements-mapping-form-confirm');
         expect(sent()).toEqual({ url: `${ROOT}/mappings`, body: { accountCode: '101', cashFlowLine: null, equityColumn: 'BS.C.II', expectedRevision: 2 } });
+    });
+
+    it('puts an account without a line on one, naming the version it read', async () => {
+        fetchMock.mockImplementation(() => respond(200, { ok: true }));
+        renderYear('mappings', {
+            mappings: [mapRow({ accountId: 'a2', accountCode: '605', label: 'Insurance', statementLine: null, placement: 'UNMAPPED', unmappedWhy: 'NO_LINE', cashFlowLine: 'CF.A.8', equityColumn: null })],
+        });
+        fireEvent.click(within(screen.getByTestId('erp-statements-mappings-table')).getByText('605'));
+        expect(byId('erp-statements-mapping-form-confirm')).toBeDisabled();
+        choose('erp-statements-mapping-line', 'PL.10');
+        expect(screen.queryByTestId('erp-statements-mapping-cash')).toBeNull();
+        await press('erp-statements-mapping-form-confirm');
+        expect(sent()).toEqual({ url: '/api/t/acme/erp/accounts/a2', body: { expectedVersion: 4, statementLine: 'PL.10' } });
+        expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'PATCH' });
+    });
+
+    it('offers only lines an account may be on, each under a name of its own', () => {
+        for (const language of ['en', 'bg']) {
+            const options = accountLineOptions(STATEMENT_LINES, language);
+            expect(options.length).toBeGreaterThan(20);
+            expect(options.every((o) => placementOf(o.value).at === 'LINE')).toBe(true);
+            expect(new Set(options.map((o) => o.label)).size).toBe(options.length);
+        }
     });
 
     it('opens nothing for a reader', () => {

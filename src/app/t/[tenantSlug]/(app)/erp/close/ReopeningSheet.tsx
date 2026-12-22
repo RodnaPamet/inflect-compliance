@@ -3,7 +3,8 @@
 /**
  * One request to open a month again (Inflect Business P18): why, who asked,
  * who decided, and what the approval undid. Approve and Reject are offered to
- * an approver who did not ask; the person who asked may withdraw.
+ * an approver, and to the person who asked only where the book lets one person
+ * approve; the person who asked may withdraw.
  */
 import { useState } from 'react';
 import Link from 'next/link';
@@ -52,7 +53,12 @@ export function ReopeningSheet({
     const [step, setStep] = useState<CloseDecisionStep | null>(null);
     const waiting = reopening.reopeningStatus === 'REQUESTED';
     const own = reopening.requestedByUserId === rights.userId;
-    const steps: CloseDecisionStep[] = !waiting ? [] : own ? (rights.prepare ? ['withdraw'] : []) : rights.approve ? ['approve', 'reject'] : [];
+    const steps: CloseDecisionStep[] = !waiting
+        ? []
+        : [
+              ...(rights.approve && (!own || rights.onePersonAllowed) ? (['approve', 'reject'] as const) : []),
+              ...(own && rights.prepare ? (['withdraw'] as const) : []),
+          ];
     const { effects } = reopening;
     const title = t('erp.close.reopen.sheetTitle', { month: reopening.periodCode });
 
@@ -61,7 +67,7 @@ export function ReopeningSheet({
         { label: t('erp.close.evidence'), value: reopening.evidenceReference },
         { label: t('erp.close.reopen.colAskedBy'), value: `${nameOf(reopening.requestedByUserId)}, ${formatDateTime(reopening.createdAt)}` },
         ...(reopening.decidedAt ? [{ label: t('erp.close.decidedBy'), value: `${nameOf(reopening.decidedByUserId)}, ${formatDateTime(reopening.decidedAt)}` }] : []),
-        ...(reopening.closedCode ? [{ label: t('erp.close.decide.reason'), value: t(`erp.close.closed.${closeCodeKey(CLOSE_CLOSED_CODES, reopening.closedCode)}`) }] : []),
+        ...(reopening.closedCode ? [{ label: t('erp.close.decisionReason'), value: t(`erp.close.closed.${closeCodeKey(CLOSE_CLOSED_CODES, reopening.closedCode)}`) }] : []),
     ];
 
     return (
@@ -73,6 +79,7 @@ export function ReopeningSheet({
                         <StatusBadge variant={closeVariant(CLOSE_REOPENING_VARIANT, reopening.reopeningStatus)}>
                             {t(`erp.close.reopeningStatus.${closeCodeKey(CLOSE_REOPENING_VARIANT, reopening.reopeningStatus)}`)}
                         </StatusBadge>
+                        {reopening.approvedAlone && <StatusBadge variant="warning">{t('erp.close.approvedAlone')}</StatusBadge>}
                         {steps.map((s) => (
                             <Button key={s} variant="secondary" size="sm" onClick={() => setStep(s)} id={`erp-close-reopening-${s}`}>
                                 {t(`erp.close.step.${s}`)}
@@ -81,7 +88,7 @@ export function ReopeningSheet({
                     </div>
                     {waiting && steps[0] !== 'approve' && (
                         <InlineNotice variant="info" id="erp-close-reopening-waits">
-                            {t(own ? 'erp.close.waitsForOther' : 'erp.close.waitsForApprover')}
+                            {t(own && !rights.onePersonAllowed ? 'erp.close.waitsForOther' : 'erp.close.waitsForApprover')}
                         </InlineNotice>
                     )}
                     <dl className="grid grid-cols-1 gap-compact text-sm md:grid-cols-2">
@@ -93,9 +100,11 @@ export function ReopeningSheet({
                         ))}
                     </dl>
                     {reopening.closeRunId && (
-                        <Link href={closeRunHref(tenantSlug, bookId, reopening.closeRunId)} prefetch={false} className="text-sm text-content-emphasis underline">
-                            {t('erp.close.reopen.openClose')}
-                        </Link>
+                        <p className="text-sm">
+                            <Link href={closeRunHref(tenantSlug, bookId, reopening.closeRunId)} prefetch={false} className="text-content-emphasis underline">
+                                {t('erp.close.reopen.openClose')}
+                            </Link>
+                        </p>
                     )}
                     {effects && (
                         <section className="space-y-default" aria-label={t('erp.close.effects.title')} id="erp-close-reopening-effects">
@@ -130,6 +139,7 @@ export function ReopeningSheet({
                     step={step}
                     path={`${closeBase(bookId)}/reopenings/${reopening.id}`}
                     version={reopening.version}
+                    own={own}
                     onClose={() => setStep(null)}
                     onStale={() => {
                         setStep(null);

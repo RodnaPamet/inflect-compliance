@@ -9,6 +9,7 @@
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { listErpCloseAdjustments } from '@/app-layer/usecases/erp/close/adjustments';
+import type { getErpCloseApproverSetting } from '@/app-layer/usecases/erp/close/approver';
 import type { listErpCloseImports } from '@/app-layer/usecases/erp/close/imports';
 import type { getErpCloseSnapshot } from '@/app-layer/usecases/erp/close/lock';
 import type { listErpPeriodReopenings } from '@/app-layer/usecases/erp/close/reopenings';
@@ -48,11 +49,16 @@ export interface ClosePeriod {
 }
 
 /** What this person may do in a close, as the server decided it when the page was read. */
+/** Whether the book asks for a second person, and every change of that. */
+export type CloseApproverSettingWire = Wire<Awaited<ReturnType<typeof getErpCloseApproverSetting>>>;
+
 export interface CloseRights {
     /** Starts, signs, freezes, proposes and imports. */
     prepare: boolean;
-    /** Locks and decides on what somebody else prepared. */
+    /** Locks and decides on what was prepared. */
     approve: boolean;
+    /** The book's own setting lets one person prepare and approve; false when it is not known. */
+    onePersonAllowed: boolean;
     /** The reader, to tell their own proposals from a colleague's. */
     userId: string | null;
 }
@@ -64,6 +70,7 @@ export type ErpCloseView = (typeof ERP_CLOSE_VIEWS)[number];
 export const closeViewOf = (value: string | null | undefined): ErpCloseView => (value === 'reopenings' ? 'reopenings' : 'months');
 
 export const closeBase = (bookId: string) => `/erp/books/${encodeURIComponent(bookId)}/close`;
+export const closeApproverPath = (bookId: string) => `${closeBase(bookId)}/approver-setting`;
 export const closeRunsPath = (bookId: string) => `${closeBase(bookId)}/runs?limit=${ERP_LEDGER_PAGE_SIZE}`;
 export const closeReopeningsPath = (bookId: string) => `${closeBase(bookId)}/reopenings?limit=${ERP_LEDGER_PAGE_SIZE}`;
 /** The run's page names its book, because a run is read through its book. */
@@ -139,6 +146,16 @@ export function closeItemStanding(item: CloseItemWire): CloseItemStanding {
     return item.itemStatus === 'OPEN' || item.itemStatus === 'NOT_APPLICABLE' ? 'READY' : 'CHANGED';
 }
 
+/**
+ * Whether anybody has stated the source's figures. Until an outside balance is
+ * imported and approved the reading carries zeros for it, and a zero there
+ * would say the bank holds nothing.
+ */
+export function closeSourceStated(reading: Pick<CloseReadingWire, 'figures' | 'blockers'>): boolean {
+    const waits = reading.blockers.some((b) => b.code === 'IMPORT_MISSING' || b.code === 'IMPORT_NOT_REVIEWED');
+    return !waits || reading.figures.some((f) => f.sourceMinor !== '0');
+}
+
 export const isWorkingClose = (status: string) => status === 'OPEN' || status === 'PROVISIONAL';
 
 /** A line is signed only while it agrees; the server asks the same. */
@@ -161,7 +178,7 @@ export function closeWaitOf(run: CloseRunWire, rights: CloseRights): CloseWait |
     if (run.closeStatus === 'OPEN') return 'FREEZE';
     if (run.frozenIsCurrent !== true) return 'FREEZE_AGAIN';
     if (!rights.approve) return 'APPROVER';
-    return run.frozenByUserId === rights.userId ? 'OTHER_PERSON' : 'READY';
+    return run.frozenByUserId === rights.userId && !rights.onePersonAllowed ? 'OTHER_PERSON' : 'READY';
 }
 export const mayFreeze = (run: CloseRunWire, rights: CloseRights) => rights.prepare && isWorkingClose(run.closeStatus) && run.frozenIsCurrent !== true;
 export const mayLock = (run: CloseRunWire, rights: CloseRights) => closeWaitOf(run, rights) === 'READY';
@@ -171,7 +188,7 @@ export const mayLock = (run: CloseRunWire, rights: CloseRights) => closeWaitOf(r
 /** Every blocker the pages have a sentence for (`erp.close.blocker.<code>`). */
 export const CLOSE_BLOCKERS = [
     'DRAFT_JOURNAL', 'BILL_NOT_APPROVED', 'BILL_NOT_POSTED', 'SALE_NOT_POSTED', 'SALE_HELD', 'SOURCE_HELD', 'REVERSAL_DUE', 'IMPORT_NOT_REVIEWED', 'IMPORT_MISSING',
-    'ITEM_PENDING', 'VAT_NOT_REGISTERED', 'VAT_RULES_MISSING', 'VAT_UNDECIDED', 'VAT_RETURN_MISSING', 'VAT_RETURN_REJECTED', 'VAT_RETURN_NOT_APPROVED',
+    'ITEM_PENDING', 'VAT_NOT_REGISTERED', 'VAT_RULES_MISSING', 'VAT_UNDECIDED', 'VAT_RETURN_MISSING', 'VAT_RETURN_REJECTED', 'VAT_RETURN_NOT_APPROVED', 'VAT_RETURN_OUTDATED',
     'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED', 'ACCOUNT_LINE_MISSING', 'REGISTER_TOO_LARGE', 'ASSETS_AWAITING_APPROVAL',
     'DEPRECIATION_AWAITING_APPROVAL', 'DEPRECIATION_NOT_POSTED', 'ASSET_CHANGES_UNDECIDED',
 ] as const;
@@ -179,7 +196,7 @@ export type CloseBlockerCode = (typeof CLOSE_BLOCKERS)[number];
 export const closeBlockerKey = (code: string): CloseBlockerCode | 'generic' => CLOSE_BLOCKERS.find((c) => c === code) ?? 'generic';
 
 /** Codes whose reference is itself a code, a revision or the month, so it is never printed as a record. */
-const NO_REFS = new Set(['SALE_HELD', 'SOURCE_HELD', 'IMPORT_NOT_REVIEWED', 'VAT_RETURN_REJECTED', 'VAT_RETURN_NOT_APPROVED', 'DEPRECIATION_NOT_POSTED']);
+const NO_REFS = new Set(['SALE_HELD', 'SOURCE_HELD', 'IMPORT_NOT_REVIEWED', 'VAT_RETURN_REJECTED', 'VAT_RETURN_NOT_APPROVED', 'VAT_RETURN_OUTDATED', 'DEPRECIATION_NOT_POSTED']);
 
 export interface CloseBlockerGroup {
     code: string;
@@ -301,7 +318,7 @@ export const CLOSE_REFUSALS = [
     'ERP_POSTING_PAUSED', 'ERP_ACCOUNT_NOT_POSTABLE', 'ERP_ACCOUNT_CURRENCY', 'ERP_CONTROL_ACCOUNT_PROTECTED', 'ERP_DIMENSION_REQUIRED', 'ERP_DIMENSION_INVALID',
     'ERP_PERIOD_CLOSED', 'ERP_PERIOD_NOT_OPEN', 'ERP_PERIOD_EARLIER_OPEN', 'ERP_PERIOD_NOT_CLOSED', 'ERP_PERIOD_LATER_CLOSED', 'ERP_PERIOD_NEEDS_CLOSE_RUN',
     'ERP_CLOSE_ASSIGNEE_UNKNOWN', 'ERP_CLOSE_RUN_OPEN', 'ERP_CLOSE_RUN_FINISHED', 'ERP_CLOSE_ITEM_NOT_APPLICABLE', 'ERP_CLOSE_SOURCE_UNRESOLVED', 'ERP_CLOSE_NOT_FROZEN',
-    'ERP_CLOSE_SELF_APPROVAL', 'ERP_CLOSE_NOT_CURRENT', 'ERP_CLOSE_TOO_LARGE', 'ERP_CLOSE_IMPORT_ACCOUNT', 'ERP_CLOSE_IMPORT_DAY', 'ERP_CLOSE_IMPORT_STATE',
+    'ERP_CLOSE_SELF_APPROVAL', 'ERP_CLOSE_APPROVER_OWNER_ONLY', 'ERP_CLOSE_NOT_CURRENT', 'ERP_CLOSE_TOO_LARGE', 'ERP_CLOSE_IMPORT_ACCOUNT', 'ERP_CLOSE_IMPORT_DAY', 'ERP_CLOSE_IMPORT_STATE',
     'ERP_CLOSE_IMPORT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_JOURNAL_WRITTEN', 'ERP_CLOSE_ADJUSTMENT_STATE', 'ERP_CLOSE_NOT_PROPOSER', 'ERP_CLOSE_ADJUSTMENT_OUTDATED',
     'ERP_CLOSE_ADJUSTMENT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_DISCARDED', 'ERP_CLOSE_ADJUSTMENT_AWAITS_JOURNAL', 'ERP_CLOSE_ACCOUNT_UNKNOWN', 'ERP_CLOSE_ACCOUNT_CONTROL',
     'ERP_CLOSE_ADJUSTMENT_UNBALANCED', 'ERP_CLOSE_ACCOUNT_LINE', 'ERP_CLOSE_RATE_MISSING', 'ERP_CLOSE_VALUATION_MISSING', 'ERP_CLOSE_RESULT_ACCOUNT',

@@ -29,6 +29,7 @@ import * as path from 'node:path';
 import { NextRequest } from 'next/server';
 import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
+import { lockPeriodForTest } from '../helpers/erp-close';
 import { repoRelativeFiles, REPO_ROOT } from '../helpers/repo-files';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
@@ -37,7 +38,6 @@ import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
 import {
-    closeErpFiscalPeriod,
     createErpBook,
     decideErpAccountingPolicy,
     draftErpAccountingPolicy,
@@ -288,9 +288,9 @@ describe('the cutover permits two issuers (the challenge)', () => {
         expect(quote).toMatchObject({ issuer: 'EXTERNAL_HANDOFF' });
         const totalsBefore = await totals(owner);
 
-        // January closes; the cutover lands on 2026-03-01.
         const jan = (await getErpBook(clerk, bookId)).periods.find((p) => p.periodCode === '2026-01')!;
-        await closeErpFiscalPeriod(owner, jan.id, { expectedVersion: jan.version });
+        // January closes; the cutover lands on 2026-03-01. A registered month would ask for its return first.
+        await lockPeriodForTest(prisma, jan.id, owner.userId);
         const native = await createErpIssuerRoute(owner, bookId, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-03-01' });
 
         // Retry after the cutoff: eight concurrent replays, by the event id and

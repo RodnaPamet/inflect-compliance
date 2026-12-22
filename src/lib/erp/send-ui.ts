@@ -34,11 +34,11 @@ export function erpRefusalReasonOf(body: unknown): string | null {
     return typeof reason === 'string' && /^[A-Z][A-Z_]{1,63}$/.test(reason) ? reason : null;
 }
 
-/** Send a change to the ERP API. */
-export async function erpSend<T = unknown>(url: string, body: unknown, fallback: string): Promise<ErpSendResult<T>> {
+/** Send a change to the ERP API. A change to a record that is edited in place is a PATCH, a setting a PUT. */
+export async function erpSend<T = unknown>(url: string, body: unknown, fallback: string, method: 'POST' | 'PATCH' | 'PUT' = 'POST'): Promise<ErpSendResult<T>> {
     try {
         const res = await fetch(url, {
-            method: 'POST',
+            method,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
         });

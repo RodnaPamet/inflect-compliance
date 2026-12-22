@@ -3,7 +3,7 @@
 /**
  * Every asset of the book, newest first (Inflect Business P18), with what it
  * cost, what has been written off and what it is carried at. A row opens the
- * asset's own page. "Asset" drafts a new one; a second person approves it
+ * asset's own page. "Asset" drafts a new one; it is approved
  * before it is in the books.
  */
 import { useMemo, useState } from 'react';

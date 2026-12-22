@@ -2,7 +2,7 @@
 
 /**
  * Ask to open the latest closed month again (Inflect Business P18). Asking
- * changes nothing: another person decides, and what was prepared from the
+ * changes nothing: it waits for a decision, and what was prepared from the
  * month is dealt with when they approve.
  */
 import { useState } from 'react';

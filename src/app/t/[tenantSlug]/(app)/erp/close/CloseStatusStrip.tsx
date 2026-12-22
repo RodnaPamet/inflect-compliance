@@ -2,9 +2,10 @@
 
 /**
  * Whose turn it is (Inflect Business P18): the next month to close, the last
- * one closed and the requests waiting for a decision. Under it, the switch
- * between the page's two views.
+ * one closed and the requests waiting for a decision. Under it, who approves
+ * in this book and the switch between the page's two views.
  */
+import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { KPIStat } from '@/components/ui/metric';
 import { ToggleGroup } from '@/components/ui/toggle-group';
@@ -13,11 +14,14 @@ import { closeViewOf, ERP_CLOSE_VIEWS, type CloseMonth, type CloseReopeningRow, 
 export function CloseStatusStrip({
     months,
     reopenings,
+    approver,
     view,
     onView,
 }: {
     months: readonly CloseMonth[];
     reopenings: readonly CloseReopeningRow[] | null;
+    /** The card that says who approves in this book. */
+    approver: ReactNode;
     view: ErpCloseView;
     onView: (view: ErpCloseView) => void;
 }) {
@@ -51,6 +55,7 @@ export function CloseStatusStrip({
                     data-testid="erp-close-kpi-waiting"
                 />
             </div>
+            {approver}
             <ToggleGroup
                 size="sm"
                 ariaLabel={t('erp.close.view.label')}

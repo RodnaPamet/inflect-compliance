@@ -72,6 +72,7 @@ model FixedAsset {
   preparedByUserId        String
   submittedAt             DateTime?
   approvedByUserId        String?
+  approvedAlone           Boolean   @default(false)
   approvedAt              DateTime?
   disposedOn              DateTime? @db.Date
   closedCode              String?
@@ -198,6 +199,7 @@ model FixedAssetEvent {
   journalId         String?
   proposedByUserId  String
   decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
   decidedAt         DateTime?
   closedCode        String?
   commandId         String
@@ -232,6 +234,7 @@ model ErpDepreciationRun {
   journalId        String?
   preparedByUserId String
   approvedByUserId String?
+  approvedAlone    Boolean   @default(false)
   approvedAt       DateTime?
   closedCode       String?
   closedByUserId   String?

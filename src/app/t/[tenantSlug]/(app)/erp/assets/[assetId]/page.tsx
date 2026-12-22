@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { getErpAsset } from '@/app-layer/usecases/erp/assets/reads';
 import { listErpBooks } from '@/app-layer/usecases/erp/books';
+import { getErpCloseApproverSetting } from '@/app-layer/usecases/erp/close/approver';
 import { holdsErpKey, isErpPerson } from '@/app-layer/usecases/erp/policy';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { NotFoundError } from '@/lib/errors/types';
@@ -44,11 +45,17 @@ export default async function ErpAssetPage({
         }
     }
     if (!asset) notFound();
+    const approver = await getErpCloseApproverSetting(ctx, { bookId: asset.bookId });
     const person = isErpPerson(ctx);
     return (
         <AssetClient
             asset={toWire(asset)}
-            viewer={{ userId: ctx.userId, manages: person && holdsErpKey(ctx, 'accounting_manage'), approves: person && holdsErpKey(ctx, 'accounting_approve') }}
+            viewer={{
+                userId: ctx.userId,
+                manages: person && holdsErpKey(ctx, 'accounting_manage'),
+                approves: person && holdsErpKey(ctx, 'accounting_approve'),
+                onePersonAllowed: !approver.secondApprover,
+            }}
         />
     );
 }

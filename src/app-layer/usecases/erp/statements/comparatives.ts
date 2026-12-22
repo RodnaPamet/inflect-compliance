@@ -16,10 +16,11 @@ import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpStal
 import { asJson, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { YEAR_RECORD_REJECT_CODES, type YearRecordDecision } from './profiles';
 import { cleanFiscalYear } from './source';
+import { approvedAloneInTx, oneClosePersonAllowedInTx } from '../close/approver';
 
 const comparativeSelect = {
     id: true, bookId: true, fiscalYear: true, revision: true, sourceCurrency: true, linesJson: true, evidenceReference: true, contentHash: true, comparativeStatus: true,
-    preparedByUserId: true, decidedByUserId: true, decidedAt: true, closedCode: true, commandHash: true, version: true, createdAt: true,
+    preparedByUserId: true, decidedByUserId: true, approvedAlone: true, decidedAt: true, closedCode: true, commandHash: true, version: true, createdAt: true,
 } as const satisfies Prisma.ErpStatementComparativeSelect;
 type ComparativeRow = Prisma.ErpStatementComparativeGetPayload<{ select: typeof comparativeSelect }>;
 
@@ -123,7 +124,9 @@ export async function decideErpStatementComparative(ctx: RequestContext, bookId:
         if (row.comparativeStatus === comparativeStatus && row.version === input.expectedVersion + 1 && row.decidedByUserId === ctx.userId && row.closedCode === closedCode) {
             return { row, replayed: true };
         }
-        if (row.preparedByUserId === ctx.userId) return null;
+        const alone = await approvedAloneInTx(db, ctx, bookId, row.preparedByUserId);
+        if (alone === null) return null;
+        const approvedAlone = alone && decision === 'APPROVE';
         if (row.comparativeStatus !== 'PROPOSED') {
             throw new ConflictError('These prior year figures are already decided.', { reason: 'ERP_STATEMENT_COMPARATIVE_DECIDED', comparativeStatus: row.comparativeStatus });
         }
@@ -131,12 +134,12 @@ export async function decideErpStatementComparative(ctx: RequestContext, bookId:
         const supersededId = decision === 'APPROVE' ? await supersedeApproved(db, ctx, row) : null;
         await db.erpStatementComparative.updateMany({
             where: { id: row.id, tenantId: ctx.tenantId, version: row.version },
-            data: { comparativeStatus, decidedByUserId: ctx.userId, decidedAt: now, closedCode, version: row.version + 1 },
+            data: { comparativeStatus, decidedByUserId: ctx.userId, approvedAlone, decidedAt: now, closedCode, version: row.version + 1 },
         });
         const next = await readComparativeInTx(db, ctx, bookId, comparativeId);
         await logEvent(db, ctx, {
             action: `ERP_STATEMENT_COMPARATIVE_${comparativeStatus}`, entityType: 'ErpStatementComparative', entityId: next.id,
-            detailsJson: audit(`erp_statement_comparative_${comparativeStatus.toLowerCase()}`, next, { closedCode, supersededId }),
+            detailsJson: audit(`erp_statement_comparative_${comparativeStatus.toLowerCase()}`, next, { closedCode, supersededId, ...(decision === 'APPROVE' ? { approvedAlone } : {}) }),
         });
         return { row: next, replayed: false };
     });
@@ -156,9 +159,10 @@ export async function listErpStatementComparatives(ctx: RequestContext, bookId: 
             select: comparativeSelect, orderBy: [{ fiscalYear: 'desc' }, { revision: 'desc' }], take: 51,
         });
         const decides = isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_approve');
+        const onePerson = await oneClosePersonAllowedInTx(db, ctx, bookId);
         return {
-            items: rows.slice(0, 50).map((r) => ({ ...statementComparativeView(r), can: { decide: decides && r.comparativeStatus === 'PROPOSED' && r.preparedByUserId !== ctx.userId } })),
-            truncated: rows.length > 50, can: { propose: isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') },
+            items: rows.slice(0, 50).map((r) => ({ ...statementComparativeView(r), can: { decide: decides && r.comparativeStatus === 'PROPOSED' && (onePerson || r.preparedByUserId !== ctx.userId) } })),
+            truncated: rows.length > 50, onePersonAllowed: onePerson, can: { propose: isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') },
         };
     });
 }

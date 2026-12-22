@@ -21,6 +21,7 @@ CREATE TABLE "ErpReportingProfile" (
     "profileStatus" TEXT NOT NULL DEFAULT 'PROPOSED',
     "preparedByUserId" TEXT NOT NULL,
     "decidedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "decidedAt" TIMESTAMP(3),
     "closedCode" TEXT,
     "commandId" TEXT NOT NULL,
@@ -58,6 +59,7 @@ CREATE TABLE "ErpStatementComparative" (
     "comparativeStatus" TEXT NOT NULL DEFAULT 'PROPOSED',
     "preparedByUserId" TEXT NOT NULL,
     "decidedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "decidedAt" TIMESTAMP(3),
     "closedCode" TEXT,
     "commandId" TEXT NOT NULL,
@@ -95,6 +97,7 @@ CREATE TABLE "ErpStatementSet" (
     "submittedByUserId" TEXT,
     "submittedAt" TIMESTAMP(3),
     "approvedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "approvedAt" TIMESTAMP(3),
     "correctionRequiredAt" TIMESTAMP(3),
     "correctionReopeningId" TEXT,
@@ -194,15 +197,15 @@ ALTER TABLE "ErpPublicationPackage" ADD CONSTRAINT "ErpPublicationPackage_setId_
 -- ─── Shapes ────────────────────────────────────────────────────────────────
 ALTER TABLE "ErpReportingProfile" ADD CONSTRAINT "ErpReportingProfile_shape" CHECK ("framework" IN ('NAS','IFRS') AND "entitySize" IN ('MICRO','SMALL','MEDIUM','LARGE') AND "activityStatus" IN ('ACTIVE','NO_ACTIVITY') AND "groupPosition" IN ('NONE','PARENT','SUBSIDIARY') AND "profileStatus" IN ('PROPOSED','APPROVED','REJECTED','SUPERSEDED') AND "fiscalYear" BETWEEN 2000 AND 2100 AND "revision" >= 1);
 ALTER TABLE "ErpReportingProfile" ADD CONSTRAINT "ErpReportingProfile_decided" CHECK (("profileStatus" = 'PROPOSED') = ("decidedByUserId" IS NULL AND "decidedAt" IS NULL));
-ALTER TABLE "ErpReportingProfile" ADD CONSTRAINT "ErpReportingProfile_two_people" CHECK ("profileStatus" NOT IN ('APPROVED','SUPERSEDED') OR ("decidedByUserId" IS NOT NULL AND "decidedByUserId" <> "preparedByUserId"));
+ALTER TABLE "ErpReportingProfile" ADD CONSTRAINT "ErpReportingProfile_two_people" CHECK (("profileStatus" NOT IN ('APPROVED','SUPERSEDED') OR "decidedByUserId" IS NOT NULL) AND "approvedAlone" = COALESCE("profileStatus" IN ('APPROVED','SUPERSEDED') AND "decidedByUserId" = "preparedByUserId", false));
 ALTER TABLE "ErpStatementMapping" ADD CONSTRAINT "ErpStatementMapping_shape" CHECK ("revision" >= 1);
 ALTER TABLE "ErpStatementComparative" ADD CONSTRAINT "ErpStatementComparative_shape" CHECK ("sourceCurrency" IN ('BGN','EUR') AND "comparativeStatus" IN ('PROPOSED','APPROVED','REJECTED','SUPERSEDED') AND "fiscalYear" BETWEEN 2000 AND 2100 AND "revision" >= 1);
 ALTER TABLE "ErpStatementComparative" ADD CONSTRAINT "ErpStatementComparative_decided" CHECK (("comparativeStatus" = 'PROPOSED') = ("decidedByUserId" IS NULL AND "decidedAt" IS NULL));
-ALTER TABLE "ErpStatementComparative" ADD CONSTRAINT "ErpStatementComparative_two_people" CHECK ("comparativeStatus" NOT IN ('APPROVED','SUPERSEDED') OR ("decidedByUserId" IS NOT NULL AND "decidedByUserId" <> "preparedByUserId"));
+ALTER TABLE "ErpStatementComparative" ADD CONSTRAINT "ErpStatementComparative_two_people" CHECK (("comparativeStatus" NOT IN ('APPROVED','SUPERSEDED') OR "decidedByUserId" IS NOT NULL) AND "approvedAlone" = COALESCE("comparativeStatus" IN ('APPROVED','SUPERSEDED') AND "decidedByUserId" = "preparedByUserId", false));
 ALTER TABLE "ErpStatementSet" ADD CONSTRAINT "ErpStatementSet_shape" CHECK ("statementBasis" IN ('PROVISIONAL','FINAL') AND "framework" IN ('NAS','IFRS') AND "setStatus" IN ('DRAFT','PENDING_APPROVAL','APPROVED','INVALIDATED','RETURNED','WITHDRAWN','SUPERSEDED') AND "blockerCount" >= 0 AND "revision" >= 1);
 ALTER TABLE "ErpStatementSet" ADD CONSTRAINT "ErpStatementSet_approved" CHECK (("setStatus" IN ('APPROVED','SUPERSEDED')) = ("approvedByUserId" IS NOT NULL AND "approvedAt" IS NOT NULL));
 ALTER TABLE "ErpStatementSet" ADD CONSTRAINT "ErpStatementSet_clean" CHECK ("setStatus" NOT IN ('PENDING_APPROVAL','APPROVED','SUPERSEDED') OR "blockerCount" = 0);
-ALTER TABLE "ErpStatementSet" ADD CONSTRAINT "ErpStatementSet_two_people" CHECK ("approvedByUserId" IS NULL OR ("approvedByUserId" <> "preparedByUserId" AND "approvedByUserId" IS DISTINCT FROM "submittedByUserId"));
+ALTER TABLE "ErpStatementSet" ADD CONSTRAINT "ErpStatementSet_two_people" CHECK ("approvedAlone" = COALESCE("approvedByUserId" IN ("preparedByUserId", "submittedByUserId"), false));
 ALTER TABLE "ErpStatementSignature" ADD CONSTRAINT "ErpStatementSignature_shape" CHECK ("signerRole" IN ('PREPARER','MANAGER','AUDITOR'));
 ALTER TABLE "ErpPublicationPackage" ADD CONSTRAINT "ErpPublicationPackage_shape" CHECK ("packageStatus" IN ('PREPARED','FILED','WITHDRAWN') AND "packageNo" >= 1);
 ALTER TABLE "ErpPublicationPackage" ADD CONSTRAINT "ErpPublicationPackage_filed" CHECK (("packageStatus" = 'FILED') = ("externalReference" IS NOT NULL AND "filedOn" IS NOT NULL AND "filedByUserId" IS NOT NULL));
@@ -212,10 +215,16 @@ ALTER TABLE "ErpPublicationPackage" ADD CONSTRAINT "ErpPublicationPackage_filed"
 -- `app_user` and the owning role are held to the same rule. None refuses a
 -- DELETE: the application has no grant for one, and the workspace purge needs it.
 
+-- A record one person both prepared and approved needs the book's owner to
+-- have allowed it (see the fixed-asset migration).
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "ErpReportingProfile" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "ErpStatementComparative" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "ErpStatementSet" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
+
 -- A profile and a comparative are decided once, then only superseded.
 CREATE OR REPLACE FUNCTION erp_reporting_profile_guard() RETURNS trigger AS $$
 DECLARE
-    moving text[] := ARRAY['profileStatus', 'decidedByUserId', 'decidedAt', 'closedCode', 'version'];
+    moving text[] := ARRAY['profileStatus', 'decidedByUserId', 'approvedAlone', 'decidedAt', 'closedCode', 'version'];
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW."profileStatus" <> 'PROPOSED' OR NEW."version" <> 1 OR NEW."closedCode" IS NOT NULL THEN
@@ -245,7 +254,7 @@ CREATE TRIGGER erp_reporting_profile_guard BEFORE INSERT OR UPDATE ON "ErpReport
 
 CREATE OR REPLACE FUNCTION erp_statement_comparative_guard() RETURNS trigger AS $$
 DECLARE
-    moving text[] := ARRAY['comparativeStatus', 'decidedByUserId', 'decidedAt', 'closedCode', 'version'];
+    moving text[] := ARRAY['comparativeStatus', 'decidedByUserId', 'approvedAlone', 'decidedAt', 'closedCode', 'version'];
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW."comparativeStatus" <> 'PROPOSED' OR NEW."version" <> 1 OR NEW."closedCode" IS NOT NULL THEN
@@ -297,7 +306,7 @@ CREATE TRIGGER erp_statement_mapping_guard BEFORE INSERT OR UPDATE ON "ErpStatem
 -- correction, and leaves only by being superseded.
 CREATE OR REPLACE FUNCTION erp_statement_set_guard() RETURNS trigger AS $$
 DECLARE
-    moving text[] := ARRAY['setStatus', 'submittedByUserId', 'submittedAt', 'approvedByUserId', 'approvedAt',
+    moving text[] := ARRAY['setStatus', 'submittedByUserId', 'submittedAt', 'approvedByUserId', 'approvedAlone', 'approvedAt',
         'correctionRequiredAt', 'correctionReopeningId', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
 BEGIN
     IF TG_OP = 'INSERT' THEN

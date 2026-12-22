@@ -6,13 +6,15 @@
  * Each says what it does before it does it.
  */
 import { useTranslations } from 'next-intl';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { CloseFormModal } from '../CloseFormModal';
 import { useCloseSend } from '../use-close-send';
 
 export type RunStep =
     | { kind: 'sign'; itemCode: string; version: number }
     | { kind: 'freeze'; version: number }
-    | { kind: 'lock'; version: number }
+    /** `own`: the reader froze these figures too. */
+    | { kind: 'lock'; version: number; own: boolean }
     | { kind: 'reversals'; periodCode: string };
 
 export function RunStepModal({
@@ -58,6 +60,12 @@ export function RunStepModal({
             error={error}
             onClose={onClose}
             onConfirm={() => void submit()}
-        />
+        >
+            {step.kind === 'lock' && step.own && (
+                <InlineNotice variant="warning" id="erp-close-step-alone">
+                    {t('erp.close.approveAlone')}
+                </InlineNotice>
+            )}
+        </CloseFormModal>
     );
 }

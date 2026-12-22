@@ -3,10 +3,12 @@
 /**
  * Approve, reject or withdraw what somebody asked for (Inflect Business P18):
  * an outside balance, a closing entry or a reopening. Each names the version
- * on screen, and a rejection says why from the record's own list.
+ * on screen, and a rejection says why from the record's own list. Approving
+ * one's own work says first that it will be marked.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { CLOSE_REJECTIONS } from '@/lib/erp/close/close-ui';
 import { CloseFormModal } from './CloseFormModal';
 import { ChoiceField } from './fields';
@@ -20,6 +22,7 @@ export function DecisionModal({
     step,
     path,
     version,
+    own,
     onClose,
     onStale,
     onDone,
@@ -29,6 +32,8 @@ export function DecisionModal({
     /** The record's own path; the step is added to it. */
     path: string;
     version: number;
+    /** The reader prepared it too. */
+    own: boolean;
     onClose: () => void;
     onStale: () => void;
     onDone: () => void;
@@ -63,6 +68,11 @@ export function DecisionModal({
             onClose={onClose}
             onConfirm={() => void submit()}
         >
+            {step === 'approve' && own && (
+                <InlineNotice variant="warning" id="erp-close-decide-alone">
+                    {t('erp.close.approveAlone')}
+                </InlineNotice>
+            )}
             {step === 'reject' && (
                 <ChoiceField
                     id="erp-close-decide-reason"

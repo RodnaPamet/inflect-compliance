@@ -22,6 +22,7 @@ import { lockTaxBook, readTaxBook } from '../tax-support';
 import { assertPostableAccounts, assetView, earliestEntryDay, moveAsset, readAssetInTx, readUsableClass, sourceOf, type AssetRow } from './assets';
 import { assertWithinSource, resolveAssetSource } from './sources';
 import { assetEventIds, assertPeriodOpen, audit, cleanDay, journalToFinishInTx, postAssetJournal, refuseSelfApproval } from './support';
+import { approvedAloneInTx } from '../close/approver';
 
 interface Capitalisation {
     lines: AssetPostingLine[];
@@ -80,7 +81,7 @@ export async function approveErpAsset(ctx: RequestContext, bookId: string, asset
         const a = await readAssetInTx(db, ctx, bookId, assetId);
         if (a.assetStatus === 'ACTIVE' && a.version === input.expectedVersion + 1 && a.approvedByUserId === ctx.userId) return { done: a };
         assertWaiting(a, input.expectedVersion);
-        if (a.preparedByUserId === ctx.userId) return { self: true as const };
+        if ((await approvedAloneInTx(db, ctx, bookId, a.preparedByUserId)) === null) return { self: true as const };
         const journalId = await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.capitalisation(a.id));
         return { asset: a, journalId, plan: journalId ? null : await planCapitalisation(db, ctx, a, askedDay) };
     });
@@ -94,6 +95,7 @@ export async function approveErpAsset(ctx: RequestContext, bookId: string, asset
     }, plan.lines, async (db) => {
         const again = await readAssetInTx(db, ctx, bookId, assetId);
         assertWaiting(again, input.expectedVersion);
+        if ((await approvedAloneInTx(db, ctx, bookId, again.preparedByUserId)) === null) return refuseSelfApproval(ctx, 'FixedAsset', assetId);
         await planCapitalisation(db, ctx, again, askedDay);
     }));
 
@@ -102,13 +104,15 @@ export async function approveErpAsset(ctx: RequestContext, bookId: string, asset
         const a = await readAssetInTx(db, ctx, bookId, assetId);
         if (a.assetStatus === 'ACTIVE' && a.version === input.expectedVersion + 1 && a.approvedByUserId === ctx.userId) return { ...assetView(a), replayed: true };
         assertWaiting(a, input.expectedVersion);
+        const approvedAlone = await approvedAloneInTx(db, ctx, bookId, a.preparedByUserId);
+        if (approvedAlone === null) return refuseSelfApproval(ctx, 'FixedAsset', assetId);
         // Nothing was posted, so nothing held the source since it was read.
         if (journalId === null) await planCapitalisation(db, ctx, a, askedDay);
         else await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.capitalisation(a.id));
-        const row = await moveAsset(db, ctx, a, { assetStatus: 'ACTIVE', approvedByUserId: ctx.userId, approvedAt: now, capitalizationJournalId: journalId });
+        const row = await moveAsset(db, ctx, a, { assetStatus: 'ACTIVE', approvedByUserId: ctx.userId, approvedAlone, approvedAt: now, capitalizationJournalId: journalId });
         await logEvent(db, ctx, {
             action: 'ERP_ASSET_APPROVED', entityType: 'FixedAsset', entityId: row.id,
-            detailsJson: audit('erp_asset_approved', { bookId, assetNumber: row.assetNumber, journalId, costMinor: String(row.costMinor), contentHash: row.contentHash, version: row.version }),
+            detailsJson: audit('erp_asset_approved', { bookId, assetNumber: row.assetNumber, journalId, approvedAlone, costMinor: String(row.costMinor), contentHash: row.contentHash, version: row.version }),
         });
         return { ...assetView(row), replayed: false };
     });

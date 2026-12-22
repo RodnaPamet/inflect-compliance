@@ -14,10 +14,12 @@ import { useTranslations } from 'next-intl';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import {
+    closeApproverPath,
     closeMonthsOf,
     closeReopeningsPath,
     closeRunsPath,
     closeViewOf,
+    type CloseApproverSettingWire,
     type CloseMonth,
     type ClosePeriod,
     type CloseReopeningRow,
@@ -27,6 +29,7 @@ import {
     type ErpCloseView,
 } from '@/lib/erp/close/close-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { ApproverCard } from './ApproverCard';
 import { CloseStatusStrip } from './CloseStatusStrip';
 import { buildErpCloseFilters, ERP_CLOSE_FILTER_KEYS, type CloseFilterOptions } from './filter-defs';
 import { MonthsView } from './MonthsView';
@@ -57,6 +60,7 @@ interface Props {
     periods: ClosePeriod[] | null;
     runs: CloseRunsWire | null;
     reopenings: CloseReopeningsWire | null;
+    approver: CloseApproverSettingWire | null;
     rights: CloseRights;
 }
 
@@ -88,7 +92,7 @@ function writeView(view: ErpCloseView): void {
     window.history.replaceState(window.history.state, '', url.toString());
 }
 
-function CloseInner({ books, initialBookId, initialView, periods, runs, reopenings, rights }: Props) {
+function CloseInner({ books, initialBookId, initialView, periods, runs, reopenings, approver, rights }: Props) {
     const t = useTranslations('modules');
     const refusal = useCloseRefusal();
     const { state } = useFilters();
@@ -114,6 +118,9 @@ function CloseInner({ books, initialBookId, initialView, periods, runs, reopenin
     const reopeningsRead = useTenantSWR<CloseReopeningsWire>(bookId ? closeReopeningsPath(bookId) : null, {
         fallbackData: seeded && reopenings ? reopenings : undefined,
     });
+    const approverRead = useTenantSWR<CloseApproverSettingWire>(bookId ? closeApproverPath(bookId) : null, {
+        fallbackData: seeded && approver ? approver : undefined,
+    });
     const months = useMemo(
         () => (bookRead.data && runsRead.data ? closeMonthsOf(bookRead.data.periods, runsRead.data.runs) : []),
         [bookRead.data, runsRead.data],
@@ -121,11 +128,13 @@ function CloseInner({ books, initialBookId, initialView, periods, runs, reopenin
     const { mutate: rereadBook } = bookRead;
     const { mutate: rereadRuns } = runsRead;
     const { mutate: rereadReopenings } = reopeningsRead;
+    const { mutate: rereadApprover } = approverRead;
     const refresh = useCallback(() => {
         void rereadBook();
         void rereadRuns();
         void rereadReopenings();
-    }, [rereadBook, rereadRuns, rereadReopenings]);
+        void rereadApprover();
+    }, [rereadBook, rereadRuns, rereadReopenings, rereadApprover]);
     const filterDefs = useFilterDefs(useMemo(() => ({ view, books }), [view, books]));
 
     const failed = bookRead.error ?? runsRead.error ?? reopeningsRead.error;
@@ -150,9 +159,32 @@ function CloseInner({ books, initialBookId, initialView, periods, runs, reopenin
         months,
         reopenings: reopeningsRead.data?.reopenings ?? [],
         loading: (bookRead.isLoading && !bookRead.data) || (runsRead.isLoading && !runsRead.data) || (reopeningsRead.isLoading && !reopeningsRead.data),
-        rights: book?.archived ? { ...rights, prepare: false, approve: false } : rights,
+        rights: {
+            ...rights,
+            ...(book?.archived ? { prepare: false, approve: false } : {}),
+            // Not known is a second person needed, as the server would ask.
+            onePersonAllowed: approverRead.data?.secondApprover === false,
+        },
         filterDefs,
-        strip: <CloseStatusStrip months={months} reopenings={reopeningsRead.data?.reopenings ?? null} view={view} onView={go} />,
+        strip: (
+            <CloseStatusStrip
+                months={months}
+                reopenings={reopeningsRead.data?.reopenings ?? null}
+                approver={
+                    bookId && (
+                        <ApproverCard
+                            key={bookId}
+                            setting={approverRead.data ?? null}
+                            failed={Boolean(approverRead.error)}
+                            archived={Boolean(book?.archived)}
+                            reread={() => void rereadApprover()}
+                        />
+                    )
+                }
+                view={view}
+                onView={go}
+            />
+        ),
         notice,
         refresh,
     };

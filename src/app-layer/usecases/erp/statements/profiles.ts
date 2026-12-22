@@ -17,6 +17,7 @@ import { contentHashOf } from '@/lib/erp/vat/hash';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, recordErpDenial } from '../policy';
 import { asJson, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { cleanFiscalYear } from './source';
+import { approvedAloneInTx, oneClosePersonAllowedInTx } from '../close/approver';
 
 export const YEAR_RECORD_REJECT_CODES = ['FACTS_WRONG', 'EVIDENCE_MISSING', 'OTHER'] as const;
 export type YearRecordRejectCode = (typeof YEAR_RECORD_REJECT_CODES)[number];
@@ -24,7 +25,7 @@ export type YearRecordDecision = { readonly expectedVersion: number; readonly de
 
 const profileSelect = {
     id: true, bookId: true, fiscalYear: true, revision: true, framework: true, entitySize: true, auditRequired: true, activityStatus: true, groupPosition: true,
-    componentsJson: true, evidenceReference: true, contentHash: true, profileStatus: true, preparedByUserId: true, decidedByUserId: true, decidedAt: true,
+    componentsJson: true, evidenceReference: true, contentHash: true, profileStatus: true, preparedByUserId: true, decidedByUserId: true, approvedAlone: true, decidedAt: true,
     closedCode: true, commandHash: true, version: true, createdAt: true,
 } as const satisfies Prisma.ErpReportingProfileSelect;
 type ProfileRow = Prisma.ErpReportingProfileGetPayload<{ select: typeof profileSelect }>;
@@ -143,18 +144,20 @@ export async function decideErpReportingProfile(ctx: RequestContext, bookId: str
         if (row.profileStatus === profileStatus && row.version === input.expectedVersion + 1 && row.decidedByUserId === ctx.userId && row.closedCode === closedCode) {
             return { row, replayed: true };
         }
-        if (row.preparedByUserId === ctx.userId) return null;
+        const alone = await approvedAloneInTx(db, ctx, bookId, row.preparedByUserId);
+        if (alone === null) return null;
+        const approvedAlone = alone && decision === 'APPROVE';
         if (row.profileStatus !== 'PROPOSED') throw new ConflictError('The reporting profile is already decided.', { reason: 'ERP_REPORTING_PROFILE_DECIDED', profileStatus: row.profileStatus });
         if (row.version !== input.expectedVersion) throw erpStaleVersion('reporting profile', reportingProfileView(row));
         const supersededId = decision === 'APPROVE' ? await supersedeApproved(db, ctx, row) : null;
         await db.erpReportingProfile.updateMany({
             where: { id: row.id, tenantId: ctx.tenantId, version: row.version },
-            data: { profileStatus, decidedByUserId: ctx.userId, decidedAt: now, closedCode, version: row.version + 1 },
+            data: { profileStatus, decidedByUserId: ctx.userId, approvedAlone, decidedAt: now, closedCode, version: row.version + 1 },
         });
         const next = await readProfileInTx(db, ctx, bookId, profileId);
         await logEvent(db, ctx, {
             action: `ERP_REPORTING_PROFILE_${profileStatus}`, entityType: 'ErpReportingProfile', entityId: next.id,
-            detailsJson: audit(`erp_reporting_profile_${profileStatus.toLowerCase()}`, next, { closedCode, supersededId }),
+            detailsJson: audit(`erp_reporting_profile_${profileStatus.toLowerCase()}`, next, { closedCode, supersededId, ...(decision === 'APPROVE' ? { approvedAlone } : {}) }),
         });
         return { row: next, replayed: false };
     });
@@ -175,9 +178,10 @@ export async function listErpReportingProfiles(ctx: RequestContext, bookId: stri
             select: profileSelect, orderBy: [{ fiscalYear: 'desc' }, { revision: 'desc' }], take: 101,
         });
         const decides = isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_approve');
+        const onePerson = await oneClosePersonAllowedInTx(db, ctx, bookId);
         return {
-            items: rows.slice(0, 100).map((r) => ({ ...reportingProfileView(r), can: { decide: decides && r.profileStatus === 'PROPOSED' && r.preparedByUserId !== ctx.userId } })),
-            truncated: rows.length > 100, can: { propose: isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') },
+            items: rows.slice(0, 100).map((r) => ({ ...reportingProfileView(r), can: { decide: decides && r.profileStatus === 'PROPOSED' && (onePerson || r.preparedByUserId !== ctx.userId) } })),
+            truncated: rows.length > 100, onePersonAllowed: onePerson, can: { propose: isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') },
         };
     });
 }

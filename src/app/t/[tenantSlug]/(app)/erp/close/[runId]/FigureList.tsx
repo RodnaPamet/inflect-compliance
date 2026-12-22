@@ -13,7 +13,16 @@ import { closeFigureKey, closeMoney, type CloseReadingWire } from '@/lib/erp/clo
 
 const SHOWN = 5;
 
-export function FigureList({ figures, itemCode }: { figures: CloseReadingWire['figures']; itemCode: string }) {
+export function FigureList({
+    figures,
+    itemCode,
+    sourceStated = true,
+}: {
+    figures: CloseReadingWire['figures'];
+    itemCode: string;
+    /** False while nobody has stated the source's figures: they are missing then, not zero. */
+    sourceStated?: boolean;
+}) {
     const t = useTranslations('modules');
     const locale = useLocale();
     const [all, setAll] = useState(false);
@@ -39,11 +48,13 @@ export function FigureList({ figures, itemCode }: { figures: CloseReadingWire['f
                                 </div>
                                 <div>
                                     <dt className="text-xs text-content-muted">{t('erp.close.figures.source')}</dt>
-                                    <dd className="text-content-default">{closeMoney(f.sourceMinor, f.currency, locale)}</dd>
+                                    <dd className="text-content-default">{sourceStated ? closeMoney(f.sourceMinor, f.currency, locale) : '—'}</dd>
                                 </div>
                                 <div>
                                     <dt className="text-xs text-content-muted">{t('erp.close.figures.difference')}</dt>
-                                    <dd className={differs ? 'font-medium text-content-error' : 'text-content-default'}>{closeMoney(f.differenceMinor, f.currency, locale)}</dd>
+                                    <dd className={differs && sourceStated ? 'font-medium text-content-error' : 'text-content-default'}>
+                                        {sourceStated ? closeMoney(f.differenceMinor, f.currency, locale) : '—'}
+                                    </dd>
                                 </div>
                             </dl>
                         </ShadedRow>

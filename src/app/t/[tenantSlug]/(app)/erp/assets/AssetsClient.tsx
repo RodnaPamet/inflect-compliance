@@ -33,6 +33,7 @@ import {
     type DepreciationRunsWire,
     type RollForwardWire,
 } from '@/lib/erp/assets/register-ui';
+import { closeApproverPath, type CloseApproverSettingWire } from '@/lib/erp/close/close-ui';
 import { AssetsStrip } from './AssetsStrip';
 import { ClassesView } from './ClassesView';
 import { DepreciationView } from './DepreciationView';
@@ -47,6 +48,7 @@ interface Seeds {
     assets: AssetSeed<AssetsWire>;
     movements: AssetSeed<RollForwardWire>;
     runs: AssetSeed<DepreciationRunsWire>;
+    approver: AssetSeed<CloseApproverSettingWire>;
 }
 
 /** What every view of the page is given. */
@@ -139,17 +141,21 @@ function AssetsInner({ books, initialBookId, initialPeriods, today, initialView,
     const classesRead = useTenantSWR<AssetClassesWire>(classesPath, { fallbackData: seedFor(classesPath, seeds.classes) });
     const waitingRead = useTenantSWR<AssetsWire>(bookId ? assetListPath(bookId, { status: 'PENDING_APPROVAL' }) : null);
     const runsRead = useTenantSWR<DepreciationRunsWire>(runsPath, { fallbackData: seedFor(runsPath, seeds.runs) });
+    const approverPath = bookId ? closeApproverPath(bookId) : null;
+    const approverRead = useTenantSWR<CloseApproverSettingWire>(approverPath, { fallbackData: seedFor(approverPath, seeds.approver) });
     const classes = classesRead.data?.classes ?? null;
     const filterDefs = useFilterDefs(useMemo(() => ({ view, books, periods: codesOf(periods), classes: classes ?? [] }), [view, books, periods, classes]));
 
     const { mutate: rereadClasses } = classesRead;
     const { mutate: rereadWaiting } = waitingRead;
     const { mutate: rereadRuns } = runsRead;
+    const { mutate: rereadApprover } = approverRead;
     const refresh = useCallback(() => {
         void rereadClasses();
         void rereadWaiting();
         void rereadRuns();
-    }, [rereadClasses, rereadWaiting, rereadRuns]);
+        void rereadApprover();
+    }, [rereadClasses, rereadWaiting, rereadRuns, rereadApprover]);
 
     const failed = classesRead.error;
     const refused = failed ? assetReadRefusal(failed) : null;
@@ -166,7 +172,8 @@ function AssetsInner({ books, initialBookId, initialPeriods, today, initialView,
         ) : undefined,
         classes,
         lastPosted: runsRead.data?.runs.find((r) => r.runStatus === 'POSTED')?.periodCode ?? null,
-        viewer,
+        // Not known is a second person needed, as the server would ask.
+        viewer: { ...viewer, onePersonAllowed: approverRead.data?.secondApprover === false },
         seeds,
         refresh,
     };

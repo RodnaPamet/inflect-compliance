@@ -72,7 +72,7 @@ export async function listErpStatementMappings(ctx: RequestContext, bookId: stri
     return runInTenantContext(ctx, async (db) => {
         await readTaxBook(db, ctx, bookId);
         const accounts = await db.erpAccount.findMany({
-            where: { tenantId: ctx.tenantId, bookId, kind: 'POSTING' }, select: { id: true, code: true, label: true, statementLine: true }, orderBy: { code: 'asc' }, take: STATEMENT_ACCOUNTS_MAX + 1,
+            where: { tenantId: ctx.tenantId, bookId, kind: 'POSTING' }, select: { id: true, code: true, label: true, statementLine: true, version: true }, orderBy: { code: 'asc' }, take: STATEMENT_ACCOUNTS_MAX + 1,
         });
         const mappings = await readMappingsInTx(db, ctx.tenantId, bookId);
         const items = accounts.slice(0, STATEMENT_ACCOUNTS_MAX).map((a) => {
@@ -80,7 +80,7 @@ export async function listErpStatementMappings(ctx: RequestContext, bookId: stri
             const placement = placementOf(a.statementLine);
             const cash = isCashLine(a.statementLine);
             return {
-                accountId: a.id, accountCode: a.code, label: a.label, statementLine: a.statementLine,
+                accountId: a.id, accountCode: a.code, label: a.label, statementLine: a.statementLine, accountVersion: a.version,
                 placement: placement.at, unmappedWhy: placement.at === 'UNMAPPED' ? placement.why : null, revision: m?.revision ?? 0,
                 cashFlowLine: cash || placement.at === 'OFF_BALANCE' ? null : m?.cashFlowLine ?? defaultCashFlowLine(a.statementLine), cashFlowSet: (m?.cashFlowLine ?? null) !== null,
                 equityColumn: (a.statementLine ?? '').startsWith('BS.C.') ? m?.equityColumn ?? a.statementLine : null, equitySet: (m?.equityColumn ?? null) !== null,

@@ -4,7 +4,7 @@
  * Propose a closing entry (Inflect Business P18). A person writes the lines of
  * an accrual, a prepayment, a tax charge or another entry; a remeasurement and
  * the year-end transfer are computed by the server from the books. Nothing
- * posts here: a second person approves it first.
+ * posts here: it is approved first.
  */
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';

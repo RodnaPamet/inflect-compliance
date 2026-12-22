@@ -31,6 +31,7 @@ function rows(tenantId: string, a: string, b: string): Array<[string, Record<str
         ['FixedAssetEvent', { ...base('FixedAssetEvent'), ...book, ...command('FixedAssetEvent'), assetId: id('FixedAsset'), eventNo: 1, eventKind: 'TRANSFER', effectiveOn: at, contentJson: {}, evidenceReference: 'DMS-1', proposedByUserId: a }],
         ['ErpDepreciationRun', { ...base('ErpDepreciationRun'), ...book, ...command('ErpDepreciationRun'), periodCode: '2026-02', runNo: 1, currency: 'EUR', contentHash: hash, bookTotalMinor: 100, taxTotalMinor: 0, preparedByUserId: a }],
         ['ErpDepreciationLine', { ...base('ErpDepreciationLine'), runId: id('ErpDepreciationRun'), assetId: id('FixedAsset'), componentId: id('FixedAssetComponent'), schedulePurpose: 'BOOK', periodCode: '2026-02', amountMinor: 100, cumulativeMinor: 100 }],
+        ['ErpCloseApproverSetting', { ...base('ErpCloseApproverSetting'), ...book, revision: 1, secondApprover: false, changedByUserId: a }],
         ['ErpCloseRun', { ...base('ErpCloseRun'), ...book, ...command('ErpCloseRun'), periodId: 'period-1', periodCode: '2026-01', revision: 1, currency: 'EUR', yearEnd: false, startedByUserId: a }],
         ['ErpCloseSnapshot', { ...base('ErpCloseSnapshot'), closeRunId: id('ErpCloseRun'), snapshotNo: 1, frozenJson: {}, frozenHash: hash, differencesJson: [], frozenByUserId: a }],
         ['ErpCloseItem', { ...base('ErpCloseItem'), closeRunId: id('ErpCloseRun'), itemCode: 'UNPOSTED', itemKind: 'SOURCE' }],

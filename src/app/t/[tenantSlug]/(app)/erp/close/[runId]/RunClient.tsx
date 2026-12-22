@@ -5,7 +5,7 @@
  *
  *   Checklist  every source and step, its figures and what holds it
  *   Balances   bank, payroll and stock, stated from the systems outside ERP
- *   Entries    the closing entries, each decided by a second person
+ *   Entries    the closing entries, each approved before it is posted
  *   Frozen     what was frozen each time, and what moved in between
  *
  * Every step names the version on screen. A close changed meanwhile is read
@@ -58,6 +58,7 @@ export function RunClient({
     period,
     earlierOpen,
     latestClosed,
+    reopeningAsked,
     rights,
 }: {
     run: CloseRunWire;
@@ -68,6 +69,8 @@ export function RunClient({
     earlierOpen: string | null;
     /** Whether this is the last closed month, the only one that opens again. */
     latestClosed: boolean;
+    /** Whether a request to open the month already waits for a decision. */
+    reopeningAsked: boolean;
     rights: CloseRights;
 }) {
     const t = useTranslations('modules');
@@ -84,7 +87,7 @@ export function RunClient({
     const working = isWorkingClose(run.closeStatus);
     const wait = closeWaitOf(run, rights);
     const holds = closeHoldsOf(run);
-    const mayReopen = rights.prepare && run.closeStatus === 'LOCKED' && latestClosed;
+    const mayReopen = rights.prepare && run.closeStatus === 'LOCKED' && latestClosed && !reopeningAsked;
     const title = t('erp.close.run.title', { month: run.periodCode });
 
     const stale = () => {
@@ -114,7 +117,7 @@ export function RunClient({
     const buttons = [
         { key: 'refresh', offered: rights.prepare && working, icon: <RefreshCw />, act: () => void readAgain() },
         { key: 'freeze', offered: mayFreeze(run, rights), icon: <Snowflake />, act: () => setStep({ kind: 'freeze', version: run.version }) },
-        { key: 'lock', offered: mayLock(run, rights) && !earlierOpen, icon: <Lock />, act: () => setStep({ kind: 'lock', version: run.version }) },
+        { key: 'lock', offered: mayLock(run, rights) && !earlierOpen, icon: <Lock />, act: () => setStep({ kind: 'lock', version: run.version, own: run.frozenByUserId === rights.userId }) },
         { key: 'reopen', offered: mayReopen, icon: <Undo2 />, act: () => setReopening(true) },
     ].filter((b) => b.offered);
 
@@ -170,12 +173,22 @@ export function RunClient({
                 )}
                 {run.closeStatus === 'LOCKED' && run.lockedAt && (
                     <InlineNotice variant="success" id="erp-close-run-locked">
-                        {t('erp.close.run.lockedBy', { name: nameOf(run.lockedByUserId), when: formatDateTime(run.lockedAt) })}
+                        {t('erp.close.run.lockedBy', { name: nameOf(run.lockedByUserId, 'by'), when: formatDateTime(run.lockedAt) })}
+                        {run.approvedAlone && ` ${t('erp.close.run.lockedAlone')}`}
+                    </InlineNotice>
+                )}
+                {run.closeStatus === 'LOCKED' && reopeningAsked && (
+                    <InlineNotice variant="info" id="erp-close-run-reopening-asked">
+                        {t('erp.close.run.reopeningAsked')}{' '}
+                        <Link href={`/t/${tenantSlug}/erp/close?book=${encodeURIComponent(run.bookId)}&view=reopenings`} prefetch={false} className="underline">
+                            {t('erp.close.run.reopeningSee')}
+                        </Link>
                     </InlineNotice>
                 )}
                 {run.closeStatus === 'REOPENED' && (
                     <InlineNotice variant="info" id="erp-close-run-reopened">
                         {t('erp.close.run.reopened')}
+                        {run.approvedAlone && ` ${t('erp.close.run.lockedAlone')}`}
                     </InlineNotice>
                 )}
                 {run.supersedesRunId && (

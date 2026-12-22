@@ -13,10 +13,11 @@ import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
-import { CLOSE_ITEM_VARIANT, closeItemStanding, isWorkingClose, maySignItem, type CloseItemWire, type CloseRights, type CloseRunWire } from '@/lib/erp/close/close-ui';
+import { CLOSE_ITEM_VARIANT, closeItemStanding, closeSourceStated, isWorkingClose, maySignItem, type CloseItemWire, type CloseRights, type CloseRunWire } from '@/lib/erp/close/close-ui';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { BlockerList } from './BlockerList';
 import { FigureList } from './FigureList';
+import type { ClosePersonName } from '../use-people';
 
 export function RunChecklist({
     run,
@@ -27,7 +28,7 @@ export function RunChecklist({
 }: {
     run: CloseRunWire;
     rights: CloseRights;
-    nameOf: (id: string | null) => string;
+    nameOf: ClosePersonName;
     onSign: (item: CloseItemWire) => void;
     onTab: (tab: 'balances' | 'entries') => void;
 }) {
@@ -63,10 +64,10 @@ export function RunChecklist({
                                 <p className="text-sm text-content-default">{t('erp.close.differs')}</p>
                             )}
                             {working && standing === 'CHANGED' && <p className="text-sm text-content-default">{t('erp.close.changedSinceSigned')}</p>}
-                            {reading?.applies && <FigureList figures={reading.figures} itemCode={item.itemCode} />}
+                            {reading?.applies && <FigureList figures={reading.figures} itemCode={item.itemCode} sourceStated={closeSourceStated(reading)} />}
                             {(item.signedAt || (item.task && standing !== 'NOTHING')) && (
                                 <p className="flex flex-wrap items-center gap-x-compact gap-y-tight text-xs text-content-muted">
-                                    {item.signedAt && <span>{t('erp.close.signedBy', { name: nameOf(item.signedByUserId), when: formatDateTime(item.signedAt) })}</span>}
+                                    {item.signedAt && <span>{t('erp.close.signedBy', { name: nameOf(item.signedByUserId, 'by'), when: formatDateTime(item.signedAt) })}</span>}
                                     {item.task && standing !== 'NOTHING' && (
                                         <Link href={`/t/${tenantSlug}/tasks/${item.task.id}`} prefetch={false} className="underline">
                                             {t('erp.close.task', { name: nameOf(item.task.assigneeUserId) })}

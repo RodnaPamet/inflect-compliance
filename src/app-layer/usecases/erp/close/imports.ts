@@ -22,6 +22,7 @@ import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook }
 import { refreshCloseRunInTx } from './items';
 import type { ImportedBalance, ImportedPendingItem } from './sources/external';
 import { assertVersion, commandReused, workingRunOfPeriodInTx } from './support';
+import { approvedAloneInTx } from './approver';
 
 /** Bounds of one import. */
 const BALANCES_MAX = 100;
@@ -33,7 +34,7 @@ export const ERP_CLOSE_IMPORT_REJECTION_CODES = ['WRONG_FIGURES', 'WRONG_MONTH',
 
 const importSelect = {
     id: true, bookId: true, periodCode: true, sourceCode: true, revision: true, currency: true, balancesJson: true, pendingJson: true, pendingCount: true,
-    evidenceReference: true, evidenceSha256: true, contentHash: true, importStatus: true, preparedByUserId: true, decidedByUserId: true, decidedAt: true,
+    evidenceReference: true, evidenceSha256: true, contentHash: true, importStatus: true, preparedByUserId: true, decidedByUserId: true, approvedAlone: true, decidedAt: true,
     closedCode: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpCloseImportSelect;
 type ImportRow = Prisma.ErpCloseImportGetPayload<{ select: typeof importSelect }>;
@@ -177,7 +178,8 @@ export async function decideErpCloseImport(
         if (row.importStatus === target && row.version === expectedVersion + 1 && row.decidedByUserId === ctx.userId) return { ...importView(row), replayed: true };
         if (row.importStatus !== 'PENDING_REVIEW') throw new ConflictError('This import was already decided.', { reason: 'ERP_CLOSE_IMPORT_STATE', importStatus: row.importStatus });
         if (row.version !== expectedVersion) throw erpStaleVersion('close import', importView(row));
-        if (approve && row.preparedByUserId === ctx.userId) return { selfApproval: true as const };
+        const approvedAlone = approve ? await approvedAloneInTx(db, ctx, bookId, row.preparedByUserId) : false;
+        if (approvedAlone === null) return { selfApproval: true as const };
         const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode: row.periodCode }, select: { status: true } });
         if (approve && period?.status !== 'OPEN') throw new ConflictError('This period is closed.', { reason: 'ERP_PERIOD_CLOSED' });
         const now = new Date();
@@ -190,11 +192,11 @@ export async function decideErpCloseImport(
             }
         }
         const decided = await db.erpCloseImport.update({
-            where: { id: row.id }, data: { importStatus: target, closedCode, decidedByUserId: ctx.userId, decidedAt: now, version: row.version + 1 }, select: importSelect,
+            where: { id: row.id }, data: { importStatus: target, closedCode, decidedByUserId: ctx.userId, approvedAlone, decidedAt: now, version: row.version + 1 }, select: importSelect,
         });
         await logEvent(db, ctx, {
             action: approve ? 'ERP_CLOSE_IMPORT_APPROVED' : 'ERP_CLOSE_IMPORT_REJECTED', entityType: 'ErpCloseImport', entityId: row.id,
-            detailsJson: importAudit(approve ? 'erp_close_import_approved' : 'erp_close_import_rejected', decided, { closedCode }),
+            detailsJson: importAudit(approve ? 'erp_close_import_approved' : 'erp_close_import_rejected', decided, { closedCode, ...(approve ? { approvedAlone } : {}) }),
         });
         const run = await workingRunOfPeriodInTx(db, ctx, bookId, row.periodCode);
         if (run) await refreshCloseRunInTx(db, ctx, run, now);

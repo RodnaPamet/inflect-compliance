@@ -48,7 +48,7 @@ export interface CloseCompany {
     readonly reader: RequestContext;
     period(code: string): Promise<{ id: string; version: number; status: string }>;
     /** Post a balanced entry through the ledger's own service; `subledger` names the control account it may touch. */
-    post(entryDate: string, lines: CloseLine[], subledger?: 'BANK' | 'PAYROLL' | 'INVENTORY' | 'RECEIVABLE'): Promise<string>;
+    post(entryDate: string, lines: CloseLine[], subledger?: 'BANK' | 'PAYROLL' | 'INVENTORY' | 'RECEIVABLE' | 'PAYABLE'): Promise<string>;
     /** Sign every line that agrees now. */
     signAll(runId: string): Promise<void>;
     /** Start, sign, freeze and lock a month whose sources agree. */
@@ -106,7 +106,7 @@ export function closeWorld(prisma: PrismaClient, w: LedgerWorld) {
         (q) => prisma.erpStatementComparative.deleteMany(q), (q) => prisma.erpStatementMapping.deleteMany(q), (q) => prisma.erpReportingProfile.deleteMany(q),
         (q) => prisma.taskLink.deleteMany(q), (q) => prisma.task.deleteMany(q),
         (q) => prisma.erpPeriodReopening.deleteMany(q), (q) => prisma.erpCloseAdjustment.deleteMany(q), (q) => prisma.erpCloseImport.deleteMany(q),
-        (q) => prisma.erpCloseItem.deleteMany(q), (q) => prisma.erpCloseSnapshot.deleteMany(q), (q) => prisma.erpCloseRun.deleteMany(q),
+        (q) => prisma.erpCloseItem.deleteMany(q), (q) => prisma.erpCloseSnapshot.deleteMany(q), (q) => prisma.erpCloseRun.deleteMany(q), (q) => prisma.erpCloseApproverSetting.deleteMany(q),
         ...after, (q) => prisma.erpTaxPackage.deleteMany(q), (q) => prisma.erpAllocation.deleteMany(q), (q) => prisma.erpOpenItem.deleteMany(q),
         (q) => prisma.erpSourceEvent.deleteMany(q), (q) => prisma.erpJournalLine.deleteMany(q), (q) => prisma.erpJournal.deleteMany(q), (q) => prisma.erpAccount.deleteMany(q),
         (q) => prisma.erpTaxRegistration.deleteMany(q), (q) => prisma.erpCustomer.deleteMany(q),

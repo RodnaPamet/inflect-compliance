@@ -1,8 +1,23 @@
 -- Inflect Business P18.1: the fixed-asset register, its schedules and the
 -- monthly depreciation batches.
 --
+-- Also the setting that decides whether the books of a company need a second
+-- person to approve assets, month closes and annual statements.
+--
 -- Additive: new tables only. FORWARD-ONLY: a rollback of the application
 -- leaves them unread. Statuses are text held by CHECKs.
+
+CREATE TABLE "ErpCloseApproverSetting" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "bookId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "secondApprover" BOOLEAN NOT NULL,
+    "changedByUserId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "ErpCloseApproverSetting_pkey" PRIMARY KEY ("id")
+);
 
 CREATE TABLE "ErpAssetClass" (
     "id" TEXT NOT NULL,
@@ -50,6 +65,7 @@ CREATE TABLE "FixedAsset" (
     "preparedByUserId" TEXT NOT NULL,
     "submittedAt" TIMESTAMP(3),
     "approvedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "approvedAt" TIMESTAMP(3),
     "disposedOn" DATE,
     "closedCode" TEXT,
@@ -125,6 +141,7 @@ CREATE TABLE "FixedAssetEvent" (
     "journalId" TEXT,
     "proposedByUserId" TEXT NOT NULL,
     "decidedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "decidedAt" TIMESTAMP(3),
     "closedCode" TEXT,
     "commandId" TEXT NOT NULL,
@@ -149,6 +166,7 @@ CREATE TABLE "ErpDepreciationRun" (
     "journalId" TEXT,
     "preparedByUserId" TEXT NOT NULL,
     "approvedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "approvedAt" TIMESTAMP(3),
     "closedCode" TEXT,
     "closedByUserId" TEXT,
@@ -176,6 +194,7 @@ CREATE TABLE "ErpDepreciationLine" (
     CONSTRAINT "ErpDepreciationLine_pkey" PRIMARY KEY ("id")
 );
 
+CREATE UNIQUE INDEX "ErpCloseApproverSetting_tenantId_bookId_revision_key" ON "ErpCloseApproverSetting"("tenantId", "bookId", "revision");
 CREATE UNIQUE INDEX "ErpAssetClass_tenantId_bookId_code_key" ON "ErpAssetClass"("tenantId", "bookId", "code");
 
 CREATE INDEX "FixedAsset_tenantId_bookId_assetStatus_createdAt_idx" ON "FixedAsset"("tenantId", "bookId", "assetStatus", "createdAt");
@@ -220,6 +239,7 @@ CREATE INDEX "ErpDepreciationLine_tenantId_idx" ON "ErpDepreciationLine"("tenant
 
 CREATE UNIQUE INDEX "ErpDepreciationLine_runId_componentId_schedulePurpose_key" ON "ErpDepreciationLine"("runId", "componentId", "schedulePurpose");
 
+ALTER TABLE "ErpCloseApproverSetting" ADD CONSTRAINT "ErpCloseApproverSetting_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ErpAssetClass" ADD CONSTRAINT "ErpAssetClass_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "FixedAsset" ADD CONSTRAINT "FixedAsset_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -260,7 +280,7 @@ ALTER TABLE "FixedAsset" ADD CONSTRAINT "FixedAsset_status" CHECK ("assetStatus"
 ALTER TABLE "FixedAsset" ADD CONSTRAINT "FixedAsset_source" CHECK (("sourceKind" = 'SUPPLIER_BILL' AND "sourceBillId" IS NOT NULL AND "sourceAccount" IS NOT NULL) OR ("sourceKind" = 'JOURNAL' AND "sourceJournalId" IS NOT NULL AND "sourceAccount" IS NOT NULL) OR ("sourceKind" = 'OPENING' AND "sourceBillId" IS NULL));
 ALTER TABLE "FixedAsset" ADD CONSTRAINT "FixedAsset_amounts" CHECK ("costMinor" > 0 AND "assetNumber" >= 1 AND "inServiceOn" >= "acquiredOn" AND "version" >= 1);
 ALTER TABLE "FixedAsset" ADD CONSTRAINT "FixedAsset_approved" CHECK (("assetStatus" IN ('ACTIVE','DISPOSED')) = ("approvedByUserId" IS NOT NULL AND "approvedAt" IS NOT NULL));
-ALTER TABLE "FixedAsset" ADD CONSTRAINT "FixedAsset_two_people" CHECK ("approvedByUserId" IS NULL OR "approvedByUserId" <> "preparedByUserId");
+ALTER TABLE "FixedAsset" ADD CONSTRAINT "FixedAsset_two_people" CHECK ("approvedAlone" = COALESCE("approvedByUserId" = "preparedByUserId", false));
 ALTER TABLE "FixedAsset" ADD CONSTRAINT "FixedAsset_disposed" CHECK (("assetStatus" = 'DISPOSED') = ("disposedOn" IS NOT NULL));
 ALTER TABLE "FixedAssetComponent" ADD CONSTRAINT "FixedAssetComponent_shape" CHECK ("costMinor" > 0 AND "componentNo" >= 1);
 ALTER TABLE "FixedAssetSchedule" ADD CONSTRAINT "FixedAssetSchedule_shape" CHECK ("schedulePurpose" IN ('BOOK','TAX') AND "depreciationMethod" = 'STRAIGHT_LINE' AND "revision" >= 1 AND "depreciableMinor" >= 0 AND "residualMinor" >= 0 AND "priorDepreciatedMinor" >= 0 AND "firstPeriod" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
@@ -268,10 +288,10 @@ ALTER TABLE "FixedAssetSchedule" ADD CONSTRAINT "FixedAssetSchedule_measure" CHE
 ALTER TABLE "FixedAssetAllocation" ADD CONSTRAINT "FixedAssetAllocation_shape" CHECK ("revision" >= 1 AND "fromPeriod" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
 ALTER TABLE "FixedAssetEvent" ADD CONSTRAINT "FixedAssetEvent_shape" CHECK ("eventKind" IN ('TRANSFER','IMPAIRMENT','ESTIMATE','DISPOSAL') AND "eventStatus" IN ('PROPOSED','APPROVED','REJECTED','WITHDRAWN') AND "eventNo" >= 1);
 ALTER TABLE "FixedAssetEvent" ADD CONSTRAINT "FixedAssetEvent_decided" CHECK (("eventStatus" = 'PROPOSED') = ("decidedByUserId" IS NULL AND "decidedAt" IS NULL));
-ALTER TABLE "FixedAssetEvent" ADD CONSTRAINT "FixedAssetEvent_two_people" CHECK ("eventStatus" <> 'APPROVED' OR ("decidedByUserId" IS NOT NULL AND "decidedByUserId" <> "proposedByUserId"));
+ALTER TABLE "FixedAssetEvent" ADD CONSTRAINT "FixedAssetEvent_two_people" CHECK (("eventStatus" <> 'APPROVED' OR "decidedByUserId" IS NOT NULL) AND "approvedAlone" = COALESCE("eventStatus" = 'APPROVED' AND "decidedByUserId" = "proposedByUserId", false));
 ALTER TABLE "ErpDepreciationRun" ADD CONSTRAINT "ErpDepreciationRun_shape" CHECK ("runStatus" IN ('PREPARED','POSTED','DISCARDED') AND "runNo" >= 1 AND "periodCode" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
 ALTER TABLE "ErpDepreciationRun" ADD CONSTRAINT "ErpDepreciationRun_approved" CHECK (("runStatus" = 'POSTED') = ("approvedByUserId" IS NOT NULL AND "approvedAt" IS NOT NULL));
-ALTER TABLE "ErpDepreciationRun" ADD CONSTRAINT "ErpDepreciationRun_two_people" CHECK ("approvedByUserId" IS NULL OR "approvedByUserId" <> "preparedByUserId");
+ALTER TABLE "ErpDepreciationRun" ADD CONSTRAINT "ErpDepreciationRun_two_people" CHECK ("approvedAlone" = COALESCE("approvedByUserId" = "preparedByUserId", false));
 ALTER TABLE "ErpDepreciationLine" ADD CONSTRAINT "ErpDepreciationLine_shape" CHECK ("schedulePurpose" IN ('BOOK','TAX') AND "amountMinor" <> 0 AND "cumulativeMinor" >= 0);
 
 -- ─── Guards ────────────────────────────────────────────────────────────────
@@ -284,6 +304,47 @@ LANGUAGE sql STABLE AS $$
          WHERE j."id" = p_journal AND j."tenantId" = p_tenant AND j."bookId" = p_book AND j."status" = 'POSTED'
            AND s."sourceSystem" = 'ERP_ASSETS' AND s."documentType" = p_kind AND s."sourceId" = p_source);
 $$;
+
+-- ─── One person or two ─────────────────────────────────────────────────────
+-- A book needs a second person until its owner says otherwise: the newest
+-- setting decides, and no setting means two. A record one person both prepared
+-- and approved says so for good (the _two_people CHECKs), and is refused where
+-- the book needs two.
+CREATE OR REPLACE FUNCTION erp_close_one_person_allowed(tenant text, book text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT COALESCE((SELECT NOT a."secondApprover" FROM "ErpCloseApproverSetting" a
+                      WHERE a."tenantId" = tenant AND a."bookId" = book ORDER BY a."revision" DESC LIMIT 1), false);
+$$;
+
+CREATE OR REPLACE FUNCTION erp_close_one_person_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW."approvedAlone" AND (TG_OP = 'INSERT' OR NOT OLD."approvedAlone")
+       AND NOT erp_close_one_person_allowed(NEW."tenantId", NEW."bookId") THEN
+        RAISE EXCEPTION 'ERP_CLOSE_SELF_APPROVAL: this book needs a second person';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+-- A change of the setting is a new row, one revision at a time.
+CREATE OR REPLACE FUNCTION erp_close_approver_setting_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        RAISE EXCEPTION 'ERP_CLOSE_APPROVER_SETTING_FIXED: a setting is never changed, a new one follows it';
+    END IF;
+    IF NEW."revision" <> COALESCE((SELECT MAX(a."revision") FROM "ErpCloseApproverSetting" a WHERE a."tenantId" = NEW."tenantId" AND a."bookId" = NEW."bookId"), 0) + 1 THEN
+        RAISE EXCEPTION 'ERP_CLOSE_APPROVER_SETTING_FIXED: the next revision follows the newest';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER erp_close_approver_setting_guard BEFORE INSERT OR UPDATE ON "ErpCloseApproverSetting" FOR EACH ROW EXECUTE FUNCTION erp_close_approver_setting_guard();
+
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "FixedAsset" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "FixedAssetEvent" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
+CREATE TRIGGER erp_close_one_person_guard BEFORE INSERT OR UPDATE ON "ErpDepreciationRun" FOR EACH ROW EXECUTE FUNCTION erp_close_one_person_guard();
 
 CREATE OR REPLACE FUNCTION erp_asset_class_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -311,7 +372,7 @@ CREATE TRIGGER erp_asset_class_guard BEFORE INSERT OR UPDATE ON "ErpAssetClass" 
 CREATE OR REPLACE FUNCTION erp_fixed_asset_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    moving text[] := ARRAY['assetStatus', 'submittedAt', 'approvedByUserId', 'approvedAt', 'capitalizationJournalId', 'disposedOn', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
+    moving text[] := ARRAY['assetStatus', 'submittedAt', 'approvedByUserId', 'approvedAlone', 'approvedAt', 'capitalizationJournalId', 'disposedOn', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
     net bigint;
     used bigint;
     parts integer;
@@ -469,7 +530,7 @@ CREATE TRIGGER erp_fixed_asset_allocation_guard BEFORE INSERT OR UPDATE ON "Fixe
 CREATE OR REPLACE FUNCTION erp_fixed_asset_event_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    moving text[] := ARRAY['eventStatus', 'journalId', 'decidedByUserId', 'decidedAt', 'closedCode', 'version'];
+    moving text[] := ARRAY['eventStatus', 'journalId', 'decidedByUserId', 'approvedAlone', 'decidedAt', 'closedCode', 'version'];
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW."eventStatus" <> 'PROPOSED' OR NEW."version" <> 1 OR NEW."journalId" IS NOT NULL OR NEW."closedCode" IS NOT NULL THEN
@@ -504,7 +565,7 @@ CREATE TRIGGER erp_fixed_asset_event_guard BEFORE INSERT OR UPDATE ON "FixedAsse
 CREATE OR REPLACE FUNCTION erp_depreciation_run_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    moving text[] := ARRAY['runStatus', 'journalId', 'approvedByUserId', 'approvedAt', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
+    moving text[] := ARRAY['runStatus', 'journalId', 'approvedByUserId', 'approvedAlone', 'approvedAt', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
     book bigint;
     tax bigint;
 BEGIN
@@ -580,8 +641,8 @@ CREATE UNIQUE INDEX "ErpDepreciationRun_one_prepared" ON "ErpDepreciationRun"("t
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'app_user') THEN
-        GRANT SELECT, INSERT, UPDATE ON "ErpAssetClass", "FixedAsset", "FixedAssetComponent", "FixedAssetSchedule", "FixedAssetAllocation", "FixedAssetEvent", "ErpDepreciationRun", "ErpDepreciationLine" TO app_user;
-        REVOKE DELETE ON "ErpAssetClass", "FixedAsset", "FixedAssetComponent", "FixedAssetSchedule", "FixedAssetAllocation", "FixedAssetEvent", "ErpDepreciationRun", "ErpDepreciationLine" FROM app_user;
+        GRANT SELECT, INSERT, UPDATE ON "ErpCloseApproverSetting", "ErpAssetClass", "FixedAsset", "FixedAssetComponent", "FixedAssetSchedule", "FixedAssetAllocation", "FixedAssetEvent", "ErpDepreciationRun", "ErpDepreciationLine" TO app_user;
+        REVOKE DELETE ON "ErpCloseApproverSetting", "ErpAssetClass", "FixedAsset", "FixedAssetComponent", "FixedAssetSchedule", "FixedAssetAllocation", "FixedAssetEvent", "ErpDepreciationRun", "ErpDepreciationLine" FROM app_user;
     END IF;
 END
 $$;
@@ -591,7 +652,7 @@ DO $$
 DECLARE
     t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['ErpAssetClass', 'FixedAsset', 'FixedAssetComponent', 'FixedAssetSchedule', 'FixedAssetAllocation', 'FixedAssetEvent', 'ErpDepreciationRun', 'ErpDepreciationLine']
+    FOREACH t IN ARRAY ARRAY['ErpCloseApproverSetting', 'ErpAssetClass', 'FixedAsset', 'FixedAssetComponent', 'FixedAssetSchedule', 'FixedAssetAllocation', 'FixedAssetEvent', 'ErpDepreciationRun', 'ErpDepreciationLine']
     LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);

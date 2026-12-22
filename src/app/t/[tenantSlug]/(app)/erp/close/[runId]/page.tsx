@@ -4,7 +4,9 @@ import { getTenantCtx } from '@/app-layer/context';
 import type { RequestContext } from '@/app-layer/types';
 import { getErpBook, listErpBooks } from '@/app-layer/usecases/erp/books';
 import { listErpCloseAdjustments } from '@/app-layer/usecases/erp/close/adjustments';
+import { getErpCloseApproverSetting } from '@/app-layer/usecases/erp/close/approver';
 import { listErpCloseImports } from '@/app-layer/usecases/erp/close/imports';
+import { listErpPeriodReopenings } from '@/app-layer/usecases/erp/close/reopenings';
 import { getErpCloseRun } from '@/app-layer/usecases/erp/close/runs';
 import { holdsErpKey, isErpPerson } from '@/app-layer/usecases/erp/policy';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
@@ -52,10 +54,12 @@ export default async function ErpCloseRunPage({
     const found = await findRun(ctx, runId, (Array.isArray(sp.book) ? sp.book[0] : sp.book) ?? null);
     if (!found) notFound();
     const { book, run } = found;
-    const [detail, adjustments, imports] = await Promise.all([
+    const [detail, adjustments, imports, asked, approver] = await Promise.all([
         getErpBook(ctx, book.id),
         listErpCloseAdjustments(ctx, book.id, run.id, { limit: ERP_LEDGER_PAGE_SIZE }),
         listErpCloseImports(ctx, book.id, { periodCode: run.periodCode, limit: ERP_LEDGER_PAGE_SIZE }),
+        listErpPeriodReopenings(ctx, book.id, { periodCode: run.periodCode, limit: ERP_LEDGER_PAGE_SIZE }),
+        getErpCloseApproverSetting(ctx, { bookId: book.id }),
     ]);
     const period = detail.periods.find((p) => p.periodCode === run.periodCode);
     if (!period) notFound();
@@ -72,9 +76,11 @@ export default async function ErpCloseRunPage({
             period={toWire({ id, periodCode, startsOn, endsOn, currency, status, version })}
             earlierOpen={earlierOpen ?? null}
             latestClosed={latestClosed === run.periodCode}
+            reopeningAsked={asked.reopenings.some((r) => r.reopeningStatus === 'REQUESTED')}
             rights={{
                 prepare: writes && holdsErpKey(ctx, 'accounting_manage'),
                 approve: writes && holdsErpKey(ctx, 'accounting_approve'),
+                onePersonAllowed: !approver.secondApprover,
                 userId: ctx.userId,
             }}
         />

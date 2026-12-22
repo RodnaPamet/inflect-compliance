@@ -2128,7 +2128,7 @@
   "This peer already holds a live credential. Revoke it before issuing another": "Този партньор вече има активни идентификационни данни. Отменете ги, преди да издадете нови",
   "This peer holds no live credential": "Този партньор няма активни идентификационни данни",
   "This period already has a package under way.": "За този период вече се изготвя декларация.",
-  "This period has entries, documents still to post or a close under way. Close it through the period close.": "В периода има записи, документи за осчетоводяване или започнато приключване. Приключете го чрез приключването на периода.",
+  "This period has entries, something still to post or confirm, or a close under way. Close it through the period close.": "В периода има записи, нещо още чака осчетоводяване или потвърждение, или е започнато приключване. Приключете го през приключването на периода.",
   "This period has more documents than one return reads.": "Този период има повече документи, отколкото обхваща една декларация.",
   "This period is accepted. It changes only after a second person decides a correction.": "Декларацията за този период е приета. Периодът се променя само след като второ лице реши корекцията.",
   "This period is closed.": "Този период е приключен.",

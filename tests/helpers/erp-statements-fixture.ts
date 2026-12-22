@@ -152,6 +152,7 @@ export function statementsFixture(prisma: PrismaClient, w: LedgerWorld) {
         (q) => prisma.erpStatementMapping.deleteMany(q),
         (q) => prisma.erpReportingProfile.deleteMany(q),
         (q) => prisma.erpCloseRun.deleteMany(q),
+        (q) => prisma.erpCloseApproverSetting.deleteMany(q),
         (q) => prisma.erpSourceEvent.deleteMany(q),
         (q) => prisma.erpJournalLine.deleteMany(q),
         (q) => prisma.erpJournal.deleteMany(q),

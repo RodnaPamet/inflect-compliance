@@ -23,6 +23,7 @@ import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPage
 import { asJson, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { cleanFiscalYear, readStatementSourceInTx, STATEMENT_BASES, type StatementBasis } from './source';
 import { asStored } from './support';
+import { approvedAloneInTx, oneClosePersonAllowedInTx } from '../close/approver';
 
 export const STATEMENT_RETURN_CODES = ['FIGURES_WRONG', 'MAPPING_WRONG', 'COMPARATIVES_WRONG', 'PROFILE_WRONG', 'OTHER'] as const;
 export type StatementReturnCode = (typeof STATEMENT_RETURN_CODES)[number];
@@ -31,7 +32,7 @@ const OPEN = ['DRAFT', 'PENDING_APPROVAL'] as const;
 const headSelect = {
     id: true, bookId: true, fiscalYear: true, revision: true, statementBasis: true, framework: true, currency: true, profileId: true, profileHash: true,
     closeRunIds: true, inputHash: true, priorSetId: true, blockerCount: true, contentHash: true, setStatus: true, preparedByUserId: true, submittedByUserId: true,
-    submittedAt: true, approvedByUserId: true, approvedAt: true, correctionRequiredAt: true, correctionReopeningId: true, closedCode: true, closedByUserId: true,
+    submittedAt: true, approvedByUserId: true, approvedAlone: true, approvedAt: true, correctionRequiredAt: true, correctionReopeningId: true, closedCode: true, closedByUserId: true,
     closedAt: true, commandHash: true, version: true, createdAt: true,
 } as const satisfies Prisma.ErpStatementSetSelect;
 const setSelect = {
@@ -224,7 +225,8 @@ export async function approveErpStatements(ctx: RequestContext, bookId: string, 
         await lockTaxBook(db, (await readStatementSetInTx(db, ctx, bookId, setId)).bookId);
         const row = await readStatementSetInTx(db, ctx, bookId, setId);
         if (row.setStatus === 'APPROVED' && row.version === input.expectedVersion + 1 && row.approvedByUserId === ctx.userId) return { kind: 'OK', row, replayed: true };
-        if (row.preparedByUserId === ctx.userId || row.submittedByUserId === ctx.userId) return { kind: 'SELF' };
+        const approvedAlone = await approvedAloneInTx(db, ctx, bookId, row.preparedByUserId, row.submittedByUserId);
+        if (approvedAlone === null) return { kind: 'SELF' };
         assertStep(row, 'PENDING_APPROVAL', input.expectedVersion);
         assertUnaltered(row);
         if (!(await isCurrent(db, ctx, row))) { await markOutOfDate(db, ctx, row, now); return { kind: 'STALE' }; }
@@ -236,10 +238,10 @@ export async function approveErpStatements(ctx: RequestContext, bookId: string, 
             const gone = await moveSet(db, ctx, o, { setStatus: 'SUPERSEDED', closedCode: 'CORRECTED', closedByUserId: ctx.userId, closedAt: now });
             await logEvent(db, ctx, { action: 'ERP_STATEMENTS_SUPERSEDED', entityType: 'ErpStatementSet', entityId: gone.id, detailsJson: statementAudit('erp_statements_superseded', gone, { bySetId: row.id }) });
         }
-        const next = await moveSet(db, ctx, row, { setStatus: 'APPROVED', approvedByUserId: ctx.userId, approvedAt: now });
+        const next = await moveSet(db, ctx, row, { setStatus: 'APPROVED', approvedByUserId: ctx.userId, approvedAlone, approvedAt: now });
         await logEvent(db, ctx, {
             action: 'ERP_STATEMENTS_APPROVED', entityType: 'ErpStatementSet', entityId: next.id,
-            detailsJson: statementAudit('erp_statements_approved', next, { supersededSetIds: old.map((o) => o.id) }),
+            detailsJson: statementAudit('erp_statements_approved', next, { supersededSetIds: old.map((o) => o.id), approvedAlone }),
         });
         return { kind: 'OK', row: next, replayed: false };
     }, { timeout: 60_000 });
@@ -283,14 +285,14 @@ export async function withdrawErpStatements(ctx: RequestContext, bookId: string,
 // ─── Reads ────────────────────────────────────────────────────────────────
 
 /** What the caller may do now, decided as the commands decide it. */
-function setAffordances(ctx: RequestContext, row: HeadRow) {
+function setAffordances(ctx: RequestContext, row: HeadRow, onePerson: boolean) {
     const person = isErpPerson(ctx);
     const manage = person && holdsErpKey(ctx, 'accounting_manage');
     const approve = person && holdsErpKey(ctx, 'accounting_approve');
     const signable = row.setStatus === 'APPROVED' && row.statementBasis === 'FINAL' && row.correctionRequiredAt === null;
     return {
         submit: manage && row.setStatus === 'DRAFT' && row.blockerCount === 0,
-        approve: approve && row.setStatus === 'PENDING_APPROVAL' && row.preparedByUserId !== ctx.userId && row.submittedByUserId !== ctx.userId,
+        approve: approve && row.setStatus === 'PENDING_APPROVAL' && (onePerson || (row.preparedByUserId !== ctx.userId && row.submittedByUserId !== ctx.userId)),
         return: approve && row.setStatus === 'PENDING_APPROVAL',
         withdraw: manage && (OPEN as readonly string[]).includes(row.setStatus),
         recordSignature: manage && signable, preparePublication: manage && signable,
@@ -301,7 +303,8 @@ export async function getErpStatements(ctx: RequestContext, bookId: string, setI
     await assertErp(ctx, 'view', 'ErpStatementSet', setId);
     return runInTenantContext(ctx, async (db) => {
         const row = await readStatementSetInTx(db, ctx, bookId, setId);
-        return { ...statementSetView(row), can: setAffordances(ctx, row) };
+        const onePersonAllowed = await oneClosePersonAllowedInTx(db, ctx, row.bookId);
+        return { ...statementSetView(row), onePersonAllowed, can: setAffordances(ctx, row, onePersonAllowed) };
     });
 }
 
@@ -322,8 +325,9 @@ export async function listErpStatements(ctx: RequestContext, bookId: string, que
             ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
         });
         const page = rows.slice(0, take);
+        const onePerson = await oneClosePersonAllowedInTx(db, ctx, bookId);
         return {
-            items: page.map((r) => ({ ...headView(r), can: setAffordances(ctx, r) })), nextCursor: rows.length > take ? page[page.length - 1].id : null,
+            items: page.map((r) => ({ ...headView(r), can: setAffordances(ctx, r, onePerson) })), nextCursor: rows.length > take ? page[page.length - 1].id : null,
             can: { prepare: isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') },
         };
     });

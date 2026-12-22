@@ -26,6 +26,7 @@ import { CLOSE_ADJUSTMENTS_MAX } from './foreign-balances';
 import { refreshCloseRunInTx } from './items';
 import { readCloseScopeInTx } from './scope';
 import { assertVersion, assertWorking, commandReused, readCloseRunInTx, workingRunOfPeriodInTx } from './support';
+import { approvedAloneInTx } from './approver';
 
 /** Why an approver sends an entry back. */
 export const ERP_CLOSE_ADJUSTMENT_REJECTION_CODES = ['WRONG_AMOUNT', 'WRONG_ACCOUNT', 'NOT_NEEDED', 'EVIDENCE_MISSING'] as const;
@@ -35,7 +36,7 @@ const REVERSALS_PER_CALL = 50;
 
 const adjustmentSelect = {
     id: true, tenantId: true, closeRunId: true, bookId: true, periodCode: true, adjustmentNo: true, adjustmentKind: true, contentJson: true, contentHash: true,
-    reversesOn: true, evidenceReference: true, adjustmentStatus: true, journalId: true, reversalJournalId: true, proposedByUserId: true, decidedByUserId: true,
+    reversesOn: true, evidenceReference: true, adjustmentStatus: true, journalId: true, reversalJournalId: true, proposedByUserId: true, decidedByUserId: true, approvedAlone: true,
     decidedAt: true, closedCode: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpCloseAdjustmentSelect;
 type AdjustmentRow = Prisma.ErpCloseAdjustmentGetPayload<{ select: typeof adjustmentSelect }>;
@@ -189,10 +190,16 @@ async function assertPostable(db: PrismaTx, ctx: RequestContext, bookId: string,
     return row;
 }
 
+async function refuseOwnEntry(ctx: RequestContext, adjustmentId: string): Promise<never> {
+    await recordErpDenial(ctx, 'ErpCloseAdjustment', adjustmentId, 'ERP_CLOSE_ADJUSTMENT_SELF_APPROVAL');
+    throw forbidden('Somebody other than the person who proposed the entry approves it.', { reason: 'ERP_CLOSE_ADJUSTMENT_SELF_APPROVAL' });
+}
+
 /**
- * Approve a closing entry and post it, or send it back. The proposer never
- * approves their own. The journal is written first, by the ledger's posting
- * service; asking again after an interruption finds that journal and finishes.
+ * Approve a closing entry and post it, or send it back. The proposer approves
+ * their own only where the book's owner allows it. The journal is written
+ * first, by the ledger's posting service; asking again after an interruption
+ * finds that journal and finishes.
  */
 export async function decideErpCloseAdjustment(
     ctx: RequestContext, bookId: string, adjustmentId: string, input: { decision: 'APPROVE' | 'REJECT'; rejectionCode?: string; expectedVersion: number },
@@ -207,14 +214,11 @@ export async function decideErpCloseAdjustment(
         if (row.adjustmentStatus === 'POSTED' && row.version >= expectedVersion + 1 && row.decidedByUserId === ctx.userId) return { done: adjustmentView(row) };
         if (row.adjustmentStatus !== 'PROPOSED') throw new ConflictError('This entry was already decided.', { reason: 'ERP_CLOSE_ADJUSTMENT_STATE', adjustmentStatus: row.adjustmentStatus });
         if (row.version !== expectedVersion) throw erpStaleVersion('closing entry', adjustmentView(row));
-        if (row.proposedByUserId === ctx.userId) return { selfApproval: true as const };
+        if ((await approvedAloneInTx(db, ctx, bookId, row.proposedByUserId)) === null) return { selfApproval: true as const };
         return { row };
     });
     if ('done' in asked) return { ...asked.done, replayed: true };
-    if ('selfApproval' in asked) {
-        await recordErpDenial(ctx, 'ErpCloseAdjustment', adjustmentId, 'ERP_CLOSE_ADJUSTMENT_SELF_APPROVAL');
-        throw forbidden('Somebody other than the person who proposed the entry approves it.', { reason: 'ERP_CLOSE_ADJUSTMENT_SELF_APPROVAL' });
-    }
+    if ('selfApproval' in asked) return refuseOwnEntry(ctx, adjustmentId);
     const { row } = asked;
     const lines = contentOf(row).lines;
     let journalId: string | null = null;
@@ -222,7 +226,10 @@ export async function decideErpCloseAdjustment(
         const journal = await postErpSourceEvent(ctx, bookId, {
             eventId: `erp_close:${row.id}:adjust`, sourceSystem: ERP_CLOSE_SOURCE_SYSTEM, documentType: row.adjustmentKind, sourceId: row.id, revision: 1, effectType: 'ADJUST',
             entryDate: periodBounds(row.periodCode).endsOn, lines: journalLines(lines),
-            precondition: async (db) => { await assertPostable(db, ctx, bookId, adjustmentId, expectedVersion); },
+            precondition: async (db) => {
+                const again = await assertPostable(db, ctx, bookId, adjustmentId, expectedVersion);
+                if ((await approvedAloneInTx(db, ctx, bookId, again.proposedByUserId)) === null) await refuseOwnEntry(ctx, adjustmentId);
+            },
         });
         assertJournalPosted(journal);
         journalId = journal.id;
@@ -233,12 +240,14 @@ export async function decideErpCloseAdjustment(
         // A second request that finds the first one's stamp answers with it.
         if (journalId !== null && current.adjustmentStatus === 'POSTED' && current.journalId === journalId) return { ...adjustmentView(current), replayed: true };
         if (journalId === null) await assertPostable(db, ctx, bookId, adjustmentId, expectedVersion);
+        const approvedAlone = await approvedAloneInTx(db, ctx, bookId, current.proposedByUserId);
+        if (approvedAlone === null) return refuseOwnEntry(ctx, adjustmentId);
         const now = new Date();
         const posted = await db.erpCloseAdjustment.update({
-            where: { id: row.id }, data: { adjustmentStatus: 'POSTED', journalId, decidedByUserId: ctx.userId, decidedAt: now, version: current.version + 1 }, select: adjustmentSelect,
+            where: { id: row.id }, data: { adjustmentStatus: 'POSTED', journalId, decidedByUserId: ctx.userId, approvedAlone, decidedAt: now, version: current.version + 1 }, select: adjustmentSelect,
         });
         await logEvent(db, ctx, {
-            action: 'ERP_CLOSE_ADJUSTMENT_POSTED', entityType: 'ErpCloseAdjustment', entityId: row.id, detailsJson: adjustmentAudit('erp_close_adjustment_posted', posted, { journalId }),
+            action: 'ERP_CLOSE_ADJUSTMENT_POSTED', entityType: 'ErpCloseAdjustment', entityId: row.id, detailsJson: adjustmentAudit('erp_close_adjustment_posted', posted, { journalId, approvedAlone }),
         });
         await refreshLiveRun(db, ctx, bookId, row.periodCode, now);
         return { ...adjustmentView(posted), replayed: false };

@@ -7,12 +7,13 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { STATEMENT_CLOSED_CODES, statementCodeKey, type StatementSetWire } from '@/lib/erp/statements/statements-ui';
 
-export function SetNotices({ set, signed, packaged, onChecks }: { set: StatementSetWire; signed: boolean; packaged: boolean; onChecks: () => void }) {
+export function SetNotices({ set, signed, packaged, onChecks }: { set: StatementSetWire; signed: boolean; packaged: boolean; /** Null on the checks tab, which lists them already. */ onChecks: (() => void) | null }) {
     const t = useTranslations('modules.erp.financialStatements');
     const { setStatus: status, blockerCount, can } = set;
     const next = () => {
         if (set.integrity !== 'VERIFIED') return null;
         if (status === 'DRAFT' && blockerCount > 0) {
+            if (!onChecks) return null;
             return (
                 <InlineNotice variant="warning" id="erp-statement-blocked">
                     <span className="flex flex-wrap items-center justify-between gap-compact">
@@ -25,7 +26,7 @@ export function SetNotices({ set, signed, packaged, onChecks }: { set: Statement
             );
         }
         if (status === 'DRAFT') return <InlineNotice variant="info">{t(can.submit ? 'state.draft' : 'state.draftWaits')}</InlineNotice>;
-        if (status === 'PENDING_APPROVAL') return <InlineNotice variant="info" id="erp-statement-pending">{t(can.approve ? 'state.toApprove' : 'state.needsAnother')}</InlineNotice>;
+        if (status === 'PENDING_APPROVAL') return <InlineNotice variant="info" id="erp-statement-pending">{t(can.approve ? 'state.toApprove' : set.onePersonAllowed ? 'state.waits' : 'state.needsAnother')}</InlineNotice>;
         if (status === 'APPROVED' && set.correctionRequiredAt) {
             return (
                 <InlineNotice variant="warning" id="erp-statement-to-correct">
@@ -39,7 +40,7 @@ export function SetNotices({ set, signed, packaged, onChecks }: { set: Statement
         }
         return (
             <InlineNotice variant="info" id="erp-statement-closed">
-                {t('state.closed', { reason: t(`closed.${statementCodeKey(STATEMENT_CLOSED_CODES, set.closedCode)}`) })}
+                {t(set.closedCode === 'REPLACED' || set.closedCode === 'CORRECTED' ? 'state.replaced' : 'state.closed', { reason: t(`closed.${statementCodeKey(STATEMENT_CLOSED_CODES, set.closedCode)}`) })}
             </InlineNotice>
         );
     };

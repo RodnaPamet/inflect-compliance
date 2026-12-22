@@ -45,7 +45,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('@/lib/tenant-context-provider', () => {
-    const context = { tenantSlug: 'acme' };
+    const context = { tenantSlug: 'acme', userId: 'u-me' };
     const apiUrl = (path: string) => `/api/t/acme${path}`;
     return {
         ...jest.requireActual('@/lib/tenant-context-provider'),
@@ -133,7 +133,7 @@ function setWire(over: Record<string, unknown> = {}, can: Partial<typeof CAN> = 
     return {
         id: 's1', bookId: 'b1', fiscalYear: 2026, revision: 2, statementBasis: 'FINAL', framework: 'NAS', currency: 'EUR', setStatus: 'DRAFT', version: 7,
         blockerCount: 0, closedCode: null, correctionRequiredAt: null, contentHash: 'c'.repeat(64), profileId: 'p1', integrity: 'VERIFIED',
-        createdAt: '2027-01-12T08:00:00.000Z', approvedAt: null,
+        createdAt: '2027-01-12T08:00:00.000Z', approvedAt: null, preparedByUserId: 'u-ana', submittedByUserId: null, approvedAlone: false, onePersonAllowed: false,
         statements: {
             catalogueStatus: 'NOT_REVIEWED',
             balanceSheet: [
@@ -294,7 +294,9 @@ describe('what holds them back', () => {
         expect(byId('erp-statement-blocked')).toBeTruthy();
         await press('erp-statement-see-checks');
         expect(screen.getByTestId('erp-statement-check-BALANCE_SHEET').textContent).toMatch(/12,500\.00 against 12,423\.00 EUR/);
-        expect(screen.getByTestId('erp-statement-check-UNMAPPED').textContent).toMatch(/chart of accounts.*499/);
+        expect(screen.getByTestId('erp-statement-check-UNMAPPED').textContent).toMatch(/Accounts and lines.*499/);
+        // The list is on screen, so the notice that leads to it is gone.
+        expect(byId('erp-statement-see-checks')).toBeNull();
         const list = [...document.querySelectorAll('[data-testid^="erp-statement-check-"]')].map((e) => e.getAttribute('data-testid'));
         expect(list.at(-1)).toBe('erp-statement-check-TRIAL_BALANCE');
         expect(screen.getByTestId('erp-statement-unmapped-table').textContent).toMatch(/499.*77\.00/);
@@ -352,10 +354,43 @@ describe('the steps', () => {
         expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
 
+    it('points from a replaced revision to the newest one', () => {
+        const { unmount } = renderSet(setWire({ setStatus: 'SUPERSEDED', closedCode: 'REPLACED' }));
+        expect(byId('erp-statement-closed')?.textContent).toMatch(/newest revision/);
+        unmount();
+        renderSet(setWire({ setStatus: 'WITHDRAWN', closedCode: 'ENTERED_IN_ERROR' }));
+        expect(byId('erp-statement-closed')?.textContent).not.toMatch(/newest revision/);
+    });
+
     it('tell the preparer that another person approves', () => {
         renderSet(setWire({ setStatus: 'PENDING_APPROVAL' }, { withdraw: true }));
         expect(byId('erp-statement-pending')?.textContent).toMatch(/somebody who neither prepared/);
         expect(offered()).toEqual(['withdraw']);
+    });
+
+    it('ask for nobody else where one person is enough', () => {
+        renderSet(setWire({ setStatus: 'PENDING_APPROVAL', onePersonAllowed: true }, { withdraw: true }));
+        expect(byId('erp-statement-pending')?.textContent).toMatch(/may approve accounting entries/);
+        expect(byId('erp-statement-pending')?.textContent).not.toMatch(/neither prepared/);
+    });
+
+    it.each([
+        ['prepared', { preparedByUserId: 'u-me', submittedByUserId: 'u-ana' }, true],
+        ['sent for approval', { submittedByUserId: 'u-me' }, true],
+        ['did neither', { submittedByUserId: 'u-ana' }, false],
+    ])('say they will be marked to an approver who %s', async (_name, by, warned) => {
+        renderSet(setWire({ setStatus: 'PENDING_APPROVAL', onePersonAllowed: true, ...by }, { approve: true }));
+        await press('erp-statement-approve-open');
+        expect(byId('erp-statement-approve-alone') !== null).toBe(warned);
+    });
+
+    it('mark statements one person approved alone', () => {
+        const approved = { setStatus: 'APPROVED', approvedAt: '2027-01-20T08:00:00.000Z' };
+        const { unmount } = renderSet(setWire(approved));
+        expect(byId('erp-statement-approved')?.textContent).not.toMatch(/one person/);
+        unmount();
+        renderSet(setWire({ ...approved, approvedAlone: true }));
+        expect(byId('erp-statement-approved')?.textContent).toMatch(/by one person/);
     });
 });
 
@@ -368,6 +403,9 @@ describe('signing and publishing', () => {
         renderSet(approved(), signersWire(['PREPARER']));
         expect(offered()).toEqual(['sign']);
         await press('erp-statement-sign-open');
+        // The chooser answers nothing when the chosen role is chosen again: the role stays.
+        fireEvent.change(screen.getByTestId('erp-statement-sign-role'), { target: { value: '__none' } });
+        expect(screen.getByTestId('erp-statement-sign-role')).toHaveValue('MANAGER');
         fireEvent.change(screen.getByTestId('erp-statement-sign-day'), { target: { value: '2027-02-02' } });
         type('erp-statement-sign-paper-ref', 'Safe 3');
         type('erp-statement-sign-paper-sha', 'not a checksum');

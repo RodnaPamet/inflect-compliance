@@ -2,9 +2,9 @@
 
 /**
  * Which line of the statements each account belongs to (Inflect Business
- * P18.3). The line itself is a property of the account in the chart; here a
- * person may say where its movement goes in the cash flow, and which column
- * of the equity statement a capital account belongs to.
+ * P18.3). A person may change the line itself, which is the account's own
+ * setting in the chart, say where its movement goes in the cash flow, and
+ * which column of the equity statement a capital account belongs to.
  */
 import { useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -22,7 +22,7 @@ import {
     type CatalogueWire,
     type MappingRow,
 } from '@/lib/erp/statements/statements-ui';
-import { MappingModal, mappingTakes } from './MappingModal';
+import { MappingModal } from './MappingModal';
 import type { StatementViewProps } from './StatementsClient';
 import { useStatementDialog } from './use-statement-dialog';
 
@@ -41,7 +41,7 @@ export function MappingsView({ scope, mappings, loading, filterDefs, strip, noti
         () => items.filter((r) => !term || `${r.accountCode} ${r.label} ${labelOf.get(r.statementLine ?? '') ?? ''}`.toLowerCase().includes(term)),
         [items, term, labelOf],
     );
-    const canChange = (r: MappingRow) => Boolean(mappings?.can.manage) && catalogue !== undefined && (mappingTakes(r).cash || mappingTakes(r).equity);
+    const canChange = (r: MappingRow) => Boolean(mappings?.can.manage) && catalogue !== undefined && r.placement !== 'OFF_BALANCE';
 
     const columns = useMemo(() => {
         const line = (code: string | null) => (code ? (labelOf.get(code) ?? '…') : '—');

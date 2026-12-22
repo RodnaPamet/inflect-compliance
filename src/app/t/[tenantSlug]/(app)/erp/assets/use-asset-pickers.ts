@@ -7,7 +7,8 @@
  * list is read when a dialog that needs it opens, a page of purchases at a time.
  */
 import { useMemo } from 'react';
-import { minorAsText } from '@/lib/erp/ledger';
+import { useLocale } from 'next-intl';
+import { assetMoney } from '@/lib/erp/assets/register-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useAssetPages } from './use-asset-pages';
 
@@ -32,7 +33,7 @@ interface JournalRow {
     kind: string;
     entryDate: string;
     memo: string | null;
-    total: string;
+    totalMinor: number;
     currency: string;
     source: { sourceSystem: string } | null;
 }
@@ -73,11 +74,12 @@ const journalsOf = (page: Listed<JournalRow>) => page.items;
 
 /** Posted supplier bills in euro, newest first; `wanted` is whether the form asks for one now. */
 export function useAssetBills(bookId: string, wanted: boolean) {
+    const locale = useLocale();
     const list = useAssetPages<BillRow, Listed<BillRow>>(wanted ? `/erp/supplier-bills?bookId=${encodeURIComponent(bookId)}&status=APPROVED&limit=100` : null, billsOf);
     const bills = useMemo(() => list.rows.filter((b) => b.currency === 'EUR' && b.journalId !== null), [list.rows]);
     const options = useMemo<PickerOption[]>(
-        () => bills.map((b) => ({ value: b.id, label: `${b.billNumber} · ${b.documentDay.slice(0, 10)} · ${minorAsText(b.netMinor)} ${b.currency}` })),
-        [bills],
+        () => bills.map((b) => ({ value: b.id, label: `${b.billNumber} · ${b.documentDay.slice(0, 10)} · ${assetMoney(b.netMinor, b.currency, locale)}` })),
+        [bills, locale],
     );
     return { list, bills, options };
 }
@@ -87,14 +89,15 @@ const NOT_A_SOURCE: readonly string[] = ['ERP_BILLS', 'ERP_ASSETS'];
 
 /** Posted journals in euro, newest first, and the debited accounts of the one chosen. */
 export function useAssetJournals(bookId: string, wanted: boolean, journalId: string) {
+    const locale = useLocale();
     const list = useAssetPages<JournalRow, Listed<JournalRow>>(wanted ? `/erp/books/${bookId}/journals?status=POSTED&limit=100` : null, journalsOf);
     const detail = useTenantSWR<JournalDetail>(wanted && journalId ? `/erp/journals/${journalId}` : null);
     const options = useMemo<PickerOption[]>(
         () =>
             list.rows
                 .filter((j) => j.kind !== 'REVERSAL' && j.currency === 'EUR' && !NOT_A_SOURCE.includes(j.source?.sourceSystem ?? ''))
-                .map((j) => ({ value: j.id, label: [`${j.number}`, j.entryDate.slice(0, 10), `${j.total} ${j.currency}`, j.memo].filter(Boolean).join(' · ') })),
-        [list.rows],
+                .map((j) => ({ value: j.id, label: [`${j.number}`, j.entryDate.slice(0, 10), assetMoney(j.totalMinor, j.currency, locale), j.memo].filter(Boolean).join(' · ') })),
+        [list.rows, locale],
     );
     // An account carries a purchase only as far as the journal debits it on balance.
     const accounts = useMemo<Array<PickerOption & { netMinor: number }>>(() => {
@@ -105,7 +108,7 @@ export function useAssetJournals(bookId: string, wanted: boolean, journalId: str
         }
         return [...net]
             .filter(([, a]) => a.minor > 0)
-            .map(([code, a]) => ({ value: code, label: `${code} · ${a.label} · ${minorAsText(a.minor)} EUR`, netMinor: a.minor }));
-    }, [detail.data]);
+            .map(([code, a]) => ({ value: code, label: `${code} · ${a.label} · ${assetMoney(a.minor, 'EUR', locale)}`, netMinor: a.minor }));
+    }, [detail.data, locale]);
     return { list, options, accounts, readingLines: detail.isLoading && !detail.data, linesFailed: Boolean(detail.error) };
 }

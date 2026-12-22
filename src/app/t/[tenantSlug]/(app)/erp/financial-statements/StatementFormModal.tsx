@@ -50,13 +50,14 @@ export function StatementFormModal({
             <Modal.Body>
                 <div className="space-y-default" id={id}>
                     {children}
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert" id={`${id}-error`}>
-                            {error}
-                        </p>
-                    )}
                 </div>
             </Modal.Body>
+            {/* Outside the part that scrolls, so a long form still shows why it was not sent. */}
+            {error && (
+                <p className="px-5 py-3 text-sm text-content-error" role="alert" id={`${id}-error`}>
+                    {error}
+                </p>
+            )}
             <Modal.Footer>
                 <Modal.Actions>
                     <Button variant="ghost" onClick={onClose} disabled={saving}>

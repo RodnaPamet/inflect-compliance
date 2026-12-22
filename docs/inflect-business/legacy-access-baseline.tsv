@@ -1075,6 +1075,8 @@ api	erp/books/[bookId]/assets/export	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/assets/roll-forward	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/close/adjustments/[adjustmentId]/decision	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/close/adjustments/[adjustmentId]/withdrawal	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/close/approver-setting	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/close/approver-setting	PUT	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/close/imports	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/close/imports	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/close/imports/[importId]/decision	POST	REFUSE	REFUSE	REFUSE

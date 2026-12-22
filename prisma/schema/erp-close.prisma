@@ -7,6 +7,26 @@
 // for ten years (U21), so it references only the workspace and other tables
 // here; the book, the period and the journals are named by plain id.
 
+/// Whether a book's assets, month closes and annual statements need a second
+/// person. Only the workspace's owner changes it. A change is a new revision;
+/// the newest counts, and none means a second person is needed. Written once.
+/// Where one person did both steps, the record's `approvedAlone` says so.
+model ErpCloseApproverSetting {
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// Plain id of the book.
+  bookId          String
+  revision        Int
+  secondApprover  Boolean
+  changedByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, revision])
+  @@schema("public")
+}
+
 /// One attempt at closing a month. PROVISIONAL freezes the figures (P19 reads
 /// them); LOCKED closed the period; a reopening makes it REOPENED and the next
 /// run is a new revision.
@@ -29,6 +49,7 @@ model ErpCloseRun {
   frozenByUserId      String?
   startedByUserId     String
   lockedByUserId      String?
+  approvedAlone       Boolean   @default(false)
   lockedAt            DateTime?
   /// The period's version this run closed it at.
   lockedPeriodVersion Int?
@@ -126,6 +147,7 @@ model ErpCloseImport {
   importStatus      String    @default("PENDING_REVIEW")
   preparedByUserId  String
   decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
   decidedAt         DateTime?
   closedCode        String?
   commandId         String
@@ -162,6 +184,7 @@ model ErpCloseAdjustment {
   reversalJournalId String?
   proposedByUserId  String
   decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
   decidedAt         DateTime?
   closedCode        String?
   commandId         String
@@ -196,6 +219,7 @@ model ErpPeriodReopening {
   effectsJson       Json?
   requestedByUserId String
   decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
   decidedAt         DateTime?
   closedCode        String?
   commandId         String

@@ -3,7 +3,8 @@
 /**
  * One closing entry (Inflect Business P18): its lines, the document behind it,
  * its journals, and for a computed entry the balances it was computed from.
- * The person who proposed it may withdraw it; somebody else decides.
+ * The person who proposed it may withdraw it, and decides on it only where the
+ * book lets one person approve.
  */
 import { useState } from 'react';
 import Link from 'next/link';
@@ -59,7 +60,9 @@ export function EntrySheet({
     const own = entry.proposedByUserId === rights.userId;
     // Approving posts a journal, so it asks for both keys, as the server does.
     const decides: CloseDecisionStep[] = !rights.approve ? [] : rights.prepare ? ['approve', 'reject'] : ['reject'];
-    const steps: CloseDecisionStep[] = !waiting ? [] : own ? (rights.prepare ? ['withdraw'] : []) : decides;
+    const steps: CloseDecisionStep[] = !waiting
+        ? []
+        : [...(!own || rights.onePersonAllowed ? decides : []), ...(own && rights.prepare ? (['withdraw'] as const) : [])];
     const title = t('erp.close.entries.name', { no: entry.adjustmentNo });
     const money = (minor: string, currency = run.currency) => closeMoney(minor, currency, locale);
     const { remeasurement, transfer } = entry;
@@ -69,7 +72,7 @@ export function EntrySheet({
         { label: t('erp.close.evidence'), value: entry.evidenceReference },
         { label: t('erp.close.entries.proposedBy'), value: `${nameOf(entry.proposedByUserId)}, ${formatDateTime(entry.createdAt)}` },
         ...(entry.decidedAt ? [{ label: t('erp.close.decidedBy'), value: `${nameOf(entry.decidedByUserId)}, ${formatDateTime(entry.decidedAt)}` }] : []),
-        ...(entry.closedCode ? [{ label: t('erp.close.decide.reason'), value: t(`erp.close.closed.${closeCodeKey(CLOSE_CLOSED_CODES, entry.closedCode)}`) }] : []),
+        ...(entry.closedCode ? [{ label: t('erp.close.decisionReason'), value: t(`erp.close.closed.${closeCodeKey(CLOSE_CLOSED_CODES, entry.closedCode)}`) }] : []),
         ...(entry.reversesOn ? [{ label: t('erp.close.propose.reversesOn'), value: formatDate(entry.reversesOn) }] : []),
     ];
     const journals = [
@@ -86,6 +89,7 @@ export function EntrySheet({
                         <StatusBadge variant={closeVariant(CLOSE_ADJUSTMENT_VARIANT, entry.adjustmentStatus)}>
                             {t(`erp.close.adjustmentStatus.${closeCodeKey(CLOSE_ADJUSTMENT_VARIANT, entry.adjustmentStatus)}`)}
                         </StatusBadge>
+                        {entry.approvedAlone && <StatusBadge variant="warning">{t('erp.close.approvedAlone')}</StatusBadge>}
                         {steps.map((s) => (
                             <Button key={s} variant="secondary" size="sm" onClick={() => setStep(s)} id={`erp-close-entry-${s}`}>
                                 {t(`erp.close.step.${s}`)}
@@ -94,7 +98,7 @@ export function EntrySheet({
                     </div>
                     {waiting && !steps.includes('approve') && (
                         <InlineNotice variant="info" id="erp-close-entry-waits">
-                            {t(own ? 'erp.close.waitsForOther' : 'erp.close.waitsForApprover')}
+                            {t(own && !rights.onePersonAllowed ? 'erp.close.waitsForOther' : 'erp.close.waitsForApprover')}
                         </InlineNotice>
                     )}
                     <dl className="grid grid-cols-1 gap-compact text-sm md:grid-cols-2">
@@ -165,6 +169,7 @@ export function EntrySheet({
                     step={step}
                     path={`${closeBase(run.bookId)}/adjustments/${entry.id}`}
                     version={entry.version}
+                    own={own}
                     onClose={() => setStep(null)}
                     onStale={() => {
                         setStep(null);

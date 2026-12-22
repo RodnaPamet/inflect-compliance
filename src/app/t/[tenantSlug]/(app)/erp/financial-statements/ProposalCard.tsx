@@ -3,13 +3,15 @@
 /**
  * One proposal of the year, a reporting profile or prior-year figures
  * (Inflect Business P18.3): its state, why it was closed, what it says, and
- * the two decisions a second person may take on it.
+ * the two decisions an approver may take on it. Whether the person who
+ * proposed it may approve it too is the book's own setting.
  */
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { useTenantContext } from '@/lib/tenant-context-provider';
 import {
     STATEMENT_CLOSED_CODES,
     STATEMENT_PROPOSAL_VARIANT,
@@ -29,6 +31,9 @@ interface Proposal {
     version: number;
     createdAt: string;
     decidedAt: string | null;
+    preparedByUserId: string;
+    /** The person who proposed it approved it too. */
+    approvedAlone: boolean;
     canDecide: boolean;
 }
 
@@ -36,6 +41,7 @@ export function ProposalCard({
     kind,
     title,
     proposal,
+    onePersonAllowed,
     decisionPath,
     onDecide,
     children,
@@ -43,11 +49,13 @@ export function ProposalCard({
     kind: 'profile' | 'prior';
     title: string;
     proposal: Proposal;
+    onePersonAllowed: boolean;
     decisionPath: string;
     onDecide: (step: StatementStep) => void;
     children: ReactNode;
 }) {
     const t = useTranslations('modules.erp.financialStatements');
+    const { userId } = useTenantContext();
     const decide = (decision: 'APPROVE' | 'REJECT') => () =>
         onDecide({
             id: `erp-statements-${kind}-${decision.toLowerCase()}`,
@@ -56,6 +64,7 @@ export function ProposalCard({
             description: t(decision === 'APPROVE' ? `${kind}.approveDesc` : `${kind}.rejectDesc`),
             confirmLabel: t(decision === 'APPROVE' ? `${kind}.approve` : `${kind}.reject`),
             destructive: decision === 'REJECT',
+            alone: decision === 'APPROVE' && proposal.preparedByUserId === userId,
             body: { expectedVersion: proposal.version, decision },
             reasons: decision === 'REJECT' ? STATEMENT_REJECT_CODES.map((value) => ({ value, label: t(`closed.${value}`) })) : undefined,
             done: t(decision === 'APPROVE' ? `${kind}.approved` : `${kind}.rejected`),
@@ -82,7 +91,8 @@ export function ProposalCard({
                 <StatusBadge variant={statementStatusVariant(STATEMENT_PROPOSAL_VARIANT, proposal.status)}>{t(`proposalStatus.${statementStatusKey(STATEMENT_PROPOSAL_VARIANT, proposal.status)}`)}</StatusBadge>
                 {proposal.closedCode && <span>{t(`closed.${statementCodeKey(STATEMENT_CLOSED_CODES, proposal.closedCode)}`)}</span>}
                 {proposal.decidedAt && <span>{t('proposal.decided', { day: formatDate(proposal.decidedAt) })}</span>}
-                {proposal.status === 'PROPOSED' && !proposal.canDecide && <span>{t('proposal.needsAnother')}</span>}
+                {proposal.approvedAlone && <StatusBadge variant="warning">{t('approvedAlone')}</StatusBadge>}
+                {proposal.status === 'PROPOSED' && !proposal.canDecide && <span>{t(onePersonAllowed ? 'proposal.waits' : 'proposal.needsAnother')}</span>}
             </p>
             {children}
         </Section>

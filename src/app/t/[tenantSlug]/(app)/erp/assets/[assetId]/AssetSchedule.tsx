@@ -57,7 +57,7 @@ export function AssetSchedule({ asset }: { asset: AssetDetailWire }) {
                 header: t('erp.assetRegister.journal'),
                 cell: ({ row }) =>
                     row.original.journalId ? (
-                        <Link href={`/t/${tenantSlug}/erp/journals/${row.original.journalId}`} className="text-content-link hover:underline">
+                        <Link href={`/t/${tenantSlug}/erp/journals/${row.original.journalId}`} className="text-content-info hover:underline">
                             {t('erp.assetRegister.openJournal')}
                         </Link>
                     ) : null,
@@ -78,6 +78,8 @@ export function AssetSchedule({ asset }: { asset: AssetDetailWire }) {
                         options={options}
                         value={String(componentNo)}
                         onChange={(value) => value && setComponentNo(Number(value))}
+                        // Chooses what is shown; nothing here is filled in.
+                        required={false}
                     />
                 </div>
             )}

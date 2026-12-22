@@ -39,6 +39,8 @@ export interface AssetViewer {
     userId: string | null;
     manages: boolean;
     approves: boolean;
+    /** The book's own setting lets one person prepare and approve; false when it is not known. */
+    onePersonAllowed: boolean;
 }
 
 /** A month of the book, as the book's own read returns it. */
@@ -272,9 +274,15 @@ export function forecastMonths(component: AssetComponentWire): ComponentMonth[] 
     return [...months.values()].sort((a, b) => a.periodCode.localeCompare(b.periodCode));
 }
 
-/** The accounting value an asset is still carried at, over its components. */
-export const carryingOf = (asset: Pick<AssetDetailWire, 'components'>): string =>
-    sumMinor(asset.components.map((c) => c.schedules.find((s) => s.purpose === 'BOOK')?.carryingMinor ?? '0'));
+/** An accounting amount of the asset, over its components. */
+const ofBook = (asset: Pick<AssetDetailWire, 'components'>, what: 'carryingMinor' | 'writtenOffMinor'): string =>
+    sumMinor(asset.components.map((c) => c.schedules.find((s) => s.purpose === 'BOOK')?.[what] ?? '0'));
+
+/** The accounting value an asset is still carried at. */
+export const carryingOf = (asset: Pick<AssetDetailWire, 'components'>): string => ofBook(asset, 'carryingMinor');
+
+/** What is written off it so far. Not its cost less the value it is carried at, which is nothing once it is disposed of. */
+export const writtenOffOf = (asset: Pick<AssetDetailWire, 'components'>): string => ofBook(asset, 'writtenOffMinor');
 
 // ─── Steps a person is offered, asked as the server asks them ─────────────
 
@@ -285,11 +293,13 @@ export function assetSteps(asset: Pick<AssetDetailWire, 'assetStatus' | 'prepare
     return {
         submit: viewer.manages && asset.assetStatus === 'DRAFT',
         withdraw: viewer.manages && (asset.assetStatus === 'DRAFT' || pending),
-        approve: viewer.approves && pending && !own,
-        reject: viewer.approves && pending && !own,
+        approve: viewer.approves && pending && (!own || viewer.onePersonAllowed),
+        reject: viewer.approves && pending && (!own || viewer.onePersonAllowed),
         change: viewer.manages && asset.assetStatus === 'ACTIVE' && !asset.events.some((e) => e.eventStatus === 'PROPOSED'),
         /** The viewer could approve, only not their own work. */
-        ownWork: viewer.approves && pending && own,
+        ownWork: viewer.approves && pending && own && !viewer.onePersonAllowed,
+        /** An approval would be the viewer's alone, and marked so. */
+        alone: viewer.approves && pending && own && viewer.onePersonAllowed,
     };
 }
 
@@ -297,17 +307,23 @@ export function changeSteps(event: Pick<AssetEventWire, 'eventStatus' | 'propose
     const waits = event.eventStatus === 'PROPOSED';
     const own = event.proposedByUserId === viewer.userId;
     return {
-        approve: viewer.approves && waits && !own,
-        reject: viewer.approves && waits && !own,
+        approve: viewer.approves && waits && (!own || viewer.onePersonAllowed),
+        reject: viewer.approves && waits && (!own || viewer.onePersonAllowed),
         withdraw: viewer.manages && waits,
-        ownWork: viewer.approves && waits && own,
+        ownWork: viewer.approves && waits && own && !viewer.onePersonAllowed,
+        alone: viewer.approves && waits && own && viewer.onePersonAllowed,
     };
 }
 
 export function depreciationSteps(run: Pick<DepreciationRunRow, 'runStatus' | 'preparedByUserId'>, viewer: AssetViewer) {
     const waits = run.runStatus === 'PREPARED';
     const own = run.preparedByUserId === viewer.userId;
-    return { approve: viewer.approves && waits && !own, discard: viewer.manages && waits, ownWork: viewer.approves && waits && own };
+    return {
+        approve: viewer.approves && waits && (!own || viewer.onePersonAllowed),
+        discard: viewer.manages && waits,
+        ownWork: viewer.approves && waits && own && !viewer.onePersonAllowed,
+        alone: viewer.approves && waits && own && viewer.onePersonAllowed,
+    };
 }
 
 // ─── Refusals ─────────────────────────────────────────────────────────────

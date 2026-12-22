@@ -470,6 +470,7 @@ model Tenant {
   fixedAssetEvents              FixedAssetEvent[]
   erpDepreciationRuns           ErpDepreciationRun[]
   erpDepreciationLines          ErpDepreciationLine[]
+  erpCloseApproverSettings      ErpCloseApproverSetting[]
   erpCloseRuns                  ErpCloseRun[]
   erpCloseSnapshots             ErpCloseSnapshot[]
   erpCloseItems                 ErpCloseItem[]

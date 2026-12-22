@@ -110,6 +110,7 @@ export function BatchSheet({ bookId, runId, viewer, onClose, onChanged }: { book
                             <div className="flex flex-wrap items-center gap-compact">
                                 <StatusBadge variant={depreciationVariant(run.runStatus)}>{t(`erp.assetRegister.runStatus.${run.runStatus}`)}</StatusBadge>
                                 {run.approvedAt && <span className="text-sm text-content-muted">{t('erp.assetRegister.batch.approvedAt', { at: formatDateTime(run.approvedAt) })}</span>}
+                                {run.approvedAlone && <StatusBadge variant="warning">{t('erp.assetRegister.approvedAlone')}</StatusBadge>}
                                 {run.closedCode && <span className="text-sm text-content-muted">{t(`erp.assetRegister.reason.${closedReasonKey(run.closedCode)}`)}</span>}
                             </div>
                             {run.runStatus === 'PREPARED' && (
@@ -183,6 +184,7 @@ export function BatchSheet({ bookId, runId, viewer, onClose, onChanged }: { book
                     act="approveBatch"
                     path={`${depreciationRunPath(bookId, runId)}/approve`}
                     expectedVersion={run.version}
+                    alone={steps?.alone}
                     onClose={() => setDialog(null)}
                     onStale={stale}
                     // A batch whose figures moved is discarded by the refusal itself.

@@ -184,6 +184,7 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'FixedAssetEvent',
     'ErpDepreciationRun',
     'ErpDepreciationLine',
+    'ErpCloseApproverSetting',
     'ErpCloseRun',
     'ErpCloseSnapshot',
     'ErpCloseItem',

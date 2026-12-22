@@ -31,6 +31,7 @@ model ErpReportingProfile {
   profileStatus     String    @default("PROPOSED")
   preparedByUserId  String
   decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
   decidedAt         DateTime?
   closedCode        String?
   commandId         String
@@ -83,6 +84,7 @@ model ErpStatementComparative {
   comparativeStatus String    @default("PROPOSED")
   preparedByUserId  String
   decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
   decidedAt         DateTime?
   closedCode        String?
   commandId         String
@@ -134,6 +136,7 @@ model ErpStatementSet {
   submittedByUserId     String?
   submittedAt           DateTime?
   approvedByUserId      String?
+  approvedAlone         Boolean   @default(false)
   approvedAt            DateTime?
   /// An approved set whose year was reopened: kept, and to be corrected.
   correctionRequiredAt  DateTime?

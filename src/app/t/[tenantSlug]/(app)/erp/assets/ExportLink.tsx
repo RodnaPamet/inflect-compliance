@@ -12,7 +12,7 @@ export function ExportLink({ bookId, periodCode }: { bookId: string; periodCode:
     return (
         <a
             href={apiUrl(assetExportPath(bookId, periodCode))}
-            className="inline-flex items-center gap-tight whitespace-nowrap text-sm font-medium text-content-info hover:underline"
+            className="inline-flex min-h-11 md:min-h-9 items-center gap-tight whitespace-nowrap text-sm font-medium text-content-info hover:underline"
             id="erp-assets-export"
         >
             <Download className="size-4" aria-hidden="true" />

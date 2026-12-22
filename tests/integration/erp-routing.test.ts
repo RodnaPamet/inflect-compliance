@@ -15,6 +15,7 @@
 import { PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
+import { lockPeriodForTest } from '../helpers/erp-close';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -361,7 +362,8 @@ describe('ERP issuer routing', () => {
         const clerk = await ctxOf(T1, user.clerk);
         const owner = await ctxOf(T1, user.owner);
         const jan = (await getErpBook(clerk, bookId)).periods.find((p) => p.periodCode === '2026-01')!;
-        await closeErpFiscalPeriod(owner, jan.id, { expectedVersion: jan.version });
+        // The book is registered for VAT, so January would ask for its return first.
+        await lockPeriodForTest(prisma, jan.id, user.owner);
         const late = await bindErpSource(clerk, source(bookId, { sourceKind: 'MANUAL_ENTRY', sourceRef: 'JE-1', documentDay: '2026-01-20' }));
         expect(late).toMatchObject({ issuer: 'EXTERNAL_HANDOFF', status: 'HELD_FOR_REVIEW', holdCode: 'LATE_PRIOR_PERIOD' });
 

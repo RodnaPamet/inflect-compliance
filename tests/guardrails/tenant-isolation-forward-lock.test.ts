@@ -78,6 +78,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     FixedAssetEvent: 'tests/integration/erp-close-tables-isolation.test.ts',
     ErpDepreciationRun: 'tests/integration/erp-close-tables-isolation.test.ts',
     ErpDepreciationLine: 'tests/integration/erp-close-tables-isolation.test.ts',
+    ErpCloseApproverSetting: 'tests/integration/erp-close-approver.test.ts',
     ErpCloseRun: 'tests/integration/erp-close-tables-isolation.test.ts',
     ErpCloseSnapshot: 'tests/integration/erp-close-tables-isolation.test.ts',
     ErpCloseItem: 'tests/integration/erp-close-tables-isolation.test.ts',

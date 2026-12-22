@@ -74,7 +74,7 @@ export function AssetFacts({ asset, viewer }: { asset: AssetDetailWire; viewer: 
     const { tenantSlug } = useTenantContext();
     const journal = (id: string | null) =>
         id && (
-            <Link href={`/t/${tenantSlug}/erp/journals/${id}`} className="text-content-link hover:underline">
+            <Link href={`/t/${tenantSlug}/erp/journals/${id}`} className="text-content-info hover:underline">
                 {t('erp.assetRegister.openJournal')}
             </Link>
         );
@@ -97,6 +97,7 @@ export function AssetFacts({ asset, viewer }: { asset: AssetDetailWire; viewer: 
                         { label: t('erp.assetRegister.detail.capitalisation'), value: journal(asset.capitalizationJournalId) },
                         { label: t('erp.assetRegister.detail.preparedBy'), value: who(asset.preparedByUserId) },
                         { label: t('erp.assetRegister.detail.approvedBy'), value: who(asset.approvedByUserId) },
+                        { label: t('erp.assetRegister.detail.approval'), value: asset.approvedAlone ? t('erp.assetRegister.approvedAlone') : null },
                         { label: t('erp.assetRegister.detail.itAsset'), value: asset.itAssetId ? t('erp.assetRegister.detail.itAssetLinked') : null },
                     ]}
                 />

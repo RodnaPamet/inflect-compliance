@@ -79,7 +79,7 @@ export function SetClient({
     const t = useTranslations('modules.erp.financialStatements');
     const router = useRouter();
     const apiUrl = useTenantApiUrl();
-    const { tenantSlug } = useTenantContext();
+    const { tenantSlug, userId } = useTenantContext();
     const [tab, setTab] = useState<TabKey>('statements');
     const [line, setLine] = useState<string | null>(null);
     const refresh = useCallback(() => router.refresh(), [router]);
@@ -95,11 +95,11 @@ export function SetClient({
     const meta: MetaItem[] = [
         { kind: 'status', label: t('sets.colStatus'), value: t(`setStatus.${statementStatusKey(STATEMENT_SET_VARIANT, set.setStatus)}`), variant: statementStatusVariant(STATEMENT_SET_VARIANT, set.setStatus), id: 'erp-statement-status' },
         { label: t('sets.colBasis'), value: t(`basis.${set.statementBasis}`) },
-        { label: t('sets.colRevision'), value: String(set.revision), id: 'erp-statement-revision' },
+        { label: t('set.revision'), value: String(set.revision), id: 'erp-statement-revision' },
         { label: t('set.company'), value: entityLabel },
         { label: t('set.currency'), value: set.currency },
         { label: t('sets.colPrepared'), value: formatDate(set.createdAt) },
-        ...(set.approvedAt ? [{ label: t('sets.colApproved'), value: formatDate(set.approvedAt) }] : []),
+        ...(set.approvedAt ? [{ label: t('sets.colApproved'), value: set.approvedAlone ? t('set.approvedAlone', { day: formatDate(set.approvedAt) }) : formatDate(set.approvedAt), id: 'erp-statement-approved' }] : []),
     ];
 
     const setStep = (kind: SetStep): StatementStep => {
@@ -111,7 +111,7 @@ export function SetClient({
             case 'withdraw':
                 return { id: 'erp-statement-withdraw', path: `${path}/withdraw`, body: version, destructive: true, ...words };
             case 'approve':
-                return { id: 'erp-statement-approve', path: `${path}/decision`, body: { ...version, decision: 'APPROVE' }, ...words };
+                return { id: 'erp-statement-approve', path: `${path}/decision`, body: { ...version, decision: 'APPROVE' }, alone: set.preparedByUserId === userId || set.submittedByUserId === userId, ...words };
             case 'return':
                 return {
                     id: 'erp-statement-return',
@@ -196,7 +196,7 @@ export function SetClient({
             onTabChange={setTab}
         >
             <div className="space-y-section">
-                <SetNotices set={set} signed={signers.complete} packaged={packaged} onChecks={() => setTab('checks')} />
+                <SetNotices set={set} signed={signers.complete} packaged={packaged} onChecks={tab === 'checks' ? null : () => setTab('checks')} />
                 {tab === 'statements' && <StatementsPanel set={set} onLine={setLine} />}
                 {tab === 'checks' && <ChecksPanel set={set} />}
                 {tab === 'prior' && <BridgePanel set={set} />}

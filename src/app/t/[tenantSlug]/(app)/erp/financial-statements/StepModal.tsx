@@ -7,6 +7,7 @@
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { ChoiceField } from './fields';
 import { StatementFormModal } from './StatementFormModal';
 import { useStatementSend } from './use-statement-send';
@@ -22,6 +23,8 @@ export interface StatementStep {
     /** The reasons the step takes, each with its words. */
     reasons?: ReadonlyArray<{ value: string; label: string }>;
     destructive?: boolean;
+    /** The reader approves what they prepared themselves, and is told it will be marked. */
+    alone?: boolean;
     /** What the page says once it is done. */
     done: string;
 }
@@ -59,6 +62,11 @@ export function StepModal({
             onClose={onClose}
             onConfirm={confirm}
         >
+            {step.alone && (
+                <InlineNotice variant="warning" id={`${step.id}-alone`}>
+                    {t('approveAlone')}
+                </InlineNotice>
+            )}
             {step.reasons && <ChoiceField id={`${step.id}-reason`} label={t('reason')} options={step.reasons} value={code} onChange={setCode} />}
         </StatementFormModal>
     );

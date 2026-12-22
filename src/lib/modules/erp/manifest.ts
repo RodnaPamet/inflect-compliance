@@ -54,6 +54,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/books/[bookId]/assets/roll-forward',
         'erp/books/[bookId]/close/adjustments/[adjustmentId]/decision',
         'erp/books/[bookId]/close/adjustments/[adjustmentId]/withdrawal',
+        'erp/books/[bookId]/close/approver-setting',
         'erp/books/[bookId]/close/imports',
         'erp/books/[bookId]/close/imports/[importId]/decision',
         'erp/books/[bookId]/close/reopenings',

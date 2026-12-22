@@ -62,7 +62,8 @@ export function AssetsStrip({
                     size="sm"
                     label={t('erp.assetRegister.kpi.taxRates')}
                     value={
-                        <StatusBadge variant={reviewed ? 'success' : 'warning'}>
+                        // In Bulgarian the words are wider than half a phone, so the badge may wrap.
+                        <StatusBadge variant={reviewed ? 'success' : 'warning'} className="whitespace-normal">
                             {reviewed ? t('erp.assetRegister.kpi.taxReviewed') : t('erp.assetRegister.kpi.taxNotReviewed')}
                         </StatusBadge>
                     }

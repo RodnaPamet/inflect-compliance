@@ -4,6 +4,7 @@ import { listErpAssetClasses } from '@/app-layer/usecases/erp/assets/classes';
 import { listErpDepreciationRuns } from '@/app-layer/usecases/erp/assets/depreciation';
 import { getErpAssetRollForward, listErpAssets } from '@/app-layer/usecases/erp/assets/reads';
 import { getErpBook, listErpBooks } from '@/app-layer/usecases/erp/books';
+import { getErpCloseApproverSetting } from '@/app-layer/usecases/erp/close/approver';
 import { holdsErpKey, isErpPerson } from '@/app-layer/usecases/erp/policy';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import {
@@ -17,6 +18,7 @@ import {
     depreciationPath,
     rollForwardPath,
 } from '@/lib/erp/assets/register-ui';
+import { closeApproverPath } from '@/lib/erp/close/close-ui';
 import { ERP_LEDGER_PAGE_SIZE, isPeriodText, toWire } from '@/lib/erp/ledger-ui';
 import { ConflictError } from '@/lib/errors/types';
 import { AssetsClient } from './AssetsClient';
@@ -71,6 +73,7 @@ export default async function ErpAssetsPage({
     const [from, to, period] = [inBook(first(sp.from)), inBook(first(sp.to)), inBook(first(sp.period))];
     const search = first(sp.q);
 
+    const approver = book ? await getErpCloseApproverSetting(ctx, { bookId: book.id }) : null;
     const classes = book ? await unlessRefused(listErpAssetClasses(ctx, book.id)) : null;
     const classId = classes?.classes.find((c) => c.id === first(sp.class))?.id ?? null;
     const usual = defaultMovementWindow(periods, today);
@@ -92,7 +95,9 @@ export default async function ErpAssetsPage({
             ? await unlessRefused(listErpDepreciationRuns(ctx, book.id, { periodCode: period ?? undefined, runStatus: run ?? undefined, limit: ERP_LEDGER_PAGE_SIZE }))
             : null;
 
-    const asFilter = { book: book?.id, status, class: classId, from, to, period, run };
+    // Only what the URL names: the browser reads its filters from the URL, so a
+    // default put here would draw a filter the first render there does not have.
+    const asFilter = { book: book?.id === asked ? asked : null, status, class: classId, from, to, period, run };
     const serverFilters = Object.fromEntries(Object.entries(asFilter).filter((e): e is [string, string] => Boolean(e[1])));
     const person = isErpPerson(ctx);
     return (
@@ -108,8 +113,14 @@ export default async function ErpAssetsPage({
                 assets: { path: book ? assetListPath(book.id, { status, classId, search }) : null, data: assets ? toWire(assets) : null },
                 movements: { path: book && window ? rollForwardPath(book.id, window.from, window.to) : null, data: movements ? toWire(movements) : null },
                 runs: { path: book ? depreciationPath(book.id, { periodCode: period, runStatus: run }) : null, data: runs ? toWire(runs) : null },
+                approver: { path: book ? closeApproverPath(book.id) : null, data: approver ? toWire(approver) : null },
             }}
-            viewer={{ userId: ctx.userId, manages: person && holdsErpKey(ctx, 'accounting_manage'), approves: person && holdsErpKey(ctx, 'accounting_approve') }}
+            viewer={{
+                userId: ctx.userId,
+                manages: person && holdsErpKey(ctx, 'accounting_manage'),
+                approves: person && holdsErpKey(ctx, 'accounting_approve'),
+                onePersonAllowed: approver?.secondApprover === false,
+            }}
         />
     );
 }

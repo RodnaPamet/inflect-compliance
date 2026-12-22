@@ -9,7 +9,7 @@ import { isErpRecordId } from '../policy';
 
 export const closeRunSelect = {
     id: true, bookId: true, periodId: true, periodCode: true, revision: true, currency: true, yearEnd: true, closeStatus: true, snapshotNo: true,
-    frozenHash: true, frozenAt: true, frozenByUserId: true, startedByUserId: true, lockedByUserId: true, lockedAt: true, lockedPeriodVersion: true,
+    frozenHash: true, frozenAt: true, frozenByUserId: true, startedByUserId: true, lockedByUserId: true, approvedAlone: true, lockedAt: true, lockedPeriodVersion: true,
     supersedesRunId: true, closedCode: true, closedAt: true, closedByUserId: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpCloseRunSelect;
 export type CloseRunRow = Prisma.ErpCloseRunGetPayload<{ select: typeof closeRunSelect }>;

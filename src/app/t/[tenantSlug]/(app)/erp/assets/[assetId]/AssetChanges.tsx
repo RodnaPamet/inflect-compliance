@@ -3,8 +3,8 @@
 /**
  * Every change to an asset, newest first (Inflect Business P18): what it does,
  * the figures the server worked out when it was proposed, the evidence and
- * how it ended. A waiting change is approved or rejected by another person,
- * or withdrawn; only the actions the server would take are offered.
+ * how it ended. A waiting change is approved, rejected or
+ * withdrawn; only the actions the server would take are offered.
  */
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
@@ -85,9 +85,10 @@ export function AssetChanges({ asset, viewer, onStep }: { asset: AssetDetailWire
                         </div>
                         <p className="break-words text-sm text-content-muted">{t('erp.assetRegister.changes.evidence', { reference: event.evidenceReference })}</p>
                         <Figures event={event} currency={asset.currency} />
+                        {event.approvedAlone && <p className="text-sm text-content-muted">{t('erp.assetRegister.approvedAlone')}</p>}
                         {event.closedCode && <p className="text-sm text-content-muted">{t(`erp.assetRegister.reason.${closedReasonKey(event.closedCode)}`)}</p>}
                         {event.journalId && (
-                            <Link href={`/t/${tenantSlug}/erp/journals/${event.journalId}`} className="text-sm text-content-link hover:underline">
+                            <Link href={`/t/${tenantSlug}/erp/journals/${event.journalId}`} className="text-sm text-content-info hover:underline">
                                 {t('erp.assetRegister.openJournal')}
                             </Link>
                         )}

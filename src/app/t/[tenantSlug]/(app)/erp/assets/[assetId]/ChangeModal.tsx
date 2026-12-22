@@ -3,8 +3,8 @@
 /**
  * Proposes a change to an asset in use (Inflect Business P18): who carries its
  * cost, a lower value, a new estimate, or that it was sold or scrapped. The
- * server works out the entry when it is proposed and another person approves
- * it. One command id is kept for the dialog, so a request that got no answer
+ * server works out the entry when it is proposed, and it waits for
+ * approval. One command id is kept for the dialog, so a request that got no answer
  * is sent again as it was.
  */
 import { useState } from 'react';

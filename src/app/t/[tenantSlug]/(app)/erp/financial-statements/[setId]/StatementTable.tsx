@@ -13,7 +13,7 @@ import { cn } from '@inflect/ui/lib/cn';
 import { lineDepth, priorOf, statementExact, statementLabel, type StatementLineRow, type StatementSetWire } from '@/lib/erp/statements/statements-ui';
 import { statementFigure, type StatementUnit } from './set-ui';
 
-const INDENT = ['', 'pl-4', 'pl-8', 'pl-12'] as const;
+const INDENT = ['', 'pl-2 md:pl-4', 'pl-4 md:pl-8', 'pl-6 md:pl-12'] as const;
 
 export function StatementTable({
     id,
@@ -92,6 +92,9 @@ export function StatementTable({
     return (
         <DataTable
             data-testid={id}
+            // A statement is read down its figures: as cards, seventy lines would
+            // be nineteen thousand pixels on a phone, and no two figures would align.
+            mobileFallback="scroll"
             data={lines}
             columns={columns}
             getRowId={(r) => r.line}
