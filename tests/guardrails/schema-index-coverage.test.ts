@@ -1032,6 +1032,18 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/WebhookRepository.ts pages one webhook's log (equality on tenantId and webhookId, ORDER BY createdAt DESC, id), served by "
         + '[tenantId, webhookId, createdAt DESC, id], and by status by [tenantId, webhookId, status, createdAt]; the upkeep reads the waiting '
         + 'and the claimed ones by two partial indexes (tenantId, nextAttemptAt; tenantId, leaseUntil) and the purge by [tenantId, createdAt] (A37c).',
+    WorkImport:
+        "repositories/pm/ImportRepository.ts lists a workspace's imports (equality on tenantId, ORDER BY createdAt DESC, id, take 50), served by "
+        + '[tenantId, createdAt]; the watchdog and the nightly purge read the same few rows by tenantId, and the one in progress is a partial unique index (A39a).',
+    ImportStagedEntity:
+        "repositories/pm/ImportRepository.ts walks one import's rows in write order (equality on tenantId and workImportId, a range and ORDER BY on ordinal, "
+        + 'take at most 500), served by the unique [tenantId, workImportId, ordinal]; the rows of one outcome are a filter on that walk (A39a).',
+    ImportedEntity:
+        "repositories/pm/ImportRepository.ts reads a chunk's records by the unique key, or on text alone by [tenantId, sourceWorkspaceId, sourceEntityId], one "
+        + "import's in id order by [tenantId, firstImportId, id], and a source's key by [tenantId, sourceKey] (A39a).",
+    ImportPersonMatch:
+        "repositories/pm/ImportRepository.ts lists one import's people (equality on tenantId and workImportId, ORDER BY sourceUserId, take 5,000), served by the "
+        + 'unique [tenantId, workImportId, sourceUserId] (A39a).',
     StoredFile:
         "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
         + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',

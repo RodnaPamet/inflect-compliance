@@ -1482,6 +1482,51 @@ executorRegistry.register('pm-webhook-purge', async (payload) => {
     return makeResult('pm-webhook-purge', startedAt, startMs, purged, purged, 0, { tenantId, purged });
 });
 
+executorRegistry.register('pm-import-dry-run', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, importId } = payload;
+    const { runPmImportDryRun } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportDryRun({ tenantId, importId });
+    return makeResult('pm-import-dry-run', startedAt, startMs, r.rows, r.rows, r.outcome === 'done' ? 0 : 1, { tenantId, importId, outcome: r.outcome });
+});
+
+executorRegistry.register('pm-import-write', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, importId, ordinal } = payload;
+    const { runPmImportWrite } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportWrite({ tenantId, importId, ordinal });
+    return makeResult('pm-import-write', startedAt, startMs, r.rows, r.rows, r.outcome === 'next' || r.outcome === 'done' ? 0 : 1, { tenantId, importId, ordinal, outcome: r.outcome });
+});
+
+executorRegistry.register('pm-import-undo', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, importId } = payload;
+    const { runPmImportUndo } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportUndo({ tenantId, importId });
+    return makeResult('pm-import-undo', startedAt, startMs, r.rows, r.rows, r.outcome === 'done' ? 0 : 1, { tenantId, importId, outcome: r.outcome });
+});
+
+executorRegistry.register('pm-import-watchdog', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmImportWatchdog } = await import('@/lib/modules/pm/jobs');
+    const { restarted } = await runPmImportWatchdog({ tenantId });
+    return makeResult('pm-import-watchdog', startedAt, startMs, restarted, restarted, 0, { tenantId, restarted });
+});
+
+executorRegistry.register('pm-import-staged-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmImportStagedPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportStagedPurge({ tenantId });
+    return makeResult('pm-import-staged-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, ...r });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
