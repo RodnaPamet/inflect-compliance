@@ -26,12 +26,19 @@
  *
  * Every change writes one `MEMBER_MODULE_ROLE_CHANGED` row naming the member
  * by id. A call that changes nothing writes nothing.
+ *
+ * A module role ends with the membership. Deleting a membership takes its rows
+ * by the foreign key; where the membership stays (a deactivation), or comes
+ * back, `membership-standing.ts` calls `clearModuleRolesInTx`, which can only
+ * delete. A person who returns has the default from their inflect role until
+ * somebody gives them a role in the module again.
+ *
  * `tests/guards/module-role-single-writer.test.ts` holds this file as the only
  * writer of the table.
  */
 import { Prisma } from '@prisma/client';
 
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { MODULE_ROLE_LAYERS } from '@/lib/modules/role-layers';
@@ -80,6 +87,20 @@ export interface ModuleRoleResult {
     /** The row's version after the call; `null` when no row remains. */
     readonly version: number | null;
     readonly changed: boolean;
+}
+
+/**
+ * Delete these people's module roles, in the transaction that ends or brings
+ * back their membership. No key is asked for: this only takes away, and the
+ * caller has already decided the act it is part of.
+ */
+export async function clearModuleRolesInTx(
+    db: Pick<PrismaTx, 'tenantModuleRole'>,
+    tenantId: string,
+    userIds: readonly string[],
+): Promise<void> {
+    if (userIds.length === 0) return;
+    await db.tenantModuleRole.deleteMany({ where: { tenantId, userId: { in: [...userIds] } } });
 }
 
 export async function setMembershipModuleRole(

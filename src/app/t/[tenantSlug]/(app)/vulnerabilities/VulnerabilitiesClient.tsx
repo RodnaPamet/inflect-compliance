@@ -39,6 +39,7 @@ import { useToast, useEnterSubmit, useThresholdLoadMore } from '@/components/ui/
 import { useTenantSWR } from '@/lib/hooks';
 import { unwrapCappedList, type CappedList } from '@/lib/list-backfill-cap';
 import { apiErrorMessage } from '@/lib/api-error';
+import { normaliseHref } from '@/lib/security/safe-url';
 import { vulnerabilityRefusal, type VulnerabilityRefusal } from '@/lib/vulnerability-refusals';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import {
@@ -414,7 +415,7 @@ function VulnerabilitiesInner({ initialRows, truncated, cap, scope, tenantSlug, 
             accessorFn: (r) => r.cve.id,
             cell: ({ row }) => {
                 const cve = row.original.cve;
-                const href = cve.references[0] ?? `https://nvd.nist.gov/vuln/detail/${cve.id}`;
+                const href = normaliseHref(cve.references[0]) ?? `https://nvd.nist.gov/vuln/detail/${cve.id}`;
                 return (
                     <a
                         href={href}

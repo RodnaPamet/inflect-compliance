@@ -109,8 +109,10 @@ and the account carries a competing credential (a password or another
 provider link), the sign-in claims it: the password and other provider
 links are removed, every session is revoked, outstanding reset links are
 spent, the address is stamped verified, and the claim is audited as
-`AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. MFA enrolments are kept. An account
-with no competing credential is only stamped verified.
+`AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. Memberships are kept, without the
+record that the person joined them (`acceptedAt`), which was made before
+anybody had proved the address. MFA enrolments are kept. An account with
+no competing credential is only stamped verified.
 
 The provider vouches for the `email` claim it sends and for no other
 address. An account linked to a provider keeps the address it was created

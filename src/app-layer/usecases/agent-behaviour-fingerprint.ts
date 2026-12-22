@@ -9,7 +9,7 @@
  *   2. read each active agent's in-baseline days from `AgentBehaviourBaseline`,
  *      less any day before a re-baseline a PERSON accepted on the agent's
  *      breaker (`ACCEPTED_NEW_BASELINE` advances `baselineEpoch`);
- *   3. score the day with `scoreDay` (pure; rolling mean and floored σ);
+ *   3. score the day with `scoreDay` (pure; rolling median and floored MAD);
  *   4. write the day's baseline row — LEARNING, STEADY or ANOMALOUS — and, for
  *      an anomalous day, an `AgentBehaviourAnomaly` row with the features that
  *      drove it;

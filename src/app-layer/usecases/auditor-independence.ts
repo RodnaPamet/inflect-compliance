@@ -15,8 +15,9 @@
  *   • `reconcileAuditorIndependenceInTx` RAISES A FINDING — after a later change
  *     that can break the rule for an auditor already in service: an ownership
  *     transfer completes, an agent is registered, an auditor is unmarked, an
- *     owner's line of defence changes. It never suspends the auditor, never
- *     edits its grants, and never closes a finding. One finding per auditor
+ *     owner's line of defence changes, an owner's membership ends. It never
+ *     suspends the auditor, never edits its grants, and never closes a
+ *     finding. One finding per auditor
  *     (`sourceKind = AUDITOR_INDEPENDENCE`, `sourceRef = <agentId>`), reopened
  *     rather than duplicated.
  *
@@ -70,13 +71,32 @@ export function auditorIndependenceLockKey(tenantId: string): string {
 }
 
 /** Take the tenant's independence lock. Re-entrant within a transaction. */
-export async function lockAuditorIndependence(db: PrismaTx, ctx: RequestContext): Promise<void> {
+export async function lockAuditorIndependence(
+    db: Pick<PrismaTx, '$executeRawUnsafe'>,
+    ctx: Pick<RequestContext, 'tenantId'>,
+): Promise<void> {
     // `$executeRawUnsafe` with a bound parameter, the idiom
     // `assertConcurrencyUnderLock` documents: `pg_advisory_xact_lock` returns
     // void, which `$queryRaw` cannot deserialize.
     await db.$executeRawUnsafe(
         `SELECT pg_advisory_xact_lock(hashtext($1))`,
         auditorIndependenceLockKey(ctx.tenantId),
+    );
+}
+
+/**
+ * Take the lock of several tenants at once, for an organization's act that
+ * ends one person's memberships in more than one of them. In one order, so two
+ * such acts never wait on each other.
+ */
+export async function lockAuditorIndependenceAcross(
+    db: Pick<PrismaTx, '$executeRawUnsafe'>,
+    tenantIds: readonly string[],
+): Promise<void> {
+    if (tenantIds.length === 0) return;
+    await db.$executeRawUnsafe(
+        `SELECT pg_advisory_xact_lock(hashtext(k)) FROM (SELECT unnest($1::text[]) AS k ORDER BY 1) AS keys`,
+        [...new Set(tenantIds)].map(auditorIndependenceLockKey),
     );
 }
 

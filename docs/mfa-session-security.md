@@ -111,13 +111,15 @@ policy, or for an enrollment never finished, no code is asked for.
 
 A session belongs to the person, not to a tenant, so either mechanism signs the person out of every workspace. Logic lives in `src/app-layer/usecases/session-security.ts`.
 
+An administrator reaches that far only for a member who joined the workspace themselves, or who belongs to no other customer (`docs/epic-1-access-control.md`, "How far an administrator's act reaches"). For anybody else the sign-ins opened for this workspace are revoked (`UserSession.tenantId`), `sessionVersion` is left alone, and the result says so. A sign-in they opened for another workspace stays live, so to end their access here, deactivate the membership.
+
 ### Endpoints
 
 | Endpoint | Access | What it revokes | Audit Event |
 |----------|--------|-----------------|-------------|
 | `POST /security/sessions/revoke-current` | Self | Every session of the caller's except the one making the request. When that session cannot be identified (no live `UserSession` row for the token's `userSessionId`), every session, and the response says `currentSessionKept: false` | `OTHER_SESSIONS_REVOKED`, or `CURRENT_SESSION_REVOKED` when nothing could be kept |
-| `POST /security/sessions/revoke-user` | Admin | Every session of one member | `SESSIONS_REVOKED_FOR_USER` |
-| `POST /security/sessions/revoke-all` | Admin | Every session of the tenant's ACTIVE members; the caller's current session is kept as above | `ALL_TENANT_SESSIONS_REVOKED` |
+| `POST /security/sessions/revoke-user` | Admin | Every session of one member, or only those opened for this workspace: the response's `reach` is `EVERYWHERE` or `THIS_WORKSPACE`, and `newSessionVersion` is `null` for the second | `SESSIONS_REVOKED_FOR_USER` |
+| `POST /security/sessions/revoke-all` | Admin | Every session of the tenant's ACTIVE members; the caller's current session is kept as above. `usersLimitedToThisWorkspace` counts the members who lost only the sessions opened for this workspace | `ALL_TENANT_SESSIONS_REVOKED` |
 
 ## Brute-Force Protection
 
