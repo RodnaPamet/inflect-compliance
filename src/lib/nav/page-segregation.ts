@@ -173,6 +173,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/pm/pages',
     '/pm/projects',
     '/pm/roadmap',
+    '/pm/search',
     '/pm/time',
     '/pm/views',
     '/pm/work-items',

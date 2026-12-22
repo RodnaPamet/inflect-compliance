@@ -122,6 +122,9 @@ const MIGRATED_PAGES = [
     'pm/roadmap/initiatives/loading.tsx',
     'pm/roadmap/initiatives/[initiativeId]/page.tsx',
     'pm/roadmap/initiatives/[initiativeId]/loading.tsx',
+    // A11c: search (the results are src/components/pm/search/PmSearchView.tsx).
+    'pm/search/page.tsx',
+    'pm/search/loading.tsx',
     // A24: the page trees and a page (components in src/components/pm/pages/).
     'pm/pages/page.tsx',
     'pm/pages/loading.tsx',

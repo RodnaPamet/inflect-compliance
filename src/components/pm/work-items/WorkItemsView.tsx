@@ -40,6 +40,7 @@ import { DEFAULT_CALENDAR_SETTINGS, type CalendarSettings } from './calendar/cal
 import type { WorkItemListFilters } from './data/list-filters';
 import { useLiveWorkItems } from './data/use-live-work-items';
 import { useWorkConfig } from './data/use-work-config';
+import { RecentMatchesNote } from './RecentMatchesNote';
 import { useWorkItemList } from './data/use-work-item-list';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
 import { useSavedView } from './data/use-saved-views';
@@ -480,6 +481,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
             header={header}
             kpis={summary}
             filters={filterBar}
+            banner={list.contentMatchesBounded ? <RecentMatchesNote /> : undefined}
             table={{
                 data: list.items,
                 columns,
