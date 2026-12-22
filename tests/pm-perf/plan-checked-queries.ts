@@ -343,6 +343,33 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 6000,
         maxBuffers100k: 6000,
     },
+    // ── Files (A31b): Islestone's entries of the same names (4.4a, 4.4b), its budgets unchanged ──
+    {
+        // The list's paperclip (its owner decision 517): the first page of a project's list, then one grouped count of
+        // its items' own live files, read after the page on the item's attachment index; never a `_count` in the list's own read.
+        name: "list: the page's paperclip counts",
+        methods: ['FileRepository.countListedByItems'],
+        indexes: ['Attachment_tenantId_workItemId_createdAt_idx'],
+        maxBuffers: 600,
+        maxBuffers100k: 900,
+    },
+    {
+        name: "attachments: an item's and its comments'",
+        methods: ['FileRepository.listItemAttachments', 'FileRepository.listCommentAttachments'],
+        indexes: ['Attachment_tenantId_workItemId_createdAt_idx', 'Attachment_tenantId_commentId_idx|Attachment_tenantId_workItemId_createdAt_idx'],
+        maxBuffers: 100,
+        maxBuffers100k: 100,
+    },
+    {
+        // The nightly purge (A31a): one page of attachments removed before the window, then one page of stored files no
+        // attachment names, found on the indexes alone before a row is read (its owner decision 550).
+        name: 'job: the attachment purge',
+        methods: ['FileRepository.purgeRemovedAttachments', 'FileRepository.lockUnattachedFiles'],
+        indexes: ['Attachment_tenantId_deletedAt_idx', 'Attachment_tenantId_storedFileId_idx', 'StoredFile_id_tenantId_key'],
+        maxBuffers: 500,
+        maxBuffers100k: 5000,
+        locks: true,
+    },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
@@ -352,6 +379,13 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'SearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
     'CalendarSyncRepository.connectedOfAssignees':
         "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
+    'FileRepository.attachment': 'Not a list read: one attachment by primary key (a read, a download or a removal re-reads it, A31b).',
+    'FileRepository.lockAttachment': 'Not a list read: one attachment by primary key, locked FOR UPDATE (a removal, A31b).',
+    'FileRepository.itemOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
+    'FileRepository.attachmentsOfFile': "Not a list read: one stored file's attachments on Attachment_tenantId_storedFileId_idx, at most FILE_SWEEP_PAGE (a check's outcome, A31a).",
+    'FileRepository.countOnItem': "Not a list read: one item's live attachments on Attachment_tenantId_workItemId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
+    'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items for the change notices (A31a).",
+    'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",
     'FileRepository.parentIsLive':
         "Not a list read: the one item an upload names, and its comment, by primary key, before the file is attached (A31a).",
     'WorkItemRepository.keysOf':
