@@ -1,0 +1,55 @@
+# The PM module's Slack app (Islestone module A38c; Islestone's
+# deploy/slack/app-manifest.yml, same licensor): one app per deployment,
+# receiving over HTTP, publicly distributed and not listed in Slack's
+# Marketplace. In Slack, "Create an app", "From an app manifest": paste this
+# with app.example.com replaced by the deployment's host (its APP_URL), then set
+# the app's id, client id, client secret and signing secret as PM_SLACK_APP_ID,
+# PM_SLACK_CLIENT_ID, PM_SLACK_CLIENT_SECRET and PM_SLACK_SIGNING_SECRET
+# (docs/deployment.md, "Slack for the PM module").
+display_information:
+  name: Islestone
+  description: Create work items from messages and preview links to work items.
+features:
+  bot_user:
+    display_name: Islestone
+    always_online: false
+  shortcuts:
+    - name: Create work item
+      type: message
+      callback_id: create_work_item
+      description: Create an Islestone work item from this message
+  slash_commands:
+    - command: /islestone
+      url: https://app.example.com/api/pm-chat/slack/commands
+      description: Create a work item, or link your Islestone account
+      usage_hint: new <title> | link | help
+      should_escape: false
+  unfurl_domains:
+    - app.example.com
+oauth_config:
+  redirect_urls:
+    - https://app.example.com/api/pm-chat/slack/callback
+    - https://app.example.com/api/pm-chat/slack/identity-callback
+  scopes:
+    bot:
+      - commands
+      - chat:write
+      - links:read
+      - links:write
+      - users:read
+      - channels:read
+      - groups:read
+settings:
+  event_subscriptions:
+    request_url: https://app.example.com/api/pm-chat/slack/events
+    bot_events:
+      - link_shared
+      - app_uninstalled
+      - tokens_revoked
+  interactivity:
+    is_enabled: true
+    request_url: https://app.example.com/api/pm-chat/slack/interactions
+    message_menu_options_url: https://app.example.com/api/pm-chat/slack/options
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
