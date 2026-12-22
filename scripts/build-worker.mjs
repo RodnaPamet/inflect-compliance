@@ -11,7 +11,7 @@
  * `node_modules`), so every package the bundle imports MUST be a
  * production `dependency`, not a `devDependency`.
  *
- * Output: `dist/worker.mjs`, `dist/scheduler.mjs`, `dist/a2a-grpc.mjs`, …
+ * Output: `dist/worker.mjs`, `dist/scheduler.mjs`, `dist/a2a-grpc.mjs`, `dist/collab.mjs`, …
  * Run:    `node scripts/build-worker.mjs`  (npm script: `build:worker`)
  */
 import { build } from 'esbuild';
@@ -93,7 +93,14 @@ await build({
     entryPoints: ['scripts/a2a-grpc.ts'],
     outfile: 'dist/a2a-grpc.mjs',
 });
-// Its container healthcheck: one real gRPC call the listener refuses before
+// The PM module's collaboration server (Islestone module A25): its own
+// container, `collab`, which runs `node dist/collab.mjs`.
+await build({
+    ...common,
+    entryPoints: ['scripts/collab.ts'],
+    outfile: 'dist/collab.mjs',
+});
+// The A2A listener's container healthcheck: one real gRPC call it refuses before
 // the core is asked (scripts/a2a-grpc-healthcheck.ts). `docker-compose.prod.yml`
 // runs it as `node dist/a2a-grpc-healthcheck.mjs`.
 await build({
@@ -218,4 +225,4 @@ await build({
     outfile: 'dist/seal-prefixed-text.mjs',
 });
 
-console.log('✓ built dist/seal-prefixed-text.mjs + dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');
+console.log('✓ built dist/seal-prefixed-text.mjs + dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/collab.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');

@@ -46,6 +46,7 @@ import { randomBytes } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 
 import { env } from '@/env';
+import { announceSessionsRevoked } from '@/lib/modules/access-changes';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import { recordSessionPolicyResolution } from '@/lib/observability/metrics';
@@ -580,6 +581,7 @@ export async function revokeSessionById(input: {
         where: { id: existing.id },
         data: { revokedAt: new Date(), revokedReason: input.reason },
     });
+    await announceSessionsRevoked([existing.userId]);
     return { revoked: true, sessionId: input.sessionId, userId: existing.userId };
 }
 
