@@ -33,14 +33,15 @@
  * socket: the provider would queue one while the server is away, and present
  * it lapsed when the connection returns (Islestone's hook did, and the editor
  * closed for good with the unsent changes in it). Updates go in merged batches
- * of `FLUSH_DELAY_MS`, well inside the server's rates. "Here now" and its idle
- * state come with A28.
+ * of `FLUSH_DELAY_MS`, well inside the server's rates. Whether the tab is idle
+ * is set in the document's awareness, for "Here now" (A28c).
  */
 import { HocuspocusProvider, WebSocketStatus } from '@hocuspocus/provider';
 import { useEffect, useState } from 'react';
 import * as Y from 'yjs';
 
 import { acquireCollabSocket, releaseCollabSocket } from '@/lib/pm/collab/shared-socket';
+import { useTabIdle } from '@/lib/pm/collab/use-tab-idle';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import type { CollaborationToken } from '@/lib/pm/pages/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -80,6 +81,7 @@ const refused = (err: unknown): boolean => err instanceof ApiClientError && err.
 export function usePageCollaboration(pageId: string): PageCollaboration {
     const apiUrl = useTenantApiUrl();
     const [state, setState] = useState<PageCollaboration>(START);
+    const idle = useTabIdle();
 
     useEffect(() => {
         let disposed = false;
@@ -239,6 +241,10 @@ export function usePageCollaboration(pageId: string): PageCollaboration {
             doc.destroy();
         };
     }, [apiUrl, pageId]);
+
+    useEffect(() => {
+        state.provider?.setAwarenessField('idle', idle);
+    }, [state.provider, idle]);
 
     return state;
 }
