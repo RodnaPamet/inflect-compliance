@@ -111,8 +111,8 @@ describe("the PM project's milestones", () => {
         expect(within(ga).getByText(/No due date/)).toBeInTheDocument();
         expect(within(ga).getByText('Complete')).toBeInTheDocument();
         // The first cannot move up, the last cannot move down.
-        expect(within(beta).getByRole('button', { name: 'Move Beta up' })).toBeDisabled();
-        expect(within(ga).getByRole('button', { name: 'Move GA down' })).toBeDisabled();
+        expect(within(beta).getByRole('button', { name: 'Move up: Beta' })).toBeDisabled();
+        expect(within(ga).getByRole('button', { name: 'Move down: GA' })).toBeDisabled();
     });
 
     it('offers no change to a reader the server does not offer it, nor on an archived project', () => {
@@ -136,7 +136,7 @@ describe("the PM project's milestones", () => {
         mockReads[LIST] = [BETA, GA];
         fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(GA) });
         withSWR(<MilestonesView project={PROJECT} initialMilestones={[BETA, GA]} affordances={MANAGE} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Move GA up' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Move up: GA' }));
         await waitFor(() => expect(fetchMock).toHaveBeenCalled());
         const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
         expect(url).toBe('/api/t/acme/pm/projects/p-web/milestones/m-ga');
