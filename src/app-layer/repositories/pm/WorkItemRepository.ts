@@ -859,6 +859,34 @@ export class WorkItemRepository {
         return rows.map((r) => ({ assigneeId: r.assigneeId, notEstimated: r.notEstimated, pointsWork: { count: r.pointsCount, points: r.points } }));
     }
 
+    // ── Analytics (A22a) ─────────────────────────────────────────────
+
+    /**
+     * The items a filter on CURRENT values selects (Islestone's decision 315:
+     * type, labels, assignee, waiting on, priority, custom fields, goal,
+     * created by, reviewer, watching, `q`), deleted ones included: a deletion
+     * is a recorded field, judged by the record at each instant, so a deleted
+     * item's history still counts while it was live. Only visible, live
+     * projects' items (archived included: their history counts); a purged
+     * item has no current values and is never selected. At most `take`. The
+     * caller passes no recorded or status filter.
+     */
+    static async idsMatchingCurrentValues(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, opts: { take: number; keyHit?: KeyHit | null }): Promise<string[]> {
+        const { deletedAt: _live, ...where } = WorkItemRepository._buildWhere(ctx, v, { ...filters, includeArchived: true }, opts.keyHit ?? null);
+        void _live;
+        const rows = await db.workItem.findMany({ where, orderBy: { id: 'asc' }, take: opts.take, select: { id: true } });
+        return rows.map((r) => r.id);
+    }
+
+    /** Live, visible items now per category, under the list's own `where` (the Analytics counts). */
+    static async countsByCategory(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, keyHit: KeyHit | null): Promise<Record<WorkflowStateCategory, number>> {
+        const where = WorkItemRepository._buildWhere(ctx, v, filters, keyHit);
+        const rows = await db.workItem.groupBy({ by: ['stateCategory'], where, _count: { _all: true } });
+        const counts: Record<WorkflowStateCategory, number> = { BACKLOG: 0, UNSTARTED: 0, STARTED: 0, DONE: 0, CANCELLED: 0 };
+        for (const row of rows) counts[row.stateCategory] = row._count._all;
+        return counts;
+    }
+
     /** The Deleted view, newest first, `cap + 1` rows. */
     static async listDeleted(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, cap: number = WORK_ITEM_DELETED_LIST_CAP) {
         return db.workItem.findMany({
