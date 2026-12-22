@@ -26,6 +26,11 @@ jest.mock('@/lib/audit', () =>
     strictMock('@/lib/audit', jest.requireActual('@/lib/audit'), { appendAuditEntry: (...args: unknown[]) => mockAudit(...(args as [])) }),
 );
 
+// What a deployment opens by a switch is open here, so a builder is judged by the person alone.
+jest.mock('@/lib/pm/chat/switch', () =>
+    strictMock('@/lib/pm/chat/switch', jest.requireActual('@/lib/pm/chat/switch'), { isPmSlackAvailable: () => true }),
+);
+
 import { makeRequestContext } from '../../helpers/make-context';
 import { strictMock } from '../../helpers/strict-mock';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
