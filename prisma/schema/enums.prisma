@@ -674,6 +674,9 @@ enum TaskLinkEntityType {
   ACCOUNT
   /// A CRM deal (Inflect Business P05). Written only by CRM's task usecases.
   DEAL
+  /// A line of an ERP month's close checklist (Inflect Business P18). Written
+  /// only by ERP's close usecases.
+  CLOSE_ITEM
 
   @@schema("public")
 }
