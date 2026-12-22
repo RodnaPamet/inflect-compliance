@@ -71,6 +71,10 @@ const SENSITIVITY_HEURISTIC =
  * is encrypted or removed.
  */
 const NOT_SENSITIVE: Readonly<Record<string, string>> = {
+    // Islestone module A12g: a recipient list's own sentence about what it is
+    // for, read by whoever reads projects; its people are member ids.
+    'RecipientList.description':
+        'What a PM recipient list is for, written by whoever manages it and read by every reader of projects, as its name is; no record or finding content.',
     'CrmLead.disqualifiedReason':
         'Why a seller closed a lead (Inflect Business P03.1): a fixed CODE from CRM_DISQUALIFY_REASONS ' +
         '(NOT_A_FIT, NO_BUDGET, …), checked by disqualifyCrmLead, never prose.',

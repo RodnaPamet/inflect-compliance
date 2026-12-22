@@ -1051,6 +1051,8 @@ export interface JobPayloadMap {
     'pm-work-item-due': { tenantId: string };
     /** Islestone module A12e: mail a workspace's members the PM daily digest. */
     'pm-notification-digest': { tenantId: string };
+    /** Islestone module A12g: purge a workspace's PM notifications Done or read past the window. */
+    'pm-notification-purge': { tenantId: string };
     /** Islestone module A9c: fetch one received email and make its intake request or follow-up. */
     'pm-intake-email-fetch': { tenantId: string; inboundId: string };
     /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
@@ -2258,6 +2260,13 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-notification-digest': {
         // Retried: a digest's key names its address and day, so a retry mails
         // only whom the first attempt did not reach.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-notification-purge': {
+        // Retried: a row already deleted is not found again.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
