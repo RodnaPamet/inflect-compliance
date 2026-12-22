@@ -73,7 +73,7 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
                     id: 'actions',
                     header: t('common.actions'),
                     cell: ({ row }) => (
-                        <div className="flex flex-wrap gap-tight">
+                        <div className="flex flex-wrap items-center gap-tight">
                             <Link
                                 href={tenantHref(PM_SETTINGS_PAGES.team(row.original.id))}
                                 aria-label={t('teams.editWorkflowNamed', { name: row.original.name })}

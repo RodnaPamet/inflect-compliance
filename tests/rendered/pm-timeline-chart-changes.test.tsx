@@ -35,7 +35,7 @@ jest.mock('@/lib/tenant-context-provider', () => ({
 type Handler = (ev: Record<string, unknown>) => unknown;
 const widget = {
     intercepts: new Map<string, Handler>(),
-    renders: [] as Array<{ tasks: Array<{ id: string; start: Date }>; readonly: boolean }>,
+    renders: [] as Array<{ tasks: Array<{ id: string; start: Date }>; readonly: boolean; displayMode?: string }>,
 };
 
 jest.mock('@svar-ui/react-gantt', () => {
@@ -43,8 +43,8 @@ jest.mock('@svar-ui/react-gantt', () => {
     return {
         __esModule: true,
         Willow: ({ children }: { children: unknown }) => children,
-        Gantt: (props: { tasks: Array<{ id: string; start: Date }>; readonly: boolean; init: (api: unknown) => void }) => {
-            widget.renders.push({ tasks: props.tasks, readonly: props.readonly });
+        Gantt: (props: { tasks: Array<{ id: string; start: Date }>; readonly: boolean; displayMode?: string; init: (api: unknown) => void }) => {
+            widget.renders.push({ tasks: props.tasks, readonly: props.readonly, displayMode: props.displayMode });
             useEffect(() => {
                 props.init({
                     intercept: (action: string, fn: Handler) => widget.intercepts.set(action, fn),
@@ -198,5 +198,23 @@ describe('the chart, for a reader who does not edit work items', () => {
         expect(exec('add-link', { link: { source: 'w2', target: 'w1', type: 'e2s' } })).toBe(false);
         expect(screen.queryByTestId('pm-change-dates-dialog')).toBeNull();
         expect(screen.queryByTestId('pm-add-dependency-question')).toBeNull();
+    });
+});
+
+describe('the chart, on a phone and on a wider screen', () => {
+    const real = window.matchMedia;
+    afterEach(() => {
+        window.matchMedia = real;
+    });
+
+    it.each([
+        ['a phone gets the bars alone', false, 'chart'],
+        ['a wider screen gets the task list beside the bars', true, 'all'],
+    ])('%s', async (_name, wide, panels) => {
+        window.matchMedia = ((query: string) => ({ ...real(query), matches: wide })) as typeof window.matchMedia;
+        installFetch({ 'GET /work-items/timeline': { body: encodeTimeline(RESPONSE) } });
+        renderTimeline(<Harness canEdit />);
+        await mounted();
+        expect(widget.renders.at(-1)!.displayMode).toBe(panels);
     });
 });
