@@ -9,7 +9,7 @@ type Params = { tenantSlug: string; orderId: string };
 
 /** Confirm a draft, at the version that was read (P25.3a). */
 export const POST = withApiErrorHandling(
-    requirePermission<Params>('erp_accounting.accounting_manage', async (req: NextRequest, { params }, ctx) => {
+    requirePermission<Params>('erp_inventory.sales', async (req: NextRequest, { params }, ctx) => {
         const { orderId } = await params;
         const body = ErpSalesOrderConfirmBody.parse(await req.json());
         return jsonResponse(await confirmErpSalesOrder(ctx, orderId, body));

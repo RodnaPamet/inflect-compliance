@@ -36,6 +36,7 @@ export const SALES_ORDER_STATUS_VARIANT: Record<ErpSalesOrderStatusCode, 'neutra
     PARTIALLY_DISPATCHED: 'info',
     DISPATCHED: 'success',
     CANCELLED: 'neutral',
+    CLOSED: 'neutral',
 };
 
 /** Orders read per page. */

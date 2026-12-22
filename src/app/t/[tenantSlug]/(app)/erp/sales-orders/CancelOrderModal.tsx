@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { ERP_SALES_CANCEL_CODES } from '@/lib/erp/sales-orders';
-import { ActDialog } from './ActDialog';
+import { ActModal } from '../_shared/ActModal';
 import { salesOrderPath, type SalesOrderDetail } from './sales-orders-ui';
 import { useOrderAct, type OrderActProps } from './use-order-act';
 
@@ -25,15 +25,14 @@ export function CancelOrderModal({ order, ...act }: OrderActProps & { order: Pic
     }
 
     return (
-        <ActDialog
+        <ActModal
             id="erp-sales-order-cancel-dialog"
             title={t('erp.salesOrders.cancel.title', { order: order.orderLabel })}
             description={t('erp.salesOrders.cancel.description')}
-            confirmLabel={t('erp.salesOrders.cancel.submit')}
-            keepLabel={t('erp.salesOrders.cancel.keep')}
+            confirm={t('erp.salesOrders.cancel.submit')}
+            dismiss={t('erp.salesOrders.cancel.keep')}
             danger
-            saving={saving}
-            error={error}
+            act={{ saving, error }}
             onClose={act.onClose}
             onConfirm={submit}
         >
@@ -49,6 +48,6 @@ export function CancelOrderModal({ order, ...act }: OrderActProps & { order: Pic
                     caret
                 />
             </FormField>
-        </ActDialog>
+        </ActModal>
     );
 }

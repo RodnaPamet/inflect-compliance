@@ -134,7 +134,7 @@ describe('editing a draft', () => {
         const w = await stock.erpWarehouse();
         const order = await draft(w, [{ itemId: item.id, quantity: '1' }]);
         const body = { ...content(w, [{ itemId: item.id, quantity: '2' }]), expectedVersion: 1 };
-        expect(await reasonOf(updateErpSalesOrder(reader, order.id, body))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
+        expect(await reasonOf(updateErpSalesOrder(reader, order.id, body))).toBe('ERP_INVENTORY_SALES_REQUIRED');
         expect(await reasonOf(updateErpSalesOrder({ ...clerk, apiKeyId: 'key-1' } as RequestContext, order.id, body))).toBe('ERP_PERSON_REQUIRED');
         expect(await reasonOf(updateErpSalesOrder(await world.ctxOf(T2, 'owner2'), order.id, body))).toBe('status-404');
     });
@@ -157,9 +157,9 @@ describe('what the database refuses whatever the code does', () => {
                FROM "ErpSalesOrderLine" WHERE "orderId" = $1 AND "revision" = 1 AND "lineNo" = 1`, order.id);
         await expect(line(2, 1)).rejects.toThrow(/ERP_SALES_ORDER_LINE_FIXED/);
         // An edit whose lines were never written, or a line added beside the ones it counts, is not confirmed.
-        await set('"revision" = 2');
+        await set(`"revision" = 2, "revisedByUserId" = 'x'`);
         await expect(line(1, 2)).rejects.toThrow(/ERP_SALES_ORDER_LINE_FIXED/);
-        const confirm = () => set(`"status" = 'CONFIRMED', "confirmedByUserId" = 'x', "confirmedAt" = now()`);
+        const confirm = () => set(`"status" = 'CONFIRMED', "confirmRule" = 'AUTHOR_ALLOWED', "confirmedByUserId" = 'x', "confirmedAt" = now()`);
         await expect(confirm()).rejects.toThrow(/ERP_SALES_ORDER_FIXED: the order's lines/);
         await line(2, 1);
         await line(2, 2);
@@ -191,18 +191,19 @@ describe('what the screens read', () => {
             ...['S1', 'S2'].map((serialCode) => ({ itemId: serials.id, binId: x.a1, serialCode })),
         ]);
         const order = await draft(w, [{ itemId: lots.id, quantity: '4' }, { itemId: serials.id, quantity: '1' }]);
-        const none = { reserve: false, release: false, dispatch: false, returnFromCustomer: false, returnUndelivered: false, releaseBeforeCancel: false };
+        const none = { reserve: false, release: false, dispatch: false, returnFromCustomer: false, returnUndelivered: false, releaseBeforeCancel: false,
+            close: false, releaseBeforeClose: false, confirmRule: null, confirmRefusal: null };
         const drafted = await getErpSalesOrder(clerk, order.id);
-        expect(drafted.can).toEqual({ ...none, edit: true, confirm: true, cancel: true, recordOutcome: true });
+        expect(drafted.can).toEqual({ ...none, edit: true, confirm: true, cancel: true, recordOutcome: true, confirmRule: 'AUTHOR_ALLOWED' });
         expect(drafted.desk).toMatchObject({ customer: { legalName: 'Synthetic Buyer EOOD' }, warehouse: { id: w.id }, held: [], out: [], complete: true });
         expect(drafted.desk.items.find((i) => i.id === lots.id)).toMatchObject({ tracking: 'LOT', expiryTracked: true, baseUnitCode: 'PCS' });
         expect(drafted.desk.units.map((u) => u.unitCode)).toEqual(['PCS']);
 
         await confirmErpSalesOrder(clerk, order.id, { expectedVersion: 1 });
-        expect((await getErpSalesOrder(clerk, order.id)).can).toMatchObject({ edit: false, confirm: false, cancel: true, reserve: true, release: false, dispatch: false });
+        expect((await getErpSalesOrder(clerk, order.id)).can).toMatchObject({ edit: false, confirm: false, cancel: true, close: true, reserve: true, release: false, dispatch: false });
         await reserveErpSalesOrder(clerk, order.id, { commandId: stockCommand() });
         const held = await getErpSalesOrder(clerk, order.id);
-        expect(held.can).toMatchObject({ cancel: false, releaseBeforeCancel: true, reserve: false, release: true, dispatch: true });
+        expect(held.can).toMatchObject({ cancel: false, close: false, releaseBeforeCancel: true, releaseBeforeClose: true, reserve: false, release: true, dispatch: true });
         expect(held.desk.held.map((h) => [h.lotCode, h.serialCode, h.expiryDay, h.openQuantity])).toEqual([
             ['SOON', null, '2099-01-31', '3'], ['LATE', null, '2099-12-31', '1'], [null, 'S1', null, '1'],
         ]);

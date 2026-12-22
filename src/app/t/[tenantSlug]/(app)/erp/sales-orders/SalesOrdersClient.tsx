@@ -17,18 +17,20 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { createColumns } from '@/components/ui/table';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useToast } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { BoxArchive } from '@inflect/ui/components/ui/icons/glyphs/box-archive';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useTenantHref } from '@/lib/tenant-context-provider';
+import { LoadMoreFooter } from '../_shared/LoadMoreFooter';
+import { useErpList } from '../_shared/use-erp-list';
+import { ConfirmRuleModal } from './ConfirmRuleModal';
 import { ERP_SALES_ORDER_FILTER_KEYS } from './filter-defs';
-import { LoadMoreFooter } from './LoadMoreFooter';
 import { SalesOrderFormModal } from './SalesOrderFormModal';
 import { SalesOrderSheet } from './SalesOrderSheet';
 import { SALES_ORDER_STATUS_VARIANT, salesMoneyText, salesOrderListPath, type SalesOrderListPage, type SalesOrderListRow } from './sales-orders-ui';
 import { useFilterDefs } from './use-filter-defs';
-import { usePagedList } from './use-paged-list';
 
 interface Props {
     initial: SalesOrderListPage;
@@ -39,6 +41,7 @@ interface Props {
     initialOrderId: string | null;
     canCreate: boolean;
     canManageOutlets: boolean;
+    canSetConfirmRule: boolean;
 }
 
 export function SalesOrdersClient(props: Props) {
@@ -59,18 +62,20 @@ function writeOpenOrder(id: string | null): void {
     window.history.replaceState(window.history.state, '', url.toString());
 }
 
-function SalesOrdersInner({ initial, initialPath, initialOrderId, canCreate, canManageOutlets }: Props) {
+function SalesOrdersInner({ initial, initialPath, initialOrderId, canCreate, canManageOutlets, canSetConfirmRule }: Props) {
     const t = useTranslations('modules');
     const locale = useLocale();
     const href = useTenantHref();
+    const toast = useToast();
     const filterDefs = useFilterDefs();
     const { state, hasActive } = useFilters();
     const [openId, setOpenId] = useState<string | null>(initialOrderId);
     const [creating, setCreating] = useState(false);
+    const [settingRule, setSettingRule] = useState(false);
 
     const status = state.status?.[0];
     const pageAfter = useCallback((cursor: string) => salesOrderListPath(status, cursor), [status]);
-    const list = usePagedList<SalesOrderListRow>(salesOrderListPath(status), pageAfter, { path: initialPath, page: initial });
+    const list = useErpList<SalesOrderListRow>(salesOrderListPath(status), pageAfter, { path: initialPath, page: initial });
 
     const open = useCallback((id: string | null) => {
         setOpenId(id);
@@ -159,6 +164,13 @@ function SalesOrdersInner({ initial, initialPath, initialOrderId, canCreate, can
                                 </Link>
                             </OverflowAction>
                         )}
+                        {canSetConfirmRule && (
+                            <OverflowAction label={t('erp.salesOrders.confirmRule.action')} onSelect={() => setSettingRule(true)}>
+                                <Button variant="secondary" onClick={() => setSettingRule(true)} id="erp-sales-orders-confirm-rule">
+                                    {t('erp.salesOrders.confirmRule.action')}
+                                </Button>
+                            </OverflowAction>
+                        )}
                         {canCreate && (
                             <PrimaryAction>
                                 <Button variant="primary" icon={<Plus />} onClick={() => setCreating(true)} id="erp-sales-order-new">
@@ -197,6 +209,15 @@ function SalesOrdersInner({ initial, initialPath, initialOrderId, canCreate, can
             tableFooter={<LoadMoreFooter list={list} id="erp-sales-orders-more" />}
         >
             {openId && <SalesOrderSheet key={openId} orderId={openId} onClose={() => open(null)} onChanged={list.reload} />}
+            {settingRule && (
+                <ConfirmRuleModal
+                    onClose={() => setSettingRule(false)}
+                    onDone={() => {
+                        toast.success(t('erp.salesOrders.confirmRule.done'));
+                        setSettingRule(false);
+                    }}
+                />
+            )}
             {creating && (
                 <SalesOrderFormModal
                     onClose={() => setCreating(false)}

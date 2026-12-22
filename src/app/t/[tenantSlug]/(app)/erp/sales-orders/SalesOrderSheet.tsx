@@ -24,6 +24,7 @@ import { useToast } from '@/components/ui/hooks';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { CancelOrderModal } from './CancelOrderModal';
+import { CloseOrderModal } from './CloseOrderModal';
 import { ConfirmOrderModal } from './ConfirmOrderModal';
 import { HeldStockModal } from './HeldStockModal';
 import { OutcomeModal } from './OutcomeModal';
@@ -38,7 +39,7 @@ import {
 } from './sales-orders-ui';
 
 /** The acts with a button of their own, in the order an order goes through them. */
-const ACTS = ['edit', 'confirm', 'reserve', 'dispatch', 'release', 'returnFromCustomer', 'returnUndelivered', 'cancel'] as const;
+const ACTS = ['edit', 'confirm', 'reserve', 'dispatch', 'release', 'returnFromCustomer', 'returnUndelivered', 'cancel', 'close'] as const;
 type Act = (typeof ACTS)[number];
 type Open = { act: Act } | { act: 'outcome'; movement: SalesOrderMovementRow } | null;
 
@@ -117,7 +118,16 @@ export function SalesOrderSheet({ orderId, onClose, onChanged }: { orderId: stri
                                         {t('erp.salesOrders.reserve.short')}
                                     </InlineNotice>
                                 )}
-                                {data.can.releaseBeforeCancel && <p className="text-xs text-content-muted">{t('erp.salesOrders.cancel.releaseFirst')}</p>}
+                                {data.can.confirmRule && (
+                                    <p className="text-xs text-content-muted" id="erp-sales-order-who-confirms">
+                                        {t(`erp.salesOrders.confirm.who.${data.can.confirmRefusal ?? data.can.confirmRule}`)}
+                                    </p>
+                                )}
+                                {(data.can.releaseBeforeCancel || data.can.releaseBeforeClose) && (
+                                    <p className="text-xs text-content-muted" id="erp-sales-order-release-first">
+                                        {t(data.can.releaseBeforeCancel ? 'erp.salesOrders.cancel.releaseFirst' : 'erp.salesOrders.close.releaseFirst')}
+                                    </p>
+                                )}
                                 {!data.desk.complete && <InlineNotice variant="warning">{t('erp.salesOrders.sheet.incomplete')}</InlineNotice>}
                                 <InlineNotice variant="info" id="erp-sales-order-stock-note">
                                     {t('erp.salesOrders.stockNote')}
@@ -146,6 +156,7 @@ export function SalesOrderSheet({ orderId, onClose, onChanged }: { orderId: stri
                             {open?.act === 'edit' && <SalesOrderFormModal {...dialog} detail={data} />}
                             {open?.act === 'confirm' && <ConfirmOrderModal {...dialog} order={order} />}
                             {open?.act === 'cancel' && <CancelOrderModal {...dialog} order={order} />}
+                            {open?.act === 'close' && <CloseOrderModal {...dialog} order={order} />}
                             {open?.act === 'reserve' && <ReserveModal {...dialog} detail={data} />}
                             {open?.act === 'dispatch' && <HeldStockModal {...dialog} detail={data} mode="dispatch" />}
                             {open?.act === 'release' && <HeldStockModal {...dialog} detail={data} mode="release" />}
@@ -168,9 +179,11 @@ function OrderFacts({ detail: { order, desk } }: { detail: SalesOrderDetail }) {
         ['orderedDay', formatDate(order.orderedDay)],
         ['warehouse', desk.warehouse ? `${desk.warehouse.warehouseCode} · ${desk.warehouse.warehouseLabel}` : t('erp.salesOrders.notShown')],
         ['outlet', order.outletRef ? `${order.outletRef}${order.outletShopId ? ` · ${order.outletShopId}` : ''}` : '—'],
-        ['confirmedAt', order.confirmedAt ? formatDateTime(order.confirmedAt) : '—'],
+        ['confirmedAt', order.confirmedAt && order.confirmRule ? `${formatDateTime(order.confirmedAt)} · ${t(`erp.salesOrders.confirm.under.${order.confirmRule}`)}` : '—'],
     ];
     if (order.cancelledAt && order.cancelCode) facts.push(['cancelled', `${t(`erp.salesOrders.cancelCode.${order.cancelCode}`)} · ${formatDateTime(order.cancelledAt)}`]);
+    if (order.closedAt && order.closeCode) facts.push(['closed', `${t(`erp.salesOrders.closeCode.${order.closeCode}`)} · ${formatDateTime(order.closedAt)}`]);
+    if (order.orderClosingNote) facts.push(['closingNote', order.orderClosingNote]);
     return (
         <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm md:grid-cols-[auto_1fr]" id="erp-sales-order-facts">
             {facts.map(([key, value]) => (

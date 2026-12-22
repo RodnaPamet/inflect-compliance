@@ -514,12 +514,12 @@ describe('who may do what', () => {
                 erp_inventory: { ...clerk.appPermissions.erp_inventory, ...over.erp_inventory },
             },
         });
-        const store = without({ erp_accounting: { view: false, accounting_manage: false } });
+        const store = without({ erp_accounting: { view: false, accounting_manage: false }, erp_inventory: { sales: false } });
         const seller = without({ erp_inventory: { warehouse: false } });
         const command = { commandId: stockCommand() };
-        expect(await reasonOf(createErpSalesOrder(store, input(w, [{ itemId: item.id, quantity: '1' }])))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
-        expect(await reasonOf(confirmErpSalesOrder(store, order.id, { expectedVersion: 2 }))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
-        expect(await reasonOf(cancelErpSalesOrder(store, order.id, { expectedVersion: 2, cancelCode: 'OTHER' }))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
+        expect(await reasonOf(createErpSalesOrder(store, input(w, [{ itemId: item.id, quantity: '1' }])))).toBe('ERP_INVENTORY_SALES_REQUIRED');
+        expect(await reasonOf(confirmErpSalesOrder(store, order.id, { expectedVersion: 2 }))).toBe('ERP_INVENTORY_SALES_REQUIRED');
+        expect(await reasonOf(cancelErpSalesOrder(store, order.id, { expectedVersion: 2, cancelCode: 'OTHER' }))).toBe('ERP_INVENTORY_SALES_REQUIRED');
         const lines = [{ lineId: order.lines[0].id, binId: w.a1, quantity: '1' }];
         const stockActs = [
             reserveErpSalesOrder(seller, order.id, command), releaseErpSalesOrder(seller, order.id, command), dispatchErpSalesOrder(seller, order.id, command),
@@ -540,7 +540,7 @@ describe('who may do what', () => {
         expect(JSON.stringify(seen)).not.toMatch(/cost/i);
         for (const person of [reader, auditor]) {
             expect(await reasonOf(reserveErpSalesOrder(person, order.id, command))).toBe('ERP_INVENTORY_WAREHOUSE_REQUIRED');
-            expect(await reasonOf(createErpSalesOrder(person, input(w, [{ itemId: item.id, quantity: '1' }])))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
+            expect(await reasonOf(createErpSalesOrder(person, input(w, [{ itemId: item.id, quantity: '1' }])))).toBe('ERP_INVENTORY_SALES_REQUIRED');
         }
     });
 

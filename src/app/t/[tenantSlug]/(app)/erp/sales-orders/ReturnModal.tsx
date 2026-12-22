@@ -18,7 +18,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { stockDayOf } from '@/lib/erp/stock';
-import { ActDialog } from './ActDialog';
+import { ActModal } from '../_shared/ActModal';
 import { PlaceFields, type PlaceChoice } from './PlaceFields';
 import { amountWithin, occurredAtOf, returnPlaces, salesOrderPath, type ReturnPlace, type SalesOrderDetail } from './sales-orders-ui';
 import { useOrderAct, type OrderActProps } from './use-order-act';
@@ -75,14 +75,13 @@ export function ReturnModal({ detail, kind, ...act }: OrderActProps & { detail: 
     }
 
     return (
-        <ActDialog
+        <ActModal
             id={`erp-sales-order-${ROUTES[kind]}-dialog`}
             title={t(`erp.salesOrders.return.${kind}.title`, { order: detail.order.orderLabel })}
             description={t(`erp.salesOrders.return.${kind}.description`)}
-            confirmLabel={t(`erp.salesOrders.return.${kind}.submit`)}
+            confirm={t(`erp.salesOrders.return.${kind}.submit`)}
             size="lg"
-            saving={saving}
-            error={error}
+            act={{ saving, error }}
             onClose={act.onClose}
             onConfirm={submit}
         >
@@ -130,6 +129,6 @@ export function ReturnModal({ detail, kind, ...act }: OrderActProps & { detail: 
                     <DatePicker id="erp-sales-order-return-day" className="w-full" align="start" value={parseYMD(day)} onChange={(next) => setDay(toYMD(next) ?? today)} />
                 </FormField>
             </div>
-        </ActDialog>
+        </ActModal>
     );
 }

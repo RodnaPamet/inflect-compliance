@@ -17,15 +17,15 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useToast } from '@/components/ui/hooks';
 import { BoxArchive } from '@inflect/ui/components/ui/icons/glyphs/box-archive';
 import { formatDate } from '@inflect/ui/lib/format-date';
-import { LoadMoreFooter } from '../LoadMoreFooter';
+import { LoadMoreFooter } from '../../_shared/LoadMoreFooter';
+import { useErpList } from '../../_shared/use-erp-list';
 import { outletListPath, type OutletPage, type OutletRow } from '../sales-orders-ui';
-import { usePagedList } from '../use-paged-list';
 import { OutletModal } from './OutletModal';
 
 export function OutletsClient({ initial, initialPath }: { initial: OutletPage; initialPath: string }) {
     const t = useTranslations('modules');
     const toast = useToast();
-    const list = usePagedList<OutletRow>(outletListPath(), outletListPath, { path: initialPath, page: initial });
+    const list = useErpList<OutletRow>(outletListPath(), outletListPath, { path: initialPath, page: initial });
     const [open, setOpen] = useState<OutletRow | 'new' | null>(null);
     const [changedMeanwhile, setChangedMeanwhile] = useState(false);
     const show = (next: OutletRow | 'new') => {

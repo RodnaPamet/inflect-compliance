@@ -18,8 +18,9 @@
  *
  * The stockroom and purchasing (P25) are a second desk with its own domain,
  * `erp_inventory`, asked through `assertErpInventory`: `view` reads,
- * `warehouse` moves stock, `purchasing` buys, `manage` keeps the master data,
- * and `approve` approves what somebody else drafted.
+ * `warehouse` moves stock, `purchasing` buys, `sales` writes and confirms
+ * sales orders (a person's alone), `manage` keeps the master data, and
+ * `approve` approves what somebody else drafted.
  *
  * Payroll stays the restricted `erp.payroll_view` key (P22), which no role
  * carries.
@@ -89,7 +90,7 @@ export async function assertErpPerson(ctx: RequestContext, key: ErpAccountingKey
 }
 
 /** The stockroom's and purchasing's keys (P25), in the `erp_inventory` domain. */
-export type ErpInventoryKey = 'view' | 'warehouse' | 'purchasing' | 'manage' | 'approve';
+export type ErpInventoryKey = 'view' | 'warehouse' | 'purchasing' | 'sales' | 'manage' | 'approve';
 
 /** Whether the context holds `erp_inventory.<key>`. */
 export function holdsErpInventoryKey(ctx: RequestContext, key: ErpInventoryKey): boolean {

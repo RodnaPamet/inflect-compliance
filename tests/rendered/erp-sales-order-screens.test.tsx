@@ -13,7 +13,7 @@
  *   6. The month keeps its three lists apart and says nothing is filed.
  */
 import * as React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 jest.mock('next-intl', () => {
     const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
@@ -100,12 +100,13 @@ import { OUTLET_LIST_PATH, salesOrderListPath, type DeliveryMonth, type OutletRo
 
 const NOTHING = {
     edit: false, confirm: false, cancel: false, releaseBeforeCancel: false, reserve: false, release: false, dispatch: false,
-    returnFromCustomer: false, returnUndelivered: false, recordOutcome: false,
+    returnFromCustomer: false, returnUndelivered: false, recordOutcome: false, close: false, releaseBeforeClose: false,
+    confirmRule: null as string | null, confirmRefusal: null as string | null,
 };
 const LINE = {
     id: 'l1', lineNo: 1, itemId: 'i1', itemSku: 'BOLT', quantityText: '10', unitCode: 'pcs', unitPrice: '2.5', vatRateBp: 2000, netMinor: 2500,
     baseQuantity: '10', dispatchedQuantity: '4', deliveredQuantity: '3', returnedQuantity: '1', undeliveredQuantity: '0',
-    reservedQuantity: '5', outstandingQuantity: '6', unreservedQuantity: '1',
+    reservedQuantity: '5', outstandingQuantity: '6', unreservedQuantity: '1', notSentQuantity: '0',
 };
 
 function detailOf(over: { can?: Partial<typeof NOTHING>; order?: Record<string, unknown>; movements?: unknown[] } = {}): SalesOrderDetail {
@@ -113,7 +114,8 @@ function detailOf(over: { can?: Partial<typeof NOTHING>; order?: Record<string, 
         order: {
             id: 'so1', orderNumber: 7, orderLabel: 'SO-0007', status: 'PARTIALLY_DISPATCHED', version: 3, customerId: 'c1', warehouseId: 'w1', outletId: null,
             outletRef: null, outletShopId: null, customerOrderRef: null, orderedDay: '2026-12-01', currency: 'EUR', netMinor: 2500, vatMinor: 500, grossMinor: 3000,
-            byRate: [{ vatRateBp: 2000, netMinor: 2500, vatMinor: 500 }], confirmedAt: '2026-12-01T08:00:00.000Z', cancelledAt: null, cancelCode: null,
+            byRate: [{ vatRateBp: 2000, netMinor: 2500, vatMinor: 500 }], confirmedAt: '2026-12-01T08:00:00.000Z', confirmRule: 'AUTHOR_ALLOWED', cancelledAt: null, cancelCode: null,
+            closedAt: null, closeCode: null, orderClosingNote: null,
             lines: [LINE], ...over.order,
         },
         movements: { complete: true, items: over.movements ?? [] },
@@ -167,7 +169,7 @@ describe('the order list', () => {
     const row = { ...detailOf().order, customerLabel: 'Borovets Ltd', warehouseCode: 'SOF' };
     const props = {
         initial: { items: [row], nextCursor: null } as never, initialPath: salesOrderListPath(undefined), initialFilters: {}, initialOrderId: null,
-        canCreate: true, canManageOutlets: false,
+        canCreate: true, canManageOutlets: false, canSetConfirmRule: false,
     };
 
     it('offers writing an order, and the outlets, only to who may', () => {
@@ -188,20 +190,36 @@ describe('the order list', () => {
         fetchMock.mockReturnValueOnce(Promise.reject(new TypeError('offline'))).mockReturnValueOnce(respond(201, { order: { id: 'so1' } }));
         render(<SalesOrdersClient {...props} />);
         await press(el('erp-sales-order-new'));
-        await press(el('erp-sales-order-form-submit'));
+        await press(el('erp-sales-order-form-confirm'));
         expect(fetchMock).not.toHaveBeenCalled();
         expect(el('erp-sales-order-form-error')).toBeInTheDocument();
         choose('erp-sales-order-customer', 'c1');
         choose('erp-sales-order-warehouse', 'w1');
         choose('erp-sales-order-item-1', 'i1');
         fireEvent.change(el('erp-sales-order-quantity-1'), { target: { value: '2,5' } });
-        await press(el('erp-sales-order-form-submit'));
-        await press(el('erp-sales-order-form-submit'));
+        await press(el('erp-sales-order-form-confirm'));
+        await press(el('erp-sales-order-form-confirm'));
         expect(sent(1).url).toBe('/api/t/acme/erp/sales-orders');
         expect(sent(1).body).toMatchObject({ customerId: 'c1', warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: '2.5' }] });
         expect(sent(1).body.commandId).toBe(sent(0).body.commandId);
         expect(el('erp-sales-order-form')).toBeNull();
         expect(window.location.search).toBe('?order=so1');
+    });
+
+    it('lets a manager ask for a second person, sending the tolerances it read with their version', async () => {
+        const { unmount } = render(<SalesOrdersClient {...props} />);
+        expect(el('erp-sales-orders-confirm-rule')).toBeNull();
+        unmount();
+        mockSwrStore.set('/erp/purchasing/policy', { quantityToleranceBp: 100, priceToleranceBp: 200, amountToleranceMinor: 300, salesOrderSecondPerson: false, version: 4 });
+        render(<SalesOrdersClient {...props} canSetConfirmRule />);
+        await press(el('erp-sales-orders-confirm-rule'));
+        await press(el('erp-sales-confirm-rule-second'));
+        fetchMock.mockReturnValueOnce(respond(200, {}));
+        await press(el('erp-sales-confirm-rule-dialog-confirm'));
+        expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('PUT');
+        expect(sent().url).toBe('/api/t/acme/erp/purchasing/policy');
+        expect(sent().body).toEqual({ expectedVersion: 4, quantityToleranceBp: 100, priceToleranceBp: 200, amountToleranceMinor: 300, salesOrderSecondPerson: true });
+        expect(mockToast.success).toHaveBeenCalled();
     });
 });
 
@@ -218,7 +236,7 @@ describe('one order', () => {
 
     it('offers the acts the server offers and no other', () => {
         openSheet(detailOf({ can: { dispatch: true, release: true } }));
-        const offered = ['edit', 'confirm', 'reserve', 'dispatch', 'release', 'returnFromCustomer', 'returnUndelivered', 'cancel'].filter((a) => el(`erp-sales-order-act-${a}`));
+        const offered = ['edit', 'confirm', 'reserve', 'dispatch', 'release', 'returnFromCustomer', 'returnUndelivered', 'cancel', 'close'].filter((a) => el(`erp-sales-order-act-${a}`));
         expect(offered).toEqual(['dispatch', 'release']);
     });
 
@@ -226,7 +244,7 @@ describe('one order', () => {
         openSheet(detailOf({ can: { reserve: true } }));
         fetchMock.mockReturnValueOnce(respond(200, { order: { lines: [{ ...LINE, unreservedQuantity: '0.5' }] } }));
         await press(el('erp-sales-order-act-reserve'));
-        await press(el('erp-sales-order-reserve-dialog-submit'));
+        await press(el('erp-sales-order-reserve-dialog-confirm'));
         expect(sent().body).toMatchObject({ lines: [{ lineId: 'l1', quantity: '1' }] });
         expect(el('erp-sales-order-short')).toBeInTheDocument();
     });
@@ -237,8 +255,8 @@ describe('one order', () => {
         await press(el('erp-sales-order-act-dispatch'));
         fireEvent.change(el('erp-sales-order-held-r1-quantity'), { target: { value: '2' } });
         await press(el('erp-sales-order-held-r2'));
-        await press(el('erp-sales-order-dispatch-dialog-submit'));
-        await press(el('erp-sales-order-dispatch-dialog-submit'));
+        await press(el('erp-sales-order-dispatch-dialog-confirm'));
+        await press(el('erp-sales-order-dispatch-dialog-confirm'));
         expect(sent(1)).toEqual({
             url: '/api/t/acme/erp/sales-orders/so1/dispatches',
             body: { reservations: [{ reservationId: 'r1', quantity: '2' }], commandId: sent(0).body.commandId, documentRef: null },
@@ -251,7 +269,7 @@ describe('one order', () => {
         openSheet(detailOf({ can: { dispatch: true } }));
         await press(el('erp-sales-order-act-dispatch'));
         fireEvent.change(el('erp-sales-order-held-r1-quantity'), { target: { value: '4' } });
-        await press(el('erp-sales-order-dispatch-dialog-submit'));
+        await press(el('erp-sales-order-dispatch-dialog-confirm'));
         expect(fetchMock).not.toHaveBeenCalled();
         expect(el('erp-sales-order-dispatch-dialog-error')).toBeInTheDocument();
     });
@@ -260,7 +278,7 @@ describe('one order', () => {
         const onChanged = openSheet(detailOf({ can: { confirm: true }, order: { status: 'DRAFT' } }));
         fetchMock.mockReturnValueOnce(respond(409, stale));
         await press(el('erp-sales-order-act-confirm'));
-        await press(el('erp-sales-order-confirm-dialog-submit'));
+        await press(el('erp-sales-order-confirm-dialog-confirm'));
         expect(sent().body).toMatchObject({ expectedVersion: 3 });
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(el('erp-sales-order-confirm-dialog')).toBeNull();
@@ -268,6 +286,47 @@ describe('one order', () => {
         expect(mockMutate).toHaveBeenCalledWith('/erp/sales-orders/so1');
         expect(onChanged).toHaveBeenCalled();
         expect(mockToast.success).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['AUTHOR_ALLOWED', null, /whoever writes an order may confirm it/i],
+        ['SECOND_PERSON', 'WROTE_IT', /you wrote/i],
+        ['SECOND_PERSON', 'NOT_AN_APPROVER', /approv/i],
+    ])('says who may confirm a draft under %s (%s)', (confirmRule, confirmRefusal, words) => {
+        openSheet(detailOf({ can: { confirmRule, confirmRefusal, confirm: confirmRefusal === null }, order: { status: 'DRAFT', confirmedAt: null, confirmRule: null } }));
+        expect(el('erp-sales-order-who-confirms')).toHaveTextContent(words);
+        expect(Boolean(el('erp-sales-order-act-confirm'))).toBe(confirmRefusal === null);
+    });
+
+    it('closes an order with a reason, in words where the reason is another one, under one command', async () => {
+        openSheet(detailOf({ can: { close: true } }));
+        await press(el('erp-sales-order-act-close'));
+        choose('erp-sales-order-close-code', 'OTHER');
+        await press(el('erp-sales-order-close-dialog-confirm'));
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(el('erp-sales-order-close-dialog-error')).toBeInTheDocument();
+        fireEvent.change(el('erp-sales-order-close-note'), { target: { value: 'Moved to another shop' } });
+        fetchMock.mockReturnValueOnce(Promise.reject(new TypeError('offline'))).mockReturnValueOnce(respond(200, {}));
+        await press(el('erp-sales-order-close-dialog-confirm'));
+        await press(el('erp-sales-order-close-dialog-confirm'));
+        expect(sent(1)).toEqual({
+            url: '/api/t/acme/erp/sales-orders/so1/close',
+            body: { expectedVersion: 3, commandId: sent(0).body.commandId, closeCode: 'OTHER', note: 'Moved to another shop' },
+        });
+        expect(el('erp-sales-order-close-dialog')).toBeNull();
+    });
+
+    it('shows a closed order’s remainder as not sent, with its reason, and says what to release before closing', () => {
+        openSheet(detailOf({ can: { releaseBeforeClose: true } }));
+        expect(el('erp-sales-order-release-first')).toBeInTheDocument();
+        cleanup();
+        openSheet(detailOf({ order: {
+            status: 'CLOSED', closedAt: '2026-12-05T08:00:00.000Z', closeCode: 'OTHER', orderClosingNote: 'Moved to another shop',
+            lines: [{ ...LINE, reservedQuantity: '0', outstandingQuantity: '0', unreservedQuantity: '0', notSentQuantity: '6' }],
+        } }));
+        expect(screen.getByTestId('erp-sales-order-line-1-notSent')).toHaveTextContent('6');
+        expect(screen.queryByTestId('erp-sales-order-line-1-toSend')).toBeNull();
+        expect(el('erp-sales-order-sheet')).toHaveTextContent('Moved to another shop');
     });
 
     it.each([
@@ -282,11 +341,11 @@ describe('one order', () => {
         choose('erp-sales-order-return-bin', 'b1');
         await press(el('erp-sales-order-back-l1:L1:'));
         fireEvent.change(el('erp-sales-order-back-l1:L1:-quantity'), { target: { value: String(Number(most) + 1) } });
-        await press(el(`${dialog}-submit`));
+        await press(el(`${dialog}-confirm`));
         expect(fetchMock).not.toHaveBeenCalled();
         fireEvent.change(el('erp-sales-order-back-l1:L1:-quantity'), { target: { value: most } });
         fetchMock.mockReturnValueOnce(respond(201, {}));
-        await press(el(`${dialog}-submit`));
+        await press(el(`${dialog}-confirm`));
         expect(sent().url).toBe(`/api/t/acme/erp/sales-orders/so1/${route}`);
         expect(sent().body).toMatchObject({ lines: [{ lineId: 'l1', binId: 'b1', quantity: most, lotCode: 'L1' }] });
     });
@@ -297,12 +356,12 @@ describe('one order', () => {
         openSheet(detailOf({ can: { recordOutcome: true }, movements: [dispatch, known] }));
         expect(el('erp-sales-order-outcome-11')).toBeNull();
         await press(el('erp-sales-order-outcome-12'));
-        await press(el('erp-sales-order-outcome-dialog-submit'));
+        await press(el('erp-sales-order-outcome-dialog-confirm'));
         expect(fetchMock).not.toHaveBeenCalled();
         await press(el('erp-sales-order-outcome-UNDELIVERED'));
         choose('erp-sales-order-outcome-day', '2026-12-04');
         fetchMock.mockReturnValueOnce(respond(201, {}));
-        await press(el('erp-sales-order-outcome-dialog-submit'));
+        await press(el('erp-sales-order-outcome-dialog-confirm'));
         expect(sent().body).toMatchObject({ movementId: 'm1', outcome: 'UNDELIVERED', outcomeDay: '2026-12-04' });
     });
 });
@@ -350,7 +409,7 @@ describe('outlets', () => {
         expect(el('erp-outlet-ref')).toBeDisabled();
         fireEvent.change(el('erp-outlet-label'), { target: { value: 'Online shop' } });
         fetchMock.mockReturnValueOnce(respond(200, {}));
-        await press(el('erp-outlet-form-submit'));
+        await press(el('erp-outlet-form-confirm'));
         expect(sent()).toEqual({ url: '/api/t/acme/erp/outlets/o1', body: { outletLabel: 'Online shop', expectedVersion: 2 } });
     });
 });

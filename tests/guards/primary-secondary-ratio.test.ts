@@ -757,7 +757,11 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // for suggestions, order from one, save a rule, save terms, compare a bill and
 // save the tolerances. Every act in a sheet's row is secondary; each opens its
 // dialog.
-const MAX_PRIMARY_COUNT = 264;
+//
+// 2026-12-22 — Inflect Business P25.3e: 264 -> 263. The sales order dialogs
+// use the ERP stock screens' dialog shell, so their own shell and its primary
+// are gone; closing an order and the confirmation rule add none.
+const MAX_PRIMARY_COUNT = 263;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

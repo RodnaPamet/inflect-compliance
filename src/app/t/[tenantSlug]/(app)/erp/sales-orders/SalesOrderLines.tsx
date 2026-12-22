@@ -19,6 +19,7 @@ const FIGURES = [
     ['returned', 'returnedQuantity'],
     ['undelivered', 'undeliveredQuantity'],
     ['toSend', 'outstandingQuantity'],
+    ['notSent', 'notSentQuantity'],
 ] as const satisfies ReadonlyArray<readonly [string, keyof SalesOrderScreenLine]>;
 
 export function SalesOrderLines({ detail }: { detail: SalesOrderDetail }) {
@@ -27,6 +28,8 @@ export function SalesOrderLines({ detail }: { detail: SalesOrderDetail }) {
     const { order, desk } = detail;
     const items = new Map(desk.items.map((i) => [i.id, i]));
     const moving = order.status !== 'DRAFT' && order.status !== 'CANCELLED';
+    // A closed order sends nothing more: what was left of it is shown in place of what is still to send.
+    const figures = FIGURES.filter(([key]) => key !== (order.status === 'CLOSED' ? 'toSend' : 'notSent'));
     return (
         <ol className="space-y-compact" id="erp-sales-order-lines-read">
             {order.lines.map((l) => {
@@ -49,7 +52,7 @@ export function SalesOrderLines({ detail }: { detail: SalesOrderDetail }) {
                         </div>
                         {moving && (
                             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 md:grid-cols-4">
-                                {FIGURES.map(([key, field]) => (
+                                {figures.map(([key, field]) => (
                                     <div key={key} className="flex items-baseline justify-between gap-compact">
                                         <dt className="text-xs text-content-muted">{t(`erp.salesOrders.lines.${key}`)}</dt>
                                         <dd

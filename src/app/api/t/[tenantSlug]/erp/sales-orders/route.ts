@@ -16,7 +16,7 @@ export const GET = withApiErrorHandling(
 );
 
 export const POST = withApiErrorHandling(
-    requirePermission<{ tenantSlug: string }>('erp_accounting.accounting_manage', async (req: NextRequest, _routeArgs, ctx) => {
+    requirePermission<{ tenantSlug: string }>('erp_inventory.sales', async (req: NextRequest, _routeArgs, ctx) => {
         const body = ErpSalesOrderCreateBody.parse(await req.json());
         const result = await createErpSalesOrder(ctx, body);
         return jsonResponse(result, { status: result.replayed ? 200 : 201 });

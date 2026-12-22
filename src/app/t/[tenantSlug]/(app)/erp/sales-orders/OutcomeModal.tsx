@@ -15,7 +15,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ERP_DELIVERY_OUTCOMES } from '@/lib/erp/sales-orders';
 import { stockDayOf } from '@/lib/erp/stock';
-import { ActDialog } from './ActDialog';
+import { ActModal } from '../_shared/ActModal';
 import { salesOrderPath, type SalesOrderDetail, type SalesOrderMovementRow } from './sales-orders-ui';
 import { useOrderAct, type OrderActProps } from './use-order-act';
 
@@ -35,13 +35,12 @@ export function OutcomeModal({ order, movement, ...act }: OrderActProps & { orde
     }
 
     return (
-        <ActDialog
+        <ActModal
             id="erp-sales-order-outcome-dialog"
             title={t('erp.salesOrders.outcome.title', { number: movement.movementNumber })}
             description={t('erp.salesOrders.outcome.description')}
-            confirmLabel={t('erp.salesOrders.outcome.submit')}
-            saving={saving}
-            error={error}
+            confirm={t('erp.salesOrders.outcome.submit')}
+            act={{ saving, error }}
             onClose={act.onClose}
             onConfirm={submit}
         >
@@ -60,6 +59,6 @@ export function OutcomeModal({ order, movement, ...act }: OrderActProps & { orde
                 <DatePicker id="erp-sales-order-outcome-day" className="w-full" align="start" value={parseYMD(outcomeDay)} onChange={(next) => setOutcomeDay(toYMD(next) ?? today)} />
             </FormField>
             <InlineNotice variant="warning">{t('erp.salesOrders.outcome.once')}</InlineNotice>
-        </ActDialog>
+        </ActModal>
     );
 }

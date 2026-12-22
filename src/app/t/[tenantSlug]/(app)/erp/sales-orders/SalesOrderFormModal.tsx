@@ -19,7 +19,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { stockDayOf } from '@/lib/erp/stock';
-import { ActDialog } from './ActDialog';
+import { ActModal } from '../_shared/ActModal';
 import { RecordPicker } from './RecordPicker';
 import { SalesOrderLineFields } from './SalesOrderLineFields';
 import {
@@ -75,14 +75,13 @@ export function SalesOrderFormModal({ detail, ...act }: OrderActProps & { /** Th
 
     const failed = (read: { error?: unknown; data?: unknown }) => (read.error && !read.data ? t('erp.salesOrders.loadFailed') : undefined);
     return (
-        <ActDialog
+        <ActModal
             id="erp-sales-order-form"
             title={detail ? t('erp.salesOrders.form.editTitle', { order: detail.order.orderLabel }) : t('erp.salesOrders.form.newTitle')}
             description={detail ? t('erp.salesOrders.form.editDescription') : t('erp.salesOrders.form.description')}
-            confirmLabel={detail ? t('erp.salesOrders.form.saveEdit') : t('erp.salesOrders.form.saveNew')}
+            confirm={detail ? t('erp.salesOrders.form.saveEdit') : t('erp.salesOrders.form.saveNew')}
             size="xl"
-            saving={saving}
-            error={error}
+            act={{ saving, error }}
             onClose={act.onClose}
             onConfirm={submit}
         >
@@ -163,6 +162,6 @@ export function SalesOrderFormModal({ detail, ...act }: OrderActProps & { /** Th
             >
                 {t('erp.salesOrders.form.addLine')}
             </Button>
-        </ActDialog>
+        </ActModal>
     );
 }

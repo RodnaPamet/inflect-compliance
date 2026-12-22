@@ -1201,6 +1201,7 @@ api	erp/sales-orders	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]	PUT	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]/cancel	POST	REFUSE	REFUSE	REFUSE
+api	erp/sales-orders/[orderId]/close	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]/confirm	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]/dispatches	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]/outcomes	POST	REFUSE	REFUSE	REFUSE

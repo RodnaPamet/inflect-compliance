@@ -72,5 +72,7 @@ export const ErpPurchasingPolicyBody = z
         quantityToleranceBp: boundedInt(10_000),
         priceToleranceBp: boundedInt(10_000),
         amountToleranceMinor: boundedInt(2_000_000_000),
+        /** Kept as it is when absent. */
+        salesOrderSecondPerson: z.boolean().optional(),
     })
     .strict();

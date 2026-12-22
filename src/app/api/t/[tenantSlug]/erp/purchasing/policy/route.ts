@@ -5,7 +5,7 @@ import { jsonResponse } from '@/lib/api-response';
 import { getErpPurchasingPolicy, setErpPurchasingPolicy } from '@/app-layer/usecases/erp/supplier-terms';
 import { ErpPurchasingPolicyBody } from '@/app-layer/schemas/erp/inventory.schemas';
 
-/** How far a bill may differ from what was ordered before a person reviews it (P25.1a). */
+/** How far a bill may differ from what was ordered before a person reviews it (P25.1a), and who confirms a sales order (P25.3e). */
 export const GET = withApiErrorHandling(
     requirePermission<{ tenantSlug: string }>('erp_inventory.view', async (_req: NextRequest, _routeArgs, ctx) => {
         return jsonResponse(await getErpPurchasingPolicy(ctx));

@@ -20,7 +20,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { erpCurrency, erpDecimal } from '@/lib/erp/normalize';
 import { parseQuantity } from '@/lib/erp/quantity';
-import { assertErpInventory, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
+import { assertErpInventory, assertErpInventoryPerson, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
 import { readErpUnitRatioInTx } from './stock-items';
 import { erpInventoryText, lockErpStockMaster } from './warehouses';
 
@@ -192,14 +192,16 @@ export async function updateErpSupplierItemTerm(
 // ─── The purchasing policy ──────────────────────────────────────────────────
 
 const policySelect = {
-    quantityToleranceBp: true, priceToleranceBp: true, amountToleranceMinor: true, version: true, updatedAt: true,
+    quantityToleranceBp: true, priceToleranceBp: true, amountToleranceMinor: true, salesOrderSecondPerson: true, version: true, updatedAt: true,
 } satisfies Prisma.ErpPurchasingPolicySelect;
 
 export interface ErpPurchasingPolicyView {
     quantityToleranceBp: number;
     priceToleranceBp: number;
     amountToleranceMinor: number;
-    /** 0 while no policy was written: every tolerance is zero. */
+    /** While true, a sales order is confirmed by an approver who did not write it (P25.3e). */
+    salesOrderSecondPerson: boolean;
+    /** 0 while no policy was written: every tolerance is zero, and whoever writes a sales order may confirm it. */
     version: number;
     updatedAt: Date | null;
 }
@@ -207,7 +209,7 @@ export interface ErpPurchasingPolicyView {
 /** The policy in force, inside the caller's transaction. */
 export async function readErpPurchasingPolicyInTx(db: PrismaTx, tenantId: string): Promise<ErpPurchasingPolicyView> {
     const row = await db.erpPurchasingPolicy.findFirst({ where: { tenantId }, select: policySelect });
-    return row ?? { quantityToleranceBp: 0, priceToleranceBp: 0, amountToleranceMinor: 0, version: 0, updatedAt: null };
+    return row ?? { quantityToleranceBp: 0, priceToleranceBp: 0, amountToleranceMinor: 0, salesOrderSecondPerson: false, version: 0, updatedAt: null };
 }
 
 export async function getErpPurchasingPolicy(ctx: RequestContext): Promise<ErpPurchasingPolicyView> {
@@ -215,23 +217,29 @@ export async function getErpPurchasingPolicy(ctx: RequestContext): Promise<ErpPu
     return runInTenantContext(ctx, (db) => readErpPurchasingPolicyInTx(db, ctx.tenantId));
 }
 
-/** Set the tolerances. `expectedVersion` 0 says none was written yet. */
+/**
+ * Set the tolerances and who confirms a sales order. `expectedVersion` 0 says
+ * none was written yet. The rule is kept as it is where it is left out, and
+ * naming it takes a person: a key must not lift a second pair of eyes.
+ */
 export async function setErpPurchasingPolicy(
     ctx: RequestContext,
-    input: { expectedVersion: number; quantityToleranceBp: number; priceToleranceBp: number; amountToleranceMinor: number },
+    input: { expectedVersion: number; quantityToleranceBp: number; priceToleranceBp: number; amountToleranceMinor: number; salesOrderSecondPerson?: boolean },
 ): Promise<ErpPurchasingPolicyView> {
-    await assertErpInventory(ctx, 'manage', 'ErpPurchasingPolicy');
+    if (input.salesOrderSecondPerson === undefined) await assertErpInventory(ctx, 'manage', 'ErpPurchasingPolicy');
+    else await assertErpInventoryPerson(ctx, 'manage', 'ErpPurchasingPolicy');
     const within = (value: number, max: number) => Number.isInteger(value) && value >= 0 && value <= max;
     if (!within(input.quantityToleranceBp, 10_000)) throw badRequest('A tolerance is 0 to 10000 basis points.', { reason: 'ERP_FIELD_INVALID', field: 'quantityToleranceBp' });
     if (!within(input.priceToleranceBp, 10_000)) throw badRequest('A tolerance is 0 to 10000 basis points.', { reason: 'ERP_FIELD_INVALID', field: 'priceToleranceBp' });
     if (!within(input.amountToleranceMinor, 2_000_000_000)) throw badRequest('An amount tolerance is 0 or more, in cents.', { reason: 'ERP_FIELD_INVALID', field: 'amountToleranceMinor' });
-    const values = {
+    const tolerances = {
         quantityToleranceBp: input.quantityToleranceBp, priceToleranceBp: input.priceToleranceBp, amountToleranceMinor: input.amountToleranceMinor,
     };
     return runInTenantContext(ctx, async (db) => {
         await lockErpStockMaster(db, ctx.tenantId);
         const before = await readErpPurchasingPolicyInTx(db, ctx.tenantId);
         if (before.version !== input.expectedVersion) throw erpStaleVersion('purchasing policy', before);
+        const values = { ...tolerances, salesOrderSecondPerson: input.salesOrderSecondPerson ?? before.salesOrderSecondPerson };
         if (before.version === 0) {
             await db.erpPurchasingPolicy.create({ data: { tenantId: ctx.tenantId, ...values, updatedByUserId: ctx.userId ?? null } });
         } else {
@@ -245,7 +253,7 @@ export async function setErpPurchasingPolicy(
             action: 'ERP_PURCHASING_POLICY_SET', entityType: 'ErpPurchasingPolicy', entityId: ctx.tenantId,
             detailsJson: {
                 category: 'custom', event: 'erp_purchasing_policy_set',
-                before: { quantityToleranceBp: before.quantityToleranceBp, priceToleranceBp: before.priceToleranceBp, amountToleranceMinor: before.amountToleranceMinor },
+                before: { quantityToleranceBp: before.quantityToleranceBp, priceToleranceBp: before.priceToleranceBp, amountToleranceMinor: before.amountToleranceMinor, salesOrderSecondPerson: before.salesOrderSecondPerson },
                 after: values, version: latest.version,
             },
         });

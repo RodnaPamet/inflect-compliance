@@ -4406,13 +4406,15 @@ enum ErpBillMatchState {
 }
 
 /// Where an ERP sales order stands (P25.3a). PARTIALLY_DISPATCHED and
-/// DISPATCHED are written by the stock journal alone.
+/// DISPATCHED are written by the stock journal alone. CLOSED: what is left of
+/// it is not wanted; what was sent may still come back.
 enum ErpSalesOrderStatus {
   DRAFT
   CONFIRMED
   PARTIALLY_DISPATCHED
   DISPATCHED
   CANCELLED
+  CLOSED
 
   @@schema("public")
 }

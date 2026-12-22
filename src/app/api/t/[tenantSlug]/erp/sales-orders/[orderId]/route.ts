@@ -17,7 +17,7 @@ export const GET = withApiErrorHandling(
 
 /** Write a draft again, whole, as its next revision (P25.3d2). */
 export const PUT = withApiErrorHandling(
-    requirePermission<Params>('erp_accounting.accounting_manage', async (req: NextRequest, { params }, ctx) => {
+    requirePermission<Params>('erp_inventory.sales', async (req: NextRequest, { params }, ctx) => {
         const { orderId } = await params;
         const body = ErpSalesOrderUpdateBody.parse(await req.json());
         return jsonResponse(await updateErpSalesOrder(ctx, orderId, body));

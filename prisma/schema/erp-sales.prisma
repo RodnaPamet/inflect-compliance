@@ -61,12 +61,24 @@ model ErpSalesOrder {
   lineCount         Int
   /// The sum of its lines, in minor units, without VAT.
   netMinor          Int
+  /// Who wrote the current revision; null while it is the first, the author's.
+  revisedByUserId   String?
   confirmedByUserId String?
   confirmedAt       DateTime?
+  /// The rule the confirmation was made under: AUTHOR_ALLOWED or SECOND_PERSON.
+  confirmRule       String?
   /// Why it was cancelled: a closed code.
   cancelCode        String?
   cancelledByUserId String?
   cancelledAt       DateTime?
+  /// Why what was left of it was not wanted: a closed code. OTHER has a note.
+  closeCode         String?
+  /// Encrypted (`ENCRYPTED_FIELDS`), and in no audit row.
+  orderClosingNote  String?
+  closedByUserId    String?
+  closedAt          DateTime?
+  closeCommandId    String?
+  closeCommandHash  String?
   createdByUserId   String
   commandId         String
   commandHash       String
@@ -79,6 +91,7 @@ model ErpSalesOrder {
 
   @@unique([tenantId, id])
   @@unique([tenantId, orderNumber])
+  @@unique([tenantId, closeCommandId])
   @@unique([tenantId, commandId])
   @@index([tenantId, status, createdAt])
   @@index([tenantId, customerId, createdAt])

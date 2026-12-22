@@ -6,7 +6,7 @@
 import { ErpDeliveryOutcomeKind, ErpSalesOrderStatus } from '@prisma/client';
 import { quantityOf } from '@/lib/erp/quantity';
 import {
-    ERP_DELIVERY_OUTCOMES, ERP_OUTLET_REF, ERP_SALES_ORDER_OPEN, ERP_SALES_ORDER_STATUSES, ERP_SHOP_ID, byExpiry, regimeDaysInMonth,
+    ERP_DELIVERY_OUTCOMES, ERP_OUTLET_REF, ERP_SALES_ORDER_OPEN, ERP_SALES_ORDER_STATUSES, ERP_SHOP_ID, ERP_SALES_ORDER_TAKES_BACK, byExpiry, regimeDaysInMonth, salesConfirmRefusal, salesConfirmRuleOf,
     salesLineFigures, salesLineOutstanding, salesLineReturnable, salesOrderLabel, salesStepAllowed, takeReserved, type HeldReservation,
 } from '@/lib/erp/sales-orders';
 
@@ -23,11 +23,23 @@ describe('an order', () => {
         expect([...ERP_DELIVERY_OUTCOMES].sort()).toEqual(Object.values(ErpDeliveryOutcomeKind).sort());
     });
 
-    it('is confirmed from a draft, and cancelled only before anything went out', () => {
-        const from = (step: 'CONFIRM' | 'CANCEL') => ERP_SALES_ORDER_STATUSES.filter((s) => salesStepAllowed(step, s));
+    it('is confirmed from a draft, cancelled only before anything went out, and closed only while something is left', () => {
+        const from = (step: 'CONFIRM' | 'CANCEL' | 'CLOSE') => ERP_SALES_ORDER_STATUSES.filter((s) => salesStepAllowed(step, s));
         expect(from('CONFIRM')).toEqual(['DRAFT']);
         expect(from('CANCEL')).toEqual(['DRAFT', 'CONFIRMED']);
-        expect(ERP_SALES_ORDER_STATUSES.filter((s) => !ERP_SALES_ORDER_OPEN.includes(s))).toEqual(['DRAFT', 'CANCELLED']);
+        expect(from('CLOSE')).toEqual(['CONFIRMED', 'PARTIALLY_DISPATCHED']);
+        expect(ERP_SALES_ORDER_STATUSES.filter((s) => !ERP_SALES_ORDER_OPEN.includes(s))).toEqual(['DRAFT', 'CANCELLED', 'CLOSED']);
+        expect(ERP_SALES_ORDER_STATUSES.filter((s) => !ERP_SALES_ORDER_TAKES_BACK.includes(s))).toEqual(['DRAFT', 'CANCELLED']);
+    });
+
+    it('is confirmed by its author, or by an approver who wrote neither it nor its last edit', () => {
+        const order = { createdByUserId: 'author', revisedByUserId: 'editor' };
+        const refusals = (secondPerson: boolean, mayApprove: boolean) =>
+            ['author', 'editor', 'other'].map((userId) => salesConfirmRefusal(salesConfirmRuleOf(secondPerson), { userId, mayApprove }, order));
+        expect(refusals(false, false)).toEqual([null, null, null]);
+        expect(refusals(true, true)).toEqual(['WROTE_IT', 'WROTE_IT', null]);
+        expect(refusals(true, false)).toEqual(['WROTE_IT', 'WROTE_IT', 'NOT_AN_APPROVER']);
+        expect(salesConfirmRefusal('SECOND_PERSON', { userId: 'other', mayApprove: true }, { createdByUserId: 'author', revisedByUserId: null })).toBeNull();
     });
 
     it('is rewritten only while it is a draft', () => {
@@ -43,7 +55,12 @@ describe('what a line still has to send', () => {
     it('is what was ordered, less what went out and did not come back undelivered', () => {
         const line = (dispatchedQuantity: string, undeliveredQuantity: string) => ({ baseQuantity: '6', dispatchedQuantity, undeliveredQuantity });
         expect([line('0', '0'), line('6', '0'), line('6', '2'), line('8', '2')].map((l) => salesLineOutstanding(l))).toEqual([q('6'), q('0'), q('2'), q('0')]);
-        expect(salesLineFigures(line('1.5', '0'), q('0.000001'))).toEqual({ outstandingQuantity: '4.5', reservedQuantity: '0.000001', unreservedQuantity: '4.499999' });
+        expect(salesLineFigures(line('1.5', '0'), q('0.000001'), false)).toEqual({ notSentQuantity: '0', outstandingQuantity: '4.5', reservedQuantity: '0.000001', unreservedQuantity: '4.499999' });
+    });
+
+    it('is nothing once the order is closed: what was left is not sent, and not outstanding', () => {
+        const line = { baseQuantity: '6', dispatchedQuantity: '4', undeliveredQuantity: '1' };
+        expect(salesLineFigures(line, q('0'), true)).toEqual({ notSentQuantity: '3', outstandingQuantity: '0', reservedQuantity: '0', unreservedQuantity: '0' });
     });
 });
 

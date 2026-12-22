@@ -1,8 +1,8 @@
 /**
  * P25.3d2 — what a sales order's screen offers whom. The affordances ask the
- * keys and the steps the usecases ask: orders are the accounting key's and a
+ * keys and the steps the usecases ask: orders are the sales key's and a
  * person's, stock is the warehouse key's, and held stock is let go before an
- * order is cancelled. The desk's reads run in
+ * order is cancelled or closed, and who confirms follows the workspace's rule. The desk's reads run in
  * `tests/integration/erp-sales-order-edits.test.ts`.
  */
 let stockWritesActive = true;
@@ -15,16 +15,17 @@ jest.mock('@/lib/erp/stock-brake', () => ({
 import type { RequestContext } from '@/app-layer/types';
 import { salesOrderAffordances } from '@/app-layer/usecases/erp/sales-order-desk';
 import type { ErpSalesOrderView } from '@/app-layer/usecases/erp/sales-orders';
+import type { ErpSalesConfirmRule } from '@/lib/erp/sales-orders';
 import { makeRequestContext } from '../../helpers/make-context';
 
-function ctxWith(keys: { orders?: boolean; warehouse?: boolean }, overrides: Partial<RequestContext> = {}): RequestContext {
+function ctxWith(keys: { orders?: boolean; warehouse?: boolean; approve?: boolean }, overrides: Partial<RequestContext> = {}): RequestContext {
     const base = makeRequestContext('EDITOR', { userId: 'u-1', tenantId: 't-1', ...overrides });
     return {
         ...base,
         appPermissions: {
             ...base.appPermissions,
-            erp_accounting: { ...base.appPermissions.erp_accounting, view: true, accounting_manage: keys.orders === true },
-            erp_inventory: { ...base.appPermissions.erp_inventory, view: true, warehouse: keys.warehouse === true },
+            erp_accounting: { ...base.appPermissions.erp_accounting, view: true, accounting_manage: false },
+            erp_inventory: { ...base.appPermissions.erp_inventory, view: true, warehouse: keys.warehouse === true, sales: keys.orders === true, approve: keys.approve === true },
         },
     };
 }
@@ -35,11 +36,11 @@ const FIGURES = {
 };
 
 function order(status: ErpSalesOrderView['status'], figures: Partial<typeof FIGURES> = {}): ErpSalesOrderView {
-    return { status, lines: [{ ...FIGURES, ...figures }] } as unknown as ErpSalesOrderView;
+    return { status, createdByUserId: 'u-1', revisedByUserId: null, lines: [{ ...FIGURES, ...figures }] } as unknown as ErpSalesOrderView;
 }
 
-const offered = (ctx: RequestContext, o: ErpSalesOrderView) =>
-    Object.entries(salesOrderAffordances(ctx, o)).filter(([, on]) => on).map(([act]) => act).sort();
+const offered = (ctx: RequestContext, o: ErpSalesOrderView, rule: ErpSalesConfirmRule = 'AUTHOR_ALLOWED') =>
+    Object.entries(salesOrderAffordances(ctx, o, rule)).filter(([, on]) => on === true).map(([act]) => act).sort();
 
 const seller = ctxWith({ orders: true });
 const keeper = ctxWith({ warehouse: true });
@@ -54,18 +55,37 @@ describe('salesOrderAffordances', () => {
         expect(offered(keeper, order('DRAFT')).filter((a) => a !== 'recordOutcome')).toEqual([]);
     });
 
-    it('offers a confirmed order to the warehouse to hold, and to the seller to cancel', () => {
-        expect(offered(seller, order('CONFIRMED'))).toEqual(['cancel']);
+    it('offers a confirmed order to the warehouse to hold, and to the seller to cancel or close', () => {
+        expect(offered(seller, order('CONFIRMED'))).toEqual(['cancel', 'close']);
         expect(offered(keeper, order('CONFIRMED'))).toEqual(['recordOutcome', 'reserve']);
     });
 
-    it('asks for held stock to be let go before the order is cancelled', () => {
+    it('asks for held stock to be let go before the order is cancelled or closed', () => {
         const held = order('CONFIRMED', { reservedQuantity: '10', unreservedQuantity: '0' });
-        expect(offered(seller, held)).toEqual(['releaseBeforeCancel']);
+        expect(offered(seller, held)).toEqual(['releaseBeforeCancel', 'releaseBeforeClose']);
         expect(offered(keeper, held)).toEqual(['dispatch', 'recordOutcome', 'release']);
     });
 
-    it('never offers a sent order to be edited or cancelled', () => {
+    it('offers a confirmation as the workspace’s rule decides it, and says why not', () => {
+        const other = ctxWith({ orders: true, approve: true }, { userId: 'u-2' });
+        const draft = order('DRAFT');
+        expect([seller, other].map((ctx) => salesOrderAffordances(ctx, draft, 'AUTHOR_ALLOWED').confirm)).toEqual([true, true]);
+        const asked = [ctxWith({ orders: true, approve: true }), ctxWith({ orders: true }, { userId: 'u-2' }), other]
+            .map((ctx) => salesOrderAffordances(ctx, draft, 'SECOND_PERSON'));
+        expect(asked.map((c) => [c.confirm, c.confirmRefusal, c.confirmRule])).toEqual([
+            [false, 'WROTE_IT', 'SECOND_PERSON'], [false, 'NOT_AN_APPROVER', 'SECOND_PERSON'], [true, null, 'SECOND_PERSON'],
+        ]);
+        expect(salesOrderAffordances(other, order('CONFIRMED'), 'SECOND_PERSON').confirmRule).toBeNull();
+    });
+
+    it('closes a partly sent order, and takes back from a closed one without holding or sending more', () => {
+        const part = { unreservedQuantity: '4', dispatchedQuantity: '6', deliveredQuantity: '2' };
+        expect(offered(seller, order('PARTIALLY_DISPATCHED', part))).toEqual(['close']);
+        expect(offered(seller, order('CLOSED', { ...part, unreservedQuantity: '0' }))).toEqual([]);
+        expect(offered(keeper, order('CLOSED', { ...part, unreservedQuantity: '0' }))).toEqual(['recordOutcome', 'returnFromCustomer', 'returnUndelivered']);
+    });
+
+    it('never offers a sent order to be edited, cancelled or closed', () => {
         const sent = order('DISPATCHED', { unreservedQuantity: '0', dispatchedQuantity: '10', undispatchedQuantity: '0' });
         expect(offered(seller, sent)).toEqual([]);
     });

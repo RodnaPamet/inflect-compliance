@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
  * ERP's sales orders (Inflect Business P25.3d2), newest first, by the status
  * in the URL. The first page is read here through the usecase the API uses;
  * the browser then asks the API for the same list. Writing an order takes the
- * accountant's key and a person; the customers it is written for are read
+ * sales key and a person; the customers it is written for are read
  * under the books' own key, so the button needs both.
  */
 export default async function ErpSalesOrdersPage({
@@ -40,8 +40,9 @@ export default async function ErpSalesOrdersPage({
             initialPath={salesOrderListPath(status)}
             initialFilters={status ? { status } : {}}
             initialOrderId={order && isErpRecordId(order) ? order : null}
-            canCreate={holdsErpKey(ctx, 'accounting_manage') && holdsErpKey(ctx, 'view') && isErpPerson(ctx)}
+            canCreate={holdsErpInventoryKey(ctx, 'sales') && holdsErpKey(ctx, 'view') && isErpPerson(ctx)}
             canManageOutlets={holdsErpInventoryKey(ctx, 'manage')}
+            canSetConfirmRule={holdsErpInventoryKey(ctx, 'manage') && isErpPerson(ctx)}
         />
     );
 }

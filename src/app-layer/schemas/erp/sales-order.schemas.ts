@@ -5,7 +5,7 @@
  * decimal text, never a JSON number.
  */
 import { z } from 'zod';
-import { ERP_DELIVERY_OUTCOMES, ERP_SALES_CANCEL_CODES, ERP_SALES_LINES_MAX, ERP_SALES_ORDER_STATUSES } from '@/lib/erp/sales-orders';
+import { ERP_DELIVERY_OUTCOMES, ERP_SALES_CANCEL_CODES, ERP_SALES_CLOSE_CODES, ERP_SALES_CLOSING_NOTE_MAX, ERP_SALES_LINES_MAX, ERP_SALES_ORDER_STATUSES } from '@/lib/erp/sales-orders';
 
 const STOCK_LINES_MAX = 1000;
 const id = z.string().min(1).max(64);
@@ -69,6 +69,10 @@ export const ErpSalesOrderCreateBody = z.object({ commandId, ...orderContent }).
 export const ErpSalesOrderUpdateBody = z.object({ expectedVersion: version, ...orderContent }).strict();
 export const ErpSalesOrderConfirmBody = z.object({ expectedVersion: version }).strict();
 export const ErpSalesOrderCancelBody = z.object({ expectedVersion: version, cancelCode: z.enum(ERP_SALES_CANCEL_CODES) }).strict();
+/** `note` is required for OTHER; the usecase says so. */
+export const ErpSalesOrderCloseBody = z
+    .object({ expectedVersion: version, closeCode: z.enum(ERP_SALES_CLOSE_CODES), note: z.string().max(ERP_SALES_CLOSING_NOTE_MAX).nullable().optional(), commandId })
+    .strict();
 
 export const ErpSalesOrderListQuery = z
     .object({

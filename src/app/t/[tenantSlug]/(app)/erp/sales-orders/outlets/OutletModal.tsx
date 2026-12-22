@@ -14,7 +14,7 @@ import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { ActDialog } from '../ActDialog';
+import { ActModal } from '../../_shared/ActModal';
 import { outletChange, outletFormOf, outletMissing, type OutletForm, type OutletRow } from '../sales-orders-ui';
 import { useOrderAct, type OrderActProps } from '../use-order-act';
 
@@ -37,13 +37,12 @@ export function OutletModal({ outlet, ...act }: OrderActProps & { /** Null adds 
     }
 
     return (
-        <ActDialog
+        <ActModal
             id="erp-outlet-form"
             title={outlet ? t('erp.salesOrders.outlets.editTitle', { outlet: outlet.outletRef }) : t('erp.salesOrders.outlets.newTitle')}
             description={t('erp.salesOrders.outlets.formDescription')}
-            confirmLabel={outlet ? t('erp.salesOrders.form.saveEdit') : t('erp.salesOrders.outlets.saveNew')}
-            saving={saving}
-            error={error}
+            confirm={outlet ? t('erp.salesOrders.form.saveEdit') : t('erp.salesOrders.outlets.saveNew')}
+            act={{ saving, error }}
             onClose={act.onClose}
             onConfirm={submit}
         >
@@ -76,6 +75,6 @@ export function OutletModal({ outlet, ...act }: OrderActProps & { /** Null adds 
                     </RadioGroup>
                 </FormField>
             )}
-        </ActDialog>
+        </ActModal>
     );
 }

@@ -52,6 +52,8 @@ model ErpPurchasingPolicy {
   priceToleranceBp     Int      @default(0)
   /// Minor units of the order's currency.
   amountToleranceMinor Int      @default(0)
+  /// While true, whoever wrote a sales order does not confirm it (P25.3e).
+  salesOrderSecondPerson Boolean @default(false)
   version              Int      @default(1)
   updatedByUserId      String?
   createdAt            DateTime @default(now())

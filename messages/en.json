@@ -6385,7 +6385,8 @@
         "filings_manage": "Keep the NRA authority register",
         "warehouse": "Do warehouse work",
         "purchasing": "Write purchase orders",
-        "recall": "Recall"
+        "recall": "Recall",
+        "sales": "Write and confirm sales orders"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -9511,7 +9512,7 @@
       "admin": "Admin",
       "erp": "ERP (restricted)",
       "erp_accounting": "ERP accounting",
-      "erp_inventory": "ERP inventory and purchasing",
+      "erp_inventory": "ERP inventory, purchasing and sales orders",
       "crm": "CRM",
       "agent_memory": "Agent memory"
     },
@@ -21923,7 +21924,8 @@
       "ERP_SALES_ORDER_EDITED": "Sales order edited",
       "ERP_SALES_ORDER_CONFIRMED": "Sales order confirmed",
       "ERP_SALES_ORDER_CANCELLED": "Sales order cancelled",
-      "ERP_DELIVERY_OUTCOME_RECORDED": "Delivery outcome recorded"
+      "ERP_DELIVERY_OUTCOME_RECORDED": "Delivery outcome recorded",
+      "ERP_SALES_ORDER_CLOSED": "Sales order closed"
     },
     "entity": {
       "access_review": "Access review",
@@ -28714,10 +28716,8 @@
         "emptyDesc": "An order appears here as soon as it is written.",
         "emptyMatchingTitle": "No matching sales orders",
         "emptyMatchingDesc": "Try a different status.",
-        "showMore": "Show more",
         "loadFailed": "This could not be read. Try again.",
         "sendFailed": "This could not be saved. Try again: sending it twice records it once.",
-        "dismiss": "Cancel",
         "notShown": "Not found",
         "lineText": "{line}. {item}",
         "stockNote": "Sending goods moves stock. An invoice does not, and sending goods does not issue one.",
@@ -28731,7 +28731,8 @@
           "CONFIRMED": "Confirmed",
           "PARTIALLY_DISPATCHED": "Partly sent",
           "DISPATCHED": "Sent",
-          "CANCELLED": "Cancelled"
+          "CANCELLED": "Cancelled",
+          "CLOSED": "Closed"
         },
         "col": {
           "order": "Order",
@@ -28750,7 +28751,9 @@
           "unitPrice": "Unit price without VAT",
           "vatPercent": "VAT rate, %",
           "confirmedAt": "Confirmed",
-          "cancelled": "Cancelled"
+          "cancelled": "Cancelled",
+          "closed": "Closed",
+          "closingNote": "Closing note"
         },
         "sheet": {
           "title": "Order {order}",
@@ -28765,7 +28768,8 @@
           "release": "Release",
           "returnFromCustomer": "Customer return",
           "returnUndelivered": "Undelivered return",
-          "cancel": "Cancel order"
+          "cancel": "Cancel order",
+          "close": "Close order"
         },
         "done": {
           "edit": "Order changed.",
@@ -28776,7 +28780,8 @@
           "returnFromCustomer": "Customer return recorded.",
           "returnUndelivered": "Undelivered return recorded.",
           "cancel": "Order cancelled.",
-          "outcome": "Delivery result recorded."
+          "outcome": "Delivery result recorded.",
+          "close": "Order closed."
         },
         "lines": {
           "title": "Lines",
@@ -28789,7 +28794,8 @@
           "returned": "Returned",
           "undelivered": "Undelivered",
           "toSend": "Still to send",
-          "notReserved": "{quantity} not reserved"
+          "notReserved": "{quantity} not reserved",
+          "notSent": "Not sent"
         },
         "total": {
           "net": "Net",
@@ -28852,7 +28858,17 @@
           "title": "Confirm order {order}",
           "description": "Agree the order with the customer.",
           "submit": "Confirm order",
-          "effect": "A confirmed order can no longer be edited. Goods can then be reserved and sent."
+          "effect": "A confirmed order can no longer be edited. Goods can then be reserved and sent.",
+          "who": {
+            "AUTHOR_ALLOWED": "Whoever writes an order may confirm it.",
+            "SECOND_PERSON": "A second person confirms orders here: an approver who wrote neither the order nor its last edit.",
+            "WROTE_IT": "A second person confirms orders here. You wrote this one or its last edit, so an approver other than you confirms it.",
+            "NOT_AN_APPROVER": "A second person confirms orders here, and it has to be an approver. You are not one."
+          },
+          "under": {
+            "AUTHOR_ALLOWED": "the author could confirm it",
+            "SECOND_PERSON": "confirmed by a second person"
+          }
         },
         "cancel": {
           "title": "Cancel order {order}",
@@ -29041,6 +29057,32 @@
             "shopForRegime": "The alternative regime needs the e-shop’s number.",
             "regimeOrder": "The regime ends on or after the day it starts."
           }
+        },
+        "closeCode": {
+          "NOT_WANTED": "The customer no longer wants the rest",
+          "NOT_AVAILABLE": "The rest cannot be supplied",
+          "OTHER": "Another cause"
+        },
+        "close": {
+          "title": "Close order {order}",
+          "description": "What was not sent is no longer wanted. A closed order cannot be opened again.",
+          "submit": "Close order",
+          "keep": "Keep order",
+          "code": "Why",
+          "needCode": "Choose why the order is closed.",
+          "note": "Note",
+          "needNote": "Say in a note why the rest is not wanted.",
+          "releaseFirst": "Goods are reserved for this order. Release them before closing it."
+        },
+        "confirmRule": {
+          "action": "Who confirms",
+          "title": "Who confirms a sales order",
+          "description": "The rule applies to orders confirmed from now on.",
+          "submit": "Save",
+          "second": "A second person confirms sales orders",
+          "secondHelp": "An approver confirms each order, and never one they wrote or last edited.",
+          "authorHelp": "Whoever writes an order may confirm it.",
+          "done": "Saved who confirms sales orders."
         }
       },
       "inventory": {

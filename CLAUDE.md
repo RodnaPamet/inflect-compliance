@@ -7029,6 +7029,32 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (one route surface never imports another's), and every outcome badge is
   keyed on the server's `CrmTemplateApplicationOutcome`, so a new outcome
   fails tsc.
+- **ERP's stock, purchasing and sales orders** (P25, `erp-stock.prisma`,
+  `erp-purchasing.prisma`, `erp-sales.prisma`, `usecases/erp/`, notes
+  `docs/implementation-notes/2026-12-22-erp-*.md`). Stock is an append-only
+  journal with ONE writer, `postStockMovementInTx` (`stock-journal.ts`);
+  balances, reservations, serial receipts, cost events and every counter and
+  receiving or dispatching status on an order are written by the journal's
+  line triggers, never by code. Quantities are decimal text computed only in
+  `src/lib/erp/quantity.ts`, and one that does not convert exactly is
+  refused. A warehouse is written by one system at a time; an ERP window
+  opens, and a movement is corrected or undone, only as a two-person act.
+  Keys are `erp_inventory.*`: `view`, `warehouse` (moves stock), `purchasing`,
+  `sales` (writes, confirms, cancels and closes sales orders: OWNER, ADMIN and
+  EDITOR, a person, in no API-key scope), `manage` and `approve` (OWNER and
+  ADMIN). A purchase order is approved by somebody who neither wrote nor
+  submitted it. A SALES ORDER is confirmed by whoever writes it, unless the
+  workspace asks a second person (`ErpPurchasingPolicy.salesOrderSecondPerson`,
+  off by default, set by a person holding `manage` on the sales orders page):
+  then by an `approve` holder who wrote neither the order nor its last edit.
+  The rule is read under the shared advisory lock
+  `erp-sales-confirm-rule:<tenant>`, which a change of it takes alone, the
+  confirmation records it (`confirmRule`), and the trigger
+  `erp_sales_order_guard` holds both. An order sends only what is reserved for
+  its own line; CLOSED ends one whose rest is not wanted (nothing still
+  reserved, a closed reason), final for reserving and sending while returns,
+  outcomes and undoing a dispatch stay possible. An invoice moves no stock,
+  and a sales order shows no purchase cost.
 - **Commercial rights are an organization's, per offer, and grant nothing**
   (P12.1a, `prisma/schema/modules.prisma` `OrganizationModuleSubscription` /
   `ModuleBillingEvent`, `src/lib/billing/module-plans.ts`,

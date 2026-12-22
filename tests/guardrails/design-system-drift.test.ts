@@ -341,11 +341,11 @@ const MIGRATED_PAGES = [
     'erp/journals/[journalId]/ReverseJournalModal.tsx',
     // Inflect Business P25.3d2 — the sales order screens: the orders list and
     // sheet, the month's deliveries, the outlets.
-    'erp/sales-orders/ActDialog.tsx',
     'erp/sales-orders/CancelOrderModal.tsx',
+    'erp/sales-orders/CloseOrderModal.tsx',
     'erp/sales-orders/ConfirmOrderModal.tsx',
+    'erp/sales-orders/ConfirmRuleModal.tsx',
     'erp/sales-orders/HeldStockModal.tsx',
-    'erp/sales-orders/LoadMoreFooter.tsx',
     'erp/sales-orders/OutcomeModal.tsx',
     'erp/sales-orders/PlaceFields.tsx',
     'erp/sales-orders/RecordPicker.tsx',
@@ -367,7 +367,6 @@ const MIGRATED_PAGES = [
     'erp/sales-orders/sales-orders-ui.ts',
     'erp/sales-orders/use-order-act.ts',
     'erp/sales-orders/use-filter-defs.ts',
-    'erp/sales-orders/use-paged-list.ts',
     // P25.2c: stock, the clerk's warehouse page and what they share.
     'erp/_shared/ActModal.tsx',
     'erp/_shared/ItemPicker.tsx',

@@ -230,7 +230,7 @@ describe('supplier terms and the purchasing policy', () => {
     });
 
     it('tolerates nothing until a policy is written, and names the version it changes', async () => {
-        expect(await getErpPurchasingPolicy(auditor)).toEqual({ quantityToleranceBp: 0, priceToleranceBp: 0, amountToleranceMinor: 0, version: 0, updatedAt: null });
+        expect(await getErpPurchasingPolicy(auditor)).toEqual({ quantityToleranceBp: 0, priceToleranceBp: 0, amountToleranceMinor: 0, salesOrderSecondPerson: false, version: 0, updatedAt: null });
         const values = { quantityToleranceBp: 0, priceToleranceBp: 200, amountToleranceMinor: 500 };
         const results = await Promise.all([1, 2, 3].map(() => reasonOf(setErpPurchasingPolicy(owner, { expectedVersion: 0, ...values }))));
         expect(results.sort()).toEqual(['ERP_STALE_VERSION', 'ERP_STALE_VERSION', 'resolved']);

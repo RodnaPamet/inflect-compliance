@@ -9,7 +9,7 @@ type Params = { tenantSlug: string; orderId: string };
 
 /** Cancel an order nothing is out on, with a reason from the list (P25.3a). */
 export const POST = withApiErrorHandling(
-    requirePermission<Params>('erp_accounting.accounting_manage', async (req: NextRequest, { params }, ctx) => {
+    requirePermission<Params>('erp_inventory.sales', async (req: NextRequest, { params }, ctx) => {
         const { orderId } = await params;
         const body = ErpSalesOrderCancelBody.parse(await req.json());
         return jsonResponse(await cancelErpSalesOrder(ctx, orderId, body));

@@ -1,7 +1,7 @@
 /**
  * ERP's own sales orders (Inflect Business P25.3a): what a customer ordered
- * from one warehouse, with no CRM behind it. Drafted, confirmed, cancelled
- * and read here; its stock is `sales-order-stock.ts`, and what became of each
+ * from one warehouse, with no CRM behind it. Drafted, confirmed, cancelled,
+ * closed and read here; its stock is `sales-order-stock.ts`, and what became of each
  * delivery is `delivery-outcomes.ts`.
  *
  * Rules a careless edit undoes:
@@ -14,10 +14,16 @@
  *   nobody's, so every read of an order's lines names the current revision.
  *   A confirmed order says one thing to ship and to invoice.
  * - How much of a line went out is the triggers', never a write here.
- * - Drafting, editing, confirming and cancelling take `erp_accounting.accounting_manage`
- *   as a person, the key ERP's sales documents take: an order is a price
- *   agreed with a customer. Reads take `erp_inventory.view` and carry the
- *   selling price, never what the goods cost.
+ * - Every write here takes `erp_inventory.sales`, as a person: an order is a
+ *   price agreed with a customer. Reads take `erp_inventory.view` and carry
+ *   the selling price, never what the goods cost.
+ * - Whoever writes an order may confirm it, unless the workspace asks a
+ *   second person (`ErpPurchasingPolicy.salesOrderSecondPerson`). The rule is
+ *   read in the confirming transaction under the lock a change of it takes
+ *   alone, is recorded on the order, and the trigger decides it again.
+ * - Closing is for a remainder nobody wants. It is final for holding and
+ *   sending, and what was sent may still come back. Its note is encrypted and
+ *   is in no audit row.
  *
  * @module usecases/erp/sales-orders
  */
@@ -25,7 +31,8 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { sanitizePlainText } from '@/lib/security/sanitize';
+import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { ERP_MAX_MINOR } from '@/lib/erp/ledger';
 import { erpCurrency } from '@/lib/erp/normalize';
@@ -33,20 +40,28 @@ import { planPurchaseLine, purchaseTotals, type PlannedPurchaseLine, type Purcha
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import {
     ERP_SALES_CANCEL_CODES,
+    ERP_SALES_CLOSE_CODES,
+    ERP_SALES_CLOSING_NOTE_MAX,
     ERP_SALES_LINES_MAX,
+    salesConfirmRefusal,
+    salesConfirmRuleOf,
     salesLineFigures,
     salesOrderLabel,
     salesStepAllowed,
+    type ErpSalesConfirmRule,
     type ErpSalesOrderStatusCode,
 } from '@/lib/erp/sales-orders';
 import { salesOrderAffordances, salesOrderDeskInTx, salesOrderListLabelsInTx } from './sales-order-desk';
 import { runStockTx } from './stock-journal';
 import { cleanStockReference } from './stock-movements';
 import { readOutletInTx } from './outlets';
+import { readErpPurchasingPolicyInTx } from './supplier-terms';
 import {
     assertErpCommandId,
     assertErpInventory,
-    assertErpPerson,
+    assertErpInventoryPerson,
+    holdsErpInventoryKey,
+    recordErpDenial,
     erpFingerprint,
     erpPageSize,
     erpStaleVersion,
@@ -82,8 +97,9 @@ export interface ErpSalesOrderInput {
 
 const orderSelect = {
     id: true, orderNumber: true, customerId: true, warehouseId: true, customerOrderRef: true, outletId: true, outletRef: true,
-    outletShopId: true, orderedDay: true, currency: true, status: true, revision: true, lineCount: true, netMinor: true, confirmedByUserId: true,
-    confirmedAt: true, cancelCode: true, cancelledByUserId: true, cancelledAt: true, createdByUserId: true, version: true, createdAt: true,
+    outletShopId: true, orderedDay: true, currency: true, status: true, revision: true, lineCount: true, netMinor: true, revisedByUserId: true,
+    confirmedByUserId: true, confirmedAt: true, confirmRule: true, cancelCode: true, cancelledByUserId: true, cancelledAt: true, closeCode: true,
+    orderClosingNote: true, closedByUserId: true, closedAt: true, createdByUserId: true, version: true, createdAt: true,
 } satisfies Prisma.ErpSalesOrderSelect;
 export type SalesOrderRow = Prisma.ErpSalesOrderGetPayload<{ select: typeof orderSelect }>;
 
@@ -142,7 +158,7 @@ export async function salesOrderViewInTx(db: PrismaTx, ctx: RequestContext, orde
     const { vatMinor, grossMinor, byRate } = purchaseTotals(lines);
     return {
         ...salesOrderSummary(order), vatMinor, grossMinor, byRate,
-        lines: lines.map((l) => ({ ...l, ...salesLineFigures(l, reserved.get(l.id) ?? BigInt(0)) })),
+        lines: lines.map((l) => ({ ...l, ...salesLineFigures(l, reserved.get(l.id) ?? BigInt(0), order.status === 'CLOSED') })),
     };
 }
 export type ErpSalesOrderView = Awaited<ReturnType<typeof salesOrderViewInTx>>;
@@ -193,7 +209,7 @@ export async function getErpSalesOrder(ctx: RequestContext, orderId: string) {
             : null;
         return {
             order, movements: await orderMovementsInTx(db, ctx, orderId), invoiceRequests,
-            desk: await salesOrderDeskInTx(db, ctx, order), can: salesOrderAffordances(ctx, order),
+            desk: await salesOrderDeskInTx(db, ctx, order), can: salesOrderAffordances(ctx, order, await confirmRuleInTx(db, ctx)),
         };
     });
 }
@@ -330,7 +346,7 @@ async function writeLinesInTx(db: PrismaTx, ctx: RequestContext, orderId: string
 
 /** Draft an order. The same command answers with the order it wrote. */
 export async function createErpSalesOrder(ctx: RequestContext, input: ErpSalesOrderInput & { commandId: string }) {
-    await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesOrder');
+    await assertErpInventoryPerson(ctx, 'sales', 'ErpSalesOrder');
     const commandId = assertErpCommandId(input.commandId);
     const content = cleanOrder(input);
     const commandHash = erpFingerprint(content);
@@ -389,13 +405,13 @@ async function moveOrder(db: PrismaTx, ctx: RequestContext, order: SalesOrderRow
  * revision, priced as the records read now. A confirmed order is not edited.
  */
 export async function updateErpSalesOrder(ctx: RequestContext, orderId: string, input: ErpSalesOrderInput & { expectedVersion: number }): Promise<ErpSalesOrderView> {
-    await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesOrder', orderId);
+    await assertErpInventoryPerson(ctx, 'sales', 'ErpSalesOrder', orderId);
     const content = cleanOrder(input);
     return runInTenantContext(ctx, async (db) => {
         const before = await readForStep(db, ctx, orderId, input.expectedVersion, 'EDIT');
         const { columns, lines } = await priceOrderInTx(db, ctx, content);
         const revision = before.revision + 1;
-        await moveOrder(db, ctx, before, { ...columns, revision });
+        await moveOrder(db, ctx, before, { ...columns, revision, revisedByUserId: ctx.userId });
         await writeLinesInTx(db, ctx, orderId, revision, lines);
         await logEvent(db, ctx, {
             action: 'ERP_SALES_ORDER_EDITED', entityType: 'ErpSalesOrder', entityId: orderId,
@@ -409,17 +425,38 @@ export async function updateErpSalesOrder(ctx: RequestContext, orderId: string, 
     });
 }
 
-/** Confirm a draft: from here on its stock may be reserved and sent. */
+/** The workspace's rule for confirming a sales order, as it stands. */
+async function confirmRuleInTx(db: PrismaTx, ctx: RequestContext): Promise<ErpSalesConfirmRule> {
+    return salesConfirmRuleOf((await readErpPurchasingPolicyInTx(db, ctx.tenantId)).salesOrderSecondPerson);
+}
+
+/**
+ * Confirm a draft: from here on its stock may be reserved and sent. Whoever
+ * wrote it may, unless the workspace asks a second person.
+ */
 export async function confirmErpSalesOrder(ctx: RequestContext, orderId: string, input: { expectedVersion: number }): Promise<ErpSalesOrderView> {
-    await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesOrder', orderId);
+    await assertErpInventoryPerson(ctx, 'sales', 'ErpSalesOrder', orderId);
     return runInTenantContext(ctx, async (db) => {
+        // Shared: confirmations pass each other, and a change of the rule waits
+        // for them (`erp_sales_confirm_rule_lock`) and they for it.
+        await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock_shared(hashtext($1))', `erp-sales-confirm-rule:${ctx.tenantId}`);
+        const confirmRule = await confirmRuleInTx(db, ctx);
         const order = await readForStep(db, ctx, orderId, input.expectedVersion, 'CONFIRM');
+        const refusal = salesConfirmRefusal(confirmRule, { userId: ctx.userId, mayApprove: holdsErpInventoryKey(ctx, 'approve') }, order);
+        if (refusal === 'WROTE_IT') {
+            await recordErpDenial(ctx, 'ErpSalesOrder', orderId, 'ERP_SALES_ORDER_SECOND_PERSON');
+            throw forbidden('This workspace asks a second person to confirm a sales order: somebody who wrote neither it nor its last edit.', { reason: 'ERP_SALES_ORDER_SECOND_PERSON' });
+        }
+        if (refusal === 'NOT_AN_APPROVER') {
+            await recordErpDenial(ctx, 'ErpSalesOrder', orderId, 'ERP_INVENTORY_APPROVE_REQUIRED');
+            throw forbidden('This workspace asks an approver to confirm a sales order.', { reason: 'ERP_INVENTORY_APPROVE_REQUIRED' });
+        }
         await moveOrder(db, ctx, order, {
-            status: 'CONFIRMED', confirmedByUserId: ctx.userId, confirmedAt: new Date(),
+            status: 'CONFIRMED', confirmedByUserId: ctx.userId, confirmedAt: new Date(), confirmRule,
         });
         await logEvent(db, ctx, {
             action: 'ERP_SALES_ORDER_CONFIRMED', entityType: 'ErpSalesOrder', entityId: orderId,
-            detailsJson: { category: 'custom', event: 'erp_sales_order_confirmed', orderNumber: order.orderNumber, netMinor: order.netMinor, currency: order.currency },
+            detailsJson: { category: 'custom', event: 'erp_sales_order_confirmed', orderNumber: order.orderNumber, netMinor: order.netMinor, currency: order.currency, revision: order.revision, confirmRule },
         });
         return salesOrderViewInTx(db, ctx, orderId);
     });
@@ -430,7 +467,7 @@ export async function confirmErpSalesOrder(ctx: RequestContext, orderId: string,
  * for it is released first, by whoever keeps the warehouse (trigger).
  */
 export async function cancelErpSalesOrder(ctx: RequestContext, orderId: string, input: { expectedVersion: number; cancelCode: string }): Promise<ErpSalesOrderView> {
-    await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesOrder', orderId);
+    await assertErpInventoryPerson(ctx, 'sales', 'ErpSalesOrder', orderId);
     if (!(ERP_SALES_CANCEL_CODES as readonly string[]).includes(input.cancelCode)) throw badRequest('A cancellation gives one of the listed reasons.', fieldInvalid('cancelCode'));
     return runStockTx(ctx, async (db) => {
         const order = await readForStep(db, ctx, orderId, input.expectedVersion, 'CANCEL');
@@ -442,5 +479,53 @@ export async function cancelErpSalesOrder(ctx: RequestContext, orderId: string, 
             detailsJson: { category: 'custom', event: 'erp_sales_order_cancelled', orderNumber: order.orderNumber, fromStatus: order.status, cancelCode: input.cancelCode },
         });
         return salesOrderViewInTx(db, ctx, orderId);
+    });
+}
+
+export interface CloseErpSalesOrderInput {
+    expectedVersion: number;
+    closeCode: string;
+    /** Required for OTHER. */
+    note?: string | null;
+    commandId: string;
+}
+
+/**
+ * Close an order whose remainder nobody wants, with a reason from the list.
+ * It holds and sends nothing more, so what is held for it is released first
+ * (trigger); what it sent may still come back, and its outcomes be recorded.
+ */
+export async function closeErpSalesOrder(ctx: RequestContext, orderId: string, input: CloseErpSalesOrderInput): Promise<{ order: ErpSalesOrderView; replayed: boolean }> {
+    await assertErpInventoryPerson(ctx, 'sales', 'ErpSalesOrder', orderId);
+    const commandId = assertErpCommandId(input.commandId);
+    if (!(ERP_SALES_CLOSE_CODES as readonly string[]).includes(input.closeCode)) throw badRequest('Closing an order gives one of the listed reasons.', fieldInvalid('closeCode'));
+    const note = sanitizePlainText(input.note ?? '').trim() || null;
+    if (note !== null && note.length > ERP_SALES_CLOSING_NOTE_MAX) throw badRequest('A closing note is at most 500 characters.', fieldInvalid('note'));
+    if (input.closeCode === 'OTHER' && note === null) throw badRequest('Say in a note why the rest is not wanted.', fieldInvalid('note'));
+    const commandHash = erpFingerprint({ act: 'SALES_ORDER_CLOSE', orderId, closeCode: input.closeCode, note });
+    return runStockTx(ctx, async (db) => {
+        // A repeated command waits for its first, and is then answered by it.
+        await db.$queryRawUnsafe<{ id: string }[]>('SELECT "id" FROM "ErpSalesOrder" WHERE "tenantId" = $1 AND "id" = $2 FOR UPDATE', ctx.tenantId, orderId);
+        const prior = await db.erpSalesOrder.findFirst({ where: { tenantId: ctx.tenantId, closeCommandId: commandId }, select: { id: true, closeCommandHash: true } });
+        if (prior) {
+            if (prior.closeCommandHash !== commandHash) {
+                throw new ConflictError('This command id was used for another sales order.', { reason: 'ERP_SALES_ORDER_COMMAND_REUSED' });
+            }
+            return { order: await salesOrderViewInTx(db, ctx, prior.id), replayed: true };
+        }
+        const order = await readForStep(db, ctx, orderId, input.expectedVersion, 'CLOSE');
+        await moveOrder(db, ctx, order, {
+            status: 'CLOSED', closeCode: input.closeCode, orderClosingNote: note, closedByUserId: ctx.userId, closedAt: new Date(),
+            closeCommandId: commandId, closeCommandHash: commandHash,
+        });
+        const closed = await salesOrderViewInTx(db, ctx, orderId);
+        await logEvent(db, ctx, {
+            action: 'ERP_SALES_ORDER_CLOSED', entityType: 'ErpSalesOrder', entityId: orderId,
+            detailsJson: {
+                category: 'custom', event: 'erp_sales_order_closed', orderNumber: order.orderNumber, fromStatus: order.status, closeCode: input.closeCode,
+                notSent: closed.lines.filter((l) => l.notSentQuantity !== '0').map((l) => ({ lineNo: l.lineNo, quantity: l.notSentQuantity })),
+            },
+        });
+        return { order: closed, replayed: false };
     });
 }

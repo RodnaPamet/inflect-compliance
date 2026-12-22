@@ -14,7 +14,7 @@ import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { stockDayOf } from '@/lib/erp/stock';
-import { ActDialog } from './ActDialog';
+import { ActModal } from '../_shared/ActModal';
 import { PlaceFields, type PlaceChoice } from './PlaceFields';
 import { amountWithin, decimalText, occurredAtOf, salesOrderPath, type SalesOrderDetail } from './sales-orders-ui';
 import { useOrderAct, type OrderActProps } from './use-order-act';
@@ -59,14 +59,13 @@ export function HeldStockModal({ detail, mode, ...act }: OrderActProps & { detai
     }
 
     return (
-        <ActDialog
+        <ActModal
             id={`erp-sales-order-${mode}-dialog`}
             title={t(`erp.salesOrders.${mode}.title`, { order: detail.order.orderLabel })}
             description={t(`erp.salesOrders.${mode}.description`)}
-            confirmLabel={t(`erp.salesOrders.${mode}.submit`)}
+            confirm={t(`erp.salesOrders.${mode}.submit`)}
             size="lg"
-            saving={saving}
-            error={error}
+            act={{ saving, error }}
             onClose={act.onClose}
             onConfirm={submit}
         >
@@ -101,6 +100,6 @@ export function HeldStockModal({ detail, mode, ...act }: OrderActProps & { detai
                     </FormField>
                 </div>
             )}
-        </ActDialog>
+        </ActModal>
     );
 }

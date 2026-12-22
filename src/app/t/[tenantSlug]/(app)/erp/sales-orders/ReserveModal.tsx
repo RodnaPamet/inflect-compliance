@@ -13,7 +13,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { Textarea } from '@/components/ui/textarea';
-import { ActDialog } from './ActDialog';
+import { ActModal } from '../_shared/ActModal';
 import { amountWithin, decimalText, isPositive, salesOrderPath, typedCodes, type SalesOrderDetail } from './sales-orders-ui';
 import { useOrderAct, type OrderActProps } from './use-order-act';
 
@@ -61,14 +61,13 @@ export function ReserveModal({ detail, ...act }: OrderActProps & { detail: Sales
     }
 
     return (
-        <ActDialog
+        <ActModal
             id="erp-sales-order-reserve-dialog"
             title={t('erp.salesOrders.reserve.title', { order: detail.order.orderLabel })}
             description={t('erp.salesOrders.reserve.description')}
-            confirmLabel={t('erp.salesOrders.reserve.submit')}
+            confirm={t('erp.salesOrders.reserve.submit')}
             size="lg"
-            saving={saving}
-            error={error}
+            act={{ saving, error }}
             onClose={act.onClose}
             onConfirm={submit}
         >
@@ -120,6 +119,6 @@ export function ReserveModal({ detail, ...act }: OrderActProps & { detail: Sales
                     );
                 })}
             </ol>
-        </ActDialog>
+        </ActModal>
     );
 }

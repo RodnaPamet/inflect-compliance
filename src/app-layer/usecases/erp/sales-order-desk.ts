@@ -15,10 +15,10 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { dateAsDay } from '@/lib/erp/books';
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
-import { ERP_SALES_ORDER_OPEN, salesLineReturnable, salesStepAllowed } from '@/lib/erp/sales-orders';
+import { ERP_SALES_ORDER_OPEN, ERP_SALES_ORDER_TAKES_BACK, salesConfirmRefusal, salesLineReturnable, salesStepAllowed, type ErpSalesConfirmRule } from '@/lib/erp/sales-orders';
 import { ERP_STOCK_WRITES_ACTIVE } from '@/lib/erp/stock-brake';
 import type { ErpSalesOrderView, SalesOrderRow } from './sales-orders';
-import { holdsErpInventoryKey, holdsErpKey, isErpPerson } from './policy';
+import { holdsErpInventoryKey, isErpPerson } from './policy';
 
 /** The most lots, serial numbers or places one order's read names; more says so. */
 const PLACES_MAX = 1000;
@@ -125,25 +125,34 @@ export async function salesOrderDeskInTx(db: PrismaTx, ctx: RequestContext, orde
 /**
  * What this person may do to the order as it stands: the keys and the steps
  * the usecases ask, so a screen offers what the server would take. The server
- * decides again, on fresh figures and under its locks.
+ * decides again, on fresh figures and under its locks. `confirmRule` is the
+ * workspace's rule for a draft now, and `confirmRefusal` why this person may
+ * not confirm it, so a screen says who may.
  */
-export function salesOrderAffordances(ctx: RequestContext, order: ErpSalesOrderView) {
-    const writes = holdsErpKey(ctx, 'accounting_manage') && isErpPerson(ctx);
+export function salesOrderAffordances(ctx: RequestContext, order: ErpSalesOrderView, confirmRule: ErpSalesConfirmRule) {
+    const writes = holdsErpInventoryKey(ctx, 'sales') && isErpPerson(ctx);
+    const confirms = writes && salesStepAllowed('CONFIRM', order.status);
+    const confirmRefusal = confirms ? salesConfirmRefusal(confirmRule, { userId: ctx.userId, mayApprove: holdsErpInventoryKey(ctx, 'approve') }, order) : null;
     const keeps = holdsErpInventoryKey(ctx, 'warehouse');
     const moves = keeps && ERP_STOCK_WRITES_ACTIVE && ERP_SALES_ORDER_OPEN.includes(order.status);
+    const takesBack = keeps && ERP_STOCK_WRITES_ACTIVE && ERP_SALES_ORDER_TAKES_BACK.includes(order.status);
     const some = (figure: (l: ErpSalesOrderView['lines'][number]) => bigint) => order.lines.some((l) => figure(l) > ZERO);
     const holds = some((l) => quantityOf(l.reservedQuantity));
     return {
         edit: writes && salesStepAllowed('EDIT', order.status),
-        confirm: writes && salesStepAllowed('CONFIRM', order.status),
+        confirm: confirms && confirmRefusal === null,
+        confirmRule: salesStepAllowed('CONFIRM', order.status) ? confirmRule : null,
+        confirmRefusal,
         // Held stock is let go first, by whoever keeps the warehouse.
         cancel: writes && salesStepAllowed('CANCEL', order.status) && !holds,
         releaseBeforeCancel: writes && salesStepAllowed('CANCEL', order.status) && holds,
+        close: writes && salesStepAllowed('CLOSE', order.status) && !holds,
+        releaseBeforeClose: writes && salesStepAllowed('CLOSE', order.status) && holds,
         reserve: moves && some((l) => quantityOf(l.unreservedQuantity)),
         release: moves && holds,
         dispatch: moves && holds,
-        returnFromCustomer: moves && some((l) => salesLineReturnable(l).fromCustomer),
-        returnUndelivered: moves && some((l) => salesLineReturnable(l).undelivered),
+        returnFromCustomer: takesBack && some((l) => salesLineReturnable(l).fromCustomer),
+        returnUndelivered: takesBack && some((l) => salesLineReturnable(l).undelivered),
         recordOutcome: keeps,
     };
 }

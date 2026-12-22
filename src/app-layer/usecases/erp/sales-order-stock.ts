@@ -13,7 +13,8 @@
  *   lines say what nothing is held for. Nothing free at all is a refusal.
  * - `CUSTOMER_RETURN` and `UNDELIVERED_RETURN` are two acts. A customer brings
  *   back what was delivered; a parcel nobody took comes back undelivered, is
- *   never counted as delivered, and may be sent again.
+ *   never counted as delivered, and may be sent again. Both are taken back on
+ *   a CLOSED order too, which holds and sends nothing more.
  * - The figures checked here are read under the locks in the journal's order
  *   (items, warehouse, then the order's row); the trigger
  *   `erp_sales_order_apply_line` refuses again whatever got past.
@@ -25,7 +26,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import { formatQuantity } from '@/lib/erp/quantity';
-import { ERP_SALES_ORDER_OPEN, salesLineOutstanding, salesOrderLabel, takeReserved, type HeldReservation } from '@/lib/erp/sales-orders';
+import { ERP_SALES_ORDER_OPEN, ERP_SALES_ORDER_TAKES_BACK, salesLineOutstanding, salesOrderLabel, takeReserved, type HeldReservation } from '@/lib/erp/sales-orders';
 import { stockCodeOf, stockDayOf, type StockMovementKind } from '@/lib/erp/stock';
 import {
     allocatedLines,
@@ -100,7 +101,8 @@ async function actOnOrder(
         if (prior) return answer(prior, true);
         assertStockWritesActive();
         const { order, lines } = await readSalesOrderInTx(db, ctx, orderId);
-        if (!ERP_SALES_ORDER_OPEN.includes(order.status)) {
+        const open = act.kind === 'CUSTOMER_RETURN' || act.kind === 'UNDELIVERED_RETURN' ? ERP_SALES_ORDER_TAKES_BACK : ERP_SALES_ORDER_OPEN;
+        if (!open.includes(order.status)) {
             throw new ConflictError('No stock moves for this sales order now.', { reason: 'ERP_SALES_ORDER_NOT_OPEN', status: order.status });
         }
         // A draft edited and confirmed between the two reads: the locks taken were for other goods.
