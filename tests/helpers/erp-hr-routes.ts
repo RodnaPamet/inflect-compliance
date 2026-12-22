@@ -165,10 +165,13 @@ export const REACH: Readonly<Record<string, string>> = {
 type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 export const handlers = new Map<string, Handler>();
 
-/** Every handler git lists under the module's employment routes, payroll's apart: those are in `erp-payroll-routes.ts`. */
+/** Folders whose handlers another helper lists: payroll's in `erp-payroll-routes.ts`, the filings' in `erp-filing-routes.ts`. */
+const ELSEWHERE = ['payroll/', 'benefits/', 'declarations/', 'filing-attempts/'].map((f) => `${ROOT}${f}`);
+
+/** Every handler git lists under the module's employment routes. */
 export async function loadHandlers(): Promise<string[]> {
     const found: string[] = [];
-    for (const file of repoRelativeFiles().filter((f) => f.startsWith(ROOT) && !f.startsWith(`${ROOT}payroll/`) && !f.startsWith(`${ROOT}benefits/`) && f.endsWith('/route.ts'))) {
+    for (const file of repoRelativeFiles().filter((f) => f.startsWith(ROOT) && !ELSEWHERE.some((other) => f.startsWith(other)) && f.endsWith('/route.ts'))) {
         const at = file.slice(ROOT.length, -'/route.ts'.length);
         const mod = (await import(`@/app/api/t/[tenantSlug]/erp/hr/${at}/route`)) as Record<string, unknown>;
         for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']) {
