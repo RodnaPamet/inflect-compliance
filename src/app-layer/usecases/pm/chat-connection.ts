@@ -60,7 +60,7 @@ export async function getChatSettings(ctx: RequestContext): Promise<ChatSettings
         return rows.map((r) => ({
             id: r.id,
             provider: r.provider,
-            name: r.nameEncrypted,
+            name: r.workspaceNameEncrypted,
             state: r.state,
             stopReason: r.stopReason,
             connectedAt: r.connectedAt.toISOString(),
@@ -155,7 +155,7 @@ export async function completeSlackConnect(ctx: RequestContext, input: { code: s
 async function storeInstall(ctx: RequestContext, install: { teamId: string; teamName: string; botToken: string; scopes: string[] }): Promise<'connected' | 'disconnecting' | 'in_use' | 'limit'> {
     // The name is another product's text: made plain before it is stored.
     const data = {
-        nameEncrypted: sanitizePlainText(install.teamName).trim().slice(0, 200) || install.teamId,
+        workspaceNameEncrypted: sanitizePlainText(install.teamName).trim().slice(0, 200) || install.teamId,
         tokenEncrypted: install.botToken,
         grantedScopes: install.scopes,
         connectedByUserId: ctx.userId,
@@ -279,7 +279,7 @@ export async function stopChatConnection(input: { tenantId: string; connectionId
             detailsJson: { category: 'status_change', entityName: 'ChatConnection', fromStatus: 'CONNECTED', toStatus: 'REMOVED_AT_PROVIDER' },
             metadata: { provider: 'SLACK', reason },
         });
-        ringChatConnectionStopped(db, ctx, { id: connectionId, name: row.nameEncrypted }, new Date());
+        ringChatConnectionStopped(db, ctx, { id: connectionId, name: row.workspaceNameEncrypted }, new Date());
         logger.info('slack stopped a connection', { component: 'pm-chat', tenantId: input.tenantId, connectionId, reason });
         return 'stopped';
     });
