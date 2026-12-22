@@ -190,6 +190,36 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 12_500,
     },
     { name: 'time: who the Monday reminder asks', methods: ['TimeEntryRepository.whoRecordedIn'], indexes: ['TimeEntry_tenantId_userId_workDate_idx|TimeEntry_window_totals_idx'], maxBuffers: 350, maxBuffers100k: 3_500 },
+    // A21b: workload, Islestone's entries (an over-capacity cell's ways to rebalance read every member's counted work
+    // through the same read), the first two with its budgets unchanged (measured at 10k: 1,063 and 2,891).
+    {
+        name: 'workload: open assigned items of every member over 12 weeks',
+        methods: ['WorkItemRepository.listForWorkload', 'WorkItemRepository.workloadUnplacedCounts'],
+        indexes: ['WorkItem_tenantId_projectId_number_key|WorkItem_tenantId_teamId_stateCategory_sortKey_idx|WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx'],
+        maxBuffers: 4_200,
+        maxBuffers100k: 42_000,
+    },
+    {
+        name: 'workload: one person, two weeks',
+        methods: ['WorkItemRepository.listForWorkload', 'WorkItemRepository.workloadUnplacedCounts'],
+        indexes: ['WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx'],
+        maxBuffers: 7_600,
+        maxBuffers100k: 54_000,
+    },
+    // Islestone's budgets are 5,100 and 51,000. Postgres 16 descends the index once for every id of the array (about
+    // 3.7 buffers an item with its entries): 9,887 measured at 10k for 2,693 counted items, about half as much again
+    // allowed. 100k NOT MEASURED: about 17,000 counted items there, 63,000 at the same rate, about twice that allowed.
+    { name: 'workload: the time on the counted items', methods: ['TimeEntryRepository.totalsForItems'], indexes: ['TimeEntry_tenantId_workItemId_workDate_idx'], maxBuffers: 15_000, maxBuffers100k: 126_000 },
+    // `TimeOff` is not a guarded table, so the check names no method; its runner is the one statement capacity is read
+    // from. Islestone's budgets unchanged (measured at 10k: 32).
+    {
+        name: 'workload: capacity and time-off dates in a window',
+        methods: [],
+        indexes: [],
+        noIndexBecause: "the seed's 700 dates of time off fill 22 pages, which the planner rightly reads whole; `TimeOff_tenantId_userId_day_key` serves the read once the table is larger, and its budget bounds the read until then",
+        maxBuffers: 100,
+        maxBuffers100k: 500,
+    },
     { name: "time: a page of weeks' sums", methods: ['TimeEntryRepository.sumsForWeeks'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 6_000, maxBuffers100k: 9_000 },
 ];
 

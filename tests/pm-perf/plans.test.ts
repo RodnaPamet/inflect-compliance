@@ -31,13 +31,16 @@ import { hashForLookup } from '@/lib/security/encryption';
 
 import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
+import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
 import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
+import { getWorkload, getWorkloadCell } from '@/app-layer/usecases/pm/workload';
 import { resolveWorkingCalendars } from '@/app-layer/usecases/pm/working-calendar';
 import { addDays, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
@@ -262,6 +265,27 @@ const RUNNERS: Record<string, Runner> = {
         return TimeEntryRepository.whoRecordedIn(db, c, members.map((m) => m.userId), dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6)));
     },
     // Fifty weeks of the member with the most entries: more than any page of real people holds.
+    // A21b: the counted work and the counts beside it, for every member (overdue work included) and for the heavy
+    // member alone; the time on the counted items; the default, the capacity rows and the time-off dates.
+    'workload: open assigned items of every member over 12 weeks': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await WorkItemRepository.workloadUnplacedCounts(db, c, v, { take: 50_000 });
+        return WorkItemRepository.listForWorkload(db, c, v, { take: 20_001 });
+    },
+    'workload: one person, two weeks': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await WorkItemRepository.workloadUnplacedCounts(db, c, v, { assigneeIds: [w.heavyUserId], take: 50_000 });
+        return WorkItemRepository.listForWorkload(db, c, v, { assigneeIds: [w.heavyUserId], take: 20_001 });
+    },
+    'workload: the time on the counted items': async (db, c) => {
+        const items = await WorkItemRepository.listForWorkload(db, c, await visibleProjects(c, db), { take: 20_001 });
+        return TimeEntryRepository.totalsForItems(db, c, items.map((i) => i.id));
+    },
+    'workload: capacity and time-off dates in a window': async (db, c) => {
+        const people = await PmMemberRepository.workloadPeople(db, c, { active: 'all' }, 501);
+        const from = new Date().toISOString().slice(0, 10);
+        return WorkloadRepository.capacityInputs(db, c, { userIds: people.map((p) => p.userId), from, to: addDays(from, 83), rowsTake: 20_000, timeOffTake: 100_000 });
+    },
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };
 
@@ -394,6 +418,22 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
         const statements = plans.filter((p) => /\bpm"?\."/.test(p.query)).length;
         expect(statements).toBeGreaterThanOrEqual(5);
         expect(statements).toBeLessThanOrEqual(8);
+    });
+
+    // Islestone counts the workload's statements the same way (its 3.5b and 3.5c).
+    it('the workload read and an over-capacity cell ask the module\'s tables at most 8 statements each', async () => {
+        const count = async (read: () => Promise<unknown>) => (await capturePlans(async () => void (await read()))).filter((p) => /\bpm"?\."/.test(p.query)).length;
+        let people = 0;
+        const page = await count(async () => (people = (await getWorkload(ctx, { weeks: 12 })).people.length));
+        // The heavy member's first week over capacity: the read that also works out the ways to rebalance.
+        const mine = (await getWorkload(ctx, { userId: w.heavyUserId, weeks: 12 })).people[0]!;
+        const week = addDays(weekStartOf(new Date().toISOString().slice(0, 10)), 7 * mine.over.findIndex((minutes) => minutes > 0));
+        let offered = 0;
+        const cell = await count(async () => (offered = (await getWorkloadCell(ctx, { userId: w.heavyUserId, week })).rebalance?.items.length ?? 0));
+        expect(people).toBe(shape.members);
+        expect(offered).toBeGreaterThan(0);
+        expect(Math.min(page, cell)).toBeGreaterThanOrEqual(4);
+        expect(Math.max(page, cell)).toBeLessThanOrEqual(8);
     });
 
     for (const q of PM_PLAN_CHECKED_QUERIES) {

@@ -1,6 +1,6 @@
 /**
  * Capacity and the workspace's workload settings in the PM module (Islestone
- * module A21a; Islestone's `WorkloadRepository.ts`, sub-phase 3.5a, same
+ * module A21; Islestone's `WorkloadRepository.ts`, sub-phase 3.5, same
  * licensor; its ADR 0013 §1). Every query filters by `tenantId` (row-level
  * security also scopes it). The only caller that writes is
  * `usecases/pm/workload-capacity.ts`.
@@ -8,7 +8,7 @@
  *   - A person's rows read `MemberCapacity_tenantId_userId_effectiveFrom_key`.
  *   - The settings row is keyed by the workspace.
  */
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -29,6 +29,13 @@ export const memberCapacitySelect = {
 } satisfies Prisma.MemberCapacitySelect;
 
 export type MemberCapacityRow = Prisma.MemberCapacityGetPayload<{ select: typeof memberCapacitySelect }>;
+
+/** What `capacityInputs` returns: dates as `YYYY-MM-DD`; `defaultWeeklyMinutes` NULL while no settings row is saved. */
+export interface CapacityInputs {
+    defaultWeeklyMinutes: number | null;
+    rows: Array<{ userId: string; effectiveFrom: string; weeklyMinutes: number; calendarTeamId: string | null }>;
+    timeOff: Array<{ userId: string; day: string; minutes: number | null }>;
+}
 
 export class WorkloadRepository {
     // ── Settings ─────────────────────────────────────────────────────
@@ -108,6 +115,39 @@ export class WorkloadRepository {
 
     static async deleteVersioned(db: PrismaTx, ctx: Ctx, id: string, version: number): Promise<number> {
         return (await db.memberCapacity.deleteMany({ where: { tenantId: ctx.tenantId, id, version } })).count;
+    }
+
+    /**
+     * Everything capacity is read from for several people, in ONE statement
+     * (A21b): the workspace's default, the people's capacity rows, and their
+     * time-off dates in `[from, to]` with the hours off (never a type: the
+     * column is not read). Each part bounded by its own `LIMIT`.
+     */
+    static async capacityInputs(db: PrismaTx, ctx: Ctx, query: { userIds: readonly string[]; from: string; to: string; rowsTake: number; timeOffTake: number }): Promise<CapacityInputs> {
+        const t = ctx.tenantId;
+        const ids = [...query.userIds];
+        const rows = await db.$queryRaw<Array<{ part: string; userId: string | null; day: string | null; minutes: number | null; teamId: string | null }>>(Prisma.sql`
+            (SELECT 's' AS "part", NULL::text AS "userId", NULL::text AS "day", s."defaultWeeklyMinutes" AS "minutes", NULL::text AS "teamId"
+               FROM pm."TenantWorkloadSettings" s WHERE s."tenantId" = ${t})
+            UNION ALL
+            (SELECT 'c', c."userId", to_char(c."effectiveFrom", 'YYYY-MM-DD'), c."weeklyMinutes", c."calendarTeamId"
+               FROM pm."MemberCapacity" c
+              WHERE c."tenantId" = ${t} AND c."userId" = ANY(${ids}::text[])
+              ORDER BY c."userId", c."effectiveFrom"
+              LIMIT ${query.rowsTake})
+            UNION ALL
+            (SELECT 'o', o."userId", to_char(o."day", 'YYYY-MM-DD'), o."minutes", NULL::text
+               FROM pm."TimeOff" o
+              WHERE o."tenantId" = ${t} AND o."userId" = ANY(${ids}::text[]) AND o."day" BETWEEN ${query.from}::date AND ${query.to}::date
+              ORDER BY o."userId", o."day"
+              LIMIT ${query.timeOffTake})`);
+        const out: CapacityInputs = { defaultWeeklyMinutes: null, rows: [], timeOff: [] };
+        for (const r of rows) {
+            if (r.part === 's') out.defaultWeeklyMinutes = r.minutes;
+            else if (r.part === 'c') out.rows.push({ userId: r.userId!, effectiveFrom: r.day!, weeklyMinutes: r.minutes!, calendarTeamId: r.teamId });
+            else out.timeOff.push({ userId: r.userId!, day: r.day!, minutes: r.minutes });
+        }
+        return out;
     }
 
     // ── Teams ────────────────────────────────────────────────────────
