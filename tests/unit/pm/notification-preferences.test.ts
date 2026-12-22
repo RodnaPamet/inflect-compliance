@@ -4,7 +4,7 @@
  * licensor): the types, their defaults, the workspace's ceiling, the choices
  * that cannot be saved, and what a stored bell says it is about.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 import { bellKeys, bellSubject } from '@/app-layer/domain/pm/bell-key';
 import { PM_BELLS } from '@/lib/modules/pm/notification-sentences';
@@ -17,13 +17,17 @@ describe('the PM notification preferences', () => {
         expect([...PREFERENCE_TYPES].sort()).toEqual([...new Set(Object.values(PM_BELLS).map((s) => s.type))].sort());
     });
 
-    it('default to the bell for all, email at once for what is asked of a person, daily for due and watched, none for intake', () => {
+    it('default to the bell for all, email at once for what is asked of a person, daily for due, reviews due and watched, none for intake or a completed review', () => {
         const defaults = Object.fromEntries(PREFERENCE_TYPES.map((t) => [t, resolveDelivery(t, null, OPEN)]));
         expect(Object.values(defaults).every((d) => d.inApp && d.isDefault && d.inAppCap === null && d.emailCap === null)).toBe(true);
         expect(Object.fromEntries(Object.entries(defaults).map(([t, d]) => [t, d.email]))).toEqual({
             PM_WORK_ITEM_ASSIGNED: 'IMMEDIATE',
             PM_WORK_ITEM_WAITING_ON: 'IMMEDIATE',
             PM_WORK_ITEM_MENTIONED: 'IMMEDIATE',
+            PM_WORK_ITEM_REVIEW_REQUESTED: 'IMMEDIATE',
+            PM_WORK_ITEM_REVIEW_RETURNED: 'IMMEDIATE',
+            PM_WORK_ITEM_REVIEW_COMPLETED: 'OFF',
+            PM_WORK_ITEM_REVIEW_DUE: 'DAILY',
             PM_WORK_ITEM_WATCH_UPDATE: 'DAILY',
             PM_WORK_ITEM_DUE: 'DAILY',
             PM_INTAKE_REQUEST_RECEIVED: 'OFF',
@@ -32,7 +36,14 @@ describe('the PM notification preferences', () => {
     });
 
     it('offer "at once" for the types the CHECK allows, and no other', () => {
-        const sql = readFileSync('prisma/migrations/20261229100000_pm_notification_preferences/migration.sql', 'utf8');
+        // The CHECK as the newest migration that writes it left it.
+        const sql = readdirSync('prisma/migrations', { withFileTypes: true })
+            .filter((d) => d.isDirectory())
+            .map((d) => d.name)
+            .sort()
+            .map((name) => readFileSync(`prisma/migrations/${name}/migration.sql`, 'utf8'))
+            .filter((text) => text.includes('ADD CONSTRAINT "PmNotificationPreference_immediate_types"'))
+            .at(-1)!;
         const allowed = /"emailDelivery" <> 'IMMEDIATE' OR "type" IN \(([^)]*)\)/.exec(sql)![1]!.split(',').map((s) => s.trim().replace(/'/g, ''));
         expect(PREFERENCE_TYPES.filter((t) => PREFERENCE_RULES[t].immediate).sort()).toEqual(allowed.sort());
         expect(emailChoicesFor('PM_WORK_ITEM_ASSIGNED')).toEqual(['OFF', 'IMMEDIATE', 'DAILY']);
@@ -77,6 +88,12 @@ describe("a bell's key", () => {
         expect(about('PM_WORK_ITEM_MENTIONED', bellKeys.mentioned('t', 'item-1', 'comment-1', 'u', DAY))).toEqual(item);
         expect(about('PM_WORK_ITEM_WATCH_UPDATE', bellKeys.watched('t', 'item-1', 'u', 'commented', 'comment-1'))).toEqual(item);
         expect(about('PM_WORK_ITEM_DUE', bellKeys.due('t', 'WEEK', 'item-1', 'u', DAY))).toEqual(item);
+        // A review's step or round has a place of its own after the item's.
+        expect(about('PM_WORK_ITEM_REVIEW_REQUESTED', bellKeys.review('t', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'item-1', 'step-1', 'u'))).toEqual(item);
+        expect(about('PM_WORK_ITEM_REVIEW_REQUESTED', bellKeys.review('t', 'PM_WORK_ITEM_REVIEW_STALLED', 'item-1', 'step-1', 'u'))).toEqual(item);
+        expect(about('PM_WORK_ITEM_REVIEW_RETURNED', bellKeys.review('t', 'PM_WORK_ITEM_REVIEW_RETURNED', 'item-1', 'step-1', 'u'))).toEqual(item);
+        expect(about('PM_WORK_ITEM_REVIEW_COMPLETED', bellKeys.review('t', 'PM_WORK_ITEM_REVIEW_COMPLETED', 'item-1', 'round-1', 'u'))).toEqual(item);
+        expect(about('PM_WORK_ITEM_REVIEW_DUE', bellKeys.reviewDue('t', 'TODAY', 'item-1', 'step-1', 'u'))).toEqual(item);
         expect(about('PM_INTAKE_REQUEST_RECEIVED', bellKeys.intakeReceived('t', 'req-1', 'u'))).toEqual(request);
         expect(about('PM_INTAKE_REQUEST_WOKEN', bellKeys.intakeWoken('t', 'req-1', 'u', DAY))).toEqual(request);
     });
