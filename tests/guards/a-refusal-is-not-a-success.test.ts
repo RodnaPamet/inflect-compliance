@@ -282,9 +282,13 @@ describe('an executor that computes a refusal must report one', () => {
             // reply that was refused is its own DROPPED or FAILED row with its
             // code, a bell to its sender, and counts as skipped here with the
             // outcome; the sweep and the purge refuse nothing.
-            callSites: 122,
+            // 123 since Slack's two (A38b): an event about a connection already
+            // stopped changes nothing and says so, a teardown while Slack is
+            // closed waits, and a Slack that fails or refuses the deployment's
+            // own app throws.
+            callSites: 124,
             carryingASignal: 24,
-            withoutASignal: 98,
+            withoutASignal: 100,
         });
     });
 

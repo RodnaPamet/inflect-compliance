@@ -11,6 +11,7 @@ import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY } from '@/lib/security/encryption-constants';
 import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
+import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
 import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
 import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
@@ -1025,6 +1026,25 @@ export const env = createEnv({
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
 
+        // Slack in the PM module (Islestone module A38b): '1' opens it, anything
+        // else keeps it closed, in every environment. Closed, or without the four
+        // values of the operator's own Slack app, its routes are a 404, its
+        // receiver reads nothing and Slack is never called. Open, whoever manages
+        // a workspace's integrations still has to connect it. Production refuses
+        // '1' without the four (`src/lib/security/startup-pm-slack-check.ts`,
+        // which the web and worker startups ask again).
+        PM_SLACK: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmSlack({ ...process.env, PM_SLACK: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        PM_SLACK_APP_ID: emptyToUndefined(z.string().regex(/^A[A-Z0-9]{2,30}$/, 'PM_SLACK_APP_ID is the A… id Slack shows for the app').optional()),
+        PM_SLACK_CLIENT_ID: emptyToUndefined(z.string().optional()),
+        PM_SLACK_CLIENT_SECRET: emptyToUndefined(z.string().optional()),
+        PM_SLACK_SIGNING_SECRET: emptyToUndefined(z.string().optional()),
+
         // The PM module's files (Islestone module A31): '1' opens uploads and
         // attachments, anything else keeps them closed, in every environment.
         // Closed, the routes are a 404 and no job runs. The store and the
@@ -1282,6 +1302,11 @@ export const env = createEnv({
         PM_RESEND_API_KEY: process.env.PM_RESEND_API_KEY,
         PM_RESEND_WEBHOOK_SECRET: process.env.PM_RESEND_WEBHOOK_SECRET,
         PM_CALENDAR_SYNC: process.env.PM_CALENDAR_SYNC,
+        PM_SLACK: process.env.PM_SLACK,
+        PM_SLACK_APP_ID: process.env.PM_SLACK_APP_ID,
+        PM_SLACK_CLIENT_ID: process.env.PM_SLACK_CLIENT_ID,
+        PM_SLACK_CLIENT_SECRET: process.env.PM_SLACK_CLIENT_SECRET,
+        PM_SLACK_SIGNING_SECRET: process.env.PM_SLACK_SIGNING_SECRET,
         PM_FILES: process.env.PM_FILES,
         PM_FILE_UPLOAD_STAGING_PATH: process.env.PM_FILE_UPLOAD_STAGING_PATH,
         PM_IMPORTS: process.env.PM_IMPORTS,

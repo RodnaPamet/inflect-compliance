@@ -33,6 +33,12 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/calendar-sync/connect',
         'pm/calendar-sync/connections',
         'pm/change-notices',
+        'pm/chat/accounts',
+        'pm/chat/accounts/[identityId]',
+        'pm/chat/accounts/link',
+        'pm/chat/connections',
+        'pm/chat/connections/[connectionId]',
+        'pm/chat/connections/[connectionId]/accounts',
         'pm/checklist-records',
         'pm/checklist-records/[recordId]',
         'pm/checklist-records/[recordId]/cancel',
@@ -396,7 +402,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-recheck', 'pm-checklist-record-pdf', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-execution-run', 'pm-automation-sweep', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-delivery', 'pm-webhook-upkeep', 'pm-webhook-purge', 'pm-import-dry-run', 'pm-import-write', 'pm-import-undo', 'pm-import-watchdog', 'pm-import-staged-purge', 'pm-import-source-expiry', 'pm-comment-email-fetch', 'pm-comment-email-sweep', 'pm-comment-email-purge'],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-recheck', 'pm-checklist-record-pdf', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-execution-run', 'pm-automation-sweep', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-delivery', 'pm-webhook-upkeep', 'pm-webhook-purge', 'pm-import-dry-run', 'pm-import-write', 'pm-import-undo', 'pm-import-watchdog', 'pm-import-staged-purge', 'pm-import-source-expiry', 'pm-comment-email-fetch', 'pm-comment-email-sweep', 'pm-comment-email-purge', 'pm-chat-event', 'pm-chat-teardown'],
     nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge', 'pm-automation-date-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-purge', 'pm-import-staged-purge', 'pm-import-source-expiry', 'pm-comment-email-purge'],
     // A person reads the due reminder (A12c) and the digest (A12e), so they come at Islestone's hours: the reminder when
     // Platform's own task reminder does, the digest once the reminders have rung, and Monday's

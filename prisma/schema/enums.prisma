@@ -1057,6 +1057,8 @@ enum NotificationType {
   // email that was not posted (bell only).
   PM_WORK_ITEM_COMMENTED
   PM_EMAIL_COMMENT_NOT_POSTED
+  // A38b: Slack stopped the workspace's connection. Bell only.
+  PM_CHAT_CONNECTION_STOPPED
 
   @@schema("public")
 }

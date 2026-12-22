@@ -516,6 +516,13 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       // gate to that order.
       mechanism: /await\s+admitResendWebhook\s*\(/,
       note: 'Resend\'s inbound email webhook for the PM module\'s intake addresses (Islestone module A9c). Svix signature (HMAC-SHA256 over id, timestamp and raw body, constant-time, five minutes either side) checked before the body is parsed. The workspace comes from the recipient address\'s unguessable token, never from a claim in the body; a workspace that does not hold PM stores nothing. Closed in production until PM_INTAKE_EMAIL=1.' },
+    { handler: 'api/pm-chat/slack/events/route.ts#POST', klass: 'SIGNED_WEBHOOK',
+      // One hop away, in the gate the route awaits first: `acceptSlackRequest`
+      // (src/lib/pm/chat/http.ts) verifies Slack's HMAC over the raw, capped
+      // body before it parses it; tests/guards/pm-chat-egress-and-receiver.test.ts
+      // holds the route and the gate to that order.
+      mechanism: /await\s+acceptSlackRequest\s*\(/,
+      note: 'Slack\'s event deliveries to the PM module (Islestone module A38b). HMAC-SHA256 over version, timestamp and raw body, constant-time, five minutes either side, checked before the body is parsed. The workspace is the one that connected the Slack team; one that does not hold PM gets nothing, and the answer is the same. Closed everywhere until PM_SLACK=1.' },
     { handler: 'api/webhooks/sharepoint/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       note: 'Microsoft Graph notification; clientState (<tenantId>:<policyId>) is compared against the stored subscription.' },
     { handler: 'api/security/csp-report/route.ts#GET', klass: 'PROTOCOL_CREDENTIAL',

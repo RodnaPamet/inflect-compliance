@@ -137,6 +137,16 @@ export async function register() {
                 process.exit(1);
             }
 
+            // Slack opened in the PM module without its app's values
+            // (Islestone module A38b).
+            const { checkProductionPmSlack } = await import('@/lib/security/startup-pm-slack-check');
+            const pmSlack = checkProductionPmSlack(process.env);
+            if (!pmSlack.ok) {
+
+                console.error('[startup] FATAL: ' + pmSlack.reason);
+                process.exit(1);
+            }
+
             // The PM module's files opened without a store, a scanner or a
             // staging directory (Islestone module A31a).
             const { checkProductionPmFiles } = await import('@/lib/security/startup-pm-files-check');
