@@ -369,7 +369,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'CustomFieldOption', 'CustomFieldValue', 'SavedView', 'Milestone', 'WorkItemTemplate',
     'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence', 'WorkItemTypeField', 'ProjectIntake',
     'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
-    'Page', 'PageContent', 'TimeEntry',
+    'Page', 'PageContent', 'TimeEntry', 'Mention',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];
