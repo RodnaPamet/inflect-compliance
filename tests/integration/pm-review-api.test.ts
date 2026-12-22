@@ -168,7 +168,7 @@ describeFn('the review-step API', () => {
         const item = await createWorkItem(owner, { projectId, typeId, title: `${setup} ${Math.random()}`, assigneeId: users.ANN });
         if (setup === 'none') return { item: item.id, step: 'none', other: users.RAE! };
         const memberIds = [...new Set([...named.map((n) => users[n]!), users.RAE!])];
-        await setWorkItemReviewSteps(owner, item.id, { steps: [{ name: 'Check', mode: 'ALL', dueInWorkingDays: 2, memberIds }] });
+        await setWorkItemReviewSteps(owner, item.id, { steps: [{ name: 'Check', mode: 'ALL', dueInWorkingDays: 2, memberIds, recipientListIds: [] }] });
         if (setup === 'open') await sendWorkItemReview(owner, item.id);
         const review = await getWorkItemReview(owner, item.id);
         return { item: item.id, step: review.rounds[0]!.steps[0]!.id, other: users.RAE! };

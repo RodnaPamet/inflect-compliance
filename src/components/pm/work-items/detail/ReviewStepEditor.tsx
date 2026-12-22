@@ -1,11 +1,15 @@
 'use client';
 
 /**
- * One review step, added or edited (Islestone module A13d3; Islestone's
- * `StepEditorDialog` of `ReviewSteps.tsx`, same licensor): its name, whether
- * all of its reviewers or any one of them must sign off, the working days it
- * is due after it opens, and the people it names. A work item's review section
- * and a type's default steps (Settings) both open it.
+ * One review step, added or edited (Islestone modules A13d3 and A13e;
+ * Islestone's `StepEditorDialog` of `ReviewSteps.tsx`, same licensor): its
+ * name, whether all of its reviewers or any one of them must sign off, the
+ * working days it is due after it opens, and the members and recipient lists
+ * it names. A work item's review section and a type's default steps (Settings)
+ * both open it: an item (`projectId`) is offered the workspace's lists and its
+ * project's, a type (`projectId` null) only the workspace's, since a type
+ * spans every project. A list the step already names and can no longer use
+ * stays in the picker, so it can be taken out: the server refuses it.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -16,16 +20,23 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
-import type { ReviewStepModeValue } from '@/lib/pm/work-items/types';
+import type { ReviewStepListData, ReviewStepModeValue } from '@/lib/pm/work-items/types';
 
+import { useUsableRecipientLists, useWorkspaceRecipientLists } from '../../recipient-lists/use-recipient-lists';
 import type { ReviewStepDraft, ReviewWriteResult } from '../data/use-review';
 import { memberLabel, useMembers } from '../data/use-work-config';
 
 export function StepEditorDialog({
+    projectId,
+    namedLists,
     initial,
     onClose,
     onSave,
 }: {
+    /** The item's project, or null for a type's default step. */
+    projectId: string | null;
+    /** The lists the step names now, archived ones included. */
+    namedLists: readonly ReviewStepListData[];
     initial: ReviewStepDraft | null;
     onClose: () => void;
     onSave: (draft: ReviewStepDraft) => Promise<ReviewWriteResult>;
@@ -37,6 +48,10 @@ export function StepEditorDialog({
     const [mode, setMode] = useState<ReviewStepModeValue>(initial?.mode ?? 'ALL');
     const [days, setDays] = useState(String(initial?.dueInWorkingDays ?? 3));
     const [memberIds, setMemberIds] = useState<string[]>(initial?.memberIds ?? []);
+    const [listIds, setListIds] = useState<string[]>(initial?.recipientListIds ?? []);
+    const projectLists = useUsableRecipientLists(projectId);
+    const workspaceLists = useWorkspaceRecipientLists(projectId === null);
+    const lists = projectId ? projectLists : workspaceLists;
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
@@ -45,6 +60,16 @@ export function StepEditorDialog({
         () => members.map((m) => ({ value: m.id, label: memberLabel(m) ?? tItem('detail.unknownMember') })),
         [members, tItem],
     );
+    const listOptions = useMemo<ComboboxOption[]>(() => {
+        const usable = lists.data ?? [];
+        const gone = namedLists.filter((l) => !usable.some((u) => u.id === l.id));
+        // Whether a live one belongs elsewhere is known once the usable lists are read.
+        const goneLabel = (l: ReviewStepListData) => (l.archived ? tEditor('archivedList', { name: l.name }) : lists.data ? tEditor('otherList', { name: l.name }) : l.name);
+        return [
+            ...usable.map((l) => ({ value: l.id, label: projectId && !l.projectId ? tEditor('workspaceList', { name: l.name }) : l.name })),
+            ...gone.map((l) => ({ value: l.id, label: goneLabel(l) })),
+        ];
+    }, [lists.data, namedLists, projectId, tEditor]);
 
     const submit = async (e: FormEvent) => {
         e.preventDefault();
@@ -53,9 +78,9 @@ export function StepEditorDialog({
         if (!/^\d{1,2}$/.test(days) || n < REVIEW_LIMITS.minDueInWorkingDays || n > REVIEW_LIMITS.maxDueInWorkingDays) {
             return setError(tEditor('editor.daysInvalid', { max: REVIEW_LIMITS.maxDueInWorkingDays }));
         }
-        if (memberIds.length === 0) return setError(tEditor('editor.nobody'));
+        if (memberIds.length === 0 && listIds.length === 0) return setError(tEditor('editor.nobody'));
         setSaving(true);
-        const failure = await onSave({ name: name.trim(), mode, dueInWorkingDays: n, memberIds });
+        const failure = await onSave({ name: name.trim(), mode, dueInWorkingDays: n, memberIds, recipientListIds: listIds });
         setSaving(false);
         if (failure) setError(failure);
         else onClose();
@@ -103,6 +128,18 @@ export function StepEditorDialog({
                                 caret
                                 placeholder={tEditor('editor.nobodyNamed')}
                                 searchPlaceholder={tEditor('editor.searchMembers')}
+                            />
+                        </FormField>
+                        <FormField label={tEditor('editor.lists')} hint={projectId ? tEditor('editor.listsHint') : tEditor('editor.workspaceListsHint')}>
+                            <Combobox
+                                id="pm-review-step-lists"
+                                multiple
+                                selected={listOptions.filter((o) => listIds.includes(o.value))}
+                                setSelected={(opts) => setListIds(opts.map((o) => o.value))}
+                                options={lists.isLoading ? undefined : listOptions}
+                                caret
+                                placeholder={tEditor('editor.noLists')}
+                                searchPlaceholder={tEditor('editor.searchLists')}
                             />
                         </FormField>
                         {error && (
