@@ -1330,6 +1330,30 @@ new tenant-membership creation path).
   removal takes no tenant access with it. Keep the trigger function VOLATILE:
   its count reads a fresh snapshot only because it runs after the lock.
 - `appPermissions` on `RequestContext` is already custom-role–aware
+- **Nobody hands out, to anyone including themselves, authority they do not
+  hold.** A custom role can give an ADMIN less than ADMIN has, so a built-in role
+  and a cleared custom role are grants too, not only the custom roles
+  `assertGrantWithinOwnAuthority` judges. `assertMayGrantBuiltInRole` /
+  `assertMayGrant` (`src/app-layer/policies/role-grant.policies.ts`) is asked by
+  the members-page role change, an invitation (and the custom role a
+  re-invitation puts back in force), a campaign MODIFY when it is recorded and
+  again at the close, an Entra group mapping (created, moved to another role, or
+  raised in priority), and every path that clears a custom role: `assignCustomRole`
+  with null, a role deletion for each carrier, one's own membership included. 403,
+  `CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER`, with the keys in `details.exceeded`. It
+  judges only what the change ADDS to what the person already has, and masks both
+  sides with the workspace's modules, so a demotion always passes and a built-in
+  OWNER or ADMIN is refused nothing they could do before. Clearing a legacy custom
+  role from an AI_ADMIN is exempt, as before. The OWNER-tier rules are asked first
+  and stay where they are. `tests/unit/built-in-role-grant-writers.test.ts` lists
+  every writer of a built-in role, and why the platform's, an organization's,
+  SCIM's and SSO's do not ask: a new writer joins that list.
+- **An API key is created by a person, and grants nothing they lack.**
+  `createApiKey` refuses a key, an agent and a job (`NOT_A_PERSON`, with an
+  `AUTHZ_DENIED` row), then asks `assertMayGrant` about `scopesToPermissions` of
+  the requested scopes. Every scope, `*` included, is within a built-in ADMIN's
+  own set, so there is no exception list; a new scope that is not would refuse
+  ADMINs, and `tests/unit/role-grant-policies.test.ts` fails first.
 - **An OWNER or AI_ADMIN membership never carries a custom role** (#3720, #3699).
   A custom role REPLACES the membership's permissions, so on an OWNER it was a
   demotion an ADMIN could perform while the enum role — and so every last-OWNER

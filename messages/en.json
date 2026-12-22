@@ -6314,6 +6314,7 @@
       "deleteConfirmLabel": "Delete role",
       "deletedSuccess": "Deleted \"{name}\". {count, plural, one {# member went} other {# members went}} back to the role on their own membership.",
       "grantRefused": "You cannot give a role permissions you do not hold yourself: {permissions}.",
+      "deleteGrantRefused": "Deleting this role would give its members permissions you do not hold yourself: {permissions}. Ask someone who holds them to delete it.",
       "exceedsHeldNotice": "This role grants permissions you do not hold yourself: {permissions}. It cannot be saved while it keeps them. Remove them, or ask someone who holds them to make the change.",
       "notHeldHint": "Permissions you do not hold yourself are greyed out: you cannot give them to a role.",
       "permissionLabel": "{resource}: {action}",
@@ -17078,7 +17079,8 @@
       "AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an AI admin's access, which only an Owner can do, as on the members page. Ask an Owner to close it.",
       "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row.",
       "EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE": "An External auditor's role is never changed in a review. Revoke their access instead.",
-      "CLIENT_MEMBERSHIP_STAYS_CLIENT": "A Client's role is never changed in a review. Revoke their access instead."
+      "CLIENT_MEMBERSHIP_STAYS_CLIENT": "A Client's role is never changed in a review. Revoke their access instead.",
+      "CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER": "You can't give a member permissions you don't have yourself. An Owner or Admin who has them records this decision or closes the review."
     },
     "resource": {
       "agentOne": "agent",

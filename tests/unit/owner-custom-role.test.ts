@@ -383,6 +383,7 @@ describe('invites redeemed as OWNER onto a membership carrying a custom role', (
             tenantMembership: { findUnique: jest.fn().mockResolvedValue(existing) },
             // The carriage check reads the custom role (2026-10-30); a READER-based one breaks nothing.
             tenantCustomRole: {
+                findFirst: jest.fn().mockResolvedValue({ baseRole: 'READER', permissionsJson: {} }),
                 findMany: jest.fn().mockResolvedValue([{ id: 'cr-1', baseRole: 'READER', permissionsJson: {} }]),
             },
             tenantInvite: {

@@ -25,6 +25,7 @@ import {
     assertCanManageMembers,
     assertCanViewAdminSettings,
 } from '../policies/admin.policies';
+import { assertMayGrantBuiltInRole } from '../policies/role-grant.policies';
 import { logEvent } from '../events/audit';
 import { appendAuditEntry } from '@/lib/audit';
 import { runInTenantContext } from '@/lib/db-context';
@@ -42,7 +43,7 @@ import {
     unassignableRoleMessage,
 } from '@/lib/roles';
 import type { PrismaTx } from '@/lib/db-context';
-import { assertCustomRoleCarriageInTx } from './custom-roles';
+import { assertCustomRoleCarriageInTx, assertMayRestoreCustomRoleInTx } from './custom-roles';
 import { recordInviteSent, recordInviteRedeemed } from '@/lib/observability/business-metrics';
 import type { InviteRefusal } from '@/lib/invite-refusals';
 import type { GrantedModuleId } from '@/lib/modules/gate';
@@ -106,6 +107,10 @@ export interface CreateInviteResult {
  * Security invariants:
  *   - Requires admin.members permission (assertCanManageMembers).
  *   - OWNER invites additionally require ctx.appPermissions.admin.owner_management.
+ *   - Rejects a role holding a permission the sender does not (403,
+ *     `CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER`), and the re-invitation of somebody
+ *     whose inactive membership carries a custom role the sender could not
+ *     assign, because redeeming puts both in force.
  *   - Rejects if the email already has an ACTIVE membership.
  *   - Rejects an OWNER invite (409, `BUILT_IN_SCOPE_ROLE_CARRIES_NO_CUSTOM_ROLE`)
  *     when the email's existing, inactive membership carries a custom role:
@@ -147,6 +152,8 @@ export async function createInviteToken(
             throw forbidden('Only OWNERs can invite other OWNERs');
         }
     }
+    // Nor a role that holds a permission the sender does not.
+    assertMayGrantBuiltInRole(ctx, input.role);
 
     // Partner, Manager and Auditor only in an audit firm's workspace (1c).
     await assertEditionAdmitsTenantRole({ tenantId: ctx.tenantId }, input.role);
@@ -197,6 +204,8 @@ export async function createInviteToken(
                     { role: existing.role, customRoleId: existing.customRoleId },
                     'invite',
                 );
+                // Redeeming puts that custom role back in force with the role.
+                await assertMayRestoreCustomRoleInTx(db, ctx, existing.customRoleId);
             }
         }
 

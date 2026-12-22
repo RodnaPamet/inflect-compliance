@@ -27,12 +27,14 @@ import {
     assertNotSelfDeactivation,
 } from '../policies/admin.policies';
 import { assertCanRead } from '../policies/common';
+import { assertMayGrantBuiltInRole } from '../policies/role-grant.policies';
 import { memberCanSignOffTasks, REVIEWER_ELIGIBILITY_SELECT } from './task-reviewer-eligibility';
 import { mayAnswerEvidenceRequest } from './evidence-requestee-eligibility';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { logEvent } from '../events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden, ConflictError } from '@/lib/errors/types';
+import { getPermissionsForRole } from '@/lib/permissions';
 import type { Role } from '@prisma/client';
 import {
     BUILT_IN_SCOPE_REFUSAL,
@@ -308,7 +310,7 @@ export async function updateTenantMemberRoleAndCustomRole(
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await findActiveMembership(db, ctx, input.membershipId);
         await assertRoleChangeAllowedInTx(db, ctx, membership, input.role);
-        await assertCustomRoleAssignableInTx(db, ctx, input.role, input.customRoleId);
+        await assertCustomRoleAssignableInTx(db, ctx, input.role, input.customRoleId, membership.customRoleId);
         // The pair as saved, against the pair as read: demoting an ADMIN while
         // replacing their ADMIN-built custom role passes, as it would with the
         // custom role changed first and the role second.
@@ -426,6 +428,12 @@ async function assertRoleChangeAllowedInTx(
     // Out of an OWNER-managed role (AI_ADMIN).
     if (isOwnerManagedRole(membership.role) && !ctx.appPermissions.admin.owner_management) {
         throw forbidden(ownerManagedRoleMessage(membership.role));
+    }
+    // Nor may the new role add a permission the caller does not hold. Judged
+    // on the built-in roles, whatever custom role sits over them now: the
+    // built-in role is what the member falls back to when it goes.
+    if (role !== membership.role) {
+        assertMayGrantBuiltInRole(ctx, role, getPermissionsForRole(membership.role));
     }
 
     // A role whose scope is always the built-in one (OWNER, AI_ADMIN) never
