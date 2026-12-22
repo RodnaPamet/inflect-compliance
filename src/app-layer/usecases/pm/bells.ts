@@ -20,7 +20,7 @@
  * the date, not the act, so it reaches the actor too, and so does a review step
  * nobody is left to answer (A13a), which waits on its owners to act. The morning's
  * run reminds the same way of items due (`remindDue`) and of reviews due
- * (`remindReviewsDue`).
+ * (`remindReviewsDue`), and Monday's of a week not submitted (`remindToSubmit`).
  *
  * Each person's own choice, under the workspace's settings, is asked by the
  * writer (A12e). An assignment, "waiting on", a mention, a review asked of
@@ -469,4 +469,23 @@ export function ringTimesheetDecided(db: PrismaTx, ctx: RequestContext, week: Ti
             await mailTimesheetReturned(after, ctx, week, to, { who: by, reopened: outcome === 'reopened', path: linkUrl });
         }).then(() => undefined),
     );
+}
+
+/**
+ * Remind these people, who recorded time in the week of `weekStart` and have not
+ * submitted it, to do so (the Monday reminder, `./timesheet-reminder.ts`, which
+ * reads who they are and that each may still record time). Once per person and
+ * week. Answers how many were new.
+ */
+export async function remindToSubmit(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], weekStart: string): Promise<number> {
+    if (userIds.length === 0) return 0;
+    const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/pm/time?week=${weekStart}`);
+    const bells = userIds.map((userId): PmBell => ({
+        kind: 'PM_TIMESHEET_REMINDER',
+        userId,
+        params: { week: weekStart },
+        linkUrl,
+        dedupeKey: bellKeys.timesheetReminder(ctx.tenantId, weekStart, userId),
+    }));
+    return (await writePmBells(db, ctx.tenantId, bells)).count;
 }

@@ -71,6 +71,14 @@ export async function runPmWorkItemDue(payload: { tenantId: string }): Promise<{
     return { ...items, reviewers: reviews.reviewers, reviewReminders: reviews.reminders };
 }
 
+/** On a Monday, remind one workspace's people of last week's time they have not submitted (`pm-timesheet-reminder`, A20d). */
+export async function runPmTimesheetReminder(payload: { tenantId: string }): Promise<{ reminded: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { remindWorkspaceToSubmit } = await import('@/app-layer/usecases/pm/timesheet-reminder');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-timesheet-reminder' });
+    return remindWorkspaceToSubmit(ctx);
+}
+
 /** Mail one workspace's members their daily digest (`pm-notification-digest`, A12e). */
 export async function runPmNotificationDigest(payload: { tenantId: string }): Promise<{ members: number; digests: number }> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');

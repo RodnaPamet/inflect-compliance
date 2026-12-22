@@ -250,7 +250,7 @@ describeFn('the PM nightly jobs', () => {
         const now = new Date('2026-12-18T03:25:00Z');
         await runModuleMaintenanceDispatch(now);
         const mine = enqueued.filter((e) => [A, B].includes((e.payload as { tenantId: string }).tenantId));
-        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-goal-purge', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-work-item-due', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
+        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-goal-purge', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-timesheet-reminder', 'pm-work-item-due', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
         expect(mine.every((e) => (e.payload as { tenantId: string }).tenantId === A)).toBe(true);
         expect(mine.map((e) => e.jobId).sort()).toEqual([
             dispatchJobId('pm-work-item-purge', A, DAILY_BUCKET_MS, now.getTime()),
@@ -265,10 +265,12 @@ describeFn('the PM nightly jobs', () => {
             dispatchJobId('pm-page-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-page-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-goal-purge', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-timesheet-reminder', A, DAILY_BUCKET_MS, now.getTime()),
         ].sort());
-        // The due reminder waits for 08:00 in NOTIFICATIONS_TZ and the digest for 08:10; the rest run with the pass.
+        // The due reminder waits for 08:00 in NOTIFICATIONS_TZ the digest for 08:10 and the timesheet reminder for 09:20; the rest run with the pass.
         expect(mine.filter((e) => e.delay !== undefined).map((e) => [e.name, e.delay]).sort()).toEqual([
             ['pm-notification-digest', delayUntilLocalTime('08:10', now, env.NOTIFICATIONS_TZ)],
+            ['pm-timesheet-reminder', delayUntilLocalTime('09:20', now, env.NOTIFICATIONS_TZ)],
             ['pm-work-item-due', delayUntilLocalTime('08:00', now, env.NOTIFICATIONS_TZ)],
         ]);
         // Later the same day the ids repeat, so the queue keeps one of each.

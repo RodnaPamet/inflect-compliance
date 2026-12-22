@@ -92,6 +92,7 @@ describe('what the module stores reads back', () => {
         PM_TIMESHEET_RETURNED: { who: 'Ada', week: '2026-12-14' },
         PM_TIMESHEET_REOPENED: { who: 'Ada', week: '2026-12-14' },
         PM_TIMESHEET_APPROVED: { who: 'Ada', week: '2026-12-14' },
+        PM_TIMESHEET_REMINDER: { week: '2026-12-14' },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
