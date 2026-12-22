@@ -117,3 +117,21 @@ export const ErpJournalListQuery = z
         cursor: z.string().max(64).optional(),
     })
     .strict();
+
+/** A trial balance's window of periods (P15.3). */
+export const ErpTrialBalanceQuery = z
+    .object({
+        from: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+        to: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+    })
+    .strict();
+
+/** One account's ledger over a window, a page at a time (P15.3). */
+export const ErpAccountLedgerQuery = z
+    .object({
+        from: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+        to: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        cursor: z.string().max(64).optional(),
+    })
+    .strict();
