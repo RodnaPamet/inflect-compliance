@@ -226,7 +226,10 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // which opens the issue saying a measurement is due. A mid-file insert
         // before `rag-eval.yml:rag-eval` ('-' < '.'), +5/-0; that entry was
         // reworded and no other key moved.
-        keyOrderSha: '9cfbfd4b53e05dd7d2dc6fc64518c5f3486c0e5610242e44b0c7242b1d2a082d',
+        // Updated 2026-12-22 for the PM module's latency run (A41b):
+        // `pm-perf.yml:latency` before `pm-perf.yml:plans` ('l' < 'p'). One
+        // mid-file insert, +5/-0.
+        keyOrderSha: 'c329e2731ef2499607417763c2d0ab227fc2f8876efabf6ff64a08a0769fad0e',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

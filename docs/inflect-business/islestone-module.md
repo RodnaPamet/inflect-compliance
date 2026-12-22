@@ -5868,6 +5868,25 @@ run is A41b, Redis and memory A41c):
   person's or a workspace's notices (`Notification` is Platform's table), and the
   executions' log filtered on a status no execution has walks the whole log.
 
+As built (A41b, the latency run):
+- **`npm run perf:pm-latency -- --base-url … --shape 10k`** (`scripts/pm-perf/`, from
+  Islestone's `scripts/perf/`): 36 scenarios a person waits for, from a list's first
+  page to a write another open tab hears of, against a built app over the scale seed.
+  It signs in with a password as the heavy workspace's owner, the one seeded account
+  that has one. Warm-up 20, then 200 samples each; p50 and p95 against
+  `scripts/pm-perf/budgets.json` with 25 % tolerance and one re-run of a miss. A
+  scenario that measured nothing fails the run whatever its time.
+- **Nightly, as the second job of `pm-perf.yml`** ("PM latency"): it seeds, builds,
+  serves and measures with `--enforce`, with read permission alone.
+- **Budgets are Islestone's where it had the scenario.** The module's own (a month of
+  the calendar, a page, the Inbox and its count, the execution log, a webhook's
+  deliveries, the request queue) are 80 ms and 200 ms at 10k, about twice and four
+  times what was measured; their 100k figures are estimates.
+- **Measured** 2026-12-22 at 10k on the development machine, 50 samples each: all 36
+  within. The nearest to their budgets are the board with every column (p50 296 ms of
+  250, inside the tolerance), My work (293 of 300) and one item (37 of 50). A change
+  of 80 items' state takes 580 ms.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
