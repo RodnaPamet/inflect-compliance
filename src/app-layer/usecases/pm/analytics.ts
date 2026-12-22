@@ -417,11 +417,11 @@ export async function getFlow(
     });
 }
 
-/** Today in the workspace calendar's zone (the page's default window ends on it). */
-export async function getAnalyticsToday(ctx: RequestContext, now: Date = new Date()): Promise<string> {
+/** Today in the workspace calendar's zone, and that zone (the page's window ends on it). */
+export async function getAnalyticsToday(ctx: RequestContext, now: Date = new Date()): Promise<{ today: string; timeZone: string }> {
     await assertCanViewAnalytics(ctx);
     return runInPmReadContext(ctx, async (db) => {
         const tz = (await resolveWorkingCalendars(db, ctx, [])).workspace.timeZone;
-        return fromEpochDay(todayIn(tz, todayClock(tz, now)));
+        return { today: fromEpochDay(todayIn(tz, todayClock(tz, now))), timeZone: tz };
     });
 }
