@@ -208,8 +208,9 @@ describe('owners', () => {
         // admin console (decision 822), A5a its second schema file (custom
         // fields and saved views), A6a its third (cycles and the transition
         // record), A6b its cycle rollover job, A7d its repeats job, A8 its
-        // fifth schema file (intake) and its intake jobs, A12c its due reminders. A later phase that
-        // adds one widens this list in the same diff.
+        // fifth schema file (intake) and its intake jobs, A9b its public form
+        // pages, A9c its inbound email webhook and fetch job, A12c its due
+        // reminders. A later phase that adds one widens this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-automation-sweep',
             'jobs.crm-campaign-dispatch',
@@ -219,6 +220,7 @@ describe('owners', () => {
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
             'jobs.pm-cycle-rollover',
+            'jobs.pm-intake-email-fetch',
             'jobs.pm-intake-purge',
             'jobs.pm-intake-snooze-wake',
             'jobs.pm-page-purge',
@@ -234,6 +236,7 @@ describe('owners', () => {
             'routes.flat:crm-booking',
             'routes.flat:crm-intake',
             'routes.flat:crm-quote-document',
+            'routes.flat:pm-email',
             'routes.flat:pm-intake',
             'routes.org-api:crm',
             'routes.org-page:crm',

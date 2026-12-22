@@ -65,6 +65,8 @@ export function snoozeDateIsFuture(until: string, today: string): boolean {
 /** The intake purge windows (decision 90): decided requests after 90 days, spam after 7. */
 export const INTAKE_PURGE_DAYS = 90;
 export const INTAKE_SPAM_PURGE_DAYS = 7;
+/** Inbound email deliveries (A9c; a sender's keyed hash and codes) are kept this long, for the throttle and for diagnosis. */
+export const INBOUND_RETENTION_DAYS = 30;
 
 // ─── Answers → the accepted item's fields ─────────────────────────────────
 

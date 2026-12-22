@@ -22215,6 +22215,11 @@
       "INTAKE_REQUEST_REQUESTER_CONFIRMED": "Intake requester's address confirmed",
       "INTAKE_REQUESTS_WOKEN": "Snoozed intake requests woken",
       "INTAKE_REQUESTS_PURGED": "Decided intake requests purged",
+      "INTAKE_FOLLOW_UP_RECEIVED": "Follow-up email added to an intake request",
+      "INTAKE_ADDRESS_ROTATED": "New intake email address generated",
+      "INTAKE_SENDER_BLOCKED": "Intake sender blocked",
+      "INTAKE_SENDER_UNBLOCKED": "Intake sender unblocked",
+      "INTAKE_INBOUND_EMAILS_PURGED": "Old inbound email deliveries purged",
       "WORKING_CALENDAR_SET": "Working calendar saved",
       "WORKING_CALENDAR_HOLIDAYS_CHANGED": "Working calendar's holidays changed",
       "WORKING_CALENDAR_REMOVED": "Team's working calendar removed",
@@ -22702,6 +22707,9 @@
       "intake_notify_member": "Intake notify list member",
       "intake_form": "Intake form",
       "intake_request": "Intake request",
+      "intake_follow_up": "Intake follow-up",
+      "intake_blocked_sender": "Blocked intake sender",
+      "intake_inbound_email": "Inbound intake email",
       "working_calendar": "Working calendar",
       "working_calendar_holiday": "Working calendar holiday",
       "audit_evidence_request_relation": "Related evidence requests",
@@ -30548,19 +30556,29 @@
           "accepted": {
             "subject": "Request {reference} accepted",
             "heading": "Your request was accepted",
-            "line": "Your request {reference}, sent through the form \"{form}\", was accepted and will be worked on."
+            "line": "Your request {reference}, sent through the form \"{form}\", was accepted and will be worked on.",
+            "lineByEmail": "Your request {reference}, sent by email, was accepted and will be worked on."
           },
           "declined": {
             "subject": "Request {reference} declined",
             "heading": "Your request was declined",
             "line": "Your request {reference}, sent through the form \"{form}\", was declined.",
+            "lineByEmail": "Your request {reference}, sent by email, was declined.",
             "reason": "Reason: {reason}.",
             "noReason": "Not given"
           },
           "merged": {
             "subject": "Request {reference} is being handled with another",
             "heading": "Your request is being handled with another",
-            "line": "Your request {reference}, sent through the form \"{form}\", is being handled together with an existing request."
+            "line": "Your request {reference}, sent through the form \"{form}\", is being handled together with an existing request.",
+            "lineByEmail": "Your request {reference}, sent by email, is being handled together with an existing request."
+          },
+          "received": {
+            "subject": "Request {reference} received",
+            "heading": "We received your request",
+            "line": "We received your request. Its reference is {reference}.",
+            "add": "To add to it, write from this address to {address}.",
+            "later": "You will hear from us when it is decided."
           }
         }
       }
