@@ -166,6 +166,8 @@ model Project {
   timeEntries         TimeEntry[]
   /// A20b: the project's billable rates.
   billableRates       BillableRate[]
+  /// A33: the project's checklists.
+  checklists          Checklist[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
