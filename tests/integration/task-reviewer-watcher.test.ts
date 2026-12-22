@@ -62,8 +62,8 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
             }
             await db.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" = $1`, TENANT);
             await db.$executeRawUnsafe(`DELETE FROM "User" WHERE "id" = ANY($1)`, [actorId, reviewerId]);
-            await db.user.deleteMany({ where: { id: secondReviewerId } });
             await db.$executeRawUnsafe(`DELETE FROM "Tenant" WHERE "id" = $1`, TENANT);
+            await db.user.deleteMany({ where: { id: secondReviewerId } });
         } catch (e) { void e; }
         await db.$disconnect().catch(() => {});
     });
