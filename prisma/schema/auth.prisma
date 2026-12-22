@@ -599,6 +599,7 @@ model Tenant {
   pmAutomationSettings      TenantAutomationSettings?
   pmAutomationUsage         TenantAutomationUsage[]
   pmApiKeyProjectLimits     ApiKeyProjectLimit[]
+  pmApiIdempotentRequests ApiIdempotentRequest[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
@@ -1094,6 +1095,7 @@ model TenantApiKey {
   agent                 RegisteredAgent? @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
   /// The PM module's limit on this key, its projects (Islestone module A37).
   pmProjectLimit        ApiKeyProjectLimit?
+  pmIdempotentRequests ApiIdempotentRequest[]
 
   @@unique([keyHash])
   @@index([tenantId])

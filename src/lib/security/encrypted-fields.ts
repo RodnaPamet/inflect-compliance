@@ -223,6 +223,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  free text. Everything else of a file is an id, a size, a hash or a type.
     StoredFile: ['fileName', 'allowReason'],
     FileUpload: ['fileName'],
+    //  An idempotent API request keeps its first answer for a day (Islestone
+    //  module A37b): a work item, a comment, a link, as the API sent it.
+    ApiIdempotentRequest: ['responseBodyEncrypted'],
 
     // ─── The Islestone module's automation rules (A35a) ─────
     //  What the rule does, as JSON text: a comment's words, a notice's, a new

@@ -351,6 +351,9 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    ApiIdempotentRequest:
+        "responseBodyEncrypted is the answer the public API gave a request (Islestone module A37b), serialised from records whose own usecases " +
+        'sanitised them, kept to be given again as it was. No page renders it, and changing it would change the answer.',
     CalendarConnection:
         "tokenEncrypted is the member's OAuth token as JSON (Islestone module A18a), written by the connect and refresh paths " +
         'and read by the sync jobs alone; no response and no page carries it.',
