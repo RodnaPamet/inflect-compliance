@@ -637,6 +637,8 @@ model Tenant {
   // A38b: Slack.
   pmChatConnections         ChatConnection[]
   pmChatIdentities          ChatIdentity[]
+  // A38e: the Slack channels automation rules post to.
+  pmChatChannels            ChatChannel[]
   // A12g: recipient lists.
   pmRecipientLists          RecipientList[]
   pmRecipientListMembers    RecipientListMember[]
