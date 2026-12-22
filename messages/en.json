@@ -34140,6 +34140,42 @@
             "monthly": "On day {day} of each month at {time}",
             "monthlyLast": "On the last day of each month at {time}"
           }
+        },
+        "view": {
+          "label": "Show the rules as",
+          "list": "List",
+          "flow": "Flow"
+        },
+        "flow": {
+          "regionLabel": "Rules as a flow",
+          "descriptionManage": "Each card is a rule. A solid arrow leads to its Next rule, a dashed one to its Otherwise rule. Drag from a card's Next or Otherwise handle onto another card to set it. From the keyboard, open a rule and set its Next or Otherwise rule in the builder.",
+          "descriptionView": "Each card is a rule. A solid arrow leads to its Next rule, a dashed one to its Otherwise rule. Open a rule to see it in full.",
+          "empty": "Nothing to show",
+          "loadFailed": "The flow view could not be shown. The list shows the same rules.",
+          "showList": "Show the list",
+          "open": "Open {name}",
+          "next": "Next",
+          "nextAfter": "Next, after {minutes, plural, one {# minute} other {# minutes}}",
+          "otherwise": "Otherwise",
+          "triggerAt": "{trigger}: {schedule}",
+          "outsideFilter": "Not in the filter",
+          "gone": "A rule archived or no longer there",
+          "conditions": "{count, plural, one {# condition} other {# conditions}}",
+          "unconditional": "No conditions",
+          "saving": "Saving…",
+          "setNext": "{target} is now the Next rule of {source}.",
+          "setOtherwise": "{target} is now the Otherwise rule of {source}.",
+          "unset": "Not set",
+          "refused": "Not set: {reason}",
+          "dismiss": "Dismiss",
+          "refusals": {
+            "SELF": "A rule cannot follow itself.",
+            "UNKNOWN_RULE": "That rule is not in the list any more.",
+            "OUT_OF_SCOPE": "A project's rule leads only to a rule of the same project or of the workspace, and a workspace rule only to a workspace rule.",
+            "RULE_WOULD_CYCLE": "This would lead back to {source}: rules never run in a loop.",
+            "ACTION_KEY_MISSING": "{source} needs permission to {keys}, which you do not have."
+          },
+          "saveFailed": "The rule was not changed."
         }
       },
       "workload": {

@@ -18,9 +18,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import ts from 'typescript';
-
 import { bundledSpecifiers, reachFrom, resolveSpecifier, specifiersOf } from '../helpers/client-import-graph';
+import { loadsOf } from '../helpers/lazy-loads';
 import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
 const EDITOR = 'src/components/pm/canvas/CanvasEditor.tsx';
@@ -28,36 +27,6 @@ const FRAME = 'src/components/pm/canvas/CanvasFrame.tsx';
 const SERVER_ENTRIES = ['scripts/collab.ts', 'scripts/worker.ts', 'scripts/scheduler.ts', 'scripts/worker-healthcheck.ts'];
 
 const namesTldraw = (spec: string) => spec === 'tldraw' || spec.startsWith('tldraw/') || spec.startsWith('@tldraw/');
-
-/** How a file loads `spec`: `dynamic` (an argument of `dynamic(() => import(…), { ssr: false })`), or `other`. */
-function loadsOf(source: string, spec: string): Array<'dynamic' | 'other'> {
-    const file = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-    const found: Array<'dynamic' | 'other'> = [];
-    const visit = (node: ts.Node): void => {
-        if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === spec) {
-            if (!(ts.isImportDeclaration(node) && node.importClause?.isTypeOnly)) found.push('other');
-        }
-        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-            const [arg] = node.arguments;
-            if (arg && ts.isStringLiteral(arg) && arg.text === spec) found.push(isLazy(node) ? 'dynamic' : 'other');
-        }
-        ts.forEachChild(node, visit);
-    };
-    visit(file);
-    return found;
-}
-function isLazy(load: ts.Node): boolean {
-    for (let node = load.parent; node; node = node.parent) {
-        if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || node.expression.text !== 'dynamic') continue;
-        const options = node.arguments[1];
-        return Boolean(
-            options &&
-                ts.isObjectLiteralExpression(options) &&
-                options.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText() === 'ssr' && p.initializer.kind === ts.SyntaxKind.FalseKeyword),
-        );
-    }
-    return false;
-}
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] });
 
