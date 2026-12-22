@@ -8,6 +8,9 @@
 /** At most this many attachments on one item or page, uploads on their way counted. */
 export const ATTACHMENTS_PER_PARENT = 200;
 
+/** At most this many images in one page's text, or on one canvas, uploads on their way counted (Islestone's 4.4c; A32h). */
+export const EMBEDDED_PER_PAGE = 200;
+
 /** At most this many files are one check result's evidence, uploads on their way counted (Islestone's 4.5b; A32d). */
 export const EVIDENCE_PER_CHECK_RESULT = 20;
 
@@ -86,12 +89,18 @@ export interface CheckResultEvidenceData {
     viewer: { attach: boolean };
 }
 
-/** Where a page's upload goes (A32a): the page itself, or the comment being written on it. */
-export const PAGE_UPLOAD_TARGETS = ['LISTED', 'COMMENT'] as const;
+/** Where a page's upload goes (A32a): the page's own files, its text or canvas (an image, A32h), or the comment being written on it. */
+export const PAGE_UPLOAD_TARGETS = ['LISTED', 'EMBEDDED', 'COMMENT'] as const;
 export type PageUploadTarget = (typeof PAGE_UPLOAD_TARGETS)[number];
 
-/** A page's own files, as an item's (A32a). */
-export type PageAttachmentsData = WorkItemAttachmentsData;
+/**
+ * A page's own files, as an item's (A32a), and the images its text or canvas
+ * draws (A32h): never listed, and never removed by a person, because the content
+ * and its versions name them.
+ */
+export interface PageAttachmentsData extends WorkItemAttachmentsData {
+    embedded: AttachmentData[];
+}
 
 /** `?as=` of the read route. */
 export const FILE_READS = ['download', 'preview', 'thumbnail'] as const;
