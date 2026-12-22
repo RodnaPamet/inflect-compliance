@@ -45,6 +45,7 @@ model ErpAccount {
   book     ErpBook      @relation(fields: [bookId], references: [id], onDelete: Cascade)
   parent   ErpAccount?  @relation("ErpAccountTree", fields: [parentId], references: [id], onDelete: NoAction)
   children ErpAccount[] @relation("ErpAccountTree")
+  lines    ErpJournalLine[]
   tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, code])
@@ -72,8 +73,181 @@ model ErpDimensionValue {
 
   book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  costCenterLines ErpJournalLine[] @relation("ErpLineCostCenter")
+  projectLines    ErpJournalLine[] @relation("ErpLineProject")
+  departmentLines ErpJournalLine[] @relation("ErpLineDepartment")
 
   @@unique([bookId, dimension, code])
   @@index([tenantId, bookId, dimension])
+  @@schema("public")
+}
+
+/// One journal entry of a book: balanced in the currency of its period, posted
+/// once into an open period and never changed after; a correction is a linked
+/// reversal and a separate corrected entry.
+model ErpJournal {
+  id                String           @id @default(cuid())
+  tenantId          String
+  bookId            String
+  periodId          String
+  /// Sequential per book, given when it posts. Null while a draft.
+  number            Int?
+  kind              ErpJournalKind
+  status            ErpJournalStatus @default(DRAFT)
+  /// The day it is booked on (its period's month).
+  entryDate         DateTime         @db.Date
+  /// The day of the document it records, kept apart from the entry day.
+  documentDate      DateTime         @db.Date
+  /// The period's currency: every line's debit and credit are in it.
+  currency          String
+  memo              String?
+  /// Touches a restricted account (or is a reversal): posted only by a
+  /// person other than its drafter who may approve.
+  restricted        Boolean          @default(false)
+  /// Total of the debits (equal to the credits) in minor units.
+  totalMinor        Int
+  lineCount         Int
+  /// The idempotency key of the command that made it, unique per book.
+  commandKey        String
+  /// SHA-256 of what that command asked for.
+  commandHash       String
+  /// The journal this one reverses. One reversal that is not discarded per
+  /// journal (a partial unique index).
+  reversesJournalId String?
+  /// The reversed journal this one corrects.
+  correctsJournalId String?
+  /// An opening's control totals, held for review until its open items match.
+  controlTotalsJson Json?
+  /// Plain ids: a retained row holds no key to a table the purge deletes.
+  draftedByUserId   String?
+  postedByUserId    String?
+  approvedByUserId  String?
+  discardedByUserId String?
+  postedAt          DateTime?
+  discardedAt       DateTime?
+  version           Int              @default(1)
+  createdAt         DateTime         @default(now())
+
+  book      ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  period    ErpFiscalPeriod  @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  reverses  ErpJournal?      @relation("ErpJournalReversal", fields: [reversesJournalId], references: [id], onDelete: NoAction)
+  reversals ErpJournal[]     @relation("ErpJournalReversal")
+  corrects  ErpJournal?      @relation("ErpJournalCorrection", fields: [correctsJournalId], references: [id], onDelete: NoAction)
+  corrections ErpJournal[]   @relation("ErpJournalCorrection")
+  lines     ErpJournalLine[]
+  source    ErpSourceEvent?
+  openItems ErpOpenItem[]
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, commandKey])
+  @@index([tenantId, bookId, status, entryDate])
+  @@index([periodId])
+  @@index([correctsJournalId])
+  @@index([reversesJournalId])
+  @@schema("public")
+}
+
+/// One line of a journal: a debit or a credit to one posting account, in the
+/// period's currency, with the amount, currency and rate it came from.
+model ErpJournalLine {
+  id            String         @id @default(cuid())
+  tenantId      String
+  bookId        String
+  journalId     String
+  lineNo        Int
+  accountId     String
+  /// In the period's currency, minor units; exactly one is positive.
+  debitMinor    Int            @default(0)
+  creditMinor   Int            @default(0)
+  /// The amount as the source stated it, minor units of `lineCurrency`.
+  amountMinor   Int
+  lineCurrency  String
+  /// Period-currency units per one `lineCurrency` unit, decimal text.
+  rate          String
+  costCenterId  String?
+  projectId     String?
+  departmentId  String?
+  counterpartyKind ErpCounterpartyKind?
+  /// Plain ids of ERP master records: a retained row holds no key to a table
+  /// the purge deletes.
+  customerId    String?
+  supplierId    String?
+  /// The open item's document reference (an invoice number).
+  documentRef   String?
+  memo          String?
+  createdAt     DateTime       @default(now())
+
+  journal    ErpJournal         @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  account    ErpAccount         @relation(fields: [accountId], references: [id], onDelete: NoAction)
+  costCenter ErpDimensionValue? @relation("ErpLineCostCenter", fields: [costCenterId], references: [id], onDelete: NoAction)
+  project    ErpDimensionValue? @relation("ErpLineProject", fields: [projectId], references: [id], onDelete: NoAction)
+  department ErpDimensionValue? @relation("ErpLineDepartment", fields: [departmentId], references: [id], onDelete: NoAction)
+  openItem   ErpOpenItem?
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([journalId, lineNo])
+  @@index([tenantId, accountId])
+  @@index([costCenterId])
+  @@index([projectId])
+  @@index([departmentId])
+  @@schema("public")
+}
+
+/// The source of a posted journal: the system, document, revision and effect
+/// it records, keyed so the same business effect posts once whatever event id
+/// carries it.
+model ErpSourceEvent {
+  id              String         @id @default(cuid())
+  tenantId        String
+  bookId          String
+  /// The id the sender gave this delivery, unique per book.
+  eventId         String
+  sourceSystem    String
+  documentType    String
+  sourceId        String
+  revision        Int
+  effectType      String
+  /// The subledger whose control accounts it may post to (`NONE`: none).
+  subledger       ErpControlKind @default(NONE)
+  /// SHA-256 of the business content, without the event id.
+  payloadHash     String
+  journalId       String         @unique
+  createdByUserId String?
+  createdAt       DateTime       @default(now())
+
+  journal ErpJournal @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, eventId])
+  @@unique([bookId, sourceSystem, documentType, sourceId, revision, effectType])
+  @@index([tenantId, bookId, createdAt])
+  @@schema("public")
+}
+
+/// An open receivable or payable a posted line created on a control account:
+/// the subledger the control account's balance is reconciled against.
+model ErpOpenItem {
+  id           String       @id @default(cuid())
+  tenantId     String
+  bookId       String
+  journalId    String
+  lineId       String       @unique
+  accountId    String
+  counterpartyKind ErpCounterpartyKind
+  customerId   String?
+  supplierId   String?
+  documentRef  String?
+  /// Signed in the period's currency: a debit is positive.
+  signedMinor  Int
+  currency     String
+  entryDate    DateTime     @db.Date
+  createdAt    DateTime     @default(now())
+
+  journal ErpJournal     @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  line    ErpJournalLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, bookId, accountId])
+  @@index([journalId])
   @@schema("public")
 }

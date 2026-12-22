@@ -282,6 +282,7 @@ model ErpBook {
   routedSources  ErpRoutedSource[]
   accounts        ErpAccount[]
   dimensionValues ErpDimensionValue[]
+  journals        ErpJournal[]
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
@@ -310,6 +311,7 @@ model ErpFiscalPeriod {
 
   book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  journals ErpJournal[]
 
   @@unique([bookId, periodCode])
   @@index([tenantId, bookId, startsOn])
