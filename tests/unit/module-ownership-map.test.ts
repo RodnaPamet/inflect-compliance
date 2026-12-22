@@ -261,6 +261,7 @@ describe('owners', () => {
             'schemaFiles.pm-notifications.prisma',
             'schemaFiles.pm-pages.prisma',
             'schemaFiles.pm-planning.prisma',
+            'schemaFiles.pm-reviews.prisma',
             'schemaFiles.pm-scheduling.prisma',
             'schemaFiles.pm-time.prisma',
             'schemaFiles.pm-work.prisma',

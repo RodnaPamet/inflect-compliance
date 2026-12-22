@@ -324,6 +324,12 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — the Finding this vulnerability was converted into (#4465), not content (heuristic matched "finding").',
     'KriReading.remediationTaskId':
         'FK — remediation Task id, not content (heuristic matched "remediation").',
+    'WorkItemReviewRound.endReason':
+        "PM A13a, why a review round of a work item ended (COMPLETED, RETURNED, ITEM_CLOSED, ITEM_DELETED, WITHDRAWN_BY_PERSON): a CHECKed code, never a person's words",
+    'WorkItemReviewStep.skipReason':
+        "PM A13a, why a review step was skipped (PERSON_SKIPPED, NO_REVIEWERS_LEFT): a CHECKed code, never a person's words",
+    'WorkItemReviewer.withdrawnReason':
+        "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
     'WorkItem.answerCommentId':
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
     'Mention.commentId':
