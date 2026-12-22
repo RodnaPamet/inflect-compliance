@@ -440,6 +440,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM A26a — the work items a page names, and who watches a page.
     PageItemMention: 'tests/integration/pm-page-mentions.test.ts',
     PageWatcher: 'tests/integration/pm-page-mentions.test.ts',
+    // PM A27a — a page's versions.
+    PageVersion: 'tests/integration/pm-page-versions-collab.test.ts',
     // PM A12d — who a comment or a description mentions.
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.

@@ -1280,6 +1280,10 @@ api	pm/pages/[pageId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/mentions	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/versions	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/versions	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/versions/[versionId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/versions/[versionId]/restore	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/watch	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/watch	PUT	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/watch	DELETE	REFUSE	REFUSE	REFUSE
