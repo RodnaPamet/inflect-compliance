@@ -14,10 +14,13 @@
  * cannot be reached is shown as it was last stored, read-only, and says so
  * (`StoredPageText.tsx`; the module's own, for a deployment where the
  * collaboration server does not run). The live editor takes its place when the
- * connection is made.
+ * connection is made. The open connection is handed up (`onProvider`), so the
+ * page's view can show who else is here (A28c).
  */
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
+import { useEffect } from 'react';
 
 import { useTextPage, type TextPage } from '@/components/pm/pages/editor/use-text-page';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -39,11 +42,16 @@ function noteOf({ status, access, ready, otherSchema }: PageCollaboration & Pick
     return access === 'read' ? { key: 'readOnly', strong: false } : null;
 }
 
-export function PageBody({ pageId, comments }: { pageId: string; comments: CommentBridgeSlot }) {
+export function PageBody({ pageId, comments, onProvider }: { pageId: string; comments: CommentBridgeSlot; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.editor');
     const live = useTextPage(usePageCollaboration(pageId));
     const { doc, provider, status, access, ready } = live;
     const note = noteOf(live);
+    const here = status === 'connected' ? provider : null;
+    useEffect(() => {
+        onProvider?.(here);
+        return () => onProvider?.(null);
+    }, [onProvider, here]);
     return (
         <div className="space-y-tight" data-testid="pm-page-body" data-status={status}>
             {note &&
