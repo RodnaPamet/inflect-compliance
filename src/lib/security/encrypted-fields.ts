@@ -224,6 +224,11 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     StoredFile: ['fileName', 'allowReason'],
     FileUpload: ['fileName'],
 
+    // ─── The Islestone module's automation rules (A35a) ─────
+    //  What the rule does, as JSON text: a comment's words, a notice's, a new
+    //  item's title. An event of the outbox holds ids and names of fields only.
+    PmAutomationRule: ['actionConfigJson'],
+
     // ─── Work IQ delegated token (Agent 365 Step 5) ─────
     //  A member's Microsoft access token, issued for the customer's blueprint,
     //  held for ONE run and deleted when that run settles (owner decision of
