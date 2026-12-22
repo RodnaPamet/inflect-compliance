@@ -221,6 +221,19 @@ describe('the canvas editor', () => {
         expect(window.localStorage.length).toBe(0);
     });
 
+    it("a version's preview needs no provider, and a compare outlines what the newer one added, moved or changed (A30b)", async () => {
+        const overlay = new Map([[NOTE.id, 'moved'], [GEO.id, 'unchanged'], ['shape:gone', 'removed']] as const);
+        const { editor } = await mount(canvasDocumentOf([DOCUMENT, PAGE, NOTE, GEO]), { variant: 'preview', editable: false, provider: null, overlay });
+        const outline = await waitFor(() => {
+            const found = [...document.querySelectorAll('rect[data-diff]')];
+            expect(found.map((r) => r.getAttribute('data-diff'))).toEqual(['moved']);
+            return found[0]!;
+        });
+        const box = editor.getShapePageBounds(NOTE.id as never)!;
+        expect([outline.getAttribute('x'), outline.getAttribute('width')]).toEqual([String(box.x - 6), String(box.w + 12)]);
+        expect(editor.getInstanceState().isReadonly).toBe(true);
+    });
+
     it('the preview has no tools and cannot be changed', async () => {
         const doc = canvasDocumentOf([DOCUMENT, PAGE, GEO]);
         const { editor, setAwarenessField } = await mount(doc, { variant: 'preview', editable: false });
