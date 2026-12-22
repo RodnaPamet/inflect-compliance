@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The Analytics page's reads (Islestone module A22c; Islestone's
+ * The analytics charts' reads (Islestone module A22c; Islestone's
  * `components/analytics/data/use-analytics.ts`, same licensor): one SWR key
  * per chart (`GET /pm/analytics/<read>` with the list's filters and the
  * window), so one slow chart never holds the others. A 422
