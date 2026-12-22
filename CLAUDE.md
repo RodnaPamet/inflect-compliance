@@ -7054,7 +7054,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   its own line; CLOSED ends one whose rest is not wanted (nothing still
   reserved, a closed reason), final for reserving and sending while returns,
   outcomes and undoing a dispatch stay possible. An invoice moves no stock,
-  and a sales order shows no purchase cost.
+  and a sales order shows no purchase cost. Prices are read through
+  `seesPurchasePrices` / `seesSalesPrices` (`usecases/erp/policy.ts`): somebody
+  who only handles goods gets `null` and `pricesShown: false`, never zero, in
+  every read and command answer. A new answer that carries a price asks them.
 - **Commercial rights are an organization's, per offer, and grant nothing**
   (P12.1a, `prisma/schema/modules.prisma` `OrganizationModuleSubscription` /
   `ModuleBillingEvent`, `src/lib/billing/module-plans.ts`,

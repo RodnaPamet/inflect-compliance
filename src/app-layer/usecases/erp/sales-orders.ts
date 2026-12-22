@@ -15,8 +15,10 @@
  *   A confirmed order says one thing to ship and to invoice.
  * - How much of a line went out is the triggers', never a write here.
  * - Every write here takes `erp_inventory.sales`, as a person: an order is a
- *   price agreed with a customer. Reads take `erp_inventory.view` and carry
- *   the selling price, never what the goods cost.
+ *   price agreed with a customer. Reads take `erp_inventory.view`, never say
+ *   what the goods cost, and carry the selling price only for whoever sells,
+ *   approves or reads the books (`seesSalesPrices`): the person who picks and
+ *   packs an order gets null prices and `pricesShown: false`.
  * - Whoever writes an order may confirm it, unless the workspace asks a
  *   second person (`ErpPurchasingPolicy.salesOrderSecondPerson`). The rule is
  *   read in the confirming transaction under the lock a change of it takes
@@ -66,6 +68,7 @@ import {
     erpPageSize,
     erpStaleVersion,
     isErpRecordId,
+    seesSalesPrices,
 } from './policy';
 
 /** The most movements of one order its read shows; more says so. */
@@ -109,8 +112,10 @@ const lineSelect = {
 } satisfies Prisma.ErpSalesOrderLineSelect;
 
 /** An order as a list shows it. */
-export function salesOrderSummary(row: SalesOrderRow) {
-    return { ...row, orderLabel: salesOrderLabel(row.orderNumber), orderedDay: dateAsDay(row.orderedDay) };
+function salesOrderSummary(row: SalesOrderRow, pricesShown: boolean) {
+    return {
+        ...row, orderLabel: salesOrderLabel(row.orderNumber), orderedDay: dateAsDay(row.orderedDay), pricesShown, netMinor: pricesShown ? row.netMinor : null,
+    };
 }
 
 function plainLine(l: Prisma.ErpSalesOrderLineGetPayload<{ select: typeof lineSelect }>) {
@@ -155,10 +160,15 @@ export async function openReservedByLineInTx(db: PrismaTx, ctx: RequestContext, 
 export async function salesOrderViewInTx(db: PrismaTx, ctx: RequestContext, orderId: string) {
     const { order, lines } = await readSalesOrderInTx(db, ctx, orderId);
     const reserved = await openReservedByLineInTx(db, ctx, orderId);
-    const { vatMinor, grossMinor, byRate } = purchaseTotals(lines);
+    const pricesShown = seesSalesPrices(ctx);
+    const totals = pricesShown ? purchaseTotals(lines) : null;
     return {
-        ...salesOrderSummary(order), vatMinor, grossMinor, byRate,
-        lines: lines.map((l) => ({ ...l, ...salesLineFigures(l, reserved.get(l.id) ?? BigInt(0), order.status === 'CLOSED') })),
+        ...salesOrderSummary(order, pricesShown),
+        vatMinor: totals?.vatMinor ?? null, grossMinor: totals?.grossMinor ?? null, byRate: totals?.byRate ?? null,
+        lines: lines.map((l) => ({
+            ...l, unitPrice: pricesShown ? l.unitPrice : null, netMinor: pricesShown ? l.netMinor : null,
+            ...salesLineFigures(l, reserved.get(l.id) ?? BigInt(0), order.status === 'CLOSED'),
+        })),
     };
 }
 export type ErpSalesOrderView = Awaited<ReturnType<typeof salesOrderViewInTx>>;
@@ -241,8 +251,9 @@ export async function listErpSalesOrders(ctx: RequestContext, query: ErpSalesOrd
         });
         const page = rows.slice(0, take);
         const labels = await salesOrderListLabelsInTx(db, ctx, page);
+        const pricesShown = seesSalesPrices(ctx);
         return {
-            items: page.map((row) => ({ ...salesOrderSummary(row), ...labels(row) })),
+            items: page.map((row) => ({ ...salesOrderSummary(row, pricesShown), ...labels(row) })),
             nextCursor: rows.length > take ? page[page.length - 1].id : null,
         };
     });

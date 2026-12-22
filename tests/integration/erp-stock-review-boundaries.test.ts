@@ -322,7 +322,7 @@ const READY: Record<string, () => Promise<Ready>> = {
     },
     'POST erp/purchasing/orders/[orderId]/approve': async () => {
         const { order } = await sentPurchase();
-        return { path: { orderId: order.id }, body: { expectedVersion: order.version, expectedContentHash: order.contentHash } };
+        return { path: { orderId: order.id }, body: { expectedVersion: order.version, expectedContentHash: order.contentHash! } };
     },
     'POST erp/purchasing/orders/[orderId]/return': async () => {
         const { order } = await sentPurchase();
@@ -379,6 +379,10 @@ const READY: Record<string, () => Promise<Ready>> = {
     'POST erp/sales-orders/[orderId]/cancel': async () => {
         const { order } = await draftSale();
         return { path: { orderId: order.id }, body: { expectedVersion: order.version, cancelCode: 'DUPLICATE' } };
+    },
+    'POST erp/sales-orders/[orderId]/close': async () => {
+        const { order } = await sale('open');
+        return { path: { orderId: order.id }, body: { expectedVersion: order.version, closeCode: 'NOT_WANTED', commandId: cmd() } };
     },
     'POST erp/sales-orders/[orderId]/reservations': async () => ({ path: (await sale('open')).path, body: { commandId: cmd() } }),
     'POST erp/sales-orders/[orderId]/releases': async () => ({ path: (await sale('held')).path, body: { commandId: cmd() } }),
@@ -514,7 +518,7 @@ test('every route is known here: the manifest lists it, and each that writes has
     const templates = [...new Set(ROUTES.map((x) => x.template))].sort();
     expect(templates).toEqual(ERP_MANIFEST.apis.filter((a) => /^erp\/(inventory|outlets|purchasing|sales-orders)(\/|$)/.test(a)).sort());
     expect(WRITES.map((x) => x.name).sort()).toEqual(Object.keys(READY).sort());
-    expect(new Set(ROUTES.map((x) => x.key.split('.')[0]))).toEqual(new Set(['erp_inventory', 'erp_accounting']));
+    expect(new Set(ROUTES.map((x) => x.key.split('.')[0]))).toEqual(new Set(['erp_inventory']));
     expect(READS.filter((x) => !/\.(view|purchasing)$/.test(x.key))).toEqual([]);
 });
 
@@ -656,13 +660,105 @@ describe('ERP off', () => {
     });
 });
 
-test('a warehouse worker reads what an order to a supplier costs; nothing given to CRM carries a price or a cost', async () => {
-    // Recorded, not judged here: the review note puts the first half to the owner.
-    const { order } = await openPurchase('6');
-    const read = READS.find((x) => x.name === 'GET erp/purchasing/orders/[orderId]')!;
-    const answer = await call(read, T1, who.warehouseOnly, { path: { orderId: order.id } });
-    expect(answer.status).toBe(200);
-    expect(answer.text).toContain('"unitPrice"');
+// ─── Who reads a price ────────────────────────────────────────────────────
+
+/** Every value anywhere in an answer whose name says money. What a price may differ by is a rule, not a price. */
+function moneyIn(value: unknown, at = ''): Array<[at: string, value: unknown]> {
+    if (Array.isArray(value)) return value.flatMap((v, i) => moneyIn(v, `${at}[${i}]`));
+    if (value === null || typeof value !== 'object') return [];
+    return Object.entries(value).flatMap(([key, v]): Array<[string, unknown]> => {
+        const named = /price|minor|cost|amount|byRate/i.test(key) && !['pricesShown', 'priceToleranceBp', 'amountToleranceMinor'].includes(key);
+        return [...(named ? [[`${at}.${key}`, v] as [string, unknown]] : []), ...moneyIn(v, `${at}.${key}`)];
+    });
+}
+const shown = (text: string) => moneyIn(JSON.parse(text)).filter(([, v]) => v !== null);
+
+describe('a price is read by whoever buys, sells, approves or reads the books', () => {
+    const PURCHASE = /^erp\/purchasing\//;
+    let reads: Array<{ route: Route; ask: Request }> = [];
+    beforeAll(async () => {
+        await person('buyer', 'EDITOR', { customRoleId: await customRole('Buyer', ['view', 'purchasing']) });
+        await person('seller', 'EDITOR', { customRoleId: await customRole('Seller', ['view', 'sales']) });
+        await person('approver', 'EDITOR', { customRoleId: await customRole('Approver', ['view', 'warehouse', 'approve']) });
+        await person('setUp', 'EDITOR', { customRoleId: await customRole('Set-up', ['view', 'warehouse', 'manage']) });
+        // One of everything that carries a price: a shop's delivered order, a held bill, a bill waiting for its order.
+        const { itemId, w } = await ten();
+        const outlet = await createErpOutlet(r.owner, { outletRef: label(), outletLabel: 'Priced shop', shopId: String(Date.now()).slice(-9), alternativeRegimeFrom: '2026-01-01' });
+        const sold = await r.salesOrder(w.id, [{ itemId, quantity: '2', unitPrice: '7.35' }], { outletId: outlet.id });
+        await reserveErpSalesOrder(r.clerk, sold.id, { commandId: cmd() });
+        const { movement } = await dispatchErpSalesOrder(r.clerk, sold.id, { commandId: cmd() });
+        await recordErpDeliveryOutcome(r.clerk, sold.id, { movementId: movement.id, outcome: 'DELIVERED', outcomeDay: today(), commandId: cmd() });
+        const match = await heldBill();
+        await r.bill(4100);
+        const named = { ...Object.assign({}, ...[...ready.values()].map((x) => x.path ?? {})), orderId: '', matchId: match.id, outletId: outlet.id, code: 'RV-R1' } as Record<string, string>;
+        reads = READS.map((route) => ({
+            route,
+            ask: {
+                path: { ...named, orderId: PURCHASE.test(route.template) ? match.purchaseOrderId : sold.id },
+                query: route.template.endsWith('/deliveries') ? `?month=${today().slice(0, 7)}` : route.template.endsWith('/availability') ? `?itemId=${itemId}` : '',
+            },
+        }));
+    });
+    /** Which reads show this caller a price, on each side, and whether any answered it with a zero or without the flag. */
+    async function readsAs(caller: Caller) {
+        const priced: string[] = [];
+        const withheld: string[] = [];
+        for (const { route, ask } of reads) {
+            const { status, text } = await call(route, T1, caller, ask);
+            // A read this caller may not open is refused; anything else would hide a price from this test.
+            expect({ route: route.template, status }).toEqual({ route: route.template, status: status === 403 ? 403 : 200 });
+            if (status !== 200) continue;
+            if (shown(text).length > 0) priced.push(route.template);
+            if (text.includes('"pricesShown":false')) withheld.push(route.template);
+        }
+        return { priced: priced.sort(), withheld: withheld.sort() };
+    }
+    const BOUGHT = ['erp/purchasing/bill-matches', 'erp/purchasing/bill-matches/[matchId]', 'erp/purchasing/bills-waiting', 'erp/purchasing/orders', 'erp/purchasing/orders/[orderId]', 'erp/purchasing/supplier-terms'];
+    const TO_MATCH = 'erp/purchasing/bills-to-match';
+    const SOLD = ['erp/outlets/[outletId]/deliveries', 'erp/sales-orders', 'erp/sales-orders/[orderId]'];
+
+    test('owners, editors, readers, auditors and a role that only reads see what they saw', async () => {
+        const all = [...BOUGHT, ...SOLD].sort();
+        for (const [name, caller, buys] of [
+            ['owner', { userId: world.user.owner }, true], ['clerk', { userId: world.user.clerk }, true], ['reader', who.reader, false], ['auditor', who.auditor, false],
+            ['aiAdmin', who.aiAdmin, false], ['stockReader', who.stockReader, false], ['keyAll', who.keyAll, false],
+            ['approver', who.approver, false], ['setUp', who.setUp, false],
+        ] as const) {
+            expect({ name, ...(await readsAs(caller)) }).toEqual({ name, priced: buys ? [...all, TO_MATCH].sort() : all, withheld: [] });
+        }
+        // A key that names its scopes opens none of these addresses yet; what it would read is the unit test's.
+        expect(await readsAs(who.keyStockRead)).toEqual({ priced: [], withheld: [] });
+    });
+
+    test('a warehouse worker reads every order and no price of either side: null and said, never zero', async () => {
+        expect(await readsAs(who.warehouseOnly)).toEqual({ priced: [], withheld: [...BOUGHT, ...SOLD].sort() });
+        const order = reads.find((x) => x.route.template === 'erp/purchasing/orders/[orderId]')!;
+        const seen = JSON.parse((await call(order.route, T1, who.warehouseOnly, order.ask)).text) as Record<string, unknown>;
+        // The hash is of the prices too, so it would let somebody try prices against it.
+        expect(seen).toMatchObject({ pricesShown: false, netMinor: null, vatMinor: null, grossMinor: null, byRate: null, contentHash: null, lines: [{ unitPrice: null, netMinor: null, quantityText: '10' }] });
+    });
+
+    test('who sells reads what customers pay and not what suppliers charge; who buys the other way round', async () => {
+        expect(await readsAs(who.seller)).toEqual({ priced: SOLD, withheld: BOUGHT });
+        expect(await readsAs(who.buyer)).toEqual({ priced: [...BOUGHT, TO_MATCH].sort(), withheld: SOLD });
+    });
+
+    test('nor does the answer to what a warehouse worker does say one', async () => {
+        const acts = WRITES.filter((x) => x.key === 'erp_inventory.warehouse' && /^erp\/(purchasing|sales-orders)\//.test(x.template));
+        const answers = [];
+        for (const route of acts) {
+            const { status, text } = await call(route, T1, who.warehouseOnly, await READY[route.name]());
+            answers.push({ name: route.name, done: status === 200 || status === 201, money: shown(text) });
+        }
+        expect(answers).toEqual(acts.map((x) => ({ name: x.name, done: true, money: [] })));
+        expect(acts.length).toBeGreaterThan(5);
+        // The same acts by somebody who reads prices say them, so the names above are the right ones to look for.
+        const own = WRITES.find((x) => x.name === 'POST erp/sales-orders/[orderId]/reservations')!;
+        expect(shown((await call(own, T1, { userId: world.user.clerk }, await READY[own.name]())).text)).not.toEqual([]);
+    });
+});
+
+test('the stock reads and what is given to CRM say no price and no cost', async () => {
     // The stock reads themselves say no price.
     for (const route of READS.filter((x) => x.template.startsWith('erp/inventory/') && !x.template.includes('['))) {
         const { status, text } = await call(route, T1, who.warehouseOnly, {});

@@ -53,7 +53,7 @@ export async function stockReviewWorld(prisma: PrismaClient, world: LedgerWorld)
             supplierId, warehouseId, expectedDay: '2026-04-15', lines: lines.map((l) => ({ unitPrice: '2.50', ...l })), commandId: stockCommand(),
         });
         const sent = await submitErpPurchaseOrder(clerk, order.id, { expectedVersion: order.version, approverUserId: world.user.owner });
-        return approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash });
+        return approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash! });
     }
     const receive = (order: ErpPurchaseOrderView, binId: string, quantity: string) =>
         receiveErpPurchaseOrder(clerk, order.id, { lines: [{ orderLineId: order.lines[0].id, binId, quantity }], commandId: stockCommand() });

@@ -51,7 +51,9 @@ DRAFT -> CONFIRMED <-> PARTIALLY_DISPATCHED <-> DISPATCHED
   order fixes a price and a customer, which is not the warehouse's to decide.
   Stock acts and outcomes take `erp_inventory.warehouse`, reads
   `erp_inventory.view`, outlets `erp_inventory.manage`. The order carries
-  selling prices and never a purchase cost.
+  selling prices and never a purchase cost. Since P25.3g a person who only
+  moves or buys goods reads the order without its prices (`seesSalesPrices`;
+  the purchasing screens note has the rule), in the month's read too.
 - **An order sends only what is reserved for its own line.** The usecase and
   the trigger both refuse another order's reservation, or none. One path to a
   dispatch is what makes "reserved" mean something to two sellers at once.

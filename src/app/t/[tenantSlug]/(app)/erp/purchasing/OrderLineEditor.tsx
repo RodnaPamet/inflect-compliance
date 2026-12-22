@@ -120,7 +120,8 @@ export function OrderLineEditor({
                         ? t('orderForm.chooseItem')
                         : term
                           ? t('orderForm.terms', {
-                                price: unitPriceText(term.unitPrice, term.currency, locale), unit: term.purchaseUnit.unitCode,
+                                price: term.unitPrice === null ? t('common.pricesNotShown') : unitPriceText(term.unitPrice, term.currency, locale),
+                                unit: term.purchaseUnit.unitCode,
                                 minimum: quantityText(term.minQuantity, locale), days: term.leadTimeDays,
                             })
                           : t('orderForm.withoutTerms')}

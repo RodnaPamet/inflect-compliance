@@ -56,16 +56,19 @@ export function MatchBillModal({
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const orderText = (o: { orderLabel: string; netMinor: number | null; currency: string }) =>
+        o.netMinor === null ? o.orderLabel : `${o.orderLabel} · ${purchaseMoneyText(o.netMinor, o.currency, locale)}`;
+
     const bills = useTenantSWR<{ items: Array<Wire<ErpBillToMatch>>; more: boolean }>('/erp/purchasing/bills-to-match');
     const bill = bills.data?.items.find((b) => b.id === billId) ?? null;
     const orders = useTenantSWR<ErpPage<Wire<ErpPurchaseOrderListRow>>>(bill ? purchaseOrderListPath({ supplier: bill.supplierId }) : null, READ_FRESH);
     const orderOptions = (orders.data?.items ?? [])
         .filter((o) => MATCHABLE_ORDER_STATUSES.includes(o.status) && o.currency === bill?.currency)
-        .map((o) => ({ value: o.id, label: `${o.orderLabel} · ${purchaseMoneyText(o.netMinor, o.currency, locale)}` }));
+        .map((o) => ({ value: o.id, label: orderText(o) }));
     const { data: order } = useTenantSWR<OrderWire>(purchaseOrderId ? `/erp/purchasing/orders/${purchaseOrderId}` : null, READ_FRESH);
     // The order a comparison is made again with stays offered however old it is.
     if (order && !orderOptions.some((o) => o.value === order.id)) {
-        orderOptions.push({ value: order.id, label: `${order.orderLabel} · ${purchaseMoneyText(order.netMinor, order.currency, locale)}` });
+        orderOptions.push({ value: order.id, label: orderText(order) });
     }
 
     const lines = (order?.lines ?? []).map((l) => ({

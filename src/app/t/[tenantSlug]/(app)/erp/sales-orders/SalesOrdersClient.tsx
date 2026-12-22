@@ -76,6 +76,8 @@ function SalesOrdersInner({ initial, initialPath, initialOrderId, canCreate, can
     const status = state.status?.[0];
     const pageAfter = useCallback((cursor: string) => salesOrderListPath(status, cursor), [status]);
     const list = useErpList<SalesOrderListRow>(salesOrderListPath(status), pageAfter, { path: initialPath, page: initial });
+    // Somebody who only picks and packs reads no price, so the column is left out rather than empty.
+    const pricesHidden = list.rows.some((r) => !r.pricesShown);
 
     const open = useCallback((id: string | null) => {
         setOpenId(id);
@@ -117,7 +119,9 @@ function SalesOrdersInner({ initial, initialPath, initialOrderId, canCreate, can
                     header: t('erp.salesOrders.col.net'),
                     accessorFn: (r) => r.netMinor,
                     cell: ({ row }) => (
-                        <span className="whitespace-nowrap tabular-nums text-content-default">{salesMoneyText(row.original.netMinor, row.original.currency, locale)}</span>
+                        <span className="whitespace-nowrap tabular-nums text-content-default">
+                            {row.original.netMinor !== null && salesMoneyText(row.original.netMinor, row.original.currency, locale)}
+                        </span>
                     ),
                 },
                 {
@@ -138,8 +142,8 @@ function SalesOrdersInner({ initial, initialPath, initialOrderId, canCreate, can
                     accessorFn: (r) => r.outletRef ?? '',
                     cell: ({ row }) => <span className="text-content-muted">{row.original.outletRef ?? '—'}</span>,
                 },
-            ]),
-        [t, locale],
+            ]).filter((c) => !pricesHidden || c.id !== 'net'),
+        [t, locale, pricesHidden],
     );
 
     const deliveriesHref = href('/erp/sales-orders/deliveries');

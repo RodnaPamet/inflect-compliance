@@ -170,20 +170,21 @@ function MatchFacts({ match }: { match: MatchWire }) {
     const locale = useLocale();
     const tenantHref = useTenantHref();
     const memberName = useMemberName(t('common.unknownMember'));
-    const money = (minor: number) => purchaseMoneyText(minor, match.currency, locale);
+    const money = (minor: number | null) => (minor === null ? null : purchaseMoneyText(minor, match.currency, locale));
     const reviewCodes = match.state === 'DISPUTED' ? 'disputeCode' : 'acceptCode';
     const facts: Array<[key: string, label: string, value: string | null]> = [
         ['due', t('matches.due'), match.dueDay && formatDate(match.dueDay)],
         ['differences', t('matches.differences'), match.flags.length > 0 ? match.flags.map((f) => t(`flag.${f}`)).join(', ') : t('matches.agrees')],
         ['net', t('matches.billNet'), money(match.billNetMinor)],
         ['matched', t('matches.matchedNet'), money(match.matchedNetMinor)],
+        ['prices', t('matches.prices'), match.pricesShown ? null : t('common.pricesNotShown')],
         [
             'tolerances',
             t('tolerances.judgedBy'),
             t('tolerances.values', {
                 quantity: percentText(match.quantityToleranceBp, locale),
                 price: percentText(match.priceToleranceBp, locale),
-                amount: money(match.amountToleranceMinor),
+                amount: purchaseMoneyText(match.amountToleranceMinor, match.currency, locale),
             }),
         ],
         ['compared', t('matches.compared'), t('order.byAt', { who: memberName(match.proposedByUserId), when: formatDateTime(match.createdAt) })],
@@ -225,7 +226,7 @@ function MatchFacts({ match }: { match: MatchWire }) {
 function MatchLines({ match }: { match: MatchWire }) {
     const t = usePurchasingT();
     const locale = useLocale();
-    const money = (minor: number) => purchaseMoneyText(minor, match.currency, locale);
+    const money = (minor: number | null) => (minor === null ? null : purchaseMoneyText(minor, match.currency, locale));
     return (
         <section aria-labelledby="erp-bill-match-lines-title" className="space-y-default">
             <Heading level={3} id="erp-bill-match-lines-title">
@@ -234,7 +235,7 @@ function MatchLines({ match }: { match: MatchWire }) {
             <ol className="space-y-compact" id="erp-bill-match-lines">
                 {match.lines.map((l) => {
                     const unit = l.item?.unit.unitCode ?? '';
-                    const figures: Array<[key: string, value: string, wrong: boolean]> = [
+                    const figures: Array<[key: string, value: string | null, wrong: boolean]> = [
                         ['ordered', t('common.quantity', { quantity: quantityText(l.orderedQuantity, locale), unit }), false],
                         ['received', t('common.quantity', { quantity: quantityText(l.receivedQuantity, locale), unit }), false],
                         ['billedBefore', t('common.quantity', { quantity: quantityText(l.alreadyBilledQuantity, locale), unit }), false],
@@ -258,7 +259,7 @@ function MatchLines({ match }: { match: MatchWire }) {
                                 )}
                             </div>
                             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs md:grid-cols-3">
-                                {figures.map(([key, value, wrong]) => (
+                                {figures.map(([key, value, wrong]) => value !== null && (
                                     <div key={key}>
                                         <dt className="text-content-muted">{t(`matches.figure.${key}`)}</dt>
                                         <dd

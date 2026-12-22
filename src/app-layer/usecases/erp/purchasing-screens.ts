@@ -26,7 +26,7 @@ import { readModuleTaskInTx } from '@/app-layer/usecases/task-module';
 import { getErpBillMatch, listErpBillMatches, type ErpBillMatchListQuery, type ErpBillMatchView } from './bill-matches';
 import { readOpenOrdersInTx } from './bill-order-needs';
 import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
-import { assertErpInventory, assertErpInventoryPerson, holdsErpInventoryKey, holdsErpKey, isErpPerson } from './policy';
+import { assertErpInventory, assertErpInventoryPerson, holdsErpInventoryKey, holdsErpKey, isErpPerson, seesPurchasePrices } from './policy';
 import { getErpPurchaseOrder, listErpPurchaseOrders, type ErpPurchaseOrderListQuery, type ErpPurchaseOrderView } from './purchase-orders';
 import { readOpenStockWindowInTx } from './stock-activations';
 
@@ -320,6 +320,7 @@ export async function listErpBillsWaitingForOrder(ctx: RequestContext) {
     const buys = person && holdsErpInventoryKey(ctx, 'purchasing');
     const states = person && holdsErpKey(ctx, 'accounting_manage');
     const decides = person && holdsErpInventoryKey(ctx, 'approve');
+    const pricesShown = seesPurchasePrices(ctx);
     return runInTenantContext(ctx, async (db) => {
         const rows = await db.erpSupplierBill.findMany({
             where: { tenantId: ctx.tenantId, status: 'APPROVED', journalId: null }, orderBy: [{ dueDay: 'asc' }, { id: 'asc' }], take: BILLS_MAX + 1,
@@ -346,7 +347,7 @@ export async function listErpBillsWaitingForOrder(ctx: RequestContext) {
         return {
             items: waiting.map(({ bill, statement, open, need }) => ({
                 id: bill.id, billNumber: bill.billNumber, supplier: suppliers.get(bill.supplierId) ?? null, dueDay: bill.dueDay?.toISOString().slice(0, 10) ?? null,
-                currency: bill.currency, netMinor: bill.netMinor, need,
+                currency: bill.currency, pricesShown, netMinor: pricesShown ? bill.netMinor : null, need,
                 orders: open.orders, orderCount: open.total,
                 statement: statement && {
                     reasonCode: statement.reasonCode, statedByUserId: statement.statedByUserId, version: statement.version,

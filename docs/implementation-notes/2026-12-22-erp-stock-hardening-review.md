@@ -118,10 +118,11 @@ stock adapter (off), and the module gate.
 
 ## Residual risks
 
-- **For the owner: purchase prices.** A custom role that only works in the
-  warehouse can read an order's unit prices and a supplier's terms, because
-  both take `erp_inventory.view`. The guides neither ask for this nor forbid
-  it. The warehouse page shows no price, though the answer it reads carries
+- **For the owner: purchase prices.** Addressed in P25.3g, pending the owner's
+  choice. A custom role that only works in the warehouse could read an order's
+  unit prices and a supplier's terms. The change is one commit and reverts
+  alone. Now only people who buy, approve, run the stockroom's set-up or read
+  the books, and plain readers such as the built-in auditor, are shown
   them.
 - **For the owner: back-dated movements.** A movement takes the day it
   happened. A late entry can change a month already told, and expiry is judged

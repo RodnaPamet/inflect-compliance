@@ -28722,6 +28722,7 @@
         "loadFailed": "This could not be read. Try again.",
         "sendFailed": "This could not be saved. Try again: sending it twice records it once.",
         "notShown": "Not found",
+        "pricesNotShown": "Prices not shown",
         "lineText": "{line}. {item}",
         "stockNote": "Sending goods moves stock. An invoice does not, and sending goods does not issue one.",
         "changedMeanwhile": "Somebody changed this order while the dialog was open, so nothing was saved. Look at it as it is now and do it again.",
@@ -28789,6 +28790,7 @@
         "lines": {
           "title": "Lines",
           "agreed": "{quantity} {unit} at {price} {currency}, VAT {rate}%",
+          "agreedNoPrice": "{quantity} {unit}, VAT {rate}%",
           "inUnit": "Quantities in {unit}",
           "ordered": "Ordered",
           "reserved": "Reserved",
@@ -29001,6 +29003,7 @@
           "awaiting": "{count, plural, one {# parcel sent by the end of the month has no result recorded. It is in none of these lists.} other {# parcels sent by the end of the month have no result recorded. They are in none of these lists.}}",
           "ordered": "Ordered {day}, movement {number}",
           "price": "{price} {currency} without VAT, VAT {rate}%",
+          "vatOnly": "VAT {rate}%",
           "ofOrdered": "{quantity} of {ordered} {unit}",
           "delivered": {
             "title": "Delivered orders ({count})",
@@ -29711,7 +29714,8 @@
           "unknownSupplier": "Unknown supplier",
           "unknownMember": "Somebody no longer in this workspace",
           "quantity": "{quantity} {unit}",
-          "inUnit": "{label} ({unit})"
+          "inUnit": "{label} ({unit})",
+          "pricesNotShown": "Prices not shown"
         },
         "nav": {
           "label": "Purchasing pages",
@@ -29958,6 +29962,7 @@
           "byAtBecause": "{who}, {when}: {reason}",
           "anyApprover": "Anybody who may approve purchases",
           "lineOrdered": "{sku}: {quantity} {unit} at {price}",
+          "lineOrderedNoPrice": "{sku}: {quantity} {unit}",
           "figure": {
             "ordered": "Ordered",
             "received": "Received",
@@ -30006,6 +30011,7 @@
           "agrees": "None",
           "billNet": "Bill, without VAT",
           "matchedNet": "Lines typed from the bill",
+          "prices": "Prices",
           "compared": "Compared",
           "reviewed": "Decided",
           "due": "Payment due",
@@ -30072,6 +30078,7 @@
           "title": "{count, plural, one {# bill waits for its order} other {# bills wait for their orders}}",
           "description": "These suppliers have open orders. Compare each bill with its order, or say that it is not for goods on an order. It cannot be posted before that.",
           "figures": "{net} without VAT. Payment due {day}.",
+          "figuresNoPrice": "Payment due {day}.",
           "orders": "Open orders: {orders}",
           "moreOrders": "and {count, plural, one {# more} other {# more}}",
           "stated": "{name} said this is not for an order: {reason}. A second person confirms it.",

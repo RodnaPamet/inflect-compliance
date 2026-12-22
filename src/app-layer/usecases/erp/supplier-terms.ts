@@ -20,7 +20,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { erpCurrency, erpDecimal } from '@/lib/erp/normalize';
 import { parseQuantity } from '@/lib/erp/quantity';
-import { assertErpInventory, assertErpInventoryPerson, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
+import { assertErpInventory, assertErpInventoryPerson, erpPageSize, erpStaleVersion, isErpRecordId, seesPurchasePrices } from './policy';
 import { readErpUnitRatioInTx } from './stock-items';
 import { erpInventoryText, lockErpStockMaster } from './warehouses';
 
@@ -32,7 +32,11 @@ const termSelect = {
     purchaseUnit: { select: { unitCode: true, unitLabel: true, quantityDecimals: true } },
 } satisfies Prisma.ErpSupplierItemTermSelect;
 
-export type ErpSupplierItemTermView = Prisma.ErpSupplierItemTermGetPayload<{ select: typeof termSelect }>;
+/** Terms as every answer gives them; the price is null, and `pricesShown` false, for somebody who reads no purchase price. */
+function termView(row: Prisma.ErpSupplierItemTermGetPayload<{ select: typeof termSelect }>, pricesShown: boolean) {
+    return { ...row, pricesShown, unitPrice: pricesShown ? row.unitPrice : null };
+}
+export type ErpSupplierItemTermView = ReturnType<typeof termView>;
 
 /** The longest lead time that can be recorded: two years. */
 const LEAD_TIME_MAX_DAYS = 730;
@@ -105,7 +109,8 @@ export async function listErpSupplierItemTerms(
             select: termSelect,
         });
         const page = rows.slice(0, take);
-        return { items: page, nextCursor: rows.length > take ? page[page.length - 1].id : null };
+        const pricesShown = seesPurchasePrices(ctx);
+        return { items: page.map((row) => termView(row, pricesShown)), nextCursor: rows.length > take ? page[page.length - 1].id : null };
     });
 }
 
@@ -154,7 +159,7 @@ export async function createErpSupplierItemTerm(ctx: RequestContext, input: ErpS
             action: 'ERP_SUPPLIER_TERM_CREATED', entityType: 'ErpSupplierItemTerm', entityId: term.id,
             detailsJson: { category: 'custom', event: 'erp_supplier_term_created', supplierId: input.supplierId, itemId: input.itemId, unitPrice: term.unitPrice, currency: term.currency },
         });
-        return term;
+        return termView(term, seesPurchasePrices(ctx));
     });
 }
 
@@ -180,12 +185,12 @@ export async function updateErpSupplierItemTerm(
         }
         const updated = await db.erpSupplierItemTerm.updateMany({ where: { ...where, version: change.expectedVersion }, data: { ...data, version: { increment: 1 } } });
         const latest = await db.erpSupplierItemTerm.findFirstOrThrow({ where, select: termSelect });
-        if (updated.count !== 1) throw erpStaleVersion('supplier term', latest);
+        if (updated.count !== 1) throw erpStaleVersion('supplier term', termView(latest, seesPurchasePrices(ctx)));
         await logEvent(db, ctx, {
             action: 'ERP_SUPPLIER_TERM_UPDATED', entityType: 'ErpSupplierItemTerm', entityId: termId,
             detailsJson: { category: 'custom', event: 'erp_supplier_term_updated', changed: Object.keys(data), unitPrice: latest.unitPrice, currency: latest.currency, version: latest.version },
         });
-        return latest;
+        return termView(latest, seesPurchasePrices(ctx));
     });
 }
 

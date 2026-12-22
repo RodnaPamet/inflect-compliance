@@ -20,7 +20,10 @@
  * `erp_inventory`, asked through `assertErpInventory`: `view` reads,
  * `warehouse` moves stock, `purchasing` buys, `sales` writes and confirms
  * sales orders (a person's alone), `manage` keeps the master data, and
- * `approve` approves what somebody else drafted.
+ * `approve` approves what somebody else drafted. Somebody who only handles
+ * goods reads orders without their prices (`seesPurchasePrices`,
+ * `seesSalesPrices`): a price not theirs to read is null and the answer says
+ * `pricesShown: false`, never zero.
  *
  * Payroll stays the restricted `erp.payroll_view` key (P22), which no role
  * carries.
@@ -95,6 +98,34 @@ export type ErpInventoryKey = 'view' | 'warehouse' | 'purchasing' | 'sales' | 'm
 /** Whether the context holds `erp_inventory.<key>`. */
 export function holdsErpInventoryKey(ctx: RequestContext, key: ErpInventoryKey): boolean {
     return ctx.appPermissions?.erp_inventory?.[key] === true;
+}
+
+// ─── Who reads a price ────────────────────────────────────────────────────
+
+/**
+ * Whoever reads the books or holds one of `reads` sees the prices; so does a
+ * plain reader, who holds none of `hands`. What is left is somebody who only
+ * handles the goods or the other side's orders.
+ *
+ * While ERP is held read-only every key but the views is off, so holding none
+ * of `hands` says nothing about the person's role. Only the built-in auditor
+ * is told from a stockroom role then, and anybody else reads no price unless
+ * they read the books.
+ */
+function seesPrices(ctx: RequestContext, reads: readonly ErpInventoryKey[], hands: readonly ErpInventoryKey[]): boolean {
+    if (holdsErpKey(ctx, 'view') || reads.some((k) => holdsErpInventoryKey(ctx, k))) return true;
+    if (ctx.readOnlyModules?.includes('ERP')) return !ctx.apiKeyId && ctx.role === 'AUDITOR' && ctx.membershipRole === 'AUDITOR';
+    return !hands.some((k) => holdsErpInventoryKey(ctx, k));
+}
+
+/** Whether what suppliers charge is theirs to read: who buys, approves, runs the stockroom's set-up or reads the books. */
+export function seesPurchasePrices(ctx: RequestContext): boolean {
+    return seesPrices(ctx, ['purchasing', 'approve', 'manage'], ['warehouse', 'sales']);
+}
+
+/** Whether what customers are charged is theirs to read: who sells, approves, runs the stockroom's set-up or reads the books. */
+export function seesSalesPrices(ctx: RequestContext): boolean {
+    return seesPrices(ctx, ['sales', 'approve', 'manage'], ['warehouse', 'purchasing']);
 }
 
 /** The workspace holds ERP and the context holds `erp_inventory.<key>`. */

@@ -185,7 +185,7 @@ const NOTHING = { edit: false, submit: false, approve: false, sendBack: false, c
 function order(over: Record<string, unknown> = {}) {
     return {
         id: 'o1', orderNumber: 12, orderLabel: 'PO-0012', supplierId: 's1', warehouseId: 'w1', status: 'SUBMITTED', currency: 'EUR',
-        expectedDay: '2026-04-20', netMinor: 120000, vatMinor: 24000, grossMinor: 144000, lineCount: 1, revision: 1, version: 5, contentHash: 'c'.repeat(64),
+        expectedDay: '2026-04-20', pricesShown: true, netMinor: 120000, vatMinor: 24000, grossMinor: 144000, lineCount: 1, revision: 1, version: 5, contentHash: 'c'.repeat(64),
         createdByUserId: 'u-ivan', createdAt: '2026-04-01T09:00:00.000Z', submittedByUserId: 'u-ivan', submittedAt: '2026-04-02T09:00:00.000Z',
         approvedByUserId: null, approvedAt: null, returnedByUserId: null, returnedAt: null, decisionCode: null,
         endedByUserId: null, endedAt: null, cancelCode: null, closeCode: null, approverUserId: 'u-ana', stockBlock: null,
@@ -216,8 +216,8 @@ beforeEach(() => {
 });
 
 describe('the purchase orders', () => {
-    const list = (over: { purchase?: boolean }) => {
-        const row = { ...order(), lines: undefined };
+    const list = (over: { purchase?: boolean }, of: Record<string, unknown> = {}) => {
+        const row = { ...order(of), lines: undefined };
         const path = purchaseOrderListPath({});
         render(<PurchaseOrdersClient desk={desk(over)} initial={{ items: [row as never], nextCursor: null }} initialPath={path} serverFilters={{}} initialOrderId={null} />);
     };
@@ -230,6 +230,21 @@ describe('the purchase orders', () => {
         expect(within(table).getByText('Waits for approval')).toBeTruthy();
         expect(within(table).getByText('€1,200.00')).toBeTruthy();
         expect(byId('erp-purchase-order-new')?.textContent).toContain('Order');
+    });
+
+    it('leaves the total out for somebody who reads no price, and says so on the order: no figure, no zero', () => {
+        const NO_PRICE = { pricesShown: false, netMinor: null, vatMinor: null, grossMinor: null, byRate: null, contentHash: null };
+        list({ purchase: false }, NO_PRICE);
+        const table = byId('erp-purchase-orders-table') as HTMLElement;
+        expect(within(table).getByText('PO-0012')).toBeTruthy();
+        expect(table.textContent).not.toMatch(/€|Without VAT/);
+        const [line] = order().lines;
+        openOrder({ ...NO_PRICE, lines: [{ ...line, unitPrice: null, netMinor: null }] });
+        expect(byId('erp-purchase-order-prices-not-shown')?.textContent).toBe('Prices not shown');
+        expect(byId('erp-purchase-order-totals')).toBeNull();
+        const text = byId('erp-purchase-order-sheet')?.textContent ?? '';
+        expect(text).toContain('PAPER-A4');
+        expect(text).not.toMatch(/€|0[.,]00|null|NaN/);
     });
 
     it('offers no new order to a reader', () => {
@@ -488,7 +503,7 @@ describe('a bill and its order', () => {
     });
 
     const waitingBill = (over: Record<string, unknown> = {}) => ({
-        id: 'b7', billNumber: 'INV-707', supplier: { legalName: 'Balkan Paper' }, dueDay: '2026-05-10', currency: 'EUR', netMinor: 60000, need: 'MATCH_OR_STATE',
+        id: 'b7', billNumber: 'INV-707', supplier: { legalName: 'Balkan Paper' }, dueDay: '2026-05-10', currency: 'EUR', pricesShown: true, netMinor: 60000, need: 'MATCH_OR_STATE',
         orders: [{ id: 'o1', label: 'PO-0012', status: 'APPROVED', reasons: ['EXPECTED'] }], orderCount: 1, statement: null,
         can: { compare: true, state: true, confirm: false },
         ...over,

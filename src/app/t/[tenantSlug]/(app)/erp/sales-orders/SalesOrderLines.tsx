@@ -34,6 +34,7 @@ export function SalesOrderLines({ detail }: { detail: SalesOrderDetail }) {
         <ol className="space-y-compact" id="erp-sales-order-lines-read">
             {order.lines.map((l) => {
                 const item = items.get(l.itemId);
+                const agreed = { quantity: decimalText(l.quantityText, locale), unit: l.unitCode, rate: decimalText(basisPointsToPercent(l.vatRateBp), locale) };
                 return (
                     <ShadedRow as="li" key={l.id} className="space-y-compact text-sm" data-testid={`erp-sales-order-line-${l.lineNo}`}>
                         <div className="flex flex-wrap items-baseline justify-between gap-compact">
@@ -41,14 +42,14 @@ export function SalesOrderLines({ detail }: { detail: SalesOrderDetail }) {
                                 <span className="font-medium">{t('erp.salesOrders.lineText', { line: l.lineNo, item: l.itemSku })}</span>
                                 {item && <span className="block">{item.itemLabel}</span>}
                                 <span className="block text-xs text-content-muted">
-                                    {t('erp.salesOrders.lines.agreed', {
-                                        quantity: decimalText(l.quantityText, locale), unit: l.unitCode,
-                                        price: decimalText(l.unitPrice, locale), currency: order.currency,
-                                        rate: decimalText(basisPointsToPercent(l.vatRateBp), locale),
-                                    })}
+                                    {l.unitPrice === null
+                                        ? t('erp.salesOrders.lines.agreedNoPrice', agreed)
+                                        : t('erp.salesOrders.lines.agreed', { ...agreed, price: decimalText(l.unitPrice, locale), currency: order.currency })}
                                 </span>
                             </span>
-                            <span className="whitespace-nowrap tabular-nums text-content-default">{salesMoneyText(l.netMinor, order.currency, locale)}</span>
+                            {l.netMinor !== null && (
+                                <span className="whitespace-nowrap tabular-nums text-content-default">{salesMoneyText(l.netMinor, order.currency, locale)}</span>
+                            )}
                         </div>
                         {moving && (
                             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 md:grid-cols-4">

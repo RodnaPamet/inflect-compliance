@@ -91,7 +91,7 @@ async function proposed(low: LowItem) {
 async function approve(orderId: string) {
     const read = await getErpPurchaseOrder(clerk, orderId);
     const submitted = await submitErpPurchaseOrder(clerk, orderId, { expectedVersion: read.version, approverUserId: w.user.owner });
-    return approveErpPurchaseOrder(owner, orderId, { expectedVersion: submitted.version, expectedContentHash: submitted.contentHash });
+    return approveErpPurchaseOrder(owner, orderId, { expectedVersion: submitted.version, expectedContentHash: submitted.contentHash! });
 }
 
 const freeze = (id: string) => prisma.erpWarehouse.update({
@@ -337,7 +337,7 @@ describe('ordering', () => {
         expect(await prisma.auditLog.count({ where: { tenantId: w.T1, entityId: p.id, action: 'ERP_REORDER_PROPOSAL_ORDERED' } })).toBe(1);
         // Whoever wrote it does not approve it.
         const submitted = await submitErpPurchaseOrder(clerk, order.id, { expectedVersion: 1, approverUserId: w.user.controller });
-        expect(await reasonOf(approveErpPurchaseOrder(owner, order.id, { expectedVersion: submitted.version, expectedContentHash: submitted.contentHash })))
+        expect(await reasonOf(approveErpPurchaseOrder(owner, order.id, { expectedVersion: submitted.version, expectedContentHash: submitted.contentHash! })))
             .toBe('ERP_PURCHASE_ORDER_SECOND_PERSON');
     });
 

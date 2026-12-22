@@ -38,6 +38,7 @@ export function ApproveOrderModal({
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [wasOpen, setWasOpen] = useState(false);
+    const money = (minor: number | null) => (minor === null ? t('common.pricesNotShown') : purchaseMoneyText(minor, seen.currency, locale));
 
     if (open && !wasOpen) {
         setWasOpen(true);
@@ -78,9 +79,9 @@ export function ApproveOrderModal({
                     <dt className="text-content-muted">{t('field.lines')}</dt>
                     <dd>{seen.lineCount}</dd>
                     <dt className="text-content-muted">{t('field.net')}</dt>
-                    <dd className="tabular-nums">{purchaseMoneyText(seen.netMinor, seen.currency, locale)}</dd>
+                    <dd className="tabular-nums">{money(seen.netMinor)}</dd>
                     <dt className="text-content-muted">{t('field.gross')}</dt>
-                    <dd className="font-semibold tabular-nums">{purchaseMoneyText(seen.grossMinor, seen.currency, locale)}</dd>
+                    <dd className="font-semibold tabular-nums">{money(seen.grossMinor)}</dd>
                 </dl>
                 {error && (
                     <p className="pt-default text-sm text-content-error" role="alert" id="erp-purchase-approve-error">

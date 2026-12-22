@@ -200,6 +200,13 @@ function OrderTotals({ order }: { order: SalesOrderDetail['order'] }) {
     const t = useTranslations('modules');
     const locale = useLocale();
     const money = (minor: number) => salesMoneyText(minor, order.currency, locale);
+    if (order.netMinor === null || order.grossMinor === null || order.byRate === null) {
+        return (
+            <p className="text-right text-sm text-content-muted" id="erp-sales-order-prices-not-shown">
+                {t('erp.salesOrders.pricesNotShown')}
+            </p>
+        );
+    }
     return (
         <dl className="ml-auto grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm" id="erp-sales-order-totals">
             <dt className="text-content-muted">{t('erp.salesOrders.total.net')}</dt>

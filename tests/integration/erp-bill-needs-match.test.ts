@@ -72,7 +72,7 @@ async function submitted(supplierId: string, quantity = '10', currency = 'EUR') 
     });
     return submitErpPurchaseOrder(clerk, order.id, { expectedVersion: order.version, approverUserId: world.user.owner });
 }
-const approve = (o: ErpPurchaseOrderView) => approveErpPurchaseOrder(owner, o.id, { expectedVersion: o.version, expectedContentHash: o.contentHash });
+const approve = (o: ErpPurchaseOrderView) => approveErpPurchaseOrder(owner, o.id, { expectedVersion: o.version, expectedContentHash: o.contentHash! });
 const ordered = async (supplierId: string, quantity = '10', currency = 'EUR') => approve(await submitted(supplierId, quantity, currency));
 const receive = (o: ErpPurchaseOrderView, quantity: string) =>
     receiveErpPurchaseOrder(clerk, o.id, { lines: [{ orderLineId: o.lines[0].id, binId: w.a1, quantity }], commandId: stockCommand() });

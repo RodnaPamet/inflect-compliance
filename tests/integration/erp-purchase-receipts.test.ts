@@ -52,7 +52,7 @@ async function approved(lines: AskedOrderLine[], warehouseId = w.id): Promise<Er
         supplierId, warehouseId, expectedDay: '2026-04-15', lines: lines.map((l) => ({ itemId: l.item.id, quantity: l.quantity, unitId: l.unitId, unitPrice: '2.50' })), commandId: stockCommand(),
     });
     const sent = await submitErpPurchaseOrder(clerk, order.id, { expectedVersion: order.version, approverUserId: world.user.owner });
-    return approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash });
+    return approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash! });
 }
 type ReceiveLine = Parameters<typeof receiveErpPurchaseOrder>[2]['lines'][number];
 const receive = (order: ErpPurchaseOrderView, lines: ReceiveLine[], commandId = stockCommand(), ctx = clerk) =>
@@ -408,7 +408,7 @@ describe('what the database refuses whoever writes', () => {
         const { order: draft } = await createErpPurchaseOrder(clerk, { ...asked('50'), commandId: stockCommand() });
         const edited = await updateErpPurchaseOrder(clerk, draft.id, { ...asked('5'), expectedVersion: draft.version });
         const sent = await submitErpPurchaseOrder(clerk, draft.id, { expectedVersion: edited.version, approverUserId: world.user.owner });
-        const order = await approveErpPurchaseOrder(owner, draft.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash });
+        const order = await approveErpPurchaseOrder(owner, draft.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash! });
         expect(order.lines[0].id).not.toBe(draft.lines[0].id);
         await expect(post({ sourceId: order.id, sourceLineId: draft.lines[0].id, itemId: item.id, quantity: '1' })).rejects.toThrow('The stock journal refused this movement.');
         await post({ sourceId: order.id, sourceLineId: order.lines[0].id, itemId: item.id, quantity: '1' });

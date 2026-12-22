@@ -132,6 +132,11 @@ function MonthRead({ data }: { data: DeliveryMonth }) {
             <p className="text-sm text-content-muted" id="erp-deliveries-days">
                 {t('erp.salesOrders.deliveries.days', { from: formatDate(data.days.from), to: formatDate(data.days.to), shop: data.outlet.shopId ?? '' })}
             </p>
+            {!data.pricesShown && (
+                <p className="text-sm text-content-muted" id="erp-deliveries-prices-not-shown">
+                    {t('erp.salesOrders.pricesNotShown')}
+                </p>
+            )}
             {data.awaitingOutcome > 0 && (
                 <InlineNotice variant="warning" id="erp-deliveries-awaiting">
                     {t('erp.salesOrders.deliveries.awaiting', { count: data.awaitingOutcome })}
@@ -177,9 +182,12 @@ function MovementRows({ rows }: { rows: DeliveryMonth['delivered'] }) {
                                 <span className="min-w-0 break-words text-content-default">
                                     {l.itemSku}
                                     <span className="block text-xs text-content-muted">
-                                        {t('erp.salesOrders.deliveries.price', {
-                                            price: decimalText(l.unitPrice, locale), currency: m.currency, rate: decimalText(basisPointsToPercent(l.vatRateBp), locale),
-                                        })}
+                                        {l.unitPrice === null
+                                            ? t('erp.salesOrders.deliveries.vatOnly', { rate: decimalText(basisPointsToPercent(l.vatRateBp), locale) })
+                                            : t('erp.salesOrders.deliveries.price', {
+                                                  price: decimalText(l.unitPrice, locale), currency: m.currency,
+                                                  rate: decimalText(basisPointsToPercent(l.vatRateBp), locale),
+                                              })}
                                     </span>
                                 </span>
                                 <span className="tabular-nums text-content-default">

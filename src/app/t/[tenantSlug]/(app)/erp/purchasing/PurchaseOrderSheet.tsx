@@ -247,6 +247,11 @@ function OrderLines({ order }: { order: OrderWire }) {
             <ol className="space-y-compact" id="erp-purchase-order-lines">
                 {order.lines.map((l) => {
                     const base = l.item.unit?.unitCode ?? '';
+                    const ordered = {
+                        sku: l.supplierSku ? `${l.item.sku} (${l.supplierSku})` : l.item.sku,
+                        quantity: quantityText(l.quantityText, locale),
+                        unit: l.unitCode,
+                    };
                     const figures = [
                         ['ordered', l.baseQuantity],
                         ['received', l.receivedQuantity],
@@ -259,15 +264,12 @@ function OrderLines({ order }: { order: OrderWire }) {
                                 <span className="min-w-0 break-words text-content-default">
                                     {l.item.itemLabel}
                                     <span className="block text-xs text-content-muted">
-                                        {t('order.lineOrdered', {
-                                            sku: l.supplierSku ? `${l.item.sku} (${l.supplierSku})` : l.item.sku,
-                                            quantity: quantityText(l.quantityText, locale),
-                                            unit: l.unitCode,
-                                            price: unitPriceText(l.unitPrice, order.currency, locale),
-                                        })}
+                                        {l.unitPrice === null
+                                            ? t('order.lineOrderedNoPrice', ordered)
+                                            : t('order.lineOrdered', { ...ordered, price: unitPriceText(l.unitPrice, order.currency, locale) })}
                                     </span>
                                 </span>
-                                <span className="whitespace-nowrap tabular-nums text-content-default">{money(l.netMinor)}</span>
+                                {l.netMinor !== null && <span className="whitespace-nowrap tabular-nums text-content-default">{money(l.netMinor)}</span>}
                             </div>
                             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs md:grid-cols-4">
                                 {figures.map(([key, quantity]) => (
@@ -283,14 +285,20 @@ function OrderLines({ order }: { order: OrderWire }) {
                     );
                 })}
             </ol>
-            <dl className="ml-auto grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm" id="erp-purchase-order-totals">
-                <dt className="text-content-muted">{t('field.net')}</dt>
-                <dd className="text-right tabular-nums">{money(order.netMinor)}</dd>
-                <dt className="text-content-muted">{t('field.vat')}</dt>
-                <dd className="text-right tabular-nums">{money(order.vatMinor)}</dd>
-                <dt className="font-medium text-content-default">{t('field.gross')}</dt>
-                <dd className="text-right font-semibold tabular-nums">{money(order.grossMinor)}</dd>
-            </dl>
+            {order.netMinor === null || order.vatMinor === null || order.grossMinor === null ? (
+                <p className="text-right text-sm text-content-muted" id="erp-purchase-order-prices-not-shown">
+                    {t('common.pricesNotShown')}
+                </p>
+            ) : (
+                <dl className="ml-auto grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm" id="erp-purchase-order-totals">
+                    <dt className="text-content-muted">{t('field.net')}</dt>
+                    <dd className="text-right tabular-nums">{money(order.netMinor)}</dd>
+                    <dt className="text-content-muted">{t('field.vat')}</dt>
+                    <dd className="text-right tabular-nums">{money(order.vatMinor)}</dd>
+                    <dt className="font-medium text-content-default">{t('field.gross')}</dt>
+                    <dd className="text-right font-semibold tabular-nums">{money(order.grossMinor)}</dd>
+                </dl>
+            )}
         </section>
     );
 }

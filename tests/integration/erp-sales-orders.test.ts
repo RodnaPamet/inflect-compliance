@@ -466,6 +466,29 @@ describe('the month a delivery belongs to', () => {
         expect([...m.delivered, ...m.customerReturns].map((d) => d.orderId)).not.toContain(out.order.id);
     });
 
+    it('carries no price, anywhere in the answer, to somebody who only moves goods', async () => {
+        const out = await send('1', `${december}-01`, at(`${december}-02`, '09:00'));
+        await outcome(out.order.id, out.movement.id, 'DELIVERED', `${december}-03`);
+        const store: RequestContext = {
+            ...clerk,
+            appPermissions: {
+                ...clerk.appPermissions,
+                erp_accounting: { ...clerk.appPermissions.erp_accounting, view: false },
+                erp_inventory: { ...clerk.appPermissions.erp_inventory, sales: false },
+            },
+        };
+        const seen: Record<string, unknown[]> = { unitPrice: [], lineNetMinor: [] };
+        const answer = await readErpDeliveryAttribution(store, { month: december, outletId: shop.id });
+        JSON.stringify(answer, (key, value: unknown) => {
+            if (key in seen) seen[key].push(value);
+            return value;
+        });
+        expect(answer.pricesShown).toBe(false);
+        expect(answer.delivered.length).toBeGreaterThan(0);
+        for (const values of Object.values(seen)) expect([values.length > 0, values.every((v) => v === null)]).toEqual([true, true]);
+        expect((await read(december)).delivered[0].lines[0].unitPrice).toBe('10');
+    });
+
     it('is asked only of a shop in the regime, on the days it is in it, and of that shop alone', async () => {
         expect(await reasonOf(read(monthBefore(november)))).toBe('ERP_OUTLET_NOT_IN_REGIME');
         const stall = await createErpOutlet(owner, { outletRef: 'STALL-1', outletLabel: 'Market stall' });
@@ -575,7 +598,7 @@ describe('an invoice moves no stock', () => {
         await createErpIssuerRoute(owner, book.id, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-02-01' });
         await bindErpSource(clerk, {
             bookId: book.id, eventId: `evt-${randomUUID()}`, sourceKind: 'NATIVE_ORDER', sourceRef: order.orderLabel, sourceRevision: 1,
-            contractVersion: 'erp-source/1', documentDay: '2026-02-10', currency: 'EUR', lines: [{ label: item.sku, netMinor: order.netMinor, vatRateBp: 2000 }],
+            contractVersion: 'erp-source/1', documentDay: '2026-02-10', currency: 'EUR', lines: [{ label: item.sku, netMinor: order.netMinor!, vatRateBp: 2000 }],
         });
         expect((await getErpSalesOrder(clerk, order.id)).invoiceRequests).toEqual([expect.objectContaining({ sourceRevision: 1, issuer: 'NATIVE_ERP', grossMinor: order.grossMinor })]);
         expect([await stock.balance(w.id, item.id), await prisma.erpStockMovement.count({ where: { tenantId: T1 } })]).toEqual(before);

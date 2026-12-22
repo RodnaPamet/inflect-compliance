@@ -64,7 +64,7 @@ async function submitted(approver = w.user.owner): Promise<ErpPurchaseOrderView>
     const order = await draft();
     return submitErpPurchaseOrder(clerk, order.id, { expectedVersion: order.version, approverUserId: approver });
 }
-const approval = (o: ErpPurchaseOrderView) => ({ expectedVersion: o.version, expectedContentHash: o.contentHash });
+const approval = (o: ErpPurchaseOrderView) => ({ expectedVersion: o.version, expectedContentHash: o.contentHash! });
 async function approved(): Promise<ErpPurchaseOrderView> {
     const order = await submitted();
     return approveErpPurchaseOrder(owner, order.id, approval(order));
@@ -249,7 +249,7 @@ describe('submission and approval', () => {
         expect(again).toMatchObject({ status: 'SUBMITTED', decisionCode: null, returnedByUserId: null });
         expect(again.approvalTaskId).not.toBe(order.approvalTaskId);
         // The first page's hash is another order's.
-        expect(await reasonOf(approveErpPurchaseOrder(owner, order.id, { expectedVersion: again.version, expectedContentHash: order.contentHash }))).toBe('ERP_PURCHASE_ORDER_CONTENT_CHANGED');
+        expect(await reasonOf(approveErpPurchaseOrder(owner, order.id, { expectedVersion: again.version, expectedContentHash: order.contentHash! }))).toBe('ERP_PURCHASE_ORDER_CONTENT_CHANGED');
         await approveErpPurchaseOrder(owner, order.id, approval(again));
     });
 

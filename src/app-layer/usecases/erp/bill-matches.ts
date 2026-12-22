@@ -55,6 +55,7 @@ import {
     erpStaleVersion,
     isErpRecordId,
     recordErpDenial,
+    seesPurchasePrices,
 } from './policy';
 
 /** An order whose content is settled: approved, however much of it came. */
@@ -103,19 +104,26 @@ async function readMatch(db: PrismaTx, ctx: RequestContext, matchId: string): Pr
     return row;
 }
 
+/** A match's own amounts, or null and `pricesShown: false` for somebody who reads no purchase price. Its flags still say what differs. */
+function matchAmounts(row: MatchRow, pricesShown: boolean) {
+    return { ...row, pricesShown, billNetMinor: pricesShown ? row.billNetMinor : null, matchedNetMinor: pricesShown ? row.matchedNetMinor : null };
+}
+
 async function matchViewInTx(db: PrismaTx, ctx: RequestContext, matchId: string) {
     const row = await readMatch(db, ctx, matchId);
     const lines = await db.erpBillMatchLine.findMany({
         where: { tenantId: ctx.tenantId, matchId: row.id }, orderBy: { lineNo: 'asc' }, take: ERP_PURCHASE_LINES_MAX, select: lineSelect,
     });
+    const pricesShown = seesPurchasePrices(ctx);
     const [bill, order] = [
         await db.erpSupplierBill.findFirst({ where: { id: row.billId, tenantId: ctx.tenantId }, select: { billNumber: true } }),
         await db.erpPurchaseOrder.findFirst({ where: { id: row.purchaseOrderId, tenantId: ctx.tenantId }, select: { orderNumber: true } }),
     ];
     return {
-        ...row, billNumber: bill?.billNumber ?? null, orderLabel: order ? purchaseOrderLabel(order.orderNumber) : null,
+        ...matchAmounts(row, pricesShown), billNumber: bill?.billNumber ?? null, orderLabel: order ? purchaseOrderLabel(order.orderNumber) : null,
         lines: lines.map((l) => ({
-            ...l, billedQuantity: l.billedQuantity.toFixed(), orderedQuantity: l.orderedQuantity.toFixed(),
+            ...l, billedNetMinor: pricesShown ? l.billedNetMinor : null, expectedNetMinor: pricesShown ? l.expectedNetMinor : null,
+            billedQuantity: l.billedQuantity.toFixed(), orderedQuantity: l.orderedQuantity.toFixed(),
             receivedQuantity: l.receivedQuantity.toFixed(), alreadyBilledQuantity: l.alreadyBilledQuantity.toFixed(),
         })),
     };
@@ -155,7 +163,8 @@ export async function listErpBillMatches(ctx: RequestContext, query: ErpBillMatc
         select: matchSelect,
     }));
     const page = rows.slice(0, take);
-    return { items: page, nextCursor: rows.length > take ? page[page.length - 1].id : null };
+    const pricesShown = seesPurchasePrices(ctx);
+    return { items: page.map((row) => matchAmounts(row, pricesShown)), nextCursor: rows.length > take ? page[page.length - 1].id : null };
 }
 
 // ─── What both writes ask first ───────────────────────────────────────────

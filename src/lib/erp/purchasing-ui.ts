@@ -231,7 +231,8 @@ export interface UnitChoice {
 export interface TermDefaults {
     readonly purchaseUnitId: string;
     readonly minQuantity: string;
-    readonly unitPrice: string;
+    /** Null for somebody who reads no purchase price; nothing is then offered for the line. */
+    readonly unitPrice: string | null;
     readonly currency: string;
     readonly leadTimeDays: number;
     readonly purchaseUnit: { readonly unitCode: string };
@@ -256,7 +257,7 @@ export interface OrderFormLine {
 /** What a line's unit and price are now: the terms' own, until somebody chooses otherwise. */
 export function resolveOrderLine(line: OrderFormLine, term: TermDefaults | null, currency: string): { unit: UnitChoice | null; unitPrice: string } {
     const unit = line.unit ?? (term ? { id: term.purchaseUnitId, unitCode: term.purchaseUnit.unitCode } : line.baseUnit);
-    const offered = term && unit?.id === term.purchaseUnitId && term.currency === currency ? term.unitPrice : '';
+    const offered = term && unit?.id === term.purchaseUnitId && term.currency === currency ? term.unitPrice ?? '' : '';
     return { unit, unitPrice: line.unitPrice ?? offered };
 }
 
@@ -541,13 +542,13 @@ export function supplierTermBody(form: SupplierTermForm): Built<SupplierTermValu
 
 /** What changed on a supplier's terms, naming the version they were read at. */
 export function supplierTermChange(
-    term: SupplierTermValues & { active: boolean; version: number }, form: SupplierTermForm,
+    term: Omit<SupplierTermValues, 'unitPrice'> & { unitPrice: string | null; active: boolean; version: number }, form: SupplierTermForm,
 ): Built<{ expectedVersion: number } & Partial<SupplierTermValues & { active: boolean }>, SupplierTermFormMissing> {
     const values = termValues(form);
     if (!values.ok) return values;
     const before = {
         supplierSku: term.supplierSku, purchaseUnitId: term.purchaseUnitId, minQuantity: term.minQuantity, leadTimeDays: term.leadTimeDays,
-        unitPrice: term.unitPrice, currency: term.currency, active: term.active,
+        unitPrice: term.unitPrice ?? '', currency: term.currency, active: term.active,
     };
     const changed = changedOf(before, { ...values.body, active: form.active });
     if (Object.keys(changed).length === 0) return { ok: false, missing: 'nothing' };

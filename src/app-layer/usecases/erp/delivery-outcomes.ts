@@ -30,7 +30,7 @@ import { stockDayOf } from '@/lib/erp/stock';
 import { runStockTx } from './stock-journal';
 import { readOutletInTx } from './outlets';
 import { readSalesOrderInTx, salesOrderViewInTx, type ErpSalesOrderView } from './sales-orders';
-import { assertErpCommandId, assertErpInventory, erpFingerprint, isErpRecordId } from './policy';
+import { assertErpCommandId, assertErpInventory, erpFingerprint, isErpRecordId, seesSalesPrices } from './policy';
 
 /** The most deliveries, returns or order lines one month's read takes. More is refused, never cut. */
 const ATTRIBUTION_MAX = 5000;
@@ -112,8 +112,9 @@ export interface AttributedLine {
     unitCode: string;
     /** What the order says of the whole line; no part of it is worked out here. */
     orderedQuantity: string;
-    unitPrice: string;
-    lineNetMinor: number;
+    /** Null, and `pricesShown` false on the answer, for somebody who reads no selling price. */
+    unitPrice: string | null;
+    lineNetMinor: number | null;
     vatRateBp: number;
 }
 export interface AttributedMovement {
@@ -169,6 +170,7 @@ async function attributedInTx(db: PrismaTx, ctx: RequestContext, outletId: strin
         where: { tenantId: ctx.tenantId, id: { in: [...new Set([...lines.values()].map((l) => l.itemId))] } }, take: ATTRIBUTION_MAX,
         select: { id: true, unit: { select: { unitCode: true } } },
     })).map((i) => [i.id, i.unit.unitCode]));
+    const pricesShown = seesSalesPrices(ctx);
     return rows.flatMap(({ movement, day }) => {
         const order = movement.sourceId ? orders.get(movement.sourceId) : undefined;
         if (!order) return [];
@@ -179,7 +181,8 @@ async function attributedInTx(db: PrismaTx, ctx: RequestContext, outletId: strin
                 const l = lines.get(lineId);
                 return l ? [{
                     lineId, lineNo: l.lineNo, itemSku: l.itemSku, quantity: formatQuantity(moved), unitCode: items.get(l.itemId) ?? '',
-                    orderedQuantity: formatQuantity(quantityOf(l.baseQuantity)), unitPrice: l.unitPrice, lineNetMinor: l.netMinor, vatRateBp: l.vatRateBp,
+                    orderedQuantity: formatQuantity(quantityOf(l.baseQuantity)),
+                    unitPrice: pricesShown ? l.unitPrice : null, lineNetMinor: pricesShown ? l.netMinor : null, vatRateBp: l.vatRateBp,
                 }] : [];
             }).sort((a, b) => a.lineNo - b.lineNo),
         }];
@@ -246,6 +249,7 @@ export async function readErpDeliveryAttribution(ctx: RequestContext, input: { m
             awaitingOutcome: await countAwaitingInTx(db, ctx, outlet.id, days.to),
             /** Never anything else: this read reports to nobody. */
             filed: false as const,
+            pricesShown: seesSalesPrices(ctx),
         };
     });
 }

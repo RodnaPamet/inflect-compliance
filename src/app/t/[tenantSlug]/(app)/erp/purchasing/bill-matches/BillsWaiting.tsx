@@ -78,7 +78,7 @@ export function BillsWaiting({
                                 <p className="text-content-muted">
                                     {bill.netMinor !== null && bill.currency
                                         ? t('waiting.figures', { net: purchaseMoneyText(bill.netMinor, bill.currency, locale), day: bill.dueDay ? formatDate(bill.dueDay) : '—' })
-                                        : null}
+                                        : !bill.pricesShown && t('waiting.figuresNoPrice', { day: bill.dueDay ? formatDate(bill.dueDay) : '—' })}
                                 </p>
                                 <p className="break-words text-content-muted">
                                     {t('waiting.orders', { orders: bill.orders.map((o) => o.label).join(', ') })}

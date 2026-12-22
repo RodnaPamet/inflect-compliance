@@ -113,7 +113,7 @@ function detailOf(over: { can?: Partial<typeof NOTHING>; order?: Record<string, 
     return {
         order: {
             id: 'so1', orderNumber: 7, orderLabel: 'SO-0007', status: 'PARTIALLY_DISPATCHED', version: 3, customerId: 'c1', warehouseId: 'w1', outletId: null,
-            outletRef: null, outletShopId: null, customerOrderRef: null, orderedDay: '2026-12-01', currency: 'EUR', netMinor: 2500, vatMinor: 500, grossMinor: 3000,
+            outletRef: null, outletShopId: null, customerOrderRef: null, orderedDay: '2026-12-01', currency: 'EUR', pricesShown: true, netMinor: 2500, vatMinor: 500, grossMinor: 3000,
             byRate: [{ vatRateBp: 2000, netMinor: 2500, vatMinor: 500 }], confirmedAt: '2026-12-01T08:00:00.000Z', confirmRule: 'AUTHOR_ALLOWED', cancelledAt: null, cancelCode: null,
             closedAt: null, closeCode: null, orderClosingNote: null,
             lines: [LINE], ...over.order,
@@ -220,6 +220,27 @@ describe('the order list', () => {
         expect(sent().url).toBe('/api/t/acme/erp/purchasing/policy');
         expect(sent().body).toEqual({ expectedVersion: 4, quantityToleranceBp: 100, priceToleranceBp: 200, amountToleranceMinor: 300, salesOrderSecondPerson: true });
         expect(mockToast.success).toHaveBeenCalled();
+    });
+});
+
+describe('somebody who only picks the goods', () => {
+    const NO_PRICE = { pricesShown: false, netMinor: null, vatMinor: null, grossMinor: null, byRate: null };
+    const LINES = { lines: [{ ...LINE, unitPrice: null, netMinor: null }] };
+
+    it('reads the list without a price column and the order without a figure, and is told so: no zero', () => {
+        const row = { ...detailOf({ order: { ...NO_PRICE, ...LINES } }).order, customerLabel: 'Borovets Ltd', warehouseCode: 'SOF' };
+        const { unmount } = render(
+            <SalesOrdersClient initial={{ items: [row], nextCursor: null } as never} initialPath={salesOrderListPath(undefined)} initialFilters={{}}
+                initialOrderId={null} canCreate={false} canManageOutlets={false} canSetConfirmRule={false} />,
+        );
+        expect(screen.getByText('SO-0007')).toBeInTheDocument();
+        expect(document.body.textContent).not.toMatch(/€|EUR|0[.,]00/);
+        unmount();
+        openSheet(detailOf({ order: { ...NO_PRICE, ...LINES } }));
+        expect(el('erp-sales-order-prices-not-shown')).toHaveTextContent(/^Prices not shown$/);
+        expect(el('erp-sales-order-gross')).toBeNull();
+        expect(screen.getByTestId('erp-sales-order-line-1-toSend')).toHaveTextContent('6');
+        expect(el('erp-sales-order-sheet').textContent).not.toMatch(/€|EUR|0[.,]00|null|NaN/);
     });
 });
 
@@ -374,7 +395,7 @@ describe('deliveries by month', () => {
         lines: [{ lineId: 'l1', itemSku: 'BOLT', quantity: '4', orderedQuantity: '10', unitCode: 'pcs', unitPrice: '2.5', vatRateBp: 2000 }],
     });
     const month = {
-        outlet: { id: 'o1', shopId: '1234567' }, month: '2026-12', days: { from: '2026-12-01', to: '2026-12-31' }, awaitingOutcome: 2,
+        outlet: { id: 'o1', shopId: '1234567' }, month: '2026-12', days: { from: '2026-12-01', to: '2026-12-31' }, awaitingOutcome: 2, pricesShown: true,
         delivered: [moved('SO-0001')], customerReturns: [moved('SO-0002')], undelivered: [],
     } as unknown as DeliveryMonth;
 
@@ -385,6 +406,15 @@ describe('deliveries by month', () => {
         expect(within(el('erp-deliveries-undelivered')).queryByRole('link')).toBeNull();
         expect(el('erp-deliveries-awaiting')).toBeInTheDocument();
         expect(el('erp-deliveries-not-filed')).toHaveTextContent(/nothing is filed/i);
+    });
+
+    it('keeps the VAT rate and says the prices are not shown, for somebody who reads none', () => {
+        const [m] = month.delivered;
+        const seen = { ...month, pricesShown: false, customerReturns: [], delivered: [{ ...m, lines: m.lines.map((l) => ({ ...l, unitPrice: null, lineNetMinor: null })) }] };
+        render(<DeliveriesClient outlets={[OUTLET]} thisMonth="2026-12" initialOutletId="o1" initialMonth="2026-12" initial={seen} canManageOutlets={false} />);
+        expect(el('erp-deliveries-prices-not-shown')).toHaveTextContent('Prices not shown');
+        expect(el('erp-deliveries-delivered')).toHaveTextContent('VAT 20%');
+        expect(el('erp-deliveries-delivered').textContent).not.toMatch(/EUR|€|null/);
     });
 
     it('reads another month under the same outlet and keeps the choice in the URL', () => {

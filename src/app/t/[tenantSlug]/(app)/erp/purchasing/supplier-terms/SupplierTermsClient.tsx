@@ -68,6 +68,8 @@ function SupplierTermsInner({ desk, initial, initialPath }: Props) {
     const path = supplierTermListPath({ use, supplier });
     const pageAfter = useCallback((cursor: string) => supplierTermListPath({ use, supplier }, cursor), [use, supplier]);
     const list = useErpList<Row>(path, pageAfter, { path: initialPath, page: initial });
+    // Somebody who only handles the goods reads no price, so the column is left out rather than empty.
+    const pricesHidden = list.rows.some((r) => !r.pricesShown);
 
     const columns = useMemo(
         () =>
@@ -98,7 +100,8 @@ function SupplierTermsInner({ desk, initial, initialPath }: Props) {
                     accessorFn: (r) => r.unitPrice,
                     cell: ({ row }) => (
                         <span className="whitespace-nowrap tabular-nums text-content-default">
-                            {t('terms.priceFor', { price: unitPriceText(row.original.unitPrice, row.original.currency, locale), unit: row.original.purchaseUnit.unitCode })}
+                            {row.original.unitPrice !== null &&
+                                t('terms.priceFor', { price: unitPriceText(row.original.unitPrice, row.original.currency, locale), unit: row.original.purchaseUnit.unitCode })}
                         </span>
                     ),
                 },
@@ -128,8 +131,8 @@ function SupplierTermsInner({ desk, initial, initialPath }: Props) {
                         </StatusBadge>
                     ),
                 },
-            ]),
-        [t, locale],
+            ]).filter((c) => !pricesHidden || c.id !== 'price'),
+        [t, locale, pricesHidden],
     );
 
     return (

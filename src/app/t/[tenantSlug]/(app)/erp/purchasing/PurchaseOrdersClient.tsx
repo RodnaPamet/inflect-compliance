@@ -71,6 +71,8 @@ function PurchaseOrdersInner({ desk, initial, initialPath, initialOrderId }: Pro
     const path = purchaseOrderListPath({ status, supplier, warehouse });
     const pageAfter = useCallback((cursor: string) => purchaseOrderListPath({ status, supplier, warehouse }, cursor), [status, supplier, warehouse]);
     const list = useErpList<Row>(path, pageAfter, { path: initialPath, page: initial });
+    // Somebody who only handles the goods reads no price, so the column is left out rather than empty.
+    const pricesHidden = list.rows.some((r) => !r.pricesShown);
 
     const columns = useMemo(
         () =>
@@ -103,7 +105,7 @@ function PurchaseOrdersInner({ desk, initial, initialPath, initialOrderId }: Pro
                     accessorFn: (r) => r.netMinor,
                     cell: ({ row }) => (
                         <span className="whitespace-nowrap tabular-nums text-content-default">
-                            {purchaseMoneyText(row.original.netMinor, row.original.currency, locale)}
+                            {row.original.netMinor !== null && purchaseMoneyText(row.original.netMinor, row.original.currency, locale)}
                         </span>
                     ),
                 },
@@ -125,8 +127,8 @@ function PurchaseOrdersInner({ desk, initial, initialPath, initialOrderId }: Pro
                     accessorFn: (r) => r.lineCount,
                     cell: ({ row }) => <span className="tabular-nums text-content-muted">{row.original.lineCount}</span>,
                 },
-            ]),
-        [t, locale],
+            ]).filter((c) => !pricesHidden || c.id !== 'net'),
+        [t, locale, pricesHidden],
     );
 
     return (

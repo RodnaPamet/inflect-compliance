@@ -57,6 +57,7 @@ import {
     erpStaleVersion,
     isErpRecordId,
     recordErpDenial,
+    seesPurchasePrices,
     type ErpInventoryKey,
 } from './policy';
 import { assertStockCommandId } from './stock-journal';
@@ -97,23 +98,35 @@ const lineSelect = {
 } satisfies Prisma.ErpPurchaseOrderLineSelect;
 type LineRow = Prisma.ErpPurchaseOrderLineGetPayload<{ select: typeof lineSelect }>;
 
-/** An order without its lines, as a list shows it. */
-export function purchaseOrderSummary(row: OrderRow) {
-    const { commandHash: _commandHash, expectedDay, ...rest } = row;
-    return { ...rest, orderLabel: purchaseOrderLabel(row.orderNumber), expectedDay: dateAsDay(expectedDay) };
+/**
+ * An order without its lines, as a list shows it. Without the prices the
+ * content hash goes too: everything else it covers is on the page, so a price
+ * could be found by trying.
+ */
+function purchaseOrderSummary(row: OrderRow, pricesShown: boolean) {
+    const { commandHash: _commandHash, expectedDay, netMinor, contentHash, ...rest } = row;
+    return {
+        ...rest, orderLabel: purchaseOrderLabel(row.orderNumber), expectedDay: dateAsDay(expectedDay),
+        pricesShown, netMinor: pricesShown ? netMinor : null, contentHash: pricesShown ? contentHash : null,
+    };
 }
 
-function lineView(l: LineRow) {
+function lineView(l: LineRow, pricesShown: boolean) {
     const text = {
         baseQuantity: decimalText(l.baseQuantity), receivedQuantity: decimalText(l.receivedQuantity),
         returnedQuantity: decimalText(l.returnedQuantity),
     };
-    return { ...l, ...text, remainingQuantity: purchaseLineRemaining({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, ...text }) };
+    const prices = { unitPrice: pricesShown ? l.unitPrice : null, netMinor: pricesShown ? l.netMinor : null };
+    return { ...l, ...text, ...prices, remainingQuantity: purchaseLineRemaining({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, ...text }) };
 }
 
-function orderView(row: OrderRow, lines: LineRow[]) {
-    const { vatMinor, grossMinor, byRate } = purchaseTotals(lines);
-    return { ...purchaseOrderSummary(row), vatMinor, grossMinor, byRate, lines: lines.map(lineView) };
+function orderView(row: OrderRow, lines: LineRow[], pricesShown: boolean) {
+    const totals = pricesShown ? purchaseTotals(lines) : null;
+    return {
+        ...purchaseOrderSummary(row, pricesShown),
+        vatMinor: totals?.vatMinor ?? null, grossMinor: totals?.grossMinor ?? null, byRate: totals?.byRate ?? null,
+        lines: lines.map((l) => lineView(l, pricesShown)),
+    };
 }
 
 /** A stored decimal as canonical text: no exponent, no trailing zero. */
@@ -178,7 +191,7 @@ async function readOrderMovements(db: PrismaTx, ctx: RequestContext, orderId: st
 /** An order as every read and step answers it: its lines, and what came in and went back on it. */
 export async function purchaseOrderViewInTx(db: PrismaTx, ctx: RequestContext, orderId: string) {
     const { order, lines } = await readPurchaseOrderInTx(db, ctx, orderId);
-    return { ...orderView(order, lines), ...(await readOrderMovements(db, ctx, orderId)) };
+    return { ...orderView(order, lines, seesPurchasePrices(ctx)), ...(await readOrderMovements(db, ctx, orderId)) };
 }
 export type ErpPurchaseOrderView = Awaited<ReturnType<typeof purchaseOrderViewInTx>>;
 
@@ -564,7 +577,7 @@ export async function closeErpPurchaseOrder(ctx: RequestContext, orderId: string
             action: 'ERP_PURCHASE_ORDER_CLOSED', entityType: 'ErpPurchaseOrder', entityId: order.id,
             detailsJson: audit('erp_purchase_order_closed', {
                 orderNumber: order.orderNumber, fromStatus: order.status, closeCode: input.closeCode,
-                notReceived: lines.map(lineView).filter((l) => l.remainingQuantity !== '0').map((l) => ({ lineNo: l.lineNo, quantity: l.remainingQuantity })),
+                notReceived: lines.map((l) => lineView(l, false)).filter((l) => l.remainingQuantity !== '0').map((l) => ({ lineNo: l.lineNo, quantity: l.remainingQuantity })),
             }),
         });
         return purchaseOrderViewInTx(db, ctx, order.id);
@@ -603,5 +616,6 @@ export async function listErpPurchaseOrders(ctx: RequestContext, query: ErpPurch
         select: orderSelect,
     }));
     const page = rows.slice(0, take);
-    return { items: page.map(purchaseOrderSummary), nextCursor: rows.length > take ? page[page.length - 1].id : null };
+    const pricesShown = seesPurchasePrices(ctx);
+    return { items: page.map((row) => purchaseOrderSummary(row, pricesShown)), nextCursor: rows.length > take ? page[page.length - 1].id : null };
 }

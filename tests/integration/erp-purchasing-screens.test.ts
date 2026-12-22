@@ -65,7 +65,7 @@ const draft = async (warehouseId = w.id) => (await createErpPurchaseOrder(clerk,
 async function approved(warehouseId = w.id) {
     const order = await draft(warehouseId);
     const sent = await submitErpPurchaseOrder(clerk, order.id, { expectedVersion: order.version, approverUserId: world.user.owner });
-    return approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash });
+    return approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash! });
 }
 /** The acts the order's sheet offers this person. */
 const offers = async (ctx: RequestContext, orderId: string) =>
@@ -123,9 +123,9 @@ describe('what an order offers, step by step', () => {
         });
         expect(await offers(owner, order.id)).toEqual(expect.arrayContaining(['approve', 'sendBack']));
         expect(await offers(clerk, order.id)).not.toContain('approve');
-        expect(await reasonOf(approveErpPurchaseOrder(clerk, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash }))).not.toBe('resolved');
+        expect(await reasonOf(approveErpPurchaseOrder(clerk, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash! }))).not.toBe('resolved');
 
-        await approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash });
+        await approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash! });
         expect(await offers(clerk, order.id)).toEqual(['cancel', 'close', 'receive']);
         expect((await getErpPurchaseOrderForDesk(owner, order.id)).approverUserId).toBeNull();
 
@@ -142,7 +142,7 @@ describe('what an order offers, step by step', () => {
         });
         const sent = await submitErpPurchaseOrder(owner, order.id, { expectedVersion: order.version, approverUserId: world.user.controller });
         expect(await offers(owner, order.id)).not.toContain('approve');
-        expect(await reasonOf(approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash }))).not.toBe('resolved');
+        expect(await reasonOf(approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash! }))).not.toBe('resolved');
         expect(await offers(controller, order.id)).toContain('approve');
     });
 

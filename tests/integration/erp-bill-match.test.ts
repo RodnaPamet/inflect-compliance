@@ -73,7 +73,7 @@ async function ordered(quantity: string, received: string | null, supplier = sup
         supplierId: supplier, warehouseId: w.id, expectedDay: '2026-04-15', lines: [{ itemId: item.id, quantity, unitPrice: '2.50' }], commandId: stockCommand(),
     });
     const sent = await submitErpPurchaseOrder(clerk, order.id, { expectedVersion: order.version, approverUserId: world.user.owner });
-    const approved = await approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash });
+    const approved = await approveErpPurchaseOrder(owner, order.id, { expectedVersion: sent.version, expectedContentHash: sent.contentHash! });
     if (received !== null) await receive(approved, received);
     return approved;
 }
@@ -396,7 +396,7 @@ describe('the database', () => {
         await refused(prisma.erpSourceEvent.create({ data: { ...rest, ...(payloadJson ? { payloadJson } : {}), eventId: randomUUID(), sourceId: b.id } as never }));
 
         // A match by hand says what the order says, or is not written.
-        const { lines, billNumber: _n, orderLabel: _o, id: _m, ...row } = held;
+        const { lines, billNumber: _n, orderLabel: _o, id: _m, pricesShown: _p, ...row } = held;
         const written = { ...row, tenantId: T1, billId: (await bill(2500)).id, commandId: stockCommand(), commandHash: 'a'.repeat(64) };
         const says = { ...lines[0], id: undefined, tenantId: T1 };
         const byHand = (over: Record<string, unknown>, line: Record<string, unknown> | null) => prisma.$transaction(async (tx) => {
@@ -429,7 +429,7 @@ describe('the database', () => {
         await expect(gainsJournal()).rejects.toThrow(/ERP_BILL_MATCH_HOLDS/);
 
         // The next match of a disputed bill, written by hand as if nobody had disputed it.
-        const { lines, billNumber: _n, orderLabel: _o, id: _m, ...row } = agreed;
+        const { lines, billNumber: _n, orderLabel: _o, id: _m, pricesShown: _p, ...row } = agreed;
         const next = (over: Record<string, unknown>, line: Record<string, unknown> | null = {}) => prisma.$transaction(async (tx) => {
             await tx.erpBillMatch.update({ where: { id: disputed.id }, data: { live: false, version: disputed.version + 1 } });
             const m = await tx.erpBillMatch.create({ data: {

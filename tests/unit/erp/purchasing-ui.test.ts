@@ -90,6 +90,8 @@ describe('an order being written', () => {
         expect(ui.resolveOrderLine(LINE, TERM, 'EUR')).toEqual({ unit: UNIT, unitPrice: '12.5' });
         expect(ui.resolveOrderLine({ ...LINE, unitPrice: '11' }, TERM, 'EUR').unitPrice).toBe('11');
         expect(ui.resolveOrderLine(LINE, null, 'EUR')).toEqual({ unit: LINE.baseUnit, unitPrice: '' });
+        // Terms read without their price propose none.
+        expect(ui.resolveOrderLine(LINE, { ...TERM, unitPrice: null }, 'EUR')).toEqual({ unit: UNIT, unitPrice: '' });
     });
 
     it('offers no price in another currency or for another unit', () => {

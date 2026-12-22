@@ -89,6 +89,8 @@ function BillMatchesInner({ desk, initialPolicy, initialWaiting, initial, initia
     const path = billMatchListPath({ state: matchState });
     const pageAfter = useCallback((cursor: string) => billMatchListPath({ state: matchState }, cursor), [matchState]);
     const list = useErpList<Row>(path, pageAfter, { path: initialPath, page: initial });
+    // Somebody who only handles the goods reads no price, so the column is left out rather than empty.
+    const pricesHidden = list.rows.some((r) => !r.pricesShown);
 
     const columns = useMemo(
         () =>
@@ -141,7 +143,7 @@ function BillMatchesInner({ desk, initialPolicy, initialWaiting, initial, initia
                     accessorFn: (r) => r.billNetMinor,
                     cell: ({ row }) => (
                         <span className="whitespace-nowrap tabular-nums text-content-default">
-                            {purchaseMoneyText(row.original.billNetMinor, row.original.currency, locale)}
+                            {row.original.billNetMinor !== null && purchaseMoneyText(row.original.billNetMinor, row.original.currency, locale)}
                         </span>
                     ),
                 },
@@ -151,8 +153,8 @@ function BillMatchesInner({ desk, initialPolicy, initialWaiting, initial, initia
                     accessorFn: (r) => r.createdAt,
                     cell: ({ row }) => <span className="whitespace-nowrap text-content-muted">{formatDate(row.original.createdAt)}</span>,
                 },
-            ]),
-        [t, locale],
+            ]).filter((c) => !pricesHidden || c.id !== 'net'),
+        [t, locale, pricesHidden],
     );
 
     return (

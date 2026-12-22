@@ -221,7 +221,8 @@ export function salesFormOf({ order, desk }: Pick<SalesOrderDetail, 'order' | 'd
             item: { value: l.itemId, label: `${l.itemSku} · ${items.get(l.itemId)?.itemLabel ?? ''}` },
             quantity: decimalText(l.quantityText, locale),
             unitId: units.get(l.unitCode) ?? null,
-            unitPrice: decimalText(l.unitPrice, locale),
+            // Only somebody who sells changes an order, and they read its prices.
+            unitPrice: l.unitPrice === null ? '' : decimalText(l.unitPrice, locale),
             vatPercent: decimalText(basisPointsToPercent(l.vatRateBp), locale),
         })),
     };

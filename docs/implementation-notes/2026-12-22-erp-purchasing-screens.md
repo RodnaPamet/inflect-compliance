@@ -60,10 +60,39 @@ P25.1b, P25.1c, P25.2b or P25.2c shipped.
 - **An estimate is labelled as one.** The order form multiplies quantity by
   price in the browser and rounds as the server does. It shows no figure where
   the typed text is not a number. The stored total comes from the server.
-- **Purchase prices are not hidden from the warehouse.** The API returns the
-  unit price and net amount to every holder of `erp_inventory.view`, a
-  warehouse worker included. Hiding them in the browser alone would only look
-  like a control. Withholding them is an API change and an owner decision.
+- **Purchase prices were first shown to every reader, the warehouse included.**
+  P25.3g withholds them in the API. See "Who reads a price" below.
 - **A list drops the previous answer when its filter changes.** The shared
   reader keeps the last answer on screen by default. In a dialog, that would
   show one item's units under another item, so these reads ask for a fresh one.
+
+## Who reads a price (P25.3g)
+
+One rule in `usecases/erp/policy.ts`, asked by every read and every command's
+answer. The owner has not chosen it yet: it is the recommended option, in a
+commit of its own.
+
+| Prices | Who reads them | Who does not |
+| --- | --- | --- |
+| Purchase (`seesPurchasePrices`) | holders of `purchasing`, `approve` or `manage`, readers of the books (`erp_accounting.view`), plain readers | whoever holds `warehouse` or `sales` and none of those |
+| Sales (`seesSalesPrices`) | holders of `sales`, `approve` or `manage`, readers of the books, plain readers | whoever holds `warehouse` or `purchasing` and none of those |
+
+- **A price that is withheld is `null`**, and the answer says
+  `pricesShown: false`. It is never zero. The screens say "Prices not shown" or
+  leave the figure out.
+- **A plain reader keeps the prices.** The built-in AUDITOR holds
+  `erp_inventory.view` and not the books' key, so the rule asks what a person
+  handles, not only what they read.
+- **An order's content hash is withheld with its prices.** Prices are part of
+  what it hashes, so a guess could be checked against it.
+- **What a comparison found stays visible.** A bill match still shows its state
+  and its flags, `PRICE` among them, and the tolerances. The amounts and the
+  price differences are withheld.
+- **No write rule moved.** A person who may receive goods still receives them.
+  The answer has no price in it.
+- **While ERP is held read-only, only the built-in AUDITOR is recognised as a
+  plain reader.** That term switches every key but the views off, so a
+  stockroom role and a reading role look the same. Anybody else who does not
+  read the books reads no price until the term is restored.
+- **API keys.** A key answers by its own scopes. Today a scoped key opens none
+  of the purchasing or sales order routes, and a `*` key reads every price.
