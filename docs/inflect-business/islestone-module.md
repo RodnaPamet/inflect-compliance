@@ -1171,7 +1171,7 @@ sub-phases it brings and its rough size.
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
-| A39 (in four parts; the first is built) | Importers: framework, CSV, Jira | 5.5a–b | L |
+| A39 (in five parts; the first two are built) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
@@ -5094,7 +5094,7 @@ As built (A37d, what feeds the webhooks, their upkeep, the bell and the pages):
   pages (A35) too.
 
 As built (A39a, the importer's framework with CSV on the server; its pages are
-A39b, Jira A39c and A39d):
+A39b, Jira A39c to A39e):
 - **Off everywhere** until the deployment sets `PM_IMPORTS=1`, which in production
   also needs `PM_FILE_UPLOAD_STAGING_PATH`. Closed, every import route is a 404 and
   no import job writes. Islestone opens imports outside production when unset.
@@ -5123,6 +5123,28 @@ A39b, Jira A39c and A39d):
   project the import made once it is empty. Search finds an item by its old key.
 - **Left out**: `ImportSource`, a source's own history and files, which come with
   Jira; Linear is A40.
+
+As built (A39b, the import's pages for CSV):
+- **Admin, Import** lists the workspace's imports and sends a chosen CSV file;
+  each import has its own page. Both open under `pm_admin.view`, as the section
+  does; running an import, and reading the ones run, is `pm_admin.manage` and a
+  person's. While the deployment keeps imports closed the pages say so and read
+  nothing.
+- **One import's page** runs down its steps: the file as read, the mapping (the
+  target project, each column, the file's status, type and priority values, the
+  defaults), the people the file names, what the import will do, and what it did.
+  Every button is the import's `viewer`, answered by the server, and is sent on
+  the version read. The one act that moves the import on is the page's primary.
+- **A status or a type of the file starts as the one of the same name**, whatever
+  its case, until a mapping is saved; the person may choose another, or none.
+  Islestone starts them all empty, so a file's "Done" became the team's default
+  state unless each was chosen.
+- **An address suggests a member** and is no match until a person saves it. "Undo
+  import" asks for the project's key prefix, typed.
+- An import a job works on is read again every five seconds while its page is
+  open; it sends no change notice. A code the page has no sentence for is shown as
+  it is; `tests/unit/pm/import-codes.test.ts` keeps the two lists equal.
+- **Left out**: Jira's connected sites and its mapping, which are A39e.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
