@@ -1,9 +1,9 @@
 /**
- * The keys a rule's execution holds (Islestone module A35b; Islestone's
- * `lib/automation/action-keys.ts`, sub-phase 5.1a, same licensor; its owner
- * decision 617). They are the only keys it holds, and the ones the person who
- * saves the rule must hold too, so a rule never does what its maker could not
- * do by hand. Client-safe.
+ * The keys a rule's execution holds (Islestone modules A35b and A36b; Islestone's
+ * `lib/automation/action-keys.ts`, sub-phases 5.1a and 5.1d, same licensor; its
+ * owner decision 617). They are the only keys it holds, and the ones the person
+ * who saves the rule must hold too, so a rule never does what its maker could not
+ * do by hand. "Call webhook" asks its saver for one more. Client-safe.
  */
 import type { PmPermissionDomain, PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 
@@ -19,7 +19,13 @@ export const AUTOMATION_ACTION_KEYS: Readonly<Record<AutomationActionTypeName, r
     ASSIGN: [['pm_work_items', 'assign']],
     ADD_COMMENT: [['pm_work_items', 'comment']],
     CREATE_WORK_ITEM: [['pm_work_items', 'create'], ['pm_projects', 'view']],
+    ADD_REVIEW_STEP: [['pm_work_items', 'edit']],
+    // The engine queues the delivery, which needs no key.
+    WEBHOOK: [],
 };
+
+/** Only somebody who manages webhooks points a rule at one. The execution never holds this key. */
+export const WEBHOOK_SAVE_KEY: AutomationKey = ['pm_integrations', 'manage'];
 
 /** The reads every execution needs to find and test the item it acts on. */
 export const AUTOMATION_READ_KEYS: readonly AutomationKey[] = [['pm_work_items', 'view'], ['pm_projects', 'view']];
@@ -33,6 +39,9 @@ export function actionKeysFor(action: AutomationActionConfig): AutomationKey[] {
     if (action.actionType === 'SET_FIELD' && action.config.field === 'goal' && action.config.goalId !== null) keys.push(GOAL_KEY);
     return keys;
 }
+
+/** The keys the person who saves a rule holds for its action: those it acts with, and the one a webhook asks. */
+export const saveKeysFor = (action: AutomationActionConfig): AutomationKey[] => (action.actionType === 'WEBHOOK' ? [...actionKeysFor(action), WEBHOOK_SAVE_KEY] : actionKeysFor(action));
 
 /** The keys a rule's conditions need beyond the reads: filtering by a goal or an initiative names one. */
 export function conditionKeysFor(conditions: Readonly<Record<string, readonly string[]>> | null): AutomationKey[] {

@@ -1,5 +1,5 @@
 /**
- * The webhook delivery engine (Islestone module A37c; Islestone's
+ * The webhook delivery engine (Islestone modules A37c and A36b; Islestone's
  * `usecases/webhook-delivery.ts`, same licensor; its owner decisions 654 to 657
  * and 688 to 694). Every write here is the workspace's system user's.
  *
@@ -199,7 +199,7 @@ export async function queueWebhookDeliveriesForEvent(ctx: RequestContext, event:
     return { queued: out.inserted.length, heldCounted: out.heldCounted };
 }
 
-/** A delivery to one named webhook ("Send test"; a rule's "Call webhook" with A36). */
+/** A delivery to one named webhook: "Send test", or a rule's "Call webhook". */
 export interface NamedDelivery {
     cause: Extract<WebhookDeliveryCause, 'TEST' | 'AUTOMATION'>;
     eventName: string;
@@ -210,18 +210,42 @@ export interface NamedDelivery {
     executionId: string | null;
     actor: WebhookActor;
     data: Readonly<Record<string, unknown>>;
+    /** The item the event is about: its names are read for the payload, as an event's own delivery has them. */
+    workItemId?: string | null;
 }
 
 /** Queue one delivery to one webhook in the caller's transaction: the row to enqueue after the commit, or null when it was already queued. */
 export async function insertNamedDeliveryInTx(db: PrismaTx, ctx: RequestContext, webhookId: string, spec: NamedDelivery, now: Date): Promise<{ id: string; nextAttemptAt: Date | null } | null> {
     const deliveryKey = computeDeliveryId({ tenantId: ctx.tenantId, webhookId, eventKey: `${spec.cause}:${spec.eventKey}` });
     const workspaceSlug = await WebhookRepository.workspaceSlug(db, ctx.tenantId);
-    const { eventKey: _eventKey, actor, data, ...row } = spec;
+    const { eventKey: _eventKey, actor, data, workItemId, ...row } = spec;
     void _eventKey;
+    const workItem = workItemId ? await readItemNames(db, ctx, workItemId) : undefined;
     const [inserted] = await WebhookRepository.insertDeliveries(db, ctx.tenantId, [
-        { ...row, webhookId, idempotencyKey: deliveryKey, payloadJson: deliveryBody({ deliveryKey, eventName: spec.eventName, occurredAt: now, workspaceSlug, actor, data }), occurredAt: now, nextAttemptAt: now },
+        { ...row, webhookId, idempotencyKey: deliveryKey, payloadJson: deliveryBody({ deliveryKey, eventName: spec.eventName, occurredAt: now, workspaceSlug, actor, data, workItem }), occurredAt: now, nextAttemptAt: now },
     ]);
     return inserted ?? null;
+}
+
+/** Why a rule's delivery was not queued: its webhook is gone, off, on hold, or another project's by now. */
+export type WebhookRefusal = 'WEBHOOK_NOT_FOUND' | 'WEBHOOK_OFF' | 'WEBHOOK_HELD' | 'WEBHOOK_OUT_OF_SCOPE';
+
+/**
+ * Queue one delivery to a webhook a rule names (A36b, "Call webhook"), in a
+ * transaction of its own. A project's webhook takes its own project's events
+ * alone, so one moved to another project after the rule named it hears nothing of
+ * this one. `deliveryId` is `null` when this delivery was queued before.
+ */
+export async function queueDeliveryToWebhook(ctx: RequestContext, webhookId: string, projectId: string | null, spec: NamedDelivery, now: Date = new Date()): Promise<{ refused: WebhookRefusal } | { refused: null; deliveryId: string | null }> {
+    const out = await runInPmContext(ctx, async (db) => {
+        const w = await WebhookRepository.getById(db, ctx.tenantId, webhookId);
+        const refused: WebhookRefusal | null =
+            !w || w.deletedAt ? 'WEBHOOK_NOT_FOUND' : w.status !== 'ENABLED' ? 'WEBHOOK_OFF' : w.heldAt ? 'WEBHOOK_HELD' : w.projectId && w.projectId !== projectId ? 'WEBHOOK_OUT_OF_SCOPE' : null;
+        return refused ? { refused } : { refused, row: await insertNamedDeliveryInTx(db, ctx, webhookId, spec, now) };
+    });
+    if (out.refused !== null) return { refused: out.refused };
+    if (out.row) await enqueueDeliveryAttempts(ctx.tenantId, [out.row], now);
+    return { refused: null, deliveryId: out.row?.id ?? null };
 }
 
 // ─── One attempt ─────────────────────────────────────────────────────
