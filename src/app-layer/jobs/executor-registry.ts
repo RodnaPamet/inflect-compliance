@@ -1138,6 +1138,16 @@ executorRegistry.register('pm-intake-purge', async (payload) => {
     return makeResult('pm-intake-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, purged: r.purged });
 });
 
+// Islestone module A12c: the PM due reminders of one workspace, in the morning (`nightlyJobTimes`).
+executorRegistry.register('pm-work-item-due', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWorkItemDue } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWorkItemDue({ tenantId });
+    return makeResult('pm-work-item-due', startedAt, startMs, r.items, r.reminders, 0, { tenantId, items: r.items, reminders: r.reminders });
+});
+
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
 executorRegistry.register('pm-page-purge', async (payload) => {
     const startedAt = new Date().toISOString();
