@@ -240,16 +240,16 @@ describe("the PM module's files (A31a; Islestone's decisions 453 and 456)", () =
     });
 });
 
-describe("what a PM canvas offers with work items (A30a; Islestone's decisions 392 to 394)", () => {
+describe("what a PM canvas offers (A30a, A30c; Islestone's decisions 381, 384 and 392 to 394)", () => {
     const { canvasAffordances } = jest.requireActual('@/app-layer/policies/pm/canvas') as typeof import('@/app-layer/policies/pm/canvas');
 
-    it('follows the keys the routes ask: a viewer is offered none of it', () => {
-        expect(canvasAffordances(ctxOf('MEMBER'))).toEqual({ placeItems: true, createWorkItems: true, addDependencies: true });
-        expect(canvasAffordances(ctxOf('VIEWER'))).toEqual({ placeItems: false, createWorkItems: false, addDependencies: false });
+    it('follows the keys the routes ask: a viewer is offered the export alone', () => {
+        expect(canvasAffordances(ctxOf('MEMBER'))).toEqual({ placeItems: true, createWorkItems: true, addDependencies: true, tidyUp: true, export: true });
+        expect(canvasAffordances(ctxOf('VIEWER'))).toEqual({ placeItems: false, createWorkItems: false, addDependencies: false, tidyUp: false, export: true });
     });
 
     it("an archived project's canvas takes no write, and a dependency is the items' own", () => {
-        expect(canvasAffordances(ctxOf('MEMBER'), { archived: true })).toEqual({ placeItems: false, createWorkItems: false, addDependencies: true });
+        expect(canvasAffordances(ctxOf('MEMBER'), { archived: true })).toEqual({ placeItems: false, createWorkItems: false, addDependencies: true, tidyUp: false, export: true });
     });
 });
 
