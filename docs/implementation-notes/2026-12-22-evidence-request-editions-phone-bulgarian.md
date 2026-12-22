@@ -47,11 +47,12 @@ catalogues, the emails and the dictionary.
   a Compliance workspace before this are hidden, not deleted, and return if the
   organization becomes an audit firm. Nothing is migrated.
 - **A stored release date still runs.** Somebody asked for that draft to be sent
-  on that day. The job reads no edition; only setting a date is refused.
-- **A stored release that cannot be done rings a bell of its own there.** The
+  on that day. The release asks no edition; only setting a date is refused.
+- **A stored release that cannot be done is worded differently there.** The
   audit edition's bell says "Open it to see why"; a Compliance page shows no
   release and so no reason, and its bell says what to do instead
-  (`EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON`). The first text stays as it was,
+  (`EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON`, a second sentence for the same
+  notification, not a kind of its own). The first text stays as it was,
   because a stored bell is translated by its exact words.
 - **The default primary is taken as none.** The form before this change sent the
   first person of each side as its primary, chosen or not, so a page left open

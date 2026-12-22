@@ -365,7 +365,7 @@ async function ringReleaseFailed(db: PrismaClient, d: DueDraft, releaseOn: Date,
     const saysWhy = (await readTenantEdition({ tenantId: d.tenantId })) === 'AUDIT';
     await createEvidenceRequestNotifications(
         db,
-        saysWhy ? 'EVIDENCE_REQUEST_RELEASE_FAILED' : 'EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON',
+        'EVIDENCE_REQUEST_RELEASE_FAILED',
         { tenantId: d.tenantId, tenantSlug: d.tenant.slug, requestId: d.id, number: d.number, title: d.title },
         applyRequestBells(
             recipients.filter((id) => activeIds.has(id)),
@@ -373,5 +373,6 @@ async function ringReleaseFailed(db: PrismaClient, d: DueDraft, releaseOn: Date,
             { subscribersHear: false, actorUserId: null },
         ),
         (userId) => `${d.tenantId}:EVIDENCE_REQUEST_RELEASE_FAILED:${d.id}:${userId}:${day}`,
+        saysWhy ? {} : { sentence: 'EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON' },
     );
 }

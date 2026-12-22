@@ -2014,7 +2014,6 @@ function stepStamp(
         case 'EVIDENCE_REQUEST_RECALLED':
         case 'EVIDENCE_REQUEST_COLLEAGUES_ADDED':
         case 'EVIDENCE_REQUEST_RELEASE_FAILED':
-        case 'EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON':
             // A recall clears the submission stamp, adding people writes none,
             // and a failed release is the release job's bell, not a step's;
             // their callers name the act.
