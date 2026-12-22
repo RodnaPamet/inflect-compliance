@@ -400,6 +400,9 @@ export interface AcceptIntakeInput {
     /** A milestone of the target project (A7a), who the item waits on (A10a), and dates. */
     milestoneId?: string | null;
     waitingOnUserId?: string | null;
+    /** The estimate (A19a), in the column of the target project's team's unit. */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     startDate?: string | null;
     dueDate?: string | null;
     /** Overrides the request's title or text for the item. */
@@ -471,6 +474,8 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                     cycleId: input.cycleId ?? null,
                     milestoneId: input.milestoneId ?? null,
                     waitingOnUserId: input.waitingOnUserId ?? null,
+                    ...(input.estimatePoints !== undefined ? { estimatePoints: input.estimatePoints } : {}),
+                    ...(input.estimateMinutes !== undefined ? { estimateMinutes: input.estimateMinutes } : {}),
                     startDate: input.startDate ?? null,
                     dueDate: input.dueDate ?? null,
                     customFields: plan.customFields,

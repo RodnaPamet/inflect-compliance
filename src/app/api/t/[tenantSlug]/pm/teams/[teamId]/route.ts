@@ -1,6 +1,6 @@
 /**
- * One team with its workflow states: read, rename, delete (refused while it
- * has projects). (Islestone module A2; Islestone's route of the same path,
+ * One team with its workflow states: read, rename, set what it estimates in
+ * (A19a), delete (refused while it has projects). (Islestone module A2; Islestone's route of the same path,
  * same licensor.)
  *
  * Keys: reads take `pm_projects.view`; teams, workflows, types and labels are

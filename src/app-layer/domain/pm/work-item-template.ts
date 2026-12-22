@@ -1,15 +1,16 @@
 /**
  * The ONE projection from a template to a work item's create input
  * (Islestone module A7c; Islestone's `domain/work-item-template.ts`, same
- * licensor, without the goal and the estimate, which arrive with their
- * areas). Every caller that makes an item from a template goes through
+ * licensor, without the goal, which arrives with goals, A16; the estimate
+ * joined with A19a). Every caller that makes an item from a template goes through
  * `templateToCreateInput`: a create with `templateId` and, from A7c2, a
  * project template's starter items.
  *
  * Pure. The request body wins over the template for every field it names.
  * What no longer fits the project is skipped and named in `skipped`, never
  * silently dropped: a label the item cannot carry, an assignee who is no
- * longer an active member, a field or option that is archived or gone.
+ * longer an active member, a field or option that is archived or gone, an
+ * estimate in another unit than the team's.
  */
 import type { CustomFieldType, WorkItemPriority } from '@prisma/client';
 
@@ -33,6 +34,9 @@ export interface TemplateItemSource {
     labelIds: readonly string[];
     assigneeId: string | null;
     dueInDays: number | null;
+    /** The estimate's two columns (A19a; Islestone's decision 258): an item template's, a starter item's or a repeat source's. */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     milestoneId?: string | null;
     customFields: Readonly<Record<string, unknown>>;
     subItems: ReadonlyArray<{ title: string }>;
@@ -48,6 +52,8 @@ export interface TemplateOverrides {
     assigneeId?: string | null;
     dueDate?: string | null;
     milestoneId?: string | null;
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     customFields?: Readonly<Record<string, unknown>>;
 }
 
@@ -61,6 +67,13 @@ export interface TemplateUseContext {
     activeMemberIds: ReadonlySet<string>;
     /** The project's live (not archived) fields, with their live options. */
     liveFields: ReadonlyMap<string, { type: CustomFieldType; liveOptionIds: ReadonlySet<string> }>;
+    /**
+     * The project's team's estimate unit now (A19a): the copy keeps the
+     * source's estimate in that unit's column only; `null` (the team does not
+     * estimate) or a value only in the other column is skipped as
+     * `estimate:unit`. Absent: treated as `null`.
+     */
+    estimateUnit?: 'POINTS' | 'HOURS' | null;
 }
 
 export interface TemplateProjection {
@@ -72,9 +85,12 @@ export interface TemplateProjection {
     assigneeId: string | null;
     dueDate: string | null;
     milestoneId: string | null;
+    /** At most one is set, unless the request named both: the column of the team's current unit. */
+    estimatePoints: number | null;
+    estimateMinutes: number | null;
     customFields: Record<string, unknown>;
     subItems: Array<{ title: string }>;
-    /** What the template held that the project no longer takes (`label:<id>`, `assignee:<id>`, `field:<id>`). */
+    /** What the template held that the project no longer takes (`label:<id>`, `assignee:<id>`, `field:<id>`, `estimate:unit`). */
     skipped: string[];
 }
 
@@ -123,6 +139,25 @@ export function templateToCreateInput(source: TemplateItemSource, body: Template
     }
     Object.assign(customFields, body.customFields ?? {});
 
+    // The estimate (A19a; Islestone's decision 258): the request's wins; else
+    // the source's value in the column of the team's CURRENT unit. A source
+    // whose only value is in the other column (or a team that does not
+    // estimate) is skipped and named; a hidden value beside a counted one was
+    // not the source's estimate and is not copied.
+    let estimatePoints: number | null = null;
+    let estimateMinutes: number | null = null;
+    if (body.estimatePoints !== undefined || body.estimateMinutes !== undefined) {
+        estimatePoints = body.estimatePoints ?? null;
+        estimateMinutes = body.estimateMinutes ?? null;
+    } else {
+        const unit = use.estimateUnit ?? null;
+        const points = source.estimatePoints ?? null;
+        const minutes = source.estimateMinutes ?? null;
+        if (unit === 'POINTS' && points !== null) estimatePoints = points;
+        else if (unit === 'HOURS' && minutes !== null) estimateMinutes = minutes;
+        else if (points !== null || minutes !== null) skipped.push('estimate:unit');
+    }
+
     const dueDate = body.dueDate !== undefined ? body.dueDate : source.dueInDays !== null ? dayKey(addDays(use.today, source.dueInDays)) : null;
 
     return {
@@ -134,6 +169,8 @@ export function templateToCreateInput(source: TemplateItemSource, body: Template
         assigneeId,
         dueDate,
         milestoneId: body.milestoneId !== undefined ? body.milestoneId : (source.milestoneId ?? null),
+        estimatePoints,
+        estimateMinutes,
         customFields,
         subItems: source.subItems.map((s) => ({ title: s.title })),
         skipped,
