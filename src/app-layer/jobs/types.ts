@@ -1066,6 +1066,8 @@ export interface JobPayloadMap {
     'pm-page-purge': { tenantId: string };
     /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
     'pm-page-sortkey-rebalance': { tenantId: string };
+    /** Islestone module A27a: thin a workspace's automatic PM page versions. */
+    'pm-page-version-compaction': { tenantId: string };
     /** Islestone module A20d: on a Monday, remind a workspace's people of last week's time they have not submitted. */
     'pm-timesheet-reminder': { tenantId: string };
     /** Islestone module A16: purge a workspace's PM goals and initiatives deleted past the window. */
@@ -2296,6 +2298,14 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-page-purge': {
         // Retried: each pass deletes whole groups deleted before the window,
         // in its own transaction, so a retry deletes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-page-version-compaction': {
+        // Retried: one page a transaction, deleting only what the rule names,
+        // so a retry finds only what is left.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
