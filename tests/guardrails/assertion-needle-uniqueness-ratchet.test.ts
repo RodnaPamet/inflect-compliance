@@ -685,7 +685,12 @@ const HIGH_MULTIPLICITY = 5;
 // read instead of two. Measured.
 // 1096 -> 1094 on 2026-12-22. `jwt-membership-bound` names the write that sets each
 // truncation flag instead of the flag's name anywhere in the file. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1094;
+// 1094 -> 1092 (2026-12-22, Islestone module A9c): -2. A third startup check in
+// `src/instrumentation.ts` (inbound email's credentials) gave a bare
+// `/process\.exit\(1\)/` its fifth match there. The two tests that say the
+// process exits when REDIS_URL is unset now read that check's own block; with
+// the exit removed from it, both failed, which neither did before.
+const AMBIGUOUS_NEEDLE_BASELINE = 1092;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied

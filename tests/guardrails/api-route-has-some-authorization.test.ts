@@ -508,6 +508,14 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       note: 'Stripe signature over the RAW body — the route must not JSON-parse first.' },
     { handler: 'api/storage/av-webhook/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       note: 'HMAC-SHA256 in X-AV-Signature, timing-safe compared.' },
+    { handler: 'api/pm-email/resend/route.ts#POST', klass: 'SIGNED_WEBHOOK',
+      // The check is one hop away, in the gate the route awaits first:
+      // `admitResendWebhook` (src/lib/pm/intake/email/http.ts) verifies the
+      // Svix HMAC over the raw, capped body before it parses it, and
+      // tests/guards/pm-public-intake-boundary.test.ts holds the route and the
+      // gate to that order.
+      mechanism: /await\s+admitResendWebhook\s*\(/,
+      note: 'Resend\'s inbound email webhook for the PM module\'s intake addresses (Islestone module A9c). Svix signature (HMAC-SHA256 over id, timestamp and raw body, constant-time, five minutes either side) checked before the body is parsed. The workspace comes from the recipient address\'s unguessable token, never from a claim in the body; a workspace that does not hold PM stores nothing. Closed in production until PM_INTAKE_EMAIL=1.' },
     { handler: 'api/webhooks/sharepoint/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       note: 'Microsoft Graph notification; clientState (<tenantId>:<policyId>) is compared against the stored subscription.' },
     { handler: 'api/security/csp-report/route.ts#GET', klass: 'PROTOCOL_CREDENTIAL',

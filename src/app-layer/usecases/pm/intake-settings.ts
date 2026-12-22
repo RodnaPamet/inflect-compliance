@@ -4,19 +4,28 @@
  * decisions 93 and 95): whether it takes requests, and its notify list. The
  * module's settings read and write them under `pm_intake.manage`. Turning
  * intake on for the first time with no notify list puts the person who turned
- * it on on the list (decision 95). The list is rung for each new request from
- * A12, where the module's notification types get their writer; the
- * project's email address is A9's and the recipient list it rings A12's.
+ * it on on the list (decision 95). The list is rung for each new request
+ * (A12b, `bells.ts`).
+ *
+ * The project's email address (A9c; Islestone's 2.6c): turning email on mints
+ * the address the first time (`<token>@<PM_INTAKE_EMAIL_DOMAIN>`), only while
+ * inbound email is open on the deployment; generating a new address retires
+ * the old one for good (audited `INTAKE_ADDRESS_ROTATED`, never with the
+ * address). A recipient list rung beside the notify list (Islestone's 2.7e)
+ * is not ported yet.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageIntake } from '@/app-layer/policies/pm/intake';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { IntakeEmailRepository } from '@/app-layer/repositories/pm/IntakeEmailRepository';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import type { RequestContext } from '@/app-layer/types';
-import { badRequest, notFound } from '@/lib/errors/types';
+import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { intakeAddress, mintAddressToken } from '@/lib/pm/intake/email/address';
+import { isPmInboundEmailOpen, pmIntakeEmailDomain } from '@/lib/pm/intake/email/switch';
 import type { ProjectIntakeSettings } from '@/lib/pm/intake/types';
 
 /** Every visible, live project with its intake (off when it has none), its notify list and its new requests. */
@@ -26,11 +35,13 @@ export async function listProjectIntakeSettings(ctx: RequestContext): Promise<Pr
         const v = await visibleProjects(ctx, db);
         const projects = await ProjectRepository.list(db, ctx, v);
         const ids = projects.map((p) => p.id);
-        const [intakes, notify, pending] = await Promise.all([
+        const [intakes, notify, pending, emails] = await Promise.all([
             IntakeRepository.listProjectIntakes(db, ctx, ids),
             IntakeRepository.listNotifyMembers(db, ctx, ids),
             IntakeRepository.countPendingByProject(db, ctx, v, ids),
+            IntakeEmailRepository.listProjectEmails(db, ctx, ids),
         ]);
+        const emailBy = new Map(emails.map((e) => [e.projectId, e]));
         const enabled = new Map(intakes.map((i) => [i.projectId, i.enabled]));
         const pendingBy = new Map(pending.map((p) => [p.projectId, p._count._all]));
         return projects.map((p) => ({
@@ -40,14 +51,21 @@ export async function listProjectIntakeSettings(ctx: RequestContext): Promise<Pr
             enabled: enabled.get(p.id) ?? false,
             notifyUserIds: notify.filter((n) => n.projectId === p.id).map((n) => n.userId),
             pendingCount: pendingBy.get(p.id) ?? 0,
+            ...emailView(emailBy.get(p.id)),
         }));
     });
+}
+
+function emailView(e: { emailEnabled: boolean; emailToken: string | null } | null | undefined): { emailEnabled: boolean; emailAddress: string | null } {
+    return { emailEnabled: e?.emailEnabled ?? false, emailAddress: e?.emailToken ? intakeAddress(e.emailToken, pmIntakeEmailDomain()) : null };
 }
 
 export interface SetProjectIntakeInput {
     enabled: boolean;
     /** The whole notify list; absent leaves it as it is (or seeds it, see above). */
     notifyUserIds?: string[];
+    /** Whether the project's email address takes mail (A9c); absent leaves it. */
+    emailEnabled?: boolean;
 }
 
 export async function setProjectIntake(ctx: RequestContext, projectId: string, input: SetProjectIntakeInput): Promise<ProjectIntakeSettings> {
@@ -74,10 +92,20 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
 
         const after = await IntakeRepository.upsertProjectIntake(db, ctx, project.id, input.enabled);
         if (notify !== current) await IntakeRepository.replaceNotifyMembers(db, ctx, project.id, notify);
+        const mailboxBefore = await IntakeEmailRepository.getProjectEmail(db, ctx, project.id);
+        let mailbox: { emailEnabled: boolean; emailToken: string | null } | null = mailboxBefore;
+        if (input.emailEnabled !== undefined && input.emailEnabled !== (mailboxBefore?.emailEnabled ?? false)) {
+            if (input.emailEnabled && !isPmInboundEmailOpen()) {
+                throw new ConflictError('Inbound email is switched off on this deployment.', { reason: 'INBOUND_EMAIL_CLOSED' });
+            }
+            const minted = input.emailEnabled && !mailboxBefore?.emailToken ? { emailToken: mintAddressToken(), emailTokenRotatedAt: new Date() } : {};
+            mailbox = await IntakeEmailRepository.setProjectEmail(db, ctx, project.id, { emailEnabled: input.emailEnabled, ...minted });
+        }
 
         const changed: string[] = [];
         if ((before?.enabled ?? false) !== after.enabled) changed.push('enabled');
         if ([...notify].sort().join() !== [...current].sort().join()) changed.push('notifyList');
+        if ((mailboxBefore?.emailEnabled ?? false) !== (mailbox?.emailEnabled ?? false)) changed.push('emailEnabled');
         if (changed.length > 0) {
             await logEvent(db, ctx, {
                 action: 'PROJECT_INTAKE_UPDATED',
@@ -85,7 +113,7 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
                 entityId: project.id,
                 details: `Changed the intake of project ${project.keyPrefix}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'ProjectIntake', operation: before ? 'updated' : 'created', changedFields: changed, summary: 'PROJECT_INTAKE_UPDATED' },
-                metadata: { projectId: project.id, enabled: after.enabled, notifyCount: notify.length },
+                metadata: { projectId: project.id, enabled: after.enabled, notifyCount: notify.length, emailEnabled: mailbox?.emailEnabled ?? false },
             });
         }
         const [pending] = await IntakeRepository.countPendingByProject(db, ctx, v, [project.id]);
@@ -96,6 +124,36 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
             enabled: after.enabled,
             notifyUserIds: notify,
             pendingCount: pending?._count._all ?? 0,
+            ...emailView(mailbox),
         };
     });
+}
+
+/**
+ * Generate a new email address for a project (A9c): the old one stops working
+ * at once, and every reply address built on it with it. Turning email on
+ * first mints one, so this is for an address that leaked or is abused.
+ */
+export async function rotateProjectIntakeAddress(ctx: RequestContext, projectId: string): Promise<ProjectIntakeSettings> {
+    await assertCanManageIntake(ctx, projectId);
+    const rotatedId = await runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const p = await ProjectRepository.getVisible(db, ctx, v, projectId);
+        if (!p) throw notFound('Project not found');
+        const intake = await IntakeEmailRepository.getProjectEmail(db, ctx, p.id);
+        if (!intake?.emailToken) throw new ConflictError('The project has no email address yet: turn its email on first.', { reason: 'NO_ADDRESS' });
+        await IntakeEmailRepository.setProjectEmail(db, ctx, p.id, { emailToken: mintAddressToken(), emailTokenRotatedAt: new Date() });
+        await logEvent(db, ctx, {
+            action: 'INTAKE_ADDRESS_ROTATED',
+            entityType: 'Project',
+            entityId: p.id,
+            details: `Generated a new intake email address for project ${p.keyPrefix}`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'ProjectIntake', operation: 'updated', changedFields: ['emailToken'], summary: 'INTAKE_ADDRESS_ROTATED' },
+            metadata: { projectId: p.id },
+        });
+        return p.id;
+    });
+    const after = (await listProjectIntakeSettings(ctx)).find((s) => s.projectId === rotatedId);
+    if (!after) throw notFound('Project not found');
+    return after;
 }

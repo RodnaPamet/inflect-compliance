@@ -109,10 +109,12 @@ owner of its schema file unless `modelOverrides` names it.
    workspace in the address. Each route's usecase asks the module gate of
    the workspace the form or the link names; the page reads only the link's
    workspace language and shows what the booking link route answers. PM has
-   two roots outside its own in the same way: a public intake form's submit
+   three roots outside its own in the same way: a public intake form's submit
    and its requester's address confirmation (`flat:pm-intake`, Islestone module
-   A9b), where the form or the emailed token names the workspace, and the pages
-   they are sent from (`public:pm-forms`, A9b2). No
+   A9b), where the form or the emailed token names the workspace, the pages
+   they are sent from (`public:pm-forms`, A9b2), and the inbound email
+   provider's signed webhook (`flat:pm-email`, A9c), where the recipient's
+   address names the workspace. No
    role or side door belongs to either module yet.
 
 The test enforces rules 3 to 5 against the code. A root the audit edition
@@ -264,7 +266,10 @@ same way. Islestone module A9b added PM's two, the public intake form's submit
 module gate of the form's or the token's workspace. A9b2 added the two pages:
 the form's (`public:pm-forms/[publicId]`) asks that usecase and reads `REFUSE`;
 the confirmation's (`public:pm-forms/confirm/[token]`) reads nothing at all, so
-its row is `UNGATED` and the gate is its POST's.
+its row is `UNGATED` and the gate is its POST's. A9c added the inbound email
+webhook (`flat:pm-email/resend`, POST): its usecase asks the module gate of the
+recipient address's workspace, and what it refuses is stored nowhere, though
+the provider is answered the same 200.
 
 ### Changing a row
 
