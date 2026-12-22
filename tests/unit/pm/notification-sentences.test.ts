@@ -100,6 +100,13 @@ describe('what the module stores reads back', () => {
         PM_TIME_OFF_REMOVED: { who: 'Ada', days: '2026-12-14' },
         PM_TIME_OFF_REMOVED_MANY: { who: 'Ada', count: '5', from: '2026-12-14', to: '2026-12-18' },
         PM_TIMESHEET_REMINDER: { week: '2026-12-14' },
+        PM_CALENDAR_CHANGE_STALE: { label: LABEL },
+        PM_CALENDAR_CHANGE_NO_EDIT: { label: LABEL },
+        PM_CALENDAR_CHANGE_FIELD_HIDDEN: { label: LABEL },
+        PM_CALENDAR_CHANGE_ITEM_CLOSED: { label: LABEL },
+        PM_CALENDAR_CHANGE_START_AFTER_DUE: { label: LABEL },
+        PM_CALENDAR_CHANGE_PROJECT_ARCHIVED: { label: LABEL },
+        PM_CALENDAR_CHANGE_MILESTONE: { label: LABEL },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
