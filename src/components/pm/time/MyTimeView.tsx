@@ -35,10 +35,10 @@ import type { TimeAffordances } from '@/lib/pm/time/timesheets';
 import { addDays, weekStartOf } from '@/lib/pm/time/week';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { cn } from '@inflect/ui/lib/cn';
-import { formatDateLong, formatDateRange, formatWeekdayShort } from '@inflect/ui/lib/format-date';
+import { formatDateRange } from '@inflect/ui/lib/format-date';
 
 import { TimeEntryDialog, type TimeEntryTarget } from './TimeEntryDialog';
-import { dayHeading } from './time-format';
+import { dayHeading, dayLabel } from './time-format';
 import { TimesheetStatusLine } from './TimesheetStatusLine';
 import { TimeTabs } from './TimeTabs';
 import { useTimeWeek, useTimeWrites } from './use-time';
@@ -76,7 +76,6 @@ export function MyTimeView({ affordances, today, weekStart }: { affordances: Tim
 
     const shortLabel = (item: TimeEntryItem) => (item.kind === 'visible' ? item.key : item.kind === 'deleted' ? t('deletedItem') : t('hiddenItem'));
     const longLabel = (item: TimeEntryItem) => (item.kind === 'visible' ? `${item.key} ${item.title}` : shortLabel(item));
-    const dayLabel = (date: string) => `${formatWeekdayShort(date)}, ${formatDateLong(date)}`;
 
     const openCell = (row: WeekRow, cell: WeekCell) => {
         if (!canEdit) return;
