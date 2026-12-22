@@ -1048,6 +1048,8 @@ enum NotificationType {
   PM_AUTOMATION_RULE_HELD
   PM_AUTOMATION_LIMIT_REACHED
   PM_AUTOMATION_AUTHOR_LEFT
+  // A37d: a webhook put on hold, to those who manage them.
+  PM_WEBHOOK_HELD
 
   @@schema("public")
 }
