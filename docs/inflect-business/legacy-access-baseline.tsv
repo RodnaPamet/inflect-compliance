@@ -2061,8 +2061,11 @@ flat	org/invite/[token]	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]/start-signin	GET	UNGATED	UNGATED	UNGATED
 flat	pm-calendar/callback	GET	REFUSE	REFUSE	REFUSE
 flat	pm-chat/slack/callback	GET	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/commands	POST	REFUSE	REFUSE	REFUSE
 flat	pm-chat/slack/events	POST	REFUSE	REFUSE	REFUSE
 flat	pm-chat/slack/identity-callback	GET	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/interactions	POST	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/options	POST	REFUSE	REFUSE	REFUSE
 flat	pm-email/resend	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/confirm	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/forms/[publicId]	POST	REFUSE	REFUSE	REFUSE
