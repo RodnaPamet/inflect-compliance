@@ -1167,7 +1167,7 @@ sub-phases it brings and its rough size.
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
 | A33 (built; files on a result, the filed PDF and the emails follow A31b) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
-| A35 (in four parts; two are built) | Automation engine | 5.1a–b | L |
+| A35 (in four parts; three are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (in three parts; the first two are built, and the third's server) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
@@ -4835,10 +4835,30 @@ As built (A35b, the engine: `src/app-layer/usecases/pm/automation-*.ts`,
   watchdog ran every five minutes), which ends what never ended and queues what
   the queue lost; `pm-automation-purge` nightly (executions 90 days). The sweep
   is the first quarter-hour job behind no deployment switch (`ALWAYS`).
-- **Left out**: "Notify" and the bells about a rule on hold, a limit reached and
-  a rule whose maker left (c); every usecase and route that makes, turns on, tries
-  or reads a rule (d); the triggers, actions and builder of 5.1c and 5.1d (A36).
-  The tables hold what those need. Until d a rule is a row a test writes.
+- **Left out**: every usecase and route that makes, turns on, tries or reads a
+  rule (d); the triggers, actions and builder of 5.1c and 5.1d (A36). The tables
+  hold what those need. Until d a rule is a row a test writes.
+
+As built (A35c, what automation tells people):
+- **"Notify"** is the fifth action: the rule's own words, 280 characters at most,
+  with `{key}`, `{title}` and `{state}`, to 50 people, 10 recipient lists and the
+  item's assignee, waited-on person, watchers and creator as they are then
+  (Islestone's decisions 79 and 624). Each person is told once an execution, and
+  only while they are an active member who may read what the event is about. An
+  Inbox row asks that again. It needs no key of its own.
+- **One type for the notice**, `PM_AUTOMATION_NOTICE`: the bell and the daily
+  digest by default, or an email at once (`PM_AUTOMATION_NOTICE` of the outbox).
+  Its title is fixed and its body is the words, then the rule's name, where
+  Islestone put the name in the title: the Platform's reader finds a bell's
+  language by its title. The words are the one bell text a person wrote; they are
+  encrypted in the rule and plain in the bell and the email, as in Islestone.
+- **Three bells to those who manage rules** (`pm_automations.manage`, 50 at most),
+  in the bell alone (CHECK): a rule put on hold and why; an hour's limit reached,
+  once an hour for a rule and for the workspace (`TenantAutomationUsage.limitBellAt`
+  is the claim); whoever made some rules left the workspace, naming three.
+- **A member's removal** gained a step after its commit: Platform's
+  `MemberRemovalHook.afterCommit`, which cannot undo the removal. A deactivation
+  tells nobody: the person is still a member.
 
 As built (A37a, API keys with the module's scopes, limited to projects; A37 is
 Islestone's 5.2a to c in three parts: a, this; b, the public API and idempotent
