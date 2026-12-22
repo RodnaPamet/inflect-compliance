@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * One step of a review round, live or ended (Islestone module A13d3;
+ * One step of a review round, live or ended (Islestone modules A13d3 and A13e;
  * Islestone's `StepItem` of `ReviewSteps.tsx`, same licensor): its state, whom
- * it asks, when it is due, each reviewer's answer, and what the server lets
+ * it asks and through which recipient list, when it is due, each reviewer's answer, and what the server lets
  * this reader do with it (`review.viewer`). An ended round passes no
  * `actions` and offers nothing.
  */
@@ -63,6 +63,7 @@ export function ReviewStepItem({
     const headingId = useId();
     const viewer = review.viewer;
     const live = round.status === 'PLANNED' || round.status === 'OPEN';
+    const listName = new Map(step.lists.map((l) => [l.id, l.name]));
     const mine = step.reviewers.find((r) => r.userId === viewerId && r.withdrawnAt === null);
     const canRespond = actions && viewer.respondStepId === step.id;
     const canSkip = actions && viewer.skip && round.status === 'OPEN' && (step.status === 'OPEN' || step.status === 'PENDING');
@@ -91,6 +92,11 @@ export function ReviewStepItem({
                     {tStep('nobodyLeft')}
                 </p>
             )}
+            {step.lists.length > 0 && (
+                <p className="text-xs text-content-muted">
+                    {tStep('listsNamed', { lists: step.lists.map((l) => (l.archived ? tStep('archivedList', { name: l.name }) : l.name)).join(', ') })}
+                </p>
+            )}
             <ul className="space-y-tight" aria-label={tStep('reviewersOf', { step: step.name })}>
                 {step.reviewers.map((r) => {
                     const name = nameOf(r.userId);
@@ -100,6 +106,9 @@ export function ReviewStepItem({
                         <li key={r.userId} className="text-sm">
                             <div className="flex flex-wrap items-center gap-tight">
                                 <span className={r.withdrawnAt ? 'text-content-muted line-through' : undefined}>{name}</span>
+                                {r.viaRecipientListId && (
+                                    <span className="text-xs text-content-muted">{tStep('via', { list: listName.get(r.viaRecipientListId) ?? tStep('aList') })}</span>
+                                )}
                                 <span className="text-xs text-content-muted">
                                     {r.withdrawnAt
                                         ? tStep(`withdrawn.${r.withdrawnReason ?? 'REMOVED_BY_PERSON'}`)
@@ -130,7 +139,7 @@ export function ReviewStepItem({
                     );
                 })}
             </ul>
-            {step.reviewers.length === 0 && <p className="text-xs text-content-muted">{tStep('nobodyYet')}</p>}
+            {step.reviewers.length === 0 && step.lists.length === 0 && <p className="text-xs text-content-muted">{tStep('nobodyYet')}</p>}
             {actions && (
                 <div className="flex flex-wrap items-center gap-tight">
                     {canRespond && (
