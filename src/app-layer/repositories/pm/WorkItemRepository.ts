@@ -368,7 +368,7 @@ export const workItemGateSelect = {
     version: true,
     deletedAt: true,
     deletionId: true,
-    project: { select: { keyPrefix: true, archivedAt: true, deletedAt: true } },
+    project: { select: { keyPrefix: true, archivedAt: true, deletedAt: true, timeBillableByDefault: true } },
 } satisfies Prisma.WorkItemSelect;
 
 export type WorkItemGateRow = Prisma.WorkItemGetPayload<{ select: typeof workItemGateSelect }>;
