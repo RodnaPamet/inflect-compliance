@@ -13,6 +13,7 @@ import { useSWRConfig } from 'swr';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import type { BuiltInField, FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
 import type { TeamWorkingCalendarData, WorkingCalendarsOverview } from '@/lib/pm/scheduling/working-calendar';
 import type { ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
@@ -22,6 +23,8 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 export interface SettingsTeam {
     id: string;
     name: string;
+    /** How the team estimates (A19b, Islestone's decision 257): `null` when it does not. */
+    estimateUnit?: EstimateUnitValue | null;
 }
 
 export interface SettingsState {

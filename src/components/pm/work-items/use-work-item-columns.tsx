@@ -14,11 +14,13 @@ import { useMemo } from 'react';
 import { createColumns } from '@/components/ui/table';
 import type { ColumnDef } from '@/components/ui/table';
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { PriorityBadge, StateBadge } from './badges';
 import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
 import { customFieldText } from './fields/custom-field-format';
+import { EstimateText } from './fields/EstimateInput';
 
 /**
  * `extended` (the list, which has the column gear) adds the columns the gear
@@ -79,6 +81,15 @@ export function useWorkItemColumns({ extended = false }: { extended?: boolean } 
             },
             // A10a: whom an open item waits on.
             { id: 'waitingOn', header: tCols('col.waitingOn'), cell: ({ row }) => (row.original.waitingOnUserId ? (memberName(row.original.waitingOnUserId) ?? tCols('detail.formerMember')) : '') },
+            {
+                // A19b: the estimate in the item's team's unit; blank for none, or for a team that does not estimate.
+                id: 'estimate',
+                header: tCols('col.estimate'),
+                cell: ({ row }) => {
+                    const unit = config.estimateUnitOfTeam(row.original.teamId);
+                    return <EstimateText unit={unit} value={countedEstimate(unit, row.original)} />;
+                },
+            },
             ...config.customFields
                 .filter((f) => !f.archived)
                 .map((field): ColumnDef<WorkItemRow> => ({
@@ -119,6 +130,7 @@ export function useWorkItemColumnChoices() {
             { id: 'cycle', label: tChoice('col.cycle'), defaultVisible: false },
             { id: 'milestone', label: tChoice('col.milestone'), defaultVisible: false },
             { id: 'waitingOn', label: tChoice('col.waitingOn'), defaultVisible: false },
+            { id: 'estimate', label: tChoice('col.estimate'), defaultVisible: false },
             ...config.customFields.filter((f) => !f.archived).map((f) => ({ id: `cf:${f.id}`, label: f.name, defaultVisible: false })),
         ],
         [tChoice, config],
