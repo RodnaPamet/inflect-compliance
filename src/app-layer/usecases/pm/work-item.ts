@@ -4,8 +4,8 @@
  * create, update, state, assign, delete, restore and sub-items. Moves,
  * reorders, relations, labels on an item and the bulk verbs are A2b2;
  * comments, watchers, links, the Activity and the jobs A2c. Every later
- * area's branch (goals, reviews, search, automation and calendar sync)
- * arrives with its area. The field-set checks
+ * area's branch (reviews, search, automation and calendar sync) arrives with
+ * its area; an item's goal and the goal filters came with A16b. The field-set checks
  * (A10b) are `field-set.ts`'s, asked here by every create, update, assign and
  * waiting-on write.
  *
@@ -25,6 +25,7 @@ import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-ite
 import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, isClosedCategory, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
+import { assertCanReadGoals, mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import {
     assertCanAssignWorkItems,
@@ -33,6 +34,8 @@ import {
     assertCanEditWorkItems,
     assertCanReadWorkItems,
 } from '@/app-layer/policies/pm/work-item';
+import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
+import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -52,7 +55,7 @@ import {
 } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { lockedSubset, type LockedWorkItemIds } from '@/app-layer/repositories/pm/work-item-locks';
 import type { PrismaTx } from '@/lib/db-context';
-import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import {
     clampLimit,
@@ -80,6 +83,7 @@ import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, tokenAllowance, typ
 import { recordMentionsInTx, writesAsPerson } from './mention';
 import { resolveListCustomFields } from './list-custom-fields';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
+import { goalNotFound, initiativeNotFound, lockLinkableGoal } from './goal-shared';
 import { assertMilestoneOfProject } from './milestone';
 import { writeInitialCustomFieldValues } from './custom-field';
 import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
@@ -219,7 +223,7 @@ export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labe
 
 // ─── List / get / key lookup ──────────────────────────────────────────────
 
-export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields'> {
+export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields' | 'goalScope' | 'initiativeProjectIds'> {
     limit?: number;
     cursor?: string;
     /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b). */
@@ -249,15 +253,77 @@ async function resolveCycleFilter(db: PrismaTx, ctx: RequestContext, raw: string
     return [...members.filter((m) => m !== 'current'), ...current].join(',');
 }
 
+/** The projects a goal or initiative filter may reach at most; more is refused with the count, never cut. */
+export const GOAL_FILTER_PROJECT_CAP = 1_000;
+/** The goals one goal filter's subtrees may hold. */
+const GOAL_FILTER_GOAL_CAP = 2_000;
+
+/** A comma-joined filter's ids, once each. */
+const filterIds = (raw: string): string[] => uniqueIds(raw.split(',').map((m) => m.trim()).filter(Boolean));
+
+function goalScopeTooLarge(count: number): AppError {
+    return new AppError(`This filter reaches more than ${GOAL_FILTER_PROJECT_CAP} projects (${count}). Narrow it.`, 'GOAL_SCOPE_TOO_LARGE', 422, true, {
+        reason: 'GOAL_SCOPE_TOO_LARGE',
+        count,
+        limit: GOAL_FILTER_PROJECT_CAP,
+    });
+}
+
+/**
+ * Filtering by a goal or an initiative names one, so it asks `pm_goals.view`
+ * (A16b; Islestone's decision 220). Asked before the list's transaction: a
+ * refusal writes its `AUTHZ_DENIED` entry on its own connection.
+ */
+export async function assertMayFilterByGoals(ctx: RequestContext, query: Pick<WorkItemFilters, 'goalId' | 'initiativeId'>): Promise<void> {
+    if (query.goalId) await assertCanReadGoals(ctx, 'Goal');
+    else if (query.initiativeId) await assertCanReadGoals(ctx, 'Initiative');
+}
+
+/**
+ * `initiativeId` (A16b; Islestone's decision 220): the initiatives' visible,
+ * live projects (archived ones included). A deleted or unknown initiative is
+ * 404 `INITIATIVE_NOT_FOUND`.
+ */
+async function resolveInitiativeFilter(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, raw: string): Promise<string[]> {
+    if (!mayReadGoals(ctx)) initiativeNotFound();
+    const ids = filterIds(raw);
+    const found = await InitiativeRepository.liveness(db, ctx, ids);
+    if (found.length !== ids.length || found.some((i) => i.deletedAt)) initiativeNotFound();
+    const projectIds = await ProjectRepository.idsOfInitiatives(db, ctx, v, ids, GOAL_FILTER_PROJECT_CAP + 1);
+    if (projectIds.length > GOAL_FILTER_PROJECT_CAP) throw goalScopeTooLarge(projectIds.length);
+    return projectIds;
+}
+
+/**
+ * `goalId` (A16b; Islestone's decisions 211 and 220): each goal's live
+ * subtree, and the visible projects of those goals' live initiatives. An item
+ * matches through its project OR through its own goal. A deleted or unknown
+ * goal is 404 `GOAL_NOT_FOUND`.
+ */
+async function resolveGoalFilter(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, raw: string): Promise<{ projectIds: string[]; goalIds: string[] }> {
+    if (!mayReadGoals(ctx)) goalNotFound();
+    const ids = filterIds(raw);
+    const found = await GoalRepository.getManyLite(db, ctx, ids);
+    if (found.length !== ids.length || found.some((g) => g.deletedAt)) goalNotFound();
+    const goalIds = await GoalRepository.liveSubtreeIds(db, ctx, ids, GOAL_FILTER_GOAL_CAP);
+    const initiativeIds = await InitiativeRepository.liveIdsOfGoals(db, ctx, goalIds);
+    const projectIds = await ProjectRepository.idsOfInitiatives(db, ctx, v, initiativeIds, GOAL_FILTER_PROJECT_CAP + 1);
+    if (projectIds.length > GOAL_FILTER_PROJECT_CAP) throw goalScopeTooLarge(projectIds.length);
+    return { projectIds, goalIds };
+}
+
 /**
  * The list's filters as the repository reads them: `q`'s key hit, the
- * `cf.<fieldId>` conditions parsed against their fields and `cycleId=current`
- * resolved. The list and the timeline (A15) both call it, so a timeline and a
- * list with the same filters hold the same items.
+ * `cf.<fieldId>` conditions parsed against their fields, `cycleId=current`
+ * resolved, and `goalId` and `initiativeId` resolved to the projects and
+ * goals they reach (A16b). The list and the timeline (A15) both call it, so a
+ * timeline and a list with the same filters hold the same items. The caller
+ * asked `assertMayFilterByGoals` before its transaction.
  */
 export async function resolveListFiltersInTx(
     db: PrismaTx,
     ctx: RequestContext,
+    v: ProjectVisibility,
     query: Omit<ListWorkItemsQuery, 'limit' | 'cursor' | 'order' | 'dir'>,
     sortFieldId: string | null = null,
 ) {
@@ -266,6 +332,11 @@ export async function resolveListFiltersInTx(
     const { conditions, sortField } = await resolveListCustomFields(db, ctx, rawConditions ?? {}, sortFieldId);
     const listFilters: WorkItemFilters = { ...filters, customFields: conditions };
     if (filters.cycleId) listFilters.cycleId = await resolveCycleFilter(db, ctx, filters.cycleId);
+    // One bounded read each; the resolved forms are never the request's.
+    delete listFilters.goalScope;
+    delete listFilters.initiativeProjectIds;
+    if (filters.initiativeId) listFilters.initiativeProjectIds = await resolveInitiativeFilter(db, ctx, v, filters.initiativeId);
+    if (filters.goalId) listFilters.goalScope = await resolveGoalFilter(db, ctx, v, filters.goalId);
     return { listFilters, keyHit, sortField };
 }
 
@@ -281,10 +352,11 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
     if (!sortFieldId && !isListSort(order)) {
         throw badRequest(`Invalid order. Must be one of: ${LIST_SORTS.join(', ')}, or cf:<fieldId>.`);
     }
+    await assertMayFilterByGoals(ctx, filters);
     const limit = clampLimit(rawLimit);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const { listFilters, keyHit, sortField } = await resolveListFiltersInTx(db, ctx, filters, sortFieldId);
+        const { listFilters, keyHit, sortField } = await resolveListFiltersInTx(db, ctx, v, filters, sortFieldId);
         if (sortField) {
             const direction = dir ?? 'asc';
             const valueKind = CUSTOM_FIELD_TYPE_SPECS[sortField.type].column === 'dateValue' ? 'date' : 'string';
@@ -418,6 +490,8 @@ export interface CreateWorkItemInput {
     cycleId?: string | null;
     /** A milestone of the item's own project (A7a). */
     milestoneId?: string | null;
+    /** A live, unarchived goal of the workspace (A16b); naming one asks `pm_goals.view`. */
+    goalId?: string | null;
     /** The active member the item waits on (A10a); refused into a closed state. */
     waitingOnUserId?: string | null;
     /**
@@ -678,6 +752,12 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (input.parentId) await assertParentAllowed(db, ctx, v, input.parentId, { projectId: project.id, subtreeHeight: subItems.length > 0 ? 1 : 0 });
     if (plan.cycleId) await assertCycleTakesItems(db, ctx, plan.cycleId, project.teamId);
     if (plan.milestoneId) await assertMilestoneOfProject(db, ctx, plan.milestoneId, project.id);
+    // The item's own goal (A16b): live and unarchived, read FOR KEY SHARE. The
+    // calling usecase asked `pm_goals.view` before its transaction.
+    if (input.goalId) {
+        if (!mayReadGoals(ctx)) goalNotFound();
+        await lockLinkableGoal(db, ctx, input.goalId);
+    }
 
     // The number first: its row lock serialises creates in the project, so
     // the append below reads a settled last key.
@@ -713,6 +793,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         cancelledAt: effects.cancelledAt ?? null,
         cycleId: plan.cycleId ?? null,
         milestoneId: plan.milestoneId ?? null,
+        goalId: input.goalId ?? null,
         waitingOnUserId: plan.waitingOnUserId ?? null,
         ...(estimate !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
         recurrenceId: opts.recurrence?.recurrenceId ?? null,
@@ -738,6 +819,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             parentId: row.parentId,
             cycleId: row.cycleId,
             milestoneId: row.milestoneId,
+            ...(row.goalId ? { goalId: row.goalId } : {}),
             ...(row.waitingOnUserId ? { waitingOnUserId: row.waitingOnUserId } : {}),
             ...(estimate !== null && estimateUnit ? { estimateUnit, estimate } : {}),
             ...(customFieldIds.length ? { customFieldIds } : {}),
@@ -888,6 +970,7 @@ export async function insertTemplateItemInTx(
 
 export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput): Promise<CreatedWorkItemDto> {
     await assertCanCreateWorkItem(ctx);
+    if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
     // Creates in one project take turns before opening a transaction, so a
     // waiting create holds no pooled connection. A create with a parent first
     // takes its workspace's graph turn, in the locks' order.

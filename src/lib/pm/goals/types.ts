@@ -130,6 +130,37 @@ export interface InitiativeDetail {
     healthHistory: HealthHistoryEntry[];
 }
 
+/** One step of an item's ancestry (`WorkItemAncestry`). Never a description. */
+export interface AncestryGoal {
+    id: string;
+    title: string;
+    status: GoalStatusValue;
+    archived: boolean;
+}
+
+export interface AncestryItem {
+    id: string;
+    key: string;
+    title: string;
+}
+
+/**
+ * An item's ancestry (A16b; Islestone's decision 220): its parents root-first, its project,
+ * the project's live initiative, the initiative's goals root-first, and the
+ * item's own direct goal's chain root-first (decision 211), `null` when it
+ * names none. Without `pm_goals.view` the initiative and every goal are left
+ * out and counted in `hiddenLevels`, never named.
+ */
+export interface WorkItemAncestry {
+    item: AncestryItem;
+    parents: AncestryItem[];
+    project: { id: string; name: string; keyPrefix: string; archived: boolean };
+    initiative: { id: string; name: string; status: InitiativeStatusValue; archived: boolean } | null;
+    goals: AncestryGoal[];
+    directGoals: AncestryGoal[] | null;
+    hiddenLevels: number;
+}
+
 /** What a page offers its viewer (`goalAffordances`), asked on the server. */
 export interface GoalAffordances {
     /** Read goals and initiatives. */
