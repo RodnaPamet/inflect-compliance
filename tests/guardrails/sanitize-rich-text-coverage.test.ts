@@ -312,6 +312,24 @@ const RICH_TEXT_COVERAGE: Readonly<
     // notes on a run.
     ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },
     ErpPayRun: { usecases: ['src/app-layer/usecases/erp/hr/payroll/runs.ts'], sanitizer: 'sanitizePlainText' },
+    // P20.1 — a statement line's texts are whatever the payer and the bank
+    // wrote: each through `plain` (sanitizePlainText) in the one writer,
+    // `recordStatementInTx`.
+    ErpBankStatementLine: { usecases: ['src/app-layer/usecases/erp/bank-statements.ts'], sanitizer: 'sanitizePlainText' },
+    // A movement's reference is copied from its first line's, already plain.
+    ErpBankMovement: { usecases: ['src/app-layer/usecases/erp/bank-statements.ts'], sanitizer: 'sanitizePlainText' },
+    // P20.2 — a person's note on a bank match, sanitised in `proposeErpBankMatch`.
+    ErpBankMatch: { usecases: ['src/app-layer/usecases/erp/bank-matches.ts'], sanitizer: 'sanitizePlainText' },
+    // P21 — who is paid, what for and what a drawer's keeper wrote: each value a
+    // person typed goes through sanitizePlainText in its one writer, before it is
+    // checked. An account number is reduced to capitals and digits after that.
+    ErpPayee: { usecases: ['src/app-layer/usecases/erp/payment-payees.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPaymentObligation: { usecases: ['src/app-layer/usecases/erp/payment-obligations.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPaymentInstruction: { usecases: ['src/app-layer/usecases/erp/payment-batches.ts'], sanitizer: 'sanitizePlainText' },
+    // A voucher's memo and references and a count's note go through `cashText`
+    // in cash-boxes.ts, the one helper cash-vouchers.ts and cash-counts.ts use.
+    ErpCashVoucher: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpCashCount: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,
@@ -359,6 +377,12 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'taxFileBase64 is the exact bytes of a VAT or VIES file as the server built it (Inflect Business P17), ' +
         'base64 of windows-1251 text whose SHA-256 the package names. Nobody supplies it, and a sanitiser ' +
         'would change the bytes that were approved. It is served only as a file download, never as markup.',
+    ErpBankFeedConnection:
+        'The token a bank feed\'s consent gave (Inflect Business P20.1b): an opaque provider credential no ' +
+        'person types and no screen shows, never free text.',
+    ErpBankAccount:
+        'An IBAN or local account number (Inflect Business P20.1), reduced to capitals and digits by ' +
+        'normaliseBankIdentifier in usecases/erp/bank-accounts.ts before it is stored, never free text.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

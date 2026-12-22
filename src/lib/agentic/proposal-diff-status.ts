@@ -13,6 +13,7 @@
  * `tests/guards/client-reachable-modules-import-no-node-builtins.test.ts`
  * fails if it, or anything it imports, gains one.
  */
+import type { ModuleProposalActionId } from '@/lib/agentic/module-proposal-catalogue';
 import type { ProcessMapPreview } from '@/lib/agentic/process-map-proposal';
 
 /** What the review UI is being asked to render. See the header. */
@@ -99,6 +100,12 @@ export interface ProposalDiff {
      * controls.
      */
     evidenceFile?: ProposalEvidenceFile;
+    /**
+     * The module action whose approval does less than a reviewer may expect
+     * (`ModuleProposalAction.explainsApproval`): the panel says what approving
+     * does, from `agents.proposals.approvalNote.<id>`.
+     */
+    approvalNote?: ModuleProposalActionId;
 }
 
 /** The file an EVIDENCE proposal names, as the review surfaces show it. */

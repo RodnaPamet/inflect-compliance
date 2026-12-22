@@ -680,6 +680,9 @@ enum TaskLinkEntityType {
   /// A line of an ERP month's close checklist (Inflect Business P18). Written
   /// only by ERP's close usecases.
   CLOSE_ITEM
+  /// An ERP payment batch (Inflect Business P21). Written only by ERP's
+  /// payment usecases.
+  PAYMENT_BATCH
 
   @@schema("public")
 }

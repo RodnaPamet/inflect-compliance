@@ -122,6 +122,9 @@ model ErpJournal {
   draftedByUserId   String?
   postedByUserId    String?
   approvedByUserId  String?
+  /// The reversal of a bank match that one person asked for and approved, as
+  /// the workspace's bank setting allowed. False for every other journal.
+  approvedAlone     Boolean          @default(false)
   discardedByUserId String?
   postedAt          DateTime?
   discardedAt       DateTime?

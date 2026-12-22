@@ -71,6 +71,9 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpClose',
     'parentLabels.erpFinancialStatements',
     'parentLabels.erpFilings',
+    'parentLabels.erpBank',
+    'parentLabels.erpPayments',
+    'parentLabels.erpCash',
     'parentLabels.crmMarketing',
     'parentLabels.erpEmployment',
     // P23: payroll, the parent of one pay run.
@@ -351,6 +354,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // ERP (Inflect Business P15.3b): an account's ledger is reached from the
     // trial balance, a journal from the journal list.
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
+    '/erp/bank/accounts/[bankAccountId]': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
     '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
     '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
@@ -359,6 +363,16 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/filings/packets/[packetId]': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
     '/erp/filings/saft': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
     '/erp/filings/corporate-tax': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    // P20.3: the bank's transactions and matches are reached from the bank overview.
+    '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/payments/[batchId]': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/amounts': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/limits': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/payees': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/cash/boxes': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/counts': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/vouchers': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

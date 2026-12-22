@@ -111,6 +111,13 @@ export const PROPOSAL_FIELD_NAMES = [
     'account',
     'deal',
     'due',
+    // An ERP bank match proposal (P20.2b): the book, the transaction's id, the
+    // open items it paid and the total. Nothing the bank said is a field.
+    'book',
+    'movementId',
+    'openItems',
+    'total',
+    'currency',
     // A code run's file asked to become Evidence (code execution, Step 5):
     // beside `title` and `description`, the file, its run and its controls.
     'runId',

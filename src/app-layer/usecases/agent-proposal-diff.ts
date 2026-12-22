@@ -36,6 +36,7 @@ import {
 } from '@/lib/agentic/proposal-diff';
 import { withheldProposalDiff } from '@/lib/agentic/proposal-kind-rollout';
 import { previewStoredProcessMap } from '@/lib/processes/proposed-map-read';
+import { moduleProposalActionId } from '@/lib/agentic/module-proposal-catalogue';
 import { moduleProposalAction } from '@/lib/modules/agent-proposals';
 import { readProposedEvidence } from '@/lib/agentic/code-execution/proposed-evidence';
 import { namesInlineImage } from '@/lib/agentic/code-execution/code-file-kind';
@@ -258,8 +259,10 @@ function moduleProposalDiff(p: DiffableProposal): ProposalDiff {
     }
     const stored = action.storedSchema.safeParse(json);
     if (!stored.success) return unreadable;
+    const note = action.explainsApproval ? moduleProposalActionId(p.sourceModule, p.moduleAction) : null;
     return {
         status: 'CREATE',
+        ...(note ? { approvalNote: note } : {}),
         fields: action
             .reviewFields(stored.data)
             .filter((line) => line.value !== null)

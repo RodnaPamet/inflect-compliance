@@ -735,8 +735,19 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // confirmation (the step dialog's discard arm is destructive, not primary)
 // and "Draft the reversal" in the reversal dialog. The journal page's header
 // steps (Post, Discard, Reverse) are secondary; each opens its dialog.
+// 2026-12-22 — Inflect Business P20.3c ERP bank overview and account:
+// 241 -> 248. Seven primaries are earned: "Bank account" on the overview, the
+// page's one create; "Statement" and "Bank feed", each the one create of its
+// own tab; and the commit of each of the four dialogs (connect an account,
+// check then import a file, save a reading profile, connect a feed).
+// 2026-12-22 — Inflect Business P20.3d ERP bank transactions and matches:
+// 248 -> 251. Three primaries are earned: "Propose match" on the first
+// suggestion a person can act on (every later one is secondary), "Propose
+// match" in the match-by-hand dialog, and the step dialog's confirm, its one
+// commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
+// unmatch decisions are secondary; each opens its dialog.
 //
-// 2026-12-22 (241 → 242): ERP's correction approval (P16.H). "Turn on" is the
+// 2026-12-22 (251 → 252): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
 //
 // 2026-12-22 — Inflect Business P22 employment records: 242 -> 252. Ten are
@@ -778,7 +789,18 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // the one next step in the packet page's header. Every other step is secondary.
 // 2026-12-22 — the two lines of work above merged: 242 + 12 + 16 = 270.
 // 2026-12-22 — P19 merged with P22 and P23: 266 + 270 - 258 = 278.
-const MAX_PRIMARY_COUNT = 278;
+//
+// 2026-12-22 — Inflect Business P21.4 ERP payments and cash: 252 -> 271.
+// Nineteen primaries are earned. Seven are the one create of their page:
+// "Payment batch", "Amount", "Payee" and "Limit" under Payments, and "Cash box",
+// "Voucher" and "Count" under Cash. Twelve are the one commit of a dialog: a
+// batch, an amount, a payee, a limit, a cash box, a voucher and a count; the
+// step dialog of a batch (red when the step cancels it), the one a payee, an
+// amount and a limit share, and a cash box's; a voucher's decision and a
+// count's review. Every step a sheet offers is secondary and opens its dialog;
+// a batch page's next step is the shared ActionCluster's, not counted here.
+// 2026-12-22 — P20 and P21 merged with P18, P19, P22 and P23: 278 + 271 - 242 = 307.
+const MAX_PRIMARY_COUNT = 307;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

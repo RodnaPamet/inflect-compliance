@@ -163,9 +163,6 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/financial-statements',
     // P19: the tax filing calendar, its decisions and its submissions.
     '/erp/filings',
-    // P15.3b: the general ledger and its journals, rail destinations.
-    '/erp/journals',
-    '/erp/ledger',
     // P22: the employment register, attendance, and leave. P23: payroll, and
     // each person's own payslips.
     '/erp/hr',
@@ -174,6 +171,14 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/hr/payroll/own',
     '/erp/hr/team',
     '/erp/tax',
+    // P20.3c: the bank of a book, a rail destination.
+    '/erp/bank',
+    // P15.3b: the general ledger and its journals, rail destinations.
+    '/erp/journals',
+    '/erp/ledger',
+    // P21: the payment batches and the cash forecast of a book, rail destinations.
+    '/erp/payments',
+    '/erp/cash',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -368,6 +373,8 @@ export const SUBPAGES: readonly string[] = [
     '/crm/imports/[importId]',
     '/crm/leads/[leadId]',
     '/crm/people/[personId]',
+    // P20.3c: a bank account opens from the bank overview, never from the rail.
+    '/erp/bank/accounts/[bankAccountId]',
     // P15.3b: a journal opens from the journal list or a line's trace, an
     // account's ledger from the trial balance; neither from the rail.
     '/erp/journals/[journalId]',
@@ -380,6 +387,18 @@ export const SUBPAGES: readonly string[] = [
     '/erp/filings/saft',
     // P19: the year's corporate tax opens from the filing register's own tabs.
     '/erp/filings/corporate-tax',
+    // P20.3: the bank's transactions and matches open from the bank overview.
+    '/erp/bank/transactions',
+    '/erp/bank/matches',
+    // P21: a batch opens from the payment list, the payees, amounts and limits
+    // beside it; the boxes, vouchers and counts open from the cash forecast.
+    '/erp/payments/[batchId]',
+    '/erp/payments/amounts',
+    '/erp/payments/limits',
+    '/erp/payments/payees',
+    '/erp/cash/boxes',
+    '/erp/cash/counts',
+    '/erp/cash/vouchers',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // P22.1: one employment, opened from the register.

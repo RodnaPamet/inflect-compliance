@@ -147,6 +147,10 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM import' }),
     [`${T}/crm/quotes/[quoteId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM quote' }),
+    [`${T}/erp/bank/accounts/[bankAccountId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP bank account' }),
+    [`${T}/erp/payments/[batchId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP payment batch' }),
     [`${T}/erp/journals/[journalId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no ERP grant', fixture: 'ERP journal' }),
     [`${T}/erp/ledger/accounts/[accountId]`]: async () =>

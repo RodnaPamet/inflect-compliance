@@ -241,6 +241,7 @@ describe('owners', () => {
             'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
             'schemaFiles.erp-assets.prisma',
+            'schemaFiles.erp-bank.prisma',
             'schemaFiles.erp-close.prisma',
             'schemaFiles.erp-documents.prisma',
             'schemaFiles.erp-filing.prisma',
@@ -249,6 +250,7 @@ describe('owners', () => {
             'schemaFiles.erp-payroll.prisma',
             'schemaFiles.erp-statements.prisma',
             'schemaFiles.erp-tax.prisma',
+            'schemaFiles.erp-treasury.prisma',
             'schemaFiles.erp.prisma',
             'schemaFiles.pm-work.prisma',
         ]);

@@ -88,6 +88,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: its front door is its namespace',
     'src/lib/edition/roles.ts': 'AUDIT_EDITION_TENANT_ROLES: an audit firm’s workspace still holds it (Infleqt Audit 1c); reads only',
     'src/app-layer/usecases/tenant-admin.ts': 'updateTenantMemberRole refuses a change OUT of it',
+    'src/app-layer/usecases/erp/cash-boxes.ts': 'a cash box custodian is never one: assertCustodian refuses it (P21); reads only',
     'src/app-layer/usecases/membership-restricted-access.ts': 'a payroll, bank or treasury grant is refused to it (U20); reads only',
     'src/app-layer/usecases/module-roles.ts': 'a module role is refused to it (decision 802); reads only',
     'src/app-layer/usecases/tenant-invites.ts': 'THE writer: an External auditor invitation, redeemed only with its grant',

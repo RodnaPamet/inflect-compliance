@@ -7433,6 +7433,69 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   approver may be on the payroll, and it is shown. Kept 50 years (U21). The
   brakes are `src/lib/erp/payroll/brakes.ts`; reading and verifying approved
   payslips never stops.
+- **ERP's bank reconciliation** (P20, `erp-bank.prisma`, `src/lib/erp/bank-*.ts`,
+  `usecases/erp/bank-*.ts`). Reading any of it takes `erp.bank_view`, held by a
+  person and never by an API key; writing takes the books' own key beside it.
+  A STATEMENT comes from a file through a mapping or from a read-only feed
+  under a recorded consent, and its lines are never changed.
+  `ErpBankMovement` is one real transaction, and `bank-identity.ts` is the one
+  place that decides whether a line is a new one: only ONE origin (a mapping, a
+  feed connection) tells two transactions apart; between origins, equal
+  amounts within three days wait for a person and count nowhere until
+  decided. Never let an order of arrival, or a bank id from another origin,
+  settle it. A feed page, its cursor and its checkpoint commit together,
+  conditional on the cursor and consent as they were read; a balance that does
+  not follow is a GAP a person rolls back or accepts. A suggestion or a
+  proposal posts nothing. Approval is a second person's (never the
+  proposer's, `ERP_BANK_SELF_APPROVAL`) unless the workspace's
+  `ErpBankApprovalSetting` says one person may do both (owner decision,
+  2026-12-22: off by default, switched either way by an approver in person at
+  `admin/erp/bank-match-approval`, naming the version read, audited). What one
+  person decided says so for good (`decidedAlone`, `unmatchedAlone`, the
+  reversal journal's `approvedAlone`), and triggers refuse those marks while
+  the setting is off, and on any journal that is not a bank match's reversal.
+  Never let another posting borrow it. Approval posts through
+  `postErpSourceEvent` with its allocations in the same transaction; undoing
+  is requested and approved the same way, by a linked reversal. An approval,
+  an undo and a returned payment take the book's lock first, or cash leaves
+  the books twice. The reconciliation is computed on every read, names each
+  outstanding item, and is never RECONCILED while a line waits. The brakes are
+  `src/lib/erp/bank-brake.ts` (feeds; suggestions and agent proposals, never a
+  person matching by hand). FEEDS SHIP OFF (`ERP_BANK_FEEDS_ACTIVE = false`,
+  owner decision, 2026-12-22: statement files only), and the screens show no
+  feed until one exists. The only feed
+  provider is synthetic: a real one is a new sub-processor with its notice
+  window, added at the feed's resolver, and nothing here starts a payment
+  (U12). A match says nothing about a fiscal receipt or a filing.
+- **ERP's payments and cash** (P21, `erp-treasury.prisma`, `src/lib/erp/{payments,payment-file,payment-brake,cash-forecast}.ts`,
+  `usecases/erp/{payment,cash}-*.ts`). Everything here takes `erp.treasury_view`,
+  held by a person and never by an API key; salary names, accounts and single
+  amounts also take `erp.payroll_view` (null when withheld, and never in an
+  audit row). A payee, a spending limit, an amount to pay, a cash voucher and a
+  batch are each decided by somebody who did not make them; whoever created,
+  edited or submitted a batch neither approves nor releases it, while its
+  APPROVER may release it (owner decision, 2026-12-22). A drawer count that
+  matches the books needs nobody else, and one that is off needs a third person
+  (owner decision, 2026-12-22). An approval covers the batch's content hash and
+  carries a keyed seal; release reads the rows again and recomputes both,
+  with each approver's standing, the limits and each payee's account against its
+  keyed hash. Any edit is a new revision and voids the approvals. A batch is
+  dispatched ONCE, recorded before anything is sent; an unanswered line is
+  UNKNOWN, held by a person, keeps its reservation and is never sent again. Only
+  a REJECTED or RETURNED line is paid again, by a new line in a new batch with
+  new approvals, and the released bank file stops downloading then
+  (`ERP_PAYMENT_FILE_OUT_OF_DATE`). An older notice never overrides a newer one,
+  whoever recorded it, unless the line is UNKNOWN. A line is SETTLED only by an
+  approved bank match (P20), in that match's transaction; a provider's "settled"
+  is an acceptance. Filing and paying are apart: an accepted declaration creates,
+  approves and releases nothing (`guide/NAP.md`). A cash box's ledger account
+  takes only vouchers, counts, bank matches, openings and reviewed reversals
+  (`ERP_CASH_BOX_ACCOUNT`, and a trigger), so do not let another posting reach
+  it. The forecast is computed on every read and keeps balances, promised
+  payments and expected ones apart. Every batch is a TEST one (CHECK), the only
+  provider is synthetic, and `ERP_LIVE_PAYMENTS_ACTIVE` is false: a real bank or
+  provider is a new sub-processor with its notice window (U12).
+  `ERP_PAYMENT_RELEASE_ACTIVE` stops new releases and nothing else.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
