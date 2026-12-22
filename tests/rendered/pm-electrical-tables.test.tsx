@@ -4,10 +4,13 @@
  * licensor; its owner decision 408), in English and Bulgarian: the Tables view
  * reads each string and each bill of materials line from the drawing, sets the
  * conductor margin, and downloads each table as a CSV made in the browser with
- * every formula neutralised, recorded before it is made. What could not be recorded gives no file.
+ * every formula neutralised, recorded before it is made. What could not be recorded gives no file. The
+ * ticked strings and lines are handed to "Create work items" with their proposed
+ * titles (A34f; decision 409).
  */
 let mockLocale: 'en' | 'bg' = 'en';
 jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock(() => mockLocale));
+
 
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
@@ -16,6 +19,7 @@ import { electricalTablesOf } from '@/lib/pm/electrical/tables';
 
 import { BASIS, drawing, INVERTER, MODULE } from '../helpers/pm-electrical-drawing';
 import { renderElectricalPanel } from '../helpers/pm-electrical-panel';
+import { installFetch } from '../helpers/pm-timeline-harness';
 
 const CABLE = { lengthM: 20, crossSectionMm2: '4', material: 'Cu', cableType: 'H1Z2Z2-K', cores: 1 };
 
@@ -48,13 +52,16 @@ async function openTables(over: Partial<ElectricalPanelProps> = {}) {
         file.csv = decodeURIComponent(this.href.replace(/^data:text\/csv;charset=utf-8,/, ''));
         file.name = this.download;
     });
-    const props = renderElectricalPanel({ tables: electricalTablesOf(records()), billSettings: { conductorMarginPct: 10 }, ...over });
+    const props = renderElectricalPanel({ tables: electricalTablesOf(records()), billSettings: { conductorMarginPct: 10 }, ...over }, ['wi-1']);
     await act(async () => void fireEvent.click(screen.getByRole('radio', { name: mockLocale === 'bg' ? 'Таблици' : 'Tables' })));
     return { props, file };
 }
 const region = (name: string) => within(screen.getByRole('region', { name }));
 
-beforeEach(() => void (mockLocale = 'en'));
+beforeEach(() => {
+    mockLocale = 'en';
+    installFetch({ 'GET /work-items/refs': { body: { refs: [{ id: 'wi-1', access: 'read', key: 'WEB-7', title: 'Mount S2', stateName: 'Todo', stateCategory: 'UNSTARTED', assigneeId: null, dueDate: null }] } } });
+});
 afterEach(() => jest.restoreAllMocks());
 
 describe('the Tables view', () => {
@@ -105,6 +112,32 @@ describe('the Tables view', () => {
         await openTables({ editable: false });
         expect(screen.getByRole('textbox', { name: 'Conductor margin (%)' })).toBeDisabled();
         expect(region('String table').getByRole('button', { name: 'Download CSV' })).toBeEnabled();
+    });
+
+    it("makes work items from the ticked strings and lines, a string's only while it is linked to none", async () => {
+        const items = { mayLink: true, mayCreate: true, room: 1, onLink: jest.fn(), onUnlink: jest.fn(), onCreateFrom: jest.fn(), onCreate: jest.fn() };
+        await openTables({ items });
+        expect(await region('String table').findByText('WEB-7')).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'Choose S2 for work items' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Create work items' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Choose =S1 for work items' }));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Choose 20 × PV module for work items' }));
+        // Past what the canvas takes: said, and not made.
+        expect(screen.getByRole('button', { name: 'Create work items (2)' })).toBeDisabled();
+        expect(screen.getByText('This canvas takes 1 more work item.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Choose =S1 for work items' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create work items (1)' }));
+        expect(items.onCreate).toHaveBeenCalledWith([{ line: expect.stringMatching(/^pv-module-[0-9a-f]{8}$/), title: 'Supply 20 × PV module: Acme M400' }]);
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Choose =S1 for work items' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create work items (1)' }));
+        expect(items.onCreate).toHaveBeenLastCalledWith([{ shapeId: 'shape:s1', title: 'Mount and connect string =S1 (10 × Acme M400)' }]);
+    });
+
+    it('offers no item to a person who may not make one here', async () => {
+        await openTables();
+        expect(screen.queryByRole('checkbox')).toBeNull();
+        expect(screen.queryByRole('button', { name: /Create work items/ })).toBeNull();
     });
 
     it("shows a Bulgarian reader decimal commas, and gives them a file under a byte-order mark with the numbers as they are stored", async () => {

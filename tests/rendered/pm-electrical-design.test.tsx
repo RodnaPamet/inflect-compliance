@@ -14,7 +14,11 @@
  *      set from a measured line redraws its array layouts.
  *   4. The starter is drawn once, on the empty canvas whose address asks for it,
  *      as one step to undo, and leaves the address.
- *   5. A reader has the panel and no way to change the drawing through it.
+ *   5. A symbol is linked to a work item the person picks, which the canvas's
+ *      cap counts, and its key stands under it; items made from symbols are
+ *      linked to them and a bill of materials line's gets a shape of its own, in
+ *      one step to undo (A34f; decision 409).
+ *   6. A reader has the panel and no way to change the drawing through it.
  */
 import { installTldrawJsdomShims } from '../helpers/tldraw-jsdom';
 
@@ -66,7 +70,7 @@ import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, INVERTER, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START } from '../fixtures/pm-canvas/records';
 import { canvasDocumentOf, canvasRecordsOf, fakeCanvasProvider } from '../helpers/pm-canvas-document';
 import { BASIS, INVERTER as INVERTER_VALUES, MODULE } from '../helpers/pm-electrical-drawing';
-import { installFetch, renderTimeline } from '../helpers/pm-timeline-harness';
+import { CONFIG, installFetch, PROJECT, renderTimeline, row, type Reply } from '../helpers/pm-timeline-harness';
 
 const ITEMS: CanvasPageItems = {
     affordances: { placeItems: false, createWorkItems: false, addDependencies: false, tidyUp: false, export: true },
@@ -74,6 +78,13 @@ const ITEMS: CanvasPageItems = {
     create: null,
     electrical: true,
 };
+const MAKES: CanvasPageItems = {
+    ...ITEMS,
+    affordances: { ...ITEMS.affordances, placeItems: true, createWorkItems: true },
+    projectId: PROJECT,
+    create: { config: CONFIG, affordances: { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: false } },
+};
+const ref = (n: number) => ({ id: `wi-${n}`, access: 'read', key: `WEB-${n}`, title: `Item ${n}`, stateName: 'Todo', stateCategory: 'UNSTARTED', assigneeId: null, dueDate: null, review: null });
 /** A string of 15 modules on an inverter that takes fewer, joined. */
 const WARNED = [
     { ...DOCUMENT, meta: { designBasis: BASIS } },
@@ -85,9 +96,9 @@ const WARNED = [
 ];
 
 type Stored = { id: string; type?: string; x?: number; rotation?: number; props?: Record<string, unknown>; meta?: Record<string, unknown> };
-async function mount(records: ReadonlyArray<{ id: string }> = [], over: Partial<React.ComponentProps<typeof CanvasEditor>> = {}) {
+async function mount(records: readonly Stored[] = [], over: Partial<React.ComponentProps<typeof CanvasEditor>> = {}, routes: Record<string, Reply> = {}) {
     mockMounted = null;
-    const { calls } = installFetch({ 'GET /electrical-equipment': { body: { entries: [], limit: 2000 } }, 'POST /pages/cv-1/canvas/export': { status: 201, body: { filename: 'roof.csv' } } });
+    const { calls } = installFetch({ 'GET /electrical-equipment': { body: { entries: [], limit: 2000 } }, 'GET /work-items/refs': { body: { refs: [1, 2, 3].map(ref) } }, 'POST /pages/cv-1/canvas/export': { status: 201, body: { filename: 'roof.csv' } }, ...routes });
     const doc = canvasDocumentOf([...(records.some((r) => r.id === DOCUMENT.id) ? [] : [DOCUMENT]), PAGE, ...records]);
     const view = renderTimeline(
         <div style={{ width: 1200, height: 800 }}>
@@ -248,6 +259,55 @@ describe("an electrical design's panel", () => {
         await panel();
         await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(2));
         expect(drawn.shapes()).toHaveLength(1);
+    });
+
+    it('links a symbol to the item the person picks, shows its key under it, and takes the link off', async () => {
+        const { one, undo, select, container } = await mount([PV_STRING], { items: MAKES }, { 'GET /work-items': { body: { items: [row(1)], nextCursor: null } } });
+        await panel();
+        await select(PV_STRING.id);
+        await press('Link…');
+        const dialog = within(await screen.findByRole('dialog', { name: 'Link to a work item' }));
+        expect(dialog.getByRole('button', { name: 'Link' })).toBeDisabled();
+        await act(async () => void fireEvent.click(dialog.getByRole('combobox')));
+        await act(async () => void fireEvent.click(await screen.findByRole('option', { name: /WEB-1/ })));
+        await act(async () => void fireEvent.click(dialog.getByRole('button', { name: 'Link' })));
+        expect(one(PV_STRING.id).props).toMatchObject({ workItemId: 'wi-1' });
+        await waitFor(() => expect(container.querySelector('[data-linked-item="WEB-1"]')).not.toBeNull());
+        await press('Unlink');
+        expect(one(PV_STRING.id).props).not.toHaveProperty('workItemId');
+        await undo();
+        expect(one(PV_STRING.id).props).toMatchObject({ workItemId: 'wi-1' });
+    });
+
+    it("links the items made from symbols to them, and gives a bill of materials line's a shape, each in one step to undo", async () => {
+        const created: Reply = ({ body }) => ({ status: 201, body: { items: (body as { items: object[] }).items.map((i, n) => ({ ...i, workItemId: `wi-${n + 2}`, key: `WEB-${n + 2}` })) } });
+        const unlinked = { ...INVERTER, props: { ...INVERTER.props, workItemId: undefined } };
+        const { calls, one, undo, select, shapes } = await mount([PV_STRING, unlinked], { items: MAKES }, { 'POST /pages/cv-1/canvas/work-items': created });
+        const posted = () => calls.filter((c) => c.method === 'POST').map((c) => (c.body as { items: object[] }).items);
+        await panel();
+        await select(PV_STRING.id, INVERTER.id);
+        await press('Create work items (2)');
+        const dialog = within(await screen.findByRole('dialog'));
+        expect(dialog.getAllByRole('textbox').map((r) => (r as HTMLInputElement).value)).toEqual(['Install PV1 PV string (Example)', 'Install INV1 Inverter']);
+        await act(async () => void fireEvent.click(dialog.getByRole('button', { name: 'Create 2 work items' })));
+        await waitFor(() => expect(one(PV_STRING.id).props).toMatchObject({ workItemId: 'wi-2' }));
+        expect(one(INVERTER.id).props).toMatchObject({ workItemId: 'wi-3' });
+        expect(shapes()).toHaveLength(2);
+        // Linked, they make no more items.
+        expect(screen.getByRole('button', { name: 'Create work items' })).toBeDisabled();
+        await undo();
+        expect([PV_STRING.id, INVERTER.id].map((id) => one(id).props!.workItemId)).toEqual([undefined, undefined]);
+
+        await act(async () => void fireEvent.click(screen.getByRole('radio', { name: 'Tables' })));
+        const bill = within(screen.getByRole('region', { name: 'Bill of materials' }));
+        fireEvent.click(bill.getAllByRole('checkbox')[0]!);
+        await act(async () => void fireEvent.click(within(screen.getByTestId('electrical-tables')).getByRole('button', { name: 'Create work items (1)' })));
+        await act(async () => void fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create 1 work item' })));
+        await waitFor(() => expect(shapes()).toHaveLength(3));
+        expect(posted().at(-1)).toEqual([{ line: expect.any(String), title: expect.stringMatching(/^Supply /) }]);
+        expect(shapes().find((s) => s.type === 'workItem')!.props).toMatchObject({ workItemId: 'wi-2' });
+        await undo();
+        expect(shapes()).toHaveLength(2);
     });
 
     it('is read-only for a reader, whom the starter does not draw for', async () => {

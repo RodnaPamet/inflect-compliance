@@ -26,8 +26,9 @@
  *     inspector (`ArrayLayoutSection.tsx`).
  *
  * No tldraw here: `ElectricalDesign.tsx` hands the selection in and takes the
- * changes out. SI units (decision 403). A symbol's work item and items made from
- * the tables are a later part.
+ * changes out. SI units (decision 403). A symbol's work item (`LinkedItem.tsx`)
+ * and the items made from the tables are offered as the canvas's own affordances
+ * say (decision 409).
  */
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
@@ -37,6 +38,7 @@ import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { ToggleGroup } from '@/components/ui/toggle-group';
+import type { CanvasItemRow } from '@/lib/pm/canvas/work-items';
 import type { ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
 import type { ElectricalChecksReport } from '@/lib/pm/electrical/checks/run';
 import {
@@ -68,6 +70,7 @@ import { ElectricalChecks } from './ElectricalChecks';
 import { EnumValue, NumberValue, TextValue } from './ElectricalFields';
 import { ElectricalTables, type ElectricalTablesProps } from './ElectricalTables';
 import { EquipmentSection } from './EquipmentSection';
+import { LinkedItemSection } from './LinkedItem';
 import { LineStyleSection, type LineStyleSectionProps } from './LineStyleSection';
 import { PlanSection, type PlanSectionProps } from './PlanSection';
 import { ElectricalSymbolIcon } from './symbols';
@@ -81,6 +84,20 @@ export type ElectricalSelection =
 
 /** A change to a selected shape's props: a value set, or (`undefined`) taken off. */
 export type ElectricalPropsChange = Record<string, string | number | undefined>;
+
+/** Linking a symbol to a work item, and making items from symbols and table rows (decision 409). */
+export interface ElectricalItemsOffer {
+    mayLink: boolean;
+    mayCreate: boolean;
+    /** How many more work items the canvas takes. */
+    room: number;
+    onLink: (shapeId: string) => void;
+    onUnlink: (shapeId: string) => void;
+    /** Make an item from this symbol. */
+    onCreateFrom: (shapeId: string) => void;
+    /** Make items from these rows of the tables. */
+    onCreate: (rows: CanvasItemRow[]) => void;
+}
 
 export interface ElectricalPanelProps {
     /** May the person change the canvas now (its binding is editing)? */
@@ -107,6 +124,8 @@ export interface ElectricalPanelProps {
     billSettings: BillOfMaterialsSettings;
     onMarginChange: (value: number | undefined) => void;
     recordExport: ElectricalTablesProps['recordExport'];
+    /** Work items from the drawing (decision 409), as the canvas's affordances offer them. */
+    items: ElectricalItemsOffer;
     /** Place an array layout at the middle of the view. */
     onPlaceArrayLayout: () => void;
     /** The selected array layout's changes. */
@@ -164,6 +183,7 @@ export function ElectricalPanel(props: ElectricalPanelProps) {
                         onTurn={props.onTurn}
                         layout={props.layout}
                         layoutStrings={props.layoutStrings}
+                        items={props.items}
                     />
                 </>
             ) : view === 'tables' ? (
@@ -172,6 +192,9 @@ export function ElectricalPanel(props: ElectricalPanelProps) {
                     billSettings={props.billSettings}
                     editable={props.editable}
                     recordExport={props.recordExport}
+                    mayCreate={props.items.mayCreate}
+                    room={props.items.room}
+                    onCreate={props.items.onCreate}
                     onMarginChange={props.onMarginChange}
                     onShow={props.onShowShapes}
                 />
@@ -244,7 +267,8 @@ function ElectricalInspector({
     onTurn,
     layout,
     layoutStrings,
-}: Pick<ElectricalPanelProps, 'selection' | 'selectedCount' | 'editable' | 'onChange' | 'onTurn' | 'layout' | 'layoutStrings'>) {
+    items,
+}: Pick<ElectricalPanelProps, 'selection' | 'selectedCount' | 'editable' | 'onChange' | 'onTurn' | 'layout' | 'layoutStrings' | 'items'>) {
     const tInspector = useTranslations('modules.pm.electrical.inspector');
     const tSymbolName = useTranslations('modules.pm.electrical.symbols');
     const headingId = useId();
@@ -301,6 +325,18 @@ function ElectricalInspector({
                     />
                     {selection.kind === 'symbol' && editable && (
                         <Button variant="secondary" size="sm" text={tInspector('turn')} onClick={() => onTurn(selection.id)} data-testid="electrical-turn" />
+                    )}
+                    {selection.kind === 'symbol' && (
+                        <LinkedItemSection
+                            workItemId={selection.props.workItemId}
+                            editable={editable}
+                            mayLink={items.mayLink}
+                            mayCreate={items.mayCreate}
+                            room={items.room}
+                            onLink={() => items.onLink(selection.id)}
+                            onUnlink={() => items.onUnlink(selection.id)}
+                            onCreate={() => items.onCreateFrom(selection.id)}
+                        />
                     )}
                     {selection.kind === 'symbol' && <EquipmentSection shapeId={selection.id} props={selection.props} editable={editable} onChange={onChange} />}
                     {selection.kind === 'conductor' && (
