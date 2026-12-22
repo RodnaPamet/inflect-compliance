@@ -118,6 +118,7 @@ const NOT_AN_EVENT: Readonly<Record<string, string>> = {
     INTAKE_REQUEST_REQUESTER_CONFIRMED: NOT_OFFERED,
     CHECKLIST_RECORD_UPDATED: "The record's own name or recipient list, as in Islestone.",
     CHECKLIST_RECORD_PDF_EXPORTED: 'A read.',
+    CHECKLIST_RECORD_PDF_FILED: "The module's own copy of a completion that was an event already (A32f).",
     CHECKLIST_SIGNER_NAMED: 'Who is asked to sign; the section signed off is the event.',
     // `auditCycle(…, action, …)`: a cycle created, changed or deleted by a person.
     action: 'A cycle made, changed or deleted by a person; its completion is the event (decision 618).',

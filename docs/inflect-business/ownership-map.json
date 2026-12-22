@@ -1330,9 +1330,13 @@
       "owner": "PM",
       "note": "Islestone module A32b: scans one held file again, as the person who asked. Nothing while PM_FILES is closed."
     },
+    "pm-checklist-record-pdf": {
+      "owner": "PM",
+      "note": "Islestone module A32f: draws a completed checklist record's PDF and files it on the record. Nothing while PM_FILES is closed."
+    },
     "pm-file-sweep": {
       "owner": "PM",
-      "note": "Islestone module A31a: queues one workspace's due file checks, ends its abandoned uploads and deletes its removed files' bytes. Nothing while PM_FILES is closed."
+      "note": "Islestone module A31a: queues one workspace's due file checks and checklist PDFs, ends its abandoned uploads and deletes its removed files' bytes. Nothing while PM_FILES is closed."
     },
     "pm-attachment-purge": {
       "owner": "PM",
