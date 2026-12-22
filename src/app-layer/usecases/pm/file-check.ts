@@ -176,7 +176,7 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
         if (answer.check === 'CLEAN') {
             for (const attachment of attachments) await auditAttached(db, ctx, attachment, file);
             const own = attachments.find((a) => a.parent === 'WORK_ITEM' && a.deletedAt === null);
-            if (own) ringAttached(db, ctx, own.workItemId, file.uploadedByUserId, now);
+            if (own?.workItemId) ringAttached(db, ctx, own.workItemId, file.uploadedByUserId, now);
             return true;
         }
         await FileRepository.markUploadsHeld(db, ctx, file.id, answer.check);
