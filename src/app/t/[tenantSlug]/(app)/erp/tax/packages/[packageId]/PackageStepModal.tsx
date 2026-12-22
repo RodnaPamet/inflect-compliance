@@ -2,6 +2,7 @@
 
 /** Submit a return for approval, approve it, or give it back (Inflect Business P17). */
 import { useTranslations } from 'next-intl';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { TaxFormModal } from '../../TaxFormModal';
 import { useTaxSend } from '../../use-tax-send';
 
@@ -15,12 +16,15 @@ export interface PackageTarget {
 export function PackageStepModal({
     step,
     target,
+    own,
     onClose,
     onStale,
     onDone,
 }: {
     step: PackageStep;
     target: PackageTarget;
+    /** The person approving also prepared, sent or signed part of it. */
+    own: boolean;
     onClose: () => void;
     onStale: () => void;
     onDone: () => void;
@@ -48,6 +52,8 @@ export function PackageStepModal({
             error={error}
             onClose={onClose}
             onConfirm={() => void submit()}
-        />
+        >
+            {step === 'approve' && own && <InlineNotice variant="warning">{t('erp.taxPackage.step.approve.own')}</InlineNotice>}
+        </TaxFormModal>
     );
 }

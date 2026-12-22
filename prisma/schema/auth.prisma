@@ -441,6 +441,7 @@ model Tenant {
   erpNapAuthorities             ErpNapAuthority[]
   erpIssuerRoutes               ErpIssuerRoute[]
   erpRoutedSources              ErpRoutedSource[]
+  erpCorrectionApprovalRule     ErpCorrectionApprovalRule?
   erpAccounts                   ErpAccount[]
   erpDimensionValues            ErpDimensionValue[]
   erpJournals                   ErpJournal[]
@@ -453,6 +454,7 @@ model Tenant {
   erpOpenItemDisputes           ErpOpenItemDispute[]
   erpDueReminders               ErpDueReminder[]
   erpTaxRulesetReviews          ErpTaxRulesetReview[]
+  erpTaxApproverSettings        ErpTaxApproverSetting[]
   erpTaxCoefficients            ErpTaxCoefficient[]
   erpTaxEntries                 ErpTaxEntry[]
   erpTaxFilerProfiles           ErpTaxFilerProfile[]

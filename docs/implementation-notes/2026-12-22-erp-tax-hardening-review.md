@@ -25,6 +25,9 @@ database triggers, with row-level security live:
 - `tests/integration/erp-tax-review-access.test.ts`: every tax route (read
   from disk), API keys, stale permissions, races and raw SQL.
 
+A third, `tests/integration/erp-tax-approver.test.ts`, covers the owner's
+setting for a second person, which was added after the review.
+
 The workspace holds ERP alone, in an organization with the EXPLICIT module
 policy: no CRM, GRC or Audit. A second organization's workspace and one
 without the grant are the other two. Every company, number and answer is
@@ -42,6 +45,7 @@ Commands, against a migrated test database:
 npx jest tests/integration/erp-tax-review.test.ts
 npx jest tests/integration/erp-tax-review-access.test.ts
 npx jest tests/integration/erp-tax-packages.test.ts
+npx jest tests/integration/erp-tax-approver.test.ts
 ```
 
 | Check | Result |
@@ -72,6 +76,9 @@ npx jest tests/integration/erp-tax-packages.test.ts
 | Raw SQL as `app_user`: self-approval, FILED without an accepted package, a changed file or figure, deletes, another workspace | PASS |
 | A filing inserted already handed off or filed; a return given another incoming number than its receipt | PASS after fix 6 |
 | Key rotation: a re-wrap of the filer, file and sign-off columns is admitted, and nothing else | PASS |
+| The second person is required by default; only a signed-in owner changes that, never an administrator, an API key or an agent, and one book's setting moves no other | PASS |
+| With it off, one person approves a return or settles a held decision, and the record says so for good; raw SQL can neither skip the setting nor leave the mark out | PASS |
+| Turning it back on while one person approves: approved and marked, or refused | PASS |
 | Recovery: withdraw, correct the mapping, regenerate; earlier files and answers stay | PASS |
 | Every other `erp-` and `module-` integration suite, the ERP unit suites and the module guardrails | PASS |
 | НАП's own validation examples and its checking program | BLOCKED: unreachable from here |

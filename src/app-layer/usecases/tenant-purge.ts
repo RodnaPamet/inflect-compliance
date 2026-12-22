@@ -147,6 +147,9 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // which issuer issued each tax document; both cascade only from the
     // retained book.
     'ErpIssuerRoute',
+    // P16.H: from when a correction needed two approvers. Cascades from
+    // nothing but the Tenant tombstone.
+    'ErpCorrectionApprovalRule',
     'ErpNapAuthority',
     'ErpRoutedSource',
     // P16.1: an issued invoice, debit or credit note is a statutory tax
@@ -162,6 +165,7 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // P17: a VAT or VIES package, its files and НАП's answers are the record
     // of what was filed; the decisions, reviews and sign-offs are its support.
     'ErpTaxRulesetReview',
+    'ErpTaxApproverSetting',
     'ErpTaxCoefficient',
     'ErpTaxEntry',
     'ErpTaxFilerProfile',

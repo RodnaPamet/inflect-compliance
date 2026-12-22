@@ -159,6 +159,8 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/rule-templates/[templateId]/applications/route.ts',
     'admin/crm/rule-templates/[templateId]/apply/route.ts',
     'admin/crm/rule-templates/[templateId]/rollback/route.ts',
+    // P16.H: whether ERP's corrections take a second approver.
+    'admin/erp/correction-approval/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

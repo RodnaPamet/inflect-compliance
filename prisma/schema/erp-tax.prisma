@@ -28,6 +28,25 @@ model ErpTaxRulesetReview {
   @@schema("public")
 }
 
+/// Whether a book's returns and late corrections need a second person. Only the
+/// workspace's owner changes it. A change is a new revision; the newest counts,
+/// and none means a second person is needed. Written once.
+model ErpTaxApproverSetting {
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// Plain id of the book.
+  bookId          String
+  revision        Int
+  secondApprover  Boolean
+  changedByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, revision])
+  @@schema("public")
+}
+
 /// A book's partial-credit coefficient for a calendar year. A change is a new
 /// revision; the newest counts. Written once.
 model ErpTaxCoefficient {
@@ -100,6 +119,8 @@ model ErpTaxEntry {
   /// How a document of an already filed period is corrected.
   correctionBasis   String?
   decidedByUserId   String?
+  /// The person who recorded it also decided it.
+  decidedAlone      Boolean   @default(false)
   decidedAt         DateTime?
   contentHash       String
   commandId         String
@@ -175,6 +196,8 @@ model ErpTaxPackage {
   submittedByUserId String?
   submittedAt       DateTime?
   approvedByUserId  String?
+  /// The approver also prepared it, submitted it or signed a difference.
+  approvedAlone     Boolean   @default(false)
   approvedAt        DateTime?
   /// SHA-256 over the manifest, the bridge and its sign-offs, set by approval.
   packetHash        String?

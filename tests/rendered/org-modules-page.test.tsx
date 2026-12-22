@@ -142,7 +142,7 @@ function plans(over: Partial<OrganizationModulePlansView> = {}): OrganizationMod
         billingMode: 'SAAS',
         paidCheckout: 'OFF',
         canStartTrials: true,
-        trial: { trialDays: 14, graceDays: 7 },
+        trial: { trialDays: 30, graceDays: 7 },
         granted: ['CRM', 'ERP'],
         offers: [offer('CRM'), offer('ERP'), offer('BUSINESS')],
         terms: [
@@ -237,7 +237,7 @@ describe('the trial dialog', () => {
         await user.click(document.getElementById('org-module-plan-CRM-trial') as HTMLElement);
 
         const dialog = await screen.findByTestId('org-module-trial-dialog');
-        expect(dialog).toHaveTextContent('The trial runs for 14 days. Full use then continues for 7 more days');
+        expect(dialog).toHaveTextContent('The trial runs for 30 days. Full use then continues for 7 more days');
         expect(dialog).toHaveTextContent(EN.trial.paymentNote);
         // Nothing is sent while the person reads.
         expect(calls).toEqual([]);

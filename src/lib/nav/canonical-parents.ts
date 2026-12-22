@@ -247,6 +247,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/crm/order-settings': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/crm/stock': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/crm/delivery-notes': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/erp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },

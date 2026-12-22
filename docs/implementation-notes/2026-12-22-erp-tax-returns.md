@@ -38,8 +38,8 @@ submit → approve by somebody else → hand off → НАП's receipt → proces
 | File | Role |
 | --- | --- |
 | `src/lib/erp/vat/*` | Rules, classification, registers, layouts, validation, VIES, bridge |
-| `prisma/schema/erp-tax.prisma`, migration `20261223110000_erp_tax_returns` | Eight tables and their guards |
-| `src/app-layer/usecases/erp/tax-{entries,rules,sources,packages,filings,support}.ts` | The commands and reads |
+| `prisma/schema/erp-tax.prisma`, migration `20261223110000_erp_tax_returns` | Nine tables and their guards |
+| `src/app-layer/usecases/erp/tax-{entries,rules,sources,packages,filings,approver,support}.ts` | The commands and reads |
 | `src/app/api/t/[tenantSlug]/erp/tax/**` | The API |
 | `src/app/t/[tenantSlug]/(app)/erp/tax/**` | The screens |
 
@@ -55,8 +55,16 @@ submit → approve by somebody else → hand off → НАП's receipt → proces
   never types a total for a captured document.
 - **The files are stored encrypted as bytes in the row**, not in object
   storage, so a package, its files and its hashes commit together.
-- **The database holds the separation too.** Its constraints and triggers refuse an approval by
-  the preparer or submitter, a changed file or figure, and a filing marked
+- **A second person approves, unless the workspace's owner says otherwise**
+  (owner decisions, 2026-12-22). `ErpTaxApproverSetting` is one setting per
+  book, on until changed, with every change kept. Only a signed-in OWNER
+  changes it. It covers the return and each held decision (a late correction
+  or a document left out). With it off, whoever prepared, submitted or signed
+  a return may approve it, and the row, the packet and the audit entry carry
+  `approvedAlone` (`decidedAlone` on a decision). The mark is never removed.
+- **The database holds the separation too.** Its constraints and triggers
+  refuse an approval by the preparer, submitter or signer while the book needs
+  two people, a lone approval that is not marked, a changed file or figure, and a filing marked
   FILED without its accepted package. Its write-once triggers admit a key
   rotation's re-wrap and nothing else.
 - **`ErpTax*` rows have no DELETE for `app_user`.** They are statutory

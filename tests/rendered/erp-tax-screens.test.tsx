@@ -12,6 +12,8 @@
  *   5. A return offers exactly the server's steps, says when it is out of
  *      date or has differences nobody signed, and says that an incoming
  *      number does not close it.
+ *   6. Whether one person may approve is the owner's switch. It says what it
+ *      changes, warns whoever is about to act alone, and marks what they did.
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -126,6 +128,7 @@ import {
     taxRulesPath,
     taxSourcesPath,
     type ErpTaxView,
+    type TaxApproverSettingWire,
     type TaxEntryDetailWire,
     type TaxEntryRow,
     type TaxPackageDetailWire,
@@ -372,10 +375,10 @@ describe("the month's documents", () => {
 });
 
 describe('the decisions', () => {
-    function openHeld(can: Partial<TaxEntryDetailWire['can']>) {
-        const entry = entryRow('e1');
+    function openHeld(can: Partial<TaxEntryDetailWire['can']>, own = false, over: Partial<TaxEntryRow> = {}) {
+        const entry = entryRow('e1', over);
         mockSwrStore.set(taxEntriesPath('b1', '2026-03'), { rows: [entry], nextCursor: null });
-        mockSwrStore.set('/erp/tax/entries/e1', { entry, history: [entry], can: { decide: false, replace: false, ...can } });
+        mockSwrStore.set('/erp/tax/entries/e1', { entry, history: [entry], own, can: { decide: false, replace: false, ...can } });
         renderMonth('decisions', sourcesWire([]));
         fireEvent.click(screen.getByText('1077'));
     }
@@ -385,6 +388,18 @@ describe('the decisions', () => {
         expect(byId('erp-tax-entry-held')).not.toBeNull();
         expect(byId('erp-tax-entry-accept')).toBeNull();
         expect(byId('erp-tax-entry-decline')).toBeNull();
+    });
+
+    it.each(['accept', 'decline'])('warns whoever decides their own record: %s', async (outcome) => {
+        openHeld({ decide: true }, true);
+        expect(byId('erp-tax-entry-alone')).toBeNull();
+        await press(`erp-tax-entry-${outcome}`);
+        expect(document.body.textContent).toMatch(/one person did both/);
+    });
+
+    it('marks a decision one person made alone', () => {
+        openHeld({}, false, { entryStatus: 'EXCLUDED', decidedAlone: true, decidedByUserId: 'u-ana' });
+        expect(byId('erp-tax-entry-alone')?.textContent).toMatch(/One person recorded and decided this/);
     });
 
     it('asks how a filed month is corrected before it accepts', async () => {
@@ -464,6 +479,58 @@ describe('the setup', () => {
     });
 });
 
+describe('whether one person may approve', () => {
+    const PATH = '/erp/tax/approver-setting?bookId=b1';
+    function openSetting(over: Partial<TaxApproverSettingWire> = {}) {
+        mockSwrStore.set(PATH, { bookId: 'b1', secondApprover: true, revision: 0, history: [], can: { change: true }, ...over });
+        return renderMonth('setup', sourcesWire([]));
+    }
+
+    it('is shown to everybody and offered to the owner alone', () => {
+        const { unmount } = openSetting({ can: { change: false } });
+        expect(screen.getByTestId('erp-tax-approver').textContent).toMatch(/Second person needed.*Only the workspace owner/);
+        expect(byId('erp-tax-approver-edit')).toBeNull();
+        unmount();
+        openSetting();
+        expect(byId('erp-tax-approver-edit')).not.toBeNull();
+        expect(screen.getByTestId('erp-tax-approver').textContent).not.toMatch(/Only the workspace owner/);
+    });
+
+    it('says what turning it off means before it sends the revision on screen', async () => {
+        fetchMock.mockReturnValue(respond(200, {}));
+        openSetting({ revision: 2 });
+        await press('erp-tax-approver-edit');
+        const dialog = screen.getByRole('dialog');
+        expect(dialog.textContent).toMatch(/late corrections and documents left out/);
+        expect(dialog.textContent).toMatch(/marked for good/);
+        await press('erp-tax-approver-change-confirm');
+        expect(sent()).toEqual({ url: '/api/t/acme/erp/tax/approver-setting', body: { bookId: 'b1', secondApprover: false, expectedRevision: 2 } });
+        expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('PUT');
+        expect(mockToast.success).toHaveBeenCalled();
+    });
+
+    it('turns it back on, and keeps when it was changed', async () => {
+        fetchMock.mockReturnValue(respond(200, {}));
+        openSetting({
+            secondApprover: false, revision: 1,
+            history: [{ revision: 1, secondApprover: false, changedByUserId: 'u-owner', createdAt: '2026-04-05T08:00:00.000Z' }] as unknown as TaxApproverSettingWire['history'],
+        });
+        expect(screen.getByTestId('erp-tax-approver').textContent).toMatch(/One person is enough.*One person enough from/);
+        await press('erp-tax-approver-edit');
+        await press('erp-tax-approver-change-confirm');
+        expect(sent().body).toEqual({ bookId: 'b1', secondApprover: true, expectedRevision: 1 });
+    });
+
+    it('says a refusal in words', async () => {
+        fetchMock.mockReturnValue(refuse('ERP_TAX_APPROVER_OWNER_ONLY'));
+        openSetting();
+        await press('erp-tax-approver-edit');
+        await press('erp-tax-approver-change-confirm');
+        expect(screen.getByRole('dialog').textContent).not.toMatch(/ERP_TAX_|Refused by the server/);
+        expect(screen.getByRole('alert').textContent).toMatch(/owner/i);
+    });
+});
+
 const NOTHING = {
     sign: false, submit: false, approve: false, returnToPreparer: false, withdraw: false, handOff: false, recordReceipt: false, recordDecision: false, downloadFiles: false,
 };
@@ -537,6 +604,24 @@ describe('one return', () => {
             explanation: 'The March invoice was posted by hand.',
         });
         expect(mockRefresh).toHaveBeenCalled();
+    });
+
+    it('warns whoever approves their own return, and marks it afterwards', async () => {
+        fetchMock.mockReturnValue(respond(200, {}));
+        const waiting = { can: { approve: true }, made: { packageStatus: 'PENDING_APPROVAL' } };
+        const second = renderPackage(detailWire({ ...waiting, own: false } as Detail));
+        await press('erp-tax-package-approve');
+        expect(screen.getByRole('dialog').textContent).not.toMatch(/approved by one person/);
+        second.unmount();
+
+        const own = renderPackage(detailWire({ ...waiting, own: true } as Detail));
+        expect(byId('erp-tax-package-alone')).toBeNull();
+        await press('erp-tax-package-approve');
+        expect(screen.getByRole('dialog').textContent).toMatch(/marked as approved by one person/);
+        own.unmount();
+
+        renderPackage(detailWire({ made: { packageStatus: 'APPROVED', approvedAlone: true } }));
+        expect(byId('erp-tax-package-alone')?.textContent).toMatch(/Approved by one person/);
     });
 
     it('opens the documents behind a box', async () => {

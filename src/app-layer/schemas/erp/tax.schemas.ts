@@ -36,6 +36,11 @@ export const ErpTaxRulesReviewBody = z
     .object({ bookId: id, periodCode, rulesetHash: sha256, reviewOutcome: z.enum(['APPROVED', 'REFUSED']), opinionRef: ref })
     .strict();
 
+/** `expectedRevision` is the setting read: 0 while nobody has set one. */
+export const ErpTaxApproverSettingBody = z
+    .object({ bookId: id, secondApprover: z.boolean(), expectedRevision: z.number().int().min(0) })
+    .strict();
+
 export const ErpTaxCoefficientBody = z
     .object({ bookId: id, taxYear: z.number().int().min(2025).max(2100), coefficientBp: z.number().int().min(0).max(10000), calculationRef: ref })
     .strict();
