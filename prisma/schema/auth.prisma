@@ -567,6 +567,10 @@ model Tenant {
   pmTimeSettings            TenantTimeSettings?
   /// Islestone module A20b: the workspace's billable rates.
   pmBillableRates           BillableRate[]
+  // A21a: the default capacity, members' capacity and their time off.
+  pmWorkloadSettings        TenantWorkloadSettings?
+  pmMemberCapacities        MemberCapacity[]
+  pmTimeOff                 TimeOff[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
@@ -1269,6 +1273,9 @@ model TenantMembership {
   pmMentions          Mention[]            @relation("PmMentionMember")
   // A12e: this member's choices of what the PM module tells them.
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // A21a: this member's hours a week and time off in the PM module.
+  pmCapacities              MemberCapacity[]           @relation("PmMemberCapacityMember")
+  pmTimeOff                 TimeOff[]                  @relation("PmTimeOffMember")
   // A12g: the PM recipient lists this member is on.
   pmRecipientLists          RecipientListMember[]      @relation("PmRecipientListMembership")
   // A13b: the PM types' default review steps that name this member.
