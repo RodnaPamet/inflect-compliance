@@ -50,7 +50,7 @@ job, daily at 06:19 UTC ──────┤
 
 | File | Role |
 | --- | --- |
-| `prisma/schema/agentic.prisma`, `prisma/migrations/20261222090000_agent_signing_directory/` | The table, its CHECKs, RLS, and the shared retired-agent trigger |
+| `prisma/schema/agentic.prisma`, `prisma/migrations/20261222180000_agent_signing_directory/` | The table, its CHECKs, RLS, and the shared retired-agent trigger |
 | `src/lib/agentic/signing-directory.ts` | The pure half: outcomes, what each does to the finding, the finding's text |
 | `src/lib/agentic/spending-authority.ts` | `liveSpendingAuthorityWhere`: neither withdrawn nor expired |
 | `src/lib/web-bot-auth/directory-reader.ts` | An `http_error` now carries its status |
@@ -59,6 +59,7 @@ job, daily at 06:19 UTC ──────┤
 | `src/app-layer/usecases/agent-spending-authority.ts` | Both withdrawals end the finding |
 | `src/app/api/t/[tenantSlug]/admin/agents/[agentId]/signing-directory/route.ts` | GET, PUT, POST (check now), DELETE |
 | `src/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/SigningDirectorySection.tsx` | The section on the Spending authority card |
+| `src/app/t/[tenantSlug]/(app)/risks/[riskId]/BowTiePanel.tsx` | Its view switch is the shared toggle group |
 
 ## Decisions
 
@@ -91,6 +92,10 @@ job, daily at 06:19 UTC ──────┤
   declaration itself reads nothing.
 - **No evidence shape changed.** The monthly spending evidence (3.1) and the
   governance pack's report 7 (3.2) do not carry the directory's state.
+- **The product's primary-button ceiling goes down, not up.** The dialog's Save
+  is one new primary. It is paid for by the bow-tie panel's Diagram / List
+  switch, which painted a view choice as a primary button and is now the shared
+  toggle group.
 - **06:19 UTC**: a minute no other schedule uses, off the hour because the check
   reads other operators' servers, and after the orphan pass (05:15). It depends
   on no other pass.
