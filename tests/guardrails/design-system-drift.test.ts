@@ -115,6 +115,9 @@ const MIGRATED_PAGES = [
     // Islestone module A10b — a type's fields.
     'admin/pm/work-item-types/[typeId]/page.tsx',
     'admin/pm/work-item-types/[typeId]/loading.tsx',
+    // Islestone module A13d4 — a type's review steps, on EntityListPage.
+    'admin/pm/work-item-types/[typeId]/review-steps/page.tsx',
+    'admin/pm/work-item-types/[typeId]/review-steps/loading.tsx',
     'admin/pm/labels/page.tsx',
     'admin/pm/projects/page.tsx',
     'admin/pm/project-templates/page.tsx',
