@@ -24,7 +24,9 @@
 import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import { getOrgPermissions, type OrgPermissionSet } from '@/lib/permissions';
-import { NotFoundError } from '@/lib/errors/types';
+import { forbidden, NotFoundError } from '@/lib/errors/types';
+import { sessionOwesAnyCode, type SessionMfaClaims } from '@/lib/auth/session-mfa';
+import { WORKSPACE_MFA_REQUIRED } from '@/lib/auth/workspace-mfa';
 import { logger } from '@/lib/observability/logger';
 import type { OrgRole } from '@prisma/client';
 
@@ -49,6 +51,8 @@ export async function getOrgServerContext(params: {
      * come from SSO.
      */
     ssoTenantId: string | null | undefined;
+    /** The session's MFA claims (`session.user`). Required for the same reason. */
+    mfa: SessionMfaClaims;
 }): Promise<OrgServerContext> {
     const slug = params.orgSlug.trim();
     if (!slug) {
@@ -67,6 +71,11 @@ export async function getOrgServerContext(params: {
         });
         throw new NotFoundError('Organization not found or access not permitted');
     }
+
+    // An organization waits for every MFA code the session still owes, as
+    // `getOrgCtx` has it wait. Asked before the slug is looked up, so the 403
+    // is the same for an organization that does not exist.
+    if (sessionOwesAnyCode(params.mfa)) throw forbidden(WORKSPACE_MFA_REQUIRED);
 
     // Generic external message — same string for both "no such org"
     // and "not a member". The internal log line carries the real

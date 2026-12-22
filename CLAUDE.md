@@ -1471,6 +1471,14 @@ Do not narrow it back to the primary. The membership claim is capped, so a works
 cap is never asked at sign-in and the edge cannot hold it: `getTenantCtx` asks it instead
 (`workspaceStillAsksThisSession`), refusing an API request and sending a page to that
 workspace's challenge until this session passes it. A workspace in the claim costs no query.
+The edge is not the only holder of a pending primary: `getTenantCtx`, `getLegacyCtx`,
+`getTenantServerContext`, `getOrgCtx` and `getOrgServerContext` refuse it too
+(`src/lib/auth/session-mfa.ts`), except on the challenge and enrolment paths. A route that
+builds no context asks for itself: the password change and `/api/org` refuse while any
+workspace's code is owed (`sessionOwesAnyCode`), an account-wide name or photo write while the
+primary's is (`assertAccountWideWriteInScope`). And a static file is public by WHERE it lives
+(the root, `/_next`, `PUBLIC_ASSET_DIRS`), never by its extension: a page or API path may end
+in `.json`.
 
 **A challenge pass belongs to the session that answered it** (`verifyMfaChallenge`). The pass
 is recorded on that session's own `UserSession.mfaPassedTenantIds`, and the jwt callback clears
@@ -1480,6 +1488,11 @@ token's `iat`, so the real person passing the challenge also cleared an older pa
 session. A code is accepted once: `lastAcceptedTotpStep` records the step of the last accepted
 code (enrolment included), and the claim is a conditional `updateMany` on a LATER step. Do not go
 back to a time comparison, and do not accept a pass for a request that names no live session.
+A verified authenticator is never started over, and its owner removes it only in a session that
+gave THAT workspace's code; the membership claim does not answer for one's own removal, because
+the authenticator may have been added since sign-in. Codes are counted per person and workspace,
+and wrong ones also per person across all workspaces, which no correct code clears
+(`MFA_WRONG_CODE_LIMIT`).
 
 **An OAuth email counts only when its provider vouches for it** (`src/lib/auth/oauth-email-trust.ts`,
 owner decisions 2026-11-12). The `signIn` callback links a Google or Microsoft sign-in to an
@@ -1512,7 +1525,9 @@ identity provider is configured by that tenant's admin and can assert any
 email, so its session carries only that tenant's membership and no org
 memberships, and `getTenantCtx` / `getLegacyCtx` / `getTenantServerContext` /
 `getOrgCtx` / `getOrgServerContext` refuse anything else. The hand-off links
-no account and redeems no invite. Do not widen the scope to "every tenant the
+no account and redeems no invite, and the session neither lists nor creates an
+organization nor accepts an invitation (`src/lib/account/sso-scope.ts`, asked
+before the invitation is claimed). Do not widen the scope to "every tenant the
 account belongs to": that is the cross-tenant takeover the scope exists to stop.
 The round trip is BOUND to the browser that started it (`src/lib/auth/sso-flow.ts`):
 `/start` seals the flow, PKCE verifier included, into an HMAC-signed HttpOnly

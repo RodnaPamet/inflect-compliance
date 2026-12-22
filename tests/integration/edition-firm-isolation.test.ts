@@ -59,7 +59,7 @@ const clients: Record<string, { id: string; slug: string }> = {};
 const createdTenants: string[] = [];
 
 async function orgCtx(orgSlug: string, userId: string): Promise<OrgContext> {
-    const server = await getOrgServerContext({ orgSlug, userId, ssoTenantId: null });
+    const server = await getOrgServerContext({ orgSlug, userId, ssoTenantId: null, mfa: {} });
     return {
         requestId: `req-${SUITE}`,
         userId,
@@ -79,6 +79,8 @@ function workspace(client: string, userId: string) {
         ssoTenantId: null,
         signInMethod: null,
         entraGateDeniedTenantIds: null,
+        mfa: {},
+        pathname: null,
     });
 }
 
