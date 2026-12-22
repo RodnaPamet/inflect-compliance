@@ -238,6 +238,10 @@ describe('an executor that computes a refusal must report one', () => {
             // 101 since `pm-api-idempotency-purge` (Islestone module A37b),
             // which refuses nothing: a row deleted first is not counted, and
             // a failure throws.
+            // 103 since `pm-webhook-delivery` and `pm-webhook-upkeep` (Islestone
+            // module A37c). An attempt that was not sent counts as skipped and
+            // says why; one that failed is the delivery's own row, tried again
+            // on its schedule. The upkeep refuses nothing.
             // 97 since `pm-search-index-rebuild` (Islestone module A11a), two
             // results: its one refusal (the admin who asked left or lost the
             // key) is an error that is not retried, and the run refuses nothing.
@@ -253,9 +257,9 @@ describe('an executor that computes a refusal must report one', () => {
             // execution, counted failed here. The sweep and the purge refuse
             // nothing: an event the queue would not take is counted failed and
             // kept for the next sweep; a failure throws.
-            callSites: 106,
+            callSites: 108,
             carryingASignal: 21,
-            withoutASignal: 85,
+            withoutASignal: 87,
         });
     });
 
