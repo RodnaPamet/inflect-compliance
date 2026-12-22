@@ -34,7 +34,7 @@ import { runEvidenceRetentionNotifications } from '@/app-layer/jobs/retention-no
 import { processAccessReviewReminders } from '@/app-layer/jobs/access-review-reminder';
 import { processEvidenceRequestDueNotifications } from '@/app-layer/jobs/evidence-request-due-notification';
 import { executeAction } from '@/app-layer/automation/action-executor';
-import { createTask } from '@/app-layer/usecases/task';
+import { createTask, setTaskStatus } from '@/app-layer/usecases/task';
 import { createPolicy, decidePolicyApproval, requestPolicyApproval } from '@/app-layer/usecases/policy';
 import { requirePolicyAcknowledgement } from '@/app-layer/usecases/policy-attestation';
 import { bulkApproveEvidence, reviewEvidence } from '@/app-layer/usecases/evidence';
@@ -89,7 +89,7 @@ describeFn('notices about a workspace\'s records are not addressed to a confined
             await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
             for (const table of [
                 'NotificationOutbox', 'Notification', 'PolicyAcknowledgementAssignment', 'PolicyApproval',
-                'PolicyVersion', 'Policy', 'EvidenceReview', 'Evidence', 'TaskLink', 'Task', 'TaskKeySequence',
+                'PolicyVersion', 'Policy', 'EvidenceReview', 'Evidence', 'TaskLink', 'TaskWatcher', 'Task', 'TaskKeySequence',
                 'ControlException', 'Control', 'AccessReviewDecision', 'AccessReview', 'AuditEvidenceRequest',
                 'Audit', 'TenantMembership',
             ]) {
@@ -409,6 +409,15 @@ describeFn('notices about a workspace\'s records are not addressed to a confined
                 } as never,
             );
             expect(result.ok).toBe(true);
+            expect(await belled()).toEqual(['editor']);
+        });
+
+        it('a change on a task tells the people watching it only while they are in the product', async () => {
+            const task = await createTask(owner, { title: 'Rotate the signing key' });
+            await prisma.taskWatcher.createMany({
+                data: NAMED.map((p) => ({ tenantId: A, taskId: task.id, userId: people[p] })),
+            });
+            await setTaskStatus(owner, task.id, 'IN_PROGRESS');
             expect(await belled()).toEqual(['editor']);
         });
 

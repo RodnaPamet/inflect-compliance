@@ -1655,6 +1655,7 @@ async function emitTaskWatcherActivityBatch(
                         where: {
                             tenantId: ctx.tenantId,
                             status: 'ACTIVE',
+                            role: { notIn: [...CONFINED_ROLES] },
                             userId: { in: [...new Set(watchers.map((w) => w.userId))] },
                         },
                         select: { userId: true },
