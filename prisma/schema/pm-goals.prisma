@@ -1,0 +1,163 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's goals and initiatives (Islestone; module map, A16;
+//  Islestone's sub-phase 3.2, its ADR 0002 §2 and §17 and owner decisions 205
+//  to 224, `prisma/schema/work.prisma`, same licensor), in the `pm` schema.
+//  Records above projects, never work items: goal → initiative → project →
+//  item, each link one parent. An item may also name one goal directly
+//  (`WorkItem.goalId`, decision 211).
+//
+//  Progress is never stored: it is counted from the items on every read. No
+//  start date is stored either: a bar on the roadmap is derived.
+//
+//  What Prisma cannot declare lives in migration `20261231100000_pm_goals`:
+//  the four links' column-scoped `ON DELETE SET NULL` (only the purge deletes
+//  a row, and the database clears the link, never `tenantId`), the length
+//  CHECKs, archive only while Completed or Cancelled, a delete group whole, a
+//  goal never its own parent, the partial index the progress count reads, the
+//  grants, and row-level security with the module-visibility policy.
+// ─────────────────────────────────────────────────────────────────
+
+/// A person's judgement of an outcome (decision 205): never derived from the
+/// status, the progress or a date, and never setting them. NULL: none set.
+enum Health {
+  ON_TRACK
+  AT_RISK
+  OFF_TRACK
+  COMPLETED
+
+  @@schema("pm")
+}
+
+/// A goal's lifecycle, set by a person, any value in any order (decision 208).
+enum GoalStatus {
+  PLANNED
+  STARTED
+  COMPLETED
+  CANCELLED
+
+  @@schema("pm")
+}
+
+/// An initiative's lifecycle: Islestone's `InitiativeStatus`. That name is
+/// this repository's security programme's (`enums.prisma`), hence the prefix.
+enum PmInitiativeStatus {
+  PLANNED
+  STARTED
+  COMPLETED
+  CANCELLED
+
+  @@schema("pm")
+}
+
+/// An outcome the workspace wants (Islestone's ADR 0006 "Goal"). Nested at
+/// most three levels, held by the usecases under the goal-tree lock.
+model Goal {
+  id                String     @id @default(cuid())
+  tenantId          String
+  /// The goal above it; NULL: a top-level goal.
+  parentId          String?
+  /// Plaintext like a project's name (breadcrumbs, the roadmap), sanitised;
+  /// 1 to 200 characters (CHECK).
+  title             String
+  /// ENCRYPTED (manifest `src/lib/security/encrypted-fields.ts`), sanitised
+  /// plain text, at most 10,000 characters before encryption.
+  description       String?
+  status            GoalStatus @default(PLANNED)
+  /// Date-only and optional: shown and compared, never a deadline of the
+  /// scheduling engine (decision 210).
+  dueDate           DateTime?  @db.Date
+  /// The Lead (decision 209): one member the goal answers to, never
+  /// accountable for a work item. FK to `TenantMembership(tenantId, userId)`,
+  /// RESTRICT; the module's member-removal hook clears it first.
+  leadUserId        String?
+  health            Health?
+  healthSetAt       DateTime?
+  /// An actor stamp, like an audit row's user id: a plain column, no FK.
+  healthSetByUserId String?
+  version           Int        @default(1)
+  /// Only while COMPLETED or CANCELLED (CHECK).
+  archivedAt        DateTime?
+  /// An actor stamp: a plain column, no FK.
+  archivedByUserId  String?
+  /// Soft delete; purged 30 days later (`pm-goal-purge`).
+  deletedAt         DateTime?
+  /// An actor stamp: a plain column, no FK.
+  deletedByUserId   String?
+  /// Rows deleted together share it; both or neither with `deletedAt` (CHECK).
+  deletionId        String?
+  /// An actor stamp: a plain column, no FK.
+  createdByUserId   String
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// `ON DELETE SET NULL ("parentId")` in SQL.
+  parent      Goal?             @relation("PmGoalTree", fields: [parentId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  children    Goal[]            @relation("PmGoalTree")
+  lead        TenantMembership? @relation("PmGoalLead", fields: [tenantId, leadUserId], references: [tenantId, userId], onDelete: Restrict)
+  initiatives Initiative[]
+  /// The items naming this goal directly (decision 211).
+  workItems   WorkItem[]
+
+  @@unique([id, tenantId])
+  /// The parent key; a goal's children.
+  @@index([tenantId, parentId])
+  @@index([tenantId, leadUserId])
+  /// The lists.
+  @@index([tenantId, deletedAt, archivedAt, status])
+  /// A restore finds its group.
+  @@index([tenantId, deletionId])
+  @@schema("pm")
+}
+
+/// A set of projects that together serve a goal (Islestone's ADR 0006
+/// "Initiative").
+model Initiative {
+  id                String             @id @default(cuid())
+  tenantId          String
+  /// The goal it serves; NULL: none.
+  goalId            String?
+  /// Plaintext like a project's name, sanitised; 1 to 120 characters (CHECK).
+  name              String
+  /// ENCRYPTED (manifest), sanitised plain text, at most 10,000 characters.
+  description       String?
+  status            PmInitiativeStatus @default(PLANNED)
+  /// Date-only and optional, as a goal's.
+  dueDate           DateTime?          @db.Date
+  /// The Lead, as a goal's.
+  leadUserId        String?
+  health            Health?
+  healthSetAt       DateTime?
+  /// An actor stamp: a plain column, no FK.
+  healthSetByUserId String?
+  version           Int                @default(1)
+  /// Only while COMPLETED or CANCELLED (CHECK).
+  archivedAt        DateTime?
+  /// An actor stamp: a plain column, no FK.
+  archivedByUserId  String?
+  deletedAt         DateTime?
+  /// An actor stamp: a plain column, no FK.
+  deletedByUserId   String?
+  /// Both or neither with `deletedAt` (CHECK).
+  deletionId        String?
+  /// An actor stamp: a plain column, no FK.
+  createdByUserId   String
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// `ON DELETE SET NULL ("goalId")` in SQL.
+  goal     Goal?             @relation(fields: [goalId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  lead     TenantMembership? @relation("PmInitiativeLead", fields: [tenantId, leadUserId], references: [tenantId, userId], onDelete: Restrict)
+  projects Project[]
+
+  @@unique([id, tenantId])
+  /// The goal key; a goal's initiatives.
+  @@index([tenantId, goalId])
+  @@index([tenantId, leadUserId])
+  /// The lists.
+  @@index([tenantId, deletedAt, archivedAt, status])
+  /// A restore finds its group.
+  @@index([tenantId, deletionId])
+  @@schema("pm")
+}
