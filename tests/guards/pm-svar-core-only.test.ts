@@ -95,6 +95,7 @@ const ALLOWED_WIDGET_PROPS = [
     'readonly',
     'columns',
     'gridWidth',
+    'displayMode', // which panels show (list, bars or both): the core's own option, one of its `Config` display fields
     'cellBorders',
     'highlightTime',
     'taskTemplate',

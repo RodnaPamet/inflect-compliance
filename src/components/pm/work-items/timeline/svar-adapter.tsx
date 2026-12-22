@@ -195,10 +195,15 @@ export default function SvarTimelineAdapter(props: TimelineAdapterProps) {
         () => [
             { id: 'pmKey', header: labels.key, width: 80, template: (_v: unknown, row: ITask) => String(row.pmKey ?? '') },
             { id: 'text', header: labels.title, width: 170, flexgrow: 1 },
-            { id: 'pmFloat', header: labels.float, width: 110, align: 'center' as const, template: (_v: unknown, row: ITask) => String(row.pmFloat ?? '') },
+            { id: 'pmFloat', header: labels.float, width: 130, align: 'center' as const, template: (_v: unknown, row: ITask) => String(row.pmFloat ?? '') },
         ],
         [labels.key, labels.title, labels.float],
     );
+
+    // Below md there is no room for both: the widget then shows the task list
+    // alone, and its switch to the bars is an icon of the font that is not
+    // loaded. The bars carry the titles, and the list is the Table beside "Chart".
+    const [chartOnly] = useState(() => !window.matchMedia('(min-width: 768px)').matches);
 
     const host = useRef<HTMLDivElement>(null);
     useCriticalLinks(host, criticalLinkIds);
@@ -260,7 +265,8 @@ export default function SvarTimelineAdapter(props: TimelineAdapterProps) {
                     zoom={false}
                     readonly={!editable}
                     columns={columns}
-                    gridWidth={360}
+                    gridWidth={380}
+                    displayMode={chartOnly ? 'chart' : 'all'}
                     highlightTime={highlightTime}
                     taskTemplate={BarContent}
                     init={init}
