@@ -284,6 +284,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/webhooks/[webhookId]': { href: '/admin/pm/webhooks', labelKey: 'parentLabels.pmWebhooks' },
     '/admin/pm/import': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/import/[importId]': { href: '/admin/pm/import', labelKey: 'parentLabels.pmImports' },
+    '/admin/pm/electrical-equipment': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },
