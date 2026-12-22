@@ -1167,7 +1167,7 @@ sub-phases it brings and its rough size.
 | A32 (five parts are built; images inside a page or a canvas, the filed PDF and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
 | A33 (built; files on a result came with A32, the filed PDF and the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 (in parts; the core and the equipment library are built) | Electrical design | 4.6 | L |
-| A35 (in five parts; four are built) | Automation engine | 5.1a–b | L |
+| A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
@@ -5035,10 +5035,35 @@ As built (A35d, rules as people make, try and read them; the server):
 - **"Test"** writes nothing and reads the item as the person asking.
 - **A cycle's end** (`CYCLE_COMPLETED`) is refused as a project rule's trigger: the
   event names no project, so such a rule would never run.
-- **Left out**: the pages (e): the list, the rule's sheet, the builder's form, the
-  templates, the log, the figures, the navigation entry, and "Automation: <rule>"
-  in an item's Activity. Until e the bells of c open a page that is not there. The
-  triggers, actions and flow view of 5.1c and 5.1d are A36.
+- **Left out**: the pages (e). The triggers, actions and flow view of 5.1c and
+  5.1d are A36.
+
+As built (A35e, the Automations pages; Islestone's 5.1b):
+- **Three pages**, `/pm/automations` (the rules; one opens at `?rule=<id>`, where
+  c's bells lead), `/pm/automations/executions` (`?execution=<id>`) and
+  `/pm/automations/analytics`, each a 404 without `pm_automations.view`. The
+  server says what a page offers (`automationPageAffordances`: whether rules may be
+  made, and which of the keys a rule may need are held).
+- **The builder** edits a filter that is one AND group and keeps any other as it is
+  until "Replace it". It names every key the save will ask that the saver lacks:
+  the action's, the two reads and the conditions' (Islestone named the action's
+  alone). It does not offer a cycle's end on a project's rule. Six templates; none
+  creates anything until the rule is saved.
+- **Words, not codes**: a filter's condition, an action and a key read as sentences
+  with the records' names. Islestone showed a filter's field codes and ids.
+- **Archive** goes through the undo toast on the version read; the rule leaves the
+  list and its sheet closes at once.
+- **The log** is read again every 15 seconds (an execution sends no notice), and its
+  filters are named `ended` and `ofRule` in the address, so a link between the tabs
+  never reads one tab's filter as the other's.
+- **An item's Activity** names the rule that wrote in it ("Automation: <rule>"),
+  from the trail's own stamp: a link for a reader of rules, the name alone for
+  others, "a removed rule" once it is gone.
+- **"Notify" on a checklist's event** asks each recipient for `pm_checklists.view`,
+  and for `pm_work_items.view` too when the record is against an item, since the
+  notice names and opens it. Islestone asked for the checklists alone.
+- **Left out**: the flow view, date and recurring triggers, "Add review step" and
+  "Call webhook" (A36), and posting to chat channels (A38).
 
 As built (A37a, API keys with the module's scopes, limited to projects; A37 is
 Islestone's 5.2a to c in three parts: a, this; b, the public API and idempotent
