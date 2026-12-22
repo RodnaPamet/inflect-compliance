@@ -47,6 +47,7 @@
 import { accountEmailOrigin, accountEmailProductName, type AccountEmailBrand } from '@/lib/edition/brand';
 import crypto from 'node:crypto';
 
+import { announceSessionsRevoked } from '@/lib/modules/access-changes';
 import prisma from '@/lib/prisma';
 import { env } from '@/env';
 import { sendEmail } from '@/lib/mailer';
@@ -262,6 +263,7 @@ export async function consumePasswordReset(
         }),
     ]);
 
+    await announceSessionsRevoked([record.userId]);
     await recordPasswordResetCompleted({
         userId: record.userId,
         email: record.user.email,
@@ -331,6 +333,7 @@ export async function changePassword(
         }),
     ]);
 
+    await announceSessionsRevoked([userId]);
     await recordPasswordChanged({
         userId: user.id,
         email: user.email,

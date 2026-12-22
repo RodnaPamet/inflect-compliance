@@ -22,6 +22,7 @@ import {
 import { logEvent } from '../events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden, ConflictError } from '@/lib/errors/types';
+import { announceAccessChange } from '@/lib/modules/access-changes';
 import {
     validatePermissionsJson,
     parsePermissionsJson,
@@ -552,7 +553,7 @@ export async function assignCustomRole(
 ) {
     assertCanManageMembers(ctx);
 
-    return runInTenantContext(ctx, async (db) => {
+    const assigned = await runInTenantContext(ctx, async (db) => {
         // Verify membership exists in this tenant
         const membership = await db.tenantMembership.findFirst({
             where: {
@@ -579,6 +580,8 @@ export async function assignCustomRole(
         await logCustomRoleChange(db, ctx, { membership, updated, customRoleId });
         return updated;
     });
+    await announceAccessChange(ctx.tenantId, [assigned.userId]);
+    return assigned;
 }
 
 /**

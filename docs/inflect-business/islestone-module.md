@@ -2935,6 +2935,48 @@ deploy files; c, the editor in the browser):
 - Packages: `yjs`, `y-protocols`, `@tiptap/y-tiptap` and three Tiptap
   extensions, pinned exactly (decision 828; `docs/dependency-risk-review.md`).
 
+As built (A25b, the collaboration server and its container):
+- **`collab`** (`scripts/collab.ts`, `lib/pm/collab/server.ts`): Hocuspocus 4
+  over Yjs, one instance, documents in memory (Islestone's decisions 357 to
+  359), bundled as `dist/collab.mjs` into the app image. The public port takes
+  WebSocket upgrades only, through Caddy's `/collab`; the private one takes the
+  app's signed writes and the healthcheck. `docs/deployment.md` has the order of
+  a first deployment.
+- **640 MB with a 480 MB heap**, not the 384 and 256 planned: the app's Prisma
+  client alone holds 205 MB of heap here (measured), which would have left 51
+  for every open page.
+- **Re-checked for as long as it is open**: at the upgrade (the app's own
+  `Origin`, 30 a minute an address), at the connection, with each 45-second
+  refresh, and at once by a change notice. A token not refreshed in its 60
+  seconds closes its connection, whatever Redis does.
+- **Caps** (`lib/pm/collab/limits.ts`; its decisions 362 and 438): 4 MB a page,
+  1 MB a message, 60 messages a second and 4 MB a minute a document, 30 open
+  documents a person and 600 a workspace.
+- **The server states the page schema** on every text page it loads, before a
+  client syncs, so each direction of a rolling release is closed (A25c has the
+  browser's half). *The server first*: an older tab is told at its next sync and
+  stops writing; what it had typed and not sent still arrives. *The app first*: a
+  newer tab reads the page and waits; it opens by itself when the server is
+  replaced (Watchtower updates both from one image). *The release taken back*:
+  what the later one saved stays read only in the older app until the later one
+  is back, a reload does not help, and no page is changed for it. A later tab
+  still open then writes on: its text is stored whole, while search, export and
+  mentions keep what was projected last.
+- **Platform tells the module of an access change** (`lib/modules/access-changes.ts`,
+  a seam): a role, a custom role, a module role, a deactivation, a removal, a
+  revoked session, a changed password, each after its commit, ids only. A
+  project's archive, delete and restore does the same for its pages. What does
+  not announce itself (SCIM, a directory sync, an access review, a custom
+  role's own edit, a withdrawn module) is caught by the refresh, within a
+  minute.
+- **The server-side write** (`applyPageChange`; its decision 361) is ready and
+  has no caller yet: a version's restore (A27) is the first.
+- `deploy/check-drift.sh` compares whole files, so the new service is watched
+  without a change to it. Islestone admits one origin, its `APP_URL`; here
+  each of `APP_URL`, `AUTH_URL` and `NEXTAUTH_URL` that is set is one. Its
+  client claims come with mentions (A26), presence rooms with A28, canvases
+  with A29.
+
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
 entries on the server; d, timers and time in the browser):
