@@ -32,7 +32,11 @@ export function publicIntakeFormPath(publicId: string): string {
     return `/pm-forms/${encodeURIComponent(publicId)}`;
 }
 
-/** The page an outside requester confirms their address on, from the emailed link. */
-export function publicIntakeConfirmPath(token: string): string {
-    return `/pm-forms/confirm/${encodeURIComponent(token)}`;
+/**
+ * The page an outside requester confirms their address on, from the emailed
+ * link. The link carries the email's language, because the page reads nothing
+ * and so cannot ask which workspace the token belongs to.
+ */
+export function publicIntakeConfirmPath(token: string, locale: string): string {
+    return `/pm-forms/confirm/${encodeURIComponent(token)}?lang=${encodeURIComponent(locale)}`;
 }

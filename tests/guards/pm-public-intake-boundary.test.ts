@@ -4,8 +4,8 @@
  * `machine-caller-paths-self-authenticate.test.ts`, same licensor; its owner
  * decision 98).
  *
- * 1. The public modules (the two public routes and their gates in
- *    `src/lib/pm/intake/public/`; the public pages join them) reach the
+ * 1. The public modules (the two public pages and their parts, the two public
+ *    routes and their gates in `src/lib/pm/intake/public/`) reach the
  *    application layer through ONE module, `usecases/pm/intake-public.ts`, and
  *    never read a session: no repository, no other usecase, no context
  *    builder, no NextAuth, no cookies. A public link must not be able to
@@ -30,6 +30,8 @@ const PUBLIC_ROOTS = ['src/app/pm-forms/', 'src/app/api/pm-intake/', 'src/lib/pm
 const USECASE = 'src/app-layer/usecases/pm/intake-public.ts';
 const ALLOWED_APP_LAYER = new Set(['@/app-layer/usecases/pm/intake-public']);
 const FORBIDDEN = [/^@\/lib\/tenant-context$/, /^@\/app-layer\/context$/, /^next-auth(\/|$)/, /^@next-auth\//, /^@\/auth$/, /^@\/lib\/prisma$/, /^@\/lib\/db-context$/, /^@\/lib\/pm\/db-context$/];
+const PAGES = ['src/app/pm-forms/layout.tsx', 'src/app/pm-forms/[publicId]/page.tsx', 'src/app/pm-forms/confirm/[token]/page.tsx'];
+const PARTS = ['src/components/pm/intake/public/PublicIntakeForm.tsx', 'src/components/pm/intake/public/ConfirmAddress.tsx'];
 const ROUTES = [
     { file: 'src/app/api/pm-intake/forms/[publicId]/route.ts', gate: 'admitPublicIntakeRequest', usecase: 'submitPublicIntakeRequest' },
     { file: 'src/app/api/pm-intake/confirm/route.ts', gate: 'admitAddressConfirmation', usecase: 'confirmIntakeRequesterAddress' },
@@ -68,7 +70,7 @@ const PUBLIC = ALL.filter((f) => PUBLIC_ROOTS.some((r) => f.startsWith(r)));
 
 describe('the PM public intake modules', () => {
     it('exist (the population is not empty)', () => {
-        expect(PUBLIC).toEqual(expect.arrayContaining([...ROUTES.map((r) => r.file), 'src/lib/pm/intake/public/http.ts', 'src/lib/pm/intake/public/form-token.ts']));
+        expect(PUBLIC).toEqual(expect.arrayContaining([...PAGES, ...PARTS, ...ROUTES.map((r) => r.file), 'src/lib/pm/intake/public/http.ts', 'src/lib/pm/intake/public/form-token.ts']));
     });
 
     it('reach the application layer only through intake-public.ts, and read no session', () => {

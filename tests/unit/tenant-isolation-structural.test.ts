@@ -124,6 +124,14 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // /api/crm-booking/<token>, which works inside the link's
             // workspace as its system principal. Mirrors audit/shared.
             'crm-booking',
+            // Islestone module A9b2 — a public PM intake form
+            // (/pm-forms/<publicId>) and its requester's confirmation page
+            // (/pm-forms/confirm/<token>). The person has no session and no
+            // membership; the form page reads one form through
+            // `usecases/pm/intake-public.ts`, which answers null for every
+            // form that is not open to the public, and the confirmation page
+            // reads nothing (tests/guards/pm-public-intake-boundary.test.ts).
+            'pm-forms',
         ]);
 
         // Get immediate children of app/ that are page directories
