@@ -539,6 +539,18 @@ export const PM_INTAKE_EMAIL_WEBHOOK_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * Minting a PM page's collaboration token (Islestone module A25): 120 a
+ * minute per person and IP, in its own scope. An open page asks for one every
+ * 45 seconds, for as long as it is open, so the shared mutation budget (60 a
+ * minute per IP) would be spent by one office's open pages alone; 120 is 90
+ * open pages for one person, three times what the collaboration server admits.
+ */
+export const PM_COLLAB_TOKEN_LIMIT: RateLimitConfig = {
+    maxAttempts: 120,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Opening a CRM quote customer link (Inflect Business P06.3a): 30 per minute
  * per IP. A customer opens an offer a handful of times; the budget bounds a
  * caller guessing tokens (256 random bits each) and a link passed around too
