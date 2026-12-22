@@ -25,11 +25,13 @@ import { lockedSubset } from '@/app-layer/repositories/pm/work-item-locks';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
+import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
+import { ringAssigned, ringWatchers } from './bells';
 import { checkWrite, loadFieldSets } from './field-set';
 import { applyStateAudit, assertActiveMember } from './work-item';
-import { assertProjectWritable, assertStartNotAfterDue, keyOf, parseDateOnly } from './work-item-shared';
+import { assertProjectWritable, assertStartNotAfterDue, dateOnly, keyOf, parseDateOnly } from './work-item-shared';
 
 /** At most this many items in one bulk act (Islestone's `BULK_MAX`). */
 export const BULK_MAX = 100;
@@ -130,6 +132,8 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
                 metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId, bulk: true },
             });
+            ringAssigned(db, ctx, item.id, input.assigneeId);
+            ringWatchers(db, ctx, item.id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
         }
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });
@@ -205,6 +209,7 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['dueDate'] },
                 metadata: { changedFields: ['dueDate'], bulk: true },
             });
+            if (dateOnly(item.dueDate) !== input.dueDate) ringWatchers(db, ctx, item.id, 'updated', dateChangePhrase({ dueDate: input.dueDate })!);
         }
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });

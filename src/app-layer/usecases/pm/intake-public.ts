@@ -41,8 +41,7 @@
  *
  * Not yet ported, each with its area: blocked senders, asked in the submit's
  * transaction and answered like the trap (A9c, with the inbound email that
- * brings their table); the notify list's bell (A12); the automation events
- * (A35).
+ * brings their table); the automation events (A35).
  */
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 
@@ -67,6 +66,7 @@ import { requesterAddressHash } from '@/lib/pm/intake/requester-address';
 import { cleanRequesterName } from '@/lib/pm/intake/requester-name';
 import { readHeldModules, type ModuleGrantTenant } from '@/lib/server/module-grants.server';
 
+import { ringIntakeReceived } from './bells';
 import { cleanText, cleanTitle, enqueueRequesterNotices, storedAnswersOf } from './intake-request';
 import { inIntakeWriteQueue } from './intake-write-queue';
 
@@ -334,6 +334,7 @@ export async function submitPublicIntakeRequest(publicId: string, raw: unknown, 
                     addressConfirmedBefore: confirmedBefore,
                 },
             });
+            ringIntakeReceived(db, ctx, row, form.projectKeyPrefix);
             if (confirmToken && address) {
                 // At most one per address per form per day: the dedupe entity is
                 // the form. The confirmation page is outside the app (the

@@ -49,10 +49,12 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import { env } from '@/env';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { BurnUpData, CycleCounts, CycleData, CycleScheduleData, ViewCycle } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
@@ -535,6 +537,7 @@ export async function setWorkItemCycle(ctx: RequestContext, id: string, input: {
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
             metadata: { fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
         });
+        ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('cycle', { name: cycleLabel(to) }) : watchPhrase('cycleCleared'));
     });
     return getWorkItem(ctx, id);
 }
