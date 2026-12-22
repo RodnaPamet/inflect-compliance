@@ -683,6 +683,9 @@ enum TaskLinkEntityType {
   /// An ERP employment (Inflect Business P22). Written only by ERP's
   /// employment usecases.
   EMPLOYMENT
+  /// A line of an ERP month's close checklist (Inflect Business P18). Written
+  /// only by ERP's close usecases.
+  CLOSE_ITEM
 
   @@schema("public")
 }
