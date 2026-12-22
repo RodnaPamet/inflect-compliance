@@ -110,6 +110,7 @@ jobs:
                   vuln-type: "os,library"
                   trivyignores: ".trivyignore"
                   timeout: "15m"
+                  cache: "false" # the default restores the Trivy binary itself
 
             # PUSH THE BYTES TRIVY SAW, by tagging the local image, never by a
             # second build. The tag names the upstream release, the build date
@@ -233,4 +234,5 @@ jobs:
                   vuln-type: "os,library"
                   trivyignores: ".trivyignore"
                   timeout: "15m"
+                  cache: "false" # the default restores the Trivy binary itself
                   skip-setup-trivy: true
