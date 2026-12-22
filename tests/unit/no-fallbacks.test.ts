@@ -202,6 +202,14 @@ describe('Static Analysis: No process.env fallbacks', () => {
             // draws: a build-mode constant, not configuration, which is what
             // this guard exists to police.
             if (file.endsWith('integrations/collector-child-env.ts')) continue;
+            // The sign-in host swap (Infleqt Audit 5a). NextAuth v4 reads
+            // `process.env.NEXTAUTH_URL` itself, in the synchronous prefix of
+            // its handler, to build every callback and redirect, and takes no
+            // origin as an argument. So the one way to end a sign-in on the
+            // host it started on is to set the variable around that call and
+            // restore it in `finally`. It is a WRITE of NextAuth's input, not a
+            // configuration read: the configured value comes from `env.ts`.
+            if (file.endsWith('lib/auth/next-auth-host-route.ts')) continue;
 
             const content = fs.readFileSync(file, 'utf8');
 

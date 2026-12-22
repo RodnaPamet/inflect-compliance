@@ -41,6 +41,8 @@
 import type { NextRequest } from 'next/server';
 import NextAuth, { type AuthOptions } from 'next-auth';
 
+import { env } from '@/env';
+
 import { signInOrigin } from './sign-in-origin';
 
 /**
@@ -137,7 +139,7 @@ export async function handleNextAuthRequest(
     };
     const res = new CollectedResponse();
 
-    const origin = signInOrigin(req.headers, process.env.NEXTAUTH_URL);
+    const origin = signInOrigin(req.headers, env.NEXTAUTH_URL);
     await withNextAuthOrigin(origin, () =>
         // The Pages Router signature: `NextAuth(req, res, options)`. Its types
         // name Next's API request and response, of which next-auth reads only
