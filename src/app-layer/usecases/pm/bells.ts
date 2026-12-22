@@ -41,6 +41,7 @@ import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
@@ -682,12 +683,17 @@ export function ringFileHeld(db: PrismaTx, ctx: RequestContext, check: 'QUARANTI
             const place = await FileRepository.placeOfFile(after, ctx, file.id);
             const [item] = place?.workItemId ? await WorkItemRepository.listForFanOut(after, ctx, [place.workItemId]) : [];
             const page = place?.pageId ? await pageForBells(after, ctx, place.pageId, null) : null;
-            if (!item && !page) return;
+            const recordId = place?.checkResultId ? await ChecklistRecordRepository.recordOfResult(after, ctx, place.checkResultId) : null;
+            if (!item && !page && !recordId) return;
             const toUploader = (await PmMemberRepository.activeUserIds(after, ctx, [file.uploadedByUserId])).has(file.uploadedByUserId);
             const told = toUploader ? [file.uploadedByUserId] : await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_admin.allow_files, OWNERS_TOLD);
             if (page) {
                 const kind: PmBellKind = toUploader ? `${type}_PAGE` : `${type}_PAGE_OWNERS`;
                 await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl: page.path, dedupeKey: bellKeys.fileHeldOnPage(ctx.tenantId, type, page.id, file.id, userId) })));
+            } else if (recordId) {
+                const kind: PmBellKind = toUploader ? `${type}_RECORD` : `${type}_RECORD_OWNERS`;
+                const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/pm/checklists/records/${encodeURIComponent(recordId)}`);
+                await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl, dedupeKey: bellKeys.fileHeldOnRecord(ctx.tenantId, type, recordId, file.id, userId) })));
             } else if (item) {
                 const { label, linkUrl } = itemWords(item, await resolveTenantSlugForLinks(after, ctx));
                 const kind: PmBellKind = toUploader ? type : `${type}_OWNERS`;
