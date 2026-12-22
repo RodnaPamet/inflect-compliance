@@ -28992,7 +28992,10 @@
           "waitingOnNobody": "Nobody",
           "waitingOnClosed": "A closed item waits on nobody.",
           "addRecipientList": "Add a recipient list",
-          "searchRecipientLists": "Search recipient lists…"
+          "searchRecipientLists": "Search recipient lists…",
+          "linkPage": "Link a page",
+          "noAccessPage": "No access to this page",
+          "mentionedInPages": "Mentioned in pages"
         },
         "filters": {
           "category": "Category",
@@ -30967,8 +30970,42 @@
             "table": "Table",
             "toggle": "Toggle",
             "callout": "Callout",
-            "tableOfContents": "Table of contents"
+            "tableOfContents": "Table of contents",
+            "workItem": "Work item",
+            "mentionWorkItem": "Mention work item",
+            "linkPage": "Link to page",
+            "mentionPerson": "Mention person"
+          },
+          "refs": {
+            "loading": "Loading…",
+            "noAccess": "No access",
+            "noAccessItem": "No access to this work item",
+            "assignedTo": "Assigned to {name}",
+            "somebody": "someone",
+            "unassigned": "Unassigned",
+            "due": "Due {date}",
+            "title": {
+              "embed": "Embed a work item",
+              "mention": "Mention a work item",
+              "page": "Link to a page"
+            },
+            "insert": "Insert",
+            "item": "Work item",
+            "page": "Page"
           }
+        },
+        "watch": {
+          "start": "Watch",
+          "stop": "Stop watching",
+          "started": "You are watching this page.",
+          "stopped": "You no longer watch this page.",
+          "failed": "Watching could not be changed. Try again."
+        },
+        "picker": {
+          "placeholder": "Choose a page",
+          "search": "Search pages by title",
+          "type": "Type at least 2 characters of a title",
+          "none": "No page found"
         }
       },
       "intake": {
