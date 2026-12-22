@@ -3,8 +3,8 @@
 The canvas under **Manage → Processes** maps business and IT processes, places
 governance controls on the connections between steps, and — on an automation
 map — is the visual editor for the automation rules those steps configure. It
-is drawn with [tldraw](https://tldraw.dev) 3.15.6 (`^3.15.6`, whose licence
-needs no key provided the watermark stays). The earlier `@xyflow/react`
+is drawn with [tldraw](https://tldraw.dev) 3.15.6 (pinned exactly, decision
+828; its licence needs no key provided the watermark stays). The earlier `@xyflow/react`
 renderer was deleted in #3079. The design rationale for the node vocabulary is
 in [the semantics doc](./processes-canvas-semantics.md).
 
