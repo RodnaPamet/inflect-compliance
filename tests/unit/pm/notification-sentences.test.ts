@@ -86,6 +86,7 @@ describe('what the module stores reads back', () => {
         PM_WORK_ITEM_REVIEW_DUE_OVERDUE: { label: LABEL, step: 'Legal, step two' },
         PM_WORK_ITEM_REVIEW_RETURNED: { who: 'Ada', label: LABEL, step: 'Legal' },
         PM_WORK_ITEM_REVIEW_COMPLETED: { round: '2', label: LABEL },
+        PM_PAGE_MENTIONED: { who: 'Ада Лъвлейс', page: 'Plan: "final"' },
         PM_INTAKE_REQUEST_RECEIVED: { project: 'WEB', title: 'Printer: "jammed"' },
         PM_INTAKE_REQUEST_WOKEN: { project: 'WEB', title: 'Printer: "jammed"' },
         PM_TIMESHEET_SUBMITTED: { who: 'Ада Лъвлейс', week: '2026-12-14' },

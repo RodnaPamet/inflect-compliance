@@ -940,6 +940,30 @@ export class WorkItemRepository {
     }
 
     /**
+     * The chips' fields of the live items among `ids` the caller sees, archived
+     * projects included (A26a: the work items a page names). An absent id reads
+     * "No access".
+     */
+    static async refsByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            take: ids.length,
+            select: {
+                id: true,
+                number: true,
+                title: true,
+                stateCategory: true,
+                assigneeId: true,
+                dueDate: true,
+                project: { select: { keyPrefix: true } },
+                state: { select: { name: true } },
+                reviewRounds: workItemListSelect.reviewRounds,
+            },
+        });
+    }
+
+    /**
      * The keys and titles of up to 50,000 visible, live items (the time
      * export, A20d; Islestone's `keyTitlesByIds`): one statement whatever
      * their number, the ids one array parameter. Read as `ANY(ARRAY(SELECT …))`,
