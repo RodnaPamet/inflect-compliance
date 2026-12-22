@@ -1399,6 +1399,19 @@ executorRegistry.register('pm-automation-rule-chain-dispatch', async (payload) =
     );
 });
 
+// Islestone module A35d: a rule a person ran by hand.
+executorRegistry.register('pm-automation-execution-run', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, executionId } = payload;
+    const { runPmAutomationExecutionRun } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationExecutionRun({ tenantId, executionId });
+    const ran = r.kind === 'recorded' ? 1 : 0;
+    const failed = r.kind === 'recorded' && r.status === 'FAILED' ? 1 : 0;
+    // As above: a refused action is the execution's own FAILED row, and one cancelled before it began does nothing.
+    return makeResult('pm-automation-execution-run', startedAt, startMs, ran, ran - failed, failed, { tenantId, executionId, status: r.kind === 'recorded' ? r.status : r.kind }, { status: 'PASSED' });
+});
+
 executorRegistry.register('pm-automation-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
