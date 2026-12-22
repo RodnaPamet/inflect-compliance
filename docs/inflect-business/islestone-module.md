@@ -1164,7 +1164,7 @@ sub-phases it brings and its rough size.
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
-| A33 (in parts; the server is built) | Checklists, records, sign-offs, PDFs | 4.5 | L |
+| A33 (in parts; its PDF is left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
 | A35 | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
@@ -4739,6 +4739,22 @@ Islestone's sub-phase 4.5b without its pages):
 - **The scale seed** holds Islestone's volumes of records
   (`scripts/pm-seed-scale/checklists.ts`), without files, and three reads are
   plan-checked at its 10k budgets.
+
+As built (A33c, the checklists' pages: Islestone's sub-phases 4.5a and 4.5b in
+the browser):
+- **Checklists** in the rail (`pm_checklists.view`): the checklists, with an
+  editor that saves each change as the next version, and their records. A
+  project's page links to its own of both.
+- **A record's page is a phone's first**: one column, results as large buttons,
+  saved as they are chosen; what is still missing links to its check. A result
+  that did not reach the server is kept in memory and sent again, never in the
+  browser's storage; one that met a newer result is shown beside it.
+- **On a work item**: the records run against it, and the check it was opened
+  from. The settings' project templates count their checklists.
+- **Two controls wait.** "Evidence needed" is shown only on a check that already
+  asks for it, to turn it off (A31b brings the files, below the remark in
+  `CheckCard.tsx`), and the recipient list is kept as it is and not offered until
+  the completed record's email.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
