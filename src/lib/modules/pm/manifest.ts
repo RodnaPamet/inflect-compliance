@@ -215,7 +215,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // The module's section of the admin console (A4a; decision 822): its own
     // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config
     // routes above, which take `pm_admin.manage`.
-    adminPages: ['admin/pm', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]', 'admin/pm/workload'],
+    adminPages: ['admin/pm', 'admin/pm/calendar-sync', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]', 'admin/pm/workload'],
     adminApis: [],
     adminNavigation: [
         { href: 'admin/pm', labelKey: 'pm.settings.nav.overview', permission: 'pm_admin.view' },
@@ -227,6 +227,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/pm/intake', labelKey: 'pm.settings.nav.intake', permission: 'pm_admin.view' },
         { href: 'admin/pm/recipient-lists', labelKey: 'pm.settings.nav.recipientLists', permission: 'pm_admin.view' },
         { href: 'admin/pm/working-calendars', labelKey: 'pm.settings.nav.workingCalendars', permission: 'pm_admin.view' },
+        { href: 'admin/pm/calendar-sync', labelKey: 'pm.settings.nav.calendarSync', permission: 'pm_admin.view' },
         { href: 'admin/pm/time-tracking', labelKey: 'pm.settings.nav.timeTracking', permission: 'pm_admin.view' },
         { href: 'admin/pm/workload', labelKey: 'pm.settings.nav.workload', permission: 'pm_admin.view' },
     ],
