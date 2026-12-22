@@ -22,6 +22,12 @@ export interface PreferenceChoice {
     email: EmailDelivery;
 }
 
+/**
+ * What a bell is about. A submitted timesheet is somebody else's week, for
+ * whoever approves weeks; `ownWeek` is the reader's own (A20a).
+ */
+export type BellAbout = 'workItem' | 'intakeRequest' | 'timesheet' | 'ownWeek';
+
 interface PreferenceRule {
     /** What a member with no row of their own gets. */
     readonly default: PreferenceChoice;
@@ -30,7 +36,7 @@ interface PreferenceRule {
     /** What the digest lists for a DAILY choice: the type's unread bells, or the work items themselves. */
     readonly digest: 'bells' | 'items';
     /** What its bell is about, which decides who may still read it (`bellSubject`). */
-    readonly about: 'workItem' | 'intakeRequest';
+    readonly about: BellAbout;
 }
 
 const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readonly<Record<T, PreferenceRule>> => m;
@@ -42,7 +48,8 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * for all; email at once for what is asked of the person, in the digest for
  * due dates and watched items, none for intake. Of a review (its owner decision
  * 161): a request and a return at once, the reminders in the digest, a
- * completion in the bell only.
+ * completion in the bell only. A returned timesheet is mailed
+ * at once, the other timesheet bells are not (its owner decision 276).
  */
 export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_ASSIGNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
@@ -56,6 +63,9 @@ export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'items', about: 'workItem' },
     PM_INTAKE_REQUEST_RECEIVED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'intakeRequest' },
     PM_INTAKE_REQUEST_WOKEN: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'intakeRequest' },
+    PM_TIMESHEET_SUBMITTED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'timesheet' },
+    PM_TIMESHEET_RETURNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'ownWeek' },
+    PM_TIMESHEET_APPROVED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'ownWeek' },
 });
 
 export type PreferenceType = keyof typeof PREFERENCE_RULES;
