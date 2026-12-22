@@ -149,11 +149,12 @@ describe("the PM module's policies", () => {
     });
 
     it.each(fns(/Affordances$/))('%s: offers everything to the OWNER and nothing to a person with no role', (_name, affordances) => {
-        const all = affordances(OWNER) as Record<string, boolean>;
-        const none = affordances(NOBODY) as Record<string, boolean>;
+        const all = affordances(OWNER) as Record<string, boolean | readonly string[]>;
+        const none = affordances(NOBODY) as Record<string, boolean | readonly string[]>;
         expect(Object.keys(all).length).toBeGreaterThan(0);
-        expect(Object.values(all).every((v) => v === true)).toBe(true);
-        expect(Object.values(none).every((v) => v === false)).toBe(true);
+        // One that lists the keys a person holds (`heldKeys`) offers some, or none.
+        expect(Object.values(all).every((v) => v === true || (Array.isArray(v) && v.length > 0))).toBe(true);
+        expect(Object.values(none).every((v) => v === false || (Array.isArray(v) && v.length === 0))).toBe(true);
     });
 });
 
