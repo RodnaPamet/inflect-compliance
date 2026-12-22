@@ -14,12 +14,13 @@ import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { createErpBook, closeErpFiscalPeriod, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
-import { createErpAccount, createErpDimensionValue, updateErpDimensionValue } from '@/app-layer/usecases/erp/ledger-accounts';
+import { createErpAccount, createErpDimensionValue, updateErpAccount, updateErpDimensionValue } from '@/app-layer/usecases/erp/ledger-accounts';
 import { createErpCustomer } from '@/app-layer/usecases/erp/master-records';
 import {
     discardErpJournal,
     draftErpJournal,
     getErpJournal,
+    importErpOpening,
     listErpJournals,
     postErpJournal,
     postErpSourceEvent,
@@ -269,5 +270,33 @@ describe('ERP journals (P15.2a)', () => {
         expect(await reasonOf(getErpJournal(await w.ctxOf(w.T2, 'owner2'), j.id))).toBe('status-404');
         expect(await reasonOf(listErpJournals(await w.ctxOf(w.T2, 'owner2'), book.id))).toBe('status-404');
         expect(await reasonOf(getErpJournal(await w.ctxOf(w.T3, 'owner3'), j.id))).toBe('MODULE_NOT_GRANTED');
+    });
+
+    it('refuses every ledger write by an API key or an agent: keeping the books is a person\'s act', async () => {
+        const clerk = await w.ctxOf(w.T1, 'clerk');
+        const book = await chart(clerk, 'JR8', '200000008');
+        const j = await draftErpJournal(clerk, book.id, { commandId: cmd(), entryDate: '2026-01-02', lines: [line('501', 'DEBIT', '3.00'), line('702', 'CREDIT', '3.00')] });
+        const owner = await w.ctxOf(w.T1, 'owner');
+        const accountId = (await prisma.erpAccount.findFirstOrThrow({ where: { tenantId: w.T1, bookId: book.id, code: '501' } })).id;
+        const valueId = (await prisma.erpDimensionValue.findFirstOrThrow({ where: { tenantId: w.T1, bookId: book.id } })).id;
+        // A `*` key resolves to ADMIN and holds every accounting key; an agent may hold them too.
+        for (const machine of [{ ...owner, apiKeyId: 'key-erp-star' }, { ...owner, agentId: 'agent-erp' }] as RequestContext[]) {
+            const writes: Promise<unknown>[] = [
+                draftErpJournal(machine, book.id, { commandId: cmd(), entryDate: '2026-01-02', lines: [line('501', 'DEBIT', '1.00'), line('702', 'CREDIT', '1.00')] }),
+                postErpJournal(machine, j.id, { expectedVersion: j.version }),
+                discardErpJournal(machine, j.id, { expectedVersion: j.version }),
+                reverseErpJournal(machine, j.id, { commandId: cmd(), entryDate: '2026-01-03' }),
+                importErpOpening(machine, book.id, { entryDate: '2026-01-01', lines: [line('501', 'DEBIT', '1.00'), line('101', 'CREDIT', '1.00')] }),
+                createErpAccount(machine, book.id, { code: '502', label: 'Account 502', nature: 'DEBIT', kind: 'POSTING', effectiveFrom: '2026-01-01' }),
+                updateErpAccount(machine, accountId, { expectedVersion: 1, label: 'Renamed' }),
+                createErpDimensionValue(machine, book.id, { dimension: 'PROJECT', code: 'P9', label: 'Project nine' }),
+                updateErpDimensionValue(machine, valueId, { expectedVersion: 1, label: 'Renamed' }),
+            ];
+            for (const write of writes) expect(await reasonOf(write)).toBe('ERP_PERSON_REQUIRED');
+        }
+        // Nothing moved: the draft is still the draft, no account or value was added.
+        expect((await getErpJournal(owner, j.id)).status).toBe('DRAFT');
+        expect(await prisma.erpAccount.count({ where: { tenantId: w.T1, bookId: book.id, code: '502' } })).toBe(0);
+        expect(await prisma.erpJournal.count({ where: { tenantId: w.T1, bookId: book.id, kind: 'OPENING' } })).toBe(0);
     });
 });

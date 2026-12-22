@@ -501,7 +501,7 @@ export interface ErpJournalDraftInput extends ErpJournalContent {
 }
 
 export async function draftErpJournal(ctx: RequestContext, bookId: string, input: ErpJournalDraftInput) {
-    await assertErp(ctx, 'accounting_manage', 'ErpBook', bookId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpBook', bookId);
     const commandId = assertErpCommandId(input.commandId);
     const commandKey = `cmd:${commandId}`;
     const commandHash = erpFingerprint({ by: ctx.userId ?? null, bookId, ...input, commandId: undefined });
@@ -540,7 +540,7 @@ export async function draftErpJournal(ctx: RequestContext, bookId: string, input
  * posted with this version returns it.
  */
 export async function postErpJournal(ctx: RequestContext, journalId: string, input: { expectedVersion: number }) {
-    await assertErp(ctx, 'accounting_manage', 'ErpJournal', journalId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpJournal', journalId);
     const outcome = await runInTenantContext(ctx, async (db) => {
         const first = await readJournal(db, ctx, journalId);
         await lockBook(db, first.bookId);
@@ -577,7 +577,7 @@ export async function postErpJournal(ctx: RequestContext, journalId: string, inp
 }
 
 export async function discardErpJournal(ctx: RequestContext, journalId: string, input: { expectedVersion: number }) {
-    await assertErp(ctx, 'accounting_manage', 'ErpJournal', journalId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpJournal', journalId);
     const outcome = await runInTenantContext(ctx, async (db) => {
         const first = await readJournal(db, ctx, journalId);
         await lockBook(db, first.bookId);
@@ -611,7 +611,7 @@ export async function reverseErpJournal(
     journalId: string,
     input: { commandId: string; entryDate: string; memo?: string | null },
 ) {
-    await assertErp(ctx, 'accounting_manage', 'ErpJournal', journalId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpJournal', journalId);
     const commandId = assertErpCommandId(input.commandId);
     if (!isCalendarDay(input.entryDate)) invalid('entryDate', 'An entry day is YYYY-MM-DD.');
     const result = await runInTenantContext(ctx, async (db) => {
@@ -708,7 +708,7 @@ export interface ErpOpeningInput extends ErpJournalContent {
  * a second person who may approve posts it.
  */
 export async function importErpOpening(ctx: RequestContext, bookId: string, input: ErpOpeningInput) {
-    await assertErp(ctx, 'accounting_manage', 'ErpBook', bookId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpBook', bookId);
     const declared: OpeningControlTotals = {};
     for (const [rawCode, text] of Object.entries(input.controlTotals ?? {})) {
         const code = normaliseAccountCode(rawCode);
