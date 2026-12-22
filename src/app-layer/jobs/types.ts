@@ -1104,8 +1104,10 @@ export interface JobPayloadMap {
     'pm-api-idempotency-purge': { tenantId: string };
     /** Islestone module A37c: one attempt of one webhook delivery. */
     'pm-webhook-delivery': { tenantId: string; deliveryId: string };
-    /** Islestone module A37c: take back lapsed webhook attempts, queue due deliveries again, put due holds on, and delete the log past 30 days. */
+    /** Islestone module A37c: take back lapsed webhook attempts, queue due deliveries again and put due holds on. */
     'pm-webhook-upkeep': { tenantId: string };
+    /** Islestone module A37d: delete a workspace's webhook deliveries past the log's 30 days. */
+    'pm-webhook-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2493,6 +2495,13 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
     'pm-webhook-upkeep': {
         // Retried: each step takes only what is still due, so a retry finds what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-webhook-purge': {
+        // Retried: a page a transaction, deleting only what is past the log's days.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

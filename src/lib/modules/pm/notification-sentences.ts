@@ -96,6 +96,10 @@ export const PM_BELLS = sentences({
     // Whose rules they were is not said: a person who left has no name here. The words for more than three rules come first: the others would read them too.
     PM_AUTOMATION_AUTHOR_LEFT_MORE: { type: 'PM_AUTOMATION_AUTHOR_LEFT', title: 'Automation rules to review', body: 'The person who made the rules {rules} and {count} more left this workspace. The rules keep running.' },
     PM_AUTOMATION_AUTHOR_LEFT: { type: 'PM_AUTOMATION_AUTHOR_LEFT', title: 'Automation rules to review', body: 'The person who made the rules {rules} left this workspace. The rules keep running.' },
+    // A webhook put on hold (A37d): its name and its address's host, never the address's path or query, and never a payload.
+    PM_WEBHOOK_HELD_FAILURES: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: for three days its deliveries only failed. It receives nothing until somebody turns it on again.' },
+    PM_WEBHOOK_HELD_PROJECT: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: its project is archived or deleted. It receives nothing until somebody turns it on again.' },
+    PM_WEBHOOK_HELD_URL: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: its address is not a public https address. It receives nothing until somebody turns it on again.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;
