@@ -372,7 +372,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'Dashboard', 'DashboardWidget', 'ApiKeyProjectLimit', 'ApiIdempotentRequest', 'PmAutomationRule',
     'AutomationEvent', 'PmAutomationExecution', 'AutomationCreatedWorkItem', 'AutomationReviewStepAddition',
     'TenantAutomationSettings', 'TenantAutomationUsage', 'TenantCalendarSettings', 'CalendarConnection',
-    'CalendarSyncedEvent', 'ChatConnection', 'ChatIdentity', 'Checklist', 'ChecklistVersion',
+    'CalendarSyncedEvent', 'ChatConnection', 'ChatIdentity', 'ChatChannel', 'Checklist', 'ChecklistVersion',
     'ChecklistSection', 'ChecklistCheck', 'ChecklistRecord', 'CheckResult', 'ChecklistSignOff',
     'EmailCommentAddress', 'InboundCommentEmail', 'TenantElectricalDesignSettings', 'ElectricalEquipment',
     'StoredFile', 'Attachment', 'AttachmentSearchVector', 'FileUpload', 'TenantFileUsage',

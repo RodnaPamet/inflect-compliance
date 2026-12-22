@@ -473,6 +473,11 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'connectionId', 'linkedAt'],
         justification: "ChatRepository.identitiesOfConnection pages one connection's linked accounts, oldest first (equality on tenantId and connectionId, ORDER BY linkedAt and id, take 51).",
     },
+    {
+        model: 'ChatChannel',
+        fields: ['tenantId', 'createdAt'],
+        justification: "ChatRepository.channels reads a workspace's Slack channels, oldest first (equality on tenantId, ORDER BY createdAt and id, take 50), and countChannels counts them (A38e).",
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
