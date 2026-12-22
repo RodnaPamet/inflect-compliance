@@ -3,11 +3,13 @@
  * `email/{work-item-assigned,work-item-waiting-on,work-item-mentioned,work-item-review,notification-digest}.tsx`,
  * same licensor), in the workspace's language: an item is yours (or several,
  * assigned in one action), an item waits on you, you were mentioned, your
- * review is asked or an item was returned, and the daily digest.
+ * review is asked or an item was returned, your timesheet was returned (A20a),
+ * and the daily digest.
  *
  * They name an item's key, title and type, a due date, a review step, who did
- * it, and a bell's own sentence: never a description's, a comment's or a
- * review response's text, which are encrypted at rest while an email is not (Islestone's decision 130). Each
+ * it, and a bell's own sentence: never a description's, a comment's, a review
+ * response's or a returned timesheet's text, which are encrypted at rest while
+ * an email is not (Islestone's decision 130). Each
  * links into the app with an absolute link its sender built.
  */
 import type { EmailNotificationType } from '@prisma/client';
@@ -40,7 +42,7 @@ function act(subject: string, heading: string, greeting: string, lede: string, l
 }
 
 /** The acts these emails tell a member of. */
-const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED'];
+const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED'];
 
 /** The email to a member for `type`, or null when the type is not one of these. */
 export async function buildNoticeEmail(type: EmailNotificationType, fields: ModuleEmailFields, locale: Locale): Promise<ModuleEmailContent | null> {
@@ -50,6 +52,12 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
     if (type === 'PM_NOTIFICATION_DIGEST') return digest(fields, greeting, t, locale);
     const who = text(fields, 'who');
     const href = field(fields, 'link');
+    if (type === 'PM_TIMESHEET_RETURNED') {
+        const kind = text(fields, 'reopened') ? 'timesheet.reopened' : 'timesheet.returned';
+        const week = t('timesheet.week', { date: dateText(locale, field(fields, 'week')) });
+        const said = act(t(`${kind}.subject`), t(`${kind}.heading`), greeting, t(`${kind}.line`, { who: who ?? t('mentioned.somebody') }), [week], href, t('timesheet.open'));
+        return { ...said, subject: oneLine(`${said.subject}: ${week}`) };
+    }
     if (type === 'PM_WORK_ITEM_ASSIGNED') {
         const items = lines(fields, 'items').flatMap((i) => i.label ?? []);
         if (items.length > 1) {
