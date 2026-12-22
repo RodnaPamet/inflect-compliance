@@ -155,7 +155,7 @@ function sameDefinition(a: ErpAccountView, parentCode: string | null, c: ReturnT
 
 /** Add an account to a book's chart. */
 export async function createErpAccount(ctx: RequestContext, bookId: string, input: ErpAccountInput) {
-    await assertErp(ctx, 'accounting_manage', 'ErpAccount', bookId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpAccount', bookId);
     const c = cleanAccountInput(input);
     return runInTenantContext(ctx, async (db) => {
         await readOpenBook(db, ctx, bookId, true);
@@ -209,7 +209,7 @@ export interface ErpAccountChange {
  * last day. Lifting a restriction takes `accounting_approve` and a person.
  */
 export async function updateErpAccount(ctx: RequestContext, accountId: string, change: ErpAccountChange) {
-    await assertErp(ctx, 'accounting_manage', 'ErpAccount', accountId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpAccount', accountId);
     if (!isErpRecordId(accountId)) throw notFound('Account not found.');
     if (change.restricted === false) await assertErpPerson(ctx, 'accounting_approve', 'ErpAccount', accountId);
     return runInTenantContext(ctx, async (db) => {
@@ -276,7 +276,7 @@ export async function listErpAccounts(ctx: RequestContext, bookId: string, filte
 
 /** Add a value a dimension may take in a book. The same value again replays it. */
 export async function createErpDimensionValue(ctx: RequestContext, bookId: string, input: { dimension: ErpDimensionValueKind; code: string; label: string }) {
-    await assertErp(ctx, 'accounting_manage', 'ErpDimensionValue', bookId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpDimensionValue', bookId);
     if (!(ERP_DIMENSIONS as readonly unknown[]).includes(input.dimension)) invalid('dimension', 'A dimension is COST_CENTER, PROJECT or DEPARTMENT.');
     const code = typeof input.code === 'string' ? input.code.trim().toUpperCase() : '';
     if (!DIMENSION_CODE.test(code)) invalid('code', 'A value code is 1 to 20 capitals, digits, - or _.');
@@ -303,7 +303,7 @@ export async function createErpDimensionValue(ctx: RequestContext, bookId: strin
 
 /** Rename a value, or switch it off for new lines (posted lines keep it). */
 export async function updateErpDimensionValue(ctx: RequestContext, valueId: string, change: { expectedVersion: number; label?: string; active?: boolean }) {
-    await assertErp(ctx, 'accounting_manage', 'ErpDimensionValue', valueId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpDimensionValue', valueId);
     if (!isErpRecordId(valueId)) throw notFound('Dimension value not found.');
     return runInTenantContext(ctx, async (db) => {
         const current = await db.erpDimensionValue.findFirst({ where: { id: valueId, tenantId: ctx.tenantId }, select: dimensionSelect });
