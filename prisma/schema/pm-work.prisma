@@ -561,8 +561,9 @@ model PmComment {
   /// A12d and A26b: who it mentions, as an item's comment or as a page's.
   mentions     Mention[]   @relation("PmMentionItemComment")
   pageMentions Mention[]   @relation("PmMentionPageComment")
-  /// A31: its files.
+  /// A31: its files, on an item; A32a: on a page.
   attachments  Attachment[]
+  pageAttachments Attachment[] @relation("PmAttachmentPageComment")
   /// A11a: its body's search vector (an item's comment).
   searchVectors SearchVector[]
   /// A page comment's (A11d).
