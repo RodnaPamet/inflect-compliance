@@ -1443,7 +1443,10 @@ credential (a password or another provider link): the password and the other lin
 every session is revoked and reset links are spent, audited `AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. An
 account with no competing credential is only stamped verified. MFA enrolments are kept. Do not
 widen the trusted providers or drop the claim: an unverified registration is somebody else's
-address until proved.
+address until proved. It vouches only for the `email` claim it sent, so that claim must equal the
+stored address (`oauthVouchesForAddress`). An OAuth sign-in never continues the session already in
+the browser: the adapter's `getUser` answers nobody and `linkAccount` takes only the user it just
+created (`src/lib/auth/oauth-account-adapter.ts`). Do not restore linking while signed in there.
 
 **SSO sign-in goes through NextAuth, and its session reaches one workspace.**
 The SAML and OIDC callbacks do not mint a session. They verify the identity

@@ -112,6 +112,19 @@ spent, the address is stamped verified, and the claim is audited as
 `AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. MFA enrolments are kept. An account
 with no competing credential is only stamped verified.
 
+The provider vouches for the `email` claim it sends and for no other
+address. An account linked to a provider keeps the address it was created
+with, so a returning sign-in claims the account and redeems invites by
+address only when the claim equals the stored address
+(`oauthVouchesForAddress`).
+
+An OAuth sign-in never continues the session already open in the browser.
+NextAuth can attach a new provider account to whoever is signed in; Inflect
+does not offer that, and `withSignInLinkRule`
+(`src/lib/auth/oauth-account-adapter.ts`) turns it off. Signing in with a
+second provider account while signed in opens that account's own user, or a
+new one.
+
 ## Credentials flow
 
 ```
