@@ -9,10 +9,14 @@
  * progress, "Late", late milestones, archived projects greyed). "Add project"
  * links an existing project (`pm_projects.edit`, through the project's own
  * route) or opens the module's one project create dialog with the initiative
- * chosen; taking a project off goes through the undo toast. Every write
- * follows the server's affordances. Its forecast arrives with A23.
+ * chosen; taking a project off goes through the undo toast. Its slice of the
+ * roadmap (A16e, `RoadmapView` with the initiative fixed, archived projects
+ * shown) sits under the projects table, whose "Planned dates" column reads the
+ * same answer. Every write follows the server's affordances. Its forecast
+ * arrives with A23.
  */
 import { Plus } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -27,8 +31,10 @@ import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
+import { Skeleton } from '@/components/ui/skeleton';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
+import type { RoadmapFilters } from '@/lib/pm/goals/roadmap';
 import type { InitiativeDetail, InitiativeProjectRow, LinkableProject, RoadmapAffordances, ViewGoal } from '@/lib/pm/goals/types';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -37,6 +43,10 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { InitiativeDialog } from './GoalDialogs';
 import { HealthControl, HealthHistory, ProgressCell, StatusAndHealth } from './goal-parts';
 import { GOAL_PATHS, goalRefusal, useGoalWrites, useInitiativeDetail } from './use-goals';
+import { useRoadmap } from './use-roadmap';
+
+// Loaded where the page offers the roadmap (A16e).
+const RoadmapView = dynamic(() => import('./RoadmapView').then((m) => m.RoadmapView), { ssr: false, loading: () => <Skeleton className="h-96 w-full" /> });
 
 function LinkProjectDialog({
     open,
@@ -164,6 +174,11 @@ export function InitiativeView({
         });
     }, [detail, detailUrl, mutate, writes]);
 
+    // The projects' planned dates come from the roadmap's answer, the one the chart draws.
+    const sliceFilters = useMemo<RoadmapFilters>(() => ({ initiativeId: initiative.id, archived: 'true' }), [initiative.id]);
+    const slice = useRoadmap(sliceFilters, { enabled: affordances.roadmap === true });
+    const spans = useMemo(() => new Map((slice.data?.projects ?? []).map((p) => [p.id, p.span])), [slice.data]);
+
     const columns = useMemo(
         () =>
             createColumns<InitiativeProjectRow>([
@@ -181,6 +196,19 @@ export function InitiativeView({
                 },
                 { id: 'team', header: t('detail.col.team'), cell: ({ row }) => teamName.get(row.original.teamId) ?? '' },
                 { id: 'dueDate', header: t('detail.col.dueDate'), cell: ({ row }) => <span className="tabular-nums">{formatDate(row.original.dueDate, '')}</span> },
+                ...(affordances.roadmap
+                    ? [
+                          {
+                              id: 'span',
+                              header: t('detail.col.span'),
+                              cell: ({ row }: { row: { original: InitiativeProjectRow } }) => {
+                                  const span = spans.get(row.original.id);
+                                  if (span === undefined) return '';
+                                  return span ? <span className="tabular-nums">{t('detail.span', { start: formatDate(span.start), end: formatDate(span.end) })}</span> : <span className="text-content-muted">{t('detail.noSpan')}</span>;
+                              },
+                          },
+                      ]
+                    : []),
                 { id: 'progress', header: t('detail.col.progress'), cell: ({ row }) => <ProgressCell name={row.original.name} summary={{ progress: row.original.progress, late: row.original.late, tooManyProjects: null }} /> },
                 { id: 'late', header: t('detail.col.late'), cell: ({ row }) => (row.original.late ? <span className="font-medium text-content-error">{tRoadmap('late')}</span> : '') },
                 { id: 'lateMilestones', header: t('detail.col.lateMilestones'), cell: ({ row }) => (row.original.lateMilestones === 0 ? t('detail.noLateMilestones') : t('detail.lateMilestones', { count: row.original.lateMilestones })) },
@@ -193,7 +221,7 @@ export function InitiativeView({
                         ) : null,
                 },
             ]),
-        [affordances.linkProject, t, tRoadmap, teamName, tenantHref, unlink],
+        [affordances.linkProject, affordances.roadmap, spans, t, tRoadmap, teamName, tenantHref, unlink],
     );
 
     return (
@@ -287,6 +315,15 @@ export function InitiativeView({
                     data-testid="pm-initiative-projects-table"
                 />
             </section>
+
+            {affordances.roadmap && (
+                <section aria-labelledby="pm-initiative-roadmap-section" className="space-y-default">
+                    <Heading level={2} id="pm-initiative-roadmap-section">{t('detail.roadmap')}</Heading>
+                    <div className="md:h-[30rem]">
+                        <RoadmapView filters={sliceFilters} idPrefix="pm-initiative-roadmap" labelledBy="pm-initiative-roadmap-section" />
+                    </div>
+                </section>
+            )}
 
             {editable && <InitiativeDialog open={editing} onOpenChange={setEditing} initiative={initiative} goals={goalOptions} />}
             {affordances.linkProject && <LinkProjectDialog open={linking} onOpenChange={setLinking} initiative={initiative} projects={linkable} />}
