@@ -412,6 +412,9 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'FileRepository.countOnItem': "Not a list read: one item's live attachments on Attachment_tenantId_workItemId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
     'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items for the change notices (A31a).",
     'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",
+    'AutomationEventRepository.insertHeard':
+        "Not a list read: one insert at the end of a transaction, of what it said happened, kept where a rule of the workspace listens "
+        + '(`PmAutomationRule_tenantId_triggerEvent_status_idx`), each named item read by primary key for its version (A35a).',
     'FileRepository.parentIsLive':
         "Not a list read: the one item an upload names, and its comment, by primary key, before the file is attached (A31a).",
     'WorkItemRepository.keysOf':

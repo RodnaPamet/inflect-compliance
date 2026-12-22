@@ -27,6 +27,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { lockLinkableGoal } from './goal-shared';
@@ -56,6 +57,7 @@ export async function setWorkItemGoal(ctx: RequestContext, id: string, input: { 
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['goalId'] },
             metadata: { fromGoalId: item.goalId, toGoalId: to?.id ?? null },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_GOAL_CHANGED', item, { fromGoalId: item.goalId, toGoalId: to?.id ?? null });
         ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('goal', { name: to.title }) : watchPhrase('goalCleared'));
     });
     return getWorkItem(ctx, id);

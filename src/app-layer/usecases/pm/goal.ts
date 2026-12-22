@@ -1,7 +1,7 @@
 /**
  * The PM module's goals (Islestone module A16; Islestone's `usecases/goal.ts`,
  * sub-phase 3.2, same licensor; its ADR 0002 §2 and §17, ADR 0006 "Goal" and
- * owner decisions 205 to 224). Islestone's search, automation and API v1 reads
+ * owner decisions 205 to 224). Islestone's search and API v1 reads
  * of goals arrive with their areas.
  *
  *   - A goal is an outcome the workspace wants: a title, an encrypted

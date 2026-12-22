@@ -1,8 +1,8 @@
 /**
  * The PM module's pages and their tree (Islestone module A24; Islestone's
  * `src/app-layer/usecases/page.ts`, sub-phase 4.1a, same licensor; its owner
- * decisions 339, 341 to 344 and 376, ADR 0015 §1 and ADR 0016 §1). Its
- * automation events (A35) arrive with their own part of the module.
+ * decisions 339, 341 to 344 and 376, ADR 0015 §1 and ADR 0016 §1).
+ * Each change records its automation event (A35a).
  *
  *   - Two kinds of tree, one table: a project's (`projectId` set) and the
  *     workspace's (`projectId` NULL). A page's parent is in its own tree;
@@ -72,6 +72,7 @@ import {
 import { SEARCH_ROW_CAP, normaliseSearchQuery } from '@/lib/pm/search/query';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordPageEvent } from './automation-events';
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
 import { preconditionRequired } from './work-item-shared';
 
@@ -399,6 +400,7 @@ export async function createPage(ctx: RequestContext, input: CreatePageInput): P
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'created', summary: 'PAGE_CREATED' },
             metadata: { projectId, parentId, kind, creatorWatching: creator.size > 0 },
         });
+        recordPageEvent(db, ctx, 'PAGE_CREATED', { id: page.id, projectId, kind }, `${page.id}:created`, { parentId });
         return toPageDto(page);
     });
 }
@@ -434,6 +436,7 @@ export async function renamePage(ctx: RequestContext, id: string, rawTitle: stri
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'updated', changedFields: ['title'] },
             metadata: { fromTitle: page.title, toTitle: title },
         });
+        recordPageEvent(db, ctx, 'PAGE_RENAMED', page, `${page.id}:v${expectedVersion + 1}`, {});
         return toPageDto((await PageRepository.getAny(db, ctx, page.id))!);
     });
 }
@@ -513,6 +516,7 @@ export async function movePage(ctx: RequestContext, id: string, input: MovePageI
                 ...(changesTree ? { pagesMoved: locked.length } : {}),
             },
         });
+        recordPageEvent(db, ctx, 'PAGE_MOVED', { id: page.id, projectId, kind: page.kind }, `${page.id}:moved:v${page.version}`, { parentId, fromProjectId: page.projectId });
         return toPageDto((await PageRepository.getAny(db, ctx, page.id))!);
     });
 }
@@ -540,6 +544,7 @@ export async function deletePage(ctx: RequestContext, id: string): Promise<{ del
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'deleted', summary: 'PAGE_DELETED' },
             metadata: { deletionId, projectId: page.projectId, pages },
         });
+        recordPageEvent(db, ctx, 'PAGE_DELETED', page, `${page.id}:deleted:${deletionId}`, {});
         return { deleted: true as const, deletionId, pages };
     });
 }
@@ -586,6 +591,7 @@ export async function restorePage(ctx: RequestContext, id: string): Promise<Page
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'restored', summary: 'PAGE_RESTORED' },
             metadata: { deletionId: page.deletionId, pages, ...(replaced ? { replaced: true } : {}) },
         });
+        recordPageEvent(db, ctx, 'PAGE_RESTORED', page, `${page.id}:restored:${page.deletionId}`, {});
         return toPageDto((await PageRepository.getAny(db, ctx, page.id))!);
     });
 }

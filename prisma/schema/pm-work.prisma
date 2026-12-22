@@ -169,6 +169,8 @@ model Project {
   /// A33: the project's checklists.
   checklists          Checklist[]
   checklistRecords    ChecklistRecord[]
+  /// A35: the project's automation rules.
+  automationRules     PmAutomationRule[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])

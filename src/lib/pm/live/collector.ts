@@ -99,6 +99,8 @@ export class NoticeCollector {
     readonly intents: NoticeIntent[] = [];
     overflow = 0;
     resolved: ChangeNotice[] | null = null;
+    /** Writes that belong to the transaction and are made once, at its end (`deferBeforeCommit`). */
+    readonly beforeCommit: Array<() => Promise<void>> = [];
     /** Work to run once the transaction has committed, never before and never after a rollback. */
     readonly afterCommit: Array<() => Promise<void> | void> = [];
 
@@ -157,6 +159,26 @@ export function recordNotice(db: unknown, tenantId: string, ...intents: NoticeIn
         }
         collector.intents.push(intent);
     }
+}
+
+/**
+ * Make a write of the transaction `db` belongs to at its end, just before the
+ * commit: what many places of one transaction gather and one statement writes
+ * (the automation outbox, A35a). It is part of the change, never a courtesy to
+ * it: `fn` failing rolls the transaction back, and a client no collecting
+ * wrapper bound, or another workspace's, is a programming error and throws.
+ */
+export function deferBeforeCommit(db: unknown, tenantId: string, fn: () => Promise<void>): void {
+    const collector = collectorOf(db);
+    if (!collector) throw new Error('deferBeforeCommit: the transaction was not opened by runInPmContext');
+    if (collector.mode === 'refuse') throw new Error('deferBeforeCommit: a read context writes nothing');
+    if (collector.tenantId !== tenantId) throw new Error('deferBeforeCommit: the transaction is bound to another workspace');
+    collector.beforeCommit.push(fn);
+}
+
+/** Before the commit: the deferred writes, in the order they were given. A failure is the transaction's. */
+export async function runBeforeCommit(collector: NoticeCollector): Promise<void> {
+    for (const fn of collector.beforeCommit.splice(0)) await fn();
 }
 
 /**
