@@ -1033,9 +1033,9 @@ As built (F2b):
   `sanitizePlainText` and every link through `sanitizeUrlText` (both
   unchanged). Nothing outside the module calls it (the module-boundary rule).
 - **The token grammar.** `src/lib/pm/mention-token.ts` (`mentionToken`,
-  `MAX_MENTIONS_PER_TEXT`); A12 brings the rest of Islestone's mention
-  grammar beside it. `src/lib/pm/link-uri.ts` and `src/lib/pm/ref-id.ts` are
-  the link and id rules both sides read.
+  `MAX_MENTIONS_PER_TEXT`); A2b added the reading of one and A12d the keys a
+  text names (`src/lib/pm/keys-in-text.ts`). `src/lib/pm/link-uri.ts` and
+  `src/lib/pm/ref-id.ts` are the link and id rules both sides read.
 
 As built (F2c):
 - **The notice.** `src/lib/pm/live/notice-schema.ts` (Islestone's strict
@@ -1152,7 +1152,7 @@ sub-phases it brings and its rough size.
 | A24 (built) | Pages and the tree | 4.1a | M |
 | A25 | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
 | A26 | Page mentions, embeds, links, comments | 4.1c–d | L |
-| A27 | Page versions, export, page search, item rich text | 4.1e–g | L |
+| A27 | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
 | A28 | Live views and presence | 4.3b–c | M |
 | A29 | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
@@ -1304,8 +1304,7 @@ As built (A2c, comments, watchers, links and the Activity):
   (`pm_admin.manage`) deletes, an administrator's delete of another person's
   comment audited `COMMENT_MODERATED`; a refusal past the key writes
   `AUTHZ_DENIED` (`refusePm`). The rule is `src/app-layer/policies/pm/comment.ts`
-  (`commentAffordances`). Mentions wait for their area: until then a token is
-  text.
+  (`commentAffordances`). Mentions are A12d's.
 - **Watchers**: a reader watches or stops (`pm_work_items.view`); watching
   another person takes `pm_work_items.edit`; a watcher is an ACTIVE member
   holding a role in the module, read `FOR KEY SHARE` after the item.
@@ -1373,9 +1372,9 @@ create dialog; b, the detail; c, the board; d, My Work):
   page's `searchParams` (`serverFilters`), so the first render of a
   navigation reads the page it lands on: category, state (on a project's
   page), priority, type, label, assignee, project and the due windows.
-- **The create dialog.** A2's fields; the description is plain text the
-  server keeps as an item-text document by its lines (its editor arrives with
-  A12). A refused create keeps the text and shows the server's sentence.
+- **The create dialog.** A2's fields; the description is written in the
+  item-text editor since A12d. A refused create keeps the text and shows the
+  server's sentence.
 - **Copy** is `modules.pm.workItems.*` and `modules.pm.nav.*`, English and
   Bulgarian.
 
@@ -1388,7 +1387,7 @@ As built (A3b, the detail):
   either places the row in every mounted list.
 - **What it shows.** The title (edited in place, saved on the version read),
   the state, assignee, priority, type, due and start dates, labels, the
-  description (plain text by its lines until A12's editor), sub-items, blocks
+  description (in the item-text editor since A12d), sub-items, blocks
   and blocked-by relations, links, watchers, comments and the activity. An
   archived project's item is read-only; a reader gets disabled pickers and no
   editors.
@@ -1862,7 +1861,7 @@ As built (A7c3a, item templates in the browser):
   project (`mayManageItemTemplates`, asked on the server) on a project that
   is not archived: the project's templates, archived ones marked; create,
   edit, archive, restore, and delete through the undo toast. The description
-  is plain text until the module's editor (A12), and an edit sends it only
+  is written in the item-text editor since A12d, and an edit sends it only
   when it changed, so a formatted one is kept. Field values are set through
   the API.
 - **The create dialog's Template picker**, offered while the project has a
@@ -2456,6 +2455,36 @@ As built (A12d1, mentions on the server; Islestone's 2.7d, its decisions 127 to
   Inbox (A12f; the row's index is there for it), a page's mentions (A26).
 - **Tests.** `tests/integration/pm-mentions.test.ts` (as `app_user`, the
   isolation between workspaces included).
+
+As built (A12d2, mentions and item text in the browser; Islestone's 2.7d and the
+item-text part of its 4.1g, decisions 131, 340 and 368):
+- **The editor** (`src/components/pm/item-text/ItemTextEditor.tsx`): the
+  item-text set and nothing else, a toolbar, `@`, and Ctrl or Command with Enter
+  to submit. It writes the description on the item, in the create dialog and in
+  a template, and a comment; it sends its document, where these fields sent
+  plain text before, so saving no longer flattens a formatted description. It
+  is loaded when a person starts writing, or opens a text that is already
+  there to edit.
+- **`@`** lists the module's members (`GET /pm/members`), at most eight, by the
+  start of any part of the name or address; arrows, Enter, Tab, Escape or a
+  click. The text box names the list and the selected person to a screen reader.
+  The list is a layer of its own, so Escape closes it and not the sheet or the
+  dialog around the editor.
+  The list offers everyone the server would record; a template offers it too, as
+  Islestone's does, though a template's text mentions nobody.
+- **Shown** (`ItemRichText.tsx`): the document's blocks and marks, one element
+  each, never HTML. A mention is a chip only for a person the server recorded,
+  else their name as text, or "Unknown person". A known project's key (`WEB-12`)
+  links to its item, not inside a link or code; nothing is stored for it.
+- **A description's draft** remembers the text and version it was opened on: a
+  change to another field meanwhile does not refuse the save, another person's
+  new description does, and the text stays in the editor.
+- **No package added.** Islestone draws `@` from `@tiptap/suggestion` and reads
+  the document with `@tiptap/static-renderer`; this repository carries neither,
+  so both are written here (`person-suggestion.ts` on ProseMirror's own state).
+- **Tests.** `tests/rendered/pm-item-text.test.tsx` (the editor for real, in
+  jsdom), with the description's draft in `pm-work-item-detail.test.tsx` and the
+  template forms in `pm-item-templates.test.tsx`.
 
 As built (A24a, pages and their tree, on the server):
 - **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;

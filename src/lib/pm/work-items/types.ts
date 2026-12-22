@@ -78,6 +78,8 @@ export interface WorkItemPage {
 export interface WorkItemDetailData extends WorkItemRow {
     /** The description as an item-text document, or `null` for none. */
     description: ItemTextDocument | null;
+    /** Whom the description mentions (A12d): only they are shown as people. */
+    descriptionMentions?: string[];
     project: { id?: string; keyPrefix: string; name?: string; archivedAt?: string | null };
     state: { id: string; name: string; category: WorkflowStateCategory; archivedAt?: string | null };
     type: { id: string; name: string } | null;
@@ -85,7 +87,7 @@ export interface WorkItemDetailData extends WorkItemRow {
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
     /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
-    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; editedAt: string | null; createdAt: string } | null;
+    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; editedAt: string | null; createdAt: string } | null;
 }
 
 export interface ViewProject {
@@ -337,6 +339,8 @@ export interface CommentRow {
     authorUserId: string;
     /** The comment's text as an item-text document. */
     body: ItemTextDocument | null;
+    /** Whom it mentions (A12d): only they are shown as people. */
+    mentions?: string[];
     editedAt: string | null;
     createdAt: string;
     /** What the reader may do with it, the marked answer (A10c) being locked; asked on the server. */
