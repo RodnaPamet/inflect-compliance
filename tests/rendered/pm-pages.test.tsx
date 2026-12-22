@@ -252,10 +252,27 @@ describe('a PM page tree', () => {
         show(<PageTreeView scope={WORKSPACE} initialChildren={TOP} affordances={ALL} trees={TREES} />);
         fireEvent.click(screen.getByRole('button', { name: 'Canvas' }));
         const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
+        expect(within(dialog).queryByRole('radio')).toBeNull();
         fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: 'Board' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Create canvas' }));
         await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/t/acme/pm/pages/pg-8'));
         expect(sent()[0]).toMatchObject({ url: PAGES, method: 'POST', body: { projectId: null, parentId: null, kind: 'CANVAS', title: 'Board' } });
+    });
+
+    it.each([
+        ['Electrical design', '/t/acme/pm/pages/pg-8'],
+        ['Solar single-line diagram', '/t/acme/pm/pages/pg-8?starter=solar-sld'],
+    ])('asks a new canvas its kind where electrical design is on: %s', async (kind, opened) => {
+        mockReads[TOP_READ] = TOP;
+        fetchMock.mockResolvedValue(answer({ ...node('pg-8', 'Roof'), kind: 'CANVAS' }, 201));
+        show(<PageTreeView scope={WORKSPACE} initialChildren={TOP} affordances={ALL} trees={TREES} electricalDesign />);
+        fireEvent.click(screen.getByRole('button', { name: 'Canvas' }));
+        const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
+        expect(await within(dialog).findByRole('radio', { name: 'Whiteboard' })).toBeChecked();
+        fireEvent.click(within(dialog).getByRole('radio', { name: kind }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create canvas' }));
+        await waitFor(() => expect(mockPush).toHaveBeenCalledWith(opened));
+        expect(sent()[0]).toMatchObject({ body: { kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' } });
     });
 
     it('reads the Deleted list when it is opened and restores a page from it', async () => {
