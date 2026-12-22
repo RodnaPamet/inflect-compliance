@@ -24,13 +24,14 @@ import type { SharePointPolicyPullPayload, SharePointSubscriptionRenewPayload } 
  * Whether a borrowed actor's RESOLVED authority lets this job do its work:
  * a pull WRITES the policy's content. `pullPolicyFromSharePoint` itself
  * asserts nothing, but its user-facing twin `pullPolicyByIdFromSharePoint`
- * asserts `assertCanWrite`, so that is the authority this work needs.
+ * asserts `assertCanWritePolicies` (`policies.edit`), so that is the authority
+ * this work needs.
  *
  * One definition, read by the pick below, so the job can never choose a member
  * its own usecase would then refuse (#4388).
  */
 export function mayPullPolicyFromSharePoint(authority: { permissions: Permissions; appPermissions: PermissionSet }): boolean {
-    return authority.permissions.canWrite === true;
+    return authority.permissions.canWrite === true && authority.appPermissions.policies.edit === true;
 }
 
 /** Build a write-capable tenant context for a job actor (first active admin). */
