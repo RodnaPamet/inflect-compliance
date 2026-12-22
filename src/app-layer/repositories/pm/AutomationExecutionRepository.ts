@@ -1,17 +1,19 @@
 /**
- * The run ledger, the hourly limits and the items rules made (Islestone module
- * A35b; Islestone's `AutomationExecutionRepository.ts`, sub-phase 5.1a, same
+ * The run ledger, the hourly limits and the items rules made (Islestone modules
+ * A35b and A35d; Islestone's `AutomationExecutionRepository.ts`, sub-phase 5.1a, same
  * licensor; its owner decisions 621, 622, 626 and 628). Every query names the
  * workspace on top of row-level security.
  *
  * An execution's states move one way: PENDING, RUNNING, then SUCCEEDED, FAILED,
- * SKIPPED or TIMED_OUT; a refusal is inserted SKIPPED. Every move names the
- * state it leaves, so the watchdog and the engine never overwrite each other.
+ * SKIPPED or TIMED_OUT, or CANCELLED by a person; a refusal is inserted SKIPPED.
+ * Every move names the state it leaves, so the watchdog, a person's cancel and
+ * the engine never overwrite each other.
  */
-import type { AutomationExecutionCause, Prisma } from '@prisma/client';
+import type { AutomationExecutionCause, PmAutomationExecutionStatus, Prisma } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
+import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
 
@@ -23,6 +25,35 @@ const executionSelect = {
     status: true,
     payloadJson: true,
 } satisfies Prisma.PmAutomationExecutionSelect;
+
+const loggedSelect = {
+    ...executionSelect,
+    ruleVersion: true,
+    triggerEvent: true,
+    entityType: true,
+    entityId: true,
+    sourceExecutionId: true,
+    triggeredBy: true,
+    triggeredByUserId: true,
+    failureReason: true,
+    failureDetail: true,
+    outcomeJson: true,
+    startedAt: true,
+    finishedAt: true,
+    createdAt: true,
+    rule: { select: { name: true } },
+} satisfies Prisma.PmAutomationExecutionSelect;
+
+/** An execution as people read it. */
+export type LoggedExecution = Prisma.PmAutomationExecutionGetPayload<{ select: typeof loggedSelect }>;
+
+const measuredSelect = { ruleId: true, status: true, failureReason: true, startedAt: true, finishedAt: true, createdAt: true } satisfies Prisma.PmAutomationExecutionSelect;
+
+/** An execution as the figures count it. */
+export type MeasuredExecution = Prisma.PmAutomationExecutionGetPayload<{ select: typeof measuredSelect }>;
+
+/** The ledger's order, the newest first. */
+export const EXECUTION_ORDER: KeysetOrder<'createdAt'> = { column: 'createdAt', direction: 'desc', kind: 'date' };
 
 export type SourceExecution = Prisma.PmAutomationExecutionGetPayload<{ select: typeof executionSelect }>;
 
@@ -37,6 +68,8 @@ export interface ExecutionInsert {
     sourceExecutionId: string | null;
     depth: number;
     triggeredBy: AutomationExecutionCause;
+    /** Whoever ran it by hand; nobody otherwise (CHECK). */
+    triggeredByUserId: string | null;
     payloadJson: Prisma.InputJsonValue;
 }
 
@@ -83,7 +116,42 @@ export class AutomationExecutionRepository {
         return count > 0;
     }
 
-    /** RUNNING to its end. `false` when the watchdog ended it meanwhile: that record stands. */
+    /** One execution as people read it. */
+    static async logged(db: PrismaTx, ctx: Ctx, id: string): Promise<LoggedExecution | null> {
+        return db.pmAutomationExecution.findFirst({ where: { id, tenantId: ctx.tenantId }, select: loggedSelect });
+    }
+
+    /** One page of the ledger; `rootExecutionId` is a cascade, its first execution included. */
+    static async page(
+        db: PrismaTx,
+        ctx: Ctx,
+        { rootExecutionId, ...filters }: { ruleId?: string; status?: PmAutomationExecutionStatus; rootExecutionId?: string },
+        after: CursorPayload | undefined,
+        take: number,
+    ): Promise<LoggedExecution[]> {
+        return db.pmAutomationExecution.findMany({
+            where: { tenantId: ctx.tenantId, ...filters, AND: [...(rootExecutionId ? [{ OR: [{ rootExecutionId }, { id: rootExecutionId }] }] : []), ...(after ? [buildKeysetWhere(EXECUTION_ORDER, after)] : [])] },
+            orderBy: keysetOrderBy(EXECUTION_ORDER),
+            take,
+            select: loggedSelect,
+        });
+    }
+
+    /** The executions made since `since`, the newest first, for the figures. */
+    static async measuredSince(db: PrismaTx, ctx: Ctx, since: Date, take: number): Promise<MeasuredExecution[]> {
+        return db.pmAutomationExecution.findMany({ where: { tenantId: ctx.tenantId, createdAt: { gte: since } }, orderBy: keysetOrderBy(EXECUTION_ORDER), take, select: measuredSelect });
+    }
+
+    /** A person's cancel of one that has not ended. */
+    static async cancel(db: PrismaTx, ctx: Ctx, id: string, at: Date): Promise<boolean> {
+        const { count } = await db.pmAutomationExecution.updateMany({
+            where: { id, tenantId: ctx.tenantId, status: { in: ['PENDING', 'RUNNING'] } },
+            data: { status: 'CANCELLED', failureReason: 'CANCELLED_BY_PERSON', finishedAt: at },
+        });
+        return count > 0;
+    }
+
+    /** RUNNING to its end. `false` when the watchdog or a person ended it meanwhile: that record stands. */
     static async settle(db: PrismaTx, ctx: Ctx, id: string, end: ExecutionEnd, at: Date): Promise<boolean> {
         const { count } = await db.pmAutomationExecution.updateMany({ where: { id, tenantId: ctx.tenantId, status: 'RUNNING' }, data: { ...end, finishedAt: at } });
         return count > 0;
@@ -142,11 +210,27 @@ export class AutomationExecutionRepository {
 /** The defaults, which are also the most a workspace may set (CHECKs). */
 export const AUTOMATION_DEFAULT_LIMITS = { workspaceHourlyLimit: 5_000, ruleHourlyLimit: 500 } as const;
 
+const settingsSelect = { workspaceHourlyLimit: true, ruleHourlyLimit: true, version: true } satisfies Prisma.TenantAutomationSettingsSelect;
+
 export class AutomationUsageRepository {
     /** The workspace's limits; no row is the defaults. */
     static async limits(db: PrismaTx, ctx: Ctx): Promise<{ workspaceHourlyLimit: number; ruleHourlyLimit: number }> {
-        const row = await db.tenantAutomationSettings.findUnique({ where: { tenantId: ctx.tenantId }, select: { workspaceHourlyLimit: true, ruleHourlyLimit: true } });
-        return row ?? AUTOMATION_DEFAULT_LIMITS;
+        return (await AutomationUsageRepository.settings(db, ctx)) ?? AUTOMATION_DEFAULT_LIMITS;
+    }
+
+    /** The limits somebody has set, with their version. */
+    static async settings(db: PrismaTx, ctx: Ctx) {
+        return db.tenantAutomationSettings.findUnique({ where: { tenantId: ctx.tenantId }, select: settingsSelect });
+    }
+
+    /** Set them; the caller holds the workspace's rule lock and has compared the version. */
+    static async saveSettings(db: PrismaTx, ctx: Ctx, limits: { workspaceHourlyLimit: number; ruleHourlyLimit: number }) {
+        return db.tenantAutomationSettings.upsert({
+            where: { tenantId: ctx.tenantId },
+            create: { tenantId: ctx.tenantId, ...limits },
+            update: { ...limits, version: { increment: 1 } },
+            select: settingsSelect,
+        });
     }
 
     /**

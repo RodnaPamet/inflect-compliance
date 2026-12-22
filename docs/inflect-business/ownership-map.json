@@ -366,6 +366,7 @@
     "pm-webhook-upkeep": {"owner": "PM", "note": "Islestone module A37c: one workspace's webhook upkeep: lapsed attempts, due deliveries, due holds, and the log past 30 days."},
     "pm-automation-event-dispatch": {"owner": "PM", "note": "Islestone module A35b: runs one workspace's automation rules that listen to one recorded event."},
     "pm-automation-rule-chain-dispatch": {"owner": "PM", "note": "Islestone module A35b: runs a rule's Next or Otherwise rule after the execution it follows."},
+    "pm-automation-execution-run": {"owner": "PM", "note": "Islestone module A35d: runs one automation execution a person asked for by hand."},
     "pm-automation-sweep": {"owner": "PM", "note": "Islestone module A35b: ends one workspace's stuck executions and queues its waiting automation events again."},
     "pm-automation-purge": {"owner": "PM", "note": "Islestone module A35b: purges one workspace's automation executions past 90 days, the hours' counts and the events given up."},
     "pm-calendar-teardown": {"owner": "PM", "note": "Islestone module A18a: removes one connection's events, then the empty calendar, then the token. Nothing while PM_CALENDAR_SYNC is closed."},
