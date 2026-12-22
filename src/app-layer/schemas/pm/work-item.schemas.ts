@@ -11,6 +11,7 @@ import { badRequest } from '@/lib/errors/types';
 import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
 import { ESTIMATE_LIMITS, ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
 import { isListOrder } from '@/lib/pm/work-items/list-sorts';
+import { RESCHEDULE_MAX } from '@/lib/pm/work-items/reschedule';
 import { CustomFieldValuesInputSchema } from './custom-field.schemas';
 import { DateOnly } from './date-only.schemas';
 import { PositionSchema } from './work-config.schemas';
@@ -205,6 +206,22 @@ export const BulkWorkItemStateSchema = z
     .strict()
     .refine((b) => !b.stateId !== !b.stateCategory, 'Give either stateId or stateCategory.');
 export const BulkWorkItemDueDateSchema = z.object({ workItemIds: BulkIds, dueDate: DateOnly.nullable() }).strict();
+
+/**
+ * One item's new dates in a change from the timeline (A15; Islestone's
+ * decision 194): the version the browser read (checked against the locked
+ * row) and both dates as they are to be stored.
+ */
+const RescheduleDates = z.object({ id: Id, version: z.number().int().min(1), startDate: DateOnly.nullable(), dueDate: DateOnly.nullable() }).strict();
+
+/**
+ * `POST /pm/work-items/bulk/dates`: the dragged item and the items it pushes
+ * later, at most 100 in all, all or nothing.
+ */
+export const RescheduleWorkItemsSchema = z
+    .object({ dragged: RescheduleDates, pushed: z.array(RescheduleDates).max(RESCHEDULE_MAX - 1) })
+    .strict()
+    .refine((b) => new Set([b.dragged.id, ...b.pushed.map((p) => p.id)]).size === b.pushed.length + 1, 'Each work item appears once.');
 
 // ── A2c: comments, watchers and links ──
 
