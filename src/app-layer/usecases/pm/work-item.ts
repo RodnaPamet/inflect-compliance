@@ -238,13 +238,33 @@ async function resolveCycleFilter(db: PrismaTx, ctx: RequestContext, raw: string
 }
 
 /**
+ * The list's filters as the repository reads them: `q`'s key hit, the
+ * `cf.<fieldId>` conditions parsed against their fields and `cycleId=current`
+ * resolved. The list and the timeline (A15) both call it, so a timeline and a
+ * list with the same filters hold the same items.
+ */
+export async function resolveListFiltersInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    query: Omit<ListWorkItemsQuery, 'limit' | 'cursor' | 'order' | 'dir'>,
+    sortFieldId: string | null = null,
+) {
+    const { customFields: rawConditions, ...filters } = query;
+    const keyHit = await keyHitFor(db, ctx, filters.q);
+    const { conditions, sortField } = await resolveListCustomFields(db, ctx, rawConditions ?? {}, sortFieldId);
+    const listFilters: WorkItemFilters = { ...filters, customFields: conditions };
+    if (filters.cycleId) listFilters.cycleId = await resolveCycleFilter(db, ctx, filters.cycleId);
+    return { listFilters, keyHit, sortField };
+}
+
+/**
  * The live list, one cursor page (A5b; Islestone's 2.4 sorts): a named sort
  * over the item's own columns, or `cf:<fieldId>`, a custom field's value
  * (empty values last). `cf.<fieldId>` conditions filter by a field.
  */
 export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQuery = {}) {
     await assertCanReadWorkItems(ctx);
-    const { limit: rawLimit, cursor: rawCursor, order = 'manual', dir, customFields: rawConditions, ...filters } = query;
+    const { limit: rawLimit, cursor: rawCursor, order = 'manual', dir, ...filters } = query;
     const sortFieldId = fieldIdOfOrder(order);
     if (!sortFieldId && !isListSort(order)) {
         throw badRequest(`Invalid order. Must be one of: ${LIST_SORTS.join(', ')}, or cf:<fieldId>.`);
@@ -252,10 +272,7 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
     const limit = clampLimit(rawLimit);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const keyHit = await keyHitFor(db, ctx, filters.q);
-        const { conditions, sortField } = await resolveListCustomFields(db, ctx, rawConditions ?? {}, sortFieldId);
-        const listFilters: WorkItemFilters = { ...filters, customFields: conditions };
-        if (filters.cycleId) listFilters.cycleId = await resolveCycleFilter(db, ctx, filters.cycleId);
+        const { listFilters, keyHit, sortField } = await resolveListFiltersInTx(db, ctx, filters, sortFieldId);
         if (sortField) {
             const direction = dir ?? 'asc';
             const valueKind = CUSTOM_FIELD_TYPE_SPECS[sortField.type].column === 'dateValue' ? 'date' : 'string';
