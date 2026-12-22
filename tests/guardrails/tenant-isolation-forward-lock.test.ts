@@ -443,6 +443,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantFileUsage: 'tests/integration/pm-files.test.ts',
     TenantFileSettings: 'tests/integration/pm-files.test.ts',
     StoredFileRemoval: 'tests/integration/pm-files.test.ts',
+    // PM A34b — electrical design's setting and equipment library.
+    TenantElectricalDesignSettings: 'tests/integration/pm-electrical.test.ts',
+    ElectricalEquipment: 'tests/integration/pm-electrical.test.ts',
     // PM A35a — automation rules and the outbox of events they listen to.
     PmAutomationRule: 'tests/integration/pm-automation-events.test.ts',
     AutomationEvent: 'tests/integration/pm-automation-events.test.ts',
