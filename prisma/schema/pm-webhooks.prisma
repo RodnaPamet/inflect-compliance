@@ -68,7 +68,7 @@ model WebhookDelivery {
   eventName         String
   entityType        String?
   entityId          String?
-  /// The rule's execution, for an automation's (with A36): a plain id, no FK.
+  /// The rule's execution, for an automation's (A36b): a plain id, no FK.
   executionId       String?
   /// The `webhook-id` header (`computeDeliveryId`): unique per webhook among
   /// first sends (a partial unique where the cause is not SENT_AGAIN).

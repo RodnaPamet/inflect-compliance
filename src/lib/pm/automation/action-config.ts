@@ -1,14 +1,12 @@
 /**
- * What a rule's action is told to do (Islestone module A35b, A35c; Islestone's
- * `lib/automation/action-config.ts`, sub-phases 5.1a and 5.1b, same licensor):
- * one schema per action and `parseActionConfig`. Client-safe, so a builder
- * reads a stored configuration with the server's own parser.
- *
- * Here are the actions that change work items, and "Notify". "Add review step"
- * and "Call webhook" come with A36: until then their configurations do not
- * parse, and a rule naming one stops with `CONFIG_INVALID`.
+ * What a rule's action is told to do (Islestone modules A35b, A35c and A36b;
+ * Islestone's `lib/automation/action-config.ts`, sub-phases 5.1a, 5.1b and 5.1d,
+ * same licensor): one schema per action and `parseActionConfig`. Client-safe, so
+ * a builder reads a stored configuration with the server's own parser.
  */
 import { z } from 'zod';
+
+import { REVIEW_LIMITS } from '@/app-layer/domain/pm/review-limits';
 
 const Id = z.string().trim().min(1).max(64);
 const DateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A date is YYYY-MM-DD.');
@@ -97,26 +95,47 @@ export const AssignConfig = z
 /** Plain text, put through the comment's own door, which records no mention for a rule. */
 export const AddCommentConfig = z.object({ body: z.string().trim().min(1).max(COMMENT_BODY_MAX) }).strict();
 
+export const REVIEW_STEP_MODES = ['ALL', 'ANY'] as const;
+
+/** One step added after those the item's review has (its decision 627), as a person's editor would send it. */
+export const AddReviewStepConfig = z
+    .object({
+        name: z.string().trim().min(1).max(REVIEW_LIMITS.stepNameMax),
+        mode: z.enum(REVIEW_STEP_MODES),
+        dueInWorkingDays: z.number().int().min(REVIEW_LIMITS.minDueInWorkingDays).max(REVIEW_LIMITS.maxDueInWorkingDays),
+        memberIds: z.array(Id).max(REVIEW_LIMITS.maxMembersPerStep).default([]),
+        recipientListIds: z.array(Id).max(REVIEW_LIMITS.maxListsPerStep).default([]),
+    })
+    .strict()
+    .refine((c) => c.memberIds.length + c.recipientListIds.length > 0, 'A review step names at least one member or recipient list.');
+
+/** One configured webhook, by id: never an address, so a rule reaches only where those who manage webhooks allow (its decision 659). */
+export const WebhookConfig = z.object({ webhookId: Id }).strict();
+
 export type NotifyActionConfig = z.infer<typeof NotifyConfig>;
 export type CreateWorkItemActionConfig = z.infer<typeof CreateWorkItemConfig>;
 export type SetFieldActionConfig = z.infer<typeof SetFieldConfig>;
 export type AssignActionConfig = z.infer<typeof AssignConfig>;
 export type AddCommentActionConfig = z.infer<typeof AddCommentConfig>;
+export type AddReviewStepActionConfig = z.infer<typeof AddReviewStepConfig>;
+export type WebhookActionConfig = z.infer<typeof WebhookConfig>;
 
 export type AutomationActionConfig =
     | { actionType: 'NOTIFY'; config: NotifyActionConfig }
     | { actionType: 'CREATE_WORK_ITEM'; config: CreateWorkItemActionConfig }
     | { actionType: 'SET_FIELD'; config: SetFieldActionConfig }
     | { actionType: 'ASSIGN'; config: AssignActionConfig }
-    | { actionType: 'ADD_COMMENT'; config: AddCommentActionConfig };
+    | { actionType: 'ADD_COMMENT'; config: AddCommentActionConfig }
+    | { actionType: 'ADD_REVIEW_STEP'; config: AddReviewStepActionConfig }
+    | { actionType: 'WEBHOOK'; config: WebhookActionConfig };
 
 export type AutomationActionTypeName = AutomationActionConfig['actionType'];
 
 /** The actions a rule may name, in the order a builder offers them. */
-export const AUTOMATION_ACTION_TYPES = ['NOTIFY', 'CREATE_WORK_ITEM', 'SET_FIELD', 'ASSIGN', 'ADD_COMMENT'] as const satisfies readonly AutomationActionTypeName[];
+export const AUTOMATION_ACTION_TYPES = ['NOTIFY', 'CREATE_WORK_ITEM', 'SET_FIELD', 'ASSIGN', 'ADD_COMMENT', 'ADD_REVIEW_STEP', 'WEBHOOK'] as const satisfies readonly AutomationActionTypeName[];
 
 /** Which actions act on the event's own item, so an event about none cannot run them. */
-export const ITEM_ACTION_TYPES: ReadonlySet<AutomationActionTypeName> = new Set(['SET_FIELD', 'ASSIGN', 'ADD_COMMENT']);
+export const ITEM_ACTION_TYPES: ReadonlySet<AutomationActionTypeName> = new Set(['SET_FIELD', 'ASSIGN', 'ADD_COMMENT', 'ADD_REVIEW_STEP']);
 
 /** Parse a configuration against its action; `null` when it does not parse. */
 export function parseActionConfig(actionType: string, raw: unknown): AutomationActionConfig | null {
@@ -139,6 +158,14 @@ export function parseActionConfig(actionType: string, raw: unknown): AutomationA
         }
         case 'ADD_COMMENT': {
             const r = AddCommentConfig.safeParse(raw);
+            return r.success ? { actionType, config: r.data } : null;
+        }
+        case 'ADD_REVIEW_STEP': {
+            const r = AddReviewStepConfig.safeParse(raw);
+            return r.success ? { actionType, config: r.data } : null;
+        }
+        case 'WEBHOOK': {
+            const r = WebhookConfig.safeParse(raw);
             return r.success ? { actionType, config: r.data } : null;
         }
         default:
