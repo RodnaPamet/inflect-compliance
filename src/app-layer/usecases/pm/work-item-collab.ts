@@ -26,8 +26,8 @@
  *
  * A comment's search vector is written, or removed, in the transaction that
  * writes or deletes its text (A11a). A comment takes the files sent while it was
- * written, and its delete takes them with it (A31b, `./attachment.ts`).
- * Islestone's automation events wait for their area.
+ * written, and its delete takes them with it (A31b, `./attachment.ts`). A new
+ * comment is an automation event (A35a).
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
@@ -52,6 +52,7 @@ import { isRefId } from '@/lib/pm/ref-id';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 
 import { commentAttachmentsInTx, takeCommentUploadsInTx } from './attachment';
+import { recordAutomationEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { answerShownInTx } from './field-set';
 import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
@@ -120,6 +121,7 @@ export async function addComment(ctx: RequestContext, workItemId: string, input:
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created' },
             metadata: { workItemId, ...(files > 0 ? { files } : {}) },
         });
+        recordAutomationEvent(db, ctx, { event: 'COMMENT_ADDED', entityId: row.id, stableKey: row.id, data: { projectId: item.projectId, workItemId, authorUserId: ctx.userId } });
         const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId: row.id }, text.mentionIds);
         ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), { eventId: row.id, skip: mentioned });
         const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, item, [{ id: row.id, authorUserId: ctx.userId }]) : new Map();

@@ -42,6 +42,7 @@ import { CANVAS_SCHEMA_REVISION } from '@/lib/pm/canvas/schema';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordPageEdited } from './automation-events';
 import { resolveRequesters, writePlannedVersions, type StoredPageVersion } from './page-version-store';
 
 export interface CanvasStoreOutcome {
@@ -145,6 +146,7 @@ export async function storeCanvasContent(input: {
                 metadata: editor.ctx ? undefined : { editorUserId: editor.userId },
             });
         }
+        await recordPageEdited(db, sys, input.pageId, editors, at);
         return true;
     });
     return { stored, drops, over: null, versions: stored ? versions : [] };
