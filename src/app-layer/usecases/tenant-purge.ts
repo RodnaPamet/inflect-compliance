@@ -159,6 +159,14 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // open items it reads; a due reminder is operational and purged.
     'ErpAllocation',
     'ErpOpenItemDispute',
+    // P20.1: a bank statement is a primary accounting document. The account,
+    // the statements, their lines and the transactions they carry cascade only
+    // from the tenant and from each other; how a file is read
+    // (`ErpBankStatementProfile`) is configuration and purged.
+    'ErpBankAccount',
+    'ErpBankStatement',
+    'ErpBankStatementLine',
+    'ErpBankMovement',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

@@ -1,0 +1,210 @@
+// Inflect Business P20: the bank accounts of an ERP book and what the bank
+// says happened on them.
+//
+// Incoming bank data is written once and kept apart from what people decide
+// about it: a statement and its lines are as the bank gave them, a movement
+// is one real transaction on the account (whatever file or feed carried it,
+// and however often), and a match (P20.2) is the reviewed decision that says
+// what the movement paid. Bank statements are primary accounting documents
+// (U21), so the tenant purge retains them with the book: their foreign keys
+// are to the Tenant tombstone and to each other; the book, the ledger account
+// and people are plain ids.
+//
+// Reading any of this takes the restricted `erp.bank_view` key, which no role
+// carries: an OWNER grants it to a person (U20).
+
+/// One bank account of a book, tied to the one BANK control account of the
+/// ledger that keeps it. The IBAN (or local number) is encrypted and matched
+/// by its keyed hash; only its last four characters are kept in clear.
+model ErpBankAccount {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  /// Plain id of the book.
+  bookId             String
+  accountLabel       String
+  /// `IBAN` (checked) or `LOCAL`.
+  identifierKind     String
+  /// The IBAN or local account number (encrypted), normalised.
+  bankIdentifier     String
+  /// Its keyed hash: the same account is connected once per currency.
+  bankIdentifierHash String
+  bankIdentifierTail String
+  /// The currency the bank keeps the account in. Never changes.
+  currency           String
+  /// Plain id of the BANK control account that keeps it. Never changes.
+  ledgerAccountId    String
+  /// `ACTIVE` or `CLOSED` (final).
+  accountStatus      String    @default("ACTIVE")
+  closedAt           DateTime?
+  closedByUserId     String?
+  version            Int       @default(1)
+  createdByUserId    String
+  createdAt          DateTime  @default(now())
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  statements ErpBankStatement[]
+  movements  ErpBankMovement[]
+
+  @@index([tenantId, bookId, accountStatus])
+  @@index([tenantId, bankIdentifierHash])
+  @@index([tenantId, ledgerAccountId])
+  @@schema("public")
+}
+
+/// How one bank's statement file is read: its columns, date and number
+/// format. Configuration, edited in place; a statement keeps the hash of the
+/// mapping it was read under.
+model ErpBankStatementProfile {
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// Plain id of the book.
+  bookId          String
+  profileLabel    String
+  profileLabelKey String
+  /// The mapping (`BankFileMapping`), canonical.
+  mappingJson     Json
+  mappingHash     String
+  /// `ACTIVE` or `ARCHIVED`.
+  profileStatus   String   @default("ACTIVE")
+  version         Int      @default(1)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, bookId, profileStatus])
+  @@schema("public")
+}
+
+/// One statement of a bank account as received, from a file or a feed page:
+/// its days, its opening and closing balances and what moved between them.
+/// Opening plus credits less debits is the closing balance (CHECK), and the
+/// lines sum to them (checked at commit). Written once.
+model ErpBankStatement {
+  id               String   @id @default(cuid())
+  tenantId         String
+  /// Plain id of the book.
+  bookId           String
+  bankAccountId    String
+  /// `FILE` or `FEED`.
+  statementSource  String
+  /// The command that imported it, unique per account, and what it asked for.
+  statementKey     String
+  commandHash      String
+  /// SHA-256 of the source, account, days, balances and lines: the same
+  /// content from the same source is one statement.
+  contentHash      String
+  /// Plain id of the mapping profile a file was read with, and its hash then.
+  profileId        String?
+  mappingHash      String?
+  fileSha256       String?
+  /// Plain id of the feed connection a page came through.
+  feedConnectionId String?
+  periodFrom       DateTime @db.Date
+  periodTo         DateTime @db.Date
+  currency         String
+  openingMinor     Int
+  closingMinor     Int
+  /// Sums of the lines in and out, both positive.
+  creditMinor      Int
+  debitMinor       Int
+  lineCount        Int
+  importedByUserId String
+  createdAt        DateTime @default(now())
+
+  tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account ErpBankAccount         @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
+  lines   ErpBankStatementLine[]
+
+  @@unique([tenantId, bankAccountId, statementKey])
+  @@unique([tenantId, bankAccountId, contentHash])
+  @@index([bankAccountId])
+  @@index([tenantId, bankAccountId, periodTo])
+  @@schema("public")
+}
+
+/// One line of a statement, exactly as the bank wrote it, and which movement
+/// it is: a NEW one, the SAME one another statement already carried (stable
+/// evidence only), or not yet known (REVIEW) until a person says.
+model ErpBankStatementLine {
+  id                    String    @id @default(cuid())
+  tenantId              String
+  statementId           String
+  /// Plain id of the bank account (the statement's).
+  bankAccountId         String
+  lineNo                Int
+  bookingDay            DateTime  @db.Date
+  valueDay              DateTime  @db.Date
+  /// Positive into the account, negative out of it.
+  signedMinor           Int
+  currency              String
+  /// The bank's own id for the transaction, when it gives one.
+  externalTransactionId String?
+  paymentReference      String?
+  /// The balance the bank printed after the line, when it does.
+  balanceAfterMinor     Int?
+  /// The bank's description (encrypted).
+  bankNarrative         String?
+  /// The other party as the bank names it (encrypted), and its account
+  /// (encrypted) with its keyed hash and last four characters.
+  payerText             String?
+  payerIdentifier       String?
+  payerIdentifierHash   String?
+  payerIdentifierTail   String?
+  /// The line as it stood in the file or feed (encrypted).
+  originalLineText      String
+  /// `NEW`, `SAME` or `REVIEW`.
+  lineState             String
+  /// Why it waits in review (a closed code).
+  reviewCode            String?
+  /// Plain id of the movement it may be, while in review.
+  candidateMovementId   String?
+  movementId            String?
+  /// What a person decided for a REVIEW line (`SAME` or `DISTINCT`), once.
+  identityDecision      String?
+  decidedByUserId       String?
+  decidedAt             DateTime?
+  createdAt             DateTime  @default(now())
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  statement ErpBankStatement @relation(fields: [statementId], references: [id], onDelete: NoAction)
+  movement  ErpBankMovement? @relation(fields: [movementId], references: [id], onDelete: NoAction)
+
+  @@unique([statementId, lineNo])
+  @@index([tenantId, bankAccountId, bookingDay])
+  @@index([tenantId, bankAccountId, lineState])
+  @@index([movementId])
+  @@schema("public")
+}
+
+/// One real transaction on a bank account, kept once however many statements
+/// carry it. Two of the same day and amount are two movements unless stable
+/// evidence says they are one. Written once; what it paid is a match's.
+model ErpBankMovement {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  /// Plain id of the book.
+  bookId                String
+  bankAccountId         String
+  /// Plain id of the line that first carried it (its texts are read there).
+  firstLineId           String
+  firstSource           String
+  bookingDay            DateTime @db.Date
+  valueDay              DateTime @db.Date
+  signedMinor           Int
+  currency              String
+  externalTransactionId String?
+  paymentReference      String?
+  createdAt             DateTime @default(now())
+
+  tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account ErpBankAccount         @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
+  lines   ErpBankStatementLine[]
+
+  @@unique([tenantId, firstLineId])
+  @@index([bankAccountId])
+  @@index([tenantId, bankAccountId, bookingDay])
+  @@index([tenantId, bookId, bookingDay])
+  @@schema("public")
+}

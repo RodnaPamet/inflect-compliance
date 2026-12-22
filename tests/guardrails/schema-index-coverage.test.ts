@@ -789,6 +789,21 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/open-items.ts::runErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
         'deliveryStatus, ORDER BY createdAt, take 200), served by [tenantId, bookId, createdAt] and the unique ' +
         '[tenantId, openItemId, reminderStage].',
+    ErpBankAccount:
+        'usecases/erp/bank-accounts.ts lists one book\'s bank accounts (equality on tenantId and bookId, optionally status, ' +
+        'take 200), served by [tenantId, bookId, accountStatus]: a book keeps at most 50 live ones.',
+    ErpBankStatementProfile:
+        'usecases/erp/bank-accounts.ts lists one book\'s live mapping profiles (equality on tenantId, bookId and status, ' +
+        'take 50), served by [tenantId, bookId, profileStatus].',
+    ErpBankStatement:
+        'usecases/erp/bank-statements.ts lists one account\'s statements (equality on tenantId and bankAccountId, ORDER BY ' +
+        'periodTo DESC, paged), served by [tenantId, bankAccountId, periodTo].',
+    ErpBankStatementLine:
+        'usecases/erp/bank-statements.ts reads one statement\'s lines (statementId, ORDER BY lineNo), served by the unique ' +
+        '[statementId, lineNo], and one account\'s lines in review, served by [tenantId, bankAccountId, lineState].',
+    ErpBankMovement:
+        'usecases/erp/bank-statements.ts reads one account\'s transactions around a statement\'s days (equality on tenantId ' +
+        'and bankAccountId, a bookingDay range), served by [tenantId, bankAccountId, bookingDay].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

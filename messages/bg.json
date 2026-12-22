@@ -21864,7 +21864,14 @@
       "ERP_DISPUTE_RAISED": "Оспорена открита позиция",
       "ERP_DISPUTE_RESOLVED": "Разрешен спор по открита позиция",
       "ERP_DUE_REMINDERS_QUEUED": "Подготвени напомняния за падеж",
-      "ERP_DUE_REMINDERS_WITHDRAWN": "Оттеглени напомняния за падеж"
+      "ERP_DUE_REMINDERS_WITHDRAWN": "Оттеглени напомняния за падеж",
+      "ERP_BANK_ACCOUNT_CONNECTED": "Свързана банкова сметка",
+      "ERP_BANK_ACCOUNT_RENAMED": "Преименувана банкова сметка",
+      "ERP_BANK_ACCOUNT_CLOSED": "Закрита банкова сметка",
+      "ERP_BANK_PROFILE_SAVED": "Запазен профил за четене на извлечения",
+      "ERP_BANK_PROFILE_ARCHIVED": "Архивиран профил за четене на извлечения",
+      "ERP_BANK_STATEMENT_IMPORTED": "Импортирано банково извлечение",
+      "ERP_BANK_LINE_DECIDED": "Решение по ред от банково извлечение"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22341,7 +22348,12 @@
       "erp_supplier_bill": "Входяща фактура",
       "erp_allocation": "Съпоставяне на открити позиции",
       "erp_open_item_dispute": "Спор по открита позиция",
-      "erp_due_reminder": "Напомняне за падеж"
+      "erp_due_reminder": "Напомняне за падеж",
+      "erp_bank_account": "Банкова сметка",
+      "erp_bank_statement_profile": "Профил за четене на извлечения",
+      "erp_bank_statement": "Банково извлечение",
+      "erp_bank_statement_line": "Ред от банково извлечение",
+      "erp_bank_movement": "Банкова транзакция"
     }
   },
   "workspaceText": {

@@ -17,7 +17,8 @@
  * - `filings_manage` keeps the НАП authority register, only as a person.
  *
  * Payroll stays the restricted `erp.payroll_view` key (P22), which no role
- * carries.
+ * carries. So does the bank: everything about a bank account (P20) also takes
+ * `erp.bank_view` (`assertErpBank`).
  */
 import { createHash } from 'node:crypto';
 import type { RequestContext } from '@/app-layer/types';
@@ -77,6 +78,28 @@ export function isErpPerson(ctx: RequestContext): boolean {
 /** `assertErp`, then the caller must be a person (`ERP_PERSON_REQUIRED`). */
 export async function assertErpPerson(ctx: RequestContext, key: ErpAccountingKey, entity = 'ErpRecord', entityId = '-'): Promise<void> {
     await assertErp(ctx, key, entity, entityId);
+    if (!isErpPerson(ctx)) {
+        await recordErpDenial(ctx, entity, entityId, 'ERP_PERSON_REQUIRED');
+        throw forbidden('Only a person signed in can do this.', { reason: 'ERP_PERSON_REQUIRED' });
+    }
+}
+
+/**
+ * The restricted bank key (P20; U20) beside `erp_accounting.<key>`. No role,
+ * API key or agent grant carries `erp.bank_view`: an OWNER gives it to a
+ * person.
+ */
+export async function assertErpBank(ctx: RequestContext, key: ErpAccountingKey, entity = 'ErpBankAccount', entityId = '-'): Promise<void> {
+    await assertErp(ctx, key, entity, entityId);
+    if (ctx.appPermissions?.erp?.bank_view !== true) {
+        await recordErpDenial(ctx, entity, entityId, 'ERP_BANK_VIEW_REQUIRED');
+        throw forbidden('You do not have access to bank data.', { reason: 'ERP_BANK_VIEW_REQUIRED' });
+    }
+}
+
+/** `assertErpBank`, then the caller must be a person. */
+export async function assertErpBankPerson(ctx: RequestContext, key: ErpAccountingKey, entity = 'ErpBankAccount', entityId = '-'): Promise<void> {
+    await assertErpBank(ctx, key, entity, entityId);
     if (!isErpPerson(ctx)) {
         await recordErpDenial(ctx, entity, entityId, 'ERP_PERSON_REQUIRED');
         throw forbidden('Only a person signed in can do this.', { reason: 'ERP_PERSON_REQUIRED' });

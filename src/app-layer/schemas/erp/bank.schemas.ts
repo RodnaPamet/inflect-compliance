@@ -1,0 +1,82 @@
+/**
+ * Request schemas for bank accounts, statement files and lines in review
+ * (Inflect Business P20.1). Strict: anything not named here is a 400, never
+ * ignored. Balances are signed decimal text.
+ */
+import { z } from 'zod';
+import {
+    BANK_FILE_AMOUNT_STYLES,
+    BANK_FILE_COLUMNS,
+    BANK_FILE_DATE_FORMATS,
+    BANK_FILE_DELIMITERS,
+    BANK_FILE_ENCODINGS,
+} from '@/lib/erp/bank-file';
+
+/** The largest statement upload, form fields included. */
+export const ERP_BANK_UPLOAD_MAX_BYTES = 2 * 1024 * 1024 + 64 * 1024;
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const id = z.string().min(1).max(64);
+const label = z.string().min(1).max(80);
+const commandId = z.string().min(8).max(200);
+const version = z.number().int().min(1);
+const balance = z.string().min(1).max(24);
+
+export const ErpBankAccountBody = z
+    .object({
+        label,
+        identifierKind: z.enum(['IBAN', 'LOCAL']),
+        identifier: z.string().min(4).max(64),
+        currency: z.string().length(3),
+        ledgerAccountCode: z.string().min(1).max(32),
+    })
+    .strict();
+
+export const ErpBankAccountChangeBody = z
+    .object({ expectedVersion: version, label: label.optional(), close: z.literal(true).optional() })
+    .strict();
+
+export const ErpBankAccountsQuery = z
+    .object({ includeClosed: z.enum(['true', 'false']).transform((v) => v === 'true').optional() })
+    .strict();
+
+export const ErpBankMappingBody = z
+    .object({
+        delimiter: z.enum(BANK_FILE_DELIMITERS),
+        encoding: z.enum(BANK_FILE_ENCODINGS),
+        headerLine: z.number().int().min(1).max(50),
+        dateFormat: z.enum(BANK_FILE_DATE_FORMATS),
+        decimalSeparator: z.enum(['.', ',']),
+        amountStyle: z.enum(BANK_FILE_AMOUNT_STYLES),
+        debitIndicator: z.string().min(1).max(40).optional(),
+        columns: z.partialRecord(z.enum(BANK_FILE_COLUMNS), z.string().min(1).max(120)),
+    })
+    .strict();
+
+export const ErpBankProfileBody = z.object({ label, mapping: ErpBankMappingBody }).strict();
+
+export const ErpBankProfileChangeBody = z
+    .object({ expectedVersion: version, label: label.optional(), mapping: ErpBankMappingBody.optional(), archive: z.literal(true).optional() })
+    .strict();
+
+/** The fields beside the file of a statement upload. */
+export const ErpBankStatementFields = z
+    .object({
+        commandId,
+        profileId: id,
+        periodFrom: day,
+        periodTo: day,
+        opening: balance,
+        closing: balance,
+        /** `true` answers with what the import would record and writes nothing. */
+        preview: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+    })
+    .strict();
+
+export const ErpBankPageQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: id.optional() }).strict();
+
+export const ErpBankStatementQuery = z
+    .object({ limit: z.coerce.number().int().min(1).max(100).optional(), afterLine: z.coerce.number().int().min(0).max(5000).optional() })
+    .strict();
+
+export const ErpBankLineDecisionBody = z.object({ decision: z.enum(['SAME', 'DISTINCT']), movementId: id.optional() }).strict();

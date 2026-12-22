@@ -57,6 +57,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpAllocation: 'tests/integration/erp-open-items.test.ts',
     ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
     ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
+    ErpBankAccount: 'tests/integration/erp-bank-statements.test.ts',
+    ErpBankStatementProfile: 'tests/integration/erp-bank-statements.test.ts',
+    ErpBankStatement: 'tests/integration/erp-bank-statements.test.ts',
+    ErpBankStatementLine: 'tests/integration/erp-bank-statements.test.ts',
+    ErpBankMovement: 'tests/integration/erp-bank-statements.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

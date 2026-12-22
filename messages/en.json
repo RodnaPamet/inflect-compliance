@@ -21864,7 +21864,14 @@
       "ERP_DISPUTE_RAISED": "Open item disputed",
       "ERP_DISPUTE_RESOLVED": "Open item dispute resolved",
       "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued",
-      "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn"
+      "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn",
+      "ERP_BANK_ACCOUNT_CONNECTED": "Bank account connected",
+      "ERP_BANK_ACCOUNT_RENAMED": "Bank account renamed",
+      "ERP_BANK_ACCOUNT_CLOSED": "Bank account closed",
+      "ERP_BANK_PROFILE_SAVED": "Statement mapping profile saved",
+      "ERP_BANK_PROFILE_ARCHIVED": "Statement mapping profile archived",
+      "ERP_BANK_STATEMENT_IMPORTED": "Bank statement imported",
+      "ERP_BANK_LINE_DECIDED": "Bank statement line decided"
     },
     "entity": {
       "access_review": "Access review",
@@ -22341,7 +22348,12 @@
       "erp_supplier_bill": "Supplier bill",
       "erp_allocation": "Open item match",
       "erp_open_item_dispute": "Open item dispute",
-      "erp_due_reminder": "Due reminder"
+      "erp_due_reminder": "Due reminder",
+      "erp_bank_account": "Bank account",
+      "erp_bank_statement_profile": "Statement mapping profile",
+      "erp_bank_statement": "Bank statement",
+      "erp_bank_statement_line": "Bank statement line",
+      "erp_bank_movement": "Bank transaction"
     }
   },
   "workspaceText": {
