@@ -16,6 +16,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+// The two generators below live beside database reads this suite never makes.
+jest.mock('@/lib/prisma', () => ({ __esModule: true, default: {}, prisma: {} }));
+
+import { mintPeerInboundToken } from '@/lib/agentic/a2a/credential';
+import { mintPeerInvitationCode } from '@/lib/agentic/a2a/invitation';
+import { generateApiKey } from '@/lib/auth/api-key-auth';
+import { generateDeviceToken } from '@/lib/auth/device-token-auth';
+
 const SCRIPT = path.resolve(__dirname, '../../../scripts/detect-secrets.sh');
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 
@@ -218,6 +226,63 @@ describe('detect-secrets — secret classes', () => {
         const r = run(f);
         expect(r.status).toBe(1);
         expect(r.stdout).toMatch(/NPM Token/);
+    });
+
+    // Every value below is made up: a repeated alphabet behind a real prefix.
+    const body = (length: number) =>
+        'aB3dE5gH7jK9mN1pQ2sT4vW6yZ8'.repeat(4).slice(0, length);
+
+    it.each([
+        ['GitHub Fine-Grained Token', `github_pat_${body(22)}_${body(59)}`],
+        ['Google OAuth Client Secret', `GOCSPX-${body(28)}`],
+        ['Webhook Signing Secret', `whsec_${body(32)}`],
+        ['Webhook Signing Secret', `whsec_${body(30)}+/${body(11)}=`],
+    ])('flags a %s', (name, value) => {
+        const r = run(fixture('issued.ts', `const value = "${value}";`));
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain(name);
+    });
+
+    it.each([
+        ['a fine-grained token prefix in prose', 'tokens that start with github_pat_ are refused'],
+        ['a name that only begins like one', 'const github_pat_rotation_days = 90;'],
+        ['a client secret prefix as a hint', 'placeholder: "GOCSPX-..."'],
+        ['a webhook secret prefix as a hint', 'placeholder: "whsec_..."'],
+        ['a short made-up webhook value', 'const value = "whsec_from_env";'],
+        ['a longer word that ends like the prefix', `const value = "xwhsec_${body(32)}";`],
+    ])('passes %s', (_what, line) => {
+        const r = run(fixture('benign.ts', line));
+        expect({ status: r.status, stdout: r.stdout }).toMatchObject({ status: 0 });
+    });
+
+    describe('what this product issues', () => {
+        it.each([
+            ['an API key', () => generateApiKey().plaintext],
+            ['a peer token', () => mintPeerInboundToken().token],
+            ['a peer invitation', () => mintPeerInvitationCode().code],
+            ['a device token', () => generateDeviceToken().plaintext],
+            ['an exchanged MCP token', () => `ifxt_${body(180)}.${body(43)}`],
+            ['a SCIM token', () => `scim_${body(43)}`],
+            ['a trust center download token', () => `ictc_${body(48)}`],
+            ['a quote document link', () => `https://example.com/api/crm-quote-document/cql_${body(43)}`],
+            ['a booking link', () => `https://example.com/crm-booking/cbk_${body(43)}`],
+        ])('flags %s', (_what, mint) => {
+            const r = run(fixture('issued.ts', `const value = "${mint()}";`));
+            expect(r.status).toBe(1);
+            expect(r.stdout).toContain('Inflect Credential');
+        });
+
+        it.each([
+            ['a prefix in prose', 'a request carrying `Authorization: Bearer iflk_…` falls through'],
+            ['a short made-up key', 'const value = "iflk_unknown_key_that_does_not_exist";'],
+            ['an action name', 'const action = "scim_user_deactivated";'],
+            ['a name that only ends like one', `const value = "x_scim_${body(43)}";`],
+            // The intake form's id is public: it is in the page that embeds it.
+            ['a public form id', `const value = "cif_${body(22)}";`],
+        ])('passes %s', (_what, line) => {
+            const r = run(fixture('benign.ts', line));
+            expect({ status: r.status, stdout: r.stdout }).toMatchObject({ status: 0 });
+        });
     });
 });
 
