@@ -17,11 +17,18 @@
  * caught it is asking npm what the newest matching version is and
  * noticing the lockfile was behind.
  *
- * So this script reports two distinct kinds of drift:
+ * So this script reports these distinct kinds of drift:
  *
  *   LAGGING — a newer version EXISTS INSIDE the override's range but
  *             the lockfile hasn't picked it up. This is the hono shape.
- *             Fix: `npm update <pkg>` and commit the lockfile.
+ *             Fix: `npm update <pkg>` and commit the lockfile. Only a
+ *             release past the minimum age counts, because the weekly
+ *             job moves these without a person reading them
+ *             (`scripts/lib/release-age.js`).
+ *
+ *   SETTLING — the only newer versions inside the range are younger
+ *             than that minimum age. Nothing to do yet: the version
+ *             becomes LAGGING once it is old enough.
  *
  *   OUTSIDE — the newest release sits OUTSIDE the range (usually a new
  *             major). Not automatically actionable — the floor may be
@@ -78,11 +85,19 @@
  * it the endpoint allows 60 requests/hour, which one local run fits
  * inside but a busy CI runner may not — a rate-limited run degrades to
  * `skip` findings rather than false confidence.
+ *
+ * `PUBLISHED_BEFORE` fixes the release-age cutoff to one an earlier step
+ * computed, so a later re-check judges the same instant. It can only make
+ * the rule stricter.
  */
 import { readFileSync } from 'node:fs';
+import releaseAge from './lib/release-age.js';
+
+const { MIN_RELEASE_AGE_DAYS, newestReleasedBefore, parseCutoff } = releaseAge;
 
 const STRICT = process.argv.includes('--strict');
 const AS_JSON = process.argv.includes('--json');
+const CUTOFF = parseCutoff(process.env.PUBLISHED_BEFORE);
 
 const readJson = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
 
@@ -406,6 +421,16 @@ async function fetchVersions(name) {
     return Object.keys(body.versions ?? {}).filter((v) => parse(v)); // drop prereleases
 }
 
+/**
+ * When each version was published. Only the FULL document says, and it is
+ * large, so this is asked only for a package that has something newer.
+ */
+async function fetchPublishTimes(name) {
+    const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}`);
+    if (!res.ok) throw new Error(`registry ${res.status} for ${name}`);
+    return (await res.json()).time;
+}
+
 // ── advisory database ──────────────────────────────────────────────
 
 /**
@@ -703,14 +728,32 @@ for (const o of FRESHNESS_POPULATION) {
     }
 
     if (newestInRange && newestLocked && cmp(parse(newestLocked), parse(newestInRange)) < 0) {
-        findings.push({
-            level: 'lagging',
-            name: o.name,
-            spec: o.spec,
-            locked: newestLocked,
-            newestInRange,
-            note: `lockfile is behind a version the override already permits — run \`npm update ${o.name}\``,
-        });
+        let time;
+        try {
+            time = await fetchPublishTimes(o.name);
+        } catch (err) {
+            findings.push({ level: 'skip', name: o.name, note: `registry lookup failed: ${err.message}` });
+            continue;
+        }
+        const newer = inRange.filter((v) => cmp(parse(v), parse(newestLocked)) > 0);
+        const settled = newestReleasedBefore(newer, time, CUTOFF);
+        findings.push(settled
+            ? {
+                level: 'lagging',
+                name: o.name,
+                spec: o.spec,
+                locked: newestLocked,
+                newestInRange: settled,
+                note: `lockfile is behind a version the override already permits — run \`npm update ${o.name}\``,
+            }
+            : {
+                level: 'settling',
+                name: o.name,
+                spec: o.spec,
+                locked: newestLocked,
+                newestInRange,
+                note: `published ${time?.[newestInRange] ?? 'at an unknown time'}; proposed once it has been public for ${MIN_RELEASE_AGE_DAYS} days`,
+            });
     } else if (newestOverall && newestInRange && cmp(parse(newestOverall), parse(newestInRange)) > 0) {
         findings.push({
             level: 'outside',
@@ -859,6 +902,7 @@ if (AS_JSON) {
     const lagging = findings.filter((f) => f.level === 'lagging');
     const outside = findings.filter((f) => f.level === 'outside');
     const skipped = findings.filter((f) => f.level === 'skip');
+    const settling = findings.filter((f) => f.level === 'settling');
     const unanalysable = findings.filter((f) => f.level === 'unanalysable');
     const emptyRange = findings.filter((f) => f.level === 'empty-range');
     const advisoryIssues = findings.filter((f) => f.level === 'advisory');
@@ -894,6 +938,9 @@ if (AS_JSON) {
     for (const f of outside) {
         console.log(`::notice title=Override floor may be stale::${f.name} ${f.spec}: newest in range ${f.newestInRange}, newest overall ${f.newestOverall} — ${f.note}`);
     }
+    for (const f of settling) {
+        console.log(`::notice title=Override release still settling::${f.name} ${f.spec}: locked ${f.locked}, ${f.newestInRange} ${f.note}`);
+    }
     for (const f of skipped) {
         console.log(`::notice title=Override check skipped::${f.name} — ${f.note}`);
     }
@@ -916,12 +963,12 @@ if (AS_JSON) {
             lines.push('');
         }
 
-        if (!lagging.length && !outside.length) {
+        if (!lagging.length && !settling.length && !outside.length) {
             lines.push('Every override with an ANALYSABLE range is at the newest release that range permits.');
         } else {
             lines.push('| Package | Override | Locked | Newest in range | Newest overall | State |');
             lines.push('|---|---|---|---|---|---|');
-            for (const f of [...lagging, ...outside]) {
+            for (const f of [...lagging, ...settling, ...outside]) {
                 lines.push(`| \`${f.name}\` | \`${f.spec}\` | ${f.locked} | ${f.newestInRange ?? '—'} | ${f.newestOverall ?? '—'} | ${f.level} |`);
             }
         }

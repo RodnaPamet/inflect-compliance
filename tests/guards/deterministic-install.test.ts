@@ -21,6 +21,10 @@
  *      `engines.node`, and every workflow's `node-version` — local,
  *      CI, and release environments all install on the same runtime.
  *
+ *   4. A tool `npx` runs is either in `package-lock.json`, or named at
+ *      one exact version with a publish cut-off, because a tool outside
+ *      the lockfile is downloaded when the command runs.
+ *
  * Companion ratchet: `no-legacy-peer-deps.test.ts` (strict peer
  * resolution). Together they make the whole install surface
  * trustworthy. See `docs/dependency-policy.md`.
@@ -29,6 +33,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+import { compositeActions, workflowFiles } from '../helpers/workflows';
 
 const read = (rel: string) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 
@@ -76,6 +81,75 @@ const NPM_INSTALL = /\bnpm\s+(install|i|add)\b/;
 const PINNED_GLOBAL_INSTALL =
     /\bnpm\s+(install|i|add)\s+(-g|--global)\s+[@\w./-]+@\d+\.\d+\.\d+\b/;
 
+/** The commands `package.json` scripts, workflows and composite actions run. */
+function commandSurface(): { where: string; text: string }[] {
+    const surface: { where: string; text: string }[] = [];
+    for (const rel of repoRelativeFiles()) {
+        if (/^(packages\/[^/]+\/)?package\.json$/.test(rel)) {
+            const scripts = (JSON.parse(read(rel)).scripts ?? {}) as Record<string, string>;
+            for (const [name, text] of Object.entries(scripts)) {
+                surface.push({ where: `${rel} "${name}"`, text });
+            }
+        }
+    }
+    for (const { file, workflow } of workflowFiles()) {
+        for (const [job, body] of Object.entries(workflow.jobs ?? {})) {
+            for (const step of body.steps ?? []) {
+                if (step.run) surface.push({ where: `${file}:${job}`, text: step.run });
+            }
+        }
+    }
+    for (const { file, steps } of compositeActions()) {
+        for (const step of steps) if (step.run) surface.push({ where: file, text: step.run });
+    }
+    return surface;
+}
+
+/** Every command name `npm ci` puts in `node_modules/.bin`, read from the lockfile. */
+function lockedBins(): Set<string> {
+    const packages = JSON.parse(read('package-lock.json')).packages as Record<
+        string,
+        { bin?: string | Record<string, string> }
+    >;
+    const bins = new Set<string>();
+    for (const [at, entry] of Object.entries(packages)) {
+        const name = /^node_modules\/((?:@[^/]+\/)?[^/]+)$/.exec(at)?.[1];
+        if (!name || !entry.bin) continue;
+        const named = typeof entry.bin === 'string' ? [name.split('/').pop() ?? name] : Object.keys(entry.bin);
+        for (const bin of named) bins.add(bin);
+    }
+    return bins;
+}
+
+/** Each `npx` call in a script: its flags, and the tool it names. */
+function npxCalls(text: string): { flags: string[]; tool: string }[] {
+    return text
+        .replace(/\\\n/g, ' ')
+        .split(/\n|&&|\|\||;(?=\s)|\|/)
+        .map(stripComment)
+        .flatMap((command) => {
+            const words = command.trim().split(/\s+/);
+            const at = words.indexOf('npx');
+            if (at === -1) return [];
+            const rest = words.slice(at + 1);
+            const tool = rest.findIndex((w) => !w.startsWith('-'));
+            return tool === -1 ? [] : [{ flags: rest.slice(0, tool), tool: rest[tool] }];
+        });
+}
+
+/** Why this call can run something the lockfile does not decide, or null. */
+function npxRefusal(call: { flags: string[]; tool: string }, bins: Set<string>): string | null {
+    if (bins.has(call.tool) || call.flags.includes('--no-install')) return null;
+    if (!/^(@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+$/.test(call.tool)) {
+        return `${call.tool} is not in package-lock.json and names no exact version`;
+    }
+    // The version fixes the tool and nothing it depends on; the date fixes those.
+    if (!call.flags.some((f) => /^--before=\d{4}-\d{2}-\d{2}$/.test(f))) {
+        return `${call.tool} has no --before=<date>, so what it depends on is resolved afresh`;
+    }
+    return null;
+}
+
 describe('deterministic install model', () => {
     it('every install path uses `npm ci`, never `npm install`', () => {
         const offenders: string[] = [];
@@ -107,6 +181,37 @@ describe('deterministic install model', () => {
             /\bnpm\s+ci\b/.test(read(rel)),
         );
         expect(usesCi).toBe(true);
+    });
+
+    it('a tool npx runs is in the lockfile, or fixed by a version and a date', () => {
+        const bins = lockedBins();
+        const calls = commandSurface().flatMap(({ where, text }) =>
+            npxCalls(text).map((call) => ({ where, call })));
+        // Not vacuous: the scripts really are read, and really do use npx.
+        expect(calls.length).toBeGreaterThan(20);
+        expect(
+            calls.flatMap(({ where, call }) => {
+                const why = npxRefusal(call, bins);
+                return why === null ? [] : [`${where}: ${why}`];
+            }),
+        ).toEqual([]);
+    });
+
+    it.each([
+        ['npx jest --runInBand', true],
+        ['npx --yes some-tool', false],
+        ['npx some-tool --flag', false],
+        ['npx --yes some-tool@latest', false],
+        ['npx --yes some-tool@1.2.3', false],
+        ['npx --yes --before=2026-01-01 some-tool@^1.2.3', false],
+        ['npx --yes --before=2026-01-01 some-tool@1.2.3', true],
+        ['npx --yes --before=2026-01-01 @scope/some-tool@1.2.3', true],
+        ['npx --no-install some-tool', true],
+        ['echo ready && npx --yes some-tool', false],
+    ])('judges `%s`', (command, allowed) => {
+        const calls = npxCalls(command);
+        expect(calls).toHaveLength(1);
+        expect(npxRefusal(calls[0], new Set(['jest'])) === null).toBe(allowed);
     });
 
     it('package.json declares an engines policy (node + npm)', () => {

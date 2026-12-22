@@ -156,7 +156,7 @@ describe('3. the workflow', () => {
         'run-name'?: string;
         on: { push?: { branches: string[]; paths: string[] }; workflow_dispatch?: { inputs: Record<string, unknown> } };
         permissions: Record<string, string>;
-        jobs: Record<string, { env: Record<string, string>; steps: Step[] }>;
+        jobs: Record<string, { if?: string; env: Record<string, string>; outputs?: Record<string, string>; permissions?: Record<string, string>; steps: Step[] }>;
     }
     const RERUN = '.github/workflows/rag-eval-on-revision.yml';
     const rerun = yaml.load(read(RERUN)) as Workflow;
@@ -253,11 +253,20 @@ describe('3. the workflow', () => {
         const secrets = [...read(RERUN).matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
         expect(new Set(secrets)).toEqual(new Set(['GITHUB_TOKEN']));
         // Dispatching a workflow needs `actions: write`.
-        expect(rerun.permissions).toEqual({ contents: 'read', actions: 'read', issues: 'write' });
+        expect(rerun.permissions).toEqual({ contents: 'read', actions: 'read' });
         expect(job).not.toHaveProperty('permissions');
-        const writes = job.steps.filter((s) => /gh issue (create|comment|edit)/.test(s.run ?? ''));
-        expect(writes).toHaveLength(1);
-        expect(writes[0].if).toBe("steps.decide.outputs.decision == 'STALE'");
+        const writes = (steps: typeof job.steps) => steps.filter((s) => /gh issue (create|comment|edit)/.test(s.run ?? ''));
+        expect(writes(job.steps)).toEqual([]);
+        // The issue is a job of its own, given the decision and the key and nothing else.
+        const { issue } = rerun.jobs;
+        expect(writes(issue.steps)).toHaveLength(1);
+        expect(issue.permissions).toEqual({ issues: 'write' });
+        expect(issue.if).toBe("needs.decide.outputs.decision == 'STALE'");
+        expect(job.outputs).toEqual({
+            decision: '${{ steps.decide.outputs.decision }}',
+            key: '${{ steps.decide.outputs.key }}',
+        });
+        expect(writes(issue.steps)[0].env!.KEY).toBe('${{ needs.decide.outputs.key }}');
     });
 
     // ── The two steps, run with a stand-in `gh` and `npx` ──
@@ -304,7 +313,7 @@ describe('3. the workflow', () => {
     }
     const later = new Date('2026-12-21T12:00:00Z');
 
-    const say = job.steps.find((s) => /gh issue create/.test(s.run ?? ''))!;
+    const say = rerun.jobs.issue.steps.find((s) => /gh issue create/.test(s.run ?? ''))!;
     const TITLE = `Ragas measurement due: ${KEY}`;
 
     run('opens one issue a key, and none while one stands, open or closed', () => {

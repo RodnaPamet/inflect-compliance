@@ -127,11 +127,14 @@ describe('the workflow', () => {
         on: Record<string, unknown>;
         permissions: Record<string, string>;
         env: Record<string, string>;
+        jobs: Record<string, { permissions?: Record<string, string> }>;
     };
 
     it('runs nightly and by hand, reads the code and writes only its regression issue (Phase 3.1)', () => {
         expect(Object.keys(wf.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
-        expect(wf.permissions).toEqual({ contents: 'read', issues: 'write' });
+        expect(wf.permissions).toEqual({ contents: 'read' });
+        expect(wf.jobs.docling.permissions).toBeUndefined();
+        expect(wf.jobs.issue.permissions).toEqual({ issues: 'write' });
     });
 
     it('runs the service from a digest-pinned image', () => {

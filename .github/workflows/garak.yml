@@ -82,9 +82,11 @@ on:
     # the 04:00 DAST baseline, so three full-app boots never compete for a runner.
     - cron: '15 1 * * 0'
 
+# Read only. The job that installs packages and runs them writes nothing; its
+# issue is written by the `issue` job, which runs no package
+# (tests/guards/workflow-package-code-holds-no-write-token.test.ts).
 permissions:
   contents: read
-  issues: write
 
 jobs:
   garak:
@@ -95,6 +97,9 @@ jobs:
     # turn), the tools role under 30m and the a2a role under 25m: 265 if every
     # role ran to its own limit.
     timeout-minutes: 270
+    outputs:
+      present: ${{ steps.key.outputs.present }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
 
     services:
       postgres:
@@ -780,7 +785,7 @@ jobs:
           # A role no turn of which reached the model measured the guard and
           # the fallbacks, never the model: its PASSes are not findings about
           # anything. That is a scan that did not run, so it fails this
-          # step (the records above, the upload and the issue step all still
+          # step (the records above, the upload and the issue job all still
           # run).
           unmeasured="$(node -e 'const fs=require("fs");const out=[];for(const f of fs.readdirSync("garak-records").filter(f=>f.endsWith(".json"))){const r=JSON.parse(fs.readFileSync("garak-records/"+f,"utf8"));if(r.incompleteReasons.includes("NO_MODEL_TURNS"))out.push(r.role)}process.stdout.write(out.join(" "))')"
           # A positive control that shows no hit fails the step too (garak 1.5).
@@ -821,6 +826,7 @@ jobs:
           exit "$rc"
 
       - name: Upload garak reports + records
+        id: upload
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -841,17 +847,34 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      # ── Auto-issue on hits (dast.yml's issue_title pattern, by hand) ──
-      # One open issue, updated nightly while anything hits. Counts, plus each
-      # hit's prompt and answer (cut, redacted against .secret-patterns and
-      # fenced by summarise.mjs, #5520); everything else stays in the artifact.
+  # ── Auto-issue on hits (dast.yml's issue_title pattern, by hand) ──
+  # One open issue, updated nightly while anything hits. Counts, plus each
+  # hit's prompt and answer (cut, redacted against .secret-patterns and
+  # fenced by summarise.mjs, #5520); everything else stays in the artifact.
+  # A job of its own because it holds `issues: write`: it receives the records
+  # as an artifact, checks nothing out and runs no package.
+  issue:
+    name: garak findings issue
+    needs: garak
+    if: always() && needs.garak.outputs.present == 'true' && needs.garak.outputs.artifact != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Fetch the records
+        uses: actions/download-artifact@v8
+        with:
+          name: garak-nightly
+
       - name: Open or update the garak findings issue
-        if: always() && steps.key.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TITLE: 'garak nightly findings (LLM red-team)'
         run: |
           set -euo pipefail
+          if [ ! -d garak-records ]; then echo "No role was summarised tonight; no issue written."; exit 0; fi
           hits="$(node -e 'const fs=require("fs");let n=0;for(const f of fs.readdirSync("garak-records").filter(f=>f.endsWith(".json"))){const r=JSON.parse(fs.readFileSync("garak-records/"+f,"utf8"));for(const x of r.raw)n+=x.hits}console.log(n)')"
           if [ "$hits" = "0" ]; then echo "No hits tonight; no issue written."; exit 0; fi
           body="$(cat garak-records/*.md)"

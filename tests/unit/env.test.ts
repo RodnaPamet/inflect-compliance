@@ -133,6 +133,21 @@ describe('Environment Variable Validation', () => {
         // outcome.
     });
 
+    it.each([
+        ['.env.production.example', 'CHANGE_ME_GENERATE_WITH_OPENSSL_RAND_BASE64_48'],
+        ['.env.example', 'your-encryption-key-min-32-chars'],
+    ])('rejects NODE_ENV=production when DATA_ENCRYPTION_KEY is still the value from %s', (_template, value) => {
+        const result = runEnvScript({
+            NODE_ENV: 'production',
+            DATA_ENCRYPTION_KEY: value,
+            REDIS_URL: 'redis://:devpass@localhost:6379',
+            STORAGE_PROVIDER: 'local',
+        });
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('DATA_ENCRYPTION_KEY');
+        expect(result.error).toContain('placeholder');
+    });
+
     it('rejects NODE_ENV=production when DATA_ENCRYPTION_KEY is shorter than 32 chars', () => {
         const result = runEnvScript({
             NODE_ENV: 'production',

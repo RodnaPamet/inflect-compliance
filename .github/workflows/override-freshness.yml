@@ -53,7 +53,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: override-freshness
@@ -64,11 +63,17 @@ jobs:
     name: "Override freshness (lockfile vs registry)"
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
     outputs:
       lagging: ${{ steps.check.outputs.lagging }}
       names: ${{ steps.check.outputs.names }}
+      cutoff: ${{ steps.cutoff.outputs.cutoff }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -81,6 +86,16 @@ jobs:
       - name: Self-test the comparators
         run: node scripts/check-override-freshness.mjs --self-test
 
+      # One instant for the whole run. A release that turns seven days old
+      # between this job and the next would otherwise be too new here and
+      # lagging there.
+      - name: Fix the release-age cutoff
+        id: cutoff
+        run: |
+          cutoff="$(node scripts/check-lockfile-release-age.mjs --print-cutoff)"
+          echo "versions published after $cutoff are too new to propose"
+          echo "cutoff=$cutoff" >> "$GITHUB_OUTPUT"
+
       # No `npm ci` — the script reads package.json + package-lock.json
       # directly and talks to the registry over fetch. Installing the
       # tree would add minutes and change nothing it looks at.
@@ -92,6 +107,7 @@ jobs:
           # checks degrade to `skip` findings — green for the wrong
           # reason, the failure mode this whole job exists to prevent.
           GITHUB_TOKEN: ${{ github.token }}
+          PUBLISHED_BEFORE: ${{ steps.cutoff.outputs.cutoff }}
         run: |
           node scripts/check-override-freshness.mjs --json > findings.json
           node scripts/check-override-freshness.mjs
@@ -177,6 +193,7 @@ jobs:
                 '## Lockfile behind its own override range',
                 '',
                 'One or more `overrides` entries permit a newer version than the lockfile carries.',
+                'A version is listed only once it has been public for seven days.',
                 '',
                 'This is the shape that let `hono` sit on a vulnerable 4.12.25 while pinned `^4.12.23`:',
                 'the range admitted the fix, but nothing pulled it in.',
@@ -241,18 +258,23 @@ jobs:
   #  past a pinned major, and those stay in the tracking issue with its
   #  FLOOR-STALE-UNTIL deferrals.
   #
-  #  IDENTITY. The PR is opened with the release App's token when it is
-  #  configured, for the reason the Release identity docblock in
-  #  release.yml gives: a pull request opened with GITHUB_TOKEN triggers
-  #  no workflows, so it would arrive with zero checks and could never
-  #  satisfy the required set. Without the app this job still opens the
-  #  PR and says so in an annotation, because a PR a human must nudge is
-  #  better than a weekly issue nobody acts on.
+  #  TWO JOBS, so that nothing resolving packages can write to the
+  #  repository. `update` decides the new lockfile: it holds a read-only
+  #  token, keeps no credentials on disk, installs nothing and runs no
+  #  package's scripts. `propose` opens the pull request: it holds the
+  #  tokens and runs no npm. What passes between them is one lockfile,
+  #  and `propose` checks again that it is the only file that changed.
   #
-  #  It REFUSES rather than pushes when anything is not as expected:
-  #  a file other than the lockfile moved, production vulnerabilities got
-  #  worse, or the re-check cannot vouch for itself. A silent bad bump is
-  #  worse than the drift it fixes.
+  #  AGE. A version is proposed only once it has been public for seven
+  #  days (`scripts/lib/release-age.js`), and that holds for everything
+  #  the move brings in, not only the package that was asked for. This
+  #  pull request merges itself, so the wait is the review.
+  #
+  #  It REFUSES rather than proposes when anything is not as expected:
+  #  a file other than the lockfile moved, a version is too new or its
+  #  age cannot be read, production vulnerabilities got worse, or the
+  #  re-check cannot vouch for itself. A silent bad bump is worse than
+  #  the drift it fixes.
   # ───────────────────────────────────────────────────────────────
   update:
     name: "Move the lagging lockfile entries"
@@ -261,53 +283,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
+    outputs:
+      moved: ${{ steps.diff.outputs.moved }}
     steps:
-      - name: Mint release-bot token
-        id: token
-        if: vars.RELEASE_APP_ID != ''
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-
-      - name: Warn when the PR will arrive with no checks
-        if: vars.RELEASE_APP_ID == ''
-        run: |
-          echo "::warning title=Lockfile PR will have no checks::RELEASE_APP_ID is unset, so this PR is opened as github-actions[bot]. A pull request opened with GITHUB_TOKEN triggers no workflows, so its required checks will be ABSENT and it cannot merge until somebody pushes to the branch or reopens it. See the identity docblock above."
-
       - uses: actions/checkout@v7
         with:
-          token: ${{ steps.token.outputs.token || github.token }}
+          persist-credentials: false
 
-      # The shared action, for its RETRIED `npm ci` — a transient registry
-      # ECONNRESET must not fail this job, and the retry is deliberately kept
-      # in one place (`tests/guards/ci-flake-hardening.test.ts` refuses a bare
-      # `run: npm ci` anywhere in `.github/`). It installs the lockfile AS
-      # COMMITTED, so the audit below is of the tree main actually carries
-      # rather than of a half-installed one. The Prisma client it also
-      # generates is not needed here and writes only into `node_modules`, so
-      # it cannot reach the lockfile-only diff this job is allowed to push.
-      - name: Install from the lockfile
-        uses: ./.github/actions/setup-node-prisma
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
 
+      # `npm audit` reads the lockfile, so nothing has to be installed to
+      # compare the tree main carries with the one proposed.
       - name: Production audit before
         run: |
-          npm audit --omit=dev --json > audit-before.json || true
+          npm audit --package-lock-only --omit=dev --json > audit-before.json || true
           node -e "
             const m=require('./audit-before.json').metadata.vulnerabilities;
             console.log('before: '+JSON.stringify(m));
           "
 
+      # `--package-lock-only` writes the lockfile and no node_modules, and
+      # `--ignore-scripts` runs no package's install scripts. `--before` is
+      # the release-age rule applied while npm resolves; the step after the
+      # re-check applies it again to what npm actually wrote.
       - name: Move the lagging entries
         env:
           NAMES: ${{ needs.freshness.outputs.names }}
+          CUTOFF: ${{ needs.freshness.outputs.cutoff }}
         run: |
-          echo "npm update $NAMES"
-          npm update $NAMES
+          echo "npm update $NAMES, versions published before $CUTOFF"
+          npm update --package-lock-only --ignore-scripts --before="$CUTOFF" $NAMES
 
       # The re-check has to vouch for ITSELF. A run whose registry lookups
       # were rate-limited reports every package clean, which is the
@@ -324,6 +332,7 @@ jobs:
       - name: Re-check, and refuse a result that cannot vouch for itself
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          PUBLISHED_BEFORE: ${{ needs.freshness.outputs.cutoff }}
         run: |
           node scripts/check-override-freshness.mjs --json > after.json
           node -e "
@@ -341,9 +350,18 @@ jobs:
             }
           "
 
+      # Every version the new lockfile has and main's does not, transitive
+      # ones included, from the registry's own publish times.
+      - name: Refuse a version younger than the minimum release age
+        env:
+          PUBLISHED_BEFORE: ${{ needs.freshness.outputs.cutoff }}
+        run: |
+          git show HEAD:package-lock.json > lock-before.json
+          node scripts/check-lockfile-release-age.mjs lock-before.json package-lock.json
+
       - name: Production audit after, and refuse a worse one
         run: |
-          npm audit --omit=dev --json > audit-after.json || true
+          npm audit --package-lock-only --omit=dev --json > audit-after.json || true
           node -e "
             const sev = ['critical','high','moderate','low'];
             const b = require('./audit-before.json').metadata.vulnerabilities;
@@ -364,21 +382,92 @@ jobs:
       # a changed `package.json` would be a floor move, which is a
       # decision this job is explicitly not allowed to make.
       - name: Refuse any file but the lockfile
+        id: diff
         run: |
           changed="$(git diff --name-only)"
           echo "changed: ${changed:-nothing}"
           if [ -z "$changed" ]; then
             echo "::notice title=Nothing to do::npm update moved no lockfile entry."
-            echo "empty=1" >> "$GITHUB_ENV"
             exit 0
           fi
           if [ "$changed" != "package-lock.json" ]; then
             echo "::error title=Unexpected file changed::$changed"
             exit 1
           fi
+          echo "moved=true" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the lockfile to the job that proposes it
+        if: steps.diff.outputs.moved == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: override-freshness-lockfile
+          path: |
+            package-lock.json
+            audit-line.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  # ───────────────────────────────────────────────────────────────
+  #  Open the pull request for the lockfile `update` decided.
+  #
+  #  IDENTITY. The PR is opened with the release App's token when it is
+  #  configured, for the reason the Release identity docblock in
+  #  release.yml gives: a pull request opened with GITHUB_TOKEN triggers
+  #  no workflows, so it would arrive with zero checks and could never
+  #  satisfy the required set. Without the app this job still opens the
+  #  PR and says so in an annotation, because a PR a human must nudge is
+  #  better than a weekly issue nobody acts on.
+  #
+  #  This job runs git and gh and nothing else. Adding an npm command, or
+  #  an action that installs packages, would put package code beside the
+  #  token (`tests/guards/workflow-package-code-holds-no-write-token.test.ts`).
+  # ───────────────────────────────────────────────────────────────
+  propose:
+    name: "Propose the moved lockfile"
+    needs: [freshness, update]
+    if: needs.update.outputs.moved == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Fetch the moved lockfile
+        uses: actions/download-artifact@v8
+        with:
+          name: override-freshness-lockfile
+          path: proposal
+
+      # Checked again here, because this is the job that pushes: an artifact
+      # that is not a lockfile, or one identical to main's, stops now.
+      - name: Take the lockfile, and nothing else
+        run: |
+          jq -e '.lockfileVersion and .packages' proposal/package-lock.json > /dev/null
+          cp proposal/package-lock.json package-lock.json
+          changed="$(git diff --name-only)"
+          if [ "$changed" != "package-lock.json" ]; then
+            echo "::error title=Unexpected change::${changed:-nothing changed}"
+            exit 1
+          fi
+
+      - name: Mint release-bot token
+        id: token
+        if: vars.RELEASE_APP_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Warn when the PR will arrive with no checks
+        if: vars.RELEASE_APP_ID == ''
+        run: |
+          echo "::warning title=Lockfile PR will have no checks::RELEASE_APP_ID is unset, so this PR is opened as github-actions[bot]. A pull request opened with GITHUB_TOKEN triggers no workflows, so its required checks will be ABSENT and it cannot merge until somebody pushes to the branch or reopens it. See the identity docblock above."
 
       - name: Open or update the pull request
-        if: env.empty != '1'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token || github.token }}
           NAMES: ${{ needs.freshness.outputs.names }}
@@ -387,9 +476,12 @@ jobs:
           set -euo pipefail
           BRANCH=deps/override-freshness
           TITLE="chore(deps): move the lagging overrides to the newest version in range"
-          AUDIT_LINE="$(cat audit-line.txt)"
+          AUDIT_LINE="$(cat proposal/audit-line.txt)"
           git config user.name  "override-freshness"
           git config user.email "override-freshness@users.noreply.github.com"
+          # git asks gh for the credential, and gh reads this step's GH_TOKEN,
+          # so the token is never written to the checkout.
+          gh auth setup-git
 
           # The message goes through a file rather than `-m`: this `run:` block
           # is indented in the YAML, so an inline multi-line string carries
@@ -428,6 +520,7 @@ jobs:
             "Checked in that run, before this pull request existed:" \
             "" \
             "- the freshness re-check reports **0 lagging**, on a run with **0 registry skips** — a rate-limited lookup is refused rather than read as clean" \
+            "- every version it brings in, transitive ones included, has been public for at least seven days" \
             "- production \`npm audit\`: $AUDIT_LINE" \
             "- \`package-lock.json\` is the only file changed; any other file fails the job instead of being pushed" \
             "" \
@@ -460,9 +553,10 @@ jobs:
       #      no staging stage (`docs/change-management-policy.md`), so the
       #      bump ships.
       #
-      #  What stands in front of that is this job's own three refusals — 0
-      #  lagging on a run with 0 registry skips, a production audit no worse
-      #  at any severity, a diff of exactly `package-lock.json` — plus the
+      #  What stands in front of that is the `update` job's own four
+      #  refusals — 0 lagging on a run with 0 registry skips, every version
+      #  it brings in public for seven days, a production audit no worse at
+      #  any severity, a diff of exactly `package-lock.json` — plus the
       #  seven required checks, which the queue RE-RUNS on its own candidate
       #  (so a bump that is green alone and red against a moved main is
       #  caught there rather than on main).
@@ -475,7 +569,6 @@ jobs:
       #  and the reason the annotation above matters.
       # ───────────────────────────────────────────────────────────────
       - name: Let it merge itself once the checks pass
-        if: env.empty != '1'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token || github.token }}
         run: |

@@ -28,6 +28,9 @@ on:
     # the scenarios did not measure what they claim (see the gate steps).
     - cron: '30 3 * * *'
 
+permissions:
+  contents: read
+
 jobs:
   load:
     runs-on: ubuntu-latest
@@ -97,7 +100,7 @@ jobs:
           node-version: '24'
 
       - name: Setup k6
-        uses: grafana/setup-k6-action@v1
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
 
       # ── Create roles required by RLS migrations ──
       # The RLS migrations `GRANT ... TO app_user`; without the role,
@@ -151,11 +154,15 @@ jobs:
 
       - name: Pick parameters (manual vs scheduled)
         id: params
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+          VUS: ${{ inputs.vus }}
+          DURATION: ${{ inputs.duration }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "scenario=${{ inputs.scenario }}" >> "$GITHUB_OUTPUT"
-            echo "vus=${{ inputs.vus }}" >> "$GITHUB_OUTPUT"
-            echo "duration=${{ inputs.duration }}" >> "$GITHUB_OUTPUT"
+            echo "scenario=${SCENARIO}" >> "$GITHUB_OUTPUT"
+            echo "vus=${VUS}" >> "$GITHUB_OUTPUT"
+            echo "duration=${DURATION}" >> "$GITHUB_OUTPUT"
           else
             # Nightly smoke — keep it light and fast.
             echo "scenario=both" >> "$GITHUB_OUTPUT"
@@ -181,19 +188,25 @@ jobs:
       - name: Run k6 — auth scenario
         if: steps.params.outputs.scenario == 'auth' || steps.params.outputs.scenario == 'both'
         continue-on-error: true
+        env:
+          VUS: ${{ steps.params.outputs.vus }}
+          DURATION: ${{ steps.params.outputs.duration }}
         run: |
           k6 run \
-            -e VUS=${{ steps.params.outputs.vus }} \
-            -e DURATION=${{ steps.params.outputs.duration }} \
+            -e VUS="${VUS}" \
+            -e DURATION="${DURATION}" \
             tests/load/auth.js
 
       - name: Run k6 — lists scenario
         if: steps.params.outputs.scenario == 'lists' || steps.params.outputs.scenario == 'both'
         continue-on-error: true
+        env:
+          VUS: ${{ steps.params.outputs.vus }}
+          DURATION: ${{ steps.params.outputs.duration }}
         run: |
           k6 run \
-            -e VUS=${{ steps.params.outputs.vus }} \
-            -e DURATION=${{ steps.params.outputs.duration }} \
+            -e VUS="${VUS}" \
+            -e DURATION="${DURATION}" \
             tests/load/lists.js
 
       # A scenario whose requests fail, or whose thresholds matched no

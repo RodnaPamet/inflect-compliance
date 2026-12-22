@@ -634,9 +634,10 @@ describe('merge queue — the quiet breakages', () => {
         // while this very change was in review), and a guardrail that fails
         // on a routine version bump teaches contributors to edit the
         // guardrail rather than read it. What is being asserted is the
-        // `if:` gate, not the version.
+        // `if:` gate, not the version. That the reference is a commit is
+        // `tests/guards/third-party-actions-are-pinned-to-a-commit.test.ts`.
         expect(changes).toMatch(
-            /dorny\/paths-filter@v\d[\w.]*[\s\S]{0,400}?if:\s*github\.event_name\s*!=\s*'merge_group'/,
+            /dorny\/paths-filter@\S+[\s\S]{0,400}?if:\s*github\.event_name\s*!=\s*'merge_group'/,
         );
     });
 
