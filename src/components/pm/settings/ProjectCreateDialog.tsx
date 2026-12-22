@@ -103,7 +103,7 @@ export function ProjectCreateDialog({
                 </p>
             )}
             <FormField label={t('common.name')} required>
-                <Input id="pm-project-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+                <Input id="pm-project-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
             </FormField>
             <FormField label={t('projects.team')} required>
                 <Combobox

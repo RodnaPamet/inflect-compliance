@@ -157,7 +157,7 @@ export function LabelsSettings({ affordances, back }: { affordances: PmSettingsA
                 onSubmit={submit}
             >
                 <FormField label={t('common.name')} required>
-                    <Input id="pm-label-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+                    <Input id="pm-label-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
                 </FormField>
                 {editing?.mode === 'create' && (
                     <FormField label={t('labels.scope')}>

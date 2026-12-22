@@ -14,6 +14,7 @@
  * from the database: every organization holds nothing.
  */
 import prisma from '@/lib/prisma';
+import { editionAdmitsOrgPath, type ProductEdition } from '@/lib/edition/edition';
 import { isOrgAdminTier } from '@/lib/org-roles';
 import { GRANTED_MODULES, heldModuleFlagsOf, type GrantedModuleId, type HeldModuleFlags } from '@/lib/modules/gate';
 import { moduleNamesAnyWorkspace } from '@/lib/modules/tenant-modules';
@@ -61,6 +62,17 @@ export async function orgGrantedModules(organizationId: string): Promise<Granted
 export async function orgModuleFlags(organizationId: string): Promise<HeldModuleFlags> {
     const held = await orgGrantedModules(organizationId);
     return heldModuleFlagsOf(held);
+}
+
+/**
+ * The held flags whose organization page the edition admits: what the
+ * organization's module switcher lists. Every root of the registry, none named
+ * here, so a module added there reaches the switcher.
+ */
+export function moduleFlagsAdmittedByEdition(held: HeldModuleFlags, edition: ProductEdition, orgSlug: string): HeldModuleFlags {
+    return Object.fromEntries(
+        Object.entries(held).map(([root, holds]) => [root, holds === true && editionAdmitsOrgPath(edition, `/org/${orgSlug}/${root}`)]),
+    );
 }
 
 /** Whether the organization holds `module`. */

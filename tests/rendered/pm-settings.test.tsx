@@ -215,6 +215,22 @@ describe('the landing page', () => {
 });
 
 describe('Teams', () => {
+    it('starts a dialog in its name field and gives the focus back to its button on Escape', async () => {
+        // jsdom answers every media query with `false`, which reads as a phone.
+        const real = window.matchMedia;
+        window.matchMedia = ((query: string) => ({ ...real(query), matches: /min-width/.test(query) })) as typeof window.matchMedia;
+        mockReads['/pm/teams'] = TEAMS;
+        renderPage(<TeamsSettings affordances={ALL} />);
+        await screen.findByRole('link', { name: 'Core' });
+        const button = await screen.findByRole('button', { name: 'Team' });
+        button.focus();
+        fireEvent.click(button);
+        await waitFor(() => expect(document.getElementById('pm-team-name-input')).toHaveFocus());
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+        await waitFor(() => expect(button).toHaveFocus());
+        window.matchMedia = real;
+    });
+
     it("lists the teams, each linking to its workflow, with no axe violations", async () => {
         mockReads['/pm/teams'] = TEAMS;
         const { container } = renderPage(<TeamsSettings affordances={ALL} />);

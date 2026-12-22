@@ -29,7 +29,10 @@ import {
     BoxArchive,
     BulletList,
     Calendar6,
+    CalendarRefresh,
     CircleUser,
+    FileContent,
+    Folder,
     GridIcon,
     InvoiceDollar,
     Magnifier,
@@ -41,6 +44,8 @@ import {
     ShieldCheck,
     SquareCheck,
     SquareLayoutGrid5,
+    Timer2,
+    Versions2,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
 import { useEdition } from '@/lib/edition/use-edition';
@@ -77,6 +82,13 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     erp: SquareLayoutGrid5,
     'erp/accounting': Receipt2,
     pm: SquareLayoutGrid5,
+    'pm/time': Timer2,
+    'pm/work-items': BulletList,
+    'pm/projects': Folder,
+    'pm/cycles': CalendarRefresh,
+    'pm/views': Versions2,
+    'pm/intake': Msgs,
+    'pm/forms': FileContent,
 };
 
 interface ModuleSwitcherProps {

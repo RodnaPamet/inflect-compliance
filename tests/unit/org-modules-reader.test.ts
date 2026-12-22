@@ -22,6 +22,7 @@ jest.mock('@/lib/prisma', () => ({ __esModule: true, default: mockPrisma, prisma
 import {
     orgGrantedModules,
     orgHoldsModule,
+    moduleFlagsAdmittedByEdition,
     orgModuleFlags,
     orgModuleWorkspaces,
 } from '@/lib/server/org-modules.server';
@@ -94,6 +95,13 @@ describe('what an organization holds', () => {
             { tenantId: 't-beta', module: 'CRM' },
         ]);
         expect(await orgHoldsModule('org-1', 'CRM')).toBe(false);
+    });
+});
+
+describe('the flags the organization switcher reads', () => {
+    it('carries every held module the edition admits, PM like CRM and ERP', () => {
+        expect(moduleFlagsAdmittedByEdition({ crm: true, erp: false, pm: true }, 'COMPLIANCE', 'acme')).toEqual({ crm: true, erp: false, pm: true });
+        expect(moduleFlagsAdmittedByEdition({ crm: true, erp: true, pm: true }, 'AUDIT', 'acme')).toEqual({ crm: false, erp: false, pm: false });
     });
 });
 

@@ -53,7 +53,7 @@ export function TypedConfirmModal({
             onSubmit={async () => (matches ? onConfirm() : t('failed'))}
         >
             <FormField label={fieldLabel} required>
-                <Input id="pm-typed-confirm-input" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
+                <Input id="pm-typed-confirm-input" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
             </FormField>
         </SettingsFormModal>
     );

@@ -241,7 +241,7 @@ export function WorkflowStatesSettings({ teamId, affordances, back }: { teamId: 
                 onSubmit={submit}
             >
                 <FormField label={t('common.name')} required>
-                    <Input id="pm-state-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+                    <Input id="pm-state-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
                 </FormField>
                 {editing?.mode === 'create' ? (
                     <FormField label={t('states.category')} description={t('states.categoryFixed')}>
