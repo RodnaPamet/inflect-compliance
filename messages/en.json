@@ -21545,11 +21545,13 @@
       "AUTH_PASSWORD_RESET_REQUESTED": "Auth password reset requested",
       "AUTH_UNVERIFIED_ACCOUNT_CLAIMED": "Auth unverified account claimed",
       "AUTOMATED_TEST_RUN_CREATED": "Automated test run created",
+      "AUTOMATION_EXECUTIONS_PURGED": "Old automation runs purged",
       "AUTOMATION_RULES_SYNCED_FROM_CANVAS": "Automation rules synced from canvas",
       "AUTOMATION_RULE_ARCHIVED": "Automation rule archived",
       "AUTOMATION_RULE_CREATED": "Automation rule created",
       "AUTOMATION_RULE_DISABLED": "Automation rule disabled",
       "AUTOMATION_RULE_ENABLED": "Automation rule enabled",
+      "AUTOMATION_RULE_HELD": "Automation rule put on hold",
       "AUTOMATION_RULE_RETRIGGERED": "Automation rule retriggered",
       "AUTOMATION_RULE_UPDATED": "Automation rule updated",
       "AUTOMATION_SLA_BREACHED": "Automation SLA breached",
@@ -22909,7 +22911,13 @@
       "tenant_workload_settings": "Workload settings",
       "member_capacity": "Member's capacity",
       "time_off": "Time off",
-      "mention": "Mention"
+      "mention": "Mention",
+      "pm_automation_rule": "Project automation rule",
+      "pm_automation_execution": "Project automation run",
+      "automation_event": "Change waiting for automation rules",
+      "automation_created_work_item": "Work item made by an automation rule",
+      "tenant_automation_settings": "Automation limits",
+      "tenant_automation_usage": "Automation runs in an hour"
     }
   },
   "workspaceText": {
