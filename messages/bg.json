@@ -6334,6 +6334,8 @@
         "payroll_view": "Заплати",
         "bank_view": "Банкови данни",
         "treasury_view": "Плащания и парични средства",
+        "medical_view": "Медицински данни",
+        "team_view": "Преглед на отсъствията на екипа",
         "leads_manage": "Работа с потенциални клиенти",
         "accounts_manage": "Управление на клиенти",
         "team_manage": "Управление на търговския екип",
@@ -9476,6 +9478,7 @@
       "admin": "Администриране",
       "erp": "ERP (ограничен достъп)",
       "erp_accounting": "ERP счетоводство",
+      "erp_hr": "ERP трудови досиета",
       "crm": "CRM",
       "agent_memory": "Памет на агентите"
     },
@@ -22265,7 +22268,17 @@
       "erp_filing_obligation": "Данъчна декларация",
       "erp_nap_authority": "Пълномощие за НАП",
       "erp_issuer_route": "Правомощие на издател",
-      "erp_routed_source": "Насочен източник"
+      "erp_routed_source": "Насочен източник",
+      "erp_employment": "Трудово досие",
+      "erp_employee_statutory_record": "Законови данни за служител",
+      "erp_employment_contract_version": "Версия на трудов договор",
+      "erp_employment_event": "Трудово събитие",
+      "erp_employment_submission": "Запис за Регистъра на заетостта",
+      "erp_shift": "Смяна",
+      "erp_absence": "Отсъствие",
+      "erp_leave_entry": "Запис по салдото за отпуск",
+      "erp_time_month_approval": "Одобрен месец отработено време",
+      "erp_time_month_line": "Ред от одобрено време"
     }
   },
   "workspaceText": {

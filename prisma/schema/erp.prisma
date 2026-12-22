@@ -280,6 +280,8 @@ model ErpBook {
   filings  ErpFilingObligation[]
   issuerRoutes   ErpIssuerRoute[]
   routedSources  ErpRoutedSource[]
+  employments    ErpEmployment[]
+  timeMonths     ErpTimeMonthApproval[]
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
@@ -431,8 +433,9 @@ model ErpNapAuthority {
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
 
-  filings ErpFilingObligation[]
-  tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  filings               ErpFilingObligation[]
+  employmentSubmissions ErpEmploymentSubmission[]
+  tenant                Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, taxpayerId, status])
   @@schema("public")

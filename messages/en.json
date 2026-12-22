@@ -6334,6 +6334,8 @@
         "payroll_view": "Payroll",
         "bank_view": "Bank details",
         "treasury_view": "Treasury",
+        "medical_view": "Medical details",
+        "team_view": "See team absence dates",
         "leads_manage": "Work leads",
         "accounts_manage": "Manage customers",
         "team_manage": "Manage the sales team",
@@ -9476,6 +9478,7 @@
       "admin": "Admin",
       "erp": "ERP (restricted)",
       "erp_accounting": "ERP accounting",
+      "erp_hr": "ERP employment records",
       "crm": "CRM",
       "agent_memory": "Agent memory"
     },
@@ -22265,7 +22268,17 @@
       "erp_filing_obligation": "Tax filing",
       "erp_nap_authority": "NRA authority",
       "erp_issuer_route": "Issuer authority",
-      "erp_routed_source": "Routed source"
+      "erp_routed_source": "Routed source",
+      "erp_employment": "Employment record",
+      "erp_employee_statutory_record": "Statutory employee data",
+      "erp_employment_contract_version": "Employment contract version",
+      "erp_employment_event": "Employment event",
+      "erp_employment_submission": "Employment Register record",
+      "erp_shift": "Shift",
+      "erp_absence": "Absence",
+      "erp_leave_entry": "Leave balance entry",
+      "erp_time_month_approval": "Approved month of time",
+      "erp_time_month_line": "Approved time line"
     }
   },
   "workspaceText": {

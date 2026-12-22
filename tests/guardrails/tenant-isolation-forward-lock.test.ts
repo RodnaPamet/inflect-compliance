@@ -46,6 +46,17 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpNapAuthority: 'tests/integration/erp-filings.test.ts',
     ErpIssuerRoute: 'tests/integration/erp-routing.test.ts',
     ErpRoutedSource: 'tests/integration/erp-routing.test.ts',
+    // Inflect Business P22 — employment records and attendance.
+    ErpEmployment: 'tests/integration/erp-hr-records.test.ts',
+    ErpEmployeeStatutoryRecord: 'tests/integration/erp-hr-records.test.ts',
+    ErpEmploymentContractVersion: 'tests/integration/erp-hr-records.test.ts',
+    ErpEmploymentEvent: 'tests/integration/erp-hr-records.test.ts',
+    ErpEmploymentSubmission: 'tests/integration/erp-hr-records.test.ts',
+    ErpShift: 'tests/integration/erp-hr-time.test.ts',
+    ErpAbsence: 'tests/integration/erp-hr-time.test.ts',
+    ErpLeaveEntry: 'tests/integration/erp-hr-time.test.ts',
+    ErpTimeMonthApproval: 'tests/integration/erp-hr-time.test.ts',
+    ErpTimeMonthLine: 'tests/integration/erp-hr-time.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

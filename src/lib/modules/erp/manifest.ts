@@ -59,16 +59,23 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
     // included; an OWNER grants them to a member (`RESTRICTED_PERMISSION_KEYS`).
     // The books' keys (P14): the reader, the records clerk, the accountant, the
-    // approver and the keeper of the НАП authority register.
+    // approver and the keeper of the НАП authority register. The employment
+    // records' keys (P22): HR's reader, keeper and approver, and the one that
+    // shows a line manager their people's absence dates.
     permissions: [
         'erp.payroll_view',
         'erp.bank_view',
         'erp.treasury_view',
+        'erp.medical_view',
         'erp_accounting.view',
         'erp_accounting.records_manage',
         'erp_accounting.accounting_manage',
         'erp_accounting.accounting_approve',
         'erp_accounting.filings_manage',
+        'erp_hr.view',
+        'erp_hr.manage',
+        'erp_hr.approve',
+        'erp_hr.team_view',
     ],
     jobs: [],
     search: [],
