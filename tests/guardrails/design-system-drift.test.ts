@@ -106,6 +106,9 @@ const MIGRATED_PAGES = [
     'pm/workload/page.tsx',
     'pm/workload/loading.tsx',
     'admin/pm/workload/page.tsx',
+    // A23d: a saved dashboard (components in src/components/pm/analytics/dashboard/).
+    'pm/analytics/dashboards/[dashboardId]/page.tsx',
+    'pm/analytics/dashboards/[dashboardId]/loading.tsx',
     // A16d, A16e: the roadmap, the goals and the initiatives (components in src/components/pm/goals/).
     'pm/roadmap/page.tsx',
     'pm/roadmap/loading.tsx',

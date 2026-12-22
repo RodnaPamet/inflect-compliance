@@ -14,12 +14,12 @@ import { Bars, TimeSeriesChart, XAxis, YAxis, type TimeSeriesDatum } from '@infl
 import type { ThroughputResponse } from '@/lib/pm/analytics/types';
 
 import type { AnalyticsRead } from './use-analytics';
-import { ChartSection, FiguresTable } from './ChartSection';
+import { ChartSection, FiguresTable, type SectionOverrides } from './ChartSection';
 
 type Datum = TimeSeriesDatum<{ count: number }>;
 const BAR_CLASS = 'text-content-info';
 
-export function ThroughputChart({ read }: { read: AnalyticsRead<ThroughputResponse> }) {
+export function ThroughputChart({ read, section }: { read: AnalyticsRead<ThroughputResponse>; section?: SectionOverrides }) {
     const t = useTranslations('modules.pm.analytics.throughput');
     const data = read.data;
     const points = useMemo<Datum[]>(() => (data?.bins ?? []).map((b) => ({ date: new Date(`${b.start}T00:00:00.000Z`), values: { count: b.count } })), [data]);
@@ -36,6 +36,7 @@ export function ThroughputChart({ read }: { read: AnalyticsRead<ThroughputRespon
             failed={!!read.error}
             tooLarge={read.tooLarge}
             empty={!!data && data.bins.length === 0}
+            {...section}
             chart={() => (
                 <div className="h-full w-full">
                     <TimeSeriesChart ariaLabel={summary} data={points} series={series} type="bar" tooltipContent={(d) => t('tooltip', { count: d.values.count })}>
