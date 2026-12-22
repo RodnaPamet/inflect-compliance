@@ -6,6 +6,7 @@
 import { z } from 'zod';
 
 import { DateOnly } from '@/app-layer/schemas/pm/work-item.schemas';
+import { TIME_EXPORT_FORMATS } from '@/lib/pm/time/export';
 import { RATE_MINOR_MAX } from '@/lib/pm/time/money';
 import { TIME_TOTALS_GROUPS } from '@/lib/pm/time/totals';
 
@@ -39,5 +40,5 @@ const totalsFilter = {
 
 export const TimeTotalsQuerySchema = z.object({ ...totalsFilter, groupBy: z.enum(TIME_TOTALS_GROUPS).default('project') }).strict();
 
-/** The export (A20d): the same filter, always as CSV. */
-export const TimeExportQuerySchema = z.object(totalsFilter).strict();
+/** The export (A20d): the same filter, as CSV unless Excel is asked for (A20g). */
+export const TimeExportQuerySchema = z.object({ ...totalsFilter, format: z.enum(TIME_EXPORT_FORMATS).default('csv') }).strict();
