@@ -51,16 +51,19 @@ const NO_RULES: FieldSetEntry[] = [];
  * rules and the project's custom-field rules for its live fields.
  */
 export function useFieldSet(typeId: string | undefined, projectId: string | undefined, liveCustomFieldIds: readonly string[]): ResolvedFieldSet {
-    const { fieldSetEntries } = useWorkConfig();
+    const { fieldSetEntries, estimateUnitOfProject } = useWorkConfig();
     const { rules } = useProjectFieldSet(projectId);
+    // The project's team's estimate unit (A19b): a team that does not estimate hides the estimate.
+    const estimateUnit = estimateUnitOfProject(projectId);
     const key = liveCustomFieldIds.join(',');
     return useMemo(
         () =>
             resolveFieldSet([...fieldSetEntries.filter((r) => r.projectId === null), ...rules], typeId ?? '', {
                 projectId: projectId ?? null,
                 liveCustomFieldIds: key ? key.split(',') : [],
+                ...(estimateUnit !== undefined ? { estimateUnit } : {}),
             }),
-        [fieldSetEntries, rules, typeId, projectId, key],
+        [fieldSetEntries, rules, typeId, projectId, key, estimateUnit],
     );
 }
 

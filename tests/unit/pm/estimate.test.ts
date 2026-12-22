@@ -1,7 +1,8 @@
 /**
  * The PM module's estimates (Islestone module A19a,
  * `src/lib/pm/work-items/estimate.ts`; Islestone's
- * `tests/unit/work-items/estimate.test.ts`, same licensor): the one parser every form and the API's input use, the wording, and which column a
+ * `tests/unit/work-items/estimate.test.ts`, same licensor): the one parser
+ * every form uses, with the Bulgarian units, the wording, and which column a
  * unit counts. Property tests hold the parser to a round trip and to its
  * bounds; examples pin the spellings a person types.
  */
@@ -11,7 +12,6 @@ import {
     ESTIMATE_LIMITS,
     countedEstimate,
     estimateColumnOf,
-    estimateInputText,
     formatDuration,
     isValidEstimate,
     parseDuration,
@@ -37,6 +37,11 @@ describe('parseDuration', () => {
         ['10 mins', 10],
         ['2.1h', 126],
         ['1000h', 60_000],
+        ['2 ч 30 мин', 150],
+        ['2ч', 120],
+        ['1,5 часа', 90],
+        ['45 минути', 45],
+        ['2 Ч. 5 мин.', 125],
     ])('reads %j as %i minutes', (text, minutes) => {
         expect(parseDuration(text)).toBe(minutes);
     });
@@ -69,14 +74,12 @@ describe('parsePoints and the rest', () => {
         expect(parsePoints(' 100 ')).toBe(100);
         expect(parsePoints('0')).toBe(0);
         for (const bad of ['101', '1.5', '-1', '', 'five', '2h']) expect(parsePoints(bad)).toBeNull();
-        fc.assert(fc.property(fc.integer({ min: 0, max: 100 }), (n) => expect(parsePoints(estimateInputText('POINTS', n))).toBe(n)));
+        fc.assert(fc.property(fc.integer({ min: 0, max: 100 }), (n) => expect(parsePoints(String(n))).toBe(n)));
     });
 
     it('parses in the unit it is given', () => {
         expect(parseEstimate('POINTS', '8')).toBe(8);
         expect(parseEstimate('HOURS', '8')).toBe(480);
-        expect(estimateInputText('HOURS', 150)).toBe('2h 30m');
-        expect(estimateInputText('POINTS', null)).toBe('');
     });
 
     it("counts only the current unit's column; a team that does not estimate counts nothing", () => {
