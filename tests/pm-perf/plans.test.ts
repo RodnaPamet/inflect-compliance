@@ -466,12 +466,16 @@ const RUNNERS: Record<string, Runner> = {
         return ChecklistRecordRepository.countsFor(db, c, all);
     },
     // As `getChecklistRecord` reads the 300-check record.
-    'checklist record: its results (300 checks)': async (db, c) => {
+    'checklist record: its results and evidence (300 checks)': async (db, c) => {
         const header = await ChecklistRecordRepository.header(db, c, await visibleProjects(c, db), w.recordId);
         await ChecklistRecordRepository.versionSections(db, c, header!.versionId);
         await ChecklistRecordRepository.versionChecks(db, c, header!.versionId);
         await ChecklistRecordRepository.signOffs(db, c, w.recordId, { live: true });
-        return ChecklistRecordRepository.results(db, c, w.recordId);
+        const results = await ChecklistRecordRepository.results(db, c, w.recordId);
+        const { counts } = await ChecklistRecordRepository.evidenceOf(db, c, w.recordId);
+        // One result's own list, as its row on the page opens it.
+        await FileRepository.listCheckResultAttachments(db, c, [...counts.keys()][0]!);
+        return results;
     },
     'checklist records: against an item, and "Opened from"': async (db, c) => {
         await ChecklistRecordRepository.list(db, c, await visibleProjects(c, db), { workItemId: w.recordItemId }, 51);
