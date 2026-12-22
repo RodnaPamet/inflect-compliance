@@ -331,6 +331,8 @@ model WorkItem {
   customFieldValues CustomFieldValue[]
   /// A19c: the time recorded on the item.
   timeEntries       TimeEntry[]
+  /// A12d: who its description and its comments mention.
+  mentions          Mention[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])
@@ -478,11 +480,43 @@ model PmComment {
   author   User     @relation("PmCommentAuthor", fields: [authorUserId], references: [id])
   /// A10c: the item whose marked answer it is, if any (its own item only).
   answerOf WorkItem[] @relation("PmWorkItemAnswer")
+  /// A12d: who it mentions.
+  mentions Mention[]
 
   /// Target of the answer link (A10c): another item's comment cannot be stored.
   @@unique([id, workItemId, tenantId])
   @@index([tenantId, workItemId, createdAt])
   @@index([tenantId, authorUserId])
+  @@schema("pm")
+}
+
+/// Who a comment, or an item's description (`commentId` NULL), mentions
+/// (A12d; Islestone's decisions 127 to 130). The rows are the authority, not
+/// the text: a mention reads as a person only where its source has a row,
+/// written by a person's own edit after the server checked who may be
+/// mentioned. One row per source and person (two partial uniques in the
+/// migration). The item, the comment and the membership cascade, so a removed
+/// member's mentions go and read as text. `mentionedById` is an actor stamp,
+/// a plain column with no FK.
+model Mention {
+  id              String   @id @default(cuid())
+  tenantId        String
+  workItemId      String
+  commentId       String?
+  mentionedUserId String
+  mentionedById   String
+  createdAt       DateTime @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem         @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  comment  PmComment?       @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+  member   TenantMembership @relation("PmMentionMember", fields: [tenantId, mentionedUserId], references: [tenantId, userId], onDelete: Cascade)
+
+  /// "Mentioned you", newest first, per person (the Inbox, A12f), and the
+  /// membership's cascade.
+  @@index([tenantId, mentionedUserId, createdAt])
+  @@index([tenantId, workItemId])
+  @@index([tenantId, commentId])
   @@schema("pm")
 }
 
