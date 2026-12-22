@@ -1303,6 +1303,12 @@ new tenant-membership creation path).
   runs the whole exchange with two auditors and two client users, in a client
   workspace the seed's partner opens for the run. `makeRequestContext('CLIENT')`
   has `canRead` false, as the real context builds it.
+  Since 4UH (#6460) every act the request modules export has a row in
+  `tests/integration/evidence-request-refusals.test.ts` saying who is refused it
+  (a client, a sibling workspace of the same firm, somebody not asked), and
+  every answer of the Client namespace is held to an exact list of keys in
+  `client-request-payloads.test.ts`. A new act or a new key fails there until
+  somebody decides who may see it.
   **Its dashboard** (4c, #6244; decisions 89-92): `getClientDashboard`
   (`usecases/client-dashboard.ts`) reads only through
   `clientEvidenceRequestWhere`, over planned and in-progress audits, and the

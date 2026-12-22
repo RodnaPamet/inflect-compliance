@@ -1,4 +1,4 @@
-# 2026-12-22 — Request screens: editions, phone and Bulgarian (Infleqt Audit 4UH, second of three)
+# 2026-12-22 — Request screens: editions, phone and Bulgarian (Infleqt Audit 4UH, second part)
 
 **Commit:** see the second pull request for #6460.
 
