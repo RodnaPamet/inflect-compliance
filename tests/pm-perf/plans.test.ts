@@ -46,6 +46,7 @@ import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { TIMELINE_CONTEXT_LIMIT, TIMELINE_ITEM_LIMIT } from '@/lib/pm/work-items/timeline';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
+import { dueDatesRemindedOn } from '@/app-layer/domain/pm/work-item-due';
 import { bufferBudgetAt, PM_PLAN_CHECKED_QUERIES } from './plan-checked-queries';
 
 jest.setTimeout(300_000);
@@ -156,6 +157,7 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemTransitionRepository.transitionsOf(db, c, ids.slice(0, 5_000), new Date());
     },
     'job: the purge sweep': (db, c) => WorkItemRepository.purgeableIds(db, c, new Date(Date.now() - 30 * 86_400_000), 500),
+    'job: due reminders': (db, c) => WorkItemRepository.dueCandidates(db, c, dueDatesRemindedOn(new Date(new Date().toISOString().slice(0, 10))), null, 500),
     'job: a purged project': (db, c) => WorkItemRepository.projectItemIds(db, c, w.projectId, 500),
     'job: the sort-key rebalance': async (db, c) => {
         await WorkItemRepository.projectsNeedingRebalance(db, c, SORT_KEY_REBALANCE_LENGTH);

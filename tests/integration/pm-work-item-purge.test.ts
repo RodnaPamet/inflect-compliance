@@ -10,11 +10,11 @@
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
-const enqueued: Array<{ name: string; payload: unknown; jobId?: string }> = [];
+const enqueued: Array<{ name: string; payload: unknown; jobId?: string; delay?: number }> = [];
 jest.mock('@/app-layer/jobs/queue', () => ({
     ...jest.requireActual('@/app-layer/jobs/queue'),
-    enqueue: jest.fn(async (name: string, payload: unknown, opts?: { jobId?: string }) => {
-        enqueued.push({ name, payload, jobId: opts?.jobId });
+    enqueue: jest.fn(async (name: string, payload: unknown, opts?: { jobId?: string; delay?: number }) => {
+        enqueued.push({ name, payload, jobId: opts?.jobId, delay: opts?.delay });
         return { id: opts?.jobId ?? name };
     }),
 }));
@@ -34,7 +34,8 @@ import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations
 import { WORK_ITEM_PURGE_DAYS } from '@/app-layer/usecases/pm/work-item-purge';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { runPmSortKeyRebalance, runPmWorkItemPurge } from '@/lib/modules/pm/jobs';
-import { runModuleMaintenanceDispatch } from '@/app-layer/jobs/module-maintenance-dispatch';
+import { delayUntilLocalTime, runModuleMaintenanceDispatch } from '@/app-layer/jobs/module-maintenance-dispatch';
+import { env } from '@/env';
 import { DAILY_BUCKET_MS, dispatchJobId } from '@/app-layer/jobs/fan-out';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -184,7 +185,7 @@ describeFn('the PM nightly jobs', () => {
         const now = new Date('2026-12-18T03:25:00Z');
         await runModuleMaintenanceDispatch(now);
         const mine = enqueued.filter((e) => [A, B].includes((e.payload as { tenantId: string }).tenantId));
-        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
+        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-work-item-due', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
         expect(mine.every((e) => (e.payload as { tenantId: string }).tenantId === A)).toBe(true);
         expect(mine.map((e) => e.jobId).sort()).toEqual([
             dispatchJobId('pm-work-item-purge', A, DAILY_BUCKET_MS, now.getTime()),
@@ -193,9 +194,12 @@ describeFn('the PM nightly jobs', () => {
             dispatchJobId('pm-intake-snooze-wake', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-intake-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-work-item-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-work-item-due', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-page-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-page-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
         ].sort());
+        // The due reminder waits for 08:00 in NOTIFICATIONS_TZ; the rest run with the pass.
+        expect(mine.filter((e) => e.delay !== undefined).map((e) => [e.name, e.delay])).toEqual([['pm-work-item-due', delayUntilLocalTime('08:00', now, env.NOTIFICATIONS_TZ)]]);
         // Later the same day the ids repeat, so the queue keeps one of each.
         enqueued.length = 0;
         await runModuleMaintenanceDispatch(new Date('2026-12-18T22:00:00Z'));

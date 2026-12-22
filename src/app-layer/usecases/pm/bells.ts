@@ -1,10 +1,10 @@
 /**
- * Who hears about a change in the PM module (Islestone module A12b;
+ * Who hears about a change in the PM module (Islestone module A12b, A12c;
  * Islestone's emitters in `work-item-shared.ts`, `intake-request.ts` and
  * `intake-jobs.ts`, same licensor).
  *
  * A usecase says what happened, inside its transaction and next to its audit
- * entry (`ringAssigned`, `ringWaitingOn`, `ringWatchers`,
+ * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringWatchers`,
  * `ringIntakeReceived`, `ringIntakeWoken`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
@@ -16,24 +16,31 @@
  * the item's project, on a live item of a live, unarchived project. The
  * actor is never rung about what they did themselves. An assignment made by
  * an API key, an agent or a job is not the person's own act, so a repeat's
- * nightly copy does ring the owner it is assigned to.
+ * nightly copy does ring the owner it is assigned to. A due reminder is about
+ * the date, not the act, so it reaches the actor too.
  *
  * In-app only. The emails for an assignment and for "waiting on" need each
- * person's own delivery choice, which arrives with their preferences (A12d).
+ * person's own delivery choice, which arrives with their preferences (A12e).
  */
+import { epochDayToDate, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
+import { dueWindowOn, type DueWindow } from '@/app-layer/domain/pm/work-item-due';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
+import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository, type DueReminderRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
+import { env } from '@/env';
 import type { PrismaTx } from '@/lib/db-context';
+import type { PmBellKind } from '@/lib/modules/pm/notification-sentences';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
+import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { intakePath } from '@/lib/pm/intake/paths';
 import { deferAfterCommit } from '@/lib/pm/live/collector';
@@ -45,6 +52,7 @@ export type WatcherActivity = 'commented' | 'state_changed' | 'assigned' | 'upda
 
 type WorkItemEvent =
     | { kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON'; workItemId: string; userId: string }
+    | { kind: 'PM_WORK_ITEM_DUE'; workItemId: string }
     | { kind: 'PM_WORK_ITEM_WATCH_UPDATE'; workItemId: string; activity: WatcherActivity; detail: string; eventId?: string };
 
 /** The events of each open transaction, by its client: one write of bells per commit, whatever the number of items. */
@@ -77,6 +85,17 @@ export function ringWaitingOn(db: PrismaTx, ctx: RequestContext, workItemId: str
 }
 
 /**
+ * The item's due date, assignee or waited-on person is new: when it is due in
+ * seven days, tomorrow or today, its people are reminded now, since the
+ * morning's run (`remindDue`) has passed. The one who made the change is
+ * reminded too, as Islestone does (its decision 137 for the person waited on).
+ */
+export function ringDue(db: PrismaTx, ctx: RequestContext, workItemId: string, dueDate: Date | null | undefined): void {
+    if (!dueDate || !dueWindowOn(dueDate, dueToday())) return;
+    gather(db, ctx, { kind: 'PM_WORK_ITEM_DUE', workItemId });
+}
+
+/**
  * Something happened to the item its watchers want to hear: a phrase of
  * `watchPhrase` / `dateChangePhrase`, never a comment's or a description's
  * text. `eventId` names an event of its own (a comment); every other change
@@ -93,19 +112,18 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const items = new Map((await WorkItemRepository.listForFanOut(db, ctx, ids)).map((i) => [i.id, i]));
         const watched = [...new Set(events.filter((e) => e.kind === 'PM_WORK_ITEM_WATCH_UPDATE').map((e) => e.workItemId))].filter((id) => items.has(id));
         const watchers = (await WorkItemWatcherRepository.listByWorkItemIds(db, ctx, watched)).filter((w) => w.userId !== ctx.userId);
-        const named = events.flatMap((e) => (e.kind === 'PM_WORK_ITEM_WATCH_UPDATE' ? [] : [e.userId]));
-        const reachable = await PmMemberRepository.activeUserIds(db, ctx, [...named, ...watchers.map((w) => w.userId)]);
+        const due = [...new Set(events.filter((e) => e.kind === 'PM_WORK_ITEM_DUE').map((e) => e.workItemId))].flatMap((id) => items.get(id) ?? []);
+        const named = events.flatMap((e) => ('userId' in e ? [e.userId] : []));
+        const reachable = await PmMemberRepository.activeUserIds(db, ctx, [...named, ...watchers.map((w) => w.userId), ...due.flatMap(duePeople)]);
         if (reachable.size === 0) return;
 
         const slug = await resolveTenantSlugForLinks(db, ctx);
         const day = new Date().toISOString().slice(0, 10);
-        const bells: PmBell[] = [];
+        const bells: PmBell[] = dueBells(ctx, due, dueToday(), reachable, slug);
         for (const e of events) {
             const item = items.get(e.workItemId);
-            if (!item) continue;
-            const key = formatKey(item.project.keyPrefix, item.number);
-            const label = recordLabel(item.title, key);
-            const linkUrl = tenantPageLink(slug, `/pm/work-items/${encodeURIComponent(key)}`);
+            if (!item || e.kind === 'PM_WORK_ITEM_DUE') continue;
+            const { label, linkUrl } = itemWords(item, slug);
             if (e.kind !== 'PM_WORK_ITEM_WATCH_UPDATE') {
                 // Once a day per item and person: assigned away and back is one bell.
                 if (reachable.has(e.userId)) bells.push({ kind: e.kind, userId: e.userId, params: { label }, linkUrl, dedupeKey: `${ctx.tenantId}:${e.kind}:${item.id}:${e.userId}:${day}` });
@@ -124,6 +142,55 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         }
         await writePmBells(db, ctx.tenantId, bells);
     });
+}
+
+/** How a bell names an item, and where it leads. */
+function itemWords(item: { title: string; number: number; project: { keyPrefix: string } }, slug: string | null) {
+    const key = formatKey(item.project.keyPrefix, item.number);
+    return { label: recordLabel(item.title, key), linkUrl: tenantPageLink(slug, `/pm/work-items/${encodeURIComponent(key)}`) };
+}
+
+// ─── The due reminder ─────────────────────────────────────────────────────
+
+/** Whose reminder it is decides its words: the assignee's, or those of the person the item waits on. */
+const DUE_KINDS: Readonly<Record<'assignee' | 'waitingOn', Readonly<Record<DueWindow, PmBellKind>>>> = {
+    assignee: { WEEK: 'PM_WORK_ITEM_DUE_WEEK', DAY: 'PM_WORK_ITEM_DUE_DAY', TODAY: 'PM_WORK_ITEM_DUE_TODAY' },
+    waitingOn: { WEEK: 'PM_WORK_ITEM_WAITING_ON_DUE_WEEK', DAY: 'PM_WORK_ITEM_WAITING_ON_DUE_DAY', TODAY: 'PM_WORK_ITEM_WAITING_ON_DUE_TODAY' },
+};
+
+/** Today for a due date: the date in `NOTIFICATIONS_TZ`, through the clock seam, as a date-only value. */
+export function dueToday(now: Date = new Date()): Date {
+    const tz = env.NOTIFICATIONS_TZ;
+    return epochDayToDate(todayIn(tz, todayClock(tz, now)));
+}
+
+const duePeople = (item: DueReminderRow): string[] => [item.assigneeId, item.waitingOnUserId].filter((id): id is string => id !== null);
+
+/**
+ * The reminders of the open items on a window `today`: the assignee's, and one
+ * to the person the item waits on, in the assignee's words alone when they are
+ * the same person. An item's window rings a person once, whichever of the
+ * morning's run and a change came first.
+ */
+function dueBells(ctx: RequestContext, items: readonly DueReminderRow[], today: Date, reachable: ReadonlySet<string>, slug: string | null): PmBell[] {
+    const day = today.toISOString().slice(0, 10);
+    return items.flatMap((item) => {
+        const window = item.dueDate && !isClosedCategory(item.stateCategory) ? dueWindowOn(item.dueDate, today) : null;
+        if (!window) return [];
+        const { label, linkUrl } = itemWords(item, slug);
+        const bell = (role: keyof typeof DUE_KINDS, userId: string | null): PmBell[] =>
+            userId && reachable.has(userId)
+                ? [{ kind: DUE_KINDS[role][window], userId, params: { label }, linkUrl, dedupeKey: `${ctx.tenantId}:PM_WORK_ITEM_DUE:${window}:${item.id}:${userId}:${day}` }]
+                : [];
+        return [...bell('assignee', item.assigneeId), ...bell('waitingOn', item.waitingOnUserId === item.assigneeId ? null : item.waitingOnUserId)];
+    });
+}
+
+/** Remind the people of one page of items on a window `today` (the morning's run, `./work-item-due.ts`). Answers how many were new. */
+export async function remindDue(db: PrismaTx, ctx: RequestContext, items: readonly DueReminderRow[], today: Date): Promise<number> {
+    const reachable = await PmMemberRepository.activeUserIds(db, ctx, items.flatMap(duePeople));
+    if (reachable.size === 0) return 0;
+    return writePmBells(db, ctx.tenantId, dueBells(ctx, items, today, reachable, await resolveTenantSlugForLinks(db, ctx)));
 }
 
 // ─── Intake ───────────────────────────────────────────────────────────────

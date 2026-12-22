@@ -28,7 +28,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
-import { ringAssigned, ringWatchers } from './bells';
+import { ringAssigned, ringDue, ringWatchers } from './bells';
 import { checkWrite, loadFieldSets } from './field-set';
 import { applyStateAudit, assertActiveMember } from './work-item';
 import { assertProjectWritable, assertStartNotAfterDue, dateOnly, keyOf, parseDateOnly } from './work-item-shared';
@@ -209,7 +209,9 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['dueDate'] },
                 metadata: { changedFields: ['dueDate'], bulk: true },
             });
-            if (dateOnly(item.dueDate) !== input.dueDate) ringWatchers(db, ctx, item.id, 'updated', dateChangePhrase({ dueDate: input.dueDate })!);
+            if (dateOnly(item.dueDate) === input.dueDate) continue;
+            ringWatchers(db, ctx, item.id, 'updated', dateChangePhrase({ dueDate: input.dueDate })!);
+            ringDue(db, ctx, item.id, dueDate);
         }
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });

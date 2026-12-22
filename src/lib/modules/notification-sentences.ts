@@ -11,7 +11,8 @@
  *
  * It also answers which of a held module's bells a workspace may switch off
  * (Admin, Notifications): the types its sentences name, each under its own
- * title. A type no code writes yet has no sentence, so it is not offered.
+ * title, or under the type's (`typeTitles`) when several sentences share it. A
+ * type no code writes yet has no sentence, so it is not offered.
  *
  * Client-safe: the bell and the notifications page read it, with the stock
  * sentences, on demand.
@@ -40,6 +41,11 @@ export interface ModuleNotificationSentences {
      */
     readonly sentences: Readonly<Record<string, ModuleNotificationSentence>>;
     /**
+     * What to call a type that several sentences share, where a workspace
+     * switches it off: `notificationTitles.stock.<key>`, no sentence's kind.
+     */
+    readonly typeTitles?: Readonly<Partial<Record<NotificationType, { readonly key: string; readonly title: string }>>>;
+    /**
      * A stored row in the reader's language, or undefined when no sentence reads
      * it back (it is then shown as stored). Its days are written by `day`: left
      * out, as the page's own dates; an email passes its workspace's.
@@ -66,18 +72,21 @@ export function moduleNotificationSentences(type: string): ModuleNotificationSen
     return owner ? (SENTENCES[owner] ?? null) : null;
 }
 
-/** The bells of the held modules a workspace may switch off, each type once, under its first sentence's title. */
+/** The bells of the held modules a workspace may switch off, each type once, under its own title or its one sentence's. */
 export function moduleInAppNotificationTypes(held: readonly GrantedModuleId[]): { type: NotificationType; title: string }[] {
     const out = new Map<NotificationType, string>();
     for (const id of held) {
-        for (const s of Object.values(SENTENCES[id]?.sentences ?? {})) if (!out.has(s.type)) out.set(s.type, s.title);
+        const { sentences = {}, typeTitles = {} } = SENTENCES[id] ?? {};
+        for (const s of Object.values(sentences)) if (!out.has(s.type)) out.set(s.type, typeTitles[s.type]?.title ?? s.title);
     }
     return [...out].map(([type, title]) => ({ type, title }));
 }
 
 /** The message key under `notificationTitles` of a module type's title, or null when it is no module's. */
 export function moduleNotificationTitleKey(type: string, title: string): string | null {
-    const sentences = moduleNotificationSentences(type)?.sentences ?? {};
+    const { sentences = {}, typeTitles = {} } = moduleNotificationSentences(type) ?? {};
+    const named = typeTitles[type as NotificationType];
+    if (named?.title === title) return `stock.${named.key}`;
     const kind = Object.keys(sentences).find((k) => sentences[k]!.type === type && sentences[k]!.title === title);
     return kind ? `stock.${kind}` : null;
 }
