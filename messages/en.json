@@ -27101,7 +27101,7 @@
           },
           "consentedForm": {
             "title": "Add everyone who consented",
-            "description": "Adds every person whose latest consent for {purpose} is a grant from a form. Nobody else is added.",
+            "description": "Adds every person who agreed to {purpose} on a form and has not withdrawn. Nobody else is added.",
             "failed": "The people could not be added.",
             "confirm": "Add them",
             "done": "Done",

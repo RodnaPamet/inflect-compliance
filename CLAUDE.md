@@ -5577,9 +5577,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   lead). A new lead goes to the first listed assignee who can still work
   leads, else to the review queue (no owner). Consent is a history per
   contact point (keyed hash) and purpose in `CrmConsentEvent`, never a flag
-  on a person: the latest applicable fact decides (`consentEligibility`, a
-  withdrawal wins a tie, a `*` withdrawal covers every purpose), and one
-  database read returns that fact (`readDecidingConsentFacts`). A grant
+  on a person: any applicable withdrawal outranks every grant, earlier or
+  later (`consentEligibility`; a `*` withdrawal covers every purpose), because
+  a public form does not show that its sender holds the address: a form sent
+  in after a withdrawal is recorded as evidence and makes nothing eligible.
+  One database read returns the deciding fact (`readDecidingConsentFacts`),
+  and every other reader orders as it does, the sink's record included. A grant
   exists only from a form, with the version and a hash of the words agreed
   to (CHECK `CrmConsentEvent_grant_evidence`), so an import, a seller or a
   merge can withdraw and never grant. Versions, submissions and consent are
@@ -6339,8 +6342,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   asks everything again under the connection's and the reply's locks (author
   still active, sees the conversation and may reply; mailbox live, unpaused
   and still allowed to send; text still kept; recipient not suppressed) and
-  settles a refusal FAILED or SUPPRESSED with its code. Suppression is the
-  latest consent fact for the address under purpose `mail_reply` or `*`;
+  settles a refusal FAILED or SUPPRESSED with its code. Suppression is a
+  withdrawal of the address from purpose `mail_reply` or `*`;
   no record is not suppression. Before the provider is asked the reply is
   committed SENDING, so the attempt is on record first. The answer settles it
   once: SENT (with the provider's id and an OUTBOUND copy on the
@@ -6490,7 +6493,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   The AUDIENCE is never stored: `decideAudienceInTx` decides it on every
   read from the list's ACTIVE subscriptions, the segment's strict rules
   (languages, account statuses, subscribed between), and per address the
-  latest consent fact for the purpose (a withdrawal from `*` counts) and the
+  deciding consent fact for the purpose (a withdrawal from `*` counts) and the
   latest suppression, each one batched read. Reasons are asked in one order
   (RESTRICTED, NO_ADDRESS, DUPLICATE_ADDRESS, SUPPRESSED, then consent), and
   anything not known is excluded (NO_CONSENT_RECORDED). A reviewer gets
@@ -6645,9 +6648,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   unsubscribe withdraws consent for the message's purpose at the time it
   happened (`UNSUBSCRIBED`, never `*`); each is audited and pushed to the
   sink like every stop. A late event never overrides a later decision: a
-  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`), a
-  person who agreed again after an unsubscribe stays agreed
-  (`GRANTED_SINCE`), and an address already stopped or withdrawn is not
+  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`). A form
+  sent in after an unsubscribe is no such decision, so the withdrawal is
+  recorded (`GRANTED_SINCE` is on older rows only), and an address already stopped or withdrawn is not
   stopped twice. The stop or withdrawal takes its id from the event
   (`deliveryEventFactId`), so recording an event again after CRM was
   restored finds the fact the read-back wrote back under that id

@@ -143,9 +143,9 @@ stays isolated, and what each module may assume about the others.
   submission returns the first result and creates nothing more; enquiries
   from the same person reach one open lead; a lead nobody listed can work
   goes to the review queue. Consent is recorded per address or number and
-  purpose, only from a form and with the exact words agreed to; a later
-  withdrawal always wins, and nothing but a new consent from the prospect
-  can reverse it. A workspace that does not hold CRM answers not found.
+  purpose, only from a form and with the exact words agreed to; a
+  withdrawal outranks every grant, earlier or later, so a form sent in after
+  one is recorded and does not by itself reverse it. A workspace that does not hold CRM answers not found.
 - **Sellers work through CRM's API, and search sees what they may see
   (P03.2a).** Every CRM route asks the module first and one CRM key second;
   what a request may not set (the workspace, its author, a lead's source) is
@@ -285,8 +285,8 @@ stays isolated, and what each module may assume about the others.
   is out (P09.1a).** A marketer (`crm.campaigns_manage`, a person) keeps
   lists of people for one purpose, segments of them and draft campaigns. Who
   a campaign would reach is decided again each time it is read, from each
-  address's latest consent fact for that purpose and its latest
-  suppression: no recorded grant, a withdrawal, a suppression, a shared or
+  address's consent for that purpose and its latest suppression: no recorded
+  grant, a withdrawal at any time, a suppression, a shared or
   missing address and a private person are each excluded and counted, and
   only the eligible are named, with a masked address. A suppression is a
   fact written once, and only a sales manager lifts the latest one. Nothing
