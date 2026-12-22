@@ -81,6 +81,8 @@ export interface PageDetail {
     subpageFits: boolean;
     children: PageChildren;
     affordances: PageAffordances;
+    /** The deployment opened attachments (A32c); absent: no view asks for a file. */
+    files?: true;
 }
 
 /** A page a title search found (the move dialog's parents). */
