@@ -530,6 +530,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CUSTOM_FIELD_CREATED', 'MILESTONE_CREATED', 'ITEM_TEMPLATE_CREATED'],
         why: "audit(<action>), applyProjectTemplateInTx's one helper for what a project template makes (A7c2)",
     },
+    'src/app-layer/usecases/pm/time-entry.ts': {
+        sites: 1,
+        codes: ['TIME_ENTRY_CREATED', 'TIME_ENTRY_UPDATED', 'TIME_ENTRY_DELETED'],
+        why: "auditEntry(<action>), the time usecases' one audit helper (A19c)",
+    },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app-layer/usecases/scim-users.ts': {
         sites: 1,

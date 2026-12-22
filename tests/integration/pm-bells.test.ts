@@ -44,9 +44,10 @@ import { createMilestone, setWorkItemMilestone } from '@/app-layer/usecases/pm/m
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
 import { runWorkspaceRecurrences } from '@/app-layer/usecases/pm/recurrence-run';
-import { createTeam } from '@/app-layer/usecases/pm/team';
+import { createTeam, updateTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, setWorkItemState, setWorkItemWaitingOn, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { clearWorkItemAnswer, markWorkItemAnswer } from '@/app-layer/usecases/pm/work-item-answer';
+import { setWorkItemEstimate } from '@/app-layer/usecases/pm/work-item-estimate';
 import { bulkAssignWorkItems, bulkSetWorkItemDueDate, bulkSetWorkItemState } from '@/app-layer/usecases/pm/work-item-bulk';
 import { addComment, addWatcher } from '@/app-layer/usecases/pm/work-item-collab';
 import { moveWorkItemOnBoard, moveWorkItemToProject, reparentWorkItem } from '@/app-layer/usecases/pm/work-item-moves';
@@ -244,6 +245,15 @@ describeFn('the PM bells', () => {
                     said(toKey, `moved from ${fromKey} to ${toKey}`),
                 ].sort(),
             );
+        });
+
+        it("a new estimate in the team's unit and a cleared one; the same value again in none", async () => {
+            await updateTeam(owner(), teamId, { estimateUnit: 'HOURS' });
+            const item = await watchedItem('Sized');
+            for (const value of [150, 150, null]) await setWorkItemEstimate(as('ana'), item.id, { value });
+            await updateTeam(owner(), teamId, { estimateUnit: null });
+            const said = (what: string) => `boris: PM_WORK_ITEM_WATCH_UPDATE ${item.key} "Sized": ${what}`;
+            expect((await rung()).filter((r) => !r.startsWith('owner'))).toEqual([said('estimate 2h 30m'), said('estimate cleared')]);
         });
 
         it('a marked answer and its state, then the answer cleared', async () => {
