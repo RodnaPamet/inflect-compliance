@@ -168,6 +168,8 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-comment-email-fetch': 'enqueued by the PM inbound email webhook (receiveCommentEmailEvent), one job per accepted reply and attempt, and by pm-comment-email-sweep',
     'pm-comment-email-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_EMAIL_COMMENTS is 1',
     'pm-comment-email-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-chat-event': 'enqueued by the PM Slack receiver (receiveSlackEvent), one job per event that stops a connection',
+    'pm-chat-teardown': 'enqueued when a person disconnects a workspace from Slack (disconnectChatConnection)',
     'pm-goal-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',
     'crm-channel-sync': 'published from the CRM outbox by module-outbox-dispatch, one job per mailbox or calendar synchronisation a manager (or a stale calendar read) asks for',
