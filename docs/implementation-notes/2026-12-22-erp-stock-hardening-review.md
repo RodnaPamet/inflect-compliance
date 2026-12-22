@@ -118,18 +118,17 @@ stock adapter (off), and the module gate.
 
 ## Residual risks
 
-- **For the owner: purchase prices.** Addressed in P25.3g, pending the owner's
-  choice. A custom role that only works in the warehouse could read an order's
-  unit prices and a supplier's terms. The change is one commit and reverts
-  alone. Now only people who buy, approve, run the stockroom's set-up or read
+- **Purchase prices: closed in P25.3g.** Owner decision, 2026-12-22: hide them
+  from people who only work in the warehouse. A custom role of that kind could
+  read an order's unit prices and a supplier's terms. Now only people who buy, approve, run the stockroom's set-up or read
   the books, and plain readers such as the built-in auditor, are shown
   them.
-- **For the owner: back-dated movements.** Addressed in P25.3h, pending the
-  owner's choice. A movement takes the day it happened, so a late entry can
+- **Back-dated movements: closed in P25.3h.** Owner decision, 2026-12-22: allow
+  them, and list them apart. A movement takes the day it happened, so a late entry can
   change a month already read. The month's page now names every entry recorded
   after the month ended, and what each list held then. Expiry is still judged
   on the day the movement happened.
-- **For the owner: an outlet's regime.** Addressed in part. Changing it after
+- **An outlet's regime: open, in part.** Changing it after
   the fact changes how earlier months are attributed. The change is audited
   with the dates before and after. The month's page does not name it: the
   outlet's row says only that something changed, not what. That needs a column.
