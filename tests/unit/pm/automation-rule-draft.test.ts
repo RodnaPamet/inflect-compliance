@@ -29,6 +29,8 @@ const rule = (over: Partial<AutomationRuleData> = {}): AutomationRuleData => ({
     triggerEvent: 'WORK_ITEM_STATE_CHANGED',
     triggerFilter: { logic: 'AND', conditions: [{ field: 'toCategory', operator: 'in', value: ['DONE', 'CANCELLED'] }] },
     conditions: { priority: ['HIGH'] },
+    scheduleConfig: null,
+    nextFireAt: null,
     actionType: 'SET_FIELD',
     actionConfig: { field: 'dueDate', value: { offsetDays: 3 } },
     nextRuleId: 'r2',
