@@ -10,6 +10,8 @@ import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-
 import type { EventHandling, RunOutcome } from '@/app-layer/usecases/pm/automation-engine';
 import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer/usecases/pm/automation-maintenance';
 import type { DateSweepOutcome } from '@/app-layer/usecases/pm/automation-schedule';
+import type { ChatTeardownOutcome } from '@/app-layer/usecases/pm/chat-connection';
+import type { SlackStopEvent } from '@/app-layer/usecases/pm/chat-events';
 import type { CommentEmailProcessOutcome } from '@/app-layer/usecases/pm/comment-email';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
@@ -135,6 +137,18 @@ export async function runPmCommentEmailPurge(payload: { tenantId: string }): Pro
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { purgeCommentEmails } = await import('@/app-layer/usecases/pm/comment-email');
     return purgeCommentEmails(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-comment-email-purge' }));
+}
+
+/** Stop the connection Slack stopped (`pm-chat-event`, A38b). */
+export async function runPmChatEvent(payload: { tenantId: string; connectionId: string; kind: SlackStopEvent['kind']; at: string }): Promise<'stopped' | 'unchanged'> {
+    const { processSlackEvent } = await import('@/app-layer/usecases/pm/chat-events');
+    return processSlackEvent(payload);
+}
+
+/** Take a disconnected Slack workspace's app out, then its token, links and row (`pm-chat-teardown`, A38b). */
+export async function runPmChatTeardown(payload: { tenantId: string; connectionId: string }): Promise<ChatTeardownOutcome> {
+    const { runChatTeardown } = await import('@/app-layer/usecases/pm/chat-connection');
+    return runChatTeardown(payload);
 }
 
 /** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */
