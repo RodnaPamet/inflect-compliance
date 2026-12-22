@@ -32,6 +32,7 @@ import { decodeTimeline, type TimelineWire } from '@/lib/pm/work-items/timeline-
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { listQueryString, normaliseFilters, type WorkItemListFilters } from './list-filters';
+import { useLiveWorkItems } from './use-live-work-items';
 import { registerWorkItemTimeline } from './work-item-cache';
 
 export interface WorkItemTimelineResult {
@@ -118,6 +119,8 @@ export function useWorkItemTimeline(filters: WorkItemListFilters, options: { ena
             },
         });
     }, [enabled, path, scopeFilters]);
+    // Live (A28b): placed on a change notice; a row it did not hold reads it again.
+    useLiveWorkItems(enabled);
 
     // Once per answer: a placed change is a new answer, and runs it again.
     const data = useMemo(() => (read ? scheduleTimeline(read) : undefined), [read]);
