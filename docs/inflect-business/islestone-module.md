@@ -5234,7 +5234,7 @@ review step"; c, the builder, the templates and the sentences; d, the flow view)
   default limits, so a workspace that had lowered its own spent an hour at once.
   What ran already, or what the filter refuses, takes no place.
 - **"Run now"** runs a rule on a due date on an item named, as any rule about an item.
-- Until c the builder does not offer the four; a rule on one shows its trigger.
+- Until c the builder did not offer the four.
 
 As built (A36b, "Call webhook" and "Add review step"; the rest of Islestone's 5.1d
 actions, with their forms in the builder):
@@ -5258,6 +5258,17 @@ actions, with their forms in the builder):
   key, and queueing asks none. A workspace's rule calls a workspace's webhook alone;
   a project's rule may call its own project's too.
 - A viewer who may not read webhooks sees "Call a webhook", without its name.
+
+As built (A36c, the builder for a rule's own date and schedule):
+- **The builder offers the four triggers of A36a** and, once one is chosen, its
+  schedule: "Days before", "On the day" or "Days after" with 1 to 365 days, or how
+  it repeats, the days and a quarter hour. A number of days left empty, or 0, is
+  asked for and never read as "On the day". A project's rule is not offered a
+  cycle's start, as it is not offered its end.
+- **The rule's sheet** says the schedule in a sentence and, for a recurring rule that
+  is On, its next time.
+- **No template came with them**: Islestone's library has none for these triggers and
+  actions.
 
 As built (A37a, API keys with the module's scopes, limited to projects; A37 is
 Islestone's 5.2a to c in three parts: a, this; b, the public API and idempotent
