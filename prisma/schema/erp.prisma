@@ -278,6 +278,8 @@ model ErpBook {
   periods  ErpFiscalPeriod[]
   policies ErpAccountingPolicy[]
   filings  ErpFilingObligation[]
+  issuerRoutes   ErpIssuerRoute[]
+  routedSources  ErpRoutedSource[]
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
@@ -433,5 +435,72 @@ model ErpNapAuthority {
   tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, taxpayerId, status])
+  @@schema("public")
+}
+
+/// One revision of a book's issuer authority (Inflect Business P14.3): from
+/// `effectiveFrom` on, this issuer issues the book's sales documents.
+/// Written once and never changed (trigger); revisions only move forward in
+/// time, one per day, never inside a closed period, so two issuers are never
+/// in force on one day.
+model ErpIssuerRoute {
+  id              String    @id @default(cuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bookId          String
+  book            ErpBook   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  revision        Int
+  issuer          ErpIssuer
+  effectiveFrom   DateTime  @db.Date
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  sources         ErpRoutedSource[]
+
+  @@unique([bookId, revision])
+  @@unique([bookId, effectiveFrom])
+  @@index([tenantId, bookId, effectiveFrom])
+  @@schema("public")
+}
+
+/// One approved source revision bound to the issuer route in force on its
+/// day (P14.3): a native order, a manual entry or a CRM invoice request
+/// accepted by value through a versioned contract. One binding per source
+/// revision, so it yields at most one document whatever the route; the
+/// route and issuer are fixed at the first binding and a replay keeps them.
+/// A late prior-period correction and an unresolved external result wait
+/// for review.
+model ErpRoutedSource {
+  id                  String           @id @default(cuid())
+  tenantId            String
+  tenant              Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bookId              String
+  book                ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  routeId             String
+  route               ErpIssuerRoute   @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  issuer              ErpIssuer
+  sourceKind          ErpSourceKind
+  sourceRef           String
+  sourceRevision      Int
+  sourceHash          String
+  contractVersion     String
+  eventId             String
+  documentDay         DateTime         @db.Date
+  currency            String
+  grossMinor          Int
+  status              ErpRoutingStatus @default(ROUTED)
+  holdCode            String?
+  externalDocumentRef String?
+  reviewCode          String?
+  reviewedByUserId    String?
+  reviewedAt          DateTime?
+  boundByUserId       String
+  version             Int              @default(1)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@unique([tenantId, sourceKind, sourceRef, sourceRevision])
+  @@unique([tenantId, eventId])
+  @@index([tenantId, bookId, status])
+  @@index([tenantId, routeId])
   @@schema("public")
 }
