@@ -507,6 +507,12 @@ describe('the version history (Phase 3.1)', () => {
         expect(screen.queryByTestId('agent-flow-palette')).toBeNull();
     });
 
+    it('an older version written on the Behaviour tab says it draws no flow', () => {
+        const base = reading();
+        render(<AgentFlowEditor {...base} opened={{ ...base.opened, flow: null }} />);
+        expect(screen.getByTestId('agent-flow-viewing').textContent).toContain('It has no drawn flow.');
+    });
+
     it('a retired or rejected version says no run receives its message, never that it waits for one', () => {
         const { rerender } = render(<AgentFlowEditor {...reading()} />);
         expect(screen.getByTestId('agent-flow-compiled-run-as').textContent).toMatch(/is retired, so no new run/);
