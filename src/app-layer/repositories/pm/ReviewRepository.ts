@@ -435,4 +435,33 @@ export class ReviewRepository {
             select: { id: true, stepId: true, roundId: true, workItemId: true, step: { select: { status: true } } },
         });
     }
+
+    /**
+     * The reviewers still asked in the workspace's open steps due by
+     * `dueOnOrBefore`, on live items of live, unarchived projects, a page at a
+     * time by row id: the morning's reminder reads them (A13c).
+     */
+    static async dueReviewCandidates(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, dueOnOrBefore: Date, afterId: string | null, take: number) {
+        return db.workItemReviewer.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                outcome: null,
+                withdrawnAt: null,
+                ...(afterId ? { id: { gt: afterId } } : {}),
+                step: { status: 'OPEN', dueOn: { lte: dueOnOrBefore }, round: { status: 'OPEN' } },
+                workItem: { deletedAt: null, project: { deletedAt: null, archivedAt: null } },
+            },
+            orderBy: { id: 'asc' },
+            take,
+            select: {
+                id: true,
+                userId: true,
+                stepId: true,
+                step: { select: { name: true, dueOn: true } },
+                workItem: { select: { title: true, number: true, teamId: true, project: { select: { keyPrefix: true } } } },
+            },
+        });
+    }
 }
+
+export type DueReviewRow = Awaited<ReturnType<typeof ReviewRepository.dueReviewCandidates>>[number];
