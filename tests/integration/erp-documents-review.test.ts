@@ -399,7 +399,7 @@ describe('the challenge: an issued number is reused', () => {
         expect(ERP_REMINDER_DELIVERY_ACTIVE).toBe(false);
     });
 
-    test('a reminder queued before a payment, a dispute or a part credit is withdrawn, never sent stating what is no longer owed', async () => {
+    test('a reminder queued before a payment, a dispute or a part credit is withdrawn, never sent stating what is no longer owed; a changed amount is sent anew', async () => {
         const book = await openBook('REMIND', '200000403');
         const clerk = await w.ctxOf(w.T1, 'clerk');
         const owner = await w.ctxOf(w.T1, 'owner');
@@ -434,20 +434,34 @@ describe('the challenge: an issued number is reused', () => {
         await credit(reduced.id, FOUR_UNITS.slice(0, 1), reduced.item, '120.00');
 
         const run = await runErpDueReminders(owner, book, { asOfDay: '2026-05-02' });
-        expect(run).toMatchObject({ sent: 1, withdrawn: 3 });
-        const byItem = new Map((await prisma.erpDueReminder.findMany({ where: { tenantId: w.T1, bookId: book } })).map((r) => [r.openItemId, r]));
+        expect(run).toMatchObject({ sent: 2, withdrawn: 3, replaced: 1 });
+        const rows = await prisma.erpDueReminder.findMany({ where: { tenantId: w.T1, bookId: book }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+        const byItem = new Map(rows.slice(0, 4).map((r) => [r.openItemId, r]));
+        // The changed amount alone is replaced: another reminder at the same stage states what is owed now.
+        expect(rows.slice(4)).toEqual([expect.objectContaining({
+            openItemId: reduced.item, reminderStage: byItem.get(reduced.item)!.reminderStage, outstandingMinor: 36000, deliveryStatus: 'SENT', withdrawnReason: null,
+        })]);
         expect(byItem.get(settled.item)).toMatchObject({ deliveryStatus: 'WITHDRAWN', withdrawnReason: 'SETTLED', deliveryRef: null });
         expect(byItem.get(disputed.item)).toMatchObject({ deliveryStatus: 'WITHDRAWN', withdrawnReason: 'DISPUTED', deliveryRef: null });
         expect(byItem.get(reduced.item)).toMatchObject({ deliveryStatus: 'WITHDRAWN', withdrawnReason: 'AMOUNT_CHANGED', deliveryRef: null });
         expect(byItem.get(untouched.item)).toMatchObject({ deliveryStatus: 'SENT' });
         const told = () => testSinkMessages().filter((m) => posted.some((p) => p.number === m.documentRef));
-        expect(told().map((m) => [m.documentRef, m.outstandingMinor])).toEqual([[untouched.number, 48000]]);
+        expect(told().map((m) => [m.documentRef, m.outstandingMinor])).toEqual([[untouched.number, 48000], [reduced.number, 36000]]);
+        // A second run that day sends nothing again, and one stage still holds one live reminder.
+        expect(await runErpDueReminders(owner, book, { asOfDay: '2026-05-02' })).toMatchObject({ written: 0, sent: 0, withdrawn: 0, replaced: 0 });
+        const live = rows[4];
+        await expect(prisma.erpDueReminder.create({
+            data: {
+                tenantId: live.tenantId, bookId: live.bookId, openItemId: live.openItemId, reminderStage: live.reminderStage, dueDay: live.dueDay,
+                outstandingMinor: 36000, currency: live.currency, customerId: live.customerId, channel: live.channel, asOfDay: live.asOfDay,
+            },
+        })).rejects.toThrow(/Unique constraint/);
 
         // A withdrawn reminder never changes; the next stage states what is owed then.
         await expect(prisma.erpDueReminder.update({ where: { id: byItem.get(settled.item)!.id }, data: { deliveryStatus: 'SENT', deliveryRef: 'x', deliveredAt: new Date(), withdrawnReason: null, withdrawnAt: null } }))
             .rejects.toThrow(/ERP_REMINDER_FIXED/);
         await runErpDueReminders(owner, book, { asOfDay: '2026-06-01' });
-        expect(told().map((m) => [m.documentRef, m.outstandingMinor]).sort()).toEqual([[reduced.number, 36000], [untouched.number, 48000], [untouched.number, 48000]].sort());
+        expect(told().map((m) => [m.documentRef, m.outstandingMinor]).sort()).toEqual([[reduced.number, 36000], [reduced.number, 36000], [untouched.number, 48000], [untouched.number, 48000]].sort());
     });
 
     test('a differently scanned copy of a bill already posted is flagged, kept and refused; the payable stays one', async () => {

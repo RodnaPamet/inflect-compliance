@@ -266,7 +266,9 @@ model ErpDueReminder {
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  @@unique([tenantId, openItemId, reminderStage])
+  // One per item and stage, reminders replaced for a changed amount apart: the
+  // partial unique index "ErpDueReminder_one_per_item_and_stage" (migration).
+  @@index([tenantId, openItemId, reminderStage])
   @@index([tenantId, bookId, createdAt])
   @@schema("public")
 }
