@@ -158,6 +158,7 @@ const RUNNERS: Record<string, Runner> = {
     },
     'job: the purge sweep': (db, c) => WorkItemRepository.purgeableIds(db, c, new Date(Date.now() - 30 * 86_400_000), 500),
     'job: due reminders': (db, c) => WorkItemRepository.dueCandidates(db, c, dueDatesRemindedOn(new Date(new Date().toISOString().slice(0, 10))), null, 500),
+    'job: the daily digest': (db, c) => WorkItemRepository.digestDueItems(db, c, [w.heavyUserId], new Date(Date.now() + 3 * 86_400_000), 200),
     'job: a purged project': (db, c) => WorkItemRepository.projectItemIds(db, c, w.projectId, 500),
     'job: the sort-key rebalance': async (db, c) => {
         await WorkItemRepository.projectsNeedingRebalance(db, c, SORT_KEY_REBALANCE_LENGTH);

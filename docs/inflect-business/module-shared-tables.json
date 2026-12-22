@@ -43,9 +43,10 @@
     },
     "Notification": {
       "kinds": [
+        "read",
         "write"
       ],
-      "reason": "The module's bells are Platform's notification rows, tagged with the module (owner decision 812): one writer (src/app-layer/notifications/pm/bells.ts), after the mute list is asked. As a service, PM would ask the notification service to ring named people with its own sentence."
+      "reason": "The module's bells are Platform's notification rows, tagged with the module (owner decision 812): one writer (src/app-layer/notifications/pm/bells.ts), after each person's choice under the mute list is asked, and one reader of the module's own rows (PmInboxRepository: the daily digest). As a service, PM would ask the notification service to ring named people with its own sentence, and for its own rows of a person."
     },
     "TenantCustomRole": {
       "kinds": [
@@ -65,6 +66,12 @@
         "read"
       ],
       "reason": "A member's role in the PM module, read beside their membership to decide whether a write may name them (PmMemberRepository). As a service, the module role would come with the identity service's member lookup."
+    },
+    "TenantNotificationSettings": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The workspace's ceiling over each person's own choices: its emails on or off, and the bells it mutes (src/app-layer/notifications/pm/deliveries.ts, A12e). Read in the writer's transaction, once a batch. As a service, PM would ask the notification service what the workspace allows."
     }
   }
 }

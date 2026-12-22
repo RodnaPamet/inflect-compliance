@@ -68,6 +68,14 @@ export async function runPmWorkItemDue(payload: { tenantId: string }): Promise<{
     return remindWorkspaceDueItems(ctx);
 }
 
+/** Mail one workspace's members their daily digest (`pm-notification-digest`, A12e). */
+export async function runPmNotificationDigest(payload: { tenantId: string }): Promise<{ members: number; digests: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { mailWorkspaceDigests } = await import('@/app-layer/usecases/pm/notification-digest');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-notification-digest' });
+    return mailWorkspaceDigests(ctx);
+}
+
 /** Fetch one received email and make its intake request or follow-up (`pm-intake-email-fetch`, A9c; the usecase builds its own context). */
 export async function runPmIntakeEmailFetch(payload: { tenantId: string; inboundId: string }): Promise<ProcessOutcome> {
     const { processInboundEmail } = await import('@/app-layer/usecases/pm/intake-email');
