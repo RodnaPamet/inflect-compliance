@@ -1,8 +1,8 @@
 /**
  * Automation rules and the hourly limits, as people make and change them
- * (Islestone modules A35d and A36a; Islestone's `usecases/automation-rule.ts`,
+ * (Islestone modules A35d, A36a and A36b; Islestone's `usecases/automation-rule.ts`,
  * sub-phases 5.1a, 5.1b and 5.1d, same licensor; its owner decisions 612, 616,
- * 617, 619, 620, 622, 623 and 632).
+ * 617, 619, 620, 622, 623, 627, 632 and 659).
  *
  * A signed-in person with `pm_automations.manage` alone writes one. Every save,
  * a first one and a change alike, checks the whole rule again:
@@ -14,6 +14,7 @@
  *     workspace's rule lock (`RECURRING_LIMIT`);
  *   - the action's settings against its one schema, their text sanitised, then
  *     stored encrypted;
+ *   - that a webhook it calls is live, and the workspace's or its own project's;
  *   - that the person holds every key the rule will act with and every key its
  *     conditions read by (`ACTION_KEY_MISSING`, audited), so a rule never does
  *     for its maker what they could not do themselves;
@@ -36,12 +37,13 @@ import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AUTOMATION_DEFAULT_LIMITS, AutomationUsageRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
 import { AutomationRuleRepository, type RuleRow } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { WebhookRepository } from '@/app-layer/repositories/pm/WebhookRepository';
 import type { AutomationRuleListQuery, AutomationSettingsInput, CreateAutomationRuleInput, UpdateAutomationRuleInput } from '@/app-layer/schemas/pm/automation.schemas';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { ITEM_ACTION_TYPES, parseActionConfig, type AutomationActionConfig } from '@/lib/pm/automation/action-config';
-import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor } from '@/lib/pm/automation/action-keys';
+import { AUTOMATION_READ_KEYS, conditionKeysFor, saveKeysFor } from '@/lib/pm/automation/action-keys';
 import { AUTOMATION_EVENT_FIELDS } from '@/lib/pm/automation/event-fields';
 import { eventHasItem, isKnownAutomationEvent, isReservedAutomationEvent } from '@/lib/pm/automation/events';
 import { fieldsOfFilter, isFilterGroup } from '@/lib/pm/automation/filters';
@@ -112,6 +114,10 @@ export function checkedAction(actionType: string, raw: unknown): AutomationActio
             return { ...action, config: { ...action.config, words: text(action.config.words) } };
         case 'ADD_COMMENT':
             return { ...action, config: { body: text(action.config.body) } };
+        case 'ADD_REVIEW_STEP': {
+            const { name, memberIds, recipientListIds } = action.config;
+            return { ...action, config: { ...action.config, name: text(name), memberIds: [...new Set(memberIds)], recipientListIds: [...new Set(recipientListIds)] } };
+        }
         case 'CREATE_WORK_ITEM':
             return action.config.title === undefined ? action : { ...action, config: { ...action.config, title: text(action.config.title) } };
         default:
@@ -191,10 +197,17 @@ async function checkProject(db: PrismaTx, ctx: RequestContext, projectId: string
     if (project.archivedAt) throw new ConflictError('The project is archived.', { reason: 'PROJECT_ARCHIVED' });
 }
 
+/** A live webhook of the workspace, or of the rule's own project. */
+async function checkWebhook(db: PrismaTx, ctx: RequestContext, webhookId: string, projectId: string | null): Promise<void> {
+    const webhook = await WebhookRepository.getById(db, ctx.tenantId, webhookId);
+    if (!webhook || webhook.deletedAt) throw notFound('Webhook not found');
+    if (webhook.projectId && webhook.projectId !== projectId) throw badRequest("A rule calls the workspace's webhooks, or its own project's.", { reason: 'OUT_OF_SCOPE' });
+}
+
 /** Every check a whole rule passes, a new one and a changed one alike, under the workspace's rule lock. */
 async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | null, rule: PlannedRule, status: string): Promise<void> {
     checkTrigger(rule);
-    const keys = [...AUTOMATION_READ_KEYS, ...actionKeysFor(rule.action), ...conditionKeysFor(rule.conditions)];
+    const keys = [...AUTOMATION_READ_KEYS, ...saveKeysFor(rule.action), ...conditionKeysFor(rule.conditions)];
     if (keys.some((key) => !holdsPmKey(ctx, ...(key as PmKey)))) {
         await refusePm(ctx, 'PmAutomationRule', ruleId ?? '-', 'ACTION_KEY_MISSING', 'The rule would do something you are not allowed to do yourself.');
     }
@@ -203,6 +216,7 @@ async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | nul
         if (rule.projectId) throw badRequest("A project's rule makes work items in its own project.", { reason: 'OUT_OF_SCOPE' });
         await checkProject(db, ctx, rule.action.config.projectId);
     }
+    if (rule.action.actionType === 'WEBHOOK') await checkWebhook(db, ctx, rule.action.config.webhookId, rule.projectId);
     await checkChain(db, ctx, ruleId, rule);
     if (rule.triggerEvent === RECURRING_TRIGGER && status === 'ENABLED' && (await AutomationRuleRepository.countRecurringOn(db, ctx, ruleId)) >= RECURRING_RULES_MAX) {
         throw new ConflictError(`A workspace can have ${RECURRING_RULES_MAX} recurring rules turned on.`, { reason: 'RECURRING_LIMIT', limit: RECURRING_RULES_MAX });
