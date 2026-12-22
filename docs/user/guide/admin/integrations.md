@@ -18,6 +18,7 @@ The SSO, SCIM and Entra pages link here too. The strip under their titles, **{{u
 | --- | --- |
 | Open the page and see its connections, the catalogue and connection health | Owner, Admin |
 | Connect, edit, test, sync and disable a connection | Owner, Admin |
+| Connect an HR system, enable one, or change its address, report or credentials, while the [{{ui:admin.writeLadder.title}}](identity-write-policy.md) is on for leavers or joiners | Owner |
 | Connect SharePoint, choose its sites, test it and disconnect it | Owner, Admin |
 | Authorise Outlook for your organisation, and revoke that authorisation | Owner, Admin |
 | Turn on the internal checks | Owner, Admin |
@@ -26,6 +27,8 @@ The SSO, SCIM and Entra pages link here too. The strip under their titles, **{{u
 Editors, Readers, Auditors and AI admins see **{{ui:admin.forbidden.title}}** instead of the page. An Admin whose membership carries a custom role can do only what that custom role allows. If it cannot manage the workspace's settings, the page still opens, but it shows the refusal in place of the connections, and no catalogue.
 
 The page offers each button only to someone whose change would go through. Connecting, editing, enabling, disabling and authorizing a connection, connecting SharePoint, and turning on the internal checks need an Owner or an Admin whose role counts as Admin. An Admin whose custom role is built on Editor, Auditor or Reader can still see, test and sync the connections, if the custom role lets them manage the workspace's settings. For anyone who cannot make changes, the page says so in a note above the connections, and offers none of those buttons.
+
+While the {{ui:admin.writeLadder.title}} is above {{ui:admin.writeLadder.mode.DISABLED}} for leavers or joiners, Inflect acts on directory accounts on the word of your HR system, so only an Owner chooses that system. An Admin can still rename the connection, sync it, test it and disable it, and the page says so above the connections. Disabling it stops new leavers and joiners being read; an Owner has to enable it again.
 
 ## What it is for
 
@@ -104,7 +107,7 @@ Click **{{ui:admin.integrations.disableIntegration}}**, the bin icon. There is n
 
 ### Enable a connection
 
-On a disabled connection, click **{{ui:admin.integrations.enableIntegration}}**. The status changes back to **{{ui:admin.integrations.statusActive}}** and the connection syncs again on its schedule. If another HR system is already enabled, the page says which one and leaves this one off.
+On a disabled connection, click **{{ui:admin.integrations.enableIntegration}}**. The status changes back to **{{ui:admin.integrations.statusActive}}** and the connection syncs again on its schedule. If another HR system is already enabled, the page says which one and leaves this one off. While the {{ui:admin.writeLadder.title}} is on, only an Owner can enable an HR system.
 
 ### Turn on the internal checks
 
@@ -154,6 +157,7 @@ The SharePoint connection is managed on its card only, and is not listed in {{ui
 | A red message in place of the table | Your role cannot read the connections, or Inflect could not list them. The message says which | Ask an Owner or Admin, or reload the page |
 | **{{ui:admin.integrations.loadFailed}}** | The page could not reach Inflect | Reload the page |
 | A message that starts **This tenant already has an enabled HRIS connection** | Another HR connection is enabled | Disable it first |
+| **{{ui:admin.integrations.hrisFeedOwnerOnly}}** | The {{ui:admin.writeLadder.title}} is on, and you are not an Owner | Ask an Owner to make the change |
 | **{{ui:admin.integrations.nameInvalidCharacters}}**, under {{ui:admin.integrations.connectionName}} | The name holds an invisible control character or a broken character, often from pasting | Retype the name and save again |
 | **{{ui:admin.integrations.credentialHostChanged}}** | You changed the address and kept the stored secret | Type the secret again, then test or save |
 | **Test failed:** with a reason | The system refused the settings or secrets | Fix them with **{{ui:admin.integrations.editConnection}}**, then test again |

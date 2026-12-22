@@ -8,6 +8,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import {
     buildConnectionBody,
     isConnectionNameCharacterRefusal,
+    isHrisFeedOwnerRefusal,
     isStoredCredentialHostRefusal,
 } from '@/lib/integrations/config-form-values';
 import { LABELLED_CHECKS } from '@/lib/integrations/check-labels';
@@ -137,6 +138,12 @@ export default function AdminIntegrationsPage() {
     const [connections, setConnections] = useState<ConnectionDTO[]>([]);
     const [providers, setProviders] = useState<ProviderInfo[]>([]);
     const [webhookBaseUrl, setWebhookBaseUrl] = useState('');
+    /**
+     * The directory write policy is on and this viewer is not an owner, so the
+     * server refuses them a change of HR feed. The server decides it: an admin
+     * may not read the policy itself.
+     */
+    const [hrisFeedHeld, setHrisFeedHeld] = useState(false);
     const [loading, setLoading] = useState(true);
     /**
      * Why the connection list could not be read, or null. A refusal or a
@@ -208,6 +215,7 @@ export default function AdminIntegrationsPage() {
             }
             setProviders(data?.availableProviders ?? []);
             setWebhookBaseUrl(data?.webhookBaseUrl ?? '');
+            setHrisFeedHeld(data?.hrisFeedHeld === true);
         } catch {
             setLoadError(t('integrations.loadFailed'));
         }
@@ -255,6 +263,9 @@ export default function AdminIntegrationsPage() {
             p.configSchema.configFields.length + p.configSchema.secretFields.length > 0 &&
             !CARD_OWNED_PROVIDERS.has(p.id),
     );
+    /** An HR system this viewer may not connect or switch on now. */
+    const isHeldHrisFeed = (providerId: string) =>
+        hrisFeedHeld && providers.find((p) => p.id === providerId)?.category === 'hris';
     /**
      * The Anthropic workspace card exists only when the server lists its
      * provider, which it does only while the Managed Agents switch is on for
@@ -375,6 +386,8 @@ export default function AdminIntegrationsPage() {
                     setNameError(t('integrations.nameInvalidCharacters'));
                 } else if (isStoredCredentialHostRefusal(err)) {
                     setMessage({ type: 'error', text: t('integrations.credentialHostChanged') });
+                } else if (isHrisFeedOwnerRefusal(err)) {
+                    setMessage({ type: 'error', text: t('integrations.hrisFeedOwnerOnly') });
                 } else {
                     setMessage({ type: 'error', text: apiErrorMessage(err, t('integrations.saveFailed')) });
                 }
@@ -636,7 +649,12 @@ export default function AdminIntegrationsPage() {
                 // e.g. the one-enabled-HRIS refusal, which names the
                 // connection holding the slot.
                 const body = await res.json().catch(() => null);
-                setMessage({ type: 'error', text: apiErrorMessage(body, t('integrations.enableFailed')) });
+                setMessage({
+                    type: 'error',
+                    text: isHrisFeedOwnerRefusal(body)
+                        ? t('integrations.hrisFeedOwnerOnly')
+                        : apiErrorMessage(body, t('integrations.enableFailed')),
+                });
                 return;
             }
             setMessage({ type: 'success', text: t('integrations.connectionEnabled') });
@@ -797,7 +815,7 @@ export default function AdminIntegrationsPage() {
                                             )}
                                         </div>
                                     )}
-                                    {canConfigure && (
+                                    {canConfigure && !isHeldHrisFeed(p.id) && (
                                         <div className="mt-auto pt-2">
                                             <Button
                                                 variant="secondary"
@@ -823,6 +841,12 @@ export default function AdminIntegrationsPage() {
                 {!canConfigure && (
                     <InlineNotice variant="info" data-testid="integrations-manage-refused">
                         {t('integrations.manageRefusedNotice')}
+                    </InlineNotice>
+                )}
+
+                {canConfigure && hrisFeedHeld && (
+                    <InlineNotice variant="info" data-testid="integrations-hris-feed-held">
+                        {t('integrations.hrisFeedHeldNotice')}
                     </InlineNotice>
                 )}
 
@@ -1036,7 +1060,7 @@ export default function AdminIntegrationsPage() {
                                                         <Trash2 className="w-3.5 h-3.5" />
                                                     </Button>
                                                 </Tooltip>
-                                            ) : (
+                                            ) : isHeldHrisFeed(row.original.provider) ? null : (
                                                 <Tooltip content={t('integrations.enableIntegration')}>
                                                     <Button variant="secondary" size="xs" onClick={() => handleEnable(row.original)} aria-label={t('integrations.enableIntegration')} id={`enable-${row.original.id}-btn`}>
                                                         <CheckCircle className="w-3.5 h-3.5" />
@@ -1090,7 +1114,8 @@ export default function AdminIntegrationsPage() {
                                 // internal (personnel/device/training) check providers are enabled
                                 // via the "Enable internal checks" button, not this free-form form.
                                 // The picker names providers as the catalogue does (#4466).
-                                options={connectableProviders.map(p => ({ value: p.id, label: providerLabel(p.id) }))}
+                                options={connectableProviders.map(p => ({ value: p.id, label: providerLabel(p.id) }))
+                                    .filter(o => !!editingId || !isHeldHrisFeed(o.value))}
                                 placeholder={t('integrations.selectProvider')}
                                 disabled={!!editingId}
                                 matchTriggerWidth

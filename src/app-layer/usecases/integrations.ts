@@ -64,6 +64,7 @@ import {
 } from '@/app-layer/integrations/cloud-posture/provider-staleness';
 import { reportPostureProviderStaleness } from './posture-provider-staleness';
 import { resetExternalWriteForNewAddress } from './external-write-policy';
+import { assertMayChangeHrisFeed, hrisFeedTrustChanges } from './hris-feed-trust';
 import { STORED_CREDENTIAL_HOST_CHANGED } from '@/lib/integrations/config-form-values';
 
 /** Providers whose connection-level sync runs a directory/account sync. */
@@ -459,6 +460,21 @@ export async function upsertIntegrationConnection(
                 );
             }
 
+            const nextConfig =
+                input.configJson != null
+                    ? carryUsecaseWrittenKeys(existing.configJson, validatedConfig)
+                    : undefined;
+            await assertMayChangeHrisFeed(db, ctx, {
+                connectionId: existing.id,
+                fields: hrisFeedTrustChanges({
+                    provider: existing.provider,
+                    stored: existing,
+                    willBeEnabled,
+                    nextConfig,
+                    suppliesCredential: secretEncrypted !== undefined,
+                }),
+            });
+
             // `existing.provider`, NOT `input.provider`. The update below writes
             // name / configJson / secrets / isEnabled and never `provider`, so
             // the row keeps the provider it was created with whatever the caller
@@ -504,10 +520,7 @@ export async function upsertIntegrationConnection(
                 data: {
                     // Absent means "keep the stored name" (#5317).
                     ...(input.name !== undefined ? { name: input.name } : {}),
-                    configJson:
-                        input.configJson != null
-                            ? (carryUsecaseWrittenKeys(existing.configJson, validatedConfig) as Prisma.InputJsonValue)
-                            : undefined,
+                    configJson: nextConfig as Prisma.InputJsonValue | undefined,
                     ...(secretEncrypted ? { secretEncrypted } : {}),
                     isEnabled: willBeEnabled,
                 },
@@ -580,6 +593,16 @@ export async function upsertIntegrationConnection(
         }
 
         // Create new
+        await assertMayChangeHrisFeed(db, ctx, {
+            connectionId: null,
+            fields: hrisFeedTrustChanges({
+                provider: input.provider,
+                stored: null,
+                willBeEnabled,
+                nextConfig: validatedConfig,
+                suppliesCredential: secretEncrypted !== undefined,
+            }),
+        });
         await assertSoleEnabledHrisConnection(db, ctx.tenantId, {
             provider: input.provider,
             willBeEnabled,

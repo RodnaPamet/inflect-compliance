@@ -159,6 +159,20 @@ describe('identity write ladder — the operator surface', () => {
         ).toBeInTheDocument();
     });
 
+    it('names the HR system both directions believe', () => {
+        setPayload(state('DISABLED'), { hrisFeeds: [{ name: 'Corp HR', provider: 'bamboohr' }] });
+        render(<WriteLadderClient />);
+        expect(screen.getByTestId('write-ladder-hris-feed')).toHaveTextContent(
+            'Leavers and joiners are read from this HR system: Corp HR (BambooHR).',
+        );
+    });
+
+    it('says when no HR system is switched on', () => {
+        setPayload(state('DISABLED'), { hrisFeeds: [] });
+        render(<WriteLadderClient />);
+        expect(screen.getByTestId('write-ladder-hris-feed')).toHaveTextContent('No HR system is switched on');
+    });
+
     it('confirms a widen and writes nothing until the operator confirms', async () => {
         const bodies = mockFetch();
         render(<WriteLadderClient />);

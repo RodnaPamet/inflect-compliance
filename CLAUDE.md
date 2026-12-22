@@ -1725,6 +1725,16 @@ sequence.
 | `IdentityAccountLink` | `identity-account-link.ts::reconcileIdentityAccountLinks`, whose ONLY caller is `reconcileLinksAfterSync` inside `runIdentitySyncJob` |
 | `Employee` | `personnel.ts::createEmployee` (MANUAL), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
 
+**Choosing the HRIS feed is Owner-tier while either direction is above DISABLED**
+(`usecases/hris-feed-trust.ts`, reason `HRIS_FEED_IS_OWNER_TIER`, a 403 and an
+`AUTHZ_DENIED` row). Both passes act on what that feed reports, so creating or
+switching on an HRIS connection, or changing any of its configuration or its
+credential, then needs `admin.tenant_lifecycle`. Naming one, its write-back
+opt-in, preparing one switched off, sync, Test and switching one OFF (the brake)
+stay on `admin.manage`. Every writer of an HRIS connection asks it: the
+connection upsert, inside its own transaction, and the Workday and OrangeHRM
+consents, at the start and again before the code is spent.
+
 **The link reconcile lives in the JOB, not the usecase.** `runIdentitySync` (which
 the manual "Sync now" route calls) enumerates the directory; `runIdentitySyncJob`
 enumerates *and then* reconciles links. So a manual sync fills the roster and

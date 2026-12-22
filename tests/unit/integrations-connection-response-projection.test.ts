@@ -47,6 +47,13 @@ jest.mock('@/app-layer/usecases/integrations', () => ({
     testConnectionCredentials: jest.fn(),
 }));
 
+// Reads the tenant's write policy; held against a real database in
+// tests/integration/hris-feed-trust.test.ts.
+const hrisFeedHeldMock = jest.fn(async (_ctx: unknown) => false);
+jest.mock('@/app-layer/usecases/hris-feed-trust', () => ({
+    isHrisFeedHeldFromCaller: (ctx: unknown) => hrisFeedHeldMock(ctx),
+}));
+
 import { NextRequest } from 'next/server';
 import { GET } from '@/app/api/t/[tenantSlug]/admin/integrations/route';
 import { getPermissionsForRole } from '@/lib/permissions';

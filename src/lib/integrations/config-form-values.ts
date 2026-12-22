@@ -184,13 +184,23 @@ export const STORED_CREDENTIAL_HOST_CHANGED = 'STORED_CREDENTIAL_HOST_CHANGED' a
  * in the reader's language.
  */
 export function isStoredCredentialHostRefusal(body: unknown): boolean {
-    if (!body || typeof body !== 'object') return false;
+    return refusalReasonOf(body) === STORED_CREDENTIAL_HOST_CHANGED;
+}
+
+/** The refusal of a change to the HR feed that only an owner may make. */
+export const HRIS_FEED_IS_OWNER_TIER = 'HRIS_FEED_IS_OWNER_TIER' as const;
+
+/** Whether a save was refused because it changes which HR system is believed. */
+export function isHrisFeedOwnerRefusal(body: unknown): boolean {
+    return refusalReasonOf(body) === HRIS_FEED_IS_OWNER_TIER;
+}
+
+/** `error.details.reason` of a refused request, when it carries one. */
+function refusalReasonOf(body: unknown): unknown {
+    if (!body || typeof body !== 'object') return undefined;
     const error = (body as { error?: unknown }).error;
-    if (!error || typeof error !== 'object') return false;
+    if (!error || typeof error !== 'object') return undefined;
     const details = (error as { details?: unknown }).details;
-    return (
-        !!details &&
-        typeof details === 'object' &&
-        (details as { reason?: unknown }).reason === STORED_CREDENTIAL_HOST_CHANGED
-    );
+    if (!details || typeof details !== 'object') return undefined;
+    return (details as { reason?: unknown }).reason;
 }

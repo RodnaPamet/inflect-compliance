@@ -11,6 +11,7 @@
 import {
     buildConnectionBody,
     isConnectionNameCharacterRefusal,
+    isHrisFeedOwnerRefusal,
     isStoredCredentialHostRefusal,
 } from '@/lib/integrations/config-form-values';
 
@@ -212,5 +213,17 @@ describe('isStoredCredentialHostRefusal — reading the moved-address refusal of
         ).toBe(false);
         expect(isStoredCredentialHostRefusal({ valid: false, error: 'The host did not answer' })).toBe(false);
         expect(isStoredCredentialHostRefusal(null)).toBe(false);
+    });
+});
+
+describe('isHrisFeedOwnerRefusal — reading the owner-only HR feed refusal off a 403', () => {
+    it("reads the usecase's reason, and no other", () => {
+        const refused = (reason: string) => ({
+            error: { code: 'FORBIDDEN', message: 'x', details: { reason, fields: ['host'] } },
+        });
+        expect(isHrisFeedOwnerRefusal(refused('HRIS_FEED_IS_OWNER_TIER'))).toBe(true);
+        expect(isHrisFeedOwnerRefusal(refused('STORED_CREDENTIAL_HOST_CHANGED'))).toBe(false);
+        expect(isHrisFeedOwnerRefusal({ error: { code: 'FORBIDDEN', message: 'x' } })).toBe(false);
+        expect(isHrisFeedOwnerRefusal(null)).toBe(false);
     });
 });

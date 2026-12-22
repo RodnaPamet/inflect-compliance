@@ -45,6 +45,7 @@
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { LABELLED_PROVIDERS } from '@/lib/integrations/provider-labels';
 import { isAboveClamp, type IdentityWriteMode, type WriteModeRefusal } from '@/lib/identity/write-ladder';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -78,10 +79,17 @@ interface DirectionState {
     passesInWindow?: number | null;
 }
 
+interface HrisFeed {
+    name: string;
+    provider: string;
+}
+
 interface LadderPayload {
     directions: Record<Direction, DirectionState>;
     dryRunMinDays: number;
     dryRunMinPasses?: number;
+    /** The HR connections switched on: whom both passes believe. */
+    hrisFeeds?: HrisFeed[];
     honoured: Record<Direction, { maxMode: Mode; implemented: boolean }>;
 }
 
@@ -156,6 +164,34 @@ export function WriteLadderClient() {
                 return t('writeLadder.refusal.DWELL', { days: b.days, required: b.required, left: b.left });
         }
     };
+
+    /**
+     * Whose word the passes act on. Named here because widening is what gives
+     * that feed its effect, and an admin may have connected it while the policy
+     * was Off.
+     */
+    const renderHrisFeeds = (feeds: HrisFeed[]) => (
+        <InlineNotice
+            variant={feeds.length === 0 ? 'warning' : 'info'}
+            data-testid="write-ladder-hris-feed"
+        >
+            {feeds.length === 0
+                ? t('writeLadder.hrisFeedNone')
+                : t('writeLadder.hrisFeed', {
+                      feeds: feeds
+                          .map((f) => {
+                              const label = LABELLED_PROVIDERS.has(f.provider)
+                                  ? t(`integrations.providerLabels.${f.provider}` as Parameters<typeof t>[0])
+                                  : f.provider;
+                              return f.name === label ? label : `${f.name} (${label})`;
+                          })
+                          .join(', '),
+                  })}{' '}
+            <Link href={tenantHref('/admin/integrations')} className="font-medium text-content-info hover:underline">
+                {t('crumb.integrations')}
+            </Link>
+        </InlineNotice>
+    );
 
     const renderDirection = (direction: Direction) => {
         if (!data) return null;
@@ -259,6 +295,7 @@ export function WriteLadderClient() {
                 <p className="text-sm text-content-muted">{t('writeLadder.loading')}</p>
             ) : (
                 <div className="space-y-default">
+                    {data?.hrisFeeds && renderHrisFeeds(data.hrisFeeds)}
                     {(['leaver', 'joiner'] as const).map(renderDirection)}
                 </div>
             )}

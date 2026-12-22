@@ -233,7 +233,11 @@ describe('upsertIntegrationConnection — security-weakening flags in the audit 
         // which is what an empty tenant looks like.
         const findFirst = jest.fn().mockResolvedValue(null);
         mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
-            fn({ integrationConnection: { create, findFirst } } as never),
+            fn({
+                integrationConnection: { create, findFirst },
+                // No settings row: the directory write policy is off.
+                tenantSecuritySettings: { findUnique: async () => null },
+            } as never),
         );
         return create;
     }

@@ -27,6 +27,7 @@ import {
     DRY_RUN_MIN_PASSES,
     DRY_RUN_MIN_DAYS,
 } from '@/app-layer/usecases/identity-write-policy';
+import { listEnabledHrisFeeds } from '@/app-layer/usecases/hris-feed-trust';
 import { LEAVER_MAX_MODE } from '@/app-layer/usecases/identity-leaver-pass';
 import { JOINER_MAX_MODE } from '@/app-layer/usecases/identity-joiner-pass';
 import { DIRECTION_IMPLEMENTED, LADDER } from '@/lib/identity/write-ladder';
@@ -101,6 +102,9 @@ const getHandler = requirePermission('admin.tenant_lifecycle', async (_req, _ctx
                 ];
             }),
         ),
+        // Whom both passes believe. Widening gives this feed its effect, so the
+        // owner reads its name here before the first rung.
+        hrisFeeds: await listEnabledHrisFeeds(requestCtx),
         dryRunMinDays: DRY_RUN_MIN_DAYS,
         dryRunMinPasses: DRY_RUN_MIN_PASSES,
         // WHAT THE RUNTIME WILL ACTUALLY HONOUR, which is not the same as what
