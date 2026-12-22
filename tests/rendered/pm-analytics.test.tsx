@@ -1,14 +1,14 @@
 /**
- * The PM module's Analytics page (Islestone module A22c; Islestone's
+ * The PM module's Analytics page (Islestone module A22c, A23d; Islestone's
  * `tests/rendered/analytics.test.tsx`, same licensor; its owner decisions 311
- * to 317, 329, 330, 335 and 336), over the real reads (only `fetch` and the
- * charts' size are stand-ins):
+ * to 317, 326, 329, 330, 335 and 336), the default dashboard over the real
+ * reads (only `fetch` and the charts' size are stand-ins):
  *
  *   - the counts and every chart, each with its table (the accessible
  *     equivalent), what it counts and over which items, with no axe
  *     violations; each read its own request over the twelve weeks ending
- *     today, the window switch and the filters in the query;
- *   - filters on state and due date neither offered nor sent;
+ *     today;
+ *   - the last dashboard opened is opened again while it can be seen;
  *   - the burn-up's unit, asked of the server;
  *   - a chart over its bound says so with the count while the others draw;
  *   - time waiting: every person's row and the totals when the server gives
@@ -34,11 +34,11 @@ jest.mock('next-intl', () => {
         },
     };
 });
-let mockSearch = '';
+const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
-    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), prefetch: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: mockReplace, prefetch: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn() }),
     usePathname: () => '/t/acme/pm/analytics',
-    useSearchParams: () => new URLSearchParams(mockSearch),
+    useSearchParams: () => new URLSearchParams(),
     useParams: () => ({ tenantSlug: 'acme' }),
 }));
 jest.mock('@/lib/tenant-context-provider', () => ({
@@ -53,11 +53,13 @@ jest.mock('@visx/responsive', () => ({
     ParentSize: ({ children }: { children: (size: { width: number; height: number }) => React.ReactNode }) => children({ width: 640, height: 220 }),
 }));
 
-import { AnalyticsView } from '@/components/pm/analytics/AnalyticsView';
+import { AnalyticsDashboardPage } from '@/components/pm/analytics/dashboard/DashboardPages';
+import { LAST_DASHBOARD_KEY } from '@/components/pm/analytics/dashboard/DashboardView';
 import { leadTimeBuckets } from '@/components/pm/analytics/DurationCharts';
 import type { CountsResponse, DurationsResponse, FlowResponse, ThroughputResponse, WaitingPartyRow, WaitingResponse } from '@/lib/pm/analytics/types';
+import { DEFAULT_DASHBOARD } from '@/lib/pm/analytics/default-dashboard';
 
-import { installFetch, PROJECT, renderTimeline } from '../helpers/pm-timeline-harness';
+import { installFetch, renderTimeline } from '../helpers/pm-timeline-harness';
 
 const TODAY = '2026-11-27';
 const frame = { from: '2026-09-05', to: TODAY, asOf: TODAY, timeZone: 'Europe/Sofia', calendarTeamId: null, setAside: [] };
@@ -129,20 +131,21 @@ const tooLarge = (what: string, count: number, limit: number) => ({ status: 422,
 
 const ROUTES = {
     'GET /members': { body: [] },
+    'GET /dashboards': { body: { dashboards: [], truncated: false, default: DEFAULT_DASHBOARD } },
     'GET /analytics/counts': { body: counts },
     'GET /analytics/throughput': { body: throughput },
     'GET /analytics/durations': { body: durations },
     'GET /analytics/flow': { body: flow },
     'GET /analytics/waiting': { body: waitingAll },
 };
-const show = (serverFilters?: Record<string, string>) => renderTimeline(<AnalyticsView today={TODAY} timeZone="Europe/Sofia" serverFilters={serverFilters} />);
+const show = () => renderTimeline(<AnalyticsDashboardPage affordances={{ createPersonal: true, createShared: true }} today={TODAY} timeZone="Europe/Sofia" />);
 const region = (name: string) => screen.findByRole('region', { name });
 
 afterEach(() => {
     window.localStorage.clear();
     window.history.replaceState(null, '', '/');
     mockLocale = 'en';
-    mockSearch = '';
+    mockReplace.mockReset();
 });
 
 describe('the PM Analytics page', () => {
@@ -151,7 +154,8 @@ describe('the PM Analytics page', () => {
         const { container } = show();
         await waitFor(() => expect(screen.getByTestId('pm-analytics-count-open')).toHaveTextContent('12'));
         expect(screen.getByTestId('pm-analytics-count-done')).toHaveTextContent('30');
-        expect(screen.getByTestId('pm-analytics-frame')).toHaveTextContent(/over the work items you can see that match the filters\. Days are cut in Europe\/Sofia/);
+        expect(screen.getByTestId('pm-analytics-frame')).toHaveTextContent(/^Days are cut in Europe\/Sofia;/);
+        expect(screen.getAllByText('Last 12 weeks, all the work you can see')).toHaveLength(DEFAULT_DASHBOARD.widgets.length);
 
         const weekly = await region('Throughput');
         expect(await within(weekly).findByText('10 items done; a median of 7 in a whole week.')).toBeInTheDocument();
@@ -185,33 +189,17 @@ describe('the PM Analytics page', () => {
         expect(await axe(container)).toHaveNoViolations();
     });
 
-    it('reads again over the window chosen, and remembers it', async () => {
+    it('opens the last dashboard the reader opened while they can still see it, and otherwise stays', async () => {
+        window.localStorage.setItem(LAST_DASHBOARD_KEY, JSON.stringify('d-1'));
         const { calls } = installFetch(ROUTES);
         const first = show();
+        await waitFor(() => expect(calls.some((c) => c.path === '/dashboards')).toBe(true));
         await region('Throughput');
-        fireEvent.click(screen.getByRole('radio', { name: '4 weeks' }));
-        await waitFor(() => expect(calls.filter((c) => c.path === '/analytics/waiting').map((c) => c.search.get('from'))).toEqual(['2026-09-05', '2026-10-31']));
+        expect(mockReplace).not.toHaveBeenCalled();
         first.unmount();
+        installFetch({ ...ROUTES, 'GET /dashboards': { body: { dashboards: [{ id: 'd-1', name: 'Mine', visibility: 'PERSONAL', version: 1, mine: true, createdByFormerMember: false, updatedAt: '2026-11-27T08:00:00.000Z' }], truncated: false, default: DEFAULT_DASHBOARD } } });
         show();
-        expect(await screen.findByRole('radio', { name: '4 weeks' })).toBeChecked();
-    });
-
-    it("sends the list's filters and neither offers nor sends one on state or due date", async () => {
-        mockSearch = `projectId=${PROJECT}&stateCategory=DONE&due=overdue`;
-        window.history.replaceState(null, '', `/t/acme/pm/analytics?${mockSearch}`);
-        const { calls } = installFetch(ROUTES);
-        show({ projectId: PROJECT, stateCategory: 'DONE', due: 'overdue' });
-        await region('Throughput');
-        await waitFor(() => expect(calls.some((c) => c.path === '/analytics/counts')).toBe(true));
-        const keys = new Set(calls.filter((c) => c.path.startsWith('/analytics/')).flatMap((c) => [...c.search.keys()]));
-        expect([...keys].sort()).toEqual(['burnUp', 'from', 'measure', 'projectId', 'to']);
-        const trigger = document.querySelector<HTMLElement>('[data-filter-trigger]')!;
-        // The toolbar counts the project alone.
-        expect(trigger).toHaveTextContent('Filter1');
-        fireEvent.click(trigger);
-        const offered = (await screen.findAllByRole('option')).map((o) => o.textContent);
-        expect(offered.filter((label) => label === 'Assignee')).toHaveLength(1);
-        expect(offered.filter((label) => ['State', 'Status', 'Due', 'Category'].includes(label ?? ''))).toEqual([]);
+        await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/t/acme/pm/analytics/dashboards/d-1'));
     });
 
     it('asks the server for the burn-up in points when the team estimates in them', async () => {
