@@ -177,6 +177,13 @@ const REVIEWED: Record<string, { major: number }> = {
     // `algorithms` allowlist to `jwtVerify`, and an older major's defaults are
     // not what this review read.
     jose: { major: 6 },
+    // Reviewed 2026-12-22 on adoption, for the PM timeline's chart. The reason
+    // is a LICENCE, as with tldraw: the MIT core is what was read, at 2.8.3
+    // exactly, beside a PRO edition and a GPL-3.0 predecessor. The exact
+    // versions and the one importing file are held by
+    // tests/guards/pm-svar-core-only.test.ts; this entry keeps it in
+    // `dependencies` and makes a move of major a reviewed change.
+    '@svar-ui/react-gantt': { major: 2 },
 };
 
 /** Major of a caret/tilde/plain semver range (`^8.0.7` → 8). */

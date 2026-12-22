@@ -1140,7 +1140,7 @@ sub-phases it brings and its rough size.
 | A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
 | A13 | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
-| A15 (a built) | Timeline and date changes (SVAR) | 3.1b–c | L |
+| A15 (built) | Timeline and date changes (SVAR) | 3.1b–c | L |
 | A16 | Goals, initiatives, roadmap | 3.2 | L |
 | A17 | Calendar view | 3.3a | M |
 | A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
@@ -2653,7 +2653,7 @@ is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):
   integration test posts what it plans.
 - **Settings → Working calendars** says the schedule counts on the calendars
   again (A14c left it out); review steps still wait for A13, and "the schedule
-  shows what misses it" on a project's due date for A15b, which shows it.
+  shows what misses it" on a project's due date came with A15b.
 - **Plans and seed**: a plan check of the read with Islestone's budgets, one of
   the walk of what an item pushes (Islestone exempts it), its bound of 8
   statements on the module's tables, and three blocks relations in ten items in the scale seed.
@@ -2661,7 +2661,47 @@ is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):
   makes 5,001 items for the refusal.
 - **Left out**: the due reminder's bell for a moved date (A12), Islestone's
   calendar sync of changed dates (A18), automation on date changes and the
-  public API (their areas). Nothing in the browser yet.
+  public API (their areas).
+
+As built (A15b, the timeline in the browser):
+- **A third layout, "Timeline"**, beside List and Board on every page of work
+  items: the workspace's list, a project's page, a cycle's (its days shaded)
+  and a milestone's. The same filters, one read, no list read while it shows.
+  The layout, its zoom, the critical path and the "No dates" list are
+  remembered per view, Chart or Table per person; a saved view may hold the
+  `TIMELINE` layout with those settings.
+- **Chart or Table** (Islestone's decision 203): the chart draws each item from
+  its stored dates, blocks relations as links, milestones' and projects' due
+  dates as diamonds, the critical path, late bars and conflicts; the schedule
+  table is the accessible view of the same rows and numbers and offers every
+  change by keyboard. A summary line says when the scope finishes, how many
+  items are critical and late, and how late the project is. A scope over the
+  limit says so and draws nothing.
+- **A drag proposes, a person confirms** (decisions 194, 195 and 197): a
+  dropped bar opens "Change dates" with the new dates, what else moves, what
+  becomes critical and the new conflicts, and "Also move the N items it pushes
+  later", unticked, disabled over 100. Unticked it is the item's own `PATCH`
+  with `If-Match`; ticked it is `POST /pm/work-items/bulk/dates` behind the
+  undo toast. A drawn link asks "WEB-1 blocks WEB-2?" and goes through the
+  relation route, whose refusal of a cycle is shown.
+- **The chart is `@svar-ui/react-gantt` 2.8.3**, MIT core only, pinned exactly
+  and imported by one file (`timeline/svar-adapter.tsx`; decision 182). It
+  never writes: every action that would change a task or a link is refused in
+  the adapter and handed to the module. No request goes to the vendor. Critical
+  links carry an attribute `timeline.css` colours, where Islestone injects a
+  `<style>` element, which this repository's CSP guard refuses.
+  `tests/guards/pm-svar-core-only.test.ts` holds the version and licence of
+  every `@svar-ui` package in the lockfile, the import, the props, and the two
+  `import()` seams that keep the timeline and the chart out of every other
+  page's bundle. The review is in `docs/dependency-risk-review.md`; its MIT notice travels in the
+  installed packages' licence files only, Islestone's decision 199 and its
+  known risk.
+- **Copy**: "the schedule shows what misses it" on a project's due date.
+- Tests: Islestone's view-model and rendered tests, and its guard. Its
+  end-to-end and performance tests of the chart are not ported.
+- **Left out**: the live update of an open timeline (A28), the link that opens
+  a page on its timeline (`?layout=`, A16), the roadmap's rows (A16), changing
+  dates from the calendar and workload pages (A17, A21).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
