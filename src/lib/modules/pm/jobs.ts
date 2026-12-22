@@ -11,6 +11,7 @@ import type { EventHandling, RunOutcome } from '@/app-layer/usecases/pm/automati
 import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer/usecases/pm/automation-maintenance';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
+import type { FileRecheckOutcome } from '@/app-layer/usecases/pm/file-allow';
 import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
 import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
 import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
@@ -208,6 +209,22 @@ export async function runPmFileThumbnail(payload: { tenantId: string; storedFile
     const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-thumbnail' });
     return fileCheckSlot(() => makeFileThumbnail(ctx, payload.storedFileId));
+}
+
+/**
+ * Scan one held file again (`pm-file-recheck`, A32b), as the person who asked,
+ * re-resolved now: someone who left the workspace changes nothing (`REFUSED`).
+ * It holds the file in memory, so it takes a check's slot; `null` when
+ * `PM_FILES` closed since it was queued.
+ */
+export async function runPmFileRecheck(payload: { tenantId: string; storedFileId: string; attachmentId: string; requestedByUserId: string }): Promise<FileRecheckOutcome | 'REFUSED' | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { resolveMemberContext } = await import('@/app-layer/context-system');
+    const { recheckHeldFile } = await import('@/app-layer/usecases/pm/file-allow');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await resolveMemberContext({ tenantId: payload.tenantId, userId: payload.requestedByUserId, job: 'pm-file-recheck', discriminator: payload.storedFileId });
+    return ctx ? fileCheckSlot(() => recheckHeldFile(ctx, payload.attachmentId)) : 'REFUSED';
 }
 
 /** Every quarter of an hour, queue one workspace's due checks, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a). */
