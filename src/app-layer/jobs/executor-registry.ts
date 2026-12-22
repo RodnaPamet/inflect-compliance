@@ -1219,6 +1219,60 @@ executorRegistry.register('pm-goal-purge', async (payload) => {
     return makeResult('pm-goal-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
 });
 
+// Islestone module A18a: the modules' jobs that cannot wait for the night, per workspace.
+executorRegistry.register('module-quarter-hour-dispatch', async () => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runModuleQuarterHourDispatch } = await import('./module-quarter-hour-dispatch');
+    const r = await runModuleQuarterHourDispatch();
+    return makeResult('module-quarter-hour-dispatch', startedAt, startMs, r.enqueued + r.failed, r.enqueued, r.failed, {
+        enqueued: r.enqueued,
+        failed: r.failed,
+        workspaces: r.workspaces,
+        truncated: r.truncated,
+    });
+});
+
+// Islestone module A18a: the PM calendar sync's dispatch, one connection's run and one connection's teardown.
+executorRegistry.register('pm-calendar-sync-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCalendarSyncDispatch } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCalendarSyncDispatch({ tenantId });
+    return makeResult('pm-calendar-sync-dispatch', startedAt, startMs, r.runs + r.teardowns, r.runs + r.teardowns, 0, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-calendar-sync-connection', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmCalendarSyncConnection } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCalendarSyncConnection({ tenantId, connectionId });
+    // A token the provider refused, or an event it did, is not a pass. Not retried: a refused
+    // token needs the member, and the next quarter of an hour tries a failed event again.
+    const refused = r.outcome === 'revoked' || r.outcome === 'failed';
+    return makeResult(
+        'pm-calendar-sync-connection',
+        startedAt,
+        startMs,
+        r.pushed + r.failures,
+        r.pushed,
+        r.failures,
+        { tenantId, connectionId, status: r.outcome, pushed: r.pushed, failures: r.failures },
+        refused ? { status: 'ERROR', errorMessage: `calendar sync: ${r.outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-calendar-teardown', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmCalendarTeardown } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCalendarTeardown({ tenantId, connectionId });
+    return makeResult('pm-calendar-teardown', startedAt, startMs, r.deleted + r.remaining, r.deleted, r.remaining, { tenantId, connectionId, ...r });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
