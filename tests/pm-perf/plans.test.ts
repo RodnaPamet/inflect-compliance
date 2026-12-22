@@ -37,6 +37,8 @@ import { resolveWorkingCalendars } from '@/app-layer/usecases/pm/working-calenda
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
+import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/PageRepository';
+import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { bufferBudgetAt, PM_PLAN_CHECKED_QUERIES } from './plan-checked-queries';
@@ -70,6 +72,9 @@ interface PerfWorld {
     milestoneIds: string[];
     /** The big project's team, which has its own working calendar (A14). */
     teamId: string;
+    /** `projectId`'s first top-level page with subpages, and one of its deepest pages (A24). */
+    pageParentId: string;
+    pageLeafId: string;
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -149,6 +154,26 @@ const RUNNERS: Record<string, Runner> = {
         await resolveWorkingCalendars(db, c, [w.teamId]);
         return resolveWorkingCalendars(db, c);
     },
+    // A24: the project's tree, a parent with subpages, the workspace's tree, a deepest page's breadcrumb,
+    // its top-level page's subtree and the project's Deleted list.
+    "pages: a tree's top level (a project)": async (db, c) => {
+        const rows = await PageRepository.children(db, c, { projectId: w.projectId, parentId: null }, PAGE_CHILDREN_PAGE + 1);
+        return PageRepository.childCounts(db, c, rows.map((r) => r.id));
+    },
+    "pages: a page's subpages": async (db, c) => {
+        const rows = await PageRepository.children(db, c, { projectId: w.projectId, parentId: w.pageParentId }, PAGE_CHILDREN_PAGE + 1);
+        return PageRepository.childCounts(db, c, rows.map((r) => r.id));
+    },
+    "pages: the workspace's tree, top level": async (db, c) => {
+        const rows = await PageRepository.children(db, c, { projectId: null, parentId: null }, PAGE_CHILDREN_PAGE + 1);
+        return PageRepository.childCounts(db, c, rows.map((r) => r.id));
+    },
+    'pages: the breadcrumb (one statement)': (db, c) => PageRepository.chainUp(db, c, w.pageLeafId),
+    'pages: a subtree (delete, move)': async (db, c) => {
+        const top = (await PageRepository.chainUp(db, c, w.pageLeafId)).at(-1)!;
+        return PageRepository.subtree(db, c, top.id, PAGE_SUBTREE_CAP + 1);
+    },
+    "pages: a tree's Deleted list": (db, c) => PageRepository.listDeletedRoots(db, c, w.projectId),
 };
 
 /** The rows the runners name, read through the owning client from the seed's fixed names. */
@@ -183,7 +208,25 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         milestoneId: milestones[0]!.id,
         milestoneIds: milestones.map((x) => x.id),
         teamId: big.teamId,
+        ...(await pagesOf(tenantId, small.id)),
     };
+}
+
+/** A24: the project's first top-level page that has subpages, and one of its deepest live pages. */
+async function pagesOf(tenantId: string, projectId: string): Promise<Pick<PerfWorld, 'pageParentId' | 'pageLeafId'>> {
+    const parent = await prisma.page.findFirstOrThrow({
+        where: { tenantId, projectId, parentId: null, deletedAt: null, children: { some: { deletedAt: null } } },
+        orderBy: [{ sortKey: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+    });
+    const [leaf] = await prisma.$queryRaw<Array<{ id: string }>>`
+        WITH RECURSIVE down AS (
+            SELECT "id", 1 AS level FROM pm."Page" WHERE "tenantId" = ${tenantId} AND "projectId" = ${projectId} AND "parentId" IS NULL
+            UNION ALL
+            SELECT c."id", d.level + 1 FROM pm."Page" c JOIN down d ON c."parentId" = d."id" WHERE c."tenantId" = ${tenantId} AND c."deletedAt" IS NULL
+        )
+        SELECT "id" FROM down ORDER BY level DESC, "id" LIMIT 1`;
+    return { pageParentId: parent.id, pageLeafId: leaf!.id };
 }
 
 const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');

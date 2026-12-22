@@ -427,12 +427,13 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
 
 /**
  * The work items of a workspace: written once, when it holds none. `count`
- * items over `projects` projects (the sibling's one).
+ * items over `projects` projects (the sibling's one). Returns the writers, the
+ * owner first, for the seeds that follow.
  */
-export async function ensureWorkItems(tenantId: string, slug: string, count: number, projects: number): Promise<void> {
+export async function ensureWorkItems(tenantId: string, slug: string, count: number, projects: number): Promise<readonly string[]> {
     const w = await ensureConfiguration(tenantId, slug, projects);
     const existing = await prisma.workItem.count({ where: { tenantId } });
-    if (existing > 0) return;
+    if (existing > 0) return w.writerIds;
     const rows = planRows(w, slug, count, new Date());
     await runWithAuditContext({ tenantId, source: 'seed' }, async () => {
         for (let at = 0; at < rows.length; at += CHUNK) {
@@ -464,6 +465,7 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemTransition"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Cycle"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Milestone"');
+    return w.writerIds;
 }
 
 /** Up to four comments on each live item, by writers, after the item was made. */
