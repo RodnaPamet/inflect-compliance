@@ -118,6 +118,11 @@ const SEAMS = [
         reason: "P8: Platform's member removal runs each module's declared hook in its own transaction, so a key from a module table to the membership does not refuse the delete. The dependency points from the removal to the module, never back.",
     },
     {
+        importer: 'src/app-layer/usecases/tenant-purge-hooks',
+        target: 'src/lib/modules/{m}/tenant-purge',
+        reason: "Islestone module A31a: Platform's tenant purge runs each module's declared hook, so bytes a module's rows name in the object store go with the rows. The dependency points from the purge to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/access-changes',
         target: 'src/lib/modules/{m}/access-changes',
         reason: "Islestone module A25: Platform tells each module's declared hook that a member's access or a person's sessions changed, after the commit, so a connection the module holds open is re-checked at once and not at its next minute. Ids only; the dependency points from Platform to the module, never back.",
@@ -173,6 +178,7 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/policies/common', reason: 'assertCanRead / assertCanWrite / assertCanAdmin, the shared policy floor.' },
     { path: 'src/app-layer/policies/person-only.policies', reason: "Platform's refusal of an API key or an agent where only the signed-in person may act (`NOT_A_PERSON`); a module's inbox is a person's, as Platform's bell is." },
     { path: 'src/app-layer/usecases/member-removal-hooks', reason: "The member-removal hook's interface a module implements (P8). Its registry imports the module's declared hook through a SEAM." },
+    { path: 'src/app-layer/usecases/tenant-purge-hooks', reason: "The tenant-purge hook's interface a module implements (A31a). Its registry imports the module's declared hook through a SEAM." },
     { path: 'src/app-layer/events/audit', reason: 'logEvent, the one writer of the hash-chained audit trail.' },
     { path: 'src/app-layer/events/webhook-headers', reason: 'The canonical outbound webhook headers (Epic E.2).' },
     { path: 'src/app-layer/automation/', reason: 'The automation event backbone, owned by Platform.' },

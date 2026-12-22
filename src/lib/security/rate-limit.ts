@@ -551,6 +551,27 @@ export const PM_COLLAB_TOKEN_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * Starting an upload in the PM module (Islestone module A31a, its owner
+ * decision 453): 60 an hour per person and IP. Each start reserves bytes of the
+ * workspace's total and a day of staging space, so it is bounded on its own.
+ */
+export const PM_UPLOAD_START_LIMIT: RateLimitConfig = {
+    maxAttempts: 60,
+    windowMs: 60 * 60 * 1000,
+};
+
+/**
+ * One chunk of an upload in the PM module (Islestone module A31a): 600 a minute
+ * per person and IP, in its own scope. A 100 MB file is twenty chunks and
+ * several files go at once, so the shared mutation budget (60 a minute) would
+ * end an ordinary upload and every other save with it.
+ */
+export const PM_UPLOAD_CHUNK_LIMIT: RateLimitConfig = {
+    maxAttempts: 600,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Opening a CRM quote customer link (Inflect Business P06.3a): 30 per minute
  * per IP. A customer opens an offer a handful of times; the budget bounds a
  * caller guessing tokens (256 random bits each) and a link passed around too
