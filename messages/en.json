@@ -21907,7 +21907,12 @@
       "ERP_STOCK_EXCEPTION_REPORTED": "Missing stock reported",
       "ERP_STOCK_EXCEPTION_RESOLVED": "Missing stock resolved",
       "ERP_WAREHOUSE_FROZEN": "Warehouse frozen",
-      "ERP_WAREHOUSE_UNFROZEN": "Warehouse freeze lifted"
+      "ERP_WAREHOUSE_UNFROZEN": "Warehouse freeze lifted",
+      "ERP_REORDER_RULE_CREATED": "Reorder rule created",
+      "ERP_REORDER_RULE_UPDATED": "Reorder rule changed",
+      "ERP_REORDER_PROPOSED": "Reorder proposed",
+      "ERP_REORDER_PROPOSAL_DISMISSED": "Reorder proposal dismissed",
+      "ERP_REORDER_PROPOSAL_ORDERED": "Purchase order drafted from a reorder proposal"
     },
     "entity": {
       "access_review": "Access review",
@@ -22408,7 +22413,9 @@
       "erp_bill_match_line": "Bill match line",
       "erp_stock_transfer": "Warehouse transfer",
       "erp_stock_transfer_line": "Warehouse transfer line",
-      "erp_stock_exception": "Missing stock report"
+      "erp_stock_exception": "Missing stock report",
+      "erp_reorder_rule": "Reorder rule",
+      "erp_reorder_proposal": "Reorder proposal"
     }
   },
   "workspaceText": {
@@ -23131,6 +23138,9 @@
     },
     "erpStockException": {
       "title": "Find missing units: {exception}, transfer {transfer}"
+    },
+    "erpReorderProposal": {
+      "title": "Decide reorder proposal {proposal}: {item} is running low"
     }
   },
   "financialYearEnd": {

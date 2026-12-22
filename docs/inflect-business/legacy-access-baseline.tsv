@@ -1153,6 +1153,14 @@ api	erp/purchasing/orders/[orderId]/submit	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders/[orderId]/supplier-returns	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/policy	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/policy	PUT	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/reorder-proposals	GET	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/reorder-proposals	POST	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/reorder-proposals/[proposalId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/reorder-proposals/[proposalId]/dismiss	POST	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/reorder-proposals/[proposalId]/order	POST	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/reorder-rules	GET	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/reorder-rules	POST	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/reorder-rules/[ruleId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/supplier-terms	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/supplier-terms	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/supplier-terms/[termId]	PATCH	REFUSE	REFUSE	REFUSE

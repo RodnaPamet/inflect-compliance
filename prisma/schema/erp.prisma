@@ -78,6 +78,8 @@ model ErpSupplier {
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   taxRegistrations ErpTaxRegistration[]
   itemTerms        ErpSupplierItemTerm[]
+  reorderRules     ErpReorderRule[]
+  reorderProposals ErpReorderProposal[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, supplierNumber])
@@ -176,6 +178,8 @@ model ErpItem {
   conversions ErpItemUnitConversion[]
   barcodes    ErpItemBarcode[]
   supplierTerms ErpSupplierItemTerm[]
+  reorderRules  ErpReorderRule[]
+  reorderProposals ErpReorderProposal[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])

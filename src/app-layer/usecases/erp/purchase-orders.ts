@@ -50,7 +50,6 @@ import {
     type PurchaseUnit,
 } from '@/lib/erp/purchasing';
 import {
-    assertErpCommandId,
     assertErpInventory,
     assertErpInventoryPerson,
     erpFingerprint,
@@ -58,7 +57,9 @@ import {
     erpStaleVersion,
     isErpRecordId,
     recordErpDenial,
+    type ErpInventoryKey,
 } from './policy';
+import { assertStockCommandId } from './stock-journal';
 
 // ─── Shapes ───────────────────────────────────────────────────────────────
 
@@ -303,44 +304,54 @@ async function writeLines(db: PrismaTx, ctx: RequestContext, orderId: string, re
     await db.erpPurchaseOrderLine.createMany({ data: priced.lines.map((l) => ({ tenantId: ctx.tenantId, orderId, revision, ...l })) });
 }
 
+/**
+ * Draft an order inside the caller's transaction. The order-number lock is
+ * taken here, after every stock and row lock the caller needs. `commandId` is
+ * a person's own, or one that starts with `#` for an order another ERP record
+ * was turned into (a reorder proposal, P25.1c), which no caller may name.
+ */
+export async function draftErpPurchaseOrderInTx(
+    db: PrismaTx, ctx: RequestContext, input: ErpPurchaseOrderContentInput, commandId: string,
+): Promise<{ order: ErpPurchaseOrderView; replayed: boolean }> {
+    const content = cleanContent(input);
+    const commandHash = erpFingerprint(content);
+    // One order at a time takes a number, and a repeated command waits for its first.
+    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-purchase-order-number:${ctx.tenantId}`);
+    const prior = await db.erpPurchaseOrder.findFirst({ where: { tenantId: ctx.tenantId, commandId }, select: { id: true, commandHash: true } });
+    if (prior) {
+        if (prior.commandHash !== commandHash) {
+            throw new ConflictError('This command id was used for another purchase order.', { reason: 'ERP_PURCHASE_ORDER_COMMAND_REUSED' });
+        }
+        return { order: await purchaseOrderViewInTx(db, ctx, prior.id), replayed: true };
+    }
+    const priced = await priceContent(db, ctx, content);
+    const last = await db.erpPurchaseOrder.aggregate({ where: { tenantId: ctx.tenantId }, _max: { orderNumber: true } });
+    const orderNumber = (last._max.orderNumber ?? 0) + 1;
+    const row = await db.erpPurchaseOrder.create({
+        data: {
+            tenantId: ctx.tenantId, orderNumber, supplierId: priced.supplierId, warehouseId: priced.warehouseId,
+            currency: priced.currency, expectedDay: dayAsDate(priced.expectedDay), lineCount: priced.lines.length,
+            netMinor: priced.netMinor, contentHash: purchaseContentHash({ orderNumber, ...priced }),
+            createdByUserId: ctx.userId, commandId, commandHash,
+        },
+        select: { id: true },
+    });
+    await writeLines(db, ctx, row.id, 1, priced);
+    await logEvent(db, ctx, {
+        action: 'ERP_PURCHASE_ORDER_DRAFTED', entityType: 'ErpPurchaseOrder', entityId: row.id,
+        detailsJson: audit('erp_purchase_order_drafted', {
+            orderNumber, supplierId: priced.supplierId, warehouseId: priced.warehouseId, currency: priced.currency,
+            netMinor: priced.netMinor, lineCount: priced.lines.length,
+        }),
+    });
+    return { order: await purchaseOrderViewInTx(db, ctx, row.id), replayed: false };
+}
+
 /** Draft an order. The same command answers with the order it wrote. */
 export async function createErpPurchaseOrder(ctx: RequestContext, input: ErpPurchaseOrderContentInput & { commandId: string }) {
     await assertErpInventoryPerson(ctx, 'purchasing', 'ErpPurchaseOrder');
-    const commandId = assertErpCommandId(input.commandId);
-    const content = cleanContent(input);
-    const commandHash = erpFingerprint(content);
-    return runInTenantContext(ctx, async (db) => {
-        // One order at a time takes a number, and a repeated command waits for its first.
-        await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-purchase-order-number:${ctx.tenantId}`);
-        const prior = await db.erpPurchaseOrder.findFirst({ where: { tenantId: ctx.tenantId, commandId }, select: { id: true, commandHash: true } });
-        if (prior) {
-            if (prior.commandHash !== commandHash) {
-                throw new ConflictError('This command id was used for another purchase order.', { reason: 'ERP_PURCHASE_ORDER_COMMAND_REUSED' });
-            }
-            return { order: await purchaseOrderViewInTx(db, ctx, prior.id), replayed: true };
-        }
-        const priced = await priceContent(db, ctx, content);
-        const last = await db.erpPurchaseOrder.aggregate({ where: { tenantId: ctx.tenantId }, _max: { orderNumber: true } });
-        const orderNumber = (last._max.orderNumber ?? 0) + 1;
-        const row = await db.erpPurchaseOrder.create({
-            data: {
-                tenantId: ctx.tenantId, orderNumber, supplierId: priced.supplierId, warehouseId: priced.warehouseId,
-                currency: priced.currency, expectedDay: dayAsDate(priced.expectedDay), lineCount: priced.lines.length,
-                netMinor: priced.netMinor, contentHash: purchaseContentHash({ orderNumber, ...priced }),
-                createdByUserId: ctx.userId, commandId, commandHash,
-            },
-            select: { id: true },
-        });
-        await writeLines(db, ctx, row.id, 1, priced);
-        await logEvent(db, ctx, {
-            action: 'ERP_PURCHASE_ORDER_DRAFTED', entityType: 'ErpPurchaseOrder', entityId: row.id,
-            detailsJson: audit('erp_purchase_order_drafted', {
-                orderNumber, supplierId: priced.supplierId, warehouseId: priced.warehouseId, currency: priced.currency,
-                netMinor: priced.netMinor, lineCount: priced.lines.length,
-            }),
-        });
-        return { order: await purchaseOrderViewInTx(db, ctx, row.id), replayed: false };
-    });
+    const commandId = assertStockCommandId(input.commandId);
+    return runInTenantContext(ctx, (db) => draftErpPurchaseOrderInTx(db, ctx, input, commandId));
 }
 
 /** The order a step names, at the version and in a status the step admits. */
@@ -394,13 +405,15 @@ export async function updateErpPurchaseOrder(ctx: RequestContext, orderId: strin
 
 // ─── Submission and the second person ─────────────────────────────────────
 
-/** Whether a member may approve purchase orders now: active, and holding the key. */
-export async function mayApprovePurchasesInTx(db: PrismaTx, ctx: RequestContext, userId: string): Promise<boolean> {
+/** Whether a member may act under a purchasing key now: active, and holding it. */
+export async function memberHoldsErpInventoryKeyInTx(
+    db: PrismaTx, ctx: RequestContext, userId: string, key: ErpInventoryKey,
+): Promise<boolean> {
     const member = await db.tenantMembership.findFirst({
         where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE' },
         select: { role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
     });
-    return !!member && permissionsForMembership(member).erp_inventory.approve;
+    return !!member && permissionsForMembership(member).erp_inventory[key];
 }
 
 /**
@@ -413,7 +426,7 @@ export async function submitErpPurchaseOrder(ctx: RequestContext, orderId: strin
     const view = await runInTenantContext(ctx, async (db) => {
         const { order, lines } = await readForStep(db, ctx, orderId, input.expectedVersion, 'SUBMIT');
         if (!isErpRecordId(approverUserId) || approverUserId === ctx.userId || approverUserId === order.createdByUserId
-            || !(await mayApprovePurchasesInTx(db, ctx, approverUserId))) {
+            || !(await memberHoldsErpInventoryKeyInTx(db, ctx, approverUserId, 'approve'))) {
             throw badRequest('Choose an approver who may approve purchase orders and neither wrote nor submits this one.', {
                 reason: 'ERP_PURCHASE_APPROVER_INELIGIBLE', field: 'approverUserId',
             });
@@ -448,11 +461,11 @@ export async function submitErpPurchaseOrder(ctx: RequestContext, orderId: strin
 }
 
 /**
- * Settle the approver's task with the decision. It may have been completed by
- * hand already; the order's own state is what decides, so that is left as it
- * is, and a change beside this one is read once more.
+ * Settle the task a record opened with its decision. It may have been
+ * completed by hand already; the record's own state is what decides, so that
+ * is left as it is, and a change beside this one is read once more.
  */
-export async function settlePurchaseTaskInTx(db: PrismaTx, ctx: RequestContext, taskId: string | null, status: 'CLOSED' | 'CANCELED'): Promise<void> {
+export async function settleErpTaskInTx(db: PrismaTx, ctx: RequestContext, taskId: string | null, status: 'CLOSED' | 'CANCELED'): Promise<void> {
     if (!taskId) return;
     const change = { status, completedAt: status === 'CLOSED' ? new Date() : null };
     const task = await readModuleTaskInTx(db, ctx, 'ERP', taskId);
@@ -482,7 +495,7 @@ export async function approveErpPurchaseOrder(ctx: RequestContext, orderId: stri
             throw new ConflictError('The stored purchase order does not check out.', { reason: 'ERP_PURCHASE_ORDER_ALTERED' });
         }
         await moveOrder(db, ctx, order, { status: 'APPROVED', approvedByUserId: ctx.userId, approvedAt: new Date() });
-        await settlePurchaseTaskInTx(db, ctx, order.approvalTaskId, 'CLOSED');
+        await settleErpTaskInTx(db, ctx, order.approvalTaskId, 'CLOSED');
         await logEvent(db, ctx, {
             action: 'ERP_PURCHASE_ORDER_APPROVED', entityType: 'ErpPurchaseOrder', entityId: order.id,
             detailsJson: audit('erp_purchase_order_approved', {
@@ -506,7 +519,7 @@ export async function returnErpPurchaseOrder(ctx: RequestContext, orderId: strin
             status: 'DRAFT', submittedByUserId: null, submittedAt: null,
             decisionCode: input.decisionCode, returnedByUserId: ctx.userId, returnedAt: new Date(),
         });
-        await settlePurchaseTaskInTx(db, ctx, order.approvalTaskId, 'CLOSED');
+        await settleErpTaskInTx(db, ctx, order.approvalTaskId, 'CLOSED');
         await logEvent(db, ctx, {
             action: 'ERP_PURCHASE_ORDER_RETURNED', entityType: 'ErpPurchaseOrder', entityId: order.id,
             detailsJson: audit('erp_purchase_order_returned', {
@@ -529,7 +542,7 @@ export async function cancelErpPurchaseOrder(ctx: RequestContext, orderId: strin
     const view = await runInTenantContext(ctx, async (db) => {
         const { order } = await readForStep(db, ctx, orderId, input.expectedVersion, 'CANCEL');
         await moveOrder(db, ctx, order, { status: 'CANCELLED', cancelCode: input.cancelCode, endedByUserId: ctx.userId, endedAt: new Date() });
-        if (order.status === 'SUBMITTED') await settlePurchaseTaskInTx(db, ctx, order.approvalTaskId, 'CANCELED');
+        if (order.status === 'SUBMITTED') await settleErpTaskInTx(db, ctx, order.approvalTaskId, 'CANCELED');
         await logEvent(db, ctx, {
             action: 'ERP_PURCHASE_ORDER_CANCELLED', entityType: 'ErpPurchaseOrder', entityId: order.id,
             detailsJson: audit('erp_purchase_order_cancelled', { orderNumber: order.orderNumber, fromStatus: order.status, cancelCode: input.cancelCode }),

@@ -859,6 +859,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpStockException:
         'usecases/erp/stock-exceptions.ts pages exceptions (equality on tenantId, optional warehouseId, transferId, itemId and state, ' +
         'exceptionNumber below a cursor, DESC, take + 1), served by the unique [tenantId, exceptionNumber] and [tenantId, warehouseId, state].',
+    ErpReorderRule:
+        'usecases/erp/reorder-rules.ts::listErpReorderRules pages a workspace\'s rules (equality on tenantId, optional warehouseId/itemId/' +
+        'supplierId, ORDER BY createdAt, id, take + 1), served by the unique [tenantId, warehouseId, itemId], [tenantId, itemId] and [tenantId, supplierId].',
+    ErpReorderProposal:
+        'usecases/erp/reorder-proposals.ts pages proposals (equality on tenantId, optional status/warehouseId/itemId/supplierId, ORDER BY ' +
+        'proposalNumber DESC, take + 1) and reads one warehouse\'s open ones (take 100), served by the unique [tenantId, proposalNumber], ' +
+        '[tenantId, status, proposalNumber] and [tenantId, warehouseId, itemId].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

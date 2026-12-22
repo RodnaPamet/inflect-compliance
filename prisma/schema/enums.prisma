@@ -4434,3 +4434,13 @@ enum ErpStockExceptionResolution {
 
   @@schema("public")
 }
+
+/// Where a reorder proposal stands (P25.1c): open until a buyer turns it into
+/// a draft purchase order or dismisses it, once.
+enum ErpReorderProposalStatus {
+  OPEN
+  ORDERED
+  DISMISSED
+
+  @@schema("public")
+}

@@ -470,6 +470,8 @@ model Tenant {
   erpStockReservations          ErpStockReservation[]
   erpStockActivations           ErpStockActivation[]
   erpStockCorrections           ErpStockCorrection[]
+  erpReorderRules               ErpReorderRule[]
+  erpReorderProposals           ErpReorderProposal[]
   erpCostEvents                 ErpCostEvent[]
   erpBillMatches                ErpBillMatch[]
   erpBillMatchLines             ErpBillMatchLine[]

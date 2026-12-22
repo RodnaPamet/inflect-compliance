@@ -231,5 +231,90 @@ model ErpBillMatchLine {
 
   @@unique([tenantId, matchId, purchaseOrderLineId])
   @@index([tenantId, purchaseOrderLineId])
+
+  @@schema("public")
+}
+
+/// When an item is running low in a warehouse, and how much to buy then
+/// (P25.1c). One rule per warehouse and item; both never change (trigger).
+/// Quantities are in the item's base unit.
+model ErpReorderRule {
+  id              String   @id @default(cuid())
+  tenantId        String
+  warehouseId     String
+  itemId          String
+  /// Who it is bought from; that supplier's terms give the unit and minimum.
+  supplierId      String
+  /// Suggested when what is free plus what is on order is at or below this.
+  reorderPoint    Decimal  @db.Decimal(20, 6)
+  reorderQuantity Decimal  @db.Decimal(20, 6)
+  active          Boolean  @default(true)
+  version         Int      @default(1)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
+  item      ErpItem      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  supplier  ErpSupplier  @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, warehouseId, itemId])
+  @@index([tenantId, itemId])
+  @@index([tenantId, supplierId])
+  @@schema("public")
+}
+
+/// One suggestion to buy an item for a warehouse (P25.1c), with the figures it
+/// was made from. A person asks for it and a person decides it, once: one is
+/// OPEN per warehouse and item (partial unique index), and an ORDERED one
+/// names the one draft purchase order made from it (trigger).
+model ErpReorderProposal {
+  id                String                   @id @default(cuid())
+  tenantId          String
+  /// Sequential in the workspace; printed as `RP-0001`.
+  proposalNumber    Int
+  warehouseId       String
+  itemId            String
+  supplierId        String
+  /// The rule it was made by, a plain id.
+  ruleId            String
+  /// The rule and the stock as they read at `figuresAt`, in the base unit.
+  reorderPoint      Decimal                  @db.Decimal(20, 6)
+  reorderQuantity   Decimal                  @db.Decimal(20, 6)
+  availableQuantity Decimal                  @db.Decimal(20, 6)
+  inboundQuantity   Decimal                  @db.Decimal(20, 6)
+  figuresAt         DateTime
+  /// What to buy: in the base unit, and the same in the unit it is ordered in.
+  suggestedQuantity Decimal                  @db.Decimal(20, 6)
+  orderUnitId       String
+  orderUnitCode     String
+  /// Canonical decimal text in `orderUnitCode`.
+  orderQuantityText String
+  status            ErpReorderProposalStatus @default(OPEN)
+  /// The buyer's task and the order made from it, plain ids.
+  taskId            String
+  purchaseOrderId   String?
+  /// Why it was dismissed: a closed code.
+  dismissCode       String?
+  requestedByUserId String
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  version           Int                      @default(1)
+  createdAt         DateTime                 @default(now())
+
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
+  item      ErpItem      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  supplier  ErpSupplier  @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, proposalNumber])
+  @@unique([tenantId, purchaseOrderId])
+  @@index([tenantId, status, proposalNumber])
+  @@index([tenantId, warehouseId, itemId])
+  @@index([tenantId, itemId])
+  @@index([tenantId, supplierId])
   @@schema("public")
 }

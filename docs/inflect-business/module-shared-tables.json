@@ -51,7 +51,7 @@
       "kinds": [
         "read"
       ],
-      "reason": "Whether the person named to approve a purchase order is an active member who holds the approval key. As a service, ERP would call the identity service's member lookup."
+      "reason": "Whether the person named to approve a purchase order, or as the buyer who decides a reorder proposal, is an active member who holds the key for it. As a service, ERP would call the identity service's member lookup."
     },
     "Vendor": {
       "kinds": [

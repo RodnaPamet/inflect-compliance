@@ -42,7 +42,7 @@ import {
 import { parseAmountOrZero } from '@/lib/erp/bills';
 import { ERP_PURCHASE_LINES_MAX, purchaseOrderLabel, type ErpPurchaseOrderStatusCode } from '@/lib/erp/purchasing';
 import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
-import { lockPurchaseOrderInTx, mayApprovePurchasesInTx, readPurchaseOrderInTx, settlePurchaseTaskInTx } from './purchase-orders';
+import { lockPurchaseOrderInTx, memberHoldsErpInventoryKeyInTx, readPurchaseOrderInTx, settleErpTaskInTx } from './purchase-orders';
 import { readErpPurchasingPolicyInTx } from './supplier-terms';
 import {
     assertErpCommandId,
@@ -280,7 +280,7 @@ export async function proposeErpBillMatch(ctx: RequestContext, input: ErpBillMat
         if (last?.state === 'ACCEPTED') {
             throw new ConflictError('This match was accepted. Dispute it before matching the bill again.', { reason: 'ERP_BILL_MATCH_STATE', state: last.state });
         }
-        if (reviewerUserId !== null && (!isErpRecordId(reviewerUserId) || reviewerUserId === ctx.userId || !(await mayApprovePurchasesInTx(db, ctx, reviewerUserId)))) {
+        if (reviewerUserId !== null && (!isErpRecordId(reviewerUserId) || reviewerUserId === ctx.userId || !(await memberHoldsErpInventoryKeyInTx(db, ctx, reviewerUserId, 'approve')))) {
             throw badRequest('Choose a reviewer who may approve purchases and does not propose this match.', {
                 reason: 'ERP_BILL_MATCH_REVIEWER_INELIGIBLE', field: 'reviewerUserId',
             });
@@ -298,7 +298,7 @@ export async function proposeErpBillMatch(ctx: RequestContext, input: ErpBillMat
 
         if (last) {
             await db.erpBillMatch.updateMany({ where: { id: last.id, tenantId: ctx.tenantId, version: last.version }, data: { live: false, version: { increment: 1 } } });
-            await settlePurchaseTaskInTx(db, ctx, last.reviewTaskId, 'CANCELED');
+            await settleErpTaskInTx(db, ctx, last.reviewTaskId, 'CANCELED');
         }
         const revision = (last?.revision ?? 0) + 1;
         const orderLabel = purchaseOrderLabel(order.orderNumber);
@@ -371,7 +371,7 @@ export async function decideErpBillMatch(ctx: RequestContext, matchId: string, i
             data: { state, reviewTaskId, reviewedByUserId: ctx.userId, reviewedAt: new Date(), reviewCode: input.reviewCode, version: { increment: 1 } },
         });
         if (moved.count !== 1) throw erpStaleVersion('bill match', await matchViewInTx(db, ctx, match.id));
-        if (accepting) await settlePurchaseTaskInTx(db, ctx, match.reviewTaskId, 'CLOSED');
+        if (accepting) await settleErpTaskInTx(db, ctx, match.reviewTaskId, 'CLOSED');
         await logEvent(db, ctx, {
             action: accepting ? 'ERP_BILL_MATCH_ACCEPTED' : 'ERP_BILL_MATCH_DISPUTED', entityType: 'ErpBillMatch', entityId: match.id,
             detailsJson: audit(accepting ? 'erp_bill_match_accepted' : 'erp_bill_match_disputed', match, {
