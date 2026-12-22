@@ -33,12 +33,14 @@ import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
+import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
 import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { getAnalyticsCounts, getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
+import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
 import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
 import { getWorkload, getWorkloadCell } from '@/app-layer/usecases/pm/workload';
@@ -254,6 +256,13 @@ const RUNNERS: Record<string, Runner> = {
         const v = await visibleProjects(c, db);
         await WorkItemRepository.countsByCategory(db, c, v, { projectId: w.projectId }, null);
         return WorkItemRepository.idsMatchingCurrentValues(db, c, v, { labelId: w.labelId, assigneeId: w.heavyUserId }, { take: 50_001 });
+    },
+    'analytics: waits over a project': async (db, c) => {
+        const window = analyticsWindow();
+        const spans = await ReviewRepository.reviewSpans(db, c, { start: window.from, asOf: window.asOf, itemIds: null, take: 50_001 });
+        const reviewItemIds = [...new Set(spans.map((sp) => sp.workItemId))];
+        const openReviewItemIds = [...new Set(spans.filter((sp) => sp.end === null).map((sp) => sp.workItemId))];
+        return WorkItemTransitionRepository.waitSpans(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), { start: window.from, asOf: window.asOf, itemLimit: 20_000, reviewItemIds, openReviewItemIds });
     },
     'timeline: working calendars': async (db, c) => {
         await resolveWorkingCalendars(db, c, [w.teamId]);
@@ -488,6 +497,7 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
             throughput: await statementsOf(() => getThroughput(ctx, query)),
             durations: await statementsOf(() => getDurations(ctx, query)),
             flow: await statementsOf(() => getFlow(ctx, { ...query, burnUp: true })),
+            waiting: await statementsOf(() => getTimeWaiting(ctx, query)),
         };
         expect(done).toBeGreaterThan(0);
         expect(Object.entries(counted).filter(([, n]) => n < 3 || n > 7)).toEqual([]);
