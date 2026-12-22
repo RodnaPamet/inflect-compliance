@@ -54,8 +54,10 @@ import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { PAGE_COMMENTS_MAX, PageCommentRepository } from '@/app-layer/repositories/pm/PageCommentRepository';
+import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/PageRepository';
+import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
 import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
@@ -177,6 +179,24 @@ const RUNNERS: Record<string, Runner> = {
     'job: the search-index rebuild': async (db, c) => {
         await SearchVectorRepository.staleDescriptionPage(db, c, 'c', { force: false });
         return SearchVectorRepository.staleCommentPage(db, c, 'c', { force: true });
+    },
+    'pages: titles (trigram and full text)': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const hits = await PageRepository.searchTitleIds(db, c, v, 'проект', { limit: 100 });
+        return PageRepository.findSearchRows(db, c, v, hits.map((h) => h.id));
+    },
+    // As `searchPages` reads them: the content matches, their rows by id, the best hits' snippets.
+    'search: page contents and snippets': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const hits = (await PageSearchVectorRepository.matchPages(db, c, v, CONTENT_QUERY, 20)).matches;
+        await PageRepository.findSearchRows(db, c, v, hits.map((h) => h.pageId));
+        await PageContentRepository.searchSnippetTexts(db, c, v, hits.filter((h) => h.commentId === null).slice(0, 5).map((h) => h.pageId));
+        return PageCommentRepository.searchSnippetBodies(db, c, v, hits.flatMap((h) => (h.commentId ? [h.commentId] : [])).slice(0, 5));
+    },
+    "job: the search-index rebuild's pages": async (db, c) => {
+        const bodies = await PageContentRepository.storedBodyPage(db, c, null, 500);
+        await PageSearchVectorRepository.staleBodies(db, c, bodies.ids, { force: false });
+        return PageSearchVectorRepository.staleCommentPage(db, c, null, { force: false });
     },
     'list: project, manual order': (db, c) => list({ projectId: w.projectId })(db, c),
     'list: project, by updated': (db, c) => list({ projectId: w.projectId }, 'updated')(db, c),
