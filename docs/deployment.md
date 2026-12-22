@@ -372,6 +372,40 @@ What bounds it is in the code and not in the environment: 200 requests a day for
 a form and 2,000 for a workspace, a proof of work in the browser, and one email a
 day to an address for each form. No other company is asked anything.
 
+### Intake by email (`PM_INTAKE_EMAIL`)
+
+Open, a project can have an address, and an email to it becomes a request.
+Resend receives the mail, so this switch adds a sub-processor.
+
+1. **The agreement.** Sign Resend's data processing agreement and update its row
+   in [`docs/sub-processors.md`](./sub-processors.md), which says that it is not
+   in use. Ask Resend how long it keeps received mail (30 days, as far as is
+   known) and write the answer there.
+2. **The domain.** In Resend, add the domain that receives: `in.islestone.cloud`,
+   or another one that you then name in `PM_INTAKE_EMAIL_DOMAIN`. Use a subdomain
+   that receives no other mail, so the main domain's mail is not touched.
+3. **The MX record.** At the domain's DNS, publish the MX record that Resend shows
+   for it, with the priority it gives, and wait until Resend says it is verified.
+4. **The key.** Create an API key that may read received email (one that may only
+   send is not enough) and set `PM_RESEND_API_KEY`.
+5. **The webhook.** In Resend, add a webhook for the event `email.received` to
+   `https://<the app's host>/api/pm-email/resend`, and set
+   `PM_RESEND_WEBHOOK_SECRET` to its signing secret, which starts with `whsec_`.
+6. **The sender check.** Send one email from an ordinary mailbox to any address at
+   the domain and read the raw message in Resend. If its topmost
+   `Authentication-Results` header was written by Resend's receiving server, set
+   `PM_INTAKE_EMAIL_AUTHSERV_ID` to that header's first word. Left unset, no sender
+   is ever taken as proven: requests arrive, but nobody gets a reply and none is
+   put down to a member.
+7. **Open it.** Set `PM_INTAKE_EMAIL=1` and recreate `app` and `worker`. A
+   production process refuses to start with it when the key or the secret is
+   missing, and says which.
+8. In the workspace: Settings, Intake, "Take requests by email" for a project. Send
+   an email to the address it shows and look for it in Intake.
+
+Closed again, the webhook answers 200 and reads nothing, so an email that arrives
+meanwhile is not taken in later. The projects keep their addresses.
+
 ---
 
 ## The production VM's Compose file is repo-canonical
