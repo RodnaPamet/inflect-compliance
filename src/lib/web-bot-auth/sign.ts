@@ -32,10 +32,9 @@ import { randomBytes } from 'node:crypto';
 
 import { DIRECTORY_PATH } from './directory';
 import type { WebBotAuthKey } from './key';
-import { sfString, signMember } from './message-signature';
+import { REQUEST_SIGNATURE_TAG, sfString, signMember } from './message-signature';
 
-/** The `tag` parameter every Web Bot Auth request signature carries. */
-export const REQUEST_SIGNATURE_TAG = 'web-bot-auth';
+export { REQUEST_SIGNATURE_TAG };
 
 /** `expires = created + 60` s: Cloudflare's advice, inside the draft's 24 h ceiling. */
 export const REQUEST_SIGNATURE_TTL_SECONDS = 60;

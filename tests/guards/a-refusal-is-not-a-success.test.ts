@@ -178,9 +178,14 @@ describe('an executor that computes a refusal must report one', () => {
             // `module-automation-sweep-dispatch` (P11.3a), which refuse
             // nothing: a rule whose author no longer stands is recorded as
             // its run's outcome, and a fan-out failure is counted.
-            callSites: 74,
+            // 75 since `module-subscription-lifecycle` (P12.2c), which
+            // refuses nothing: an ending paused by the brake or moved first by
+            // a later event, and a notice already sent, are counted, and a
+            // failed subscription or organization is counted and retried the
+            // next day.
+            callSites: 75,
             carryingASignal: 15,
-            withoutASignal: 59,
+            withoutASignal: 60,
         });
     });
 

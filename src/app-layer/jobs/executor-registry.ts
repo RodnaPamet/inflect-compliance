@@ -528,6 +528,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeIdentityArtefactsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
+        purgeTrustCenterAgentVisitsOlderThan,
         runRetentionSweep,
     } = await import('./data-lifecycle');
 
@@ -563,6 +564,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     // replaced ones past the tenant's keep period. Before the tenant purge,
     // which cascades whatever is left of a purged tenant's memories.
     const agentMemoryPurge = await purgeRetiredAgentMemories({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+
+    // Signed-agent visit counts past their year (web-bot-auth 3.3).
+    const agentVisitPurge = await purgeTrustCenterAgentVisitsOlderThan({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -640,6 +647,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + identityPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
+        + agentVisitPurge.scanned
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
         + tenantPurge.length;
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
@@ -647,6 +655,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + identityPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
+        + agentVisitPurge.purged
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
 
@@ -655,7 +664,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
-            retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
         },
     );
 });
@@ -1064,6 +1073,40 @@ executorRegistry.register('task-reminder-rebuild', async (payload) => {
         'task-reminder-rebuild', startedAt, startMs,
         r.workspaces, r.workspaces - r.failedWorkspaces, r.failedWorkspaces,
         { workspaces: r.workspaces, people: r.people, pending: r.pending, cancelled: r.cancelled, truncated: r.truncated, failedWorkspaces: r.failedWorkspaces },
+    );
+});
+
+// ── module-subscription-lifecycle ────────────────────────────────────
+//
+// Inflect Business P12.2c. A platform pass over every organization's module
+// subscriptions: no tenant to name, because a subscription is the
+// organization's (each workspace's notices are written in its own audit
+// context). Refuses nothing: an ending the brake paused, a subscription a
+// later event moved first, and a notice already sent are the pass working,
+// each counted; a subscription or organization that failed is counted and
+// left for the next day.
+
+executorRegistry.register('module-subscription-lifecycle', async () => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runModuleSubscriptionLifecycle } = await import('./module-subscription-lifecycle');
+    const r = await runModuleSubscriptionLifecycle();
+    const failed = r.offboarding.failed + r.failedOrganizations;
+    return makeResult(
+        'module-subscription-lifecycle', startedAt, startMs,
+        r.subscriptions, r.offboarding.ended + r.bells, failed,
+        {
+            organizations: r.organizations,
+            truncated: r.truncated,
+            offboardingPaused: r.offboarding.paused,
+            ended: r.offboarding.ended,
+            notEnded: r.offboarding.notEnded,
+            notices: r.notices,
+            bells: r.bells,
+            audienceTruncated: r.audienceTruncated,
+            failedSubscriptions: r.offboarding.failed,
+            failedOrganizations: r.failedOrganizations,
+        },
     );
 });
 
