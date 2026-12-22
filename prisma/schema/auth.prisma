@@ -555,6 +555,9 @@ model Tenant {
   // A24: pages and their content.
   pmPages        Page[]
   pmPageContents PageContent[]
+  // A16: goals and initiatives.
+  pmGoals        Goal[]
+  pmInitiatives  Initiative[]
   // A19c: time.
   pmTimeEntries             TimeEntry[]
   // A12d: mentions.
@@ -1262,6 +1265,9 @@ model TenantMembership {
   pmRecipientLists          RecipientListMember[]      @relation("PmRecipientListMembership")
   // A13b: the PM types' default review steps that name this member.
   pmTypeReviewSteps   WorkItemTypeReviewStepReviewer[] @relation("PmTypeReviewStepMember")
+  // A16: the PM goals and initiatives this member leads (the removal hook clears both).
+  pmLedGoals          Goal[]               @relation("PmGoalLead")
+  pmLedInitiatives    Initiative[]         @relation("PmInitiativeLead")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child

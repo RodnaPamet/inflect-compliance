@@ -1198,6 +1198,17 @@ executorRegistry.register('pm-page-sortkey-rebalance', async (payload) => {
     return makeResult('pm-page-sortkey-rebalance', startedAt, startMs, r.pages, r.pages, 0, { tenantId, groups: r.groups, pages: r.pages });
 });
 
+// Islestone module A16: the PM goals' and initiatives' purge for one workspace.
+executorRegistry.register('pm-goal-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmGoalPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmGoalPurge({ tenantId });
+    const purged = r.goals + r.initiatives;
+    return makeResult('pm-goal-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
