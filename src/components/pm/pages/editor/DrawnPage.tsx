@@ -21,9 +21,9 @@ import { drawnPageExtensions } from './page-extensions';
 import { ReferenceProvider } from './references';
 import './page-text.css';
 
-export default function DrawnPage({ pageId, content, label }: { pageId: string; content: Record<string, unknown>; label: string }) {
+export default function DrawnPage({ pageId, content, label, openToggles = false }: { pageId: string; content: Record<string, unknown>; label: string; openToggles?: boolean }) {
     const t = useTranslations('modules.pm.pages.editor');
-    const extensions = useMemo(() => drawnPageExtensions(), []);
+    const extensions = useMemo(() => drawnPageExtensions({ openToggles }), [openToggles]);
     // A node of a later release is left out, and that is said.
     const drawable = useMemo(() => drawableContent(content), [content]);
     const editor = useEditor(
