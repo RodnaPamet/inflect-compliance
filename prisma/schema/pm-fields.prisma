@@ -195,8 +195,7 @@ enum CustomFieldType {
   @@schema("pm")
 }
 
-/// A saved view's layout. TIMELINE and CALENDAR are written once their areas
-/// arrive (A15, A17); until then the request schema takes LIST and BOARD.
+/// A saved view's layout (TIMELINE since A15, CALENDAR since A17).
 enum ViewLayout {
   LIST
   BOARD
