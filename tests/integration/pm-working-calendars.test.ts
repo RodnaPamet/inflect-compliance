@@ -118,6 +118,8 @@ describeFn('the PM working calendars', () => {
         else process.env.MODULE_PREVIEW_PM_TENANTS = savedFlag;
         await deleteAuditRowsForTenants(prisma, [A, B, C]);
         await prisma.tenant.updateMany({ where: { id: { in: [A, B, C] } }, data: { deletedAt: new Date() } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B, C] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B, C] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B, C] } } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);

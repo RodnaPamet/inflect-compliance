@@ -14,7 +14,7 @@
 import { Prisma, type Role } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
-import { resolvePmRole } from '@/lib/modules/pm/contract/roles';
+import { pmPermissionsForRole, resolvePmRole, type PmModuleRole, type PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 import type { RequestContext } from '@/app-layer/types';
 
 /** The module roles a work item may name: every role that sees the projects. */
@@ -36,6 +36,11 @@ export class PmMemberRepository {
      */
     static async activeUserIds(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Set<string>> {
         return nameableAmong(db, ctx, userIds, false);
+    }
+
+    /** Of `userIds`, the ACTIVE members whose module role holds what `may` asks (A12b: who a bell about a request may reach). */
+    static async activeUserIdsWho(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], may: (p: PmPermissionSet) => boolean): Promise<Set<string>> {
+        return activeAmong(db, ctx, userIds, false, (role) => may(pmPermissionsForRole(role)));
     }
 
     /**
@@ -70,7 +75,12 @@ export class PmMemberRepository {
     }
 }
 
-async function nameableAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
+function nameableAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
+    return activeAmong(db, ctx, userIds, lock, (role) => NAMEABLE_ROLES.has(role));
+}
+
+/** Of `userIds`, the ACTIVE members whose resolved module role `admits`. */
+async function activeAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean, admits: (role: PmModuleRole) => boolean): Promise<Set<string>> {
     const unique = [...new Set(userIds)];
     if (unique.length === 0) return new Set();
     // The memberships first (locked when asked); then their module roles through the
@@ -93,7 +103,7 @@ async function nameableAmong(db: PrismaTx, ctx: RequestContext, userIds: readonl
     const out = new Set<string>();
     for (const row of rows) {
         const role = resolvePmRole(pmRoleOf.get(row.userId) ?? null, row.baseRole ?? row.role);
-        if (role !== null && NAMEABLE_ROLES.has(role)) out.add(row.userId);
+        if (role !== null && admits(role)) out.add(row.userId);
     }
     return out;
 }

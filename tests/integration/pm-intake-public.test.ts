@@ -158,7 +158,7 @@ describeFn('the PM public intake forms', () => {
         const quietProjectId = (await createProject(owner(), { teamId, name: 'Quiet', keyPrefix: 'QUI' })).id;
         const goneProjectId = (await createProject(owner(), { teamId, name: 'Gone', keyPrefix: 'GON' })).id;
         typeId = (await listWorkItemTypes(owner()))[0]!.id;
-        await setProjectIntake(owner(), projectId, { enabled: true });
+        await setProjectIntake(owner(), projectId, { enabled: true, notifyUserIds: [userId] });
         await setProjectIntake(owner(), goneProjectId, { enabled: true });
 
         const make = (name: string, over: Record<string, unknown> = {}) => createIntakeForm(owner(), { projectId, name, access: 'PUBLIC', definition: definition(), ...over } as never);
@@ -186,6 +186,7 @@ describeFn('the PM public intake forms', () => {
         await prisma.tenant.updateMany({ where: { id: tenantId }, data: { deletedAt: new Date() } });
         await prisma.notificationOutbox.deleteMany({ where: { tenantId } });
         await prisma.workItem.updateMany({ where: { tenantId }, data: { assigneeId: null } });
+        await prisma.notification.deleteMany({ where: { tenantId } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId } });
         await prisma.tenant.deleteMany({ where: { id: tenantId } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
@@ -349,6 +350,14 @@ describeFn('the PM public intake forms', () => {
             expect(audit!.userId).not.toBe(userId);
             const auditText = JSON.stringify(await prisma.auditLog.findMany({ where: { tenantId } }));
             for (const leak of ['Lovelace', 'xample.com', 'Printer', 'smokes', 'Floor', raw!.requesterAddressHash!, raw!.confirmTokenHash!]) expect(auditText).not.toContain(leak);
+        });
+
+        it('rings the notify list, naming the project and the title and nothing about the requester', async () => {
+            const row = (await prisma.intakeRequest.findFirst({ where: { tenantId, formTokenNonce: firstEnvelope.token.split('.')[3] } }))!;
+            const bells = await prisma.notification.findMany({ where: { tenantId, dedupeKey: `${tenantId}:PM_INTAKE_REQUEST_RECEIVED:${row.id}:${userId}` } });
+            expect(bells).toHaveLength(1);
+            expect(bells[0]).toMatchObject({ type: 'PM_INTAKE_REQUEST_RECEIVED', userId });
+            expect(JSON.stringify(bells[0])).not.toMatch(/@example/);
         });
 
         it('sends ONE confirmation email, naming the form and the reference and never the request text', async () => {
