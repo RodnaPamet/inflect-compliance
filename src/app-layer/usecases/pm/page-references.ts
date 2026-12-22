@@ -59,5 +59,6 @@ export async function pageTextLabels(locale: string): Promise<PageTextLabels> {
         tones: { info: editor('tones.info'), success: editor('tones.success'), warning: editor('tones.warning'), danger: editor('tones.danger') },
         noAccess: editor('refs.noAccess'),
         unknownPerson: itemText('unknownPerson'),
+        image: editor('image.insert'),
     };
 }
