@@ -56,6 +56,7 @@ describe('the PM notification preferences', () => {
             PM_AUTOMATION_RULE_HELD: 'OFF',
             PM_AUTOMATION_LIMIT_REACHED: 'OFF',
             PM_AUTOMATION_AUTHOR_LEFT: 'OFF',
+            PM_WEBHOOK_HELD: 'OFF',
         });
     });
 
@@ -139,6 +140,7 @@ describe("a bell's key", () => {
         expect(about(bellKeys.automationNotice('t', 'page', 'page-1', 'run-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
         expect(about(bellKeys.automationNotice('t', 'ruleWords', 'cycle-1', 'run-1', 'u'))).toEqual({ about: 'ruleWords', id: 'cycle-1' });
         expect(about('t:PM_AUTOMATION_NOTICE:item-1:elsewhere:run-1:u')).toBeNull();
+        expect(about('PM_WEBHOOK_HELD', bellKeys.webhookHeld('t', 'hook-1', new Date(0), 'u'))).toEqual({ about: 'webhook', id: 'hook-1' });
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {

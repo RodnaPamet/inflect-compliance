@@ -245,6 +245,7 @@ describe('owners', () => {
             'jobs.pm-search-index-rebuild',
             'jobs.pm-timesheet-reminder',
             'jobs.pm-webhook-delivery',
+            'jobs.pm-webhook-purge',
             'jobs.pm-webhook-upkeep',
             'jobs.pm-work-item-due',
             'jobs.pm-work-item-purge',
