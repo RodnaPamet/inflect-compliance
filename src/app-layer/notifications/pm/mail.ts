@@ -47,6 +47,12 @@ export const pmHomeLink = (slug: string | null): string | null => {
     return path === null ? null : appLink(path);
 };
 
+/** The person's own notification preferences (A12e). */
+export const pmPreferencesLink = (slug: string | null): string | null => {
+    const path = tenantPageLink(slug, '/pm/inbox/notification-preferences');
+    return path === null ? null : appLink(path);
+};
+
 const itemLabel = ({ key, title, typeName }: PmMailNotice['item']) => `[${key}] ${title}${typeName ? ` (${typeName})` : ''}`;
 
 /** Enqueue the emails of one transaction's notices, to the people who take them at once. Answers how many were new. */
