@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import type { PageAffordances, PageChildren, PageData, PageScope, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { formatDate } from '@inflect/ui/lib/format-date';
 
 import { MovePageDialog } from './MovePageDialog';
 import { PageTitleDialog, type PageTitleDialogTarget } from './PageTitleDialog';
@@ -124,7 +125,7 @@ function DeletedPages({ tree }: { tree: PageTreeKey }) {
                 <li key={page.id} className="flex flex-wrap items-center justify-between gap-tight border-t border-border-subtle py-2 first:border-t-0">
                     <span className="min-w-0 text-sm text-content-default">
                         {page.title}
-                        <span className="ml-2 text-xs text-content-muted">{tDeleted('meta', { date: page.deletedAt.slice(0, 10), count: page.groupSize })}</span>
+                        <span className="ml-2 text-xs text-content-muted">{tDeleted('meta', { date: formatDate(page.deletedAt), count: page.groupSize })}</span>
                     </span>
                     <Button variant="ghost" size="sm" text={tDeleted('restore')} aria-label={tDeleted('restoreNamed', { title: page.title })} onClick={() => void writes.restore(page)} />
                 </li>
