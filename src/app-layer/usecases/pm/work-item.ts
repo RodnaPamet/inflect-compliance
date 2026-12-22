@@ -572,6 +572,8 @@ function requestNames(input: CreateWorkItemInput, key: FieldKey): boolean {
             return input.cycleId !== undefined;
         case 'milestone':
             return input.milestoneId !== undefined;
+        case 'goal':
+            return input.goalId !== undefined;
         case 'estimate':
             return input.estimatePoints !== undefined || input.estimateMinutes !== undefined;
         default:
@@ -592,6 +594,7 @@ function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepo
         dueDate: dto.dueDate,
         cycleId: dto.cycleId,
         milestoneId: dto.milestoneId,
+        goalId: dto.goalId,
         answerCommentId: dto.answerCommentId,
         estimate: countedEstimate(estimateUnit, row),
         customFields: customFieldsOf(row.customFieldValues),
@@ -614,6 +617,7 @@ function createValues(plan: CreateWorkItemInput, description: ItemText | null, e
         dueDate: plan.dueDate ?? null,
         cycleId: plan.cycleId ?? null,
         milestoneId: plan.milestoneId ?? null,
+        goalId: plan.goalId ?? null,
         estimate,
         customFields: plan.customFields ?? {},
     };
@@ -740,6 +744,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             dueDate: (kept.dueDate as string | null | undefined) ?? null,
             cycleId: kept.cycleId ?? null,
             milestoneId: kept.milestoneId ?? null,
+            goalId: kept.goalId ?? null,
             customFields: kept.customFields ?? {},
         };
         estimate = kept.estimate ?? null;
@@ -754,9 +759,9 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (plan.milestoneId) await assertMilestoneOfProject(db, ctx, plan.milestoneId, project.id);
     // The item's own goal (A16b): live and unarchived, read FOR KEY SHARE. The
     // calling usecase asked `pm_goals.view` before its transaction.
-    if (input.goalId) {
+    if (plan.goalId) {
         if (!mayReadGoals(ctx)) goalNotFound();
-        await lockLinkableGoal(db, ctx, input.goalId);
+        await lockLinkableGoal(db, ctx, plan.goalId);
     }
 
     // The number first: its row lock serialises creates in the project, so
@@ -793,7 +798,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         cancelledAt: effects.cancelledAt ?? null,
         cycleId: plan.cycleId ?? null,
         milestoneId: plan.milestoneId ?? null,
-        goalId: input.goalId ?? null,
+        goalId: plan.goalId ?? null,
         waitingOnUserId: plan.waitingOnUserId ?? null,
         ...(estimate !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
         recurrenceId: opts.recurrence?.recurrenceId ?? null,

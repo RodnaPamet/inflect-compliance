@@ -36,7 +36,7 @@ describe('the saved-view configuration', () => {
     });
 
     it('refuses an unknown filter, order, lane or member', () => {
-        expect(PmSavedViewConfigSchema.safeParse({ filters: { goalId: ['x'] } }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ filters: { reviewerId: ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ filters: { 'cf.a b': ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ sort: 'title' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'goal' }).success).toBe(false);
