@@ -73,6 +73,8 @@ import {
 
 /** The series a book's invoices and notes are numbered in. */
 export const ERP_SALES_SERIES_KIND = 'INVOICE';
+/** The source system a sales document's journals are posted under (P16.3). */
+export const ERP_SALES_SOURCE_SYSTEM = 'ERP_SALES';
 const OUTLET_REF = /^[A-Za-z0-9._:/-]{1,60}$/;
 
 const documentSelect = {
@@ -511,6 +513,15 @@ export async function voidErpSalesDocument(
         if (fresh.version !== input.expectedVersion) throw erpStaleVersion('sales document', salesDocumentView(fresh));
         if (fresh.status !== 'ISSUED') throw new ConflictError('Only an issued document is voided.', { reason: 'ERP_SALES_DOCUMENT_STATE' });
         if (fresh.journalId) {
+            throw new ConflictError('A posted document is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
+        }
+        // A posting writes its journals before it stamps the document, each
+        // under this lock (P16.3): a journal already written is a posting.
+        const posting = await db.erpSourceEvent.findFirst({
+            where: { tenantId: ctx.tenantId, bookId: fresh.bookId, sourceSystem: ERP_SALES_SOURCE_SYSTEM, sourceId: fresh.id, journal: { status: { not: 'DISCARDED' } } },
+            select: { id: true },
+        });
+        if (posting) {
             throw new ConflictError('A posted document is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
         const note = await db.erpSalesDocument.findFirst({
