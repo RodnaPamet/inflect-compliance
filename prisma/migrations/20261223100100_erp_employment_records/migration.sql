@@ -466,7 +466,9 @@ ALTER TABLE "ErpTimeMonthLine" ADD CONSTRAINT "ErpTimeMonthLine_shape" CHECK ("m
 -- ─── Rules shared by the guards below ──────────────────────────────────────
 
 -- Whether an update only re-wraps encrypted columns, as the key rotation
--- sweeps do: ciphertext in, `v2:` ciphertext out, every other column as it was.
+-- sweeps do, every other column as it was: any ciphertext to the workspace's
+-- key (`v2:`), or a master-key value (`v1:`) to the new master key. A `v1:` row
+-- refused here would be unreadable once the old master key is retired.
 CREATE OR REPLACE FUNCTION erp_hr_only_rewraps(o jsonb, n jsonb, cols text[]) RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE
@@ -477,7 +479,8 @@ BEGIN
     END IF;
     FOREACH c IN ARRAY cols LOOP
         IF (o ->> c) IS DISTINCT FROM (n ->> c)
-           AND NOT COALESCE((o ->> c) ~ '^v[12]:' AND (n ->> c) ~ '^v2:', false) THEN
+           AND NOT COALESCE(((o ->> c) ~ '^v[12]:' AND (n ->> c) ~ '^v2:')
+                         OR ((o ->> c) ~ '^v1:' AND (n ->> c) ~ '^v1:'), false) THEN
             RETURN false;
         END IF;
     END LOOP;
