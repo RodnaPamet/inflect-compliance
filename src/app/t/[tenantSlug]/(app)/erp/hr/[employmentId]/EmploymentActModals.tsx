@@ -175,6 +175,13 @@ export function EscalationModal({ event, ...rest }: EventActProps) {
     );
 }
 
+/** Discarding an amendment's event leaves its contract version in force, so the dialog says it. */
+const DISCARD_TEXT = {
+    HIRE: 'erp.hr.discardEvent.description',
+    AMENDMENT: 'erp.hr.discardEvent.amendmentDescription',
+    TERMINATION: 'erp.hr.discardEvent.terminationDescription',
+} as const satisfies Record<EventActProps['event']['eventKind'], string>;
+
 export function DiscardEventModal({ event, ...rest }: EventActProps) {
     const t = useHrT();
     const send = useHrSend();
@@ -182,7 +189,7 @@ export function DiscardEventModal({ event, ...rest }: EventActProps) {
         <HrDialog
             id="erp-hr-discard-event"
             title={t('erp.hr.discardEvent.title')}
-            description={t(event.eventKind === 'TERMINATION' ? 'erp.hr.discardEvent.terminationDescription' : 'erp.hr.discardEvent.description')}
+            description={t(DISCARD_TEXT[event.eventKind])}
             submitLabel={t('erp.hr.discardEvent.submit')}
             destructive
             blocked={!event.can.cancel}

@@ -28698,6 +28698,7 @@
         "discardEvent": {
           "title": "Discard this event",
           "description": "For something recorded that did not happen. It stays in the history as discarded.",
+          "amendmentDescription": "The new contract version stays in force, and nobody will be reminded to enter it in the register. If the amendment itself is wrong, correct the contract instead.",
           "terminationDescription": "For a termination that will not happen. The employment continues without an end date.",
           "submit": "Discard event"
         },
