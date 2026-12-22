@@ -29,6 +29,7 @@ import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sen
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
 import { ringAssigned, ringDue, ringWatchers } from './bells';
+import { syncCalendars } from './calendar-sync-enqueue';
 import { checkWrite, loadFieldSets } from './field-set';
 import { applyStateAudit, assertActiveMember } from './work-item';
 import { assertReviewAllowsDone } from './work-item-review-defaults';
@@ -98,6 +99,7 @@ export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: read
         // An open review round ends with its item (A13a).
         await endOpenRoundsOnClose(db, ctx, rows, 'ITEM_DELETED');
         const count = await WorkItemRepository.softDelete(db, ctx, lockedSubset(locked, rows), deletionId, new Date());
+        syncCalendars(db, ctx, { workItemIds: rows });
         for (const item of items) {
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_DELETED',
@@ -137,6 +139,7 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
                 metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId, bulk: true },
             });
             ringAssigned(db, ctx, item.id, input.assigneeId);
+            syncCalendars(db, ctx, { userIds: [item.assigneeId, input.assigneeId] });
             ringWatchers(db, ctx, item.id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
         }
         // A person never reviews their own work (A13a).
@@ -221,6 +224,7 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
             if (dateOnly(item.dueDate) === input.dueDate) continue;
             ringWatchers(db, ctx, item.id, 'updated', dateChangePhrase({ dueDate: input.dueDate })!);
             ringDue(db, ctx, item.id, dueDate);
+            syncCalendars(db, ctx, { userIds: [item.assigneeId] });
         }
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });
