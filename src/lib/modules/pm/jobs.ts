@@ -11,6 +11,7 @@ import type { EventHandling, RunOutcome } from '@/app-layer/usecases/pm/automati
 import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer/usecases/pm/automation-maintenance';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
+import type { RecordPdfOutcome } from '@/app-layer/usecases/pm/checklist-record-pdf-file';
 import type { FileRecheckOutcome } from '@/app-layer/usecases/pm/file-allow';
 import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
 import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
@@ -228,7 +229,26 @@ export async function runPmFileRecheck(payload: { tenantId: string; storedFileId
     return ctx ? fileCheckSlot(() => recheckHeldFile(ctx, payload.attachmentId)) : 'REFUSED';
 }
 
-/** Every quarter of an hour, queue one workspace's due checks, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a). */
+/**
+ * Draw one completed checklist record's PDF and file it on the record
+ * (`pm-checklist-record-pdf`, A32f), then queue its malware check. It holds the
+ * document and its pictures in memory, so it takes a check's slot; `null` when
+ * `PM_FILES` closed since it was queued.
+ */
+export async function runPmChecklistRecordPdf(payload: { tenantId: string; recordId: string; rerender?: boolean }): Promise<RecordPdfOutcome | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { fileChecklistRecordPdf } = await import('@/app-layer/usecases/pm/checklist-record-pdf-file');
+    const { queueFileCheck } = await import('@/app-layer/usecases/pm/file-upload');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-checklist-record-pdf' });
+    const filed = await fileCheckSlot(() => fileChecklistRecordPdf(ctx, payload.recordId, { rerender: payload.rerender === true }));
+    if (filed.outcome === 'FILED') await queueFileCheck(payload.tenantId, filed.uploadId);
+    return filed;
+}
+
+/** Every quarter of an hour, queue one workspace's due checks and checklist PDFs, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a, A32f). */
 export async function runPmFileSweep(payload: { tenantId: string }): Promise<FileSweepOutcome> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { sweepWorkspaceFiles } = await import('@/app-layer/usecases/pm/file-sweep');
