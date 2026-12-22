@@ -28,13 +28,13 @@ import type { RequestContext } from '@/app-layer/types';
 let mockCtx: RequestContext;
 jest.mock('@/app-layer/context', () => ({ ...jest.requireActual('@/app-layer/context'), getTenantCtx: async () => mockCtx }));
 
-import { getAnalyticsCounts, getDurations, getFlow, getThroughput, type AnalyticsQuery } from '@/app-layer/usecases/pm/analytics';
+import { getAnalyticsCounts, getAnalyticsToday, getDurations, getFlow, getThroughput, type AnalyticsQuery } from '@/app-layer/usecases/pm/analytics';
 import { createCycle, getCycleBurnUp } from '@/app-layer/usecases/pm/cycle';
 import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { updateTeam } from '@/app-layer/usecases/pm/team';
 import { addWorkItemLabels } from '@/app-layer/usecases/pm/work-item-labels';
-import { setTeamWorkingCalendar } from '@/app-layer/usecases/pm/working-calendar';
+import { setTeamWorkingCalendar, setWorkspaceWorkingCalendar } from '@/app-layer/usecases/pm/working-calendar';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
@@ -234,6 +234,18 @@ describeFn('the PM analytics reads', () => {
         } finally {
             await prisma.workingCalendar.deleteMany({ where: { tenantId: w.tenantId, teamId: w.teamId } });
         }
+    });
+
+    it("ends the page's window on today in the workspace calendar's zone, for a reader with the key", async () => {
+        const lateOnThe21st = at('03-21T12:00');
+        expect(await getAnalyticsToday(owner, lateOnThe21st)).toEqual({ today: '2031-03-21', timeZone: 'UTC' });
+        await setWorkspaceWorkingCalendar(owner, { timeZone: 'Pacific/Kiritimati', workingWeekdays: [1, 2, 3, 4, 5] });
+        try {
+            expect(await getAnalyticsToday(w.as('viewer'), lateOnThe21st)).toEqual({ today: '2031-03-22', timeZone: 'Pacific/Kiritimati' });
+        } finally {
+            await prisma.workingCalendar.deleteMany({ where: { tenantId: w.tenantId, teamId: null } });
+        }
+        await expect(getAnalyticsToday(w.as('guest'), lateOnThe21st)).rejects.toMatchObject({ status: 403, details: { reason: 'PM_ANALYTICS_VIEW_REQUIRED' } });
     });
 
     it("draws the cycle burn-up's days in its team's calendar zone (Islestone's decision 316)", async () => {
