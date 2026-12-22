@@ -5414,8 +5414,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `task_visible_to` hides it, and its children, from everybody else, the
   OWNER included, against `app.user_id`, which both contexts bind; a
   transaction naming no person sees none. A cached task read keys on the
-  person whenever a module is readable (`taskRowScopeKey`, also the task
-  metrics aggregate's scope). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
+  person whenever a module is readable (`taskRowScopeKey`), and so does
+  every cached payload carrying task rows or counts: the task, control and
+  risk lists, an aggregate depending on `task` (`rowScope`; its `scopeKey`
+  stays the bare tenant id, which names the counters writes bump) and every
+  `cachedSsrPayload` page (`scope`). A cache hit skips RLS and the usecase's
+  assertion, so both helpers also require `authorize`, run before the cache
+  is read: the assertions the usecases behind `compute` make
+  (`tests/guards/cached-reads-ask-for-every-reader.test.ts`,
+  `docs/response-caching.md`). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
   for CRM's own writer: the generic link path and its schema refuse both.
 - **A module's keys and agent tools follow the module** (P02.2b, U25). A
   permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;

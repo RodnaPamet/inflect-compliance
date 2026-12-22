@@ -7,6 +7,8 @@
  *   • a bump to ANY dependsOn entity invalidates → next read misses;
  *   • a bump to an UNRELATED entity does NOT invalidate;
  *   • different scopeKey → isolated entries;
+ *   • different rowScope → isolated entries under the SAME version
+ *     counters, so one write still invalidates every person's entry;
  *   • different params → different entries;
  *   • no-Redis fallback computes every time, never caches;
  *   • the caller's authorize runs on every read, a hit included, and a
@@ -31,6 +33,7 @@ afterAll(async () => {
 
 const baseOpts = {
     scopeKey: 't1',
+    rowScope: '-',
     aggregation: 'controls-dashboard',
     dependsOn: ['control', 'task'] as const,
     ttlSeconds: 60,
@@ -80,6 +83,25 @@ it('different scopeKey gets an isolated entry', async () => {
     await cachedAggregationRead({ ...baseOpts, scopeKey: 't2', compute });
 
     expect(calls).toBe(2); // each scope computed independently
+});
+
+it('different rowScope gets an isolated entry, and one bump invalidates them all', async () => {
+    const mine = jest.fn(async () => ({ overdue: 2 }));
+    const theirs = jest.fn(async () => ({ overdue: 1 }));
+
+    await cachedAggregationRead({ ...baseOpts, rowScope: 'CRM:uu-1', compute: mine });
+    const seen = await cachedAggregationRead({ ...baseOpts, rowScope: 'CRM:uu-2', compute: theirs });
+    expect(seen).toEqual({ overdue: 1 });
+
+    await cachedAggregationRead({ ...baseOpts, rowScope: 'CRM:uu-1', compute: mine }); // hit
+    expect(mine).toHaveBeenCalledTimes(1);
+
+    // The writer bumps the bare tenant, knowing nothing of who has read.
+    await bumpEntityCacheVersionForScope('t1', 'task');
+    await cachedAggregationRead({ ...baseOpts, rowScope: 'CRM:uu-1', compute: mine });
+    await cachedAggregationRead({ ...baseOpts, rowScope: 'CRM:uu-2', compute: theirs });
+    expect(mine).toHaveBeenCalledTimes(2);
+    expect(theirs).toHaveBeenCalledTimes(2);
 });
 
 it('different params get different entries', async () => {
