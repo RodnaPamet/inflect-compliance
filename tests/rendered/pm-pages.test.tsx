@@ -101,6 +101,7 @@ const node = (id: string, title: string, childCount = 0, parentId: string | null
     id,
     projectId: null,
     parentId,
+    kind: 'TEXT',
     title,
     version: 1,
     createdByUserId: 'u-ada',

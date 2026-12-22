@@ -48,7 +48,7 @@ import type { PageVersionOrigin } from '@/lib/pm/pages/versions';
 import { recordPageMentionsInTx, type PageMentionInput } from './page-mention';
 
 export interface StoreOutcome {
-    /** False when the page was gone (purged), or the workspace no longer holds PM, and nothing was written. */
+    /** False when the page was gone (purged) or is a canvas, or the workspace no longer holds PM, and nothing was written. */
     stored: boolean;
     /** False when the state did not project and the stored projections were kept. */
     projected: boolean;
@@ -171,7 +171,8 @@ export async function storePageContent(input: {
     const stored = await runInPmContext(sys, async (db) => {
         // The content row first: the versions are planned from what it holds.
         const locked = await PageContentRepository.lockForStore(db, sys, input.pageId);
-        if (!locked) return false;
+        // A canvas is stored through its own schema (`canvas-content-store.ts`).
+        if (!locked || locked.kind !== 'TEXT') return false;
         const newest = await PageVersionRepository.newest(db, sys, input.pageId);
         const plan = planPageVersions({
             now: at,
