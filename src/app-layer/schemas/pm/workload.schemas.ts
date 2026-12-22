@@ -1,6 +1,6 @@
 /**
- * Request schemas for the PM module's capacity and time off (Islestone module
- * A21a; Islestone's `src/lib/schemas/workload.ts`, sub-phase 3.5a, same
+ * Request schemas for the PM module's capacity, time off and workload (Islestone
+ * module A21; Islestone's `src/lib/schemas/workload.ts`, sub-phase 3.5, same
  * licensor). Every body is strict; dates are date-only (`YYYY-MM-DD`); minutes
  * whole. A time-off type is one of three closed codes, so there is no free text
  * to sanitise.
@@ -63,6 +63,42 @@ export const RemoveTimeOffDaysSchema = z
     })
     .strict();
 
+const People = WORKLOAD_LIMITS.peopleFilterMax;
+
+export const WorkloadQuerySchema = z
+    .object({
+        /** A Monday, not before the current week; the current week when absent. */
+        from: DateOnly.optional(),
+        weeks: z.coerce.number().int().min(1).max(WORKLOAD_LIMITS.weeksMax).optional(),
+        /** One person or several, comma-separated (`me` for the caller); at most `peopleFilterMax`. */
+        userId: z
+            .string()
+            .min(1)
+            .max(People * 65)
+            .refine((v) => v.split(',').length <= People && v.split(',').every((id) => id.length >= 1 && id.length <= 64), `At most ${People} people.`)
+            .optional(),
+        /** People with counted work in this project in the window; their cells show its share. */
+        projectId: Id.optional(),
+        /** People with counted work in this team's projects in the window. */
+        teamId: Id.optional(),
+        /** The people a recipient list of the workspace resolves to. */
+        recipientListId: Id.optional(),
+        /** Only people over capacity in some week of the window. */
+        over: z.enum(['true', 'false']).optional(),
+    })
+    .strict();
+
+export const WorkloadCellQuerySchema = z
+    .object({
+        /** `me` the caller, `unassigned` the work assigned to nobody. */
+        userId: Id,
+        /** The week's Monday, not before the current week. */
+        week: DateOnly,
+    })
+    .strict();
+
+export type WorkloadQuery = z.infer<typeof WorkloadQuerySchema>;
+export type WorkloadCellQuery = z.infer<typeof WorkloadCellQuerySchema>;
 export type WorkloadSettingsInput = z.infer<typeof WorkloadSettingsSchema>;
 export type SetMemberCapacityInput = z.infer<typeof SetMemberCapacitySchema>;
 export type SetTimeOffDaysInput = z.infer<typeof SetTimeOffDaysSchema>;
