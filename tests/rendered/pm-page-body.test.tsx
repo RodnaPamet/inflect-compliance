@@ -98,7 +98,9 @@ jest.mock('@/lib/tenant-context-provider', () => {
 let mockStored: { content: Record<string, unknown> | null; contentUpdatedAt: string | null } = { content: null, contentUpdatedAt: null };
 const mockContentReads: string[] = [];
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
-    useTenantSWR: (path: string) => {
+    useTenantSWR: (path: string | null) => {
+        // What the text names is `pm-page-references.test.tsx`.
+        if (!path?.endsWith('/content')) return { data: undefined, error: undefined, mutate: jest.fn() };
         mockContentReads.push(path);
         return { data: mockStored, error: undefined, mutate: jest.fn() };
     },
