@@ -591,7 +591,11 @@ ONE person out — per-user or one device — of an OWNER or AI_ADMIN needs
 `admin.owner_management`, as deactivating one does
 (`assertMayRevokeSessionsOf`, `REVOKING_OWNER_MANAGED_SESSIONS_IS_OWNER_TIER`;
 owner decision, 2026-10-25); Revoke All does not ask it, being the incident
-lever.
+lever. Both, and a workspace's removal from its organization, end EVERY session
+only of a person this workspace may reach that far (`splitByReach`, Epic 1
+"Membership creation is explicit"); for anybody else they stamp only the
+`UserSession` rows opened for this workspace, bump nothing, and say so
+(`reach: 'THIS_WORKSPACE'`, `usersLimitedToThisWorkspace`).
 
 **An open stream answers to the authority that opened it.** A
 `text/event-stream` response outlives the check that admitted it, so the bell's
@@ -932,6 +936,31 @@ writes the OWNER row), and the staging-only seed route. Every site is
 allowlisted in `tests/guardrails/no-auto-join.test.ts` with a
 one-line reason; a ninth-not-listed site fails CI. `OrgMembership` has
 its own `ALLOWLISTED_ORG_MEMBERSHIP_SITES` list in the same file.
+
+**SCIM invites a person who already has an account.** `POST /Users` makes an
+ACTIVE membership only for a new account, for an earlier membership here, or
+for an ACTIVE member of another workspace of the same organization. Anybody
+else gets an invitation (`usecases/scim-invited-users.ts`): the `TenantInvite`,
+marked `scimProvisionedAt`, is the SCIM resource, its id stays the person's
+after they join, and it says `active: false` until they accept. Not an INVITED
+membership: `resolveTenantContext` refuses only DEACTIVATED and REMOVED. The
+answer is built from the request and the invitation, never from the account,
+and signing in does not redeem it (the link does).
+
+**A membership does not say the person agreed to it; `acceptedAt` does.**
+`TenantMembership.acceptedAt` is set only by the person's own act (a redeemed
+link, creating the workspace, signing up with it; an invitation redeemed at
+sign-in counts only for somebody who belongs to no other customer) or copied
+from the organization's row. SSO JIT, a SCIM-made account and a direct
+organization add leave it NULL.
+`src/lib/auth/membership-agreement.ts` is its one reader for an administrator's
+acts that land on the ACCOUNT (`sessionVersion`, every `UserSession`,
+`User.name`): allowed when it is set or the person belongs to no other
+customer, else limited to this workspace and reported as such. The
+data-subject register applies the first half in SQL, twice, and the two change
+together: `scopedToTenantMembers` and the table's row policy, which also admit
+a request recorded here (`recordedInTenantId`). A new writer of the account
+from a workspace asks `readPersonReach`.
 
 **Middleware tenant-access gate.** `/t/:slug/**` and
 `/api/t/:slug/**` require the URL's slug to appear in the JWT's
@@ -1486,7 +1515,8 @@ multi-tenant endpoint any directory's admin can set the plain `email`). Otherwis
 account is not linked (`OAuthAccountNotLinked`) and only the emailed invite link redeems. A
 vouched sign-in CLAIMS an account whose `emailVerified` is NULL and that carries a competing
 credential (a password or another provider link): the password and the other links are removed,
-every session is revoked and reset links are spent, audited `AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. An
+every session is revoked, reset links are spent and memberships lose `acceptedAt`, audited
+`AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. An
 account with no competing credential is only stamped verified. MFA enrolments are kept. Do not
 widen the trusted providers or drop the claim: an unverified registration is somebody else's
 address until proved. It vouches only for the `email` claim it sent, so that claim must equal the

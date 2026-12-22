@@ -33,6 +33,9 @@ import { notFound, badRequest, forbidden, gone, internal, ConflictError } from '
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashInviteToken, mintInviteToken } from '@/lib/auth/invite-token';
+import { belongingToAnotherCustomer } from '@/lib/auth/membership-agreement';
+import { SCIM_ASSIGNABLE_ROLES, type ScimAssignableRole } from '@/lib/scim/roles';
+import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 import {
     BUILT_IN_SCOPE_REFUSAL,
     builtInScopeRoleMessage,
@@ -43,6 +46,7 @@ import {
     unassignableRoleMessage,
 } from '@/lib/roles';
 import type { PrismaTx } from '@/lib/db-context';
+import { ensureTenantSystemUser } from '../context-system';
 import { assertCustomRoleCarriageInTx, assertMayRestoreCustomRoleInTx } from './custom-roles';
 import { recordInviteSent, recordInviteRedeemed } from '@/lib/observability/business-metrics';
 import type { InviteRefusal } from '@/lib/invite-refusals';
@@ -459,7 +463,8 @@ export const EXTERNAL_AUDITOR_INVITE_ACTIVE_MEMBER = 'EXTERNAL_AUDITOR_INVITE_AC
 /** Redemption: the invitation's grant is gone or revoked. */
 export const EXTERNAL_AUDITOR_INVITE_HAS_NO_GRANT = 'EXTERNAL_AUDITOR_INVITE_HAS_NO_GRANT' as const;
 
-function isPendingInvite(
+/** Whether the invitation can still be accepted. */
+export function isPendingInvite(
     invite: { acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date },
     now: Date,
 ): boolean {
@@ -593,6 +598,133 @@ export async function revokePendingInviteInTx(
         data: { revokedAt: now },
     });
     if (count === 1) await releaseInviteReservationsInTx(db, inviteId, 'INVITE_REVOKED');
+    return count === 1;
+}
+
+// ─── SCIM invitations ────────────────────────────────────────────────
+
+/** What SCIM reads of an invitation it keeps as a user resource. */
+export const SCIM_INVITE_SELECT = {
+    id: true,
+    email: true,
+    role: true,
+    acceptedAt: true,
+    revokedAt: true,
+    expiresAt: true,
+    createdAt: true,
+    updatedAt: true,
+} as const satisfies Prisma.TenantInviteSelect;
+
+export type ScimInvite = Prisma.TenantInviteGetPayload<{ select: typeof SCIM_INVITE_SELECT }>;
+
+/**
+ * Keep this address as a SCIM user resource, and invite the person when no
+ * invitation to them is in force.
+ *
+ * For a person who has an account but no tie to this workspace: its identity
+ * provider may ask them to join, and they join by accepting. The caller
+ * (`usecases/scim-invited-users.ts`) has established that they hold no
+ * membership here. There is one row per address, so the resource keeps one
+ * id however often it is withdrawn and asked for again.
+ *
+ * An invitation in force stands as it is, whoever sent it and at whatever
+ * role: a directory that syncs every few minutes neither replaces an
+ * administrator's invitation nor makes the link already sent stop working.
+ *
+ * `invite: false` keeps the resource without inviting anybody (SCIM said
+ * `active: false`).
+ *
+ * @returns the invitation, its link when this call made a new one, and
+ *   whether SCIM knew the address already.
+ */
+export async function inviteThroughScim(input: {
+    tenantId: string;
+    email: string;
+    role: ScimAssignableRole;
+    invite: boolean;
+    now: Date;
+}): Promise<{ invite: ScimInvite; url: string | null; known: boolean }> {
+    const { tenantId, role, now } = input;
+    const email = input.email.toLowerCase().trim();
+    // Nobody in particular sends it, and the column names a user.
+    const invitedById = await ensureTenantSystemUser(tenantId);
+    const { token, tokenHash } = mintInviteToken();
+
+    const result = await prisma.$transaction(async (tx) => {
+        // One at a time per address: two pushes at once would each find no
+        // invitation in force, and only the later link would work.
+        await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext($1))`, `scim-invite:${tenantId}:${email}`);
+        const prior = await tx.tenantInvite.findUnique({
+            where: { tenantId_email: { tenantId, email } },
+            select: { ...SCIM_INVITE_SELECT, scimProvisionedAt: true },
+        });
+        const known = prior !== null && prior.scimProvisionedAt !== null;
+        if (prior && (!input.invite || isPendingInvite(prior, now))) {
+            const invite = known
+                ? prior
+                : await tx.tenantInvite.update({
+                      where: { id: prior.id },
+                      data: { scimProvisionedAt: now },
+                      select: SCIM_INVITE_SELECT,
+                  });
+            return { invite, known, sent: false };
+        }
+        if (prior) {
+            // As every re-issue does: neither a grant nor a module seat left
+            // on the closed invitation rides along with the row it reuses.
+            await tx.externalAuditorGrant.deleteMany({ where: { tenantId, inviteId: prior.id } });
+            await releaseInviteReservationsInTx(tx, prior.id, 'INVITE_REPLACED');
+        }
+        const issued = {
+            role,
+            clientLevel: null,
+            tokenHash,
+            invitedById,
+            expiresAt: new Date(now.getTime() + INVITE_TTL_MS),
+            acceptedAt: null,
+            revokedAt: input.invite ? null : now,
+            scimProvisionedAt: prior?.scimProvisionedAt ?? now,
+        };
+        const invite = await tx.tenantInvite.upsert({
+            where: { tenantId_email: { tenantId, email } },
+            create: { tenantId, email, ...issued },
+            update: issued,
+            select: SCIM_INVITE_SELECT,
+        });
+        return { invite, known, sent: input.invite };
+    });
+
+    if (result.sent) recordInviteSent();
+    return { invite: result.invite, known: result.known, url: result.sent ? `/invite/${token}` : null };
+}
+
+/** Withdraw a SCIM user's invitation. False when it was no longer pending. */
+export async function withdrawScimInvite(tenantId: string, inviteId: string, now: Date): Promise<boolean> {
+    return prisma.$transaction((tx) => revokePendingInviteInTx(tx, tenantId, inviteId, now));
+}
+
+/**
+ * Change the role a SCIM user joins at. Only a pending invitation, and only
+ * from a role SCIM may itself assign: one an administrator sent for a higher
+ * role is theirs to change, as such a membership is.
+ */
+export async function setScimInviteRole(
+    tenantId: string,
+    inviteId: string,
+    role: ScimAssignableRole,
+    now: Date,
+): Promise<boolean> {
+    const { count } = await prisma.tenantInvite.updateMany({
+        where: {
+            id: inviteId,
+            tenantId,
+            acceptedAt: null,
+            revokedAt: null,
+            expiresAt: { gt: now },
+            role: { in: [...SCIM_ASSIGNABLE_ROLES] },
+        },
+        data: { role },
+    });
     return count === 1;
 }
 
@@ -899,7 +1031,8 @@ export async function redeemInvite(input: {
     // ── Step 4 onwards: create the membership + audit + metric. The
     //   invite is already claimed (acceptedAt committed in Step 1); a
     //   failure here leaves it burnt, which is the safe failure mode.
-    return finalizeInviteRedemption(invite, input.userId);
+    //   Opening the link and accepting is the person's own act.
+    return finalizeInviteRedemption(invite, input.userId, { joinedByOwnAct: true });
 }
 
 // ─── finalizeInviteRedemption (shared tail) ──────────────────────────
@@ -915,6 +1048,11 @@ export async function redeemInvite(input: {
  * binding check (email match). By the time we're here, the grant is
  * authorised — this just materialises it.
  *
+ * `joinedByOwnAct` says whether this redemption records that the person
+ * themselves joined (`TenantMembership.acceptedAt`), which is what lets an
+ * administrator here act on their account (`@/lib/auth/membership-agreement`).
+ * It is only ever added: an earlier record stands.
+ *
  * The membership upsert + slug lookup run in one $transaction; the
  * audit call runs AFTER it commits because appendAuditEntry opens its
  * own advisory-locked $transaction and must not nest.
@@ -929,6 +1067,7 @@ async function finalizeInviteRedemption(
         createdAt: Date;
     },
     userId: string,
+    { joinedByOwnAct }: { joinedByOwnAct: boolean },
 ): Promise<RedeemResult> {
     // The read-side half of `createInviteToken`'s refusal: an invite row
     // carrying a role no invite may write (AI_ADMIN, #3699 — one written around
@@ -969,8 +1108,9 @@ async function finalizeInviteRedemption(
         // already committed, so the invite is consumed and the role stands.
         const current = await tx.tenantMembership.findUnique({
             where: { tenantId_userId: { tenantId: invite.tenantId, userId } },
-            select: { id: true, status: true, role: true, customRoleId: true },
+            select: { id: true, status: true, role: true, customRoleId: true, acceptedAt: true },
         });
+        const acceptedAt = current?.acceptedAt ?? (joinedByOwnAct ? new Date() : null);
         // An External auditor's invitation never lands on an ACTIVE member
         // (#6044): the person keeps the role they hold, and the invitation,
         // already claimed, stays spent. Its grant attaches to nobody.
@@ -1015,6 +1155,10 @@ async function finalizeInviteRedemption(
             refuseClientMembershipMove(current.role);
         }
         if (current?.status === 'ACTIVE') {
+            // The role stands, but the person has now accepted belonging here.
+            if (acceptedAt && !current.acceptedAt) {
+                await tx.tenantMembership.update({ where: { id: current.id }, data: { acceptedAt } });
+            }
             const tenant = await tx.tenant.findUnique({
                 where: { id: invite.tenantId },
                 select: { slug: true },
@@ -1086,6 +1230,7 @@ async function finalizeInviteRedemption(
                 // (CHECK "TenantMembership_client_level_iff_client").
                 clientLevel: client ? invite.clientLevel : null,
                 status: 'ACTIVE',
+                acceptedAt,
                 invitedByUserId: invite.invitedById,
                 invitedAt: new Date(),
             },
@@ -1093,6 +1238,7 @@ async function finalizeInviteRedemption(
                 role: invite.role,
                 clientLevel: client ? invite.clientLevel : null,
                 status: 'ACTIVE',
+                acceptedAt,
                 deactivatedAt: null,
                 invitedByUserId: invite.invitedById,
                 invitedAt: new Date(),
@@ -1195,6 +1341,12 @@ async function finalizeInviteRedemption(
  *     login can't double-redeem; the loser simply skips.
  *   - Idempotent: a user already ACTIVE for a tenant re-runs the upsert
  *     harmlessly (and only if a fresh pending invite exists for them).
+ *   - An invitation the workspace's identity provider sent over SCIM is left
+ *     for its link: no person here invited this address, so signing in is not
+ *     read as an answer to it.
+ *   - Signing in is not the person's own act of joining this workspace. It is
+ *     recorded as one (`acceptedAt`) only for somebody who belongs to no
+ *     other customer, for whom there is nothing else to reach.
  *
  * Redeems ALL pending invites for the email — a user invited to several
  * tenants gets every membership on first login. Best-effort per invite:
@@ -1297,8 +1449,10 @@ export async function redeemPendingInvitesByEmail(input: {
 
     const redeemed: RedeemResult[] = [];
     for (const invite of pending) {
-        // Left unclaimed, like the skips below: an invite the workspace's
-        // edition cannot honour is not burnt at sign-in.
+        // Left unclaimed, like the skips below: it waits for its link.
+        if (isTenantSystemUserId(invite.invitedById)) continue;
+        // An invite the workspace's edition cannot honour is not burnt at
+        // sign-in.
         if (!editionAdmitsTenantRole(editionOf.get(invite.tenantId) ?? 'AUDIT', invite.role)) continue;
         if (invite.role === EXTERNAL_AUDITOR && activeIn.has(invite.tenantId)) continue;
         if (invite.role === CLIENT) {
@@ -1340,7 +1494,10 @@ export async function redeemPendingInvitesByEmail(input: {
         });
         if (claim.count !== 1) continue;
 
-        redeemed.push(await finalizeInviteRedemption(invite, input.userId));
+        const elsewhere = await belongingToAnotherCustomer(invite.tenantId, [input.userId]);
+        redeemed.push(
+            await finalizeInviteRedemption(invite, input.userId, { joinedByOwnAct: !elsewhere.has(input.userId) }),
+        );
     }
 
     return redeemed;

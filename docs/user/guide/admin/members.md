@@ -73,7 +73,7 @@ Your own row never offers {{ui:admin.members.deactivate}} or {{ui:admin.members.
 
 Tick rows to act on several members at once. The selection bar offers **{{ui:admin.members.deactivate}}** and **{{ui:admin.members.remove}}**.
 
-**{{ui:admin.members.pendingInvitationsTitle}}.** This table appears below the members table while any invite is waiting to be accepted. It shows each invite's {{ui:admin.members.colEmail}}, {{ui:admin.members.colRole}}, {{ui:admin.members.colInvitedBy}} and {{ui:admin.members.colExpires}} date. An invite leaves the list once it is accepted, revoked or expired.
+**{{ui:admin.members.pendingInvitationsTitle}}.** This table appears below the members table while any invite is waiting to be accepted. It shows each invite's {{ui:admin.members.colEmail}}, {{ui:admin.members.colRole}}, {{ui:admin.members.colInvitedBy}} and {{ui:admin.members.colExpires}} date. An invite leaves the list once it is accepted, revoked or expired. The list also holds the people your identity provider asked for who already have an Inflect account of their own: see [{{ui:admin.scim.title}}](scim.md#people-who-already-have-an-account).
 
 **The sessions dialog.** It lists one entry per signed-in device: the browser and system the device reported, or {{ui:admin.members.unknownDevice}}, then its IP address, the date it was last active and a **{{ui:admin.members.revoke}}** button.
 

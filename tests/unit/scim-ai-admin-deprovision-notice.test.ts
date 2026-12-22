@@ -46,10 +46,20 @@ const db: any = {
         update: jest.fn(async () => ({})),
         count: jest.fn(async () => 0),
     },
+    // No invitation stands for this person: they are a member already.
+    tenantInvite: { findFirst: jest.fn(async () => null) },
     notification: { createMany: jest.fn(createManyImpl), findMany: jest.fn(findManyImpl) },
 };
 
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: db, prisma: db }));
+// How far an act of this workspace reaches the person is its own rule, read
+// from several tables and proven against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts. Here it
+// reaches everywhere, so what these tests observe is the rule under test.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    readPersonReach: async () => 'EVERYWHERE',
+}));
+
 jest.mock('@/lib/audit/audit-writer', () => ({ appendAuditEntry: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/notifications/notification-bus', () => ({
     publishNotificationEvent: (...args: unknown[]) => mockPublish(...args),

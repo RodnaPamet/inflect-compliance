@@ -322,6 +322,8 @@ export async function addOrgMember(
         );
     }
 
+    // No `acceptedAt`: an administrator adds them, they have not joined
+    // themselves (`@/lib/auth/membership-agreement`).
     const membership = await prisma.orgMembership.create({
         data: {
             organizationId: ctx.organizationId,

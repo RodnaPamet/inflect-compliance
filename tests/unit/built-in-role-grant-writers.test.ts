@@ -101,6 +101,11 @@ const WRITERS: Readonly<Record<string, Writer>> = {
     'src/app-layer/usecases/firm-client-team.ts#handOverLeaverClientOwnership': {
         notConcerned: 'a client left without an OWNER passes to the partner removing its last one (decision 41)',
     },
+    'src/app-layer/usecases/tenant-invites.ts#setScimInviteRole': {
+        notConcerned:
+            'a SCIM token, not a person: only among EDITOR, READER and AUDITOR (SCIM_ASSIGNABLE_ROLES), ' +
+            'on an invitation still pending',
+    },
     'src/app-layer/usecases/scim-users.ts#*': {
         notConcerned: 'a SCIM token, not a person: it writes EDITOR, READER and AUDITOR only (SCIM_ASSIGNABLE_ROLES)',
     },

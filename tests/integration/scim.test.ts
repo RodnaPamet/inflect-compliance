@@ -33,6 +33,13 @@ const mockPrisma = {
         create: jest.fn(),
         update: jest.fn(),
     },
+    // Nobody here was invited: every person is a member already, or new. The
+    // invited person's path runs against the database in
+    // tests/integration/scim-existing-account-joins-by-invitation.test.ts.
+    tenantInvite: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+    },
     // ── Groups path (EI-3) ──
     scimGroup: {
         findFirst: jest.fn(),
@@ -61,6 +68,12 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
 }));
 
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: mockPrisma }));
+// How far an act reaches the person is read from several tables and proven in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts. Here it
+// reaches everywhere, so the refusals below are the protected-role rule's own.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    readPersonReach: async () => 'EVERYWHERE',
+}));
 jest.mock('@/lib/observability/logger', () => ({
     logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));

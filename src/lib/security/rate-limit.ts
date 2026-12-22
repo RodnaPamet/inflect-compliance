@@ -414,6 +414,19 @@ export const TENANT_INVITE_CREATE_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * SCIM invitations to one address in one workspace: 5 per day.
+ *
+ * SCIM asks a person again whenever it says `active` and no invitation is in
+ * force, so a client that withdraws and asks in a loop would otherwise mail
+ * the same person each time. Keyed by (tenant, address), not by caller: what
+ * it bounds is what one person receives.
+ */
+export const SCIM_REINVITE_LIMIT: RateLimitConfig = {
+    maxAttempts: 5,
+    windowMs: 24 * 60 * 60 * 1000,
+};
+
+/**
  * Invite preview / redemption: 10 per minute per IP.
  *
  * Threat model: token brute-force on the preview/redeem endpoints.

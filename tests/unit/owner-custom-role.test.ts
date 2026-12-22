@@ -39,6 +39,12 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
     readTenantEditions: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'COMPLIANCE'])),
 }));
 
+// Whether a pending invitation's person already belongs to another customer is
+// read from several tables, and proven against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    belongingToAnotherCustomer: async () => new Set<string>(),
+}));
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
 const appendAuditEntryMock = jest.fn().mockResolvedValue({ id: 'a', entryHash: 'h', previousHash: null });

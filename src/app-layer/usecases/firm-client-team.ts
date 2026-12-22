@@ -131,7 +131,7 @@ export async function assignStaffToClient(ctx: OrgContext, tenantId: string, use
         await readClient(tx, ctx, tenantId);
         const staff = await tx.orgMembership.findUnique({
             where: { organizationId_userId: { organizationId: ctx.organizationId, userId } },
-            select: { role: true },
+            select: { role: true, acceptedAt: true },
         });
         if (!staff || staff.role !== FIRM_STAFF_ORG_ROLE) {
             throw forbidden('Only a member of the firm’s staff can be assigned to a client.');
@@ -157,6 +157,7 @@ export async function assignStaffToClient(ctx: OrgContext, tenantId: string, use
                 role: FIRM_STAFF_CLIENT_ROLE,
                 status: 'ACTIVE',
                 provisionedByOrgId: ctx.organizationId,
+                acceptedAt: staff.acceptedAt,
             },
         });
         return { assigned: true };
