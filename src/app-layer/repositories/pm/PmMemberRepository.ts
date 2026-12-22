@@ -16,6 +16,7 @@ import { Prisma, type Role } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { pmPermissionsForRole, resolvePmRole, type PmModuleRole, type PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 import type { RequestContext } from '@/app-layer/types';
+import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 
 /** The module roles a work item may name: every role that sees the projects. */
 const NAMEABLE_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
@@ -55,6 +56,21 @@ export class PmMemberRepository {
     /** Of `userIds`, the ACTIVE members whose module role holds what `may` asks (A12b: who a bell about a request may reach). */
     static async activeUserIdsWho(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], may: (p: PmPermissionSet) => boolean): Promise<Set<string>> {
         return activeAmong(db, ctx, userIds, false, (role) => may(pmPermissionsForRole(role)));
+    }
+
+    /**
+     * Of `userIds`, the ACTIVE members who may read a page of `projectId`
+     * (null: a workspace page): their module role holds `pm_pages.view` and sees
+     * the project (A26a; Islestone's `pageMentionableAmong`, its decision 342).
+     * `lock` reads each membership `FOR KEY SHARE`, before a row that names it.
+     */
+    static async pageReadersAmong(db: PrismaTx, ctx: RequestContext, projectId: string | null, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
+        return activeAmong(db, ctx, userIds, lock, (role) => {
+            if (!pmPermissionsForRole(role).pm_pages.view) return false;
+            if (projectId === null) return true;
+            const v = resolveProjectVisibility({ moduleRoles: { PM: role } });
+            return v.kind === 'ALL' || v.projectIds.includes(projectId);
+        });
     }
 
     /**
