@@ -145,6 +145,8 @@ const NON_SERVING_READS: Record<string, string> = {
         "Reads an image the PM module's own check found CLEAN, to write its smaller copies back to the store; it answers a status word. tests/guards/pm-file-servable-seam.test.ts holds the check before the read.",
     'src/app-layer/usecases/pm/file-allow.ts':
         'Reads a held file back only to hash it and hand it to the scanner; the re-check answers a status word. Gating it would deadlock it: a held file is what it exists to scan. tests/guards/pm-file-servable-seam.test.ts holds the bytes to the scanner.',
+    'src/app-layer/usecases/pm/electrical-pack-pdf-file.ts':
+        "Reads the checked preview copies of an electrical design's underlays, to draw them in its documentation pack's PDF; the PDF is stored and checked like any upload, and the job answers a status word. tests/guards/pm-file-servable-seam.test.ts holds the check before the read.",
     'src/app-layer/usecases/pm/checklist-record-pdf-file.ts':
         "Reads the stripped copies of evidence images the PM module's own check found CLEAN, to draw them in a checklist record's filed PDF; the PDF is stored and checked like any upload, and the job answers a status word. tests/guards/pm-file-servable-seam.test.ts holds the check before the read.",
 };
