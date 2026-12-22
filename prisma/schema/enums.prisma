@@ -4152,6 +4152,37 @@ enum ErpDimension {
   @@schema("public")
 }
 
+/// How an ERP journal came to be (P15.2): a person's manual entry, the
+/// book's opening, a source document's posting, or a reversal of another
+/// journal.
+enum ErpJournalKind {
+  MANUAL
+  OPENING
+  SOURCE
+  REVERSAL
+
+  @@schema("public")
+}
+
+/// An ERP journal's state (P15.2). A draft is posted or discarded, once; a
+/// posted journal is never changed, only reversed by another.
+enum ErpJournalStatus {
+  DRAFT
+  POSTED
+  DISCARDED
+
+  @@schema("public")
+}
+
+/// Whom an open item of a receivable or payable control account is owed by
+/// or to (P15.2).
+enum ErpCounterpartyKind {
+  CUSTOMER
+  SUPPLIER
+
+  @@schema("public")
+}
+
 /// A НАП service ERP's filing register tracks (P14.2b).
 enum ErpFilingService {
   VAT_RETURN
