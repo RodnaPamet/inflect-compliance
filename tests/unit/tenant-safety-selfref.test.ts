@@ -481,6 +481,10 @@ describe('GUARDRAIL: Prisma schema has no unregistered self-referencing models',
             // and a trigger holds both rows to one employment.
             'ErpEmploymentContractVersion',
             'ErpEmploymentSubmission',
+            // Inflect Business P23 — a correction names the month's regular
+            // run; not exportable, RLS-isolated, and a trigger holds both runs
+            // to one workspace, book and month.
+            'ErpPayRun',
         ]);
 
         // Parse model blocks

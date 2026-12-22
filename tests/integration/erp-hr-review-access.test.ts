@@ -595,7 +595,9 @@ describe('the ten tables, on a connection that is only app_user', () => {
         const keysIn = await prisma.$queryRawUnsafe<Array<{ source: string }>>(
             `SELECT DISTINCT conrelid::regclass::text AS source FROM pg_constraint WHERE contype = 'f' AND confrelid = ANY(SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname = ANY($1))`, [...TABLES],
         );
-        expect(keysIn.map((k) => k.source).filter((t) => !TABLES.map((x) => `"${x}"`).includes(t))).toEqual([]);
+        // Payroll's own records about an employment (P23), kept as long as it is.
+        const payroll = ['ErpPayComponent', 'ErpPayTerms', 'ErpPayslip', 'ErpSalaryInstruction'];
+        expect(keysIn.map((k) => k.source).filter((t) => ![...TABLES, ...payroll].map((x) => `"${x}"`).includes(t))).toEqual([]);
     });
 });
 

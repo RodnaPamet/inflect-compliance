@@ -156,6 +156,8 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp_hr.manage',
         'erp_hr.approve',
         'erp_hr.team_view',
+        'erp_hr.payroll_prepare',
+        'erp_hr.payroll_approve',
     ],
     jobs: [],
     search: [],

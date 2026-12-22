@@ -137,6 +137,7 @@ model ErpJournal {
   lines     ErpJournalLine[]
   source    ErpSourceEvent?
   openItems ErpOpenItem[]
+  payRun    ErpPayRun?
   tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, commandKey])
