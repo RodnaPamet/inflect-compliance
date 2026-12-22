@@ -110,7 +110,7 @@ export function TimePanel({ itemId, itemKey, tracks, estimateMinutes }: TimePane
             </p>
             {data.viewer.track && (
                 <div className="flex flex-wrap items-center gap-tight">
-                    <Button variant="secondary" size="sm" text={t('add')} onClick={() => setTarget({ mode: 'add', item: { id: itemId, key: itemKey }, date: todayKey() })} />
+                    <Button variant="secondary" size="sm" text={t('add')} onClick={() => setTarget({ mode: 'add', item: { id: itemId, key: itemKey, billableByDefault: data.billableByDefault }, date: todayKey() })} />
                     {timerHere ? (
                         <>
                             <span className="text-sm text-content-emphasis" role="status">

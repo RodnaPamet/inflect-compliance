@@ -58,6 +58,7 @@ page	admin/pm/projects	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/recipient-lists	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/teams	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/teams/[teamId]	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/time-tracking	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/work-item-types	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/work-item-types/[typeId]	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/work-item-types/[typeId]/review-steps	-	REFUSE	REFUSE	REFUSE
@@ -210,6 +211,8 @@ page	pm/roadmap/goals/[goalId]	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/initiatives	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/initiatives/[initiativeId]	-	REFUSE	REFUSE	REFUSE
 page	pm/time	-	REFUSE	REFUSE	REFUSE
+page	pm/time/timesheets	-	REFUSE	REFUSE	REFUSE
+page	pm/time/totals	-	REFUSE	REFUSE	REFUSE
 page	pm/views	-	REFUSE	REFUSE	REFUSE
 page	pm/work-items	-	REFUSE	REFUSE	REFUSE
 page	pm/work-items/[workItemKey]	-	REFUSE	REFUSE	REFUSE
