@@ -1,13 +1,14 @@
 'use client';
 
 /**
- * A second person accepts or declines a decision that waits (Inflect
- * Business P17). Accepting one about a month already filed says how the
+ * Accept or decline a decision that waits (Inflect Business P17), as a
+ * second person unless the book's owner lets one do both. Accepting one about a month already filed says how the
  * correction is made: in the month it was found, by replacing the return
  * before its deadline, or by a written notice.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { TAX_CORRECTION_BASES, taxDiscoveryPeriods, type TaxEntryRow } from '@/lib/erp/tax-ui';
 import { ChoiceField } from './fields';
 import { TaxFormModal } from './TaxFormModal';
@@ -16,6 +17,7 @@ import { useTaxSend } from './use-tax-send';
 export function EntryDecisionModal({
     entry,
     outcome,
+    own,
     periods,
     today,
     reported,
@@ -25,6 +27,8 @@ export function EntryDecisionModal({
 }: {
     entry: TaxEntryRow;
     outcome: 'ACCEPT' | 'DECLINE';
+    /** The person deciding also recorded it. */
+    own: boolean;
     periods: readonly string[];
     today: string;
     /** The document is in the filed return already, so it is corrected there. */
@@ -73,6 +77,7 @@ export function EntryDecisionModal({
             onClose={onClose}
             onConfirm={() => void submit()}
         >
+            {own && <InlineNotice variant="warning">{t('erp.tax.decide.own')}</InlineNotice>}
             {corrects && (
                 <ChoiceField
                     id="erp-tax-decision-basis"

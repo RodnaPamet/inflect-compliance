@@ -63,7 +63,7 @@ export function PackageClient({
     const [box, setBox] = useState<string | null>(null);
     const [signing, setSigning] = useState<string | null>(null);
 
-    const { package: made, can, current, filing, unsigned, deadline, revisions } = detail;
+    const { package: made, own, can, current, filing, unsigned, deadline, revisions } = detail;
     const status = made.packageStatus;
     const open = status === 'DRAFT' || status === 'PENDING_APPROVAL';
     const vat = made.taxService === 'VAT_RETURN';
@@ -181,6 +181,11 @@ export function PackageClient({
                         {t('erp.taxPackage.handoff.waits')}
                     </InlineNotice>
                 )}
+                {made.approvedAlone && (
+                    <InlineNotice variant="warning" id="erp-tax-package-alone">
+                        {t('erp.taxPackage.approvedAlone')}
+                    </InlineNotice>
+                )}
                 {made.amendmentBasis && (
                     <p className="text-sm text-content-muted" id="erp-tax-package-amends">
                         {t(`erp.taxPackage.amends.${made.amendmentBasis}`)}
@@ -198,6 +203,7 @@ export function PackageClient({
                 <PackageStepModal
                     step={dialog}
                     target={target}
+                    own={own}
                     onClose={() => {
                         close();
                         // A refused step may have marked the return as out of date.

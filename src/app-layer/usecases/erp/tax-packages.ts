@@ -34,6 +34,7 @@ import { ERP_SALES_SOURCE_SYSTEM } from './sales-documents';
 import {
     asJson, cleanPeriodCode, FROZEN_PACKAGE_STATUSES, invalidateDraftsInTx, lockTaxBook, oneOf, readTaxBook, rulesOfPeriod, sofiaDay,
 } from './tax-support';
+import { onePersonAllowedInTx } from './tax-approver';
 import { TAX_ENTRY_SELECT, taxEntryFacts } from './tax-entries';
 import { periodCountsInTx, TAX_SOURCES_MAX } from './tax-sources';
 
@@ -49,7 +50,7 @@ export const packageSelect = {
     id: true, bookId: true, taxService: true, periodCode: true, revision: true, currency: true, packageStatus: true, rulesetVersion: true, rulesetHash: true,
     inputHash: true, manifestHash: true, boxesJson: true, bridgeJson: true, findingsJson: true, blockerCount: true, warningCount: true, filerRevision: true,
     settlementJson: true, entryIds: true, sourceCutoffAt: true, preparedByUserId: true, submittedByUserId: true, submittedAt: true, approvedByUserId: true,
-    approvedAt: true, packetHash: true, amendsPackageId: true, amendmentBasis: true, incomingNumber: true, receivedAt: true, closedCode: true,
+    approvedAlone: true, approvedAt: true, packetHash: true, amendsPackageId: true, amendmentBasis: true, incomingNumber: true, receivedAt: true, closedCode: true,
     closedByUserId: true, closedAt: true, commandHash: true, version: true, createdAt: true,
     files: { select: { id: true, fileKind: true, fileSha256: true, byteLength: true, recordCount: true }, orderBy: { fileKind: 'asc' } },
     signoffs: { select: { id: true, groupCode: true, differenceMinor: true, signoffCode: true, signoffNote: true, signedByUserId: true, createdAt: true }, orderBy: { groupCode: 'asc' } },
@@ -353,17 +354,18 @@ async function movePackage(db: PrismaTx, ctx: RequestContext, from: PackageRow, 
 }
 export { movePackage as moveTaxPackageInTx };
 
-type Advance = { readonly kind: 'OK'; readonly row: PackageRow; readonly replayed: boolean } | { readonly kind: 'STALE' };
+type Advance = { readonly kind: 'OK'; readonly row: PackageRow; readonly replayed: boolean } | { readonly kind: 'STALE' } | { readonly kind: 'SECOND_PERSON' };
 
 /** Move a package forward, or invalidate it when what it was built from changed. */
 async function advance(
     ctx: RequestContext, packageId: string, expectedVersion: number, now: Date,
-    step: { from: string; to: string; replay: (p: PackageRow) => boolean; data: (p: PackageRow) => Prisma.ErpTaxPackageUncheckedUpdateManyInput; action: string; event: string },
+    step: { from: string; to: string; replay: (p: PackageRow) => boolean; data: (p: PackageRow) => Prisma.ErpTaxPackageUncheckedUpdateManyInput; action: string; event: string; separate?: boolean },
 ) {
     const outcome = await runInTenantContext(ctx, async (db): Promise<Advance> => {
         await lockTaxBook(db, (await readTaxPackageInTx(db, ctx, packageId)).bookId);
         const p = await readTaxPackageInTx(db, ctx, packageId);
         if (p.packageStatus === step.to && p.version === expectedVersion + 1 && step.replay(p)) return { kind: 'OK', row: p, replayed: true };
+        if (step.separate && workedOn(p, ctx.userId) && !(await onePersonAllowedInTx(db, ctx, p.bookId))) return { kind: 'SECOND_PERSON' };
         assertPackagesActive();
         if (p.packageStatus !== step.from) throw new ConflictError('The package is not at this step.', { reason: 'ERP_TAX_PACKAGE_STATE', packageStatus: p.packageStatus });
         if (p.version !== expectedVersion) throw erpStaleVersion('tax package', taxPackageView(p));
@@ -374,9 +376,13 @@ async function advance(
         const refusal = await refusalToAdvance(db, ctx, p, now);
         if (refusal) throw refusal;
         const row = await movePackage(db, ctx, p, { packageStatus: step.to, ...step.data(p) });
-        await logEvent(db, ctx, { action: step.action, entityType: 'ErpTaxPackage', entityId: row.id, detailsJson: auditDetails(step.event, row, { packetHash: row.packetHash }) });
+        await logEvent(db, ctx, { action: step.action, entityType: 'ErpTaxPackage', entityId: row.id, detailsJson: auditDetails(step.event, row, { packetHash: row.packetHash, approvedAlone: row.approvedAlone }) });
         return { kind: 'OK', row, replayed: false };
     });
+    if (outcome.kind === 'SECOND_PERSON') {
+        await recordErpDenial(ctx, 'ErpTaxPackage', packageId, 'ERP_TAX_SELF_APPROVAL');
+        throw forbidden('Another person approves what you prepared or signed.', { reason: 'ERP_TAX_SELF_APPROVAL' });
+    }
     // Thrown after the commit, so the package stays marked as out of date.
     if (outcome.kind === 'STALE') {
         throw new ConflictError('A document, a decision or a posting changed. Prepare the package again.', { reason: 'ERP_TAX_PACKAGE_SOURCE_CHANGED' });
@@ -400,19 +406,17 @@ export function packetHashOf(p: Pick<PackageRow, 'manifestHash' | 'inputHash' | 
     });
 }
 
+/** Whether this person prepared the package, submitted it or signed a difference. */
+function workedOn(p: PackageRow, userId: string | null | undefined): boolean {
+    return !!userId && [p.preparedByUserId, p.submittedByUserId, ...p.signoffs.map((s) => s.signedByUserId)].includes(userId);
+}
+
 export async function approveErpTaxPackage(ctx: RequestContext, packageId: string, input: { expectedVersion: number }, now = new Date()) {
     await assertErpPerson(ctx, 'accounting_approve', 'ErpTaxPackage', packageId);
-    const own = await runInTenantContext(ctx, async (db) => {
-        const p = await readTaxPackageInTx(db, ctx, packageId);
-        return [p.preparedByUserId, p.submittedByUserId, ...p.signoffs.map((s) => s.signedByUserId)].includes(ctx.userId as string);
-    });
-    if (own) {
-        await recordErpDenial(ctx, 'ErpTaxPackage', packageId, 'ERP_TAX_SELF_APPROVAL');
-        throw forbidden('Another person approves what you prepared or signed.', { reason: 'ERP_TAX_SELF_APPROVAL' });
-    }
     return advance(ctx, packageId, input.expectedVersion, now, {
-        from: 'PENDING_APPROVAL', to: 'APPROVED', replay: (p) => p.approvedByUserId === ctx.userId,
-        data: (p) => ({ approvedByUserId: ctx.userId, approvedAt: now, packetHash: packetHashOf(p) }), action: 'ERP_TAX_PACKAGE_APPROVED', event: 'erp_tax_package_approved',
+        from: 'PENDING_APPROVAL', to: 'APPROVED', separate: true, replay: (p) => p.approvedByUserId === ctx.userId,
+        data: (p) => ({ approvedByUserId: ctx.userId, approvedAlone: workedOn(p, ctx.userId), approvedAt: now, packetHash: packetHashOf(p) }),
+        action: 'ERP_TAX_PACKAGE_APPROVED', event: 'erp_tax_package_approved',
     });
 }
 
@@ -505,7 +509,8 @@ export async function getErpTaxPackage(ctx: RequestContext, packageId: string) {
             where: { tenantId: ctx.tenantId, bookId: p.bookId, taxService: p.taxService, periodCode: p.periodCode }, orderBy: { revision: 'desc' }, take: 50,
             select: { id: true, revision: true, packageStatus: true, amendmentBasis: true, incomingNumber: true, createdAt: true },
         });
-        const own = [p.preparedByUserId, p.submittedByUserId, ...p.signoffs.map((s) => s.signedByUserId)].includes(ctx.userId ?? '');
+        const own = workedOn(p, ctx.userId);
+        const separate = own && !(await onePersonAllowedInTx(db, ctx, p.bookId));
         const manages = isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage');
         const approves = isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_approve');
         const files = isErpPerson(ctx) && holdsErpKey(ctx, 'filings_manage');
@@ -521,10 +526,10 @@ export async function getErpTaxPackage(ctx: RequestContext, packageId: string) {
         const { taxpayerId } = await db.erpBook.findFirstOrThrow({ where: { id: p.bookId, tenantId: ctx.tenantId }, select: { taxpayerId: true } });
         const ready = draft && ERP_TAX_PACKAGES_ACTIVE && current && (await refusalToAdvance(db, ctx, p, new Date())) === null;
         return {
-            package: taxPackageView(p), revisions, current, filing, taxpayerId, unsigned: unsignedGroups(p), deadline: taxDeadline(ruleset, p.periodCode),
+            package: taxPackageView(p), own, revisions, current, filing, taxpayerId, unsigned: unsignedGroups(p), deadline: taxDeadline(ruleset, p.periodCode),
             can: {
                 sign: manages && p.packageStatus === 'DRAFT', submit: manages && p.packageStatus === 'DRAFT' && ready,
-                approve: approves && !own && p.packageStatus === 'PENDING_APPROVAL' && ready, returnToPreparer: approves && p.packageStatus === 'PENDING_APPROVAL',
+                approve: approves && !separate && p.packageStatus === 'PENDING_APPROVAL' && ready, returnToPreparer: approves && p.packageStatus === 'PENDING_APPROVAL',
                 withdraw: (manages && draft) || (manages && approves && p.packageStatus === 'APPROVED'),
                 handOff: files && p.packageStatus === 'APPROVED' && (filing === null || filing.status === 'OPEN'),
                 recordReceipt: handedOff && p.packageStatus === 'APPROVED', recordDecision: handedOff,
@@ -596,7 +601,8 @@ export async function getErpTaxPacket(ctx: RequestContext, packageId: string) {
         return {
             contract: ERP_TAX_PACKET_CONTRACT, packageId: p.id, bookId: p.bookId, service: p.taxService, periodCode: p.periodCode, revision: p.revision,
             packageStatus: p.packageStatus, packetHash: p.packetHash, manifestHash: p.manifestHash, rulesetVersion: p.rulesetVersion, rulesetHash: p.rulesetHash,
-            preparedByUserId: p.preparedByUserId, approvedByUserId: p.approvedByUserId, approvedAt: p.approvedAt, sourceCutoffAt: p.sourceCutoffAt,
+            preparedByUserId: p.preparedByUserId, approvedByUserId: p.approvedByUserId, approvedAlone: p.approvedAlone, approvedAt: p.approvedAt,
+            sourceCutoffAt: p.sourceCutoffAt,
             amendsPackageId: p.amendsPackageId, amendmentBasis: p.amendmentBasis, incomingNumber: p.incomingNumber,
             files: p.files.map((f) => ({ fileKind: f.fileKind, sha256: f.fileSha256, byteLength: f.byteLength, recordCount: f.recordCount })),
         };

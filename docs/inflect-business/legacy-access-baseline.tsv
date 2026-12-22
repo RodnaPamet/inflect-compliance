@@ -1118,6 +1118,8 @@ api	erp/suppliers/[supplierId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/suppliers/[supplierId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/suppliers/[supplierId]/registrations	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers/[supplierId]/vendor	POST	REFUSE	REFUSE	REFUSE
+api	erp/tax/approver-setting	GET	REFUSE	REFUSE	REFUSE
+api	erp/tax/approver-setting	PUT	REFUSE	REFUSE	REFUSE
 api	erp/tax/coefficients	GET	REFUSE	REFUSE	REFUSE
 api	erp/tax/coefficients	POST	REFUSE	REFUSE	REFUSE
 api	erp/tax/entries	GET	REFUSE	REFUSE	REFUSE

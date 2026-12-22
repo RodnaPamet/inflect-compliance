@@ -162,6 +162,7 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // P17: a VAT or VIES package, its files and НАП's answers are the record
     // of what was filed; the decisions, reviews and sign-offs are its support.
     'ErpTaxRulesetReview',
+    'ErpTaxApproverSetting',
     'ErpTaxCoefficient',
     'ErpTaxEntry',
     'ErpTaxFilerProfile',

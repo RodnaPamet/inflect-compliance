@@ -21870,7 +21870,7 @@
       "ERP_TAX_COEFFICIENT_RECORDED": "Share of partial VAT credit recorded",
       "ERP_TAX_FILER_SAVED": "VAT filer details saved",
       "ERP_TAX_ENTRY_RECORDED": "VAT decision recorded",
-      "ERP_TAX_ENTRY_DECIDED": "VAT decision accepted by a second person",
+      "ERP_TAX_ENTRY_DECIDED": "VAT decision accepted",
       "ERP_TAX_ENTRY_DECLINED": "VAT decision declined",
       "ERP_TAX_PACKAGE_PREPARED": "VAT return prepared",
       "ERP_TAX_DIFFERENCE_SIGNED": "VAT difference signed",
@@ -21881,7 +21881,8 @@
       "ERP_TAX_FILE_DOWNLOADED": "File of a VAT return downloaded",
       "ERP_TAX_RECEIPT_RECORDED": "NRA incoming number recorded",
       "ERP_TAX_PACKAGE_ACCEPTED": "VAT return accepted by the NRA",
-      "ERP_TAX_PACKAGE_REJECTED": "VAT return rejected by the NRA"
+      "ERP_TAX_PACKAGE_REJECTED": "VAT return rejected by the NRA",
+      "ERP_TAX_APPROVER_SETTING_CHANGED": "VAT approval setting changed"
     },
     "entity": {
       "access_review": "Access review",
@@ -22366,7 +22367,8 @@
       "erp_tax_package": "VAT or VIES return",
       "erp_tax_package_file": "File of a VAT return",
       "erp_tax_package_event": "NRA answer to a return",
-      "erp_tax_bridge_signoff": "Signed VAT difference"
+      "erp_tax_bridge_signoff": "Signed VAT difference",
+      "erp_tax_approver_setting": "VAT approval setting"
     }
   },
   "workspaceText": {
@@ -28650,14 +28652,14 @@
         "documentState": {
           "UNDECIDED": "To decide",
           "CHANGED": "Changed since",
-          "WAITING": "Waits for a second person",
+          "WAITING": "Waits for approval",
           "INCLUDED": "In the return",
           "BLOCKED": "Stops the return",
           "EXCLUDED": "Left out"
         },
         "entryStatus": {
           "INCLUDED": "In the return",
-          "HELD": "Waits for a second person",
+          "HELD": "Waits for approval",
           "BLOCKED": "Stops the return",
           "EXCLUDED": "Left out",
           "SUPERSEDED": "Replaced"
@@ -28675,7 +28677,7 @@
           "undecided": "Documents to decide",
           "ofDocuments": "of {count, plural, one {# document} other {# documents}} in the month",
           "stopped": "Waiting or stopped",
-          "stoppedDetail": "{held} wait for a second person, {blocked} stop the return"
+          "stoppedDetail": "{held} wait for approval, {blocked} stop the return"
         },
         "view": {
           "label": "What to show",
@@ -28758,7 +28760,7 @@
         },
         "recorded": {
           "INCLUDED": "The document is in the return.",
-          "HELD": "Recorded. A second person decides it.",
+          "HELD": "Recorded. It waits for approval.",
           "BLOCKED": "Recorded. The return waits until this is settled.",
           "EXCLUDED": "The document is left out of the return.",
           "SUPERSEDED": "The earlier decision was replaced."
@@ -28776,7 +28778,7 @@
           },
           "choiceHint": {
             "INCLUDE": "Choose how each line is taxed.",
-            "EXCLUDE": "It is not reported at all. A second person confirms this before it counts.",
+            "EXCLUDE": "It is not reported at all. This is approved before it counts.",
             "UNSUPPORTED": "The month’s return cannot be prepared until this case is decided another way."
           },
           "lines": "Lines",
@@ -28895,7 +28897,8 @@
           "history": "Earlier decisions",
           "historyLine": "for {period}, recorded {at}",
           "accepted": "The decision now counts.",
-          "declined": "The decision was declined. The document waits to be decided again."
+          "declined": "The decision was declined. The document waits to be decided again.",
+          "decidedAlone": "One person recorded and decided this."
         },
         "sourceKind": {
           "SALES_DOCUMENT": "Sales document",
@@ -28908,13 +28911,13 @@
           "WRITTEN_NOTICE": "Write to the NRA"
         },
         "hold": {
-          "PERIOD_FILED": "The month is already filed, so a second person decides how it is corrected.",
-          "EXCLUSION_REVIEW": "A second person confirms that this document is left out."
+          "PERIOD_FILED": "The month is already filed, so how it is corrected is approved first.",
+          "EXCLUSION_REVIEW": "Leaving this document out is approved first."
         },
         "decide": {
           "acceptTitle": "Accept the decision for {number}",
           "declineTitle": "Decline the decision for {number}?",
-          "acceptDescription": "You confirm what another person recorded. It counts from now on.",
+          "acceptDescription": "You confirm what was recorded. It counts from now on.",
           "declineDescription": "The document goes back to be decided again.",
           "basis": "How the filed month is corrected",
           "basisHint": {
@@ -28923,7 +28926,8 @@
             "WRITTEN_NOTICE": "The deadline has passed: you tell the NRA in writing and prepare a corrected return."
           },
           "basisHintNone": "The return for {period} is already filed.",
-          "reportIn": "Report in"
+          "reportIn": "Report in",
+          "own": "You recorded this yourself. The record will show that one person did both."
         },
         "returns": {
           "colService": "Return",
@@ -28991,7 +28995,10 @@
           "coefficientsFailed": "The yearly shares could not be read.",
           "noCoefficients": "No yearly shares yet",
           "share": "{year}: {percent}%",
-          "shareRevision": "revision {revision}, {day}"
+          "shareRevision": "revision {revision}, {day}",
+          "approver": "Who approves",
+          "approverDesc": "Whether a second person approves this company’s returns, late corrections and documents left out of a return.",
+          "approverFailed": "The approval setting could not be read."
         },
         "openQuestion": {
           "PURCHASE_COLUMN_15_IN_BOX_30": "Whether column 15 of the purchase register belongs in box 30.",
@@ -29079,7 +29086,7 @@
           "ERP_TAX_DISCOVERY_PERIOD": "Choose a later month that has begun and is not filed.",
           "ERP_TAX_ENTRY_BLOCKED": "This case is decided another way before it can change a filed month.",
           "ERP_TAX_ENTRY_DECIDED": "Somebody already decided this.",
-          "ERP_TAX_ENTRY_HELD": "A decision about this document already waits for a second person.",
+          "ERP_TAX_ENTRY_HELD": "A decision about this document already waits for approval.",
           "ERP_TAX_EVENT_TIME": "The time is before the return was approved, or in the future.",
           "ERP_TAX_FILER_MISSING": "Fill in who files the return first, under Setup.",
           "ERP_TAX_FILER_OUTDATED": "The filer’s details name an earlier VAT number. Save them again under Setup.",
@@ -29099,7 +29106,7 @@
           "ERP_TAX_PACKAGE_WITHDRAW_FIRST": "The month’s return is approved and not sent. Withdraw it, then decide the document again.",
           "ERP_TAX_PACKET_ALTERED": "The package no longer matches what was approved. Do not file it.",
           "ERP_TAX_PARTIAL_REGISTRATION": "The VAT registration begins or ends inside this month. An accountant prepares such a return.",
-          "ERP_TAX_PERIOD_FILED": "This month is accepted. It changes only after a second person decides a correction.",
+          "ERP_TAX_PERIOD_FILED": "This month is accepted. It changes only after a correction is approved.",
           "ERP_TAX_PERIOD_MISSING": "The book has no such month.",
           "ERP_TAX_PERIOD_NOT_ALLOWED": "This document is reported in its own month.",
           "ERP_TAX_PERIOD_NOT_ENDED": "The month has not ended.",
@@ -29116,7 +29123,29 @@
           "generic": "This could not be done. Read the page again and try once more.",
           "ERP_NAP_AUTHORITY_EXPIRED": "This authorisation has expired. Choose another.",
           "ERP_NAP_AUTHORITY_REVOKED": "This authorisation was withdrawn. Choose another.",
-          "ERP_FILING_NOT_OPEN": "This filing was already handed off or closed. Close this window and read the return again."
+          "ERP_FILING_NOT_OPEN": "This filing was already handed off or closed. Close this window and read the return again.",
+          "ERP_TAX_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed."
+        },
+        "approver": {
+          "two": "Second person needed",
+          "one": "One person is enough",
+          "twoHint": "Whoever prepares or signs a return cannot approve it.",
+          "oneHint": "One person may prepare and approve. Each such record is marked.",
+          "turnedOn": "Second person needed from {at}",
+          "turnedOff": "One person enough from {at}",
+          "ownerOnly": "Only the workspace owner can change this.",
+          "saved": "The approval setting is changed.",
+          "turnOff": {
+            "title": "Let one person approve?",
+            "description": "The person who prepares a return may also approve it. The same goes for late corrections and documents left out.",
+            "marked": "Every return and decision one person made alone is marked for good. You can turn this back on at any time.",
+            "confirm": "Let one person approve"
+          },
+          "turnOn": {
+            "title": "Ask for a second person?",
+            "description": "From now on, whoever prepares or signs a return cannot approve it. Records already approved by one person stay approved and marked.",
+            "confirm": "Ask for a second person"
+          }
         }
       },
       "taxPackage": {
@@ -29183,7 +29212,7 @@
         },
         "statusHint": {
           "DRAFT": "The figures and the files are frozen. Sign the differences with the ledger, then send the return for approval. Nothing is sent to the NRA from here.",
-          "PENDING_APPROVAL": "Another person checks and approves this return. Nothing is sent to the NRA from here.",
+          "PENDING_APPROVAL": "This return is checked and approved before it can be filed. Nothing is sent to the NRA from here.",
           "APPROVED": "Approved, but not filed. Nothing is sent to the NRA from here: a person uploads the files at the NRA portal, then records the incoming number here.",
           "RECEIVED": "The NRA gave an incoming number. That does not close the filing: wait for its decision on the files and record it here.",
           "ACCEPTED": "The NRA accepted the files. The filing is closed.",
@@ -29220,7 +29249,7 @@
           "handoff": "Hand off"
         },
         "done": {
-          "submit": "The return waits for another person’s approval.",
+          "submit": "The return waits for approval.",
           "approve": "The return is approved. Download the files and upload them at the NRA portal.",
           "return": "The return went back to the person who prepared it.",
           "withdraw": "The return is withdrawn.",
@@ -29242,7 +29271,7 @@
         "finding": {
           "UNRESOLVED_SOURCE": "A document of the month is not decided.",
           "SOURCE_CHANGED": "A document changed after it was decided.",
-          "ENTRY_HELD": "A decision waits for a second person.",
+          "ENTRY_HELD": "A decision waits for approval.",
           "ENTRY_BLOCKED": "A document needs an accountant before it can be reported.",
           "DUPLICATE_DOCUMENT": "The same document is reported twice.",
           "TEXT_NOT_ENCODABLE": "A name or a number has a sign the files cannot hold.",
@@ -29389,13 +29418,14 @@
         "step": {
           "submit": {
             "title": "Send for approval",
-            "description": "Another person checks and approves this return. Nothing is sent to the NRA.",
+            "description": "The return is checked and approved before it can be filed. Nothing is sent to the NRA.",
             "confirm": "Send for approval"
           },
           "approve": {
             "title": "Approve this return",
             "description": "You confirm the figures, the checks and the signed differences. Approving does not file it: a person uploads the files at the NRA portal.",
-            "confirm": "Approve"
+            "confirm": "Approve",
+            "own": "You also prepared, sent or signed part of this return. It will be marked as approved by one person."
           },
           "return": {
             "title": "Return this package?",
@@ -29443,7 +29473,8 @@
           "needAuthority": "Choose the authorisation you file under.",
           "none": "No authorisation in force covers this return. Somebody who manages filings registers one, and another person activates it.",
           "waits": "Record the hand-off when you upload the files. The NRA’s incoming number and decision can be recorded only after it."
-        }
+        },
+        "approvedAlone": "Approved by one person, who also prepared, sent or signed part of it."
       }
     },
     "org": {

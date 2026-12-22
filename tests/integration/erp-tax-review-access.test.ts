@@ -81,6 +81,7 @@ const QUERY: Record<string, () => string> = {
     'GET sources': () => `bookId=${access.bookId}&periodCode=2026-01`,
     'GET coefficients': () => `bookId=${access.bookId}`,
     'GET filer-profile': () => `bookId=${access.bookId}`,
+    'GET approver-setting': () => `bookId=${access.bookId}`,
 };
 
 /** A body each write accepts, so a refusal is about the person and never about the form. */
@@ -96,6 +97,7 @@ const BODY: Record<string, () => Record<string, unknown>> = {
     'POST packages/[packageId]/processing-decisions': () => ({
         expectedVersion: 1, outcome: 'ACCEPTED', decidedAt: new Date().toISOString(), acquisition: 'PORTAL', commandId: t.cmd(),
     }),
+    'PUT approver-setting': () => ({ bookId: access.bookId, secondApprover: false, expectedRevision: 0 }),
     'PUT filer-profile': () => ({ bookId: access.bookId, expectedRevision: 1, filer: FILER }),
     'POST rules/reviews': () => ({ bookId: access.bookId, periodCode: '2026-01', rulesetHash: rulesHash || SHA, reviewOutcome: 'REFUSED', opinionRef: 'Opinion X' }),
     'POST entries': () => ({
@@ -137,7 +139,7 @@ async function counts() {
     return {
         packages: await prisma.erpTaxPackage.count(where), files: await prisma.erpTaxPackageFile.count(where), events: await prisma.erpTaxPackageEvent.count(where),
         signoffs: await prisma.erpTaxBridgeSignoff.count(where), entries: await prisma.erpTaxEntry.count(where), filers: await prisma.erpTaxFilerProfile.count(where),
-        reviews: await prisma.erpTaxRulesetReview.count(where), coefficients: await prisma.erpTaxCoefficient.count(where),
+        reviews: await prisma.erpTaxRulesetReview.count(where), coefficients: await prisma.erpTaxCoefficient.count(where), approverSettings: await prisma.erpTaxApproverSetting.count(where),
         versions: (await prisma.erpTaxPackage.aggregate({ ...where, _sum: { version: true } }))._sum.version,
     };
 }
@@ -482,8 +484,8 @@ describe('the database refuses it without the application', () => {
     });
 
     test('nobody approves what they prepared or submitted, and no draft is approved or filed in one step', async () => {
-        expect(await asApp('clerk', APPROVE_SQL, pendingId, w.user.clerk, SHA)).toContain('ErpTaxPackage_shape');
-        expect(await raw(APPROVE_SQL, pendingId, w.user.clerk, SHA)).toContain('ErpTaxPackage_shape');
+        expect(await asApp('clerk', APPROVE_SQL, pendingId, w.user.clerk, SHA)).toContain('ERP_TAX_SELF_APPROVAL');
+        expect(await raw(APPROVE_SQL, pendingId, w.user.clerk, SHA)).toContain('ERP_TAX_SELF_APPROVAL');
         expect(await raw(APPROVE_SQL, draft.id, w.user.controller, SHA)).toContain('ERP_TAX_PACKAGE_FIXED');
         expect(await raw(`UPDATE "ErpTaxPackage" SET "packageStatus" = 'ACCEPTED', "version" = "version" + 1 WHERE "id" = $1`, filed.id)).toContain('ERP_TAX_PACKAGE_FIXED');
     });
@@ -512,7 +514,7 @@ describe('the database refuses it without the application', () => {
     });
 
     test('the application\'s role deletes none of it, and reaches no other workspace\'s', async () => {
-        const tables = ['ErpTaxPackage', 'ErpTaxPackageFile', 'ErpTaxPackageEvent', 'ErpTaxBridgeSignoff', 'ErpTaxEntry', 'ErpTaxFilerProfile', 'ErpTaxRulesetReview', 'ErpTaxCoefficient'];
+        const tables = ['ErpTaxPackage', 'ErpTaxPackageFile', 'ErpTaxPackageEvent', 'ErpTaxBridgeSignoff', 'ErpTaxEntry', 'ErpTaxFilerProfile', 'ErpTaxRulesetReview', 'ErpTaxCoefficient', 'ErpTaxApproverSetting'];
         for (const table of tables) {
             expect([table, await asApp('owner', `DELETE FROM "${table}" WHERE "tenantId" = $1`, w.T1)]).toEqual([table, expect.stringContaining('permission denied')]);
         }

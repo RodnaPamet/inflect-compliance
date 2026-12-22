@@ -197,6 +197,7 @@ export function taxWorld(prisma: PrismaClient, w: LedgerWorld) {
                     if ((await prisma.erpTaxEntry.deleteMany({ where: { ...q.where, id: { notIn: named } } })).count === 0) return;
                 }
             },
+            (q: Q) => prisma.erpTaxApproverSetting.deleteMany(q),
             (q: Q) => prisma.erpTaxCoefficient.deleteMany(q),
             (q: Q) => prisma.erpTaxFilerProfile.deleteMany(q),
             (q: Q) => prisma.erpTaxRulesetReview.deleteMany(q),

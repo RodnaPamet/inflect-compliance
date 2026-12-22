@@ -102,6 +102,11 @@ export function EntrySheet({
                                     {t(`erp.tax.hold.${entry.holdCode}`)}
                                 </InlineNotice>
                             )}
+                            {entry.decidedAlone && (
+                                <InlineNotice variant="warning" id="erp-tax-entry-alone">
+                                    {t('erp.tax.entry.decidedAlone')}
+                                </InlineNotice>
+                            )}
                             {(can?.decide || (can?.replace && entry.sourceKind === 'MANUAL')) && (
                                 <div className="flex flex-wrap gap-compact">
                                     {can.decide && !entry.blockCode && (
@@ -184,6 +189,7 @@ export function EntrySheet({
                 <EntryDecisionModal
                     entry={entry}
                     outcome={deciding}
+                    own={read.data?.own ?? false}
                     periods={periods}
                     today={today}
                     reported={replaced !== undefined && replaced.entryStatus !== 'EXCLUDED' && replaced.periodCode === entry.periodCode}

@@ -1,9 +1,9 @@
 -- Inflect Business P17: VAT decisions, period packages and their history.
 --
--- Additive: eight new tables, and one replaced trigger function (the filing
+-- Additive: nine new tables, and one replaced trigger function (the filing
 -- register's guard, which now needs an accepted package before a VAT return
 -- or a VIES statement is marked filed). No existing row is read or written.
--- ROLLBACK: forward-fix only. Before use, drop the eight tables and restore
+-- ROLLBACK: forward-fix only. Before use, drop the nine tables and restore
 -- erp_filing_obligation_guard() from 20261221234000_erp_filing_register.
 
 CREATE TABLE "ErpTaxRulesetReview" (
@@ -18,6 +18,18 @@ CREATE TABLE "ErpTaxRulesetReview" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ErpTaxRulesetReview_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE "ErpTaxApproverSetting" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "bookId" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "secondApprover" BOOLEAN NOT NULL,
+    "changedByUserId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "ErpTaxApproverSetting_pkey" PRIMARY KEY ("id")
 );
 
 CREATE TABLE "ErpTaxCoefficient" (
@@ -63,6 +75,7 @@ CREATE TABLE "ErpTaxEntry" (
     "exclusionCode" TEXT,
     "correctionBasis" TEXT,
     "decidedByUserId" TEXT,
+    "decidedAlone" BOOLEAN NOT NULL DEFAULT false,
     "decidedAt" TIMESTAMP(3),
     "contentHash" TEXT NOT NULL,
     "commandId" TEXT NOT NULL,
@@ -113,6 +126,7 @@ CREATE TABLE "ErpTaxPackage" (
     "submittedByUserId" TEXT,
     "submittedAt" TIMESTAMP(3),
     "approvedByUserId" TEXT,
+    "approvedAlone" BOOLEAN NOT NULL DEFAULT false,
     "approvedAt" TIMESTAMP(3),
     "packetHash" TEXT,
     "amendsPackageId" TEXT,
@@ -179,6 +193,7 @@ CREATE TABLE "ErpTaxBridgeSignoff" (
 
 CREATE INDEX "ErpTaxRulesetReview_tenantId_bookId_rulesetVersion_createdA_idx" ON "ErpTaxRulesetReview"("tenantId", "bookId", "rulesetVersion", "createdAt");
 
+CREATE UNIQUE INDEX "ErpTaxApproverSetting_tenantId_bookId_revision_key" ON "ErpTaxApproverSetting"("tenantId", "bookId", "revision");
 CREATE UNIQUE INDEX "ErpTaxCoefficient_tenantId_bookId_taxYear_revision_key" ON "ErpTaxCoefficient"("tenantId", "bookId", "taxYear", "revision");
 
 CREATE INDEX "ErpTaxEntry_tenantId_bookId_periodCode_entryStatus_idx" ON "ErpTaxEntry"("tenantId", "bookId", "periodCode", "entryStatus");
@@ -211,6 +226,7 @@ CREATE UNIQUE INDEX "ErpTaxBridgeSignoff_packageId_groupCode_key" ON "ErpTaxBrid
 
 ALTER TABLE "ErpTaxRulesetReview" ADD CONSTRAINT "ErpTaxRulesetReview_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+ALTER TABLE "ErpTaxApproverSetting" ADD CONSTRAINT "ErpTaxApproverSetting_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ErpTaxCoefficient" ADD CONSTRAINT "ErpTaxCoefficient_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "ErpTaxEntry" ADD CONSTRAINT "ErpTaxEntry_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -244,6 +260,7 @@ CREATE UNIQUE INDEX "ErpTaxPackage_incoming_number_key" ON "ErpTaxPackage"("tena
 -- ─── Shapes ────────────────────────────────────────────────────────────────
 ALTER TABLE "ErpTaxRulesetReview" ADD CONSTRAINT "ErpTaxRulesetReview_shape"
     CHECK ("reviewOutcome" IN ('APPROVED', 'REFUSED') AND "rulesetHash" ~ '^[0-9a-f]{64}$');
+ALTER TABLE "ErpTaxApproverSetting" ADD CONSTRAINT "ErpTaxApproverSetting_shape" CHECK ("revision" >= 1);
 ALTER TABLE "ErpTaxCoefficient" ADD CONSTRAINT "ErpTaxCoefficient_shape"
     CHECK ("taxYear" BETWEEN 2025 AND 2100 AND "revision" >= 1 AND "coefficientBp" BETWEEN 0 AND 10000 AND "coefficientBp" % 100 = 0);
 ALTER TABLE "ErpTaxFilerProfile" ADD CONSTRAINT "ErpTaxFilerProfile_shape" CHECK ("revision" >= 1);
@@ -263,7 +280,7 @@ ALTER TABLE "ErpTaxEntry" ADD CONSTRAINT "ErpTaxEntry_shape" CHECK (
     AND ("entryStatus" <> 'EXCLUDED' OR ("exclusionCode" IS NOT NULL AND "decidedByUserId" IS NOT NULL))
     AND ("correctionBasis" IS NULL OR ("correctionBasis" IN ('DISCOVERY_PERIOD', 'REPLACE_BEFORE_DEADLINE', 'WRITTEN_NOTICE') AND "decidedByUserId" IS NOT NULL))
     AND (("decidedByUserId" IS NULL) = ("decidedAt" IS NULL))
-    AND ("decidedByUserId" IS NULL OR "decidedByUserId" <> "createdByUserId")
+    AND ("decidedAlone" = ("decidedByUserId" IS NOT NULL AND "decidedByUserId" = "createdByUserId"))
 );
 ALTER TABLE "ErpTaxPackage" ADD CONSTRAINT "ErpTaxPackage_shape" CHECK (
     "taxService" IN ('VAT_RETURN', 'VIES_RETURN')
@@ -276,7 +293,8 @@ ALTER TABLE "ErpTaxPackage" ADD CONSTRAINT "ErpTaxPackage_shape" CHECK (
          OR ("submittedByUserId" IS NOT NULL AND "submittedAt" IS NOT NULL AND "blockerCount" = 0))
     AND ("packageStatus" NOT IN ('APPROVED', 'RECEIVED', 'ACCEPTED', 'REJECTED')
          OR ("approvedByUserId" IS NOT NULL AND "approvedAt" IS NOT NULL AND "packetHash" IS NOT NULL AND "packetHash" ~ '^[0-9a-f]{64}$'))
-    AND ("approvedByUserId" IS NULL OR ("approvedByUserId" <> "preparedByUserId" AND "approvedByUserId" <> "submittedByUserId"))
+    AND ("approvedAlone" OR "approvedByUserId" IS NULL OR ("approvedByUserId" <> "preparedByUserId" AND "approvedByUserId" <> "submittedByUserId"))
+    AND (NOT "approvedAlone" OR "approvedByUserId" IS NOT NULL)
     AND ("packageStatus" NOT IN ('RECEIVED', 'ACCEPTED') OR ("incomingNumber" IS NOT NULL AND "receivedAt" IS NOT NULL))
     AND (("packageStatus" IN ('WITHDRAWN', 'INVALIDATED')) = ("closedCode" IS NOT NULL AND "closedAt" IS NOT NULL))
     AND (("amendsPackageId" IS NULL) = ("amendmentBasis" IS NULL))
@@ -308,6 +326,7 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER erp_tax_written_once BEFORE UPDATE ON "ErpTaxRulesetReview" FOR EACH ROW EXECUTE FUNCTION erp_tax_written_once();
+CREATE TRIGGER erp_tax_written_once BEFORE UPDATE ON "ErpTaxApproverSetting" FOR EACH ROW EXECUTE FUNCTION erp_tax_written_once();
 CREATE TRIGGER erp_tax_written_once BEFORE UPDATE ON "ErpTaxCoefficient" FOR EACH ROW EXECUTE FUNCTION erp_tax_written_once();
 CREATE TRIGGER erp_tax_written_once BEFORE UPDATE ON "ErpTaxPackageEvent" FOR EACH ROW EXECUTE FUNCTION erp_tax_written_once();
 
@@ -359,11 +378,20 @@ END;
 $$;
 CREATE TRIGGER erp_tax_package_file_guard BEFORE INSERT OR UPDATE ON "ErpTaxPackageFile" FOR EACH ROW EXECUTE FUNCTION erp_tax_package_file_guard();
 
+-- ─── One person or two ─────────────────────────────────────────────────────
+-- A book needs a second person until its owner says otherwise: the newest
+-- setting decides, and no setting means two.
+CREATE OR REPLACE FUNCTION erp_tax_one_person_allowed(tenant text, book text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT COALESCE((SELECT NOT a."secondApprover" FROM "ErpTaxApproverSetting" a
+                      WHERE a."tenantId" = tenant AND a."bookId" = book ORDER BY a."revision" DESC LIMIT 1), false);
+$$;
+
 -- ─── Tax entries ───────────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION erp_tax_entry_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    moving text[] := ARRAY['periodCode', 'entryStatus', 'correctionBasis', 'decidedByUserId', 'decidedAt', 'version'];
+    moving text[] := ARRAY['periodCode', 'entryStatus', 'correctionBasis', 'decidedByUserId', 'decidedAlone', 'decidedAt', 'version'];
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW."entryStatus" NOT IN ('INCLUDED', 'HELD', 'BLOCKED') OR NEW."decidedByUserId" IS NOT NULL OR NEW."version" <> 1 THEN
@@ -392,7 +420,10 @@ BEGIN
     END IF;
     IF OLD."entryStatus" = 'HELD' THEN
         IF NEW."decidedByUserId" IS NULL THEN
-            RAISE EXCEPTION 'ERP_TAX_ENTRY_FIXED: a held entry needs a second person';
+            RAISE EXCEPTION 'ERP_TAX_ENTRY_FIXED: a held entry needs a decision';
+        END IF;
+        IF NEW."decidedByUserId" = NEW."createdByUserId" AND NOT erp_tax_one_person_allowed(NEW."tenantId", NEW."bookId") THEN
+            RAISE EXCEPTION 'ERP_TAX_SELF_DECISION: a held entry needs a second person';
         END IF;
         IF OLD."holdCode" = 'PERIOD_FILED' AND NEW."entryStatus" <> 'SUPERSEDED' AND NEW."correctionBasis" IS NULL THEN
             RAISE EXCEPTION 'ERP_TAX_ENTRY_FIXED: a filed period needs a correction basis';
@@ -439,9 +470,10 @@ CREATE TRIGGER erp_tax_package_child_guard BEFORE INSERT ON "ErpTaxPackageEvent"
 CREATE OR REPLACE FUNCTION erp_tax_package_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    moving text[] := ARRAY['packageStatus', 'submittedByUserId', 'submittedAt', 'approvedByUserId', 'approvedAt', 'packetHash',
+    moving text[] := ARRAY['packageStatus', 'submittedByUserId', 'submittedAt', 'approvedByUserId', 'approvedAlone', 'approvedAt', 'packetHash',
                            'incomingNumber', 'receivedAt', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
     outcome text;
+    alone boolean;
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW."packageStatus" <> 'DRAFT' OR NEW."version" <> 1 THEN
@@ -467,19 +499,24 @@ BEGIN
         RAISE EXCEPTION 'ERP_TAX_PACKAGE_FIXED: a package moves only forward';
     END IF;
     IF OLD."submittedAt" IS NOT NULL AND (NEW."submittedAt" IS DISTINCT FROM OLD."submittedAt" OR NEW."submittedByUserId" IS DISTINCT FROM OLD."submittedByUserId")
-       OR OLD."approvedAt" IS NOT NULL AND (NEW."approvedAt" IS DISTINCT FROM OLD."approvedAt" OR NEW."approvedByUserId" IS DISTINCT FROM OLD."approvedByUserId" OR NEW."packetHash" IS DISTINCT FROM OLD."packetHash")
+       OR OLD."approvedAt" IS NOT NULL AND (NEW."approvedAt" IS DISTINCT FROM OLD."approvedAt" OR NEW."approvedByUserId" IS DISTINCT FROM OLD."approvedByUserId" OR NEW."approvedAlone" IS DISTINCT FROM OLD."approvedAlone" OR NEW."packetHash" IS DISTINCT FROM OLD."packetHash")
        OR OLD."receivedAt" IS NOT NULL AND (NEW."receivedAt" IS DISTINCT FROM OLD."receivedAt" OR NEW."incomingNumber" IS DISTINCT FROM OLD."incomingNumber") THEN
         RAISE EXCEPTION 'ERP_TAX_PACKAGE_FIXED: a recorded step is never rewritten';
     END IF;
     IF NEW."packageStatus" = 'APPROVED' THEN
+        alone := NEW."approvedByUserId" IN (NEW."preparedByUserId", NEW."submittedByUserId")
+            OR EXISTS (SELECT 1 FROM "ErpTaxBridgeSignoff" s WHERE s."packageId" = NEW."id" AND s."signedByUserId" = NEW."approvedByUserId");
         SELECT r."reviewOutcome" INTO outcome FROM "ErpTaxRulesetReview" r
          WHERE r."tenantId" = NEW."tenantId" AND r."bookId" = NEW."bookId" AND r."rulesetVersion" = NEW."rulesetVersion" AND r."rulesetHash" = NEW."rulesetHash"
          ORDER BY r."createdAt" DESC, r."id" DESC LIMIT 1;
         IF outcome IS DISTINCT FROM 'APPROVED' THEN
             RAISE EXCEPTION 'ERP_TAX_RULESET_NOT_APPROVED: an accountant approves these VAT rules first';
         END IF;
-        IF EXISTS (SELECT 1 FROM "ErpTaxBridgeSignoff" s WHERE s."packageId" = NEW."id" AND s."signedByUserId" = NEW."approvedByUserId") THEN
-            RAISE EXCEPTION 'ERP_TAX_SELF_APPROVAL: the approver signed one of its differences';
+        IF NEW."approvedAlone" IS DISTINCT FROM alone THEN
+            RAISE EXCEPTION 'ERP_TAX_SELF_APPROVAL: a return says whether its approver also prepared or signed it';
+        END IF;
+        IF alone AND NOT erp_tax_one_person_allowed(NEW."tenantId", NEW."bookId") THEN
+            RAISE EXCEPTION 'ERP_TAX_SELF_APPROVAL: this book needs a second person';
         END IF;
     END IF;
     IF NEW."packageStatus" IN ('RECEIVED', 'ACCEPTED', 'REJECTED') AND NOT EXISTS (
@@ -546,8 +583,8 @@ $$;
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'app_user') THEN
-        GRANT SELECT, INSERT, UPDATE ON "ErpTaxRulesetReview", "ErpTaxCoefficient", "ErpTaxEntry", "ErpTaxFilerProfile", "ErpTaxPackage", "ErpTaxPackageFile", "ErpTaxPackageEvent", "ErpTaxBridgeSignoff" TO app_user;
-        REVOKE DELETE ON "ErpTaxRulesetReview", "ErpTaxCoefficient", "ErpTaxEntry", "ErpTaxFilerProfile", "ErpTaxPackage", "ErpTaxPackageFile", "ErpTaxPackageEvent", "ErpTaxBridgeSignoff" FROM app_user;
+        GRANT SELECT, INSERT, UPDATE ON "ErpTaxRulesetReview", "ErpTaxApproverSetting", "ErpTaxCoefficient", "ErpTaxEntry", "ErpTaxFilerProfile", "ErpTaxPackage", "ErpTaxPackageFile", "ErpTaxPackageEvent", "ErpTaxBridgeSignoff" TO app_user;
+        REVOKE DELETE ON "ErpTaxRulesetReview", "ErpTaxApproverSetting", "ErpTaxCoefficient", "ErpTaxEntry", "ErpTaxFilerProfile", "ErpTaxPackage", "ErpTaxPackageFile", "ErpTaxPackageEvent", "ErpTaxBridgeSignoff" FROM app_user;
     END IF;
 END
 $$;
@@ -557,7 +594,7 @@ DO $$
 DECLARE
     t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['ErpTaxRulesetReview', 'ErpTaxCoefficient', 'ErpTaxEntry', 'ErpTaxFilerProfile', 'ErpTaxPackage', 'ErpTaxPackageFile', 'ErpTaxPackageEvent', 'ErpTaxBridgeSignoff']
+    FOREACH t IN ARRAY ARRAY['ErpTaxRulesetReview', 'ErpTaxApproverSetting', 'ErpTaxCoefficient', 'ErpTaxEntry', 'ErpTaxFilerProfile', 'ErpTaxPackage', 'ErpTaxPackageFile', 'ErpTaxPackageEvent', 'ErpTaxBridgeSignoff']
     LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);

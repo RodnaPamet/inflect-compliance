@@ -79,6 +79,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/suppliers/[supplierId]',
         'erp/suppliers/[supplierId]/registrations',
         'erp/suppliers/[supplierId]/vendor',
+        'erp/tax/approver-setting',
         'erp/tax/coefficients',
         'erp/tax/entries',
         'erp/tax/entries/[entryId]',

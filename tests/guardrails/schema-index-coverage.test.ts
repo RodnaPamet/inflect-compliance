@@ -791,6 +791,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         '[tenantId, openItemId, reminderStage].',
     ErpTaxRulesetReview:
         'usecases/erp/tax-rules.ts reads one book\'s reviews of one ruleset (equality on tenantId, bookId, rulesetVersion, ORDER BY createdAt, take n), served by [tenantId, bookId, rulesetVersion, createdAt].',
+    ErpTaxApproverSetting:
+        'usecases/erp/tax-approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
     ErpTaxCoefficient:
         'usecases/erp/tax-rules.ts lists one book\'s coefficients (equality on tenantId and bookId, ORDER BY taxYear, revision, take 100), served by the unique [tenantId, bookId, taxYear, revision].',
     ErpTaxEntry:

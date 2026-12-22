@@ -7,6 +7,7 @@
  * `vat/hash.ts`, `vat/package.ts` or a usecase value into this file.
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
+import type { getErpTaxApproverSetting } from '@/app-layer/usecases/erp/tax-approver';
 import type { listErpTaxEntries, getErpTaxEntry } from '@/app-layer/usecases/erp/tax-entries';
 import type { getErpTaxBox, getErpTaxPackage, listErpTaxPackages } from '@/app-layer/usecases/erp/tax-packages';
 import type { getErpTaxFiler, getErpTaxRules, listErpTaxCoefficients } from '@/app-layer/usecases/erp/tax-rules';
@@ -31,6 +32,7 @@ export type TaxPackageDetailWire = Wire<Awaited<ReturnType<typeof getErpTaxPacka
 export type TaxPackageWire = TaxPackageDetailWire['package'];
 export type TaxBoxWire = Wire<Awaited<ReturnType<typeof getErpTaxBox>>>;
 export type TaxCoefficientsWire = Wire<Awaited<ReturnType<typeof listErpTaxCoefficients>>>;
+export type TaxApproverSettingWire = Wire<Awaited<ReturnType<typeof getErpTaxApproverSetting>>>;
 export type TaxFilerWire = Wire<Awaited<ReturnType<typeof getErpTaxFiler>>>;
 
 // ─── The page's views ─────────────────────────────────────────────────────
@@ -238,7 +240,7 @@ export function taxInstant(day: string, time: string): string | null {
 export const TAX_REFUSALS = [
     'ERP_STALE_VERSION', 'ERP_COMMAND_REUSED', 'ERP_FIELD_INVALID', 'ERP_SECRET_REFUSED', 'ERP_FILING_REQUIRED',
     'ERP_FILING_NOT_OPEN', 'ERP_NAP_AUTHORITY_EXPIRED', 'ERP_NAP_AUTHORITY_REVOKED',
-    'ERP_FILING_NEEDS_APPROVED_PACKAGE', 'ERP_VIES_NOT_REQUIRED', 'ERP_TAX_ALREADY_REPORTED', 'ERP_TAX_BOOK_VAT_NUMBER',
+    'ERP_FILING_NEEDS_APPROVED_PACKAGE', 'ERP_VIES_NOT_REQUIRED', 'ERP_TAX_ALREADY_REPORTED', 'ERP_TAX_APPROVER_OWNER_ONLY', 'ERP_TAX_BOOK_VAT_NUMBER',
     'ERP_TAX_CLASSIFICATION', 'ERP_TAX_CORRECTION_CURRENCY', 'ERP_TAX_DEADLINE_PASSED', 'ERP_TAX_DIFFERENCE_CHANGED',
     'ERP_TAX_DIFFERENCE_SIGNED', 'ERP_TAX_DIFFERENCE_UNSIGNED', 'ERP_TAX_DISCOVERY_PERIOD', 'ERP_TAX_ENTRY_BLOCKED',
     'ERP_TAX_ENTRY_DECIDED', 'ERP_TAX_ENTRY_HELD', 'ERP_TAX_EVENT_TIME', 'ERP_TAX_FILER_MISSING', 'ERP_TAX_FILER_OUTDATED',

@@ -65,6 +65,7 @@ export function PackageHistory({ made, revisions }: { made: TaxPackageWire; revi
                         <div key={s.key}>
                             <dt className="text-content-muted">{t(`erp.taxPackage.steps.${s.key}`)}</dt>
                             <dd className="text-content-default">{formatDateTime(s.at)}</dd>
+                            {s.key === 'approved' && made.approvedAlone && <dd className="text-content-muted">{t('erp.taxPackage.approvedAlone')}</dd>}
                         </div>
                     ))}
                 </dl>

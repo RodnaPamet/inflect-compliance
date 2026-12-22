@@ -33,6 +33,7 @@ import {
 import {
     asJson, cleanPeriodCode, cleanTaxRef, frozenPackagesInTx, invalidateDraftsInTx, lockTaxBook, oneOf, readTaxBook, rulesOfPeriod, sofiaDay,
 } from './tax-support';
+import { onePersonAllowedInTx } from './tax-approver';
 import { readTaxSourceInTx, type TaxDocumentKind } from './tax-sources';
 
 const LIVE = ['INCLUDED', 'BLOCKED', 'EXCLUDED'];
@@ -82,7 +83,7 @@ const entrySelect = {
     id: true, bookId: true, sourceKind: true, sourceId: true, sourceHash: true, register: true, documentCode: true, documentNumber: true,
     documentDay: true, taxPointDay: true, originPeriodCode: true, periodCode: true, currency: true, counterpartyJson: true, subject: true,
     linesJson: true, evidenceCode: true, supportRef: true, originalEntryId: true, supersedesEntryId: true, rulesetVersion: true, entryStatus: true,
-    holdCode: true, blockCode: true, exclusionCode: true, correctionBasis: true, decidedByUserId: true, decidedAt: true, contentHash: true,
+    holdCode: true, blockCode: true, exclusionCode: true, correctionBasis: true, decidedByUserId: true, decidedAlone: true, decidedAt: true, contentHash: true,
     commandHash: true, createdByUserId: true, version: true, createdAt: true,
 } as const;
 type EntryRow = Prisma.ErpTaxEntryGetPayload<{ select: typeof entrySelect }>;
@@ -440,12 +441,7 @@ async function assertCorrectionFits(
 export async function decideErpTaxEntry(ctx: RequestContext, entryId: string, input: ErpTaxEntryDecisionInput, now = new Date()) {
     await assertErpPerson(ctx, 'accounting_approve', 'ErpTaxEntry', entryId);
     const outcome = oneOf(input.outcome, ['ACCEPT', 'DECLINE'] as const, 'outcome');
-    const self = await runInTenantContext(ctx, async (db) => (await readEntry(db, ctx, entryId)).createdByUserId === ctx.userId);
-    if (self) {
-        await recordErpDenial(ctx, 'ErpTaxEntry', entryId, 'ERP_TAX_SELF_DECISION');
-        throw forbidden('Another person decides what you recorded.', { reason: 'ERP_TAX_SELF_DECISION' });
-    }
-    return runInTenantContext(ctx, async (db) => {
+    const decided = await runInTenantContext(ctx, async (db) => {
         await lockTaxBook(db, (await readEntry(db, ctx, entryId)).bookId);
         const held = await readEntry(db, ctx, entryId);
         if (held.entryStatus !== 'HELD') {
@@ -456,10 +452,12 @@ export async function decideErpTaxEntry(ctx: RequestContext, entryId: string, in
             throw new ConflictError('This entry is already decided.', { reason: 'ERP_TAX_ENTRY_DECIDED' });
         }
         if (held.version !== input.expectedVersion) throw erpStaleVersion('tax entry', taxEntryView(held));
+        const decidedAlone = held.createdByUserId === ctx.userId;
+        if (decidedAlone && !(await onePersonAllowedInTx(db, ctx, held.bookId))) return 'SECOND_PERSON' as const;
         const live = held.supersedesEntryId ? await readEntry(db, ctx, held.supersedesEntryId) : null;
         if (outcome === 'DECLINE') {
-            const row = await moveEntry(db, ctx, held, { entryStatus: 'SUPERSEDED', decidedByUserId: ctx.userId, decidedAt: now });
-            await logEvent(db, ctx, { action: 'ERP_TAX_ENTRY_DECLINED', entityType: 'ErpTaxEntry', entityId: row.id, detailsJson: auditDetails('erp_tax_entry_declined', row) });
+            const row = await moveEntry(db, ctx, held, { entryStatus: 'SUPERSEDED', decidedByUserId: ctx.userId, decidedAlone, decidedAt: now });
+            await logEvent(db, ctx, { action: 'ERP_TAX_ENTRY_DECLINED', entityType: 'ErpTaxEntry', entityId: row.id, detailsJson: auditDetails('erp_tax_entry_declined', row, { decidedAlone }) });
             return { ...taxEntryView(row), invalidated: await invalidateFor(db, ctx, held.bookId, [held.periodCode], true), replayed: false };
         }
         if (held.blockCode) throw new ConflictError('A blocked case is decided another way before it changes a filed period.', { reason: 'ERP_TAX_ENTRY_BLOCKED', blockCode: held.blockCode });
@@ -477,14 +475,19 @@ export async function decideErpTaxEntry(ctx: RequestContext, entryId: string, in
         }
         if (live && LIVE.includes(live.entryStatus)) await moveEntry(db, ctx, live, { entryStatus: 'SUPERSEDED' });
         const row = await moveEntry(db, ctx, held, {
-            entryStatus: held.exclusionCode ? 'EXCLUDED' : 'INCLUDED', periodCode, correctionBasis, decidedByUserId: ctx.userId, decidedAt: now,
+            entryStatus: held.exclusionCode ? 'EXCLUDED' : 'INCLUDED', periodCode, correctionBasis, decidedByUserId: ctx.userId, decidedAlone, decidedAt: now,
         });
         await logEvent(db, ctx, {
             action: 'ERP_TAX_ENTRY_DECIDED', entityType: 'ErpTaxEntry', entityId: row.id,
-            detailsJson: auditDetails('erp_tax_entry_decided', row, { correctionBasis, originPeriodCode: row.originPeriodCode }),
+            detailsJson: auditDetails('erp_tax_entry_decided', row, { correctionBasis, originPeriodCode: row.originPeriodCode, decidedAlone }),
         });
         return { ...taxEntryView(row), invalidated: await invalidateFor(db, ctx, held.bookId, [held.periodCode, periodCode], true), replayed: false };
     });
+    if (decided === 'SECOND_PERSON') {
+        await recordErpDenial(ctx, 'ErpTaxEntry', entryId, 'ERP_TAX_SELF_DECISION');
+        throw forbidden('Another person decides what you recorded.', { reason: 'ERP_TAX_SELF_DECISION' });
+    }
+    return decided;
 }
 
 async function moveEntry(db: PrismaTx, ctx: RequestContext, from: EntryRow, data: Prisma.ErpTaxEntryUncheckedUpdateManyInput): Promise<EntryRow> {
@@ -502,11 +505,13 @@ export async function getErpTaxEntry(ctx: RequestContext, entryId: string) {
         const history = await db.erpTaxEntry.findMany({
             where: { tenantId: ctx.tenantId, sourceKind: row.sourceKind, sourceId: row.sourceId, id: { not: row.id } }, orderBy: { createdAt: 'desc' }, take: 50, select: entrySelect,
         });
+        const own = row.createdByUserId === ctx.userId;
+        const separate = own && !(await onePersonAllowedInTx(db, ctx, row.bookId));
         return {
-            entry: taxEntryView(row), history: history.map(taxEntryView),
+            entry: taxEntryView(row), own, history: history.map(taxEntryView),
             can: {
                 replace: isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') && LIVE.includes(row.entryStatus),
-                decide: isErpPerson(ctx) && row.entryStatus === 'HELD' && holdsErpKey(ctx, 'accounting_approve') && row.createdByUserId !== ctx.userId,
+                decide: isErpPerson(ctx) && row.entryStatus === 'HELD' && holdsErpKey(ctx, 'accounting_approve') && !separate,
             },
         };
     });

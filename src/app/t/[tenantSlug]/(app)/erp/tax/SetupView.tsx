@@ -2,8 +2,8 @@
 
 /**
  * What the month's return rests on (Inflect Business P17): the VAT rules this
- * build knows and who approved them, the person named in the files, and the
- * yearly share of partial credit. Each is changed by its own dialog, offered
+ * build knows and who approved them, whether returns need a second person, the
+ * person named in the files, and the yearly share of partial credit. Each is changed by its own dialog, offered
  * as the server decides it.
  */
 import { useState, type ReactNode } from 'react';
@@ -16,9 +16,10 @@ import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
-import { formatDate } from '@inflect/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import type { TaxCoefficientsWire, TaxFilerWire } from '@/lib/erp/tax-ui';
+import type { TaxApproverSettingWire, TaxCoefficientsWire, TaxFilerWire } from '@/lib/erp/tax-ui';
+import { ApproverModal } from './ApproverModal';
 import { CoefficientModal } from './CoefficientModal';
 import { FilerModal } from './FilerModal';
 import { RulesReviewModal } from './RulesReviewModal';
@@ -53,9 +54,11 @@ const FACTS = 'grid grid-cols-1 gap-compact text-sm md:grid-cols-3';
 export function SetupView({ scope, filterDefs, strip, notice, rules, refresh, readsFiler }: TaxViewProps & { readsFiler: boolean }) {
     const t = useTranslations('modules');
     const toast = useToast();
-    const [dialog, setDialog] = useState<'rules' | 'filer' | 'coefficient' | null>(null);
+    const [dialog, setDialog] = useState<'rules' | 'approver' | 'filer' | 'coefficient' | null>(null);
     const book = scope ? encodeURIComponent(scope.bookId) : null;
     const coefficients = useTenantSWR<TaxCoefficientsWire>(book ? `/erp/tax/coefficients?bookId=${book}` : null);
+    const approverRead = useTenantSWR<TaxApproverSettingWire>(book ? `/erp/tax/approver-setting?bookId=${book}` : null);
+    const approver = approverRead.data ?? null;
     const filerRead = useTenantSWR<TaxFilerWire>(book && readsFiler ? `/erp/tax/filer-profile?bookId=${book}` : null);
     const filer = filerRead.data?.filer ?? null;
     const shares = coefficients.data?.rows ?? [];
@@ -143,6 +146,43 @@ export function SetupView({ scope, filterDefs, strip, notice, rules, refresh, re
                             </SetupSection>
                         )}
 
+                        <SetupSection
+                            id="erp-tax-approver"
+                            title={t('erp.tax.setup.approver')}
+                            description={t('erp.tax.setup.approverDesc')}
+                            action={
+                                approver?.can.change ? (
+                                    <Button variant="secondary" onClick={() => setDialog('approver')} id="erp-tax-approver-edit">
+                                        {t('erp.tax.setup.change')}
+                                    </Button>
+                                ) : undefined
+                            }
+                        >
+                            {approverRead.error && <InlineNotice variant="error">{t('erp.tax.setup.approverFailed')}</InlineNotice>}
+                            {approver && (
+                                <>
+                                    <div className="flex flex-wrap items-center gap-compact text-sm">
+                                        <StatusBadge variant={approver.secondApprover ? 'success' : 'warning'}>
+                                            {t(approver.secondApprover ? 'erp.tax.approver.two' : 'erp.tax.approver.one')}
+                                        </StatusBadge>
+                                        <span className="text-content-default">
+                                            {t(approver.secondApprover ? 'erp.tax.approver.twoHint' : 'erp.tax.approver.oneHint')}
+                                        </span>
+                                    </div>
+                                    {approver.history.length > 0 && (
+                                        <ul className="space-y-tight text-sm text-content-muted">
+                                            {approver.history.map((change) => (
+                                                <li key={change.id}>
+                                                    {t(change.secondApprover ? 'erp.tax.approver.turnedOn' : 'erp.tax.approver.turnedOff', { at: formatDateTime(change.createdAt) })}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                    {!approver.can.change && <p className="text-sm text-content-muted">{t('erp.tax.approver.ownerOnly')}</p>}
+                                </>
+                            )}
+                        </SetupSection>
+
                         {readsFiler && (
                             <SetupSection
                                 id="erp-tax-filer"
@@ -220,6 +260,18 @@ export function SetupView({ scope, filterDefs, strip, notice, rules, refresh, re
                         setDialog(null);
                         toast.error(t('erp.tax.refusal.ERP_TAX_RULES_CHANGED'));
                         refresh();
+                    }}
+                />
+            )}
+            {dialog === 'approver' && approver && (
+                <ApproverModal
+                    setting={approver}
+                    onClose={() => setDialog(null)}
+                    onDone={() => done(t('erp.tax.approver.saved'), approverRead.mutate)}
+                    onStale={() => {
+                        setDialog(null);
+                        toast.error(t('erp.tax.refusal.ERP_STALE_VERSION'));
+                        void approverRead.mutate();
                     }}
                 />
             )}

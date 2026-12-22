@@ -58,6 +58,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
     ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
     ErpTaxRulesetReview: 'tests/integration/erp-tax-packages.test.ts',
+    ErpTaxApproverSetting: 'tests/integration/erp-tax-approver.test.ts',
     ErpTaxCoefficient: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxEntry: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxFilerProfile: 'tests/integration/erp-tax-packages.test.ts',
