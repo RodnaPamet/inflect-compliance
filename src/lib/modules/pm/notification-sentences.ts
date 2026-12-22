@@ -82,6 +82,11 @@ export const PM_BELLS = sentences({
     PM_CALENDAR_CHANGE_PROJECT_ARCHIVED: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Your calendar change to {label} was not applied: its project is archived.' },
     PM_CALENDAR_CHANGE_MILESTONE: { type: 'PM_CALENDAR_CHANGE_NOT_APPLIED', title: 'Calendar change not applied', body: 'Milestones cannot be moved from your calendar: {label}.' },
     // A file the malware check holds (A31b): to its uploader, or to the module's Owners once they left; never the file's name.
+    // On a page (A32a): "a page", never its title. These come first: an item's words would read them too.
+    PM_FILE_QUARANTINED_PAGE: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to a page was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_QUARANTINED_PAGE_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to a page was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_UNCHECKED_PAGE: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to a page could not be checked for malware. It is held and cannot be downloaded.' },
+    PM_FILE_UNCHECKED_PAGE_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to a page could not be checked for malware. It is held and cannot be downloaded.' },
     PM_FILE_QUARANTINED: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_QUARANTINED_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_UNCHECKED: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },

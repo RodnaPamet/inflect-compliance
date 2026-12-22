@@ -87,6 +87,10 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'file.ts mayChangeItemFiles',
     'file.ts mayAttachToComment',
     'file.ts mayRemoveCommentFile',
+    'file.ts assertCanAttachToPage',
+    'file.ts mayChangePageFiles',
+    'file.ts mayAttachToPageComment',
+    'file.ts mayRemovePageCommentFile',
     'recipient-list.ts assertCanManageListsOf',
     'review.ts reviewStandingBasis',
     'review.ts isOwnWork',
@@ -268,6 +272,19 @@ describe("the PM module's files (A31; Islestone's decisions 453 and 456)", () =>
         expect(may((ctx) => file.mayRemoveCommentFile(ctx, own(ctx), live))).toEqual(mayComment);
         expect(may((ctx) => file.mayRemoveCommentFile(ctx, { id: 'c1', authorUserId: 'someone-else' }, live))).toEqual([]);
         expect(may((ctx) => file.mayRemoveCommentFile(ctx, own(ctx), { ...live, answerCommentId: 'c1' }))).toEqual([]);
+    });
+
+    it("a page's files are its editors', a comment's its author's, and an archived project's pages take none (A32a)", async () => {
+        const held = (key: 'edit' | 'comment') => ROLES.filter((role) => ctxOf(role).appPermissions.pm_pages?.[key] === true);
+        expect(held('edit')).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        expect(await holders((ctx) => file.assertCanAttachToPage(ctx, 'LISTED', 'page-1'))).toEqual(held('edit'));
+        expect(await holders((ctx) => file.assertCanAttachToPage(ctx, 'COMMENT', 'page-1'))).toEqual(held('comment'));
+        const live = { archived: false };
+        const archived = { archived: true };
+        const may = (ask: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((role) => ask(ctxOf(role)));
+        const own = (ctx: ReturnType<typeof ctxOf>) => ({ authorUserId: ctx.userId });
+        expect([may((ctx) => file.mayChangePageFiles(ctx, live)), may((ctx) => file.mayAttachToPageComment(ctx, live)), may((ctx) => file.mayRemovePageCommentFile(ctx, own(ctx), live))]).toEqual([held('edit'), held('comment'), held('comment')]);
+        expect([may((ctx) => file.mayChangePageFiles(ctx, archived)), may((ctx) => file.mayAttachToPageComment(ctx, archived)), may((ctx) => file.mayRemovePageCommentFile(ctx, own(ctx), archived)), may((ctx) => file.mayRemovePageCommentFile(ctx, { authorUserId: 'someone-else' }, live))]).toEqual([[], [], [], []]);
     });
 
     it('the limits and the usage are an administrator’s', async () => {

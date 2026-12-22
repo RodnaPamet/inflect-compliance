@@ -80,6 +80,8 @@ model Page {
   versions     PageVersion[]
   /// A11d.
   searchVectors PageSearchVector[]
+  /// A32a: its own files and its comments'.
+  attachments  Attachment[]
 
   @@unique([id, tenantId])
   /// Target for the comments and mentions that must match a page's tree (A26).

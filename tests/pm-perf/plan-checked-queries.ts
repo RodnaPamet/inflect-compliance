@@ -361,6 +361,13 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 100,
     },
     {
+        name: "attachments: a page's and its comments'",
+        methods: ['FileRepository.listPageAttachments'],
+        indexes: ['Attachment_tenantId_pageId_createdAt_idx', 'Attachment_tenantId_commentId_idx|Attachment_tenantId_pageId_createdAt_idx'],
+        maxBuffers: 200,
+        maxBuffers100k: 500,
+    },
+    {
         // The nightly purge (A31a): one page of attachments removed before the window, then one page of stored files no
         // attachment names, found on the indexes alone before a row is read (its owner decision 550).
         name: 'job: the attachment purge',
@@ -407,10 +414,10 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
         "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
     'FileRepository.attachment': 'Not a list read: one attachment by primary key (a read, a download or a removal re-reads it, A31b).',
     'FileRepository.lockAttachment': 'Not a list read: one attachment by primary key, locked FOR UPDATE (a removal, A31b).',
-    'FileRepository.itemOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
+    'FileRepository.placeOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
     'FileRepository.attachmentsOfFile': "Not a list read: one stored file's attachments on Attachment_tenantId_storedFileId_idx, at most FILE_SWEEP_PAGE (a check's outcome, A31a).",
-    'FileRepository.countOnItem': "Not a list read: one item's live attachments on Attachment_tenantId_workItemId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
-    'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items for the change notices (A31a).",
+    'FileRepository.countOwn': "Not a list read: one item's or page's live attachments on Attachment_tenantId_workItemId_createdAt_idx or Attachment_tenantId_pageId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
+    'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items and pages for the change notices (A31a, A32a).",
     'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",
     'AutomationEventRepository.insertHeard':
         "Not a list read: one insert at the end of a transaction, of what it said happened, kept where a rule of the workspace listens "
@@ -419,7 +426,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
         "Not a list read: the one item an automation rule's action writes to, by primary key, with its state and project (A35b).",
     'WebhookRepository.itemNamesIncludingDeleted': 'Not a list read: the one item an event names, by primary key, once an event (A37c).',
     'FileRepository.parentIsLive':
-        "Not a list read: the one item an upload names, and its comment, by primary key, before the file is attached (A31a).",
+        "Not a list read: the one item or page an upload names, and its comment, by primary key, before the file is attached (A31a).",
     'WorkItemRepository.keysOf':
         "Not a list read: the keys of at most two items by primary key, an intake request's accepted item and merge target (A8).",
     'WorkItemRepository.keyTitlesByIds':
