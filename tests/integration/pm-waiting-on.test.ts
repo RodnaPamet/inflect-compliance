@@ -264,6 +264,11 @@ describeFn('waiting on', () => {
         expect(none).toContain(nobody.id);
         expect(none).not.toContain(named.id);
         expect(await ids(`none,${users.owner}`)).toEqual(expect.arrayContaining([nobody.id, named.id]));
+        // `me` is the caller, never the person a client names (A12a, My Work's "Waiting on me").
+        expect(await ids('me')).toEqual([named.id]);
+        expect(await ids('me,none')).toEqual(expect.arrayContaining([nobody.id, named.id]));
+        const theirs = (await listWorkItems(as('member', 'MEMBER'), { projectId, waitingOnId: 'me', limit: 100 })).items.map((i) => i.id);
+        expect(theirs).not.toContain(named.id);
     });
 
     it('a deactivated member stays named; removing a member clears it, audited, versions increased', async () => {

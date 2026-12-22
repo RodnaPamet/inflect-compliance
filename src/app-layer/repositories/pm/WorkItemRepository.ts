@@ -70,7 +70,7 @@ export interface WorkItemFilters {
     cycleId?: string;
     /** Milestone ids and `none` (no milestone), comma-joined (A7a). */
     milestoneId?: string;
-    /** User ids the item waits on and `none` (nobody), comma-joined (A10a). */
+    /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
     waitingOnId?: string;
     /** The creator's user id (comma-joinable). */
     createdById?: string;
@@ -365,7 +365,16 @@ export class WorkItemRepository {
             else and.push({ milestoneId: { in: ids } });
         }
         if (filters.waitingOnId !== undefined) {
-            const members = [...new Set(filters.waitingOnId.split(',').map((m) => m.trim()).filter(Boolean))];
+            // `me` is the caller, read from the request context (My Work's "Waiting on me", A12a), as `watching=me` is.
+            const members = [
+                ...new Set(
+                    filters.waitingOnId
+                        .split(',')
+                        .map((m) => m.trim())
+                        .filter(Boolean)
+                        .map((m) => (m === 'me' ? ctx.userId : m)),
+                ),
+            ];
             const none = members.includes('none');
             const ids = members.filter((m) => m !== 'none');
             if (none && ids.length > 0) and.push({ OR: [{ waitingOnUserId: null }, { waitingOnUserId: { in: ids } }] });
