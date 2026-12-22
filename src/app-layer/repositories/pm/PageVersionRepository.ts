@@ -5,12 +5,13 @@
  *
  * The ONE module that touches `PageVersion`
  * (`tests/guards/pm-page-version-write-seam.test.ts`): `insert` is called only
- * by the collaboration server's store path (`storePageContent`), in the
+ * by the collaboration server's store paths (`writePlannedVersions`), in the
  * store's own transaction under the content row's lock, and `deleteAutomatic`
  * only by the compaction (`compactWorkspacePageVersions`). A version is
- * write-once (the trigger `page_version_write_once`). `contentJson` is in the
- * encryption manifest: the extension encrypts it on insert and decrypts it on
- * read. Every query filters by `tenantId` (row-level security also scopes it).
+ * write-once (the trigger `page_version_write_once`). `contentJson` and a
+ * canvas's `yjsState` (A30b) are in the encryption manifest: the extension
+ * encrypts them on insert and decrypts them on read; only a restore reads the
+ * state. Every query filters by `tenantId` (row-level security also scopes it).
  */
 import { Prisma, type PageVersionOrigin } from '@prisma/client';
 
@@ -49,6 +50,8 @@ const META = {
 export interface PageVersionInsert {
     origin: PageVersionOrigin;
     contentJson: string;
+    /** A canvas's Yjs state, base64; null on a text page. */
+    yjsState: string | null;
     schemaRevision: number;
     name: string | null;
     createdByUserId: string | null;
@@ -84,6 +87,7 @@ export class PageVersionRepository {
                     origin: v.origin,
                     name: v.name,
                     contentJson: v.contentJson,
+                    yjsState: v.yjsState,
                     schemaRevision: v.schemaRevision,
                     createdByUserId: v.createdByUserId,
                     contributorIds: v.contributorIds,
@@ -116,6 +120,14 @@ export class PageVersionRepository {
         return db.pageVersion.findFirst({
             where: { tenantId: ctx.tenantId, pageId, id: versionId },
             select: { ...META, contentJson: true },
+        });
+    }
+
+    /** One version of a page as a restore reads it: its content and, on a canvas, its state. */
+    static async getForRestore(db: PrismaTx, ctx: Ctx, pageId: string, versionId: string): Promise<{ id: string; number: number; contentJson: string; yjsState: string | null } | null> {
+        return db.pageVersion.findFirst({
+            where: { tenantId: ctx.tenantId, pageId, id: versionId },
+            select: { id: true, number: true, contentJson: true, yjsState: true },
         });
     }
 
