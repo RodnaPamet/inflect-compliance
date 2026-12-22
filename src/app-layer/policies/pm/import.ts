@@ -1,6 +1,6 @@
 /**
- * Gates for imports (Islestone module A39a; Islestone's
- * `import.policies.ts`, sub-phase 5.5a, same licensor; its owner decision
+ * Gates for imports (Islestone modules A39a and A39d; Islestone's
+ * `import.policies.ts`, sub-phases 5.5a and 5.5b, same licensor; its owner decision
  * 724): an import is the act of one who administers the module
  * (`pm_admin.manage`), a person's only (no API key, agent or automation), who
  * also needs each key the import's writes ask, re-asked of the person when each
@@ -30,9 +30,16 @@ const WRITE_KEYS: readonly PmKey[] = [
     ['pm_work_items', 'comment'],
 ];
 
+/** What a Jira import asks besides: it makes cycles of the project's sprints and milestones of its versions (A39d; decision 726). */
+const JIRA_KEYS: readonly PmKey[] = [
+    ['pm_cycles', 'manage'],
+    ['pm_projects', 'edit'],
+];
+
 /** The first key the person lacks for an import's writes (its refusal reason), or null. */
-export function missingImportKey(ctx: Pick<RequestContext, 'appPermissions'>, opts: { createsProject: boolean }): string | null {
-    const keys: readonly PmKey[] = opts.createsProject ? [...WRITE_KEYS, ['pm_projects', 'create']] : WRITE_KEYS;
+export function missingImportKey(ctx: Pick<RequestContext, 'appPermissions'>, opts: { createsProject: boolean; jira?: boolean }): string | null {
+    const creates: readonly PmKey[] = opts.createsProject ? [['pm_projects', 'create']] : [];
+    const keys = [...WRITE_KEYS, ...creates, ...(opts.jira ? JIRA_KEYS : [])];
     const missing = keys.find((key) => !holdsPmKey(ctx, ...key));
     return missing ? pmKeyReason(...missing) : null;
 }

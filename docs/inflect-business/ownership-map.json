@@ -371,6 +371,7 @@
     "pm-import-undo": {"owner": "PM", "note": "Islestone module A39a: deletes what an import made and nobody changed since. Nothing while PM_IMPORTS is closed."},
     "pm-import-watchdog": {"owner": "PM", "note": "Islestone module A39a: starts one workspace's stuck import again. Nothing while PM_IMPORTS is closed."},
     "pm-import-staged-purge": {"owner": "PM", "note": "Islestone module A39a: deletes one workspace's staged copies 30 days after their import ended. It runs whatever the switch says."},
+    "pm-import-source-expiry": {"owner": "PM", "note": "Islestone module A39d: removes one workspace's import sources unused for 30 days and destroys their credentials. It runs whatever the switch says."},
     "pm-automation-event-dispatch": {"owner": "PM", "note": "Islestone module A35b: runs one workspace's automation rules that listen to one recorded event."},
     "pm-automation-rule-chain-dispatch": {"owner": "PM", "note": "Islestone module A35b: runs a rule's Next or Otherwise rule after the execution it follows."},
     "pm-automation-execution-run": {"owner": "PM", "note": "Islestone module A35d: runs one automation execution a person asked for by hand."},
