@@ -22602,7 +22602,10 @@
       "ERP_SOURCE_ROUTED": "Източникът е насочен към издател",
       "ERP_SOURCE_HELD": "Източникът е задържан за преглед",
       "ERP_SOURCE_EXTERNAL_CONFIRMED": "Външният документ е потвърден",
-      "ERP_SOURCE_REVIEWED": "Задържаният източник е прегледан"
+      "ERP_SOURCE_REVIEWED": "Задържаният източник е прегледан",
+      "ERP_SALES_DOCUMENT_ISSUED": "Издаден документ за продажба",
+      "ERP_SALES_DOCUMENT_HELD": "Задържан документ за продажба",
+      "ERP_SALES_DOCUMENT_VOIDED": "Анулиран документ за продажба"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -23138,6 +23141,7 @@
       "erp_nap_authority": "Пълномощие за НАП",
       "erp_issuer_route": "Правомощие на издател",
       "erp_routed_source": "Насочен източник",
+      "erp_sales_document": "Документ за продажба",
       "time_entry": "Запис за време",
       "billable_rate": "Ставка за фактуриране",
       "timesheet": "Отчет за работното време",

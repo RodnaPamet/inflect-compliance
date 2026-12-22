@@ -22602,7 +22602,10 @@
       "ERP_SOURCE_ROUTED": "Source routed to issuer",
       "ERP_SOURCE_HELD": "Source held for review",
       "ERP_SOURCE_EXTERNAL_CONFIRMED": "External document confirmed",
-      "ERP_SOURCE_REVIEWED": "Held source reviewed"
+      "ERP_SOURCE_REVIEWED": "Held source reviewed",
+      "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
+      "ERP_SALES_DOCUMENT_HELD": "Sales document held",
+      "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided"
     },
     "entity": {
       "access_review": "Access review",
@@ -23138,6 +23141,7 @@
       "erp_nap_authority": "NRA authority",
       "erp_issuer_route": "Issuer authority",
       "erp_routed_source": "Routed source",
+      "erp_sales_document": "Sales document",
       "time_entry": "Time entry",
       "billable_rate": "Billable rate",
       "timesheet": "Timesheet",

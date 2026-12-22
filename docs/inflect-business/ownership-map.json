@@ -494,6 +494,7 @@
     "crm-orders.prisma": "CRM",
     "crm.prisma": "CRM",
     "enums.prisma": "PLATFORM",
+    "erp-documents.prisma": "ERP",
     "erp-ledger.prisma": "ERP",
     "erp.prisma": "ERP",
     "evals.prisma": "PLATFORM",

@@ -160,6 +160,9 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpIssuerRoute',
     'ErpNapAuthority',
     'ErpRoutedSource',
+    // P16.1: an issued invoice, debit or credit note is a statutory tax
+    // document; it keeps its number for ever and cascades only from the tenant.
+    'ErpSalesDocument',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

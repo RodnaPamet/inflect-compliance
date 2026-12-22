@@ -938,6 +938,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/routing.ts::listErpRoutedSources lists a workspace\'s bindings (equality on tenantId, optional bookId/status, ' +
         'ORDER BY createdAt, take 200), served by [tenantId, bookId, status]; the replay reads use the uniques on ' +
         '[tenantId, eventId] and [tenantId, sourceKind, sourceRef, sourceRevision].',
+    ErpSalesDocument:
+        'usecases/erp/sales-documents.ts::listErpSalesDocuments lists a workspace\'s documents (equality on tenantId, optional ' +
+        'bookId/status/kind, ORDER BY createdAt, take 101), served by [tenantId, bookId, status, issueDay]; replays read the ' +
+        'unique [tenantId, commandId] and the partial uniques on (bookId, number) and (routedSourceId).',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

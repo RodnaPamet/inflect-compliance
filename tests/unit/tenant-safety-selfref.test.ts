@@ -467,6 +467,11 @@ describe('GUARDRAIL: Prisma schema has no unregistered self-referencing models',
             // it answers); not exportable, RLS-isolated, set only from a
             // journal the journal usecase read in the same tenant.
             'ErpJournal',
+            // Inflect Business P16.1 — ErpSalesDocument.relatesToDocumentId
+            // (a debit or credit note names the issued invoice it corrects);
+            // not exportable, RLS-isolated, set only from an invoice the
+            // issuance usecase read in the same tenant and book.
+            'ErpSalesDocument',
         ]);
 
         // Parse model blocks
