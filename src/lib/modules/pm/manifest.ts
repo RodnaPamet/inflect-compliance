@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/analytics', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/roadmap', 'pm/roadmap/goals', 'pm/roadmap/goals/[goalId]', 'pm/roadmap/initiatives', 'pm/roadmap/initiatives/[initiativeId]', 'pm/time', 'pm/time/timesheets', 'pm/time/totals', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
+    pages: ['pm', 'pm/analytics', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/roadmap', 'pm/roadmap/goals', 'pm/roadmap/goals/[goalId]', 'pm/roadmap/initiatives', 'pm/roadmap/initiatives/[initiativeId]', 'pm/time', 'pm/time/timesheets', 'pm/time/totals', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]', 'pm/workload'],
     apis: [
         'pm/access',
         'pm/analytics/counts',
@@ -204,7 +204,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // The module's section of the admin console (A4a; decision 822): its own
     // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config
     // routes above, which take `pm_admin.manage`.
-    adminPages: ['admin/pm', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]'],
+    adminPages: ['admin/pm', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]', 'admin/pm/workload'],
     adminApis: [],
     adminNavigation: [
         { href: 'admin/pm', labelKey: 'pm.settings.nav.overview', permission: 'pm_admin.view' },
@@ -217,6 +217,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/pm/recipient-lists', labelKey: 'pm.settings.nav.recipientLists', permission: 'pm_admin.view' },
         { href: 'admin/pm/working-calendars', labelKey: 'pm.settings.nav.workingCalendars', permission: 'pm_admin.view' },
         { href: 'admin/pm/time-tracking', labelKey: 'pm.settings.nav.timeTracking', permission: 'pm_admin.view' },
+        { href: 'admin/pm/workload', labelKey: 'pm.settings.nav.workload', permission: 'pm_admin.view' },
     ],
     orgPages: ['pm'],
     orgApis: [],
@@ -235,6 +236,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'pm/roadmap', labelKey: 'pm.nav.roadmap', permission: 'pm_goals.view' },
         // A22c: how work moves, over the items the person sees.
         { href: 'pm/analytics', labelKey: 'pm.nav.analytics', permission: 'pm_analytics.view' },
+        // A21c: each person's work by week against the hours they can work, and their own time off.
+        { href: 'pm/workload', labelKey: 'pm.nav.workload', permission: 'pm_workload.view' },
         // A25: with the editor, as Islestone's sidebar entry came.
         { href: 'pm/pages', labelKey: 'pm.nav.pages', permission: 'pm_pages.view' },
         { href: 'pm/cycles', labelKey: 'pm.nav.cycles', permission: 'pm_cycles.view' },
