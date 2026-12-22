@@ -1169,7 +1169,7 @@ sub-phases it brings and its rough size.
 | A34 | Electrical design | 4.6 | L |
 | A35 (in four parts; two are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
-| A37 (in three parts; the first is built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
+| A37 (in three parts; the first two are built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
 | A39 | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
@@ -2777,8 +2777,8 @@ As built (A12d1, mentions on the server; Islestone's 2.7d, its decisions 127 to
 - **Whose text mentions**: a person's own comment, a description they edit, or
   the one their own create names (`recordMentionsInTx`, in the write's
   transaction). Never an accepted request, a template's item, a repeat's copy,
-  an API key, an agent or a job. Islestone lets a person's own API key mention
-  as they do (its decision 645, with its public API); here a key waits for that.
+  an agent, a job or a key of either. A person's own API key mentions as they do
+  since A37b (Islestone's decision 645).
 - **What follows.** The newly mentioned watch the item from then on (audited
   `reason: 'mentioned'`). They are rung after the commit, the author never:
   "{who} mentioned you in a comment on {label}.", or in the description, never
@@ -4871,6 +4871,32 @@ requests; c, webhooks, which need A35's events):
 - **Left out**, the keys being Platform's: Islestone's own keys page for every
   member (its decisions 646 and 651), "Replace key", the expiry reminder, the
   bell of a revoked key and the cap of live keys a person.
+
+As built (A37b, the public API v1 and idempotent requests):
+- **26 files, 33 routes** under `/api/t/<slug>/pm/v1`: the workspace and the
+  calling key, members, projects with milestones and custom fields, teams with
+  statuses, types, labels, cycles, and work items with relations, links and
+  comments; the writes are the work item's, its relations', its links' and its
+  comments'. Each calls the usecase its page calls. The answers are Islestone's
+  shapes (`status`, `waitingOn`, not `state`), written field by field.
+- **`V1_ROUTES`** is the one table: the OpenAPI document, the matrix
+  (`tests/integration/pm-api-v1.test.ts`) and the guard over the files
+  (`tests/unit/pm/api-v1-routes.test.ts`) read it. Each file names its module key
+  in `requirePermission` and its scope in `withPmApiKey`, both literally.
+- **A key only**: a person's session is a 403. 120 reads and 60 writes a minute a
+  key, 1,200 a workspace, and no budget on the address. The edge's meter stays
+  before it: 120 a minute a key, whatever the method.
+- **`Idempotency-Key`** on every POST: `ApiIdempotentRequest` (schema `pm`), per
+  key, 24 hours. The value and the request are SHA-256s, the answer is encrypted,
+  and only a success is kept. A process that stops midway leaves its value in use
+  until it expires, never free for a second write. An expired row is treated as
+  new; `pm-api-idempotency-purge` deletes it at night, where Islestone's runs
+  hourly. The rows are outside Platform's audit extension (Islestone's decision
+  681): the write itself is audited, as the key's.
+- **The document** is `public/openapi-pm-v1.json` (`npm run openapi:pm`), beside
+  Platform's, which lists the same routes without their shapes.
+- **Left out**: the fields of estimates, goals, reviews and time, as in
+  Islestone's v1. Webhooks are A37c, after A35.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
