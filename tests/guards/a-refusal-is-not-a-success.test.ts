@@ -270,9 +270,11 @@ describe('an executor that computes a refusal must report one', () => {
             // dry run and an undo that stopped are the import's own FAILED row,
             // with its code and a bell, and count as skipped here with the
             // outcome; the watchdog and the purge refuse nothing.
-            callSites: 116,
+            // 117 since `pm-import-source-expiry` (Islestone module A39d), which
+            // refuses nothing: a source used since is not due, and a failure throws.
+            callSites: 117,
             carryingASignal: 23,
-            withoutASignal: 93,
+            withoutASignal: 94,
         });
     });
 
