@@ -3931,6 +3931,36 @@ As built (the plan checks at 100,000 work items; `npm run seed:pm-scale --
   references (420 and 450) and the time on counted items (15,000 and 88,000).
   Postgres 16 walks the index once for every id of a list; Islestone runs 17.
 
+As built (A23a, the forecast on the server; A23 is Islestone's 3.6c and 3.6d in
+three parts: a, this; b, dashboards on the server; c, the pages):
+- **The read** (`GET /pm/analytics/forecast`, `pm_analytics.view`; its decisions
+  318 to 325, 329, 331 and 557): the dates by which the open items of any scope
+  are likely to be done, at 50, 85 and 95 %, and the chance by the scope's due
+  date, from 10,000 trials over the completions a working day of the last 12
+  weeks (4, 8 and 26 can be asked). It never gives one promised date. It says
+  its method, its window and sample, what it is based on (the scope's projects,
+  the team or the workspace), its seed, and how the same forecast held over the
+  last 52 weeks. The same data on the same day gives the same bytes.
+- **It refuses with a 200 and the counts**: nothing remaining, a share of 0,
+  fewer than 20 completions or 20 working days, or a 50 % date over two years
+  away. Under 50 completions it gives the dates with a caution.
+- **Bounds**: 50,000 completions in the history (422 `ANALYTICS_TOO_LARGE`);
+  above 20,000 in the record's 64 weeks the record is not shown.
+- **Nothing is stored or audited**, and there is no migration.
+- **Calibration**: `tests/pm-perf/forecast-calibration.test.ts` replays every
+  project of the 10k seed and holds the 85 % date at 80 to 90 %. The scale
+  seed's weeks now begin on a Monday: counted from the day the seed ran, its
+  quiet days moved with the weekday and the rate with them, 79 % on a Tuesday to
+  91 % on a Friday; on whole weeks it is 86 to 87 % every day. Islestone's seed
+  counts from the day it runs too.
+- **Plan checks**: Islestone's three entries and budgets, and its count of at
+  most 8 statements (9 for a cycle). The record's read takes each item's rows
+  by the index (`OFFSET 0`): on this seed the planner read the whole table.
+- Differences from Islestone: a milestone whose project the reader cannot see
+  gives no due date; the generator is `seededRng`'s, which Islestone's copied.
+- **Left out**: the calibration script and its published table, arrivals and the
+  importer's rows (A39), and the pages (A23c).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
