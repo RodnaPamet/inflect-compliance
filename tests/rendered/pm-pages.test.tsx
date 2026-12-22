@@ -88,6 +88,9 @@ jest.mock('@/lib/api-client', () => ({
     },
 }));
 
+// The body is A25's: `pm-page-body.test.tsx`.
+jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: ({ pageId }: { pageId: string }) => <div data-testid="body" data-page={pageId} /> }));
+
 import { PageTreeView } from '@/components/pm/pages/PageTreeView';
 import { PageView } from '@/components/pm/pages/PageView';
 import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
@@ -262,7 +265,7 @@ describe('a PM page', () => {
         const { container } = show(<PageView initialDetail={DETAIL} trees={TREES} />);
         expect(screen.getByRole('link', { name: 'Website pages' })).toHaveAttribute('href', '/t/acme/pm/projects/WEB/pages');
         expect(screen.getByRole('link', { name: 'Spec' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-1');
-        expect(screen.getByText('This page has no content yet')).toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'Content' })).getByTestId('body')).toHaveAttribute('data-page', 'pg-3');
         expect(screen.getByText('No subpages')).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();
         fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
