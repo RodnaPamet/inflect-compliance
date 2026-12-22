@@ -86,10 +86,39 @@ describe('reading a stored rule', () => {
         expect(openWebhookConfig({ actionConfigJson: masked, webhookDestinationEncrypted: 'v2:x' })).toBeNull();
     });
 
+    describe('a value written in clear beside a sealed one is the newer one', () => {
+        const webhookDestinationEncrypted = JSON.stringify({ url: 'https://a.example/old', headers: { 'X-Key': 'v', 'X-Gone': 'g' } });
+        const open = (actionConfigJson: unknown) => openWebhookConfig({ actionConfigJson, webhookDestinationEncrypted });
+        const maskedUrl = `https://a.example/${WEBHOOK_MASK}`;
+
+        it('takes the clear address, and the sealed header value on the same host only', () => {
+            expect(open({ url: 'https://a.example/new', headers: { 'X-Key': WEBHOOK_MASK } })).toEqual({
+                url: 'https://a.example/new',
+                headers: { 'X-Key': 'v' },
+            });
+            expect(open({ url: 'https://b.example/new' })).toEqual({ url: 'https://b.example/new' });
+            expect(open({ url: 'https://b.example/new', headers: { 'X-Key': WEBHOOK_MASK } })).toBeNull();
+        });
+
+        it('takes the clear header value beside the sealed address', () => {
+            expect(open({ url: maskedUrl, headers: { 'X-Key': 'w' } })).toEqual({
+                url: 'https://a.example/old',
+                headers: { 'X-Key': 'w' },
+            });
+        });
+
+        it('opens to nothing when the masked address is of another host', () => {
+            expect(open({ url: `https://b.example/${WEBHOOK_MASK}` })).toBeNull();
+        });
+    });
+
     it('only a rule whose values are still in the JSON column is unsealed', () => {
         const clear = { url: 'https://a.example/x' };
         expect(isUnsealedWebhook({ actionConfigJson: clear })).toBe(true);
-        expect(isUnsealedWebhook({ actionConfigJson: clear, webhookDestinationEncrypted: '{}' })).toBe(false);
+        // Written in clear beside a sealed value, by a build that does not know the column.
+        expect(isUnsealedWebhook({ actionConfigJson: clear, webhookDestinationEncrypted: '{}' })).toBe(true);
+        const sealed = JSON.stringify({ url: 'https://a.example' });
+        expect(isUnsealedWebhook({ actionConfigJson: { url: 'https://a.example' }, webhookDestinationEncrypted: sealed })).toBe(false);
         expect(isUnsealedWebhook({ actionConfigJson: {} })).toBe(false);
     });
 });

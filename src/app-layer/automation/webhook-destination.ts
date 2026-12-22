@@ -63,8 +63,27 @@ export function openWebhookConfig(rule: WebhookRuleLike): Partial<WebhookActionC
         } catch {
             return null;
         }
-        url = sealed.url;
-        headers = headersOf(sealed.headers);
+        const sealedUrl = typeof sealed.url === 'string' ? sealed.url : undefined;
+        const sealedHeaders = headersOf(sealed.headers);
+        // The JSON column holds a real value only when a build that does not
+        // know the sealed column wrote it, so a real value there is the newer
+        // one. A mask stands for the sealed value of the same address or name.
+        if (typeof url !== 'string') {
+            url = sealedUrl;
+            headers = sealedHeaders;
+        } else {
+            if (carriesMask(url)) {
+                if (sealedUrl === undefined || url !== maskWebhookUrl(sealedUrl)) return null;
+                url = sealedUrl;
+            }
+            const sameHost = originOf(url as string) !== null && originOf(url as string) === originOf(sealedUrl);
+            headers = headers && Object.fromEntries(
+                Object.entries(headers).map(([name, value]) => [
+                    name,
+                    carriesMask(value) && sameHost ? (sealedHeaders?.[name] ?? value) : value,
+                ]),
+            );
+        }
     }
     if (typeof url === 'string' && carriesMask(url)) return null;
     if (Object.values(headers ?? {}).some(carriesMask)) return null;
@@ -75,12 +94,16 @@ export function openWebhookConfig(rule: WebhookRuleLike): Partial<WebhookActionC
     };
 }
 
-/** A WEBHOOK rule whose address or header values are still in the JSON column. */
+/**
+ * A WEBHOOK rule whose address or header values are in the JSON column: one
+ * written before the sealed column existed, or since then by a build that does
+ * not know it. A sealed address that is only an origin reads the same masked.
+ */
 export function isUnsealedWebhook(rule: WebhookRuleLike): boolean {
-    if (rule.webhookDestinationEncrypted) return false;
     const config = asRecord(rule.actionConfigJson);
-    const headers = Object.values(headersOf(config.headers) ?? {});
-    return (typeof config.url === 'string' && !carriesMask(config.url)) || headers.some((v) => !carriesMask(v));
+    if (Object.values(headersOf(config.headers) ?? {}).some((v) => !carriesMask(v))) return true;
+    if (typeof config.url !== 'string' || carriesMask(config.url)) return false;
+    return !rule.webhookDestinationEncrypted || maskWebhookUrl(config.url) !== config.url;
 }
 
 export interface WebhookDestinationWrite {

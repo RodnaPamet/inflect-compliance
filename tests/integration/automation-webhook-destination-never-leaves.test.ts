@@ -270,6 +270,22 @@ describeFn('a WEBHOOK rule keeps its address and header values sealed', () => {
         expect(init.headers['X-Inflect-Signature']).toMatch(/^sha256=/);
     });
 
+    test('an address the previous build wrote in clear over a sealed rule is the one used, and is sealed', async () => {
+        const rule = await createHook('older-build');
+        const next = `${ORIGIN}/moved/${PATH_PART}`;
+        await db.automationRule.update({
+            where: { id: rule.id },
+            data: { status: 'ENABLED', actionConfigJson: { url: next, method: 'POST', headers: { 'X-Api-Key': HEADER_PART } } },
+        });
+        expect((await fire('older-build-1'))[0][0]).toBe(next);
+
+        expect(await sealWebhookRules({ tenantId: TENANT })).toMatchObject({ sealed: 1, failedTenants: 0 });
+        expect(leaks(await stored(rule.id))).toBe(false);
+        const [[url, init]] = await fire('older-build-2');
+        expect(url).toBe(next);
+        expect(init.headers['X-Api-Key']).toBe(HEADER_PART);
+    });
+
     test('moving a rule to another action drops the sealed address', async () => {
         const rule = await createHook('retyped');
         await updateAutomationRule(adminCtx, rule.id, {

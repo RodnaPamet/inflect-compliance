@@ -92,6 +92,8 @@ the execution history hold the address's origin and the header names only. A
 masked value sent back in an edit keeps the stored one; a stored header value
 is kept only for the same host. Rules stored before that are sealed by their
 next edit or by the daily `data-lifecycle` job (`webhook-backfill.ts`).
+A value found in clear beside a sealed one was written by a build that does not
+know the sealed column: it is the newer one, so it is used, and sealed the same way.
 
 **Sub-flow groups are canvas nesting.** `INVOKE_SUBFLOW` names a group node
 by its `nodeKey` (`targetGroupId`, chosen in the rule builder from the

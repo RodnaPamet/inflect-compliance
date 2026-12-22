@@ -853,7 +853,7 @@ describe('WEBHOOK', () => {
     });
 
     it('posts to the sealed address, and never to a masked one', async () => {
-        const masked = { url: `https://hooks.example.com/${WEBHOOK_MASK}` };
+        const masked = { url: `https://hooks.example.com/${WEBHOOK_MASK}`, headers: { 'X-Key': WEBHOOK_MASK } };
         const sealed = JSON.stringify({ url: 'https://hooks.example.com/x', headers: { 'X-Key': 'v' } });
         await run({ actionType: 'WEBHOOK', actionConfigJson: masked, webhookDestinationEncrypted: sealed });
         expect(safeFetch.mock.calls[0][0]).toBe('https://hooks.example.com/x');

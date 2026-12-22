@@ -12,7 +12,7 @@
  *
  * The daily `data-lifecycle` job runs {@link sealWebhookRules} over every
  * workspace, so an upgrade needs no operator step; once everything is sealed it
- * finds nothing. `scripts/migrate-webhook-secrets.ts` runs the same function by
+ * changes nothing. `scripts/migrate-webhook-secrets.ts` runs the same function by
  * hand and can do a dry run.
  */
 import { Prisma } from '@prisma/client';
@@ -30,8 +30,13 @@ export interface SealWebhookRulesResult {
     skipped: number;
 }
 
-/** A sealed rule always has the column set, so only these can need sealing. */
-const UNSEALED = { actionType: 'WEBHOOK', sourceModule: null, webhookDestinationEncrypted: null } as const;
+/**
+ * Every WEBHOOK rule, not only those with nothing sealed: a build that does not
+ * know the sealed column (an old container during a deploy, or after a
+ * rollback) writes the address in clear beside a sealed one.
+ * `isUnsealedWebhook` decides, because SQL cannot compare the two.
+ */
+const CANDIDATES = { actionType: 'WEBHOOK', sourceModule: null } as const;
 
 export interface SealWebhookRulesSweep extends SealWebhookRulesResult {
     /** Workspaces whose rules could not be sealed in this run. */
@@ -46,7 +51,7 @@ export async function sealWebhookRules(
         where: {
             deletedAt: null,
             ...(options.tenantId ? { id: options.tenantId } : {}),
-            automationRules: { some: UNSEALED },
+            automationRules: { some: CANDIDATES },
         },
         select: { id: true, slug: true },
     });
@@ -83,11 +88,11 @@ export async function sealWebhookRulesInTenant(
         // with the values read here.
         await db.$queryRaw`
             SELECT "id" FROM "AutomationRule"
-            WHERE "tenantId" = ${tenant.id} AND "actionType" = 'WEBHOOK' AND "webhookDestinationEncrypted" IS NULL
+            WHERE "tenantId" = ${tenant.id} AND "actionType" = 'WEBHOOK' AND "sourceModule" IS NULL
             FOR UPDATE`;
         // guardrail-allow: unbounded — the sweep has to see every such rule.
         const rules = await db.automationRule.findMany({
-            where: { tenantId: tenant.id, ...UNSEALED },
+            where: { tenantId: tenant.id, ...CANDIDATES },
             select: {
                 id: true,
                 actionType: true,
