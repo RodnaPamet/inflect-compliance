@@ -71,7 +71,7 @@ export async function listBenefitDocuments(ctx: RequestContext, input: BenefitDo
         const kept: DocumentRecord[] = [];
         let after = input.cursor;
         let more = true;
-        for (let i = 0; i < SCANS && more && kept.length < take; i += 1) {
+        for (let i = 0; i < SCANS && more && kept.length < take; i += 1) { // guardrail-allow: n+1 (a keyset scan of at most SCANS pages, each needing the last one's cursor)
             const found = await db.erpSickDocument.findMany({
                 where: { AND: [where, afterCursor(after)] }, select: documentSelect, orderBy: [{ dueOn: 'desc' }, { id: 'desc' }], take: SCAN + 1,
             });
