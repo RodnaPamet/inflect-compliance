@@ -4,8 +4,9 @@
  * §6.4 and §6.6, owner decisions 345 and 346).
  *
  * The ONE writer of `PageContent`'s state and projections: `store` is called
- * only by the collaboration server's store path (`storePageContent` in
- * `src/app-layer/usecases/pm/page-content-store.ts`), and
+ * only by the collaboration server's store paths (`storePageContent` in
+ * `src/app-layer/usecases/pm/page-content-store.ts` for a text page,
+ * `storeCanvasContent` in `canvas-content-store.ts` for a canvas), and
  * `tests/guards/pm-page-content-write-seam.test.ts` holds that. A page's
  * create writes the row empty (`PageRepository.create`); the purge's cascade
  * deletes it; nothing else touches it.
@@ -18,7 +19,7 @@
  * The store also keeps the notes the page's versions are planned from (A27a):
  * `lockForStore` locks the row first and reads what the previous store left.
  */
-import { Prisma } from '@prisma/client';
+import { Prisma, type PageKind } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -26,6 +27,8 @@ import type { PrismaTx } from '@/lib/db-context';
 type Ctx = Pick<RequestContext, 'tenantId'>;
 
 export interface StoredPageContent {
+    /** Whose schema the state is read through. */
+    kind: PageKind;
     /** The encoded Yjs state, base64; `null` while never stored. */
     yjsState: string | null;
     stateBytes: number;
@@ -40,12 +43,14 @@ export interface PageContentWrite {
     at: Date;
     /** False: the page's `contentUpdatedAt` stays (a saved version that changed no content, A27a). */
     touchPage: boolean;
-    /** The versions' notes after this store (A27a). */
-    versioning: { editingSince: Date | null; contributorIds: string[] };
+    /** The versions' notes after this store (A27a); `null` leaves them (a canvas, which keeps no version yet). */
+    versioning: { editingSince: Date | null; contributorIds: string[] } | null;
 }
 
 /** What the previous store left, read under the row's lock (A27a). */
 export interface LockedPageContent {
+    /** A text page or a canvas (A29a): each has its own store path. */
+    kind: PageKind;
     contentJson: string | null;
     schemaRevision: number;
     editingSince: Date | null;
@@ -57,10 +62,11 @@ export interface LockedPageContent {
 export class PageContentRepository {
     /** The stored state of a page (a deleted page's included: the server loads what was stored). */
     static async read(db: PrismaTx, ctx: Ctx, pageId: string): Promise<StoredPageContent | null> {
-        return db.pageContent.findFirst({
+        const row = await db.pageContent.findFirst({
             where: { pageId, tenantId: ctx.tenantId },
-            select: { yjsState: true, stateBytes: true },
+            select: { yjsState: true, stateBytes: true, page: { select: { kind: true } } },
         });
+        return row && { yjsState: row.yjsState, stateBytes: row.stateBytes, kind: row.page.kind };
     }
 
     /**
@@ -76,11 +82,11 @@ export class PageContentRepository {
         if (locked.length === 0) return null;
         const row = await db.pageContent.findFirst({
             where: { pageId, tenantId: ctx.tenantId },
-            select: { contentJson: true, schemaRevision: true, editingSince: true, contributorIds: true, page: { select: { contentUpdatedAt: true } } },
+            select: { contentJson: true, schemaRevision: true, editingSince: true, contributorIds: true, page: { select: { contentUpdatedAt: true, kind: true } } },
         });
         if (!row) return null;
         const { page, ...content } = row;
-        return { ...content, prevStoreAt: page.contentUpdatedAt };
+        return { ...content, kind: page.kind, prevStoreAt: page.contentUpdatedAt };
     }
 
     /** The stored document projection of a page: what a reader is shown when the editor cannot be reached, and a version's "Current". */
@@ -100,8 +106,7 @@ export class PageContentRepository {
             data: {
                 yjsState: write.yjsState,
                 stateBytes: write.stateBytes,
-                editingSince: write.versioning.editingSince,
-                contributorIds: write.versioning.contributorIds,
+                ...(write.versioning ? { editingSince: write.versioning.editingSince, contributorIds: write.versioning.contributorIds } : {}),
                 ...(write.projections
                     ? {
                           contentJson: write.projections.contentJson,

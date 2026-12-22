@@ -7,6 +7,8 @@
  *   pm.collab.store.duration      one store of a page, by outcome (ms)
  *   pm.collab.store.state_bytes   the stored state's size, by outcome
  *   pm.collab.connections.open    open connections in this process, by kind (a page, an item's presence room)
+ *   pm.canvas.records_refused     records a canvas's store left out, by reason (A29a)
+ *   pm.canvas.store_refused       canvas stores refused past a cap, by cap (A29a)
  *
  * Never a workspace, page or person id as an attribute. Server-only.
  */
@@ -45,6 +47,36 @@ export function recordCollabStore(attrs: { outcome: 'stored' | 'unchanged' | 're
         storeBytes ??= meter().createHistogram('pm.collab.store.state_bytes', { description: 'Size of a stored PM page state', unit: 'By' });
         storeDuration.record(attrs.durationMs, { outcome: attrs.outcome });
         storeBytes.record(attrs.stateBytes, { outcome: attrs.outcome });
+    } catch {
+        // As above.
+    }
+}
+
+let canvasRecordsRefused: Counter | undefined;
+let canvasStoresRefused: Counter | undefined;
+
+/** Records a canvas's store left out because the canvas schema refused them, by reason (`CanvasDropReason`). Never throws. */
+export function recordCanvasRecordsRefused(reason: string, count: number): void {
+    if (count <= 0) return;
+    try {
+        canvasRecordsRefused ??= meter().createCounter('pm.canvas.records_refused', {
+            description: 'Records a PM canvas store left out because the canvas schema refused them, by reason',
+            unit: '1',
+        });
+        canvasRecordsRefused.add(count, { reason });
+    } catch {
+        // As above.
+    }
+}
+
+/** A canvas past a cap, not stored: `shapes` or `bindings`. Never throws. */
+export function recordCanvasStoreRefused(cap: string): void {
+    try {
+        canvasStoresRefused ??= meter().createCounter('pm.canvas.store_refused', {
+            description: 'PM canvas stores refused because the canvas passed a cap, by cap',
+            unit: '1',
+        });
+        canvasStoresRefused.add(1, { cap });
     } catch {
         // As above.
     }
