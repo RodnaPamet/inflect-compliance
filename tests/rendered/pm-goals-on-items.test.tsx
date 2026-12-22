@@ -67,6 +67,9 @@ jest.mock('@/components/ui/tooltip', () => ({
     DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+// Who else has the item open (A28c) is `pm-here-now.test.tsx`; its room's token would be one more request here.
+jest.mock('@/components/pm/presence/lazy-here-now', () => ({ LazyItemHereNow: () => null }));
+
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { showsDirectLine } from '@/components/pm/work-items/detail/AncestryBreadcrumb';
 import { WorkItemDetail } from '@/components/pm/work-items/WorkItemDetail';
