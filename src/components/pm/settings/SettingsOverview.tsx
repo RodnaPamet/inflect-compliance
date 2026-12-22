@@ -8,7 +8,8 @@
  * Islestone module A4a: Islestone's `SettingsOverview.tsx`, same licensor, cut
  * to A2's sections; Project templates joined with A7c3b, Intake with A8b,
  * Working calendars with A14c, Recipient lists with A12g2, Time tracking with
- * A20c, Workload with A21c, Calendar sync with A18c, Files with A31c.
+ * A20c, Workload with A21c, Calendar sync with A18c, Files with A31c, Webhooks
+ * with A37d.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -20,7 +21,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PM_SETTINGS_PAGES, type PmSettingsAffordances, useAllProjectTemplates, useLabels, useProjects, useTeams, useWorkItemTypes } from './settings-data';
 
-const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'timeTracking', 'workload', 'files'] as const;
+const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'timeTracking', 'workload', 'files', 'webhooks'] as const;
 type SectionKey = (typeof SECTIONS)[number];
 
 const SECTION_PATH: Record<SectionKey, string> = {
@@ -36,6 +37,7 @@ const SECTION_PATH: Record<SectionKey, string> = {
     timeTracking: PM_SETTINGS_PAGES.timeTracking,
     workload: PM_SETTINGS_PAGES.workload,
     files: PM_SETTINGS_PAGES.files,
+    webhooks: PM_SETTINGS_PAGES.webhooks,
 };
 
 export function SettingsOverview({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
@@ -66,6 +68,8 @@ export function SettingsOverview({ affordances, back }: { affordances: PmSetting
         workload: undefined,
         // The storage used is on the page itself.
         files: undefined,
+        // Read under pm_integrations.manage, on the page itself.
+        webhooks: undefined,
     };
     const readOnly = !affordances.manageWorkConfig && !affordances.createProject;
 
