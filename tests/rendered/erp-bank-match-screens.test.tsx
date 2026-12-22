@@ -196,7 +196,7 @@ function match(over: Partial<BankMatchWire> = {}): BankMatchWire {
         ],
         bankBalances: [{ bankAccountId: 'ba1', label: 'Main account', before: '500.00', after: '600.00' }],
         references: { documents: ['INV-7'], payments: ['EXT-m1'], fiscalReceipt: null, filingStatus: 'NOT_PROVEN' },
-        decidedByUserId: null, decidedAt: null, rejectionCode: null, journalId: null, unmatch: null, reversalJournalId: null, returnedByMatchId: null,
+        decidedByUserId: null, decidedAt: null, decidedAlone: false, rejectionCode: null, journalId: null, unmatch: null, reversalJournalId: null, returnedByMatchId: null,
         version: 4, createdAt: '2026-03-11T08:00:00.000Z', can: { decide: false, withdraw: false, requestUnmatch: false, decideUnmatch: false }, ...over,
     } as unknown as BankMatchWire;
 }
@@ -526,10 +526,22 @@ describe('one match', () => {
         [match({ status: 'APPROVED', bankBalances: null, can: { decide: false, withdraw: false, requestUnmatch: true, decideUnmatch: false } }), ['unmatch']],
         [match({ status: 'UNMATCH_REQUESTED', bankBalances: null, can: { decide: false, withdraw: false, requestUnmatch: false, decideUnmatch: true } }), ['approve-unmatch', 'decline-unmatch']],
         [match({ can: { decide: false, withdraw: true, requestUnmatch: false, decideUnmatch: false } }), ['withdraw']],
+        // One person may do both here: their own match is approved or taken back, never rejected.
+        [match({ can: { decide: true, withdraw: true, requestUnmatch: false, decideUnmatch: false } }), ['approve', 'withdraw']],
         [match(), []],
     ])('offers exactly the steps the server lets this person take (%#)', (m, expected) => {
         show(m);
         expect(offered()).toEqual(expected);
+    });
+
+    it('says when one person prepared, approved and undid it', () => {
+        show(match({
+            status: 'UNMATCHED', proposedByUserId: 'u-ana', decidedByUserId: 'u-ana', decidedAt: '2026-03-12T08:00:00.000Z', decidedAlone: true, bankBalances: null, journalId: 'j9', reversalJournalId: 'j10',
+            unmatch: { code: 'WRONG_ITEM', day: '2026-03-13', requestedByUserId: 'u-ana', requestedAt: '2026-03-13T08:00:00.000Z', decidedByUserId: 'u-ana', decidedAt: '2026-03-13T09:00:00.000Z', decidedAlone: true },
+        }));
+        expect(document.body.textContent).toContain('Prepared and approved by Ana Petrova on');
+        expect(document.body.textContent).toContain('Unmatch asked for and approved by Ana Petrova on');
+        expect(document.body.textContent).not.toContain('Unmatch approved by');
     });
 
     it('tells the person who proposed a match that somebody else decides it', () => {

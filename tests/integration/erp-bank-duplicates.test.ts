@@ -23,6 +23,9 @@ import { clearSyntheticBank, scriptSyntheticBank } from '@/lib/erp/bank-feed/syn
 import { encryptField } from '@/lib/security/encryption';
 import { addDays } from '@/lib/erp/sales';
 
+// Feeds are off in what ships (U12); these cases read the synthetic bank.
+jest.mock('@/lib/erp/bank-brake', () => Object.defineProperty({ ...jest.requireActual('@/lib/erp/bank-brake') }, 'ERP_BANK_FEEDS_ACTIVE', { enumerable: true, get: () => true }));
+
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
 

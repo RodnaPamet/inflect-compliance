@@ -462,6 +462,7 @@ model Tenant {
   erpBankMatches                ErpBankMatch[]
   erpBankMatchMovements         ErpBankMatchMovement[]
   erpBankMatchTargets           ErpBankMatchTarget[]
+  erpBankApprovalSetting        ErpBankApprovalSetting?
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]

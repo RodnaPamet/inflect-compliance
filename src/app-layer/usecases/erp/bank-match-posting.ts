@@ -2,7 +2,9 @@
  * Approving a bank match, and undoing one (Inflect Business P20.3).
  *
  * Approval is a DIFFERENT person's act: they hold `accounting_approve` (and
- * `accounting_manage`, which posting takes) and did not propose the match. It
+ * `accounting_manage`, which posting takes) and did not propose the match,
+ * unless the workspace's administrator let one person do both
+ * (`bank-approval-setting.ts`); then the match says one person did. It
  * writes, in ONE transaction under the book's lock, one journal through P15's
  * posting service, the allocation of every open item the money settled, and
  * the match's own approval. The journal is keyed on the match, so approving
@@ -40,11 +42,16 @@ import {
 } from './journals';
 import { ERP_BANK_ALLOCATION_SOURCE } from './open-items';
 import { lockErpBook } from './bank-accounts';
+import { holdOnePersonBankRule, onePersonMayDecideBankMatches } from './bank-approval-setting';
 import { matchView, readBankMatch, type ErpBankMatchRow } from './bank-matches';
 import { assertErpBankPerson, erpFingerprint, erpStaleVersion, recordErpDenial } from './policy';
 
 function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
     return { category: 'custom', event, ...details };
+}
+
+function selfApproval() {
+    return forbidden('A bank match is decided by somebody other than the person who asked for it.', { reason: 'ERP_BANK_SELF_APPROVAL' });
 }
 
 /** The database's refusal as the caller's error, else the error itself. */
@@ -54,6 +61,7 @@ function rethrowGuard(err: unknown): never {
     if (reason === 'ERP_ALLOCATION_INVALID') throw new ConflictError('Those items cannot be matched.', { reason });
     if (reason === 'ERP_BANK_MOVEMENT_EXCEEDED') throw new ConflictError('The transaction does not hold that much unmatched.', { reason });
     if (reason === 'ERP_BANK_MATCH_FIXED') throw new ConflictError('This match was already decided.', { reason: 'ERP_BANK_MATCH_DECIDED' });
+    if (reason === 'ERP_BANK_SELF_APPROVAL') throw selfApproval();
     throw err;
 }
 
@@ -145,6 +153,7 @@ async function journalOf(db: PrismaTx, ctx: RequestContext, k: ErpBankMatchRow):
 
 /** Settle what the match paid with the items its journal made, and mark it approved. */
 async function settleMatch(db: PrismaTx, ctx: RequestContext, k: ErpBankMatchRow, journalId: string): Promise<void> {
+    const decidedAlone = await actsAlone(db, ctx, k.proposedByUserId);
     const made = new Map((await itemsOf(db, ctx, journalId)).map((i) => [i.lineNo, i]));
     const entryDay = dateAsDay(k.entryDay);
     const paid = k.targets.filter((t) => t.targetKind === 'OPEN_ITEM');
@@ -176,19 +185,30 @@ async function settleMatch(db: PrismaTx, ctx: RequestContext, k: ErpBankMatchRow
     }
     const moved = await db.erpBankMatch.updateMany({
         where: { id: k.id, tenantId: ctx.tenantId, matchStatus: 'PROPOSED', version: k.version },
-        data: { matchStatus: 'APPROVED', journalId, decidedByUserId: ctx.userId as string, decidedAt: new Date(), version: k.version + 1 },
+        data: { matchStatus: 'APPROVED', journalId, decidedByUserId: ctx.userId as string, decidedAt: new Date(), decidedAlone, version: k.version + 1 },
     }).catch(rethrowGuard);
     if (moved.count !== 1) throw new ConflictError('This match was already decided.', { reason: 'ERP_BANK_MATCH_DECIDED' });
     await logEvent(db, ctx, {
         action: 'ERP_BANK_MATCH_APPROVED', entityType: 'ErpBankMatch', entityId: k.id,
-        detailsJson: audit('erp_bank_match_approved', { bookId: k.bookId, journalId, cash: minorAsText(k.bookMinor), currency: k.currency, allocations, proposedByUserId: k.proposedByUserId }),
+        detailsJson: audit('erp_bank_match_approved', { bookId: k.bookId, journalId, cash: minorAsText(k.bookMinor), currency: k.currency, allocations, proposedByUserId: k.proposedByUserId, decidedAlone }),
     });
 }
 
 /** Refuse a person deciding what they asked for, recorded. */
 async function refuseSelf(ctx: RequestContext, matchId: string): Promise<never> {
     await recordErpDenial(ctx, 'ErpBankMatch', matchId, 'ERP_BANK_SELF_APPROVAL');
-    throw forbidden('A bank match is decided by somebody other than the person who asked for it.', { reason: 'ERP_BANK_SELF_APPROVAL' });
+    throw selfApproval();
+}
+
+/**
+ * Whether this act is one person's alone, asked in the transaction that
+ * writes it: refused unless the workspace allows it, and the setting stays
+ * as it is until the act commits.
+ */
+async function actsAlone(db: PrismaTx, ctx: RequestContext, askedByUserId: string | null): Promise<boolean> {
+    if (askedByUserId !== ctx.userId) return false;
+    if (!(await holdOnePersonBankRule(db, ctx))) throw selfApproval();
+    return true;
 }
 
 /**
@@ -197,11 +217,12 @@ async function refuseSelf(ctx: RequestContext, matchId: string): Promise<never> 
  */
 export async function approveErpBankMatch(ctx: RequestContext, matchId: string, input: { expectedVersion: number }) {
     await assertErpBankPerson(ctx, 'accounting_approve', 'ErpBankMatch', matchId);
-    const { k, lines, alsoKeeps } = await runInTenantContext(ctx, async (db) => {
+    const { k, mayDecide, lines, alsoKeeps } = await runInTenantContext(ctx, async (db) => {
         const row = await readBankMatch(db, ctx, matchId);
-        return { k: row, ...(await journalOf(db, ctx, row)) };
+        const mine = row.proposedByUserId === ctx.userId && !row.decidedAlone;
+        return { k: row, mayDecide: !mine || (await onePersonMayDecideBankMatches(db, ctx)), ...(await journalOf(db, ctx, row)) };
     });
-    if (k.proposedByUserId === ctx.userId) await refuseSelf(ctx, matchId);
+    if (!mayDecide) await refuseSelf(ctx, matchId);
     const approvedAlready = k.matchStatus !== 'PROPOSED' && k.matchStatus !== 'REJECTED' && k.decidedByUserId === ctx.userId && k.version >= input.expectedVersion + 1;
     if (!approvedAlready) {
         if (k.matchStatus !== 'PROPOSED') throw new ConflictError('This match was already decided.', { reason: 'ERP_BANK_MATCH_DECIDED', status: k.matchStatus });
@@ -265,8 +286,12 @@ export async function requestErpBankUnmatch(ctx: RequestContext, matchId: string
 export async function decideErpBankUnmatch(ctx: RequestContext, matchId: string, input: { expectedVersion: number; decision: 'APPROVE' | 'DECLINE' }) {
     await assertErpBankPerson(ctx, 'accounting_approve', 'ErpBankMatch', matchId);
     if (input.decision !== 'APPROVE' && input.decision !== 'DECLINE') throw badRequest('Say APPROVE or DECLINE.', { reason: 'ERP_FIELD_INVALID', field: 'decision' });
-    const before = await runInTenantContext(ctx, (db) => readBankMatch(db, ctx, matchId));
-    if (before.unmatchRequestedByUserId === ctx.userId && before.matchStatus === 'UNMATCH_REQUESTED') await refuseSelf(ctx, matchId);
+    const { before, mayDecide } = await runInTenantContext(ctx, async (db) => {
+        const row = await readBankMatch(db, ctx, matchId);
+        const mine = row.unmatchRequestedByUserId === ctx.userId && row.matchStatus === 'UNMATCH_REQUESTED';
+        return { before: row, mayDecide: !mine || (await onePersonMayDecideBankMatches(db, ctx)) };
+    });
+    if (!mayDecide) await refuseSelf(ctx, matchId);
     return runInTenantContext(ctx, async (db) => {
         await lockErpBook(db, before.bookId);
         const k = await readBankMatch(db, ctx, matchId);
@@ -275,6 +300,7 @@ export async function decideErpBankUnmatch(ctx: RequestContext, matchId: string,
         }
         if (k.matchStatus !== 'UNMATCH_REQUESTED') throw new ConflictError('No unmatch is waiting for a decision.', { reason: 'ERP_BANK_UNMATCH_STATE', status: k.matchStatus });
         if (k.version !== input.expectedVersion) throw erpStaleVersion('bank match', await matchView(db, ctx, k));
+        const unmatchedAlone = await actsAlone(db, ctx, k.unmatchRequestedByUserId);
         if (input.decision === 'DECLINE') {
             await db.erpBankMatch.updateMany({
                 where: { id: k.id, tenantId: ctx.tenantId, matchStatus: 'UNMATCH_REQUESTED', version: k.version },
@@ -286,13 +312,13 @@ export async function decideErpBankUnmatch(ctx: RequestContext, matchId: string,
         const unmatchDay = dateAsDay(k.unmatchDay as Date);
         const made = await itemsOf(db, ctx, k.journalId as string);
         const released = await releaseItems(db, ctx, made.map((i) => i.id));
-        const reversalJournalId = await postBankReversalInTx(db, ctx, k.journalId as string, { matchId: k.id, entryDate: unmatchDay, requestedByUserId: k.unmatchRequestedByUserId as string });
+        const reversalJournalId = await postBankReversalInTx(db, ctx, k.journalId as string, { matchId: k.id, entryDate: unmatchDay, requestedByUserId: k.unmatchRequestedByUserId as string, alone: unmatchedAlone });
         // What the match made and what undoes it settle each other, so neither
         // shows as something a counterparty owes.
         await allocate(db, ctx, k.bookId, unmatchDay, `bank-unmatch:${k.id}`, opposites(made, await itemsOf(db, ctx, reversalJournalId)));
         await db.erpBankMatch.updateMany({
             where: { id: k.id, tenantId: ctx.tenantId, matchStatus: 'UNMATCH_REQUESTED', version: k.version },
-            data: { matchStatus: 'UNMATCHED', reversalJournalId, unmatchedByUserId: ctx.userId as string, unmatchedAt: new Date(), version: k.version + 1 },
+            data: { matchStatus: 'UNMATCHED', reversalJournalId, unmatchedByUserId: ctx.userId as string, unmatchedAt: new Date(), unmatchedAlone, version: k.version + 1 },
         }).catch(rethrowGuard);
         const returned = k.targets.find((t) => t.targetKind === 'RETURN');
         if (returned) {
@@ -303,7 +329,7 @@ export async function decideErpBankUnmatch(ctx: RequestContext, matchId: string,
         }
         await logEvent(db, ctx, {
             action: 'ERP_BANK_MATCH_UNMATCHED', entityType: 'ErpBankMatch', entityId: k.id,
-            detailsJson: audit('erp_bank_match_unmatched', { bookId: k.bookId, journalId: k.journalId, reversalJournalId, unmatchCode: k.unmatchCode, allocationsReversed: released, requestedByUserId: k.unmatchRequestedByUserId }),
+            detailsJson: audit('erp_bank_match_unmatched', { bookId: k.bookId, journalId: k.journalId, reversalJournalId, unmatchCode: k.unmatchCode, allocationsReversed: released, requestedByUserId: k.unmatchRequestedByUserId, decidedAlone: unmatchedAlone }),
         });
         return { match: await matchView(db, ctx, await readBankMatch(db, ctx, matchId)), replayed: false };
     });

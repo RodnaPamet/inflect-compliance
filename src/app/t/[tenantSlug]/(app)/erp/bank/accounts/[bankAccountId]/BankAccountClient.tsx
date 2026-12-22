@@ -67,6 +67,9 @@ export function BankAccountClient({
     const statements = statementsRead.data ?? initialStatements;
     // Held here, so what an act answered is still shown after a tab is left.
     const [feed, setFeed] = useState(initialFeed);
+    // With feeds off there is nothing to connect, but a feed that was
+    // connected can still be revoked or taken back to a checkpoint.
+    const showsFeed = feedsActive || feed !== null;
     const readLatest = latest.mutate;
     const readStatements = statementsRead.mutate;
     const refresh = useCallback(() => {
@@ -113,7 +116,7 @@ export function BankAccountClient({
                 { key: 'reconciliation', label: t('erp.bank.account.tabReconciliation') },
                 { key: 'statements', label: t('erp.bank.account.tabStatements') },
                 { key: 'review', label: t('erp.bank.account.tabReview'), count: now.linesInReview },
-                { key: 'feed', label: t('erp.bank.account.tabFeed') },
+                ...(showsFeed ? [{ key: 'feed' as const, label: t('erp.bank.account.tabFeed') }] : []),
             ]}
             activeTab={tab}
             onTabChange={setTab}

@@ -216,6 +216,7 @@ describe('owners', () => {
             'jobs.crm-marketing-sink-events',
             'modelOverrides.Vendor',
             'routes.api:admin/crm',
+            'routes.api:admin/erp',
             'routes.api:crm',
             'routes.api:erp',
             'routes.api:pm',

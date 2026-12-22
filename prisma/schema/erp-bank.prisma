@@ -342,6 +342,8 @@ model ErpBankMatch {
   commandHash             String
   decidedByUserId         String?
   decidedAt               DateTime?
+  /// One person prepared and approved it, as the workspace's setting allowed.
+  decidedAlone            Boolean   @default(false)
   /// A closed code when REJECTED.
   rejectionCode           String?
   /// Plain id of the posted journal.
@@ -353,6 +355,8 @@ model ErpBankMatch {
   unmatchRequestedAt      DateTime?
   unmatchedByUserId       String?
   unmatchedAt             DateTime?
+  /// One person asked for it to be undone and approved that.
+  unmatchedAlone          Boolean   @default(false)
   /// Plain id of the linked reversal.
   reversalJournalId       String?
   /// Plain id of the match that recorded the bank's return of it.
@@ -427,5 +431,24 @@ model ErpBankMatchTarget {
 
   @@unique([matchId, position])
   @@index([tenantId, openItemId])
+  @@schema("public")
+}
+
+/// Whether one person may both prepare and approve a bank match, and undo one
+/// (owner decision, 2026-12-22). One row per workspace, written when an
+/// administrator first changes it; no row means two people. Every change is
+/// audited, and what was decided under it says so on its own row.
+model ErpBankApprovalSetting {
+  id                 String   @id @default(cuid())
+  tenantId           String   @unique
+  onePersonMayDecide Boolean  @default(false)
+  version            Int      @default(1)
+  /// Plain id of the administrator who changed it last.
+  changedByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   @@schema("public")
 }

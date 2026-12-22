@@ -42,6 +42,7 @@ import {
     type MatchSuggestion,
 } from '@/lib/erp/bank-matching';
 import { isUnique, readBankBook } from './bank-accounts';
+import { onePersonMayDecideBankMatches } from './bank-approval-setting';
 import { movementSelect, movementViews, readMayRepeat, type ErpBankMovementRow } from './bank-statements';
 import { dueDaysOf } from './open-items';
 import {
@@ -352,8 +353,8 @@ export async function listErpBankMovements(ctx: RequestContext, bookId: string, 
 
 export const matchSelect = {
     id: true, bookId: true, matchStatus: true, proposalSource: true, proposedByUserId: true, reasonCodes: true, matchScore: true, entryDay: true, currency: true,
-    bookMinor: true, fiscalReceiptRef: true, matchNote: true, commandHash: true, decidedByUserId: true, decidedAt: true, rejectionCode: true, journalId: true,
-    unmatchCode: true, unmatchDay: true, unmatchRequestedByUserId: true, unmatchRequestedAt: true, unmatchedByUserId: true, unmatchedAt: true, reversalJournalId: true,
+    bookMinor: true, fiscalReceiptRef: true, matchNote: true, commandHash: true, decidedByUserId: true, decidedAt: true, decidedAlone: true, rejectionCode: true, journalId: true,
+    unmatchCode: true, unmatchDay: true, unmatchRequestedByUserId: true, unmatchRequestedAt: true, unmatchedByUserId: true, unmatchedAt: true, unmatchedAlone: true, reversalJournalId: true,
     returnedByMatchId: true, version: true, createdAt: true,
     movements: { select: { position: true, takenMinor: true, rate: true, bookMinor: true, movement: { select: movementSelect } }, orderBy: { position: 'asc' as const } },
     targets: {
@@ -417,6 +418,9 @@ export async function matchView(db: PrismaTx, ctx: RequestContext, k: ErpBankMat
     }
     const person = isErpPerson(ctx) && ctx.appPermissions?.erp?.bank_view === true;
     const approver = person && holdsErpKey(ctx, 'accounting_approve');
+    const waitsOn = proposed ? k.proposedByUserId : k.matchStatus === 'UNMATCH_REQUESTED' ? k.unmatchRequestedByUserId : null;
+    /** One person may prepare and approve here (the workspace's setting). */
+    const onePersonMayDecide = waitsOn !== null && (await onePersonMayDecideBankMatches(db, ctx));
     return {
         id: k.id, bookId: k.bookId, status: k.matchStatus, source: k.proposalSource, proposedByUserId: k.proposedByUserId, reasons: k.reasonCodes as BankMatchReason[], score: k.matchScore,
         entryDay: dateAsDay(k.entryDay), currency: k.currency, cash: minorAsText(k.bookMinor), note: k.matchNote,
@@ -446,15 +450,15 @@ export async function matchView(db: PrismaTx, ctx: RequestContext, k: ErpBankMat
             payments: views.map((v) => v.externalId ?? v.reference).filter((v): v is string => v !== null),
             fiscalReceipt: k.fiscalReceiptRef, filingStatus: 'NOT_PROVEN' as const,
         },
-        decidedByUserId: k.decidedByUserId, decidedAt: k.decidedAt, rejectionCode: k.rejectionCode, journalId: k.journalId,
-        unmatch: k.unmatchCode ? { code: k.unmatchCode, day: k.unmatchDay ? dateAsDay(k.unmatchDay) : null, requestedByUserId: k.unmatchRequestedByUserId, requestedAt: k.unmatchRequestedAt, decidedByUserId: k.unmatchedByUserId, decidedAt: k.unmatchedAt } : null,
+        decidedByUserId: k.decidedByUserId, decidedAt: k.decidedAt, decidedAlone: k.decidedAlone, rejectionCode: k.rejectionCode, journalId: k.journalId,
+        unmatch: k.unmatchCode ? { code: k.unmatchCode, day: k.unmatchDay ? dateAsDay(k.unmatchDay) : null, requestedByUserId: k.unmatchRequestedByUserId, requestedAt: k.unmatchRequestedAt, decidedByUserId: k.unmatchedByUserId, decidedAt: k.unmatchedAt, decidedAlone: k.unmatchedAlone } : null,
         reversalJournalId: k.reversalJournalId, returnedByMatchId: k.returnedByMatchId, version: k.version, createdAt: k.createdAt,
         can: {
-            decide: proposed && approver && k.proposedByUserId !== ctx.userId,
+            decide: proposed && approver && (onePersonMayDecide || k.proposedByUserId !== ctx.userId),
             /** Whoever proposed a match may take it back while it waits; it is recorded as a rejection. */
             withdraw: proposed && person && holdsErpKey(ctx, 'accounting_manage') && k.proposedByUserId === ctx.userId,
             requestUnmatch: k.matchStatus === 'APPROVED' && person && holdsErpKey(ctx, 'accounting_manage'),
-            decideUnmatch: k.matchStatus === 'UNMATCH_REQUESTED' && approver && k.unmatchRequestedByUserId !== ctx.userId,
+            decideUnmatch: k.matchStatus === 'UNMATCH_REQUESTED' && approver && (onePersonMayDecide || k.unmatchRequestedByUserId !== ctx.userId),
         },
     };
 }

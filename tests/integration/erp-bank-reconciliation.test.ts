@@ -17,6 +17,7 @@ import { bankBook, bankFile, bankTables, cmd, CODES, importLines, postedInvoice,
 import { proposeErpBankMatch, type ErpBankMatchInput } from '@/app-layer/usecases/erp/bank-matches';
 import { approveErpBankMatch, decideErpBankUnmatch, requestErpBankUnmatch } from '@/app-layer/usecases/erp/bank-match-posting';
 import { decideErpBankLine, importErpBankStatement, listErpBankReviewLines } from '@/app-layer/usecases/erp/bank-statements';
+import { connectErpBankFeed } from '@/app-layer/usecases/erp/bank-feeds';
 import { getErpBankOverview, getErpBankReconciliation } from '@/app-layer/usecases/erp/bank-reconciliation';
 import { postErpSourceEvent } from '@/app-layer/usecases/erp/journals';
 
@@ -118,12 +119,18 @@ test('a dollar account shows what the rate did, and posts none of it', async () 
     expect(await prisma.erpJournal.count({ where: { tenantId: w.T1 } })).toBe(journals);
 });
 
+test('live bank feeds ship off: no approver can connect one (owner decision, 2026-12-22)', async () => {
+    const consent = { provider: 'SYNTHETIC', consentReference: 'C-1', consentExpiresOn: '2027-01-31' };
+    expect(await reasonOf(connectErpBankFeed(await owner(), b.bankAccountId, consent))).toBe('ERP_BANK_FEEDS_PAUSED');
+    expect(await prisma.erpBankFeedConnection.count({ where: { tenantId: w.T1 } })).toBe(0);
+});
+
 test('the overview: unmatched, waiting and overdue, for those who hold the bank key', async () => {
     const o = await getErpBankOverview(await clerk(), b.bookId, { asOfDay: '2026-03-31' });
     expect(o.accounts.map((a) => [a.account.label, a.state, a.gapCount])).toEqual([['Dollar account', 'RECONCILED', 0], ['Main account', 'NOT_RECONCILED', 1]]);
     // €480 invoiced, €400 received: €80 is overdue from one customer.
     expect(o.overdue).toEqual({ customers: [{ currency: 'EUR', amount: '80.00', counterparties: 1 }], suppliers: [] });
-    expect(o).toMatchObject({ matchesToDecide: 0, unmatchesToDecide: 0, feedsActive: true, matchingActive: true });
+    expect(o).toMatchObject({ matchesToDecide: 0, unmatchesToDecide: 0, feedsActive: false, matchingActive: true });
     expect(await reasonOf(getErpBankOverview(await w.ctxOf(w.T1, 'reader'), b.bookId))).toBe('ERP_BANK_VIEW_REQUIRED');
     expect(await reasonOf(getErpBankReconciliation(await w.ctxOf(w.T2, 'owner2'), b.bankAccountId))).toBe('status-404');
     expect(await reasonOf(tie({ statementId: 'nope' }))).toBe('status-404');

@@ -471,6 +471,8 @@ api	admin/dsar-requests	POST	ADMIT	ADMIT	ADMIT
 api	admin/dsar-requests	PATCH	ADMIT	ADMIT	ADMIT
 api	admin/entra-entitlement/access-packages	GET	ADMIT	ADMIT	REFUSE
 api	admin/entra-entitlement/assignment-policies	GET	ADMIT	ADMIT	REFUSE
+api	admin/erp/bank-match-approval	GET	REFUSE	REFUSE	REFUSE
+api	admin/erp/bank-match-approval	PUT	REFUSE	REFUSE	REFUSE
 api	admin/external-auditors	GET	ADMIT	ADMIT	ADMIT
 api	admin/external-auditors	POST	ADMIT	ADMIT	ADMIT
 api	admin/external-auditors/[grantId]	PUT	ADMIT	ADMIT	ADMIT
