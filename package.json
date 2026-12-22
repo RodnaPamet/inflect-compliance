@@ -97,6 +97,7 @@
     "test:pm-perf": "jest --config jest.pm-perf.config.js --runInBand",
     "seed:pm-scale": "tsx scripts/pm-seed-scale/seed.ts",
     "perf:pm-latency": "node scripts/pm-perf/run.mjs",
+    "perf:pm-memory": "tsx --expose-gc scripts/pm-perf/memory.ts",
     "stress": "JEST_STRESS=1 DATABASE_URL=\"${DATABASE_URL_TEST:-postgresql://test:test@127.0.0.1:5434/inflect_test?schema=public}\" jest tests/stress --runInBand",
     "prod:up": "docker compose -f docker-compose.prod.yml up -d --build",
     "prod:down": "docker compose -f docker-compose.prod.yml down",
