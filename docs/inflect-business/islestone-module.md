@@ -920,7 +920,7 @@ with `CANCELED`. Inside one repository they coexist by scope (decision 815):
 | Search configuration | Startup and `/api/readyz` refuse a database without it | The module's check joins the web startup (`src/instrumentation.ts`), the worker's (`scripts/worker.ts`) and `/api/readyz` only while the module is enabled for some workspace, so a deployment without the dictionary keeps serving GRC | A11 (decision 841) |
 | Collaboration | `collab` from the worker image, public port under `/collab` through Agrent's Caddy, HMAC-signed private port | none | A25: `collab` service in `deploy/docker-compose.prod.yml` (384 MB, a 256 MB heap), the `/collab` route in `deploy/caddy/Caddyfile`, `COLLAB_INTERNAL_URL` for app and worker, `connect-src` in `src/lib/security/csp.ts`, the service in `deploy/check-drift.sh`, its memory in the capacity budget. The worker image's bundle gains `collab.mjs`. |
 | Storage and ClamAV | local or S3 (GCS's XML API), clamd 1.4.7 by digest, 1.5 GB, `islestone-uploads` staging volume | the same storage code, `clamav/clamav:1.4` by tag, 3 GB | One ClamAV, pinned by digest (decision 826); the module's staging volume on app and worker; the bucket is inflect's. |
-| Redis | 7.4, `ioredis` 5.11.1, `noeviction` | 7, `ioredis` ^6.1.1, `noeviction`, `maxmemory 256mb` | The module's Redis code (the change-notice hub and the OAuth states' single-use claims) is ported to ioredis 6. Its channels are prefixed `pm:`. The 256 MB ceiling is measured against the module's load before the internal preview (A41). |
+| Redis | 7.4, `ioredis` 5.11.1, `noeviction` | 7, `ioredis` ^6.1.1, `noeviction`, `maxmemory 256mb` | The module's Redis code (the change-notice hub and the OAuth states' single-use claims) is ported to ioredis 6. Its channels are prefixed `pm:`. The 256 MB ceiling was measured against the module's load in A41c: what the module keeps there is its waiting jobs, about 800 bytes each. |
 | Pins | every dependency exact | 159 of 170 ranged | Decision 828, recommended: the module's new dependencies arrive exact (`@hocuspocus/server`, `@hocuspocus/provider`, `yjs`, `@svar-ui/react-gantt`, `@tus/server`, `@uppy/core`, `@uppy/tus`, `pdfjs-dist`, `sharp`, `file-type`, `@dagrejs/dagre`, `write-excel-file`, `diff`), tldraw tightened to exactly 3.15.6; the rest of this repository's ranges are not changed here. |
 | Licence gate | allowlist, exemptions backed by an ADR | `license-checker` denylist | Decision 829. |
 | Provenance | `PROVENANCE.md`, `NOTICE` | `NOTICE` only | The module's third-party material (SVAR, tldraw's exemptions, dagre, PDF.js, the bgOffice dictionary, code copied from MIT projects, pattern-only rows) comes with its rows into a new `PROVENANCE.md` here; the rows for files Islestone copied from this repository do not, since that code is home. |
@@ -1173,7 +1173,7 @@ sub-phases it brings and its rough size.
 | A38 (built, in five parts; Microsoft Teams, its 5.4c, is a later choice) | Slack and comment by email | 5.4 | L |
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 (built, in two parts) | Linear importer (new) | 5.5c | M |
-| A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
+| A41 (built) | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
 
 As built (A1):
@@ -5886,6 +5886,35 @@ As built (A41b, the latency run):
   within. The nearest to their budgets are the board with every column (p50 296 ms of
   250, inside the tolerance), My work (293 of 300) and one item (37 of 50). A change
   of 80 items' state takes 580 ms.
+
+As built (A41c, what Redis, live streams, presence and pages cost; A41 is complete
+with it): `npm run perf:pm-memory -- --shape 10k` (`scripts/pm-perf/memory.ts`)
+measures it through the code the app and the collaboration server run, with the
+browsers in a process of their own. Measured 2026-12-22, Node 22, heap and buffers
+after a collection:
+
+| What | Each | At its cap |
+|---|---|---|
+| Redis: a waiting job that names one record | 792 bytes | no cap of its own; 256 MB hold about 330,000 |
+| Redis: a Slack event remembered for 2 hours; a sign-in state claimed for 10 minutes | 72; 104 bytes | they expire |
+| Redis: the notice subscription | about 25 KB a process | one in each app and collaboration process, whatever the workspaces and tabs |
+| App: a tab's live stream | 15 KiB | 500 a workspace, 7.5 MiB; 2,000 a process, about 30 MiB of its 768 MB heap |
+| Collaboration: a tab alone on an item | 21 to 24 KiB | 600 documents a workspace, 14 MiB of a 480 MB heap |
+| Collaboration: a tab on an item 20 people have open | 10 to 11 KiB | the same 600, 6 MiB |
+| Collaboration: a tab alone on an empty page | 17 KiB | the same 600, 10 MiB |
+| Collaboration: a page's text once loaded | 13 times its stored state | 4 MiB stored, about 51 MiB |
+
+- **Redis holds nothing for an open tab.** Notices are published and never stored,
+  and presence lives in the collaboration server. One notice to 500 streams takes
+  0.1 ms of the app process.
+- **A stream's figure leaves out Next.js's own share of an open request**, which is
+  not measured.
+- **The caps stay.** What they do not bound is the text of all open pages together:
+  nine pages at the 4 MiB cap would fill the collaboration server's heap. Reported.
+- **600 tabs that open at once are partly told to try again**: each document is
+  authorised against the database, and the wait for one of the pool's 25
+  connections passed five seconds. In waves of twenty all opened. It matters when
+  the collaboration server restarts under many tabs.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
