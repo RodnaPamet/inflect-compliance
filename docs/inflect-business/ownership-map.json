@@ -1351,7 +1351,11 @@
     },
     "pm-automation-sweep": {
       "owner": "PM",
-      "note": "Islestone module A35b: ends one workspace's stuck executions and queues its waiting automation events again."
+      "note": "Islestone module A35b: ends one workspace's stuck executions and queues its waiting automation events again; since A36a, first fires its recurring rules."
+    },
+    "pm-automation-date-sweep": {
+      "owner": "PM",
+      "note": "Islestone module A36a: fires one workspace's automation rules on a date that comes today, at 00:20."
     },
     "pm-automation-purge": {
       "owner": "PM",
