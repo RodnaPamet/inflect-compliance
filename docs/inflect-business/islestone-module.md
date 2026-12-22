@@ -1166,7 +1166,7 @@ sub-phases it brings and its rough size.
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 (five parts are built; images inside a page or a canvas, the filed PDF and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
 | A33 (built; files on a result came with A32, the filed PDF and the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
-| A34 (in parts; the core and the equipment library are built) | Electrical design | 4.6 | L |
+| A34 (in parts; the core, the equipment library and the canvas's shapes are built) | Electrical design | 4.6 | L |
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
@@ -4916,6 +4916,38 @@ As built (A34c, the equipment library's page: Islestone's sub-phase 4.6b):
   inspector, and "Update from library", join with the canvas kind; so does Settings,
   Electrical design, whose switch would offer nothing today.
 - **Tests.** `tests/rendered/pm-electrical-equipment.test.tsx`.
+
+As built (A34d, the electrical canvas on the server and in the editor: Islestone's
+sub-phases 4.6a, 4.6d, 4.6e, 4.6f and 4.6h, the parts its shapes need):
+- **A canvas has a kind** (`Page.canvasKind`, `pm."CanvasKind"`; Islestone's decision
+  401): a whiteboard, or an electrical design. It is null on a text page (a CHECK),
+  a whiteboard when nothing names one (a trigger, so the previous image's creates
+  pass during a roll) and never changes (a trigger). `POST /pm/pages` takes
+  `canvasKind`; an electrical design is made only while the workspace's setting is on
+  (409 `ELECTRICAL_DESIGN_OFF`), asked in the create's own transaction. The setting
+  decides nothing about a drawing that exists.
+- **What each kind holds is one table** (`CANVAS_KIND_SHAPES` and
+  `CANVAS_KIND_BINDINGS` in `src/lib/pm/canvas/schema.ts`), read by the browser's
+  binding, a paste, the store path (a refusal is counted as `kind`), a version and the
+  private port (422 `KIND`). A whiteboard keeps its shapes; an electrical design holds
+  symbols, conductors, a title block, array layouts, text, frames and items' shapes.
+- **Canvas schema revision 3** adds the four shapes, a conductor's terminal binding and
+  the drawing's settings on the document record, Islestone's revisions 4 to 10 in one;
+  no record of revision 2 changes (`schema-upgrade.ts`). A terminal binding is kept
+  only on a terminal its symbol has in the drawing's line style, one for each end. A tab
+  opened before the release reads such a canvas and does not write to it until it is
+  reloaded. Islestone's revision 3, images, is not here.
+- **The editor** registers the shapes for both kinds (`src/components/pm/canvas/electrical/`)
+  and gives an electrical design select, hand, text and Frame. Each shape says what it
+  is to a screen reader, in the reader's language. Tidy up orders symbols by their
+  conductors as it does shapes by connectors.
+- **A symbol's work item** is an item mention of the page, as an item's shape is. A
+  title block's designer is never in the page's text, so it is not in the search.
+- **Nothing offers it on a page yet**: the kind's choice, the palette, the inspector, the
+  checks, the tables and Settings, Electrical design are the next part.
+- **Tests.** `tests/integration/pm-canvas-kind.test.ts`,
+  `tests/unit/pm/canvas/electrical-kind.test.ts`,
+  `tests/rendered/pm-electrical-symbols.test.tsx`.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
