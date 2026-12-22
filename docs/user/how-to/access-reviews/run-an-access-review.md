@@ -108,7 +108,7 @@ Closing does this to each person:
 | Decision | What closing does |
 | --- | --- |
 | **{{ui:accessReviews.verdictLabels.CONFIRM}}** | Nothing. Their access stays as it is |
-| **{{ui:accessReviews.verdictLabels.REVOKE}}** | Deactivates their membership. Their record stays in the members list, and they lose access to the workspace. To let them back in, invite them again |
+| **{{ui:accessReviews.verdictLabels.REVOKE}}** | Deactivates their membership. Their record stays in the members list, and they lose access to the workspace, with their line of defence, payroll and bank access and any module role. To let them back in, invite them again |
 | **{{ui:accessReviews.verdictLabels.MODIFY}}** | Gives them the built-in role the reviewer chose. Any custom role they had is removed |
 
 A person whose membership has been removed since the campaign started is skipped.

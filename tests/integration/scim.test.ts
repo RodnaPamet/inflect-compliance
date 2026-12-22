@@ -23,7 +23,10 @@ const mockPrisma = {
     tenantMembership: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
-        findMany: jest.fn(),
+        // Nobody here was given restricted access, a line of defence or a module
+        // role, so ending a membership finds nothing to clear. The clearing is
+        // proven in tests/integration/owner-grants-end-with-the-membership.test.ts.
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn(),
         update: jest.fn(),
         count: jest.fn(),
@@ -52,6 +55,7 @@ const mockPrisma = {
     tenantIdentityProvider: { findFirst: jest.fn() },
     userIdentityLink: { findMany: jest.fn() },
     $transaction: jest.fn(),
+    $executeRawUnsafe: jest.fn().mockResolvedValue(0),
 };
 
 const mockAppendAuditEntry = jest.fn().mockResolvedValue({ id: 'audit-1', entryHash: 'abc', previousHash: null });

@@ -109,7 +109,7 @@ Owners only. In the {{ui:admin.members.colLineOfDefence}} column, choose the lin
 
 Inflect's auditor-agent features read this value. The person who owns an auditor agent must be on the second line, and the auditor's workpapers are reviewed by third-line members. {{ui:admin.members.lineOfDefence.UNDECLARED}} counts as no line at all.
 
-You cannot set your own line; another Owner sets it. If the member owns an auditor agent and the change leaves that agent without an independent owner, the change still goes through, and the confirmation says how many findings were raised.
+You cannot set your own line; another Owner sets it. If the member owns an auditor agent and the change leaves that agent without an independent owner, the change still goes through, and the confirmation says how many findings were raised. Deactivating or removing a member who owns an auditor agent raises the same finding.
 
 ### Sign a member out of a device
 
@@ -134,6 +134,7 @@ Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the 
 - Every invite, revoked invite, role change, custom-role change, line-of-defence change, deactivation, removal and revoked session is recorded in the workspace's audit log, naming who made it. Open it from **{{ui:admin.auditLog}}** on the {{ui:admin.title}} page.
 - An invite lasts 7 days and works once. When your colleague accepts it, they appear in the members table as **ACTIVE** with the invite's role.
 - A deactivated member loses access the next time they open a page or take an action. To let them back in, invite them again. They return with the role you choose in the invite, and with any custom role they carried before. That custom role, not the invite's role, then decides what they can do, so the invite is refused if it grants permissions you do not have. If they were an Admin carrying a custom role only an Admin member can carry, invite them as an Admin, or the invite is refused.
+- What an Owner or Admin gave the member beyond their role does not come back with them: their line of defence, their payroll and bank access, and any role in a module, such as a project management role. All three are cleared when the member is deactivated, and also when your company directory or an access review ends their access. The audit log entry says what was cleared. Give the member what they still need once they are back.
 - A removed member's Inflect account is not deleted, only their place in this workspace. To bring them back, invite them again.
 - Deactivating or removing a member does not revoke the API keys they created. A key of theirs that is bound to an agent stops working. Their other keys keep working until someone revokes them on the {{ui:admin.nav.apiKeys}} page.
 

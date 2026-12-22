@@ -119,6 +119,8 @@ jest.mock('@/lib/prisma', () => ({
                 const tx = {
                     tenant: { update: (...a: unknown[]) => update(...a) },
                     tenantMembership: {
+                        // Nobody here was given restricted access, a line of defence or a module role.
+                        findMany: jest.fn().mockResolvedValue([]),
                         updateMany: (...a: unknown[]) => membershipUpdateMany(...a),
                         deleteMany: (...a: unknown[]) => membershipDeleteMany(...a),
                     },

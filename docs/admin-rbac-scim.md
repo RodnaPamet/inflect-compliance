@@ -187,6 +187,12 @@ nothing is *not* refused — a full IdP sync re-pushes it every cycle.
 - SCIM `DELETE` or `PATCH active=false` → membership `DEACTIVATED`; for a person
   who has been invited and has not joined, the invitation is withdrawn
 - User loses tenant access immediately
+- What a person was given beyond their role is cleared with the membership, in
+  the same transaction: `restrictedAccess`, `lineOfDefence` and their
+  `TenantModuleRole` rows. The audit row names what was cleared
+  (`detailsJson.standingCleared`), and reactivation brings none of it back. If
+  the person owned an auditor agent, each ACTIVE one raises an independence
+  finding (`usecases/membership-standing.ts`)
 - Historical records preserved (audit trail, task ownership, evidence)
 - Re-provisioning the same user reactivates their membership — unless it is a
   protected membership (see above). A member who was **removed** on

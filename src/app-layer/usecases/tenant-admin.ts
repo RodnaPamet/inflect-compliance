@@ -55,6 +55,13 @@ import {
 } from './custom-roles';
 import { lockTenantOwners } from './tenant-owner-lock';
 import { runMemberRemovalHooks } from './member-removal-hooks';
+import { lockAuditorIndependence } from './auditor-independence';
+import {
+    clearStandingInTx,
+    readStandingInTx,
+    reportAuditorsOfEndedMembersInTx,
+    standingClearedDetails,
+} from './membership-standing';
 
 // Safety cap on the two whole-tenant membership scans below. Both feed
 // surfaces that legitimately want every member (the admin roster, and the
@@ -543,7 +550,9 @@ export async function deactivateTenantMember(
     assertCanManageMembers(ctx);
 
     return runInTenantContext(ctx, async (db) => {
-        // First, before the membership is read and the owners counted (#5388).
+        // First, before the owner lock: the member may own an auditor agent.
+        await lockAuditorIndependence(db, ctx);
+        // Then before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await findActiveMembership(db, ctx, input.membershipId);
 
@@ -580,6 +589,8 @@ export async function deactivateTenantMember(
             },
             include: { user: { select: { id: true, name: true, email: true } } },
         });
+        // What was given to this membership ends with it, and the row says so.
+        const cleared = await clearStandingInTx(db, { tenantId: ctx.tenantId, userId: membership.userId });
 
         await logEvent(db, ctx, {
             action: 'MEMBER_DEACTIVATED',
@@ -597,8 +608,10 @@ export async function deactivateTenantMember(
                 // (`readErasureWorkspaces`, TARGET_RECORD). `entityId` is the
                 // membership, which no longer names anybody once it is gone.
                 targetUserId: membership.userId,
+                ...standingClearedDetails(cleared[0]),
             },
         });
+        await reportAuditorsOfEndedMembersInTx(db, ctx, cleared);
 
         return deactivated;
     });
@@ -620,7 +633,9 @@ export async function removeTenantMember(
     assertCanManageMembers(ctx);
 
     return runInTenantContext(ctx, async (db) => {
-        // First, before the membership is read and the owners counted (#5388).
+        // First, before the owner lock: the member may own an auditor agent.
+        await lockAuditorIndependence(db, ctx);
+        // Then before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await db.tenantMembership.findFirst({
             where: {
@@ -672,6 +687,9 @@ export async function removeTenantMember(
             membershipId: membership.id,
         });
 
+        // Deleting the row takes what was given to it; the audit row says what.
+        const ended = await readStandingInTx(db, { tenantId: ctx.tenantId, userId: membership.userId });
+
         await db.tenantMembership.delete({
             where: { id: input.membershipId },
         });
@@ -694,8 +712,10 @@ export async function removeTenantMember(
                 // The person, by id (#5940): the membership row this names is
                 // deleted, so without it nothing ties the removal to them.
                 targetUserId: membership.userId,
+                ...standingClearedDetails(ended[0]),
             },
         });
+        await reportAuditorsOfEndedMembersInTx(db, ctx, ended);
 
         return { id: membership.id, userId: membership.userId };
     });

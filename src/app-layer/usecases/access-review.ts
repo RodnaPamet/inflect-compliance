@@ -58,6 +58,13 @@ import { assertMayGrantBuiltInRole, grantBeyondHolder } from '../policies/role-g
 import { logEvent } from '../events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { lockTenantOwners } from './tenant-owner-lock';
+import { lockAuditorIndependence } from './auditor-independence';
+import {
+    clearStandingInTx,
+    reportAuditorsOfEndedMembersInTx,
+    standingClearedDetails,
+    type HeldStanding,
+} from './membership-standing';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { AppError, badRequest, forbidden, notFound, ConflictError } from '@/lib/errors/types';
 import { ZodError } from 'zod';
@@ -853,7 +860,10 @@ export async function closeAccessReview(
     // Phase 1 — execute decisions + flip status. All inside one
     // tenant context so RLS is in effect for every statement.
     const phase1 = await runInTenantContext(ctx, async (db) => {
-        // The tenant's owner lock, first (#5388): the live-OWNER count below
+        // The auditor-independence lock first: a REVOKE may end the membership
+        // of somebody who owns an auditor agent.
+        await lockAuditorIndependence(db, ctx);
+        // Then the tenant's owner lock (#5388): the live-OWNER count below
         // must read the committed result of any concurrent owner change, and
         // taking it before any row keeps the lock order the trigger and the
         // member usecases use, so a close never deadlocks with them.
@@ -1120,6 +1130,7 @@ export async function closeAccessReview(
         }
 
         const executions: DecisionExecutionResult[] = [];
+        const ended: HeldStanding[] = [];
         const now = new Date();
 
         for (const d of decisions) {
@@ -1128,6 +1139,8 @@ export async function closeAccessReview(
 
             let outcome: ExecutionOutcome;
             const auditMutation: Record<string, unknown> = {};
+            // What a REVOKE cleared with the membership, for its audit row.
+            let cleared: HeldStanding[] = [];
 
             if (!d.membership) {
                 outcome = 'SKIPPED_STALE';
@@ -1142,6 +1155,8 @@ export async function closeAccessReview(
                             deactivatedAt: now,
                         },
                     });
+                    cleared = await clearStandingInTx(db, { tenantId: ctx.tenantId, userId: d.membership.userId });
+                    ended.push(...cleared);
                     outcome = 'EXECUTED';
                     auditMutation.fromStatus = d.membership.status;
                     auditMutation.toStatus = 'DEACTIVATED';
@@ -1217,6 +1232,7 @@ export async function closeAccessReview(
                     // resolves `targetUserId` while the person exists.
                     summary: `Closeout executed ${d.decision} → ${outcome}`,
                     targetUserId: d.subjectUserId,
+                    ...standingClearedDetails(cleared[0]),
                     after: {
                         accessReviewId,
                         decision: d.decision,
@@ -1234,6 +1250,8 @@ export async function closeAccessReview(
                 outcome,
             });
         }
+
+        await reportAuditorsOfEndedMembersInTx(db, ctx, ended);
 
         // Flip the campaign status. evidenceFileRecordId is set in
         // phase 2 so a PDF failure doesn't prevent the close.

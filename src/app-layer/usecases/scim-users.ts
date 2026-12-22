@@ -52,6 +52,7 @@
  *    this workspace may act for (`@/lib/auth/membership-agreement`).
  */
 import prisma from '@/lib/prisma';
+import { runInTenantContext } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
 import { logger } from '@/lib/observability/logger';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -73,8 +74,16 @@ import {
     readScimBoolean,
     type NormalisedScimPatchOperation,
 } from '@/lib/scim/patch';
+import { buildSystemContext } from '../context-system';
 import { emitScimAudit } from '../events/scim-audit';
 import { notifyOwnersOfScimAiAdminDeprovision } from '../notifications/scim-deprovision';
+import { lockAuditorIndependence } from './auditor-independence';
+import {
+    clearStandingInTx,
+    reportAuditorsOfEndedMembersInTx,
+    standingClearedDetails,
+    type HeldStanding,
+} from './membership-standing';
 import {
     changeInvitedScimUser,
     findScimInviteById,
@@ -421,14 +430,11 @@ export async function scimCreateUser(
             }
 
             if (mayReactivate) {
-                await prisma.tenantMembership.update({
-                    where: { id: existingMembership.id },
-                    data: { status: 'ACTIVE', deactivatedAt: null },
-                });
+                const cleared = await writeMembershipStatus(ctx, existingMembership, 'ACTIVE', null);
 
                 await emitScimAudit(ctx.tenantId, 'SCIM_USER_REACTIVATED', existingUser.id, {
                     previousStatus: existingMembership.status, role: existingMembership.role,
-                    tokenLabel: ctx.tokenLabel,
+                    tokenLabel: ctx.tokenLabel, ...standingClearedDetails(cleared),
                 });
 
                 logger.info('SCIM reactivated existing user', { component: 'scim', userId: existingUser.id });
@@ -660,6 +666,7 @@ export async function scimPatchUser(
     }
 
     // Apply membership status update
+    let cleared: HeldStanding | undefined;
     if (statusUpdate) {
         // Only a REAL transition is refused. A full IdP sync re-pushes
         // `active: true` for every user every cycle; 403-ing that on an ADMIN
@@ -669,13 +676,12 @@ export async function scimPatchUser(
             assertScimMayWrite(membership, 'patch:active', userId, ctx.tenantId);
         }
         const deactivatedAt = new Date();
-        await prisma.tenantMembership.update({
-            where: { id: membership.id },
-            data: {
-                status: statusUpdate,
-                ...(statusUpdate === 'DEACTIVATED' ? { deactivatedAt } : { deactivatedAt: null }),
-            },
-        });
+        cleared = await writeMembershipStatus(
+            ctx,
+            membership,
+            statusUpdate,
+            statusUpdate === 'DEACTIVATED' ? deactivatedAt : null,
+        );
         if (statusUpdate === 'DEACTIVATED') {
             await noticeAiAdminDeprovision(ctx.tenantId, membership, deactivatedAt);
         }
@@ -699,6 +705,7 @@ export async function scimPatchUser(
         previousStatus: membership.status,
         newStatus: statusUpdate || membership.status,
         tokenLabel: ctx.tokenLabel,
+        ...standingClearedDetails(cleared),
     });
 
     // Attribute NAMES only (#5318). The audit row holds names only too for the
@@ -709,6 +716,38 @@ export async function scimPatchUser(
     });
 
     return scimGetUser(ctx, resourceId, baseUrl);
+}
+
+/**
+ * Write a membership's status, and clear what was given to the membership when
+ * that ends it or brings it back (`usecases/membership-standing.ts`). Answers
+ * with what was cleared, for the audit row.
+ *
+ * A push that repeats ACTIVE for an active member ends and brings back
+ * nothing, so it stays the one write it always was: a full directory sync
+ * sends one for everybody, every cycle.
+ */
+async function writeMembershipStatus(
+    ctx: ScimContext,
+    membership: { id: string; userId: string; status: string },
+    status: 'ACTIVE' | 'DEACTIVATED',
+    deactivatedAt: Date | null,
+): Promise<HeldStanding | undefined> {
+    const write = { where: { id: membership.id }, data: { status, deactivatedAt } };
+    if (status === 'ACTIVE' && membership.status === 'ACTIVE') {
+        await prisma.tenantMembership.update(write);
+        return undefined;
+    }
+    const { tenantId } = ctx;
+    const systemCtx = buildSystemContext({ tenantId, job: 'scim' });
+    return runInTenantContext(systemCtx, async (db) => {
+        // First, before any row: the member may own an auditor agent.
+        await lockAuditorIndependence(db, systemCtx);
+        await db.tenantMembership.update(write);
+        const cleared = await clearStandingInTx(db, { tenantId, userId: membership.userId });
+        if (status === 'DEACTIVATED') await reportAuditorsOfEndedMembersInTx(db, systemCtx, cleared);
+        return cleared[0];
+    });
 }
 
 /**
@@ -798,16 +837,16 @@ export async function scimPutUser(
     await writeAccountName(ctx, membership, sentName(input) ?? input.userName.split('@')[0], 'put:profile');
 
     const newStatus = input.active === false ? 'DEACTIVATED' : 'ACTIVE';
+    let cleared: HeldStanding | undefined;
     if (membership.status !== newStatus) {
         assertScimMayWrite(membership, 'put:active', userId, ctx.tenantId);
         const deactivatedAt = new Date();
-        await prisma.tenantMembership.update({
-            where: { id: membership.id },
-            data: {
-                status: newStatus,
-                ...(newStatus === 'DEACTIVATED' ? { deactivatedAt } : { deactivatedAt: null }),
-            },
-        });
+        cleared = await writeMembershipStatus(
+            ctx,
+            membership,
+            newStatus,
+            newStatus === 'DEACTIVATED' ? deactivatedAt : null,
+        );
         if (newStatus === 'DEACTIVATED') {
             await noticeAiAdminDeprovision(ctx.tenantId, membership, deactivatedAt);
         }
@@ -827,7 +866,7 @@ export async function scimPutUser(
     const auditAction = newStatus === 'DEACTIVATED' ? 'SCIM_USER_DEACTIVATED' : 'SCIM_USER_UPDATED';
     await emitScimAudit(ctx.tenantId, auditAction, userId, {
         active: input.active, previousStatus: membership.status,
-        tokenLabel: ctx.tokenLabel,
+        tokenLabel: ctx.tokenLabel, ...standingClearedDetails(cleared),
     });
 
     return scimGetUser(ctx, resourceId, baseUrl);
@@ -850,16 +889,14 @@ export async function scimDeleteUser(ctx: ScimContext, resourceId: string): Prom
     assertScimMayWrite(membership, 'delete', userId, ctx.tenantId);
 
     const deactivatedAt = new Date();
-    await prisma.tenantMembership.update({
-        where: { id: membership.id },
-        data: { status: 'DEACTIVATED', deactivatedAt },
-    });
+    const cleared = await writeMembershipStatus(ctx, membership, 'DEACTIVATED', deactivatedAt);
     await noticeAiAdminDeprovision(ctx.tenantId, membership, deactivatedAt);
 
     await emitScimAudit(ctx.tenantId, 'SCIM_USER_DEACTIVATED', userId, {
         previousStatus: membership.status,
         method: 'DELETE',
         tokenLabel: ctx.tokenLabel,
+        ...standingClearedDetails(cleared),
     });
 
     logger.info('SCIM deactivated user', { component: 'scim', userId, tenantId: ctx.tenantId });

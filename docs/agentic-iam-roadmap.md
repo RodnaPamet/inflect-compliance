@@ -897,8 +897,10 @@ auditee (rule 8).
   setting their own line. Every change writes a hash-chained
   `MEMBER_LINE_OF_DEFENCE_CHANGED` row with the line before and after; setting
   the same value writes nothing. ADMIN and `AI_ADMIN` are refused, and no API
-  key carries the key. Every membership-creating path leaves the line NULL. It
-  is API surface only: the members page does not show it.
+  key carries the key. Every membership-creating path leaves the line NULL, and
+  ending or bringing back a membership clears it (`clearLinesOfDefenceInTx`,
+  called by `usecases/membership-standing.ts`), named in the act's audit row. An
+  OWNER sets it on the members page.
 - **An auditor agent.** `RegisteredAgent.isAuditor` marks an agent that
   re-performs procedures. Every other agent that is not RETIRED and not
   soft-deleted is an audited agent, DRAFT and SUSPENDED included. An agent is
@@ -915,15 +917,16 @@ auditee (rule 8).
   author.
 - **A later break raises a finding.** A completed ownership transfer,
   registering an agent (through any path, the intake included) to an auditor's
-  owner, unmarking another auditor of the same owner, and an OWNER moving the
-  owner's line each reconcile the ACTIVE auditors of the owner concerned. A
+  owner, unmarking another auditor of the same owner, an OWNER moving the
+  owner's line, and the end of an owner's membership that had a line each reconcile the ACTIVE auditors of the owner concerned. A
   break opens one HIGH `NONCONFORMITY` finding per auditor (`sourceKind`
   `AUDITOR_INDEPENDENCE`, `sourceRef` the agent id), or reopens a closed one. It
   does not suspend the auditor or refuse the change, and it closes nothing when
   the break is fixed: closing is a person's act. Every path that can make or
   break independence takes a per-tenant advisory lock first, and the trigger
   takes the same key, so a concurrent activation and registration serialise.
-  An owner who leaves is the owner-orphan pass's case, not this one.
+  Stopping the agents of an owner who has left stays the owner-orphan pass's
+  act; the finding stops nothing.
 - **The workpaper record.** `AuditWorkpaper`, in
   `prisma/schema/audit-workflow.prisma`, holds what the catalogue says a
   workpaper records, as codes, identifiers and counts, with no free-text

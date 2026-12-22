@@ -1332,6 +1332,15 @@ new tenant-membership creation path).
   `tests/guards/membership-restricted-access-single-writer.test.ts` holds the
   writer. A later phase's restricted key joins the same list and CHECK; it never
   becomes a role default. The custom-role grid offers none of them.
+- **What was given to a membership ends with it**: `restrictedAccess`,
+  `lineOfDefence` and its `TenantModuleRole` rows, which no role brings.
+  Whatever ends a membership (members page, SCIM, access-review close, the
+  organization's fan-in, a firm's unassign or handover, a workspace's removal)
+  or brings one back clears them in the same transaction and names them in its
+  audit row (`standingCleared`), through `usecases/membership-standing.ts`; each
+  one-writer file holds a clear-only function that only that module calls. Take
+  `lockAuditorIndependence` first, before the owner lock.
+  `tests/guards/ended-membership-clears-its-standing.test.ts` lists every such act.
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:
@@ -3201,7 +3210,8 @@ auditor is not the auditee". Five rules, each held by a test:
   caller inserts around it; the trigger `registered_agent_auditor_independence`
   backs all three. DRAFT and SUSPENDED agents are audited agents. Every LATER
   break — transfer completion, an agent registered to the owner, an auditor
-  unmarked, the owner's line moved — raises one HIGH finding per auditor
+  unmarked, the owner's line moved, the owner's membership ended — raises one
+  HIGH finding per auditor
   (`sourceKind = AUDITOR_INDEPENDENCE`) and never suspends or refuses. Do not
   turn the finding into a refusal: it would block an accountability handover two
   people agreed.

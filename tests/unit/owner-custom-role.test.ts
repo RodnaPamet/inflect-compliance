@@ -431,6 +431,8 @@ describe('invites redeemed as OWNER onto a membership carrying a custom role', (
             tenantMembership: {
                 findUnique: jest.fn().mockResolvedValue({ role: 'EDITOR', customRoleId: existingCustomRoleId }),
                 upsert: jest.fn().mockResolvedValue({ id: 'm-1' }),
+                // Nothing was given to this membership, so the redemption clears nothing.
+                findMany: jest.fn().mockResolvedValue([]),
             },
             // The carriage check reads the custom role (2026-10-30); a READER-based one breaks nothing.
             tenantCustomRole: {

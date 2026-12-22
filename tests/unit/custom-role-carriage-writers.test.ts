@@ -536,6 +536,8 @@ describe('BEHAVIOUR — invites', () => {
             tenantMembership: {
                 findUnique: jest.fn().mockResolvedValue(existing),
                 upsert: jest.fn().mockResolvedValue({ id: 'm-1' }),
+                // Nothing was given to this membership, so the redemption clears nothing.
+                findMany: jest.fn().mockResolvedValue([]),
             },
             tenantCustomRole: customRoleTable(),
             tenant: { findUnique: jest.fn().mockResolvedValue({ slug: 'acme' }) },

@@ -31,6 +31,8 @@ import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import type { OrgContext } from '../types';
 import { lockTenantOwners } from './tenant-owner-lock';
+import { lockAuditorIndependenceAcross } from './auditor-independence';
+import { readStandingInTx, reportAuditorsAcrossInTx, standingClearedDetails } from './membership-standing';
 import { BUILT_IN_SCOPE_REFUSAL } from '@/lib/roles';
 
 /** The workspace role a firm's staff hold on a client (decision 7). */
@@ -185,10 +187,17 @@ export async function assignStaffToClient(ctx: OrgContext, tenantId: string, use
 export async function unassignStaffFromClient(ctx: OrgContext, tenantId: string, userId: string): Promise<void> {
     assertMayManageClientTeam(ctx);
     await readClient(prisma, ctx, tenantId);
-    const removed = await prisma.tenantMembership.deleteMany({
-        where: { tenantId, userId, role: FIRM_STAFF_CLIENT_ROLE, provisionedByOrgId: ctx.organizationId },
+    const ended = await prisma.$transaction(async (tx) => {
+        // First, before any row: they may own an auditor agent there.
+        await lockAuditorIndependenceAcross(tx, [tenantId]);
+        const held = await readStandingInTx(tx, { tenantId, userId });
+        const removed = await tx.tenantMembership.deleteMany({
+            where: { tenantId, userId, role: FIRM_STAFF_CLIENT_ROLE, provisionedByOrgId: ctx.organizationId },
+        });
+        if (removed.count === 0) throw notFound('That person is not assigned to this client.');
+        await reportAuditorsAcrossInTx(tx, ctx.requestId, held);
+        return held;
     });
-    if (removed.count === 0) throw notFound('That person is not assigned to this client.');
     await appendAuditEntry({
         tenantId,
         userId: ctx.userId,
@@ -201,6 +210,7 @@ export async function unassignStaffFromClient(ctx: OrgContext, tenantId: string,
             targetUserId: userId,
             role: FIRM_STAFF_CLIENT_ROLE,
             organizationId: ctx.organizationId,
+            ...standingClearedDetails(ended[0]),
         },
     });
 }

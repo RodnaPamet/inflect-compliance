@@ -60,6 +60,22 @@ jest.mock('@/lib/auth/membership-agreement', () => ({
     readPersonReach: async () => 'EVERYWHERE',
 }));
 
+// A status change runs in a transaction of its own workspace, which also clears
+// what was given to the membership. That is proven against the database in
+// tests/integration/owner-grants-end-with-the-membership.test.ts; here nobody
+// was given anything, and the status write is the same spied delegate.
+jest.mock('@/lib/db-context', () => ({
+    ...jest.requireActual('@/lib/db-context'),
+    runInTenantContext: async (_ctx: unknown, fn: (tx: unknown) => unknown) =>
+        fn({
+            $executeRawUnsafe: async () => 0,
+            tenantMembership: {
+                update: jest.requireMock('@/lib/prisma').default.tenantMembership.update,
+                findMany: async () => [],
+            },
+        }),
+}));
+
 jest.mock('@/lib/audit/audit-writer', () => ({ appendAuditEntry: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/notifications/notification-bus', () => ({
     publishNotificationEvent: (...args: unknown[]) => mockPublish(...args),

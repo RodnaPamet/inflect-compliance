@@ -40,6 +40,7 @@ import { getBillingMode, type Plan } from '@/lib/billing/entitlements';
 import { recordTenantDeleted } from '@/lib/observability/business-metrics';
 import { appendAuditEntryWithin } from '@/lib/audit/audit-writer';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
+import { clearStandingInTx, clearedCodes } from './membership-standing';
 
 export interface CreateTenantUnderOrgInput {
     name: string;
@@ -304,6 +305,11 @@ export async function deleteTenantUnderOrg(
             where: { tenantId: tenant.id, status: { in: ['ACTIVE', 'INVITED'] } },
             data: { status: 'DEACTIVATED', deactivatedAt: revokedAt },
         });
+        // What was given to a membership ends with it, so a workspace restored
+        // by hand comes back with none of it. The row below names, by user id,
+        // what each person held. No auditor agent is reported: the workspace
+        // its finding would be read in is gone.
+        const ended = await clearStandingInTx(tx, { tenantId: tenant.id });
 
     /*
         THIRD: invalidate every affected session (#3166).
@@ -448,6 +454,9 @@ export async function deleteTenantUnderOrg(
                 revokedMemberships: revokedMemberships.count,
                 disabledConnections: disabledConnections.count,
                 revokedScimTokens: revokedScimTokens.count,
+                ...(ended.length > 0
+                    ? { standingCleared: ended.map((held) => ({ userId: held.userId, ...clearedCodes(held) })) }
+                    : {}),
             },
             requestId: ctx.requestId,
         });

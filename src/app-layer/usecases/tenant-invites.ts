@@ -57,6 +57,7 @@ import {
     releaseInviteReservationsInTx,
     reserveInviteSeatsInTx,
 } from './module-seats';
+import { clearStandingInTx, standingClearedDetails } from './membership-standing';
 
 // ─── Constants ──────────────────────────────────────────────────────
 
@@ -1181,6 +1182,7 @@ async function finalizeInviteRedemption(
                 alreadyActive: true,
                 grantId: null,
                 seatsClaimed,
+                cleared: [],
             };
         }
 
@@ -1214,6 +1216,12 @@ async function finalizeInviteRedemption(
                 );
             }
         }
+
+        // Somebody coming back holds what this invitation says. What was given
+        // to the membership before it ended was cleared then; this clears a
+        // grant that overtook the end, and before the write, because a confined
+        // role may hold none of it.
+        const cleared = current ? await clearStandingInTx(tx, { tenantId: invite.tenantId, userId }) : [];
 
         const membership = await tx.tenantMembership.upsert({
             where: {
@@ -1280,6 +1288,7 @@ async function finalizeInviteRedemption(
             role: invite.role as Role,
             slug: tenant.slug,
             alreadyActive: false,
+            cleared,
         };
     });
 
@@ -1294,6 +1303,7 @@ async function finalizeInviteRedemption(
             category: 'entity_lifecycle',
             entityName: 'TenantMembership',
             operation: txResult.alreadyActive ? 'updated' : 'created',
+            ...standingClearedDetails(txResult.cleared[0]),
             after: {
                 status: 'ACTIVE',
                 role: txResult.role,

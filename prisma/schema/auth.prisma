@@ -1147,7 +1147,8 @@ model TenantMembership {
   /// membership that is not their own, behind a literal
   /// `requirePermission('admin.owner_management')`, and every change writes an
   /// audit row. A line its holder declared would be a claim, not a control.
-  /// Every membership-creating path leaves it NULL.
+  /// Every membership-creating path leaves it NULL, and ending or bringing
+  /// back a membership clears it (`usecases/membership-standing.ts`).
   lineOfDefence              LineOfDefence?
   /// A Client's level (Infleqt Audit 2b, #6232): set exactly when `role` is
   /// `CLIENT`, NULL on every other membership. CHECK
@@ -1180,7 +1181,8 @@ model TenantMembership {
   /// Empty on every new membership. Written by ONE seam,
   /// `setMembershipRestrictedAccess`
   /// (`src/app-layer/usecases/membership-restricted-access.ts`): an OWNER in
-  /// person, and every change writes an audit row. CHECKs
+  /// person, and every change writes an audit row. Ending or bringing back a
+  /// membership empties it (`usecases/membership-standing.ts`). CHECKs
   /// "TenantMembership_restricted_access_known" (only those keys) and
   /// "TenantMembership_restricted_access_not_confined" (none on an External
   /// auditor or a Client), which Prisma does not model.

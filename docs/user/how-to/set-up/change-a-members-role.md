@@ -44,7 +44,7 @@ Deactivating ends a member's access but keeps their record on the page.
 1. Click the three-dot menu at the end of the member's row.
 2. Click **{{ui:admin.members.deactivate}}**, then click **{{ui:admin.members.deactivate}}** again in the dialog that names the member.
 
-Their status changes to **DEACTIVATED**. They lose access the next time they open a page or take an action. To let them back in, invite them again. They return with the role you choose in the invite, and with any custom role they had before. That custom role, not the invite's role, then decides what they can do. Check it after they return, and remove it if they should have the invite's role alone.
+Their status changes to **DEACTIVATED**. They lose access the next time they open a page or take an action. To let them back in, invite them again. They return with the role you choose in the invite, and with any custom role they had before. That custom role, not the invite's role, then decides what they can do. Check it after they return, and remove it if they should have the invite's role alone. Their line of defence, their payroll and bank access and any role in a module are cleared when you deactivate them. They do not come back with the invite, so give them again if the member still needs them.
 
 ## Remove a member
 
