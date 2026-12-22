@@ -60,6 +60,7 @@ page	admin/pm/teams	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/teams/[teamId]	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/work-item-types	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/work-item-types/[typeId]	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/work-item-types/[typeId]/review-steps	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/working-calendars	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/working-calendars/[teamId]	-	REFUSE	REFUSE	REFUSE
 page	admin/privacy	-	ADMIT	ADMIT	ADMIT
