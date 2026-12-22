@@ -30514,6 +30514,13 @@
         "startTimer": "Start timer",
         "stopTimer": "Stop timer",
         "discarded": "The timer ran under 30 seconds and was discarded.",
+        "stopFull": {
+          "title": "The day is full",
+          "record": "Record fewer minutes",
+          "discard": "Discard the timer",
+          "invalid": "Enter between 1 minute and {most}.",
+          "nothingLeft": "Your timer is still on. Discard it, or make room by changing another entry of that day."
+        },
         "add": "Add time",
         "edit": "Change",
         "editNamed": "Change the entry of {spent}",
