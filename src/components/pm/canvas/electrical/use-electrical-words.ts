@@ -12,10 +12,12 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { TITLE_BLOCK_FIELDS, type TitleBlockField } from '@/lib/pm/electrical/spec';
 
 import type { ElectricalWords } from './electrical-tldraw';
+import { symbolItemTitle, type ElectricalTranslator } from './table-words';
 
 export function useElectricalWords(): RefObject<ElectricalWords> {
     const t = useTranslations('modules.pm.electrical');
     const words = (): ElectricalWords => ({
+        itemTitle: (props) => symbolItemTitle(t as unknown as ElectricalTranslator, props),
         symbol: (symbol) => t(`symbols.${symbol}`),
         conductor: t('inspector.conductor'),
         titleBlock: t('titleBlock.heading'),
