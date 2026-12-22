@@ -26,8 +26,8 @@ export interface SlackCallback {
     purpose: ChatOAuthPurpose;
     cookieName: string;
     permission: 'pm_integrations.manage' | 'pm_work_items.view';
-    /** The page of the workspace the browser goes back to. */
-    page: string;
+    /** The page the browser goes back to, in the workspace of this slug. */
+    page: (tenantSlug: string) => string;
     complete: (ctx: RequestContext, req: NextRequest, code: string, sealed: ChatOAuthState) => Promise<ChatCallbackOutcome>;
 }
 
@@ -37,9 +37,9 @@ export async function answerSlackCallback(req: NextRequest, { purpose, cookieNam
     if (!sealed || !chatStateMatches(req.nextUrl.searchParams.get('state'), sealed)) {
         logger.warn('slack callback refused: state missing or mismatched', { component: 'pm-chat', purpose, hasCookie: req.cookies.has(cookieName) });
         // An unverified state names no workspace to go back to.
-        return back(sealed ? `/t/${sealed.tenantSlug}${page}` : '/tenants', 'failed');
+        return back(sealed ? page(sealed.tenantSlug) : '/tenants', 'failed');
     }
-    const home = `/t/${sealed.tenantSlug}${page}`;
+    const home = page(sealed.tenantSlug);
     const handler = requirePermission<{ tenantSlug: string }>(permission, async (request, _args, ctx) => {
         const about = { component: 'pm-chat', purpose, tenantId: ctx.tenantId };
         if (ctx.userId !== sealed.userId) {

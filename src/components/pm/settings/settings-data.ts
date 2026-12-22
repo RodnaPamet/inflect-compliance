@@ -127,6 +127,7 @@ export const PM_SETTINGS_PAGES = {
     intake: '/admin/pm/intake',
     recipientLists: '/admin/pm/recipient-lists',
     calendarSync: '/admin/pm/calendar-sync',
+    chat: '/admin/pm/chat',
     timeTracking: '/admin/pm/time-tracking',
     files: '/admin/pm/files',
     webhooks: '/admin/pm/webhooks',

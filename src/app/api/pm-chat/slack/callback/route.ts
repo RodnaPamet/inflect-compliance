@@ -20,7 +20,7 @@ export const GET = withApiErrorHandling(
             purpose: 'connect',
             cookieName: CHAT_CONNECT_STATE_COOKIE,
             permission: 'pm_integrations.manage',
-            page: '/admin/pm/chat',
+            page: (slug) => `/t/${slug}/admin/pm/chat`,
             complete: (ctx, request, code) => completeSlackConnect(ctx, { code, redirectUri: slackRedirectUri(request, SLACK_INSTALL_CALLBACK_PATH) }),
         }),
     ),
