@@ -64,6 +64,7 @@ const SURFACES: ReadonlyArray<[string, string, (n: number) => Shape]> = [
     ['the vendor questionnaire API, whatever id is named', '203.0.113.16', (n) => ({
         path: `/api/vendor-assessment/id-${n}`,
     })],
+    ['a PM public form page, whatever form is named', '203.0.113.18', (n) => ({ path: `/pm-forms/${String(n).padStart(22, 'a')}` })],
     ['a PM public form submit, whatever form is named', '203.0.113.19', (n) => ({
         method: 'POST', path: `/api/pm-intake/forms/${String(n).padStart(22, 'a')}`,
     })],

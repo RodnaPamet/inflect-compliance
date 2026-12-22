@@ -47,6 +47,13 @@ const PUBLIC_PATH_PREFIXES = [
     // with one 404. Middleware edge-rate-limits this prefix per address
     // BEFORE this allow.
     '/crm-booking/',
+    // Islestone module A9b2 — a public PM intake form (`/pm-forms/<publicId>`)
+    // and a requester's confirmation page (`/pm-forms/confirm/<token>`). Both
+    // read no session. The form page asks `resolvePublicIntakeForm`, which
+    // answers one 404 for every form that is not open to the public; the
+    // confirmation page reads nothing. Metered first
+    // (`pmPublicIntakeRateKey`).
+    '/pm-forms/',
     // Trust Center — INTENTIONALLY public, unauthenticated compliance page at
     // /trust/<slug>. The page reads ONLY the curated TrustCenter row (enabled
     // ones), never tenant data. Middleware edge-rate-limits /trust/ BEFORE
@@ -142,15 +149,15 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
 
 /**
  * The edge's read-tier key for a PM public intake path (Islestone module A9b), or
- * `null` for any other path: `pmintakeform` for a form's submit,
- * `pmintakeconfirm` for the confirmation. Both are fixed words, so the
+ * `null` for any other path: `pmintakeform` for a form's page and its submit,
+ * `pmintakeconfirm` for the confirmation page and its POST. Both are fixed words, so the
  * budget is the address's: a form's id and the emailed token are text the caller
  * typed, and a key that carried one would open a fresh budget for each value sent
  * (Islestone keys a form by its id too).
  */
 export function pmPublicIntakeRateKey(pathname: string): string | null {
-    if (pathname === '/api/pm-intake/confirm') return 'pmintakeconfirm';
-    return pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/') ? 'pmintakeform' : null;
+    if (pathname === '/api/pm-intake/confirm' || pathname.startsWith('/pm-forms/confirm/')) return 'pmintakeconfirm';
+    return pathname.startsWith('/pm-forms/') || pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/') ? 'pmintakeform' : null;
 }
 
 /**
