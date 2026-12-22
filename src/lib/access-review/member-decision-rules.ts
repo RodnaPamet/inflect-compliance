@@ -26,6 +26,8 @@
  *      their own access is the segregation-of-duties failure an access review
  *      exists to catch, so that row waits for somebody else: another OWNER or
  *      ADMIN, or the reviewer when the subject is an admin acting as backup.
+ *      Connected-app and legacy campaigns hold this rule too, for an account
+ *      known to be the decider's (`usecases/access-review-own-account.ts`).
  *
  * Each is refused at submission where the decision alone shows it (1, 3, 5 —
  * recording, and discarding, a verdict on one's own row), and at close for

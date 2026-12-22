@@ -25,6 +25,7 @@ const TAG = `trw-${randomUUID().slice(0, 8)}`;
 const TENANT = `t-${TAG}`;
 
 let reviewerId: string;
+let secondReviewerId: string;
 let actorId: string;
 let ctxActor: ReturnType<typeof makeRequestContext>;
 let ctxReviewer: ReturnType<typeof makeRequestContext>;
@@ -47,6 +48,7 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
         await db.tenant.upsert({ where: { id: TENANT }, update: {}, create: { id: TENANT, name: `t ${TAG}`, slug: TENANT } });
         actorId = await makeUser('actor');
         reviewerId = await makeUser('reviewer');
+        secondReviewerId = await makeUser('second-reviewer');
         ctxActor = makeRequestContext('OWNER', { tenantId: TENANT, tenantSlug: TENANT, userId: actorId });
         ctxReviewer = makeRequestContext('OWNER', { tenantId: TENANT, tenantSlug: TENANT, userId: reviewerId });
         ctxEditor = makeRequestContext('EDITOR', { tenantId: TENANT, tenantSlug: TENANT, userId: actorId });
@@ -58,7 +60,7 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
                 await db.$executeRawUnsafe(`DELETE FROM "${t}" WHERE "tenantId" = $1`, TENANT);
             }
             await db.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" = $1`, TENANT);
-            await db.$executeRawUnsafe(`DELETE FROM "User" WHERE "id" = ANY($1)`, [actorId, reviewerId]);
+            await db.$executeRawUnsafe(`DELETE FROM "User" WHERE "id" = ANY($1)`, [actorId, reviewerId, secondReviewerId]);
             await db.$executeRawUnsafe(`DELETE FROM "Tenant" WHERE "id" = $1`, TENANT);
         } catch (e) { void e; }
         await db.$disconnect().catch(() => {});
@@ -154,11 +156,36 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
         expect(cleared.reviewerUserId).toBeNull();
     });
 
-    it('the reviewer may still be changed freely BEFORE the task reaches review', async () => {
-        const task = await createTask(ctxActor, { title: 'Pre-review', type: 'TASK', reviewerUserId: reviewerId });
-        // Still OPEN — review isn't required yet, so an editor can adjust it.
-        const cleared = await updateTask(ctxEditor, task.id, { reviewerUserId: null });
-        expect(cleared.reviewerUserId).toBeNull();
+    it.each([
+        ['stepped back out of review', ['IN_REVIEW', 'IN_PROGRESS']],
+        ['reopened after sign-off', ['IN_REVIEW', 'RESOLVED', 'IN_PROGRESS']],
+        ['not yet submitted for review', []],
+    ] as const)('a task %s keeps its reviewer against an editor, and still needs the sign-off', async (_label, steps) => {
+        const task = await createTask(ctxActor, { title: 'Kept reviewer', type: 'TASK', reviewerUserId: reviewerId });
+        for (const status of steps) {
+            const by = status === 'RESOLVED' ? ctxReviewer : ctxEditor;
+            await setTaskStatus(by, task.id, status, status === 'RESOLVED' ? 'Done' : undefined);
+        }
+
+        await expect(updateTask(ctxEditor, task.id, { reviewerUserId: null })).rejects.toThrow(/reviewer or an admin/i);
+        await expect(updateTask(ctxEditor, task.id, { reviewerUserId: secondReviewerId })).rejects.toThrow(/reviewer or an admin/i);
+        await expect(setTaskStatus(ctxEditor, task.id, 'RESOLVED', 'Done')).rejects.toThrow(/has a reviewer/i);
+        await expect(bulkSetTaskStatus(ctxEditor, [task.id], 'CLOSED', 'Done')).rejects.toThrow(/reviewer/i);
+        expect((await db.task.findUniqueOrThrow({ where: { id: task.id } })).reviewerUserId).toBe(reviewerId);
+    });
+
+    it('an editor names the first reviewer, and an edit that re-sends the current one passes', async () => {
+        const task = await createTask(ctxActor, { title: 'First reviewer', type: 'TASK' });
+        await updateTask(ctxEditor, task.id, { reviewerUserId: reviewerId });
+        const edited = await updateTask(ctxEditor, task.id, { title: 'Renamed', reviewerUserId: reviewerId });
+        expect(edited).toMatchObject({ title: 'Renamed', reviewerUserId: reviewerId });
+    });
+
+    it('the reviewer hands the review to somebody else', async () => {
+        const task = await createTask(ctxActor, { title: 'Handed off', type: 'TASK', reviewerUserId: reviewerId });
+        const asReviewer = makeRequestContext('EDITOR', { tenantId: TENANT, tenantSlug: TENANT, userId: reviewerId });
+        const moved = await updateTask(asReviewer, task.id, { reviewerUserId: secondReviewerId });
+        expect(moved.reviewerUserId).toBe(secondReviewerId);
     });
 
     it('rejects self-review — reviewer must differ from assignee (create, update, assign)', async () => {
