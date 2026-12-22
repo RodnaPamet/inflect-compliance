@@ -107,7 +107,8 @@ it('one rejection repeats no accepted filing and no payment', async () => {
     const partly = await decide(first.NAP_D1, 'PARTLY_ACCEPTED', { records: results });
     expect(partly.refileDueOn).not.toBeNull();
     // One form is decided. The declaration waits for the other.
-    expect((await readDeclaration(w.clerk, d.id)).outcome).toBeNull();
+    // Both forms have their numbers by now: the authority has them, and nothing is settled yet.
+    expect(await readDeclaration(w.clerk, d.id)).toMatchObject({ outcome: null, numbered: true });
     await decide(first.NAP_D6, 'ACCEPTED');
     const settled = await readDeclaration(w.clerk, d.id);
     expect(settled.outcome).toBe('PARTLY_ACCEPTED');

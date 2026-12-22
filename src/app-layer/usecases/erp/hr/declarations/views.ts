@@ -51,8 +51,21 @@ async function peopleInTx(db: PrismaTx, tenantId: string, ids: readonly string[]
     return (id) => of.get(id) ?? { employmentId: id, employmentNumber: '', name: null };
 }
 
-function summaryOf(d: DeclarationRow, names: ReadonlyMap<string, string>) {
+/** The declarations whose every form has an incoming number: the authority has them, whatever it decides. */
+async function numberedInTx(db: PrismaTx, tenantId: string, rows: readonly DeclarationRow[]): Promise<ReadonlySet<string>> {
+    const approved = rows.filter((d) => d.declarationStatus === 'APPROVED');
+    if (approved.length === 0) return new Set();
+    const numbered = await db.erpDeclarationAttempt.findMany({
+        where: { tenantId, declarationId: { in: approved.map((d) => d.id) }, incomingNumber: { not: null } }, distinct: ['declarationId', 'attemptService'],
+        select: { declarationId: true }, take: approved.length * 2,
+    });
+    return new Set(approved.filter((d) => numbered.filter((a) => a.declarationId === d.id).length >= (d.recordCount > 0 ? 1 : 0) + (d.columnCount > 0 ? 1 : 0)).map((d) => d.id));
+}
+
+function summaryOf(d: DeclarationRow, names: ReadonlyMap<string, string>, numbered: ReadonlySet<string>) {
     return {
+        /** Every form it holds has an incoming number. Not that anything was accepted. */
+        numbered: numbered.has(d.id),
         id: d.id, bookId: d.bookId, declarationKind: d.declarationKind as DeclarationKind, periodLabel: d.periodLabel, sequence: d.sequence, status: d.declarationStatus as DeclarationStatus,
         outcome: d.settledOutcome as DeclarationOutcome | null, settledAt: d.settledAt?.toISOString() ?? null, dueOn: dateAsDay(d.dueOn), recordCount: d.recordCount, columnCount: d.columnCount,
         blockerCount: d.blockerCount, warningCodes: d.warningCodes, preparedAt: d.createdAt.toISOString(), preparedBy: names.get(d.preparedByUserId) ?? null,
@@ -91,8 +104,9 @@ export async function listDeclarations(ctx: RequestContext, q: DeclarationsQuery
         });
         const page = rows.slice(0, PAGE);
         const names = await memberNamesInTx(db, ctx.tenantId, actors(page));
+        const numbered = await numberedInTx(db, ctx.tenantId, page);
         return {
-            items: page.map((d) => summaryOf(d, names)), nextCursor: rows.length > PAGE ? page[page.length - 1].id : null,
+            items: page.map((d) => summaryOf(d, names, numbered)), nextCursor: rows.length > PAGE ? page[page.length - 1].id : null,
             can: { prepare: mayPreparePayroll(ctx) && book.open && ERP_DECLARATION_PREPARE_ACTIVE },
         };
     });
@@ -157,7 +171,7 @@ export async function readDeclaration(ctx: RequestContext, declarationId: string
         const forms = (d.recordCount > 0 ? 1 : 0) + (d.columnCount > 0 ? 1 : 0);
         await recordRead(db, ctx, 'ErpDeclaration', d.id, 'erp_declaration_read');
         return {
-            ...summaryOf(d, await memberNamesInTx(db, ctx.tenantId, actors([d]))),
+            ...summaryOf(d, await memberNamesInTx(db, ctx.tenantId, actors([d])), await numberedInTx(db, ctx.tenantId, [d])),
             book: { code: book.code, name: book.name }, contentHash: d.contentHash, rulesCode: d.rulesCode, sourceRunIds: d.sourceRunIds, increaseBasis: d.increaseBasis as IncreaseBasis | null,
             permissionReference: d.permissionReference, discardCode: d.discardCode, disputed: inDoubt,
             findings: findings.map((f) => ({ code: f.code, severity: f.severity, liability: f.liability ?? null, person: f.employmentId ? person(f.employmentId) : null })),
@@ -244,6 +258,7 @@ export async function readDeclarationMonth(ctx: RequestContext, q: { readonly bo
             return { ...person(id), state, acceptedReference: held.has(id) ? reference : null, resultCodes: state === 'REFUSED' ? (refused.get(id) ?? []) : [] };
         }).sort((a, b) => a.employmentNumber.localeCompare(b.employmentNumber));
         const fields = FIELDS_OF_KIND[kind];
+        const numbered = await numberedInTx(db, ctx.tenantId, rows);
         await recordRead(db, ctx, 'ErpBook', book.id, 'erp_declaration_month_read', { declarationKind: kind, periodLabel });
         return {
             bookId: book.id, declarationKind: kind, periodLabel, disputed: await isDisputedInTx(db, ctx.tenantId, month),
@@ -254,7 +269,7 @@ export async function readDeclarationMonth(ctx: RequestContext, q: { readonly bo
             people: kind === 'TAX' ? [] : people,
             reconciled: source !== null && fields.every((f) => owed[f] === inColumns[f] && (kind === 'TAX' || owed[f] === inRecords[f]))
                 && (kind === 'TAX' ? owed.incomeTaxMinor > 0 : people.length > 0 && people.every((p) => p.state === 'ACCEPTED')),
-            declarations: rows.map((d) => summaryOf(d, new Map())),
+            declarations: rows.map((d) => summaryOf(d, new Map(), numbered)),
         };
     }, PAY_RUN_TX);
 }
