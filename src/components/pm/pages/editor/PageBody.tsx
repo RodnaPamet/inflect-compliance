@@ -54,7 +54,7 @@ export function PageBody({ pageId }: { pageId: string }) {
                     </p>
                 ))}
             {status === 'forbidden' ? null : ready && doc && provider ? (
-                <PageEditor doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
+                <PageEditor pageId={pageId} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
             ) : status === 'unavailable' ? (
                 <StoredPageText pageId={pageId} />
             ) : (
