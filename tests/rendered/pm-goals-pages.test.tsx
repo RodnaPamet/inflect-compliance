@@ -374,4 +374,39 @@ describe("the Initiatives page and an initiative's page", () => {
         expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
         expect(screen.queryByRole('radiogroup')).toBeNull();
     });
+
+    it("shows its slice of the roadmap and its projects' planned dates, read once with the initiative fixed and archived projects shown (A16e)", async () => {
+        window.localStorage.setItem('inflect:pm:roadmap:mode', JSON.stringify('table'));
+        const project = { teamId: 't-1', initiativeId: 'i-1', finishesAfterInitiativeDue: false, finishesAfterGoalDue: false };
+        mockReads[`${API}/initiatives/i-1`] = INITIATIVE_DETAIL;
+        mockReads[`${API}/roadmap?initiativeId=i-1&archived=true`] = {
+            asOf: '2026-03-01',
+            groupBy: 'initiative',
+            goals: [],
+            initiatives: [{ id: 'i-1', goalId: null, name: 'Self-serve checkout', status: 'STARTED', dueDate: null, health: null, leadUserId: null, archived: false, span: { start: '2026-01-05', end: '2026-02-20' }, progress: { scope: 5, done: 1, started: 2 }, late: false, finishesAfterDue: false }],
+            projects: [
+                { ...project, id: 'p-1', name: 'Checkout', keyPrefix: 'CHK', dueDate: '2026-01-15', archived: false, span: { start: '2026-01-05', end: '2026-02-20' }, progress: { scope: 4, done: 1, started: 2 }, overdue: true, itemDueAfter: true, lateMilestones: 1, late: true },
+                { ...project, id: 'p-2', name: 'Old billing', keyPrefix: 'OBL', dueDate: null, archived: true, span: null, progress: { scope: 1, done: 0, started: 0 }, overdue: false, itemDueAfter: false, lateMilestones: 0, late: false },
+            ],
+            milestones: [],
+            unlinked: { shown: false, span: null, progress: { scope: 0, done: 0, started: 0 } },
+        };
+        show(<InitiativeView initialDetail={INITIATIVE_DETAIL} goalOptions={OPTIONS} projects={[]} teams={TEAMS} affordances={{ ...READER, roadmap: true }} />);
+        expect(screen.getByRole('heading', { level: 2, name: 'Roadmap' })).toBeInTheDocument();
+        const slice = await screen.findByTestId('pm-initiative-roadmap-table');
+        expect(within(slice).getByRole('link', { name: 'Open the timeline of Checkout' })).toHaveAttribute('href', '/t/acme/pm/projects/CHK?layout=timeline');
+        const table = screen.getByTestId('pm-initiative-projects-table');
+        await waitFor(() => expect(within(table).getByText(/5 Jan 2026 – 20 Feb 2026/)).toBeInTheDocument());
+        expect(within(table).getByText('No dates')).toBeInTheDocument();
+        expect(mockReadLog.filter((u) => u.includes('/roadmap'))).toHaveLength(1);
+        window.localStorage.clear();
+    });
+
+    it('reads no roadmap for a caller the server offers none', () => {
+        mockReads[`${API}/initiatives/i-1`] = INITIATIVE_DETAIL;
+        show(<InitiativeView initialDetail={INITIATIVE_DETAIL} goalOptions={OPTIONS} projects={[]} teams={[]} affordances={READER} />);
+        expect(screen.queryByRole('heading', { level: 2, name: 'Roadmap' })).toBeNull();
+        expect(screen.queryByRole('columnheader', { name: 'Planned dates' })).toBeNull();
+        expect(mockReadLog.some((u) => u.includes('/roadmap'))).toBe(false);
+    });
 });

@@ -77,6 +77,22 @@ export const GoalListQuerySchema = z
     })
     .strict();
 
+/** `GET /pm/roadmap` (A16e): the roadmap's filters (`src/lib/pm/goals/roadmap.ts`). */
+export const RoadmapQuerySchema = z
+    .object({
+        goalId: Id.optional(),
+        initiativeId: Id.optional(),
+        teamId: Id.optional(),
+        leadUserId: Id.optional(),
+        health: z.string().max(200).optional(),
+        status: z.string().max(200).optional(),
+        archived: z.enum(['true', 'false']).optional(),
+        groupBy: z.enum(['initiative', 'goal']).optional(),
+    })
+    .strict();
+
+export type RoadmapQuery = z.infer<typeof RoadmapQuerySchema>;
+
 export const SetProjectInitiativeSchema = z.object({ initiativeId: Id.nullable() }).strict();
 
 /** `PUT /pm/work-items/:id/goal` (A16b): one goal of the workspace, or `null` to clear it. */

@@ -68,7 +68,7 @@ import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem, deleteWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
-import { goalPageContext, goalsPageContext, initiativePageContext, initiativesPageContext } from '@/lib/pm/server/goal-pages.server';
+import { goalPageContext, goalsPageContext, initiativePageContext, initiativesPageContext, roadmapPageContext } from '@/lib/pm/server/goal-pages.server';
 
 // The page readers resolve their context from the session; here a test names it.
 let mockCtx: unknown;
@@ -599,7 +599,7 @@ describeFn('the PM goals and initiatives', () => {
 
             const initiatives = await page(viewer(), () => initiativesPageContext(A));
             expect(initiatives.initiatives.map((x) => x.id)).toContain(ini.id);
-            expect(initiatives.affordances).toEqual({ view: true, manage: false, setHealth: false, linkProject: false, setItemGoal: false, createProject: false });
+            expect(initiatives.affordances).toEqual({ view: true, manage: false, setHealth: false, linkProject: false, setItemGoal: false, createProject: false, roadmap: true });
         });
 
         it("gives a goal's page, and an initiative's page its projects, the projects to link and the settings link of an owner only", async () => {
@@ -626,7 +626,7 @@ describeFn('the PM goals and initiatives', () => {
             const g = await createGoal(owner(), { title: 'Pages gone goal' });
             const ini = await createInitiative(owner(), { name: 'Pages gone initiative', goalId: g.id });
             const theirs = await createGoal(as('ownerB', 'OWNER', B), { title: 'Theirs' });
-            const reads: Array<() => Promise<unknown>> = [() => goalsPageContext(A), () => initiativesPageContext(A), () => goalPageContext(A, g.id), () => initiativePageContext(A, ini.id)];
+            const reads: Array<() => Promise<unknown>> = [() => roadmapPageContext(A), () => goalsPageContext(A), () => initiativesPageContext(A), () => goalPageContext(A, g.id), () => initiativePageContext(A, ini.id)];
             for (const read of reads) {
                 await expect(page(guest(), read)).rejects.toThrow('NEXT_NOT_FOUND');
             }

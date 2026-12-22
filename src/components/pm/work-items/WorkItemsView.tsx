@@ -287,6 +287,11 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
         setActiveViewId(deepLinked.id);
         applyView(deepLinked);
     }, [deepLinked, appliedDeepLink, applyView]);
+    // `?layout=timeline` (a roadmap bar, A16e) opens that layout, and is remembered as a choice is.
+    const deepLayout = searchParams?.get('layout') ?? null;
+    useEffect(() => {
+        if (deepLayout === 'timeline' || deepLayout === 'board' || deepLayout === 'list') setLayout(deepLayout);
+    }, [deepLayout, setLayout]);
     const filters = useMemo<WorkItemListFilters>(
         () => ({
             ...fromContext,
