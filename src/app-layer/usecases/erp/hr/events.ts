@@ -108,7 +108,7 @@ export interface EventListQuery {
 }
 
 /** `eventDeadline` as a query: what is owed, and by when. */
-function owedWhere(range: Prisma.DateTimeFilter): Prisma.ErpEmploymentEventWhereInput {
+export function owedWhere(range: Prisma.DateTimeFilter): Prisma.ErpEmploymentEventWhereInput {
     return {
         status: { not: 'CANCELLED' },
         submissions: { none: { status: { in: ['RECEIVED', 'AWAITING_EVIDENCE'] } } },
