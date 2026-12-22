@@ -130,3 +130,37 @@ A book invoice the restored database holds no attempt for
 (`BOOK_TAG_UNRECORDED`) keeps CRM held: no product action records the lost
 attempt again yet, so an operator escalates it rather than releasing. Sending
 stays off meanwhile, which is the safe side.
+
+## 4. Expanding the pilot: the expansion gate
+
+CRM is piloted in one workspace whose organization holds CRM alone (ERP, GRC
+and Audit off), with tasks, admin and agents working as usual. It expands to
+another organization only after 24 hours with support and recovery evidence.
+
+```bash
+npx tsx scripts/crm-pilot-gate.ts --tenant <slug> --pilot-started <ISO time>
+```
+
+The script reads, counts and changes nothing. It exits 0 when every fact the
+database can prove passes, 3 when one does not (the output names it), and 2
+on bad arguments. The facts (`src/lib/crm/pilot-gate.ts`):
+
+- `CRM_NOT_HELD`: the workspace does not hold CRM;
+- `PILOT_START_INVALID` / `PILOT_UNDER_24_HOURS`: no valid pilot start, or
+  less than 24 hours since it;
+- `RESTORE_HOLD_OPEN`: CRM is still held after a restore (section 3);
+- `DUPLICATE_FINANCIAL_EFFECT`: a finance entry handed off twice, issued
+  twice through a book, or both;
+- `IMPORT_UNSETTLED`: an import is committing or paused half way;
+- `OPTIONAL_CHANNEL_LIVE`: a mailbox or calendar is connected, or a campaign
+  has left its draft, before that channel's own gate has passed.
+
+A passing script is never the whole gate. Every reading lists the three
+things only a person can attest, and expansion needs all three recorded with
+the pilot's evidence: no tenant isolation failure, no unresolved critical
+defect, and the recovery target met (a restore drill from section 3, with
+its measured time and checksums).
+
+If the pilot fails, freeze the rollout: stop granting CRM to new
+organizations, let CRM's consumers pause (a restore hold does this for one
+workspace), reconcile pending work, and keep ERP, GRC and Audit available.
