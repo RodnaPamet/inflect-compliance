@@ -59,6 +59,7 @@ import { useElectricalWords } from './use-electrical-words';
 export type ElectricalDesignRuntime = Pick<typeof TL, 'react' | 'createShapeId' | 'createBindingId'>;
 
 export interface ElectricalDesignProps {
+    pageId: string;
     editor: TL.Editor;
     runtime: ElectricalDesignRuntime;
     /** Is the canvas being edited now? */
@@ -93,7 +94,7 @@ const NO_READING: ElectricalReading | null = null;
 /** Between the starter's middle and the top of its diagram, in canvas units. */
 const STARTER_RISE = 340;
 
-export default function ElectricalDesign({ editor, runtime, editable, onMarks, recordExport, items }: ElectricalDesignProps) {
+export default function ElectricalDesign({ pageId, editor, runtime, editable, onMarks, recordExport, items }: ElectricalDesignProps) {
     const [linking, setLinking] = useState<string | null>(null);
     const words = useElectricalWords();
     const [held, setHeld] = useState(NOTHING_HELD);
@@ -231,6 +232,7 @@ export default function ElectricalDesign({ editor, runtime, editable, onMarks, r
     return (
         <>
             <ElectricalPanel
+                pageId={pageId}
                 editable={editable}
                 selection={held.selection}
                 selectedCount={held.selected}
