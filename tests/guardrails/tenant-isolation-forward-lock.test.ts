@@ -489,6 +489,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     SearchVector: 'tests/integration/pm-search-vectors.test.ts',
     // PM A11d — the search vectors of page bodies and page comments.
     PageSearchVector: 'tests/integration/pm-page-search.test.ts',
+    // PM A32g — the search vectors of attached files' names.
+    AttachmentSearchVector: 'tests/integration/pm-attachment-search.test.ts',
     // PM A12d — who a comment or a description mentions.
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.
