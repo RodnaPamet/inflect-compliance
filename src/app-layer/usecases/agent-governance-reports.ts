@@ -14,8 +14,10 @@
  *   5. WHICH of them somebody else wrote, and what assurance we hold on them.
  *   6. WHETHER the auditor agent's workpapers hold up when internal audit
  *      re-performs them (#3677).
+ *   7. WHICH agents may spend money, on which rail, whether a second person has
+ *      reviewed it, and what a count of none rests on (Agent Pay 3.2).
  *
- * This module is those six reports. It stores nothing, writes nothing and adds
+ * This module is those seven reports. It stores nothing, writes nothing and adds
  * no authority — every figure is derived from rows the earlier prompts already
  * landed. That is deliberate: a governance report that needed its own table
  * would be a second copy of the register, and two copies can disagree about
@@ -94,11 +96,14 @@ import { getSampleAuditDisagreementRate } from './agent-proposal-sample-audit';
 import { getWorkpaperReviewRate } from './audit-workpaper-sample-review';
 import { effectiveSamplePercent } from '@/lib/agentic/workpaper-review-sampling';
 import { listToolManifests } from './mcp-tool-manifest';
-import { SPENDING_RAILS } from '@/lib/agentic/spending-authority';
+import type { PaymentDiscoveryBasis } from '@/lib/agentic/payment-discovery-basis';
+import { SPENDING_RAILS, awaitsSecondPersonReview, type SpendingRail } from '@/lib/agentic/spending-authority';
+import type { SpendingFindingFact } from '@/lib/agentic/spending-authority-evidence';
+import { loadPaymentDiscoveryBasis, loadSpendingFindings } from '../services/spending-authority-facts';
 import { MCP_RUN_BOUND_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import type { RequestContext } from '../types';
 
-/** Default lookback for the two window-scoped reports. A quarter. */
+/** Default lookback for the window-scoped reports. A quarter. */
 export const DEFAULT_REPORT_WINDOW_DAYS = 90;
 /** The longest lookback accepted. */
 export const MAX_REPORT_WINDOW_DAYS = 365;
@@ -108,7 +113,7 @@ export const AGENT_ROW_CAP = 500;
 /** How many history rows (kills, drills) one pack describes. */
 export const HISTORY_ROW_CAP = 500;
 
-/** The six reports, by stable id. Cited in a finding, so authored not derived. */
+/** The seven reports, by stable id. Cited in a finding, so authored not derived. */
 export const REPORT_IDS = [
     'agent-inventory',
     'asi-coverage',
@@ -116,6 +121,7 @@ export const REPORT_IDS = [
     'incident-history',
     'third-party-assessments',
     'workpaper-review',
+    'spending-authority',
 ] as const;
 
 export type ReportId = (typeof REPORT_IDS)[number];
@@ -131,7 +137,7 @@ export interface ReportEnvelope<TBody> {
     reportId: ReportId;
     /** The instant every AS_OF_GENERATION figure is true of. */
     generatedAt: Date;
-    /** Present only on reports with OVER_WINDOW figures. */
+    /** Present on reports with OVER_WINDOW figures, and on one whose zero rests on scans of the window. */
     window: { days: number; since: Date } | null;
     /** True when a `take:` bound cut rows out of the population. */
     truncated: boolean;
@@ -1245,6 +1251,113 @@ export async function buildWorkpaperReviewReport(
 }
 
 // ═══════════════════════════════════════════════════════════════════
+// 7 — AGENTS WITH SPENDING AUTHORITY (Agent Pay 3.2)
+// ═══════════════════════════════════════════════════════════════════
+
+/** One agent's declared limit on one rail. No amount, merchant or token: the register page has them. */
+export interface SpendingEnvelopeRow {
+    agentId: string;
+    agentName: string;
+    agentStatus: string;
+    rail: SpendingRail;
+    /** DECLARED | REVIEWED | SUSPENDED_REQUESTED (WITHDRAWN rows are left out). */
+    status: string;
+    /** `null` = no second person has reviewed the limit as it is now declared. */
+    reviewedAt: Date | null;
+    unreviewed: boolean;
+    /** Open findings about this agent's spending on this rail, or on no rail in particular. */
+    openFindings: number;
+}
+
+export interface SpendingFindingRow
+    extends Pick<SpendingFindingFact, 'id' | 'about' | 'rail' | 'severity' | 'status' | 'raisedAt'> {
+    agentId: string;
+    agentName: string;
+}
+
+export interface SpendingAuthorityBody {
+    /** By rail, then by agent name. */
+    envelopes: SpendingEnvelopeRow[];
+    /** Oldest first. */
+    findings: SpendingFindingRow[];
+    /** What a count of none rests on: whether a scan looked for undeclared payment, and what fell short. */
+    discovery: PaymentDiscoveryBasis;
+}
+
+/**
+ * Which agents may spend, by rail, each limit's last review and what is open.
+ *
+ * The register can say only what somebody DECLARED, so its zero ("no agent has
+ * spending authority") stands beside the basis rather than alone, and the figure
+ * that would be a clean bill (no agent can pay undeclared) is a number only when
+ * a scan looked. An open finding is counted whatever the scan's state: a scan
+ * that fell short still found what it found.
+ */
+export async function buildSpendingAuthorityReport(
+    ctx: RequestContext,
+    opts: { windowDays?: number } = {},
+): Promise<ReportEnvelope<SpendingAuthorityBody>> {
+    assertCanRead(ctx);
+    const generatedAt = new Date();
+    const window = resolveWindow(opts.windowDays);
+
+    const { agents, truncated } = await loadAgents(ctx);
+    const { open, discovery } = await runInTenantContext(ctx, async (db) => ({
+        open: await loadSpendingFindings(db, ctx, agents.map((a) => a.id), { status: { not: 'CLOSED' } }),
+        discovery: await loadPaymentDiscoveryBasis(db, ctx, { start: window.since, end: null }),
+    }));
+
+    const byName = [...agents].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    const envelopes: SpendingEnvelopeRow[] = SPENDING_RAILS.flatMap((rail) =>
+        byName.flatMap((a) =>
+            a.spendingAuthority.filter((e) => e.rail === rail).map((e) => ({
+                agentId: a.id,
+                agentName: a.name,
+                agentStatus: a.status,
+                rail,
+                status: e.status,
+                reviewedAt: e.reviewedAt,
+                unreviewed: e.unreviewed,
+                openFindings: (open.byAgent.get(a.id) ?? []).filter((f) => f.rail === null || f.rail === rail).length,
+            }))));
+    const findings: SpendingFindingRow[] = agents
+        .flatMap((a) => (open.byAgent.get(a.id) ?? []).map(({ id, about, rail, severity, status, raisedAt }) => ({
+            id, about, rail, severity, status, raisedAt, agentId: a.id, agentName: a.name,
+        })))
+        .sort((a, b) => a.raisedAt.localeCompare(b.raisedAt) || a.id.localeCompare(b.id));
+
+    const count = (pred: (a: LoadedAgent) => boolean): Measure =>
+        agents.length === 0 ? noPopulation('NO_AGENTS_REGISTERED') : measured(agents.filter(pred).length);
+    const onRail = (rail: SpendingRail) => count((a) => a.spendingAuthority.some((e) => e.rail === rail));
+    const withOpen = (about: SpendingFindingFact['about']) =>
+        count((a) => (open.byAgent.get(a.id) ?? []).some((f) => f.about === about));
+
+    return envelope(
+        'spending-authority',
+        generatedAt,
+        window,
+        truncated || open.truncated,
+        {
+            'inventory.agents_with_spending_authority': count((a) => a.spendingAuthority.length > 0),
+            'inventory.agents_with_unreviewed_spending_authority': count((a) =>
+                a.spendingAuthority.some((e) => e.unreviewed)),
+            'spending.agents_on_agent_pay_token': onRail('AGENT_PAY_TOKEN'),
+            'spending.agents_on_ap4m': onRail('AP4M'),
+            'spending.agents_on_other_rail': onRail('OTHER'),
+            'spending.agents_widened_while_active': withOpen('DECLARED_OR_WIDENED_WHILE_ACTIVE'),
+            'spending.agents_paying_undeclared': undeclaredMeasure(withOpen('PAYS_WITHOUT_DECLARATION'), discovery),
+        },
+        { envelopes, findings, discovery },
+    );
+}
+
+/** A count of none is a number only when a scan looked and read everything it was meant to. */
+function undeclaredMeasure(found: Measure, discovery: PaymentDiscoveryBasis): Measure {
+    if (found.state !== 'MEASURED' || found.value > 0 || discovery.state === 'COMPLETE') return found;
+    return notAssessed(discovery.state === 'NOT_RUN' ? 'NO_PAYMENT_DISCOVERY_SCAN' : 'PAYMENT_DISCOVERY_INCOMPLETE');
+}
+
+// ═══════════════════════════════════════════════════════════════════
 // The pack
 // ═══════════════════════════════════════════════════════════════════
 
@@ -1257,11 +1370,12 @@ export interface AgentGovernancePack {
     incidents: ReportEnvelope<IncidentHistoryBody>;
     thirdParty: ReportEnvelope<ThirdPartyBody>;
     workpaperReview: ReportEnvelope<WorkpaperReviewBody>;
+    spendingAuthority: ReportEnvelope<SpendingAuthorityBody>;
 }
 
 /**
- * All six, as one artefact. Sequential rather than `Promise.all`: each report
- * opens its own tenant transaction, and five concurrent ones per assessor click
+ * All seven, as one artefact. Sequential rather than `Promise.all`: each report
+ * opens its own tenant transaction, and seven concurrent ones per assessor click
  * is a pool exhaustion nobody asked for on a read that runs once a quarter.
  */
 export async function buildAgentGovernancePack(
@@ -1279,6 +1393,7 @@ export async function buildAgentGovernancePack(
     const incidents = await buildIncidentHistoryReport(ctx, opts);
     const thirdParty = await buildThirdPartyAssessmentReport(ctx);
     const workpaperReview = await buildWorkpaperReviewReport(ctx, opts);
+    const spendingAuthority = await buildSpendingAuthorityReport(ctx, opts);
 
     return {
         generatedAt: inventory.generatedAt,
@@ -1289,6 +1404,7 @@ export async function buildAgentGovernancePack(
         incidents,
         thirdParty,
         workpaperReview,
+        spendingAuthority,
     };
 }
 
@@ -1451,7 +1567,7 @@ async function loadAgents(ctx: RequestContext): Promise<{
                 rail: String(e.rail),
                 status: String(e.status),
                 reviewedAt: e.reviewedAt,
-                unreviewed: e.status === 'DECLARED' || (e.status === 'SUSPENDED_REQUESTED' && e.reviewedAt === null),
+                unreviewed: awaitsSecondPersonReview(e),
             });
             envelopesByAgent.set(e.agentId, list);
         }

@@ -331,12 +331,15 @@ check_encryption() {
     answer="$(docker exec -i "$APP" node -e "$(cat <<'JS'
 const { createHmac, createDecipheriv } = require('node:crypto');
 const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
-const derive = (material) => hmac(hmac('inflect-data-protection-salt-v1', material), Buffer.concat([Buffer.from('inflect-data-encryption'), Buffer.from([1])]));
+const derive = (material, info) => hmac(hmac('inflect-data-protection-salt-v1', material), Buffer.concat([Buffer.from(info), Buffer.from([1])]));
+// The two forms src/lib/security/tenant-keys.ts reads, each under its own derivation.
+const FORMS = { v1: 'inflect-data-encryption', dk1: 'inflect-tenant-dek-wrap' };
 const unwraps = (material, value) => {
     try {
-        if (!material || !value.startsWith('v1:')) return false;
-        const raw = Buffer.from(value.slice(3), 'base64');
-        const d = createDecipheriv('aes-256-gcm', derive(material), raw.subarray(0, 12), { authTagLength: 16 });
+        const [form, payload] = value.split(':');
+        if (!material || !FORMS[form]) return false;
+        const raw = Buffer.from(payload, 'base64');
+        const d = createDecipheriv('aes-256-gcm', derive(material, FORMS[form]), raw.subarray(0, 12), { authTagLength: 16 });
         d.setAuthTag(raw.subarray(raw.length - 16));
         const text = Buffer.concat([d.update(raw.subarray(12, raw.length - 16)), d.final()]).toString('utf8');
         return Buffer.from(text, 'base64').length === 32;

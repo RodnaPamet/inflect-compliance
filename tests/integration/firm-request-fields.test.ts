@@ -4,7 +4,8 @@
  *
  *   - the firm's owners and admins name a field and keep its list; staff and
  *     a firm outside the audit edition are refused; labels are one live name
- *     per field (any case), values are retired and restored, never deleted;
+ *     per field (any case, in any script), values are retired and restored,
+ *     never deleted;
  *   - every client workspace of the firm reads the same named fields; a
  *     workspace of another firm, or outside the audit edition, reads none;
  *   - a request holds one live value per named field, set on create and edit
@@ -168,6 +169,31 @@ describe('the firm keeps its fields', () => {
             status: 409,
             details: { reason: 'FIRM_FIELD_VALUE_TAKEN' },
         });
+    });
+
+    it('keeps a value whose lower case is the database’s to say, and still refuses its twin by case', async () => {
+        const other = orgCtx(OTHER_ORG, 'other', 'ORG_ADMIN');
+        await nameFirmRequestField(other, 3, 'City');
+        // JavaScript lowers the dotted I to two characters and a final sigma to ς; Postgres does neither.
+        for (const label of ['İstanbul', 'ΟΔΟΣ', 'МАТЕРИАЛНИ ЗАПАСИ']) await addFirmRequestFieldValue(other, 3, label);
+        const view = await getFirmRequestFields(other);
+        expect(view.fields[2].values.map((v) => v.label).sort()).toEqual(['İstanbul', 'МАТЕРИАЛНИ ЗАПАСИ', 'ΟΔΟΣ'].sort());
+
+        for (const twin of ['İSTANBUL', 'οδοσ', 'Материални запаси']) {
+            await expect(addFirmRequestFieldValue(other, 3, twin)).rejects.toMatchObject({
+                status: 409,
+                details: { reason: 'FIRM_FIELD_VALUE_TAKEN' },
+            });
+        }
+
+        const stock = valueId(view, 3, 'МАТЕРИАЛНИ ЗАПАСИ');
+        await expect(renameFirmRequestFieldValue(other, stock, 'İSTANBUL')).rejects.toMatchObject({
+            status: 409,
+            details: { reason: 'FIRM_FIELD_VALUE_TAKEN' },
+        });
+        const renamed = await renameFirmRequestFieldValue(other, stock, 'ΛΟΓΟΣ');
+        expect(renamed.fields[2].values.find((v) => v.id === stock)?.label).toBe('ΛΟΓΟΣ');
+        await nameFirmRequestField(other, 3, null);
     });
 
     it('refuses staff and a firm outside the audit edition; staff still read', async () => {

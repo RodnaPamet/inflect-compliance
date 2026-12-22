@@ -114,6 +114,8 @@ describe('tenant page context (the tenant layout)', () => {
             ssoTenantId: null,
             signInMethod: 'oauth',
             entraGateDeniedTenantIds,
+            mfa: {},
+            pathname: null,
         });
 
     it('refuses the workspace the gate refused, and admits the other', async () => {

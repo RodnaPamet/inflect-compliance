@@ -12,6 +12,8 @@ import { jsonResponse } from '@/lib/api-response';
  * Revoke sessions for a specific user in this tenant. Gated by
  * `admin.members` (Epic D.3) — managing colleagues' active sessions
  * is a member-management action.
+ * A member this workspace may not reach everywhere is signed out of it alone,
+ * and `reach` says so.
  * Audit logging is handled by the session-security usecase.
  * Body: { targetUserId: "..." }
  *
@@ -39,6 +41,8 @@ export const POST = withApiErrorHandling(
             message: 'User sessions revoked.',
             userId: result.userId,
             newSessionVersion: result.newSessionVersion,
+            // `THIS_WORKSPACE`: the person's other sessions are still live.
+            reach: result.reach,
         });
     }),
 );

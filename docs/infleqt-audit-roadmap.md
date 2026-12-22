@@ -60,6 +60,16 @@
   classification. `tests/integration/edition-side-doors.test.ts` proves each side
   door against the database. Only the platform operator's route writes the
   edition (`tests/guards/product-edition-single-writer.test.ts`).
+- **Email from the audit domain** (5a, #6246, decisions 182 and 183). Every
+  email about an audit firm's workspace links to the audit domain: the
+  templates still link against `APP_URL`, and the send moves each of those
+  links to the first host on `AUDIT_EDITION_HOSTS` (`rebaseAppLinks`, in
+  `processOutbox` for every queued email, and in the invitation email for a
+  workspace or an organization of an audit firm). Only the deployment's own
+  origin followed by `/` moves; another site's link never does, and a
+  workspace whose edition cannot be read keeps `APP_URL`. An audit firm's
+  invitation leaves from `AUDIT_EDITION_SMTP_FROM`, as its workspace email
+  already does.
 - **The firm's console** (1a). An audit firm's organization console keeps
   its home (the firm dashboard since 4b), Clients, Members, Settings and the
   audit log; the edge (from the session's
@@ -461,6 +471,10 @@ only the requests asked of their company and a dashboard of them.
 | 165 | (4Up) The text is found literally, never as a pattern, ignoring case unless "Match case" is set. A preview shows every request and its result before anything changes. |
 | 166 | (4Up) Nobody is told, as for an edit of one request: each change is audited on its request, and the client sees the new wording when they open it. |
 | 167 | (4Up) Find and replace is the audit edition's only, as copy forward and related requests are. |
+| 168 | (4UH) My Day, notes, template files, tags, primary people, release dates, the per-request bell and the Excel export are the audit edition's only. The list, the request page and the form stay shared. What Inflect Compliance already stores of them stays, hidden, and a release date already set there still runs. |
+| 169 | (4UH) The hardening ships as three pull requests: the defects; the edition gates, the phone and the Bulgarian wording; the refusal proofs and the browser test. |
+| 170 | (4UH) In Bulgarian a request is "заявка". Asked by is "Поискана от", Asked of "Отправена към", sent to the client "Изпратена", submitted by the client "Подадена". |
+| 171 | (4UH) A defect in code both products share is fixed in both. |
 
 ## Rules every step obeys
 

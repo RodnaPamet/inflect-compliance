@@ -28,6 +28,7 @@
  */
 import type { MfaPolicy } from '@prisma/client';
 import prisma from '@/lib/prisma';
+import { ForbiddenError } from '@/lib/errors/types';
 
 /** The role whose membership always owes a code, whatever its workspace's policy. */
 const ALWAYS_ASKED_ROLE = 'CLIENT';
@@ -173,8 +174,16 @@ export async function activeMemberWorkspaceId(userId: string, slug: string): Pro
 /** The refusal for a workspace that still wants this session's code: the edge's own words. */
 export const WORKSPACE_MFA_REQUIRED = 'MFA verification required';
 
+/** Whether `err` is that refusal, so a layout can offer the challenge instead of a 404. */
+export function isWorkspaceMfaRefusal(err: unknown): boolean {
+    return err instanceof ForbiddenError && err.message === WORKSPACE_MFA_REQUIRED;
+}
+
 /**
  * Does this workspace still want an MFA code from this session?
+ *
+ * While the primary workspace is pending, every workspace does: its flag holds
+ * the whole session, here as at the edge.
  *
  * Sign-in asks every workspace in the session's membership claim, and the edge
  * holds the pending ones. The claim is capped (`MAX_JWT_MEMBERSHIPS`), so a
@@ -186,11 +195,13 @@ export const WORKSPACE_MFA_REQUIRED = 'MFA verification required';
 export async function workspaceStillAsksThisSession(args: {
     userId: string;
     tenantId: string;
+    /** The primary workspace still wants its code (`mfaPending`). */
+    primaryPending: boolean;
     claimedTenantIds: readonly string[];
     pendingTenantIds: readonly string[];
     sessionId: () => Promise<string | null>;
 }): Promise<boolean> {
-    if (args.pendingTenantIds.includes(args.tenantId)) return true;
+    if (args.primaryPending || args.pendingTenantIds.includes(args.tenantId)) return true;
     if (args.claimedTenantIds.includes(args.tenantId)) return false;
     const asking = await workspacesAskingForCode(args.userId, [args.tenantId]);
     if (asking.length === 0) return false;

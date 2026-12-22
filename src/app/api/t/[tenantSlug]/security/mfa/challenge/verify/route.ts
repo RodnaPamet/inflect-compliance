@@ -2,11 +2,29 @@ import { NextRequest } from 'next/server';
 import { auth } from '@/auth';
 import { VerifyMfaInput } from '@/app-layer/schemas/mfa.schemas';
 import { withApiErrorHandling } from '@/lib/errors/api';
-import { checkRateLimit, resetRateLimit, MFA_VERIFY_LIMIT } from '@/lib/security/rate-limit';
+import {
+    checkRateLimit,
+    refundRateLimitAttempt,
+    resetRateLimit,
+    MFA_VERIFY_LIMIT,
+    MFA_WRONG_CODE_LIMIT,
+} from '@/lib/security/rate-limit';
 import { verifyMfaChallenge } from '@/app-layer/usecases/mfa-challenge';
 import { jsonResponse } from '@/lib/api-response';
 import { activeMemberWorkspaceId } from '@/lib/auth/workspace-mfa';
 import { currentSessionIdOf } from '@/lib/security/session-tracker';
+
+function tooManyAttempts(retryAfterMs: number) {
+    const retrySeconds = Math.ceil(retryAfterMs / 1000);
+    return jsonResponse(
+        {
+            success: false,
+            error: `Too many verification attempts. Please try again in ${retrySeconds} seconds.`,
+            retryAfterMs,
+        },
+        { status: 429 },
+    );
+}
 
 /**
  * POST /api/t/[tenantSlug]/security/mfa/challenge/verify
@@ -15,7 +33,9 @@ import { currentSessionIdOf } from '@/lib/security/session-tracker';
  * On success, records the pass on THIS session's UserSession row, which the
  * jwt callback reads to clear the workspace's pending challenge.
  *
- * Rate limited: 5 attempts per 15 min, 5 min lockout.
+ * Rate limited twice: 5 attempts per 15 min at this workspace (5 min
+ * lockout), and 10 wrong codes per hour for the person across all of them
+ * (30 min lockout), which no correct code clears.
  *
  * Body: { code: "123456" }
  */
@@ -43,20 +63,9 @@ export const POST = withApiErrorHandling(async (
     }
 
     // ── Rate Limit Check ────────────────────────────────────────────
-    const rateLimitKey = `mfa-challenge:${userId}`;
-    const rateCheck = checkRateLimit(rateLimitKey, MFA_VERIFY_LIMIT);
-
-    if (!rateCheck.allowed) {
-        const retrySeconds = Math.ceil(rateCheck.retryAfterMs / 1000);
-        return jsonResponse(
-            {
-                success: false,
-                error: `Too many verification attempts. Please try again in ${retrySeconds} seconds.`,
-                retryAfterMs: rateCheck.retryAfterMs,
-            },
-            { status: 429 },
-        );
-    }
+    const workspaceKey = `mfa-challenge:${userId}:${tenantId}`;
+    const rateCheck = checkRateLimit(workspaceKey, MFA_VERIFY_LIMIT);
+    if (!rateCheck.allowed) return tooManyAttempts(rateCheck.retryAfterMs);
 
     // Parse body
     let body: unknown;
@@ -74,12 +83,20 @@ export const POST = withApiErrorHandling(async (
         );
     }
 
+    // Charged before the code is read, and given back if it is correct.
+    const personKey = `mfa-wrong-code:${userId}`;
+    const personCheck = checkRateLimit(personKey, MFA_WRONG_CODE_LIMIT);
+    if (!personCheck.allowed) {
+        refundRateLimitAttempt(workspaceKey);
+        return tooManyAttempts(personCheck.retryAfterMs);
+    }
+
     // Delegate to usecase
     const result = await verifyMfaChallenge(
         userId,
         tenantId,
         parsed.data.code,
-        rateCheck.remaining,
+        Math.min(rateCheck.remaining, personCheck.remaining),
         await currentSessionIdOf(req),
     );
 
@@ -91,8 +108,8 @@ export const POST = withApiErrorHandling(async (
         });
     }
 
-    // Reset rate limit on success
-    resetRateLimit(rateLimitKey);
+    resetRateLimit(workspaceKey);
+    refundRateLimitAttempt(personKey);
 
     return jsonResponse({
         success: true,

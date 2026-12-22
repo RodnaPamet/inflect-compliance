@@ -85,7 +85,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: p }: 
     // Read with the provider that WROTE the bytes, not the configured default
     // (#5615) — that is the dual-read `FileRecord.storageProvider` exists for,
     // and what the authenticated paths do (`usecases/file.ts`, `evidence.ts`,
-    // `av-rescan.ts`, `evidence-blob-purge.ts`).
+    // `av-rescan.ts`, `stored-file-release.ts`).
     //
     // `local` is refused rather than served, because the local provider's
     // "signed URL" is `/api/files/<key>`, an AUTHENTICATED route

@@ -23,8 +23,13 @@ describe('evidence-request rules without a granular layer', () => {
         expect(isRequestee(noDomains, { requesteeIds: ['u-elena'] })).toBe(false);
     });
 
-    it('sees no request at any status', () => {
-        expect(maySeeEvidenceRequest(noLayer, 'OPEN')).toBe(false);
-        expect(maySeeEvidenceRequest(noDomains, 'ACCEPTED')).toBe(false);
+    it.each([
+        ['open', { status: 'OPEN', openedAt: '2026-12-01T09:00:00Z' }],
+        ['accepted', { status: 'ACCEPTED', openedAt: '2026-12-01T09:00:00Z' }],
+        ['a draft', { status: 'DRAFT', openedAt: null }],
+        ['a draft that was cancelled', { status: 'CANCELLED', openedAt: null }],
+    ])('sees no request: %s', (_what, request) => {
+        expect(maySeeEvidenceRequest(noLayer, request)).toBe(false);
+        expect(maySeeEvidenceRequest(noDomains, request)).toBe(false);
     });
 });

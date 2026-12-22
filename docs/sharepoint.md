@@ -88,6 +88,11 @@ SharePoint-authoritative: IC pulls it, converting DOCX to sanitised HTML with
 mammoth, and stores the result as an HTML policy version, but never pushes back
 into the `.docx`, which would corrupt it (`docx.ts`).
 
+A Word document is read within a bound: 8 MB of unpacked text parts and 200,000
+XML elements, which is several hundred pages. A larger one is refused with a
+sentence saying so, and the policy keeps the version it had. Pictures are not
+unpacked, because policy content keeps none.
+
 ## SP-5 — Audit pack export
 
 A FROZEN audit pack can be exported to a library

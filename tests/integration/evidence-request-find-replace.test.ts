@@ -24,6 +24,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import {
     createEvidenceRequest,
     getEvidenceRequest,
+    importEvidenceRequests,
     openEvidenceRequests,
     previewEvidenceRequestReplace,
     replaceInEvidenceRequests,
@@ -224,6 +225,70 @@ describe('what is left as it is', () => {
         expect(emptyPreview.matches.find((m) => m.id === empty)?.skip).toBe('TITLE_EMPTY');
         const longPreview = await previewEvidenceRequestReplace(ctx.auditor, input({ find: 'WW4', replacement: 'y'.repeat(20) }));
         expect(longPreview.matches.find((m) => m.id === long)?.skip).toBe('TITLE_TOO_LONG');
+    });
+});
+
+describe('what is saved is what was previewed (4UH)', () => {
+    it('cleans the replacement before planning, and one empty title leaves the others changed', async () => {
+        const bare = await request(audit, 'TBD', null);
+        const longer = await request(audit, 'Payroll TBD', 'Ask TBD');
+        const find = input({ find: 'TBD', replacement: '<Client name>' });
+        const preview = await previewEvidenceRequestReplace(ctx.auditor, find);
+        const byId = new Map(preview.matches.map((m) => [m.id, m]));
+        expect(byId.get(bare)?.skip).toBe('TITLE_EMPTY');
+        expect(byId.get(longer)).toMatchObject({ titleAfter: 'Payroll', skip: null });
+        expect(byId.get(longer)?.descriptionExcerpt?.after).not.toContain('<');
+
+        const result = await replaceInEvidenceRequests(ctx.auditor, {
+            ...find,
+            requests: [bare, longer].map((id) => ({ id, fingerprint: byId.get(id)!.fingerprint })),
+        });
+        expect(result.changedIds).toEqual([longer]);
+        expect(result.skipped).toEqual([expect.objectContaining({ id: bare, reason: 'TITLE_EMPTY' })]);
+        expect(await textOf(longer)).toEqual({ title: 'Payroll', description: 'Ask' });
+    });
+
+    it('a request that already reads as it would is not listed, changed or audited', async () => {
+        const tidy = await request(audit, 'ISO 27001 certificate', null);
+        const untidy = await request(audit, 'iso 27001 statement', null);
+        const find = input({ find: 'iso 27001', replacement: 'ISO 27001' });
+        const preview = await previewEvidenceRequestReplace(ctx.auditor, find);
+        expect(preview.matches.map((m) => m.id)).toEqual([untidy]);
+        expect(preview.occurrences).toBe(1);
+        const [{ fingerprint }] = preview.matches;
+        await replaceInEvidenceRequests(ctx.auditor, { ...find, requests: [{ id: untidy, fingerprint }] });
+        const audited = await prisma.auditLog.count({ where: { tenantId: A, entityId: tidy, action: 'EVIDENCE_REQUEST_UPDATED' } });
+        expect(audited).toBe(0);
+        expect((await textOf(untidy)).title).toBe('ISO 27001 statement');
+    });
+});
+
+describe('a large act (4UH)', () => {
+    it('changes a few requests at a time, so none stays locked for the whole of it, and is recorded once', async () => {
+        const large = (await prisma.audit.create({ data: { tenantId: A, title: 'Large', status: 'IN_PROGRESS' } })).id;
+        await importEvidenceRequests(ctx.auditor, {
+            auditId: large,
+            mode: 'DRAFT',
+            notifyByEmail: false,
+            rows: Array.from({ length: 120 }, (_, i) => ({ title: `Ledger ${i + 1} KK3` })),
+        });
+        const find = input({ auditId: large, find: 'KK3', replacement: 'KK4' });
+        const preview = await previewEvidenceRequestReplace(ctx.auditor, find);
+        const result = await replaceInEvidenceRequests(ctx.auditor, {
+            ...find,
+            requests: preview.matches.map((m) => ({ id: m.id, fingerprint: m.fingerprint })),
+        });
+        expect(result).toMatchObject({ changed: 120, skipped: [] });
+        expect(await prisma.auditEvidenceRequest.count({ where: { tenantId: A, auditId: large, title: { endsWith: 'KK4' } } })).toBe(120);
+        // One transaction for each fifty rows: `xmin` is the transaction that wrote a row.
+        const [{ writers }] = await prisma.$queryRaw<[{ writers: number }]>`
+            SELECT count(DISTINCT xmin::text)::int AS writers FROM "AuditEvidenceRequest" WHERE "auditId" = ${large}`;
+        expect(writers).toBe(3);
+        const acts = await prisma.auditLog.findMany({
+            where: { tenantId: A, entityId: large, action: 'EVIDENCE_REQUESTS_REPLACED' },
+            select: { detailsJson: true },
+        });
+        expect(acts.map((a) => a.detailsJson)).toEqual([expect.objectContaining({ chosen: 120, changed: 120, skipped: 0 })]);
     });
 });
 

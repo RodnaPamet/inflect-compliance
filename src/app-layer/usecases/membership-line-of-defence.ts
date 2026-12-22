@@ -34,8 +34,15 @@
  * ACTIVE auditor that member owns. The change itself is not refused: the OWNER
  * is correcting a declaration, and a declaration that cannot be corrected
  * because an auditor depends on it would be a declaration kept false.
+ *
+ * A line ends with the membership it was declared for.
+ * `clearLinesOfDefenceInTx`, the file's second write, can only undeclare: the
+ * code that ends or brings back a membership calls it
+ * (`membership-standing.ts`), which also takes the independence lock first and
+ * runs the same reconcile. A person who returns has no line until an OWNER
+ * declares one again.
  */
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, forbidden, notFound } from '@/lib/errors/types';
 import type { LineOfDefenceValue } from '@/lib/agentic/auditor-independence';
 import { logEvent } from '../events/audit';
@@ -60,6 +67,23 @@ function assertCanSetLineOfDefence(ctx: RequestContext): void {
     if (ctx.apiKeyId !== undefined || ctx.agentId !== undefined || ctx.actorType === 'JOB') {
         throw forbidden("A member's line of defence is set by a person, never by a credential.");
     }
+}
+
+/**
+ * Undeclare the line of these people, in the transaction that ends or brings
+ * back their membership. No key is asked for: this only takes away, and the
+ * caller has already decided the act it is part of.
+ */
+export async function clearLinesOfDefenceInTx(
+    db: Pick<PrismaTx, 'tenantMembership'>,
+    tenantId: string,
+    userIds: readonly string[],
+): Promise<void> {
+    if (userIds.length === 0) return;
+    await db.tenantMembership.updateMany({
+        where: { tenantId, userId: { in: [...userIds] } },
+        data: { lineOfDefence: null },
+    });
 }
 
 export async function setMembershipLineOfDefence(

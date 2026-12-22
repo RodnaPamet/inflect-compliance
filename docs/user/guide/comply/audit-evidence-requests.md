@@ -46,6 +46,8 @@ The **{{ui:audits.evidenceRequests.primary.ownerColumn}}** column names each req
 
 Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**, and by **{{ui:audits.evidenceRequests.primary.ownerFilter}}** or **{{ui:audits.evidenceRequests.primary.requesteeFilter}}**. The search box finds a request by its number, title, audit or description.
 
+The page loads up to 500 requests at once, the newest audits first. If your workspace has more, it says so above the list: choose an audit or a status in the filter to see the rest.
+
 ### {{ui:myDay.title}}
 
 Beside the list is **{{ui:myDay.title}}**: your requests that are **{{ui:myDay.group.overdue}}**, due today, or due in the next seven days, each with how many working days are left, or how many it is late. Working days are Monday to Friday, less Bulgarian public holidays, and "today" is your own day, in the time zone you keep on the notifications page. Requests you asked that the company has submitted are listed apart, as **{{ui:myDay.group.toDecide}}**. Fold the column away with its arrow; it stays folded. On a narrower screen it is a line of counts above the list: tap it to open it.
@@ -115,7 +117,7 @@ Each row is checked on its own. The result lists the rows skipped because the au
 - **Requests**, one row per request: its audit, number, title, description, status, due date, who asks and who is asked (the primary first), the firm's fields, and how much evidence is linked. In an audit firm's client workspace it also has the request's tags, the client's documents and template files, the release date and the restrictions on the client. People doing audit fieldwork also get how many notes each request has; the notes themselves stay on the request.
 - **Documents**, one row per document on those requests: linked evidence, the client's uploads and web links with their descriptions, and template files.
 
-The button is off while the list shows nothing. One export reads at most 500 requests: in a workspace with more, the export is refused rather than saving part of the list.
+The button is off while the list shows nothing. One export holds at most 500 requests: if the list you chose has more, the export is refused rather than saving part of it. Narrow it by audit or status.
 
 To export one audit's requests as a CSV file instead, choose that audit in the **{{ui:audits.evidenceRequests.filterAudit}}** filter, then click **{{ui:audits.evidenceRequests.exportCsv}}**. The file names people, not their email addresses. Drafts are in it only for people doing audit fieldwork.
 

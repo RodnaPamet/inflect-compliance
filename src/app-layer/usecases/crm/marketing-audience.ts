@@ -5,8 +5,8 @@
  * An audience is read, never stored, in this phase: P09.2 freezes it. It is
  * decided by `decideAudience` (`src/lib/crm/marketing-audience.ts`) from the
  * list's ACTIVE subscriptions and two facts per address, each read once for
- * the whole audience: the LATEST consent fact for the list's purpose and the
- * LATEST suppression. Anything not known is excluded. A reviewer gets counts
+ * the whole audience: the deciding consent fact for the list's purpose (a
+ * withdrawal outranks every grant) and the LATEST suppression. Anything not known is excluded. A reviewer gets counts
  * by reason and the eligible people a page at a time (a name and the first
  * letter and domain of the address); an excluded person is only counted, and
  * a private person is never named.
@@ -38,11 +38,11 @@ import { assertCrmMarketer, isRecordId } from './policy';
 // ─── Facts, one read per audience ───────────────────────────────────────
 
 /**
- * The deciding consent fact for each address and a purpose: the latest grant
- * for the purpose, or withdrawal from it or from every purpose. One row per
- * address, ordered exactly as `readDecidingConsentFacts` orders one address's
- * (instant, then WITHDRAWN before GRANTED, then id), so no length of history
- * can push a withdrawal out of the read.
+ * The deciding consent fact for each address and a purpose: a withdrawal from
+ * it or from every purpose, else a grant for it, the latest of its kind. One
+ * row per address, ordered exactly as `readDecidingConsentFacts` orders one
+ * address's (WITHDRAWN before GRANTED, then instant, then id), so no length of
+ * history can push a withdrawal out of the read.
  */
 export async function readDecidingConsentByHash(
     db: PrismaTx,
@@ -62,7 +62,7 @@ export async function readDecidingConsentByHash(
             AND "channel" = $2::"CrmContactChannel"
             AND "contactHash" = ANY($3::text[])
             AND ("purposeKey" = $4 OR ("kind" = 'WITHDRAWN' AND "purposeKey" = $5))
-          ORDER BY "contactHash", "occurredAt" DESC, CASE WHEN "CrmConsentEvent"."kind" = 'WITHDRAWN' THEN 0 ELSE 1 END, "id" DESC`,
+          ORDER BY "contactHash", CASE WHEN "CrmConsentEvent"."kind" = 'WITHDRAWN' THEN 0 ELSE 1 END, "occurredAt" DESC, "id" DESC`,
         tenantId,
         channel,
         [...hashes],

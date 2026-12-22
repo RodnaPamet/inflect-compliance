@@ -10,6 +10,7 @@ import { assertCanRead, assertCanWrite } from '../policies/common';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
+import { FileRepository } from '../repositories/FileRepository';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 const DOWNLOAD_TOKEN_TTL_DAYS = 7;
@@ -23,7 +24,7 @@ export async function addTrustCenterDocument(ctx: RequestContext, input: z.infer
         const tc = await db.trustCenter.findFirst({ where: { tenantId: ctx.tenantId }, select: { id: true } });
         if (!tc) throw badRequest('Create the trust center before adding documents.');
         const file = await db.fileRecord.findFirst({ where: { id: input.fileRecordId, tenantId: ctx.tenantId }, select: { id: true } });
-        if (!file) throw badRequest('Unknown file.');
+        if (!file || !(await FileRepository.holdForAttach(db, ctx.tenantId, [file.id]))) throw badRequest('Unknown file.');
         const doc = await db.trustCenterDocument.create({
             data: { tenantId: ctx.tenantId, trustCenterId: tc.id, label: sanitizePlainText(input.label), fileRecordId: input.fileRecordId, gated: input.gated },
         });

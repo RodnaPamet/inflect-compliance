@@ -34,7 +34,7 @@ flowchart LR
   P0{{"Phase 0 · access and the PCI line<br/>D-L1-8, D-L1-9, D-L1-10<br/>no card data, ever<br/>what Mastercard opens"}}:::gate
   P1["Phase 1 · on the register<br/>declared spending authority<br/>four-eyes widening<br/>kill and recert reach it"]:::done
   P2["Phase 2 · discover<br/>payment-capable code<br/>KYA key directory checked"]:::todo
-  P3["Phase 3 · evidence<br/>per-agent artefacts<br/>governance pack report"]:::todo
+  P3["Phase 3 · evidence<br/>per-agent artefacts<br/>governance pack report"]:::done
   ACC["Mastercard API access<br/>gated; AP4M is a pilot"]:::gate
   P4["Phase 4 · read and suspend<br/>customer-owned connection<br/>external write ladder"]:::todo
   WB["web-bot-auth P3<br/>verifier pieces"]:::ext
@@ -430,11 +430,12 @@ agentic IAM rule that a later break is a finding.
 **Where Phase 2 stands (2026-11-12).** 2.1, 2.2, 2.3 and 2.5 are built; 2.4
 waits for Web Bot Auth Phase 3's verifier. `/4` widens what the ingest
 accepts, so the scanner DPIA carries an amendment for it, which the owner
-signed on 2026-11-12; the scanner ships `/4` once that pull request merges. Of Phase 3, only 3.3 is built
-(2026-11-20, with the pack section of 1.4): 3.1 needs a CHECK widening on
-`AgenticEvidenceArtefact.kind` and the per-agent emitter path, and 3.2 a
-governance-pack report of its own beyond Phase 1.6's inventory row. See
-`docs/implementation-notes/2026-11-12-agent-pay-discover.md`.
+signed on 2026-11-12; the scanner ships `/4` once that pull request merges.
+Phase 3 did not wait for 2.4: 3.3 was built on 2026-11-20 with the pack section
+of 1.4, and 3.1 and 3.2 on 2026-12-21, so 2.4 is what is left before this
+framework is complete. See
+`docs/implementation-notes/2026-11-12-agent-pay-discover.md` and
+`docs/implementation-notes/2026-12-21-agent-spending-authority-evidence.md`.
 
 **Prompt.**
 ```text
@@ -468,16 +469,38 @@ code counts only against an agent; closes on positive evidence only), G6
 ### Phase 3 — Evidence and the governance pack
 
 **Sub-phases.**
-- [ ] 3.1 A per-agent evidence kind, `AGENT_SPENDING_AUTHORITY_PER_AGENT`,
+- [x] 3.1 A per-agent evidence kind, `AGENT_SPENDING_AUTHORITY_PER_AGENT`,
       one artefact per agent per month on the controls 0.4 chose: the
       envelope as declared, its reviews, findings and kill events. It
       follows the per-agent evidence rules (#3700): a per-agent kind, not an
       agent column on a tenant-wide kind; nothing written CURRENT for a
-      retired agent.
-- [ ] 3.2 The governance pack gains a report: agents with spending authority,
+      retired agent. *Built 2026-12-21, for each agent that held an envelope
+      at some moment of the month, on OWASP ASI03 and ASI02, EU AI Act
+      Article 14, SOC 2 CC6.1, CC6.2 and CC6.3, DORA Article 9 and AIUC-1
+      B006. The month is `APPROVED` only when a second person has reviewed
+      every envelope in force and any search of agent code for undeclared
+      payment the workspace set up covered it in full; `NEEDS_REVIEW`
+      otherwise, with the reasons in the body, and corrected in one direction
+      as a harness month is. A finding, a kill or the size of a limit never
+      decides it. The body carries the limits and the currency, merchants as
+      counts, and no token requestor or reference, person, agent name or free
+      text.* An envelope is one row changed in place, so a month that ended is
+      written again only for an agent none of whose envelopes changed since;
+      the others keep what the month's last daily pass wrote.
+- [x] 3.2 The governance pack gains a report: agents with spending authority,
       by rail, with each envelope's last review and any open finding.
       "None" is reported as a count of zero with its basis, never as a clean
-      bill when the scan behind it was incomplete.
+      bill when the scan behind it was incomplete. *Built 2026-12-21 as report
+      7 (`spending-authority`), on `/agents/reports` and in the filed
+      document. The register's counts stand beside what they rest on, and "no
+      agent can pay without a reviewed limit" is a number only when every
+      trusted scanner that reads agent code read it in full in the window
+      under a contract that looks for payment clients (`/4` on);
+      `NOT_ASSESSED` otherwise, with the basis saying whether nobody looked or
+      a scan fell short. An open finding is counted whatever the scan's
+      state. A scan now keeps the contract it was sent under
+      (`AgentHarnessScan.contract`); one stored before that is not known to
+      have looked, so the figure reads `NOT_ASSESSED` until the next scan.*
 - [x] 3.3 The recertification evidence hash covers the spending-authority
       section, so an auditor can recompute it from stored rows. *Built
       2026-11-20 (#5333): the section is in the pack's `sectionsJson`, whose

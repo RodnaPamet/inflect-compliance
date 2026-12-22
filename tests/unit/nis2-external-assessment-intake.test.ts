@@ -31,6 +31,8 @@ function fakeDb(opts: { assessmentStatus?: string | null; existing?: FakeRow[] }
     const rows: FakeRow[] = [...(opts.existing ?? [])];
     let n = 0;
     const db = {
+        // `holdForAttach`: every file asked for is still there.
+        $queryRaw: jest.fn(async (_sql: unknown, _tenantId: string, ids: string[]) => ids.map((id) => ({ id }))),
         nis2ExternalAssessment: {
             findFirst: jest.fn(async () =>
                 opts.assessmentStatus === null ? null : { status: opts.assessmentStatus ?? 'DRAFT' },
@@ -101,6 +103,16 @@ describe('addNis2ExternalAssessmentFiles', () => {
         expect(store).toHaveBeenCalledTimes(6);
         expect(rows).toHaveLength(2);
         expect(queue.mock.calls.map((c) => (c[1] as { fileId: string }).fileId)).toEqual(['file-1', 'file-2']);
+    });
+
+    it('refuses a file whose stored record was deleted since it was matched, recording nothing', async () => {
+        const { db, rows } = fakeDb();
+        db.$queryRaw.mockResolvedValue([]);
+        store.mockResolvedValueOnce({ fileRecordId: 'fr-1', deduplicated: true, sizeBytes: 4 });
+        const result = await addNis2ExternalAssessmentFiles(admin(), 'assess-1', [file('a.txt')]);
+        expect(result.refused).toEqual([{ originalName: 'a.txt', code: 'STORE_FAILED' }]);
+        expect(rows).toEqual([]);
+        expect(queue).not.toHaveBeenCalled();
     });
 
     it('marks a file FAILED with ENQUEUE_FAILED when the queue refuses', async () => {

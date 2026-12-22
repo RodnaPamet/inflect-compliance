@@ -18,6 +18,8 @@ import {
     UNREPRESENTABLE_FIELDS,
     toProverPolicyV1,
 } from '@/lib/agentic/openshell/prover-policy';
+import { COLLECTOR_EGRESS_BINARIES } from '@/lib/agentic/openshell/collector-egress-binaries';
+import { toGatewayPolicy } from '@/lib/agentic/openshell/gateway-policy';
 import type { CollectorSandboxPolicy } from '@/lib/agentic/openshell/collector-policy';
 import {
     COLLECTOR_RUN_AS_USER,
@@ -148,5 +150,47 @@ describe('the prover translation carries what it can and names what it cannot', 
                 real.networkPolicies.length,
             );
         }
+    });
+
+    it('PROVES THE RULE THE GATEWAY IS SENT: same hosts, ports and executables', () => {
+        /*
+            The binaries live outside `CollectorSandboxPolicy`, so neither the
+            compiler assertions nor the perturbation test above can see this
+            translation drop them, and it did until #5331 item 1.3. Comparing it
+            with the wire translation can: whatever decides an egress on the
+            wire, and that version 1 can say, must be in what is proven.
+        */
+        for (const id of [
+            'aws_compliance.benchmark.soc_2',
+            'azure_compliance.benchmark.soc_2',
+            'gcp_compliance.benchmark.cis_v300',
+        ]) {
+            const real = collectorSandboxPolicy(id);
+            const wire = Object.values(toGatewayPolicy(real).network_policies ?? {});
+            const proven = Object.values(toProverPolicyV1(real).policy.network_policies);
+            expect(proven).toEqual(
+                wire.map((rule) => ({
+                    endpoints: rule.endpoints.map(({ host, port }) => ({ host, port })),
+                    binaries: rule.binaries,
+                })),
+            );
+            // And neither side is empty, or the equality above compares nothing.
+            expect(proven).toHaveLength(1);
+            expect(proven[0].binaries.map((b) => b.path)).toEqual([...COLLECTOR_EGRESS_BINARIES]);
+            expect(proven[0].binaries.length).toBeGreaterThan(0);
+        }
+    });
+
+    it('writes no rule when no executable is named, as the wire does', () => {
+        jest.isolateModules(() => {
+            jest.doMock('@/lib/agentic/openshell/collector-egress-binaries', () => ({
+                COLLECTOR_EGRESS_BINARIES: [],
+            }));
+            const prover = require('@/lib/agentic/openshell/prover-policy') as {
+                toProverPolicyV1: typeof toProverPolicyV1;
+            };
+            expect(prover.toProverPolicyV1(base()).policy.network_policies).toEqual({});
+        });
+        jest.dontMock('@/lib/agentic/openshell/collector-egress-binaries');
     });
 });

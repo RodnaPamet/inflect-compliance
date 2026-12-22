@@ -137,6 +137,14 @@ describe('Epic O-4 — org shell structural contract', () => {
         expect(src).toMatch(/canManageMembers/);
     });
 
+    it('Modules and plans is in the Manage group, gated by canManageModules, with a page behind it (P12.3a)', () => {
+        const src = read(NAV_PATH);
+        expect(src).toMatch(/href:\s*orgHref\('\/modules'\),\s*label:\s*t\('nav\.modules'\),\s*icon:\s*Cube,\s*requiresManageModules:\s*true,\s*\}/);
+        expect(src).toMatch(/item\.requiresManageModules && !perms\.canManageModules/);
+        expect(enOrg('nav.modules')).toBe('Modules and plans');
+        expect(fs.existsSync(path.join(ROOT, 'src/app/org/[orgSlug]/(app)/modules/page.tsx'))).toBe(true);
+    });
+
     it('Settings is in the Manage group, for every member, with a page behind it (#4557, #4850)', () => {
         const src = read(NAV_PATH);
         // Removed earlier while it had no org page to open; restored with the
@@ -179,8 +187,10 @@ describe('Epic O-4 — org shell structural contract', () => {
     it('getOrgServerContext collapses missing-org and non-membership to a single NotFoundError shape', () => {
         // Anti-enumeration: both paths throw the same NotFoundError
         // with a generic message that never echoes the slug. ForbiddenError
-        // is no longer used here — its 403 response would have leaked
-        // org existence to non-members.
+        // is not used for either — its 403 response would have leaked
+        // org existence to non-members. (The one 403 here, a code still owed,
+        // is decided before the slug is looked up:
+        // tests/unit/session-mfa-server-gates.test.ts.)
         const src = read(SERVER_CTX_PATH);
         expect(src).toMatch(/throw\s+externalNotFound\(\)/);
         expect(src).not.toMatch(/throw new ForbiddenError/);

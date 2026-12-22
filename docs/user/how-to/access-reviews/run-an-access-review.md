@@ -43,7 +43,7 @@ An access review is a campaign in which a reviewer looks at each member's access
 
 ## Recertify a legacy application
 
-A {{ui:accessReviews.scopeLegacyApp}} campaign reviews the accounts in one older application that Inflect reads through an integration, instead of the members of this workspace.
+A {{ui:accessReviews.scopeLegacyApp}} campaign reviews the accounts in one older application that Inflect reads through an integration, instead of the members of this workspace. Nobody decides an account known to be their own, so another Owner or Admin decides the reviewer's own account.
 
 You need the Owner or Admin role. Before you start, the application must be connected under **{{ui:nav.admin}}** → **{{ui:admin.nav.integrations}}**. Its accounts must also have been read in full within the last 2 days, and the accounts from that read matched to people. You do both on the application's own page, as described in [Read the accounts and match them](#read-the-accounts-and-match-them).
 
@@ -108,7 +108,7 @@ Closing does this to each person:
 | Decision | What closing does |
 | --- | --- |
 | **{{ui:accessReviews.verdictLabels.CONFIRM}}** | Nothing. Their access stays as it is |
-| **{{ui:accessReviews.verdictLabels.REVOKE}}** | Deactivates their membership. Their record stays in the members list, and they lose access to the workspace. To let them back in, invite them again |
+| **{{ui:accessReviews.verdictLabels.REVOKE}}** | Deactivates their membership. Their record stays in the members list, and they lose access to the workspace, with their line of defence, payroll and bank access and any module role. To let them back in, invite them again |
 | **{{ui:accessReviews.verdictLabels.MODIFY}}** | Gives them the built-in role the reviewer chose. Any custom role they had is removed |
 
 A person whose membership has been removed since the campaign started is skipped.
@@ -118,6 +118,7 @@ These rules protect the workspace. If any of them applies, the whole close is re
 - A campaign never makes anyone an Owner, and never gives anyone a custom role. The reviewer can only choose Admin, Editor, Auditor or Reader.
 - If a decision would revoke or change the role of someone who is an Owner when the campaign closes, only an Owner can close it.
 - If a decision would revoke or change the role of someone who is an AI admin when the campaign closes, only an Owner can close it.
+- If a decision would give someone permissions you do not have yourself, which can happen when you have a custom role, someone who holds them closes the campaign.
 - The campaign cannot close if it would leave the workspace without an active Owner.
 - A decision recorded by the person it is about is never carried out. Inflect refuses such a decision when it is recorded; this rule catches any recorded before that.
 
@@ -157,6 +158,7 @@ Each decision carried out, and the close itself, is also written to the workspac
 | No **{{ui:accessReviews.closeCampaign}}** button | Your role cannot close campaigns, or the campaign is already closed | Ask an Owner or Admin |
 | A message that includes **only an OWNER can close this campaign** | A decision revokes or changes the role of an Owner or an AI admin, and you are not an Owner | Ask an Owner to close it. Or ask the reviewer to discard those decisions and record them again |
 | A message that includes **Nobody records, changes or discards the decision on their own access** when you close | A decision was recorded by the person it is about, before Inflect refused that | Ask the reviewer, or another Owner or Admin, to discard it and record it again. Then close |
+| {{ui:accessReviews.refused.CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER}} | A decision gives someone a role with permissions you do not have | Ask an Owner or Admin who holds them to close it |
 | A message that includes **would leave the tenant with zero ACTIVE OWNERs** | The decisions would remove the last active Owner | Make another member an Owner first, or have the reviewer discard and re-record the decisions on Owners |
 | A message that includes **The membership holds a role that carries no custom role but still carries one** | A revoke targets an Owner or AI admin who still has a custom role from before that rule applied | Ask an Owner to click **{{ui:admin.members.removeCustomRole}}** for that member on the {{ui:admin.nav.members}} page, then close again |
 | The campaign is closed, and the page says the evidence PDF could not be produced | The decisions were carried out, but the PDF failed when the campaign closed | An Owner or Admin clicks **{{ui:accessReviews.regenerateEvidence}}** at the top of the page. It produces the PDF from the recorded decisions and changes no one's access |

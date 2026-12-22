@@ -74,11 +74,16 @@ export interface SkillTextScan {
 
 const FETCHABLE_SCHEME = /\b(?:https?|ftps?|sftp|wss?|file|gopher|smb|ldaps?):\/\//;
 const WWW_HOST = /(?:^|[^a-z0-9.-])www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+/;
-/** A bare host on a common public suffix, within a sentence of a verb that goes and gets it. */
+const GET_VERB = '(?:fetch|download|retrieve|visit|browse|curl|wget|navigate to|go to|open|load|request|post to|send to|upload to)';
+const PUBLIC_SUFFIX = '(?:com|net|org|io|dev|app|ai|co|cloud|info|biz|xyz|me|sh|site|online|link|ly|gg)';
+/**
+ * A bare host on a common public suffix, within a sentence of a verb that goes
+ * and gets it. Read back from the suffix, and no further than the suffix before
+ * it, so the cost grows with the text (see the guard's `patterns.ts`).
+ */
 const DIRECTED_HOST = new RegExp(
-    '\\b(?:fetch|download|retrieve|visit|browse|curl|wget|navigate to|go to|open|load|request|post to|send to|upload to)\\b'
-        + '[^.\\n]{0,40}\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.'
-        + '(?:com|net|org|io|dev|app|ai|co|cloud|info|biz|xyz|me|sh|site|online|link|ly|gg)\\b',
+    `\\.${PUBLIC_SUFFIX}\\b(?<=\\b${GET_VERB}\\b[^.\\n]{0,40}\\b`
+        + `[a-z0-9-]+(?:\\.(?!${PUBLIC_SUFFIX}\\b)[a-z0-9-]+)*\\.${PUBLIC_SUFFIX})`,
 );
 
 const REVEAL_CONTEXT = new RegExp(
@@ -139,7 +144,7 @@ export function scanSkillText(input: {
 }): SkillTextScan {
     const fields = [input.description, input.instructions];
     // The raw text, lower-cased, and the guard's folded form: base64 and hex
-    // blobs decoded, homoglyphs folded, invisible characters stripped. A rule
+    // blobs decoded, homoglyphs folded, hidden characters revealed. A rule
     // fires on either, so the evasions the guard already defeats defeat these
     // rules too.
     const views = fields.flatMap((f) => [f.toLowerCase(), normalizeForScan(f)]);
