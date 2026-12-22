@@ -196,6 +196,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // 10k, 300 buffers, but the planner prefers an index that holds the workspace too, and at 100k it is three levels deep as
     // well. Any of the three is the same probe by key (Islestone's decision 548 accepts its own such index).
     { name: 'refs: work items (100 ids)', methods: ['WorkItemRepository.refsByIds'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_tenantId_id_covering'], maxBuffers: 420, maxBuffers100k: 450 },
+    // A28a: the live views' rows read, the same probe by key, with each row's labels, review and values.
+    { name: 'live: the rows read (100 ids)', methods: ['WorkItemRepository.rowsByIds'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_tenantId_id_covering'], maxBuffers: 1700, maxBuffers100k: 1900 },
     // A19c and A19d: time, Islestone's entries and budgets.
     { name: "time: a person's week", methods: ['TimeEntryRepository.listForPerson'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 300, maxBuffers100k: 900 },
     {
