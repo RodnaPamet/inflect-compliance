@@ -1,8 +1,8 @@
 /**
  * What still waits to reach the ledger by a month's end (Inflect Business
  * P18.2): draft journals, supplier bills and issued documents without a
- * journal, documents and source events on hold, and closing entries due to be
- * reversed. Any of them can still change the month, so any of them holds the
+ * journal, approved pay runs not posted, documents and source events on hold,
+ * and closing entries due to be reversed. Any of them can still change the month, so any of them holds the
  * final close.
  *
  * A document posts on its own day, so one that arrives after its month closed
@@ -10,10 +10,12 @@
  * one would say it is missing from the books. A day before the book's first
  * month never posts and holds nothing.
  */
+import type { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { blockersOf, CLOSE_BLOCKER_REFS, closeReading } from '@/lib/erp/close/readings';
 import type { CloseBlocker, CloseSourceReading } from '@/lib/erp/close/contract';
 import { dateAsDay } from '@/lib/erp/books';
+import { PAY_RUN_DOCUMENT_TYPE } from '@/lib/erp/payroll/posting';
 import type { CloseScope } from '../scope';
 
 export async function readUnpostedInTx(db: PrismaTx, scope: CloseScope): Promise<CloseSourceReading> {
@@ -31,6 +33,8 @@ export async function readUnpostedInTx(db: PrismaTx, scope: CloseScope): Promise
     const heldSources = { tenantId, bookId, status: 'HELD_FOR_REVIEW' as const, documentDay: byNow };
     const due = { tenantId, bookId, adjustmentStatus: 'POSTED', reversalJournalId: null, reversesOn: { not: null, lte: scope.endsOn } };
 
+    const runs = await unpostedPayRunsInTx(db, tenantId, bookId, byNow);
+
     const draftCount = await db.erpJournal.count({ where: drafts });
     const draftRows = await db.erpJournal.findMany({ where: drafts, ...page, select: { id: true, version: true, entryDate: true, totalMinor: true } });
     const capturedCount = await db.erpSupplierBill.count({ where: captured });
@@ -46,11 +50,15 @@ export async function readUnpostedInTx(db: PrismaTx, scope: CloseScope): Promise
     const dueCount = await db.erpCloseAdjustment.count({ where: due });
     const dueRows = await db.erpCloseAdjustment.findMany({ where: due, ...page, select: { id: true, periodCode: true, adjustmentNo: true, reversesOn: true } });
 
+    const runCount = await db.erpPayRun.count({ where: runs });
+    const runRows = await db.erpPayRun.findMany({ where: runs, ...page, select: { id: true, version: true, periodCode: true, runNumber: true } });
+
     const blockers: CloseBlocker[] = [
         ...blockersOf('DRAFT_JOURNAL', draftRows.map((j) => dateAsDay(j.entryDate)), draftCount),
         ...blockersOf('BILL_NOT_APPROVED', capturedRows.map((b) => b.billNumber), capturedCount),
         ...blockersOf('BILL_NOT_POSTED', approvedRows.map((b) => b.billNumber), approvedCount),
         ...blockersOf('SALE_NOT_POSTED', issuedRows.map((d) => d.documentNumber), issuedCount),
+        ...blockersOf('PAY_RUN_NOT_POSTED', runRows.map((r) => `${r.periodCode}/${r.runNumber}`), runCount),
         ...blockersOf('SALE_HELD', heldRows.map((d) => d.holdCode), heldCount),
         ...blockersOf('SOURCE_HELD', heldSourceRows.map((s) => s.holdCode), heldSourceCount),
         ...blockersOf('REVERSAL_DUE', dueRows.map((a) => `${a.periodCode}/${a.adjustmentNo}`), dueCount),
@@ -60,5 +68,32 @@ export async function readUnpostedInTx(db: PrismaTx, scope: CloseScope): Promise
         drafts: seen(draftRows), captured: seen(capturedRows), approved: seen(approvedRows), issued: seen(issuedRows), held: seen(heldRows),
         heldSources: seen(heldSourceRows), due: seen(dueRows),
         counts: [draftCount, capturedCount, approvedCount, issuedCount, heldCount, heldSourceCount, dueCount],
+        // Named only while there is one, so a signature given before ERP paid anybody still covers the same reading.
+        ...(runCount > 0 ? { payRuns: seen(runRows), payRunCount: runCount } : {}),
     });
+}
+
+/** Approved runs without a stamp looked at for a journal in one reading; any beyond it count as not posted. */
+const UNSTAMPED_MAX = 500;
+
+/**
+ * Approved pay runs that owe the ledger a journal and have none posted. A
+ * draft waiting for its second person is not posted. A run whose journal is
+ * posted and only its stamp is missing is, and a correction that changes
+ * nothing owes no journal.
+ */
+async function unpostedPayRunsInTx(db: PrismaTx, tenantId: string, bookId: string, accrualOn: { gte: Date; lte: Date }): Promise<Prisma.ErpPayRunWhereInput> {
+    const owing = {
+        tenantId, bookId, runStatus: 'APPROVED' as const, postedAt: null, accrualOn,
+        obligations: { some: { OR: [{ employerMinor: { not: 0 } }, { employeeMinor: { not: 0 } }] } },
+    };
+    const unstamped = await db.erpPayRun.findMany({ where: owing, orderBy: { id: 'asc' }, take: UNSTAMPED_MAX, select: { id: true } });
+    if (unstamped.length === 0) return owing;
+    const posted = await db.erpSourceEvent.findMany({
+        where: {
+            tenantId, bookId, documentType: PAY_RUN_DOCUMENT_TYPE, sourceId: { in: unstamped.map((r) => r.id) }, journal: { status: 'POSTED' },
+        },
+        select: { sourceId: true }, take: UNSTAMPED_MAX,
+    });
+    return { ...owing, id: { notIn: posted.map((e) => e.sourceId) } };
 }

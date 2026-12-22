@@ -25,7 +25,10 @@ export const ERP_CLOSE_SOURCES = [
 ] as const;
 export type ErpCloseSourceCode = (typeof ERP_CLOSE_SOURCES)[number];
 
-/** The sources ERP does not keep itself yet: a reviewed import states them. */
+/**
+ * The sources a reviewed import states. Payroll is stated only for a month
+ * with no pay run in ERP: a month that has one is read from its runs.
+ */
 export const ERP_EXTERNAL_CLOSE_SOURCES = ['BANK', 'PAYROLL', 'INVENTORY'] as const;
 export type ErpExternalCloseSourceCode = (typeof ERP_EXTERNAL_CLOSE_SOURCES)[number];
 
@@ -33,15 +36,26 @@ export type ErpExternalCloseSourceCode = (typeof ERP_EXTERNAL_CLOSE_SOURCES)[num
 export const ERP_CLOSE_STEPS = ['ACCRUALS', 'FX_REMEASUREMENT', 'CLOSING_TRANSFER'] as const;
 export type ErpCloseStepCode = (typeof ERP_CLOSE_STEPS)[number];
 
-/** One compared figure. Amounts are signed minor units as text, debit positive. */
+/**
+ * One compared figure. Amounts are signed minor units as text, debit positive.
+ * All three are null when they would say what somebody earns; `matches` then
+ * says whether they were equal, and it stands on no other figure.
+ */
 export interface CloseFigure {
     /** A code naming the figure, for the screen's catalogue. */
     readonly figure: string;
     readonly accountCode?: string;
     readonly currency: string;
-    readonly ledgerMinor: string;
-    readonly sourceMinor: string;
-    readonly differenceMinor: string;
+    readonly ledgerMinor: string | null;
+    readonly sourceMinor: string | null;
+    readonly differenceMinor: string | null;
+    readonly withheld?: 'TOO_FEW_PEOPLE';
+    readonly matches?: boolean;
+}
+
+/** Whether both sides of a figure are equal, told also of one whose amounts are withheld. */
+export function figureMatches(f: Pick<CloseFigure, 'differenceMinor' | 'matches'>): boolean {
+    return f.differenceMinor === null ? f.matches === true : f.differenceMinor === '0';
 }
 
 /** Why a source cannot be signed. */
@@ -62,6 +76,8 @@ export interface CloseSourceReading {
     readonly watermark: string;
     readonly figures: readonly CloseFigure[];
     readonly blockers: readonly CloseBlocker[];
+    /** Set on a payroll line read from ERP's own pay runs, whose balance nobody states. */
+    readonly readFrom?: 'PAY_RUNS';
 }
 
 /** The source system fixed-asset journals are posted under. */

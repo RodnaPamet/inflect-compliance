@@ -33476,7 +33476,7 @@
           "VAT": "The month’s VAT return, compared with the VAT accounts in the ledger.",
           "FIXED_ASSETS": "The asset register and the month’s depreciation, compared with the ledger.",
           "BANK": "The balances on the bank statements, compared with the bank accounts in the ledger.",
-          "PAYROLL": "The balances of the payroll system, compared with the payroll accounts in the ledger.",
+          "PAYROLL": "What payroll says for the month, compared with the payroll accounts in the ledger.",
           "INVENTORY": "The value of the stock from the warehouse system, compared with the stock accounts in the ledger.",
           "TRIAL_BALANCE": "Debits equal credits, and every account has its place in the financial statements.",
           "ACCRUALS": "Every proposed closing entry is decided, and last month’s accruals are taken back.",
@@ -33499,7 +33499,10 @@
           "ledger": "Ledger",
           "source": "Source",
           "difference": "Difference",
-          "showAll": "Show all {count} figures"
+          "showAll": "Show all {count} figures",
+          "matches": "Matches the ledger.",
+          "differs": "Differs from the ledger.",
+          "withheld": "The amounts are hidden because so few people are on the pay run that they would show what somebody earns."
         },
         "figure": {
           "ACCOUNT_BALANCE": "Balance of account",
@@ -33507,6 +33510,15 @@
           "VAT_MOVEMENT": "VAT of the month",
           "ASSET_COST": "Cost of the assets",
           "ASSET_ACCUMULATED": "Accumulated depreciation",
+          "PAYROLL_NET_PAY": "Net pay to people",
+          "PAYROLL_INCOME_TAX": "Income tax",
+          "PAYROLL_STATE_INSURANCE": "State social insurance",
+          "PAYROLL_SUPPLEMENTARY_PENSION": "Universal pension funds",
+          "PAYROLL_PROFESSIONAL_PENSION": "Professional pension funds",
+          "PAYROLL_HEALTH_INSURANCE": "Health insurance",
+          "PAYROLL_NET_DEDUCTIONS": "Deductions owed to others",
+          "PAYROLL_SEVERAL": "Several payroll liabilities on one account",
+          "PAYROLL_OTHER": "Payroll account that no pay run explains",
           "generic": "Compared figure"
         },
         "blocker": {
@@ -33536,7 +33548,10 @@
           "DEPRECIATION_NOT_POSTED": "Some assets have no depreciation posted for this month.",
           "ASSET_CHANGES_UNDECIDED": "Some changes to assets wait for a decision.",
           "generic": "Something else holds this line. Read the sources again, and ask support if it stays.",
-          "VAT_RETURN_OUTDATED": "A document of the month was decided or taken back after the VAT return was prepared. Prepare the return again."
+          "VAT_RETURN_OUTDATED": "A document of the month was decided or taken back after the VAT return was prepared. Prepare the return again.",
+          "PAY_RUN_NOT_POSTED": "Some approved pay runs are not in the ledger yet, or their entry waits for a second person. Finish entering them.",
+          "PAY_RUN_NOT_APPROVED": "Some pay runs that belong to this month are not approved yet. Approve them or discard them.",
+          "PAYROLL_MISSING": "People were employed this month, but no regular pay run for it is approved. Approve one in Payroll. If the company runs payroll outside ERP, enter its balances instead."
         },
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
@@ -33546,7 +33561,8 @@
           "entries": "Go to closing entries",
           "journals": "Open the draft entries",
           "vat": "Open VAT for the month",
-          "assets": "Open fixed assets"
+          "assets": "Open fixed assets",
+          "payroll": "Open payroll for the month"
         },
         "balanceKind": {
           "RECEIVABLE": "Receivables",
@@ -33632,7 +33648,8 @@
           "noBalancesDesc": "Enter what the outside system shows on the last day of the month.",
           "notNeeded": "The ledger holds nothing on these accounts this month, so no balances are needed.",
           "past": "{when}, {name}. {outcome}",
-          "done": "The balances are entered and wait for approval."
+          "done": "The balances are entered and wait for approval.",
+          "fromPayRuns": "This month’s payroll is read from the pay runs in ERP, so nobody enters its balances."
         },
         "importStatus": {
           "PENDING_REVIEW": "Waiting for approval",
@@ -33840,7 +33857,8 @@
           "ERP_REOPENING_NOT_REQUESTER": "Only the person who asked can withdraw the request.",
           "NO_ANSWER": "No answer arrived, so it is not known whether this was saved. Press the button again: the same request is never carried out twice.",
           "generic": "This could not be done. Reload the page and try again.",
-          "ERP_CLOSE_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed."
+          "ERP_CLOSE_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed.",
+          "ERP_CLOSE_PAYROLL_IN_ERP": "ERP runs the payroll of this month, so its balance is read from the pay runs."
         },
         "byYou": "you",
         "decisionReason": "Reason for the decision",

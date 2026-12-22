@@ -7826,8 +7826,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     on. A line that moved is STALE until a person signs again, even when the
     figures move back. A source is a reading in `close/sources/`; it agrees
     only with no blocker and every difference zero, and a source with no ERP
-    subledger (bank, payroll, stock) needs balances one person stated and
-    another approved once its accounts hold anything; it is never assumed.
+    subledger (bank, stock) needs balances one person stated and another
+    approved once its accounts hold anything; it is never assumed.
+  - A month with any pay run in ERP that was not discarded is read from its
+    runs (`sources/payroll.ts`), by accrual date, and takes no stated balance
+    (409 `ERP_CLOSE_PAYROLL_IN_ERP`); a month with none keeps it, and waits
+    with `PAYROLL_MISSING` while somebody was employed. Totals per liability
+    only. One run of too few people (`paysTooFew`) withholds the whole month's
+    amounts, because the rest could be subtracted: a signature, a freeze, a
+    refusal and an audit row keep "matches" or "differs" for everybody, and
+    only `revealPayrollReadingInTx` shows amounts, on screen, to a holder of
+    `erp.payroll_view`, on record. An approved run without a posted journal
+    holds its accrual month and every later one.
   - A refusal commits what it found: the lock stales lines, a depreciation
     batch is DISCARDED, a statement set INVALIDATED, and the 409 is thrown
     AFTER the transaction. Never throw inside it.
