@@ -6,6 +6,9 @@
  * The workspace A holds PM (the release flag names it and its organization
  * holds the grant); B is in the same organization but not named by the flag,
  * so it holds nothing and the fan-out never enqueues for it.
+ *
+ * An answered item that came from intake is purged three ways (A10c1): on its
+ * own, with its project, and with its workspace.
  */
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -27,7 +30,12 @@ import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { hashForLookup } from '@/lib/security/encryption';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createProject, deleteProject } from '@/app-layer/usecases/pm/project';
-import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { addQuestionType, listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { createIntakeForm } from '@/app-layer/usecases/pm/intake-form';
+import { acceptIntakeRequest, sendIntakeRequest } from '@/app-layer/usecases/pm/intake-request';
+import { setProjectIntake } from '@/app-layer/usecases/pm/intake-settings';
+import { markWorkItemAnswer } from '@/app-layer/usecases/pm/work-item-answer';
+import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 import { createWorkItem, deleteWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
 import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
@@ -46,17 +54,21 @@ jest.setTimeout(120_000);
 const SUITE = randomUUID().slice(0, 8);
 const A = `pm-pg-a-${SUITE}`;
 const B = `pm-pg-b-${SUITE}`;
+/** These hold PM too, and are emptied by the workspace purge at the end. */
+const C = `pm-pg-c-${SUITE}`;
+const D = `pm-pg-d-${SUITE}`;
+const WORKSPACES = [A, B, C, D];
 const ORG = `pm-pg-org-${SUITE}`;
 let ownerId = '';
 let orgId = '';
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
 const DAY = 86_400_000;
 
-function owner() {
+function owner(tenantId = A) {
     const moduleRoles = { PM: 'OWNER' };
     return makeRequestContext('OWNER', {
-        tenantId: A,
-        tenantSlug: A,
+        tenantId,
+        tenantSlug: tenantId,
         userId: ownerId,
         heldModules: ['PM'],
         moduleRoles,
@@ -72,33 +84,56 @@ async function ageDeletion(where: { id: { in: string[] } }, days: number) {
 describeFn('the PM nightly jobs', () => {
     let teamId = '';
     let typeId = '';
+    let questionTypeId = '';
+
+    /** A question somebody sent through intake: accepted into `projectId`, answered by a comment, the comment marked. */
+    const answeredRequest = async (projectId: string, title: string, ctx = owner(), typeId = questionTypeId) => {
+        await setProjectIntake(ctx, projectId, { enabled: true });
+        const fields = [{ id: 'f1', kind: 'SHORT_TEXT', label: 'Area', required: true }];
+        const form = await createIntakeForm(ctx, { projectId, name: `Ask ${title}`, definition: { fields } });
+        const request = await sendIntakeRequest(ctx, form.id, { title, body: 'When is it due?', answers: { f1: 'Checkout' } });
+        const accepted = await acceptIntakeRequest(ctx, request.id, { typeId, dueDate: '2027-02-01', waitingOnUserId: ownerId }, request.version);
+        const itemId = accepted.workItemId!;
+        const reply = await addComment(ctx, itemId, { body: 'Friday, end of day' });
+        await markWorkItemAnswer(ctx, itemId, { commentId: reply.id });
+        return { itemId, requestId: request.id, commentId: reply.id };
+    };
+
+    /** A review sent and returned: one ended round, and the round planned after it. */
+    const returnedReview = async (ctx: ReturnType<typeof owner>, id: string) => {
+        await setWorkItemReviewSteps(ctx, id, { steps: [{ name: 'Check', mode: 'ALL', memberIds: [ownerId], dueInWorkingDays: 2 }] });
+        await sendWorkItemReview(ctx, id);
+        const step = (await getWorkItemReview(ctx, id)).rounds[0]!.steps[0]!;
+        await respondToReviewStep(ctx, id, step.id, { outcome: 'RETURNED', text: 'Not yet' });
+    };
 
     beforeAll(async () => {
-        process.env.MODULE_PREVIEW_PM_TENANTS = A;
+        process.env.MODULE_PREVIEW_PM_TENANTS = `${A},${C},${D}`;
         orgId = (await prisma.organization.create({ data: { name: ORG, slug: ORG } })).id;
-        for (const t of [A, B]) await prisma.tenant.create({ data: { id: t, name: t, slug: t, organizationId: orgId } });
+        for (const t of WORKSPACES) await prisma.tenant.create({ data: { id: t, name: t, slug: t, organizationId: orgId } });
         await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
         const email = `pm-pg-owner-${SUITE}@example.com`;
         ownerId = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email) } })).id;
-        await prisma.tenantMembership.create({ data: { tenantId: A, userId: ownerId, role: 'OWNER' } });
+        for (const tenantId of [A, C, D]) await prisma.tenantMembership.create({ data: { tenantId, userId: ownerId, role: 'OWNER' } });
         const team = await createTeam(owner(), { name: 'Core' });
         teamId = team.id;
         typeId = (await listWorkItemTypes(owner()))[0].id;
+        questionTypeId = (await addQuestionType(owner())).id;
     });
 
     afterAll(async () => {
         if (savedFlag === undefined) delete process.env.MODULE_PREVIEW_PM_TENANTS;
         else process.env.MODULE_PREVIEW_PM_TENANTS = savedFlag;
-        await deleteAuditRowsForTenants(prisma, [A, B]);
-        await prisma.tenant.updateMany({ where: { id: { in: [A, B] } }, data: { deletedAt: new Date() } });
-        await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null } });
+        await deleteAuditRowsForTenants(prisma, WORKSPACES);
+        await prisma.tenant.updateMany({ where: { id: { in: WORKSPACES } }, data: { deletedAt: new Date() } });
+        await prisma.workItem.updateMany({ where: { tenantId: { in: WORKSPACES } }, data: { assigneeId: null } });
         // The bells the writes above rang (A12b).
-        await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
-        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, B] } } });
-        await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
-        await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
-        await deleteAuditRowsForUsers(prisma, [`sys_${A}`, `sys_${B}`]);
-        await prisma.user.deleteMany({ where: { id: { in: [`sys_${A}`, `sys_${B}`] } } });
+        await prisma.notification.deleteMany({ where: { tenantId: { in: WORKSPACES } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: WORKSPACES } } });
+        await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: WORKSPACES } } });
+        await prisma.tenant.deleteMany({ where: { id: { in: WORKSPACES } } });
+        await deleteAuditRowsForUsers(prisma, WORKSPACES.map((t) => `sys_${t}`));
+        await prisma.user.deleteMany({ where: { id: { in: WORKSPACES.map((t) => `sys_${t}`) } } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
         await prisma.organization.deleteMany({ where: { id: orgId } });
         await deleteAuditRowsForUsers(prisma, [ownerId]);
@@ -116,14 +151,8 @@ describeFn('the PM nightly jobs', () => {
         await addComment(ctx, parent.id, { body: 'A comment the purge takes' });
         await addWorkItemRelation(ctx, live.id, { type: 'RELATES', toId: parent.id });
         // A returned review and the round planned after it (A13a): an ended record goes with its item too.
-        const review = async (id: string) => {
-            await setWorkItemReviewSteps(ctx, id, { steps: [{ name: 'Check', mode: 'ALL', memberIds: [ownerId], dueInWorkingDays: 2 }] });
-            await sendWorkItemReview(ctx, id);
-            const step = (await getWorkItemReview(ctx, id)).rounds[0]!.steps[0]!;
-            await respondToReviewStep(ctx, id, step.id, { outcome: 'RETURNED', text: 'Not yet' });
-        };
-        await review(parent.id);
-        await review(live.id);
+        await returnedReview(ctx, parent.id);
+        await returnedReview(ctx, live.id);
         await deleteWorkItem(ctx, parent.id);
         await deleteWorkItem(ctx, recent.id);
         await ageDeletion({ id: { in: [parent.id, child.id] } }, WORK_ITEM_PURGE_DAYS + 1);
@@ -149,12 +178,29 @@ describeFn('the PM nightly jobs', () => {
         expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'WORK_ITEM_PURGED' } })).toBe(before);
     });
 
+    it('the purge takes an answered item that came from intake, its marked comment with it, and leaves the request', async () => {
+        const projectId = (await createProject(owner(), { teamId, name: 'Asked', keyPrefix: 'ASK' })).id;
+        const gone = await answeredRequest(projectId, 'Answered and deleted');
+        const kept = await answeredRequest(projectId, 'Answered and live');
+        await deleteWorkItem(owner(), gone.itemId);
+        await ageDeletion({ id: { in: [gone.itemId] } }, WORK_ITEM_PURGE_DAYS + 1);
+
+        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 1, projects: 0 });
+
+        expect(await prisma.workItem.count({ where: { tenantId: A, id: gone.itemId } })).toBe(0);
+        expect(await prisma.pmComment.count({ where: { tenantId: A, workItemId: gone.itemId } })).toBe(0);
+        // The request has its own window (`pm-intake-purge`): kept, still naming the item it became.
+        expect(await prisma.intakeRequest.findUniqueOrThrow({ where: { id: gone.requestId }, select: { status: true, workItemId: true } })).toEqual({ status: 'ACCEPTED', workItemId: gone.itemId });
+        expect(await prisma.workItem.findUniqueOrThrow({ where: { id: kept.itemId }, select: { answerCommentId: true } })).toEqual({ answerCommentId: kept.commentId });
+    });
+
     it('the purge removes a project deleted past the window with all its items, live ones included', async () => {
         const ctx = owner();
         const projectId = (await createProject(ctx, { teamId, name: 'Gone', keyPrefix: 'GON' })).id;
         const items = [];
-        for (let i = 0; i < 3; i++) items.push(await createWorkItem(ctx, { projectId, typeId, title: `Item ${i}` }));
+        for (let i = 0; i < 2; i++) items.push(await createWorkItem(ctx, { projectId, typeId, title: `Item ${i}` }));
         await addComment(ctx, items[0]!.id, { body: 'Goes with the project' });
+        const asked = await answeredRequest(projectId, 'Answered in the project');
         await deleteProject(ctx, projectId);
         const kept = (await createProject(ctx, { teamId, name: 'Kept deleted', keyPrefix: 'KEP' })).id;
         await deleteProject(ctx, kept);
@@ -165,6 +211,9 @@ describeFn('the PM nightly jobs', () => {
         expect(outcome).toEqual({ items: 3, projects: 1 });
         expect(await prisma.project.count({ where: { tenantId: A, id: projectId } })).toBe(0);
         expect(await prisma.workItem.count({ where: { tenantId: A, projectId } })).toBe(0);
+        // The project's requests and forms go with it.
+        expect(await prisma.pmComment.count({ where: { id: asked.commentId } })).toBe(0);
+        expect(await prisma.intakeRequest.count({ where: { tenantId: A, projectId } })).toBe(0);
         expect(await prisma.project.count({ where: { tenantId: A, id: kept } })).toBe(1);
     });
 
@@ -227,5 +276,46 @@ describeFn('the PM nightly jobs', () => {
         await runModuleMaintenanceDispatch(new Date('2026-12-18T22:00:00Z'));
         const again = enqueued.filter((e) => (e.payload as { tenantId: string }).tenantId === A).map((e) => e.jobId).sort();
         expect(again).toEqual(mine.map((e) => e.jobId).sort());
+    });
+
+    it('the purge of a deleted workspace takes an answered item and its marked comment, which name each other, and the request it came from', async () => {
+        const ctx = owner(C);
+        const team = await createTeam(ctx, { name: 'Core' });
+        const projectId = (await createProject(ctx, { teamId: team.id, name: 'Asked', keyPrefix: 'ASK' })).id;
+        const asked = await answeredRequest(projectId, 'Answered', ctx, (await addQuestionType(ctx)).id);
+        expect(await prisma.workItem.findUniqueOrThrow({ where: { id: asked.itemId }, select: { answerCommentId: true } })).toEqual({ answerCommentId: asked.commentId });
+        await prisma.tenant.update({ where: { id: C }, data: { deletedAt: new Date() } });
+
+        await purgeSoftDeletedTenants({ tenantId: C });
+
+        const where = { where: { tenantId: C } };
+        expect(await prisma.workItem.count(where)).toBe(0);
+        expect(await prisma.pmComment.count(where)).toBe(0);
+        expect(await prisma.intakeRequest.count(where)).toBe(0);
+        expect(await prisma.intakeForm.count(where)).toBe(0);
+        expect(await prisma.tenantMembership.count(where)).toBe(0);
+    });
+
+    // An ended review is never rewritten, and a direct delete of it is refused; the purge of a deleted
+    // workspace deletes table by table, so it is let through by the workspace's state (`purging_deleted_workspace`).
+    it('the purge of a deleted workspace takes its ended reviews; the same delete in a live one is refused', async () => {
+        const ctx = owner(D);
+        const team = await createTeam(ctx, { name: 'Core' });
+        const projectId = (await createProject(ctx, { teamId: team.id, name: 'Reviewed', keyPrefix: 'REV' })).id;
+        const typeId = (await listWorkItemTypes(ctx))[0].id;
+        const item = await createWorkItem(ctx, { projectId, typeId, title: 'Read me' });
+        await returnedReview(ctx, item.id);
+        const where = { where: { tenantId: D } };
+        await expect(prisma.workItemReviewer.deleteMany(where)).rejects.toThrow(/REVIEWER_NEVER_DELETED/);
+        await expect(prisma.workItemReviewRound.deleteMany(where)).rejects.toThrow(/REVIEW/);
+        expect(await prisma.workItemReviewer.count(where)).toBe(2);
+        await prisma.tenant.update({ where: { id: D }, data: { deletedAt: new Date() } });
+
+        await purgeSoftDeletedTenants({ tenantId: D });
+
+        expect(await prisma.workItemReviewer.count(where)).toBe(0);
+        expect(await prisma.workItemReviewStep.count(where)).toBe(0);
+        expect(await prisma.workItemReviewRound.count(where)).toBe(0);
+        expect(await prisma.workItem.count(where)).toBe(0);
     });
 });
