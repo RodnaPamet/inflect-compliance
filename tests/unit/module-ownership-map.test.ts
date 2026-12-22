@@ -235,6 +235,7 @@ describe('owners', () => {
             'jobs.pm-file-thumbnail',
             'jobs.pm-goal-purge',
             'jobs.pm-import-dry-run',
+            'jobs.pm-import-source-expiry',
             'jobs.pm-import-staged-purge',
             'jobs.pm-import-undo',
             'jobs.pm-import-watchdog',
