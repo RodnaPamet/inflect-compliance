@@ -31,7 +31,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 
 import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
@@ -268,7 +268,7 @@ const RUNNERS: Record<string, Runner> = {
 /** The rows the runners name, read through the owning client from the seed's fixed names. */
 async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWorld> {
     const prefix = (i: number) => SEEDED.PROJECTS[i]!.keyPrefix;
-    const project = (i: number) => prisma.project.findFirstOrThrow({ where: { tenantId, keyPrefix: prefix(i) }, select: { id: true, teamId: true } });
+    const project = async (i: number) => withTeam(await prisma.project.findFirstOrThrow({ where: { tenantId, keyPrefix: prefix(i) }, select: { id: true, teamId: true } }));
     const small = await project(1);
     const big = await project(0);
     const item = (number: number) => prisma.workItem.findFirstOrThrow({ where: { tenantId, projectId: big.id, number }, select: { id: true } });
