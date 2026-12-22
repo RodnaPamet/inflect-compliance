@@ -563,6 +563,9 @@ model Tenant {
   pmInitiatives  Initiative[]
   // A19c: time.
   pmTimeEntries             TimeEntry[]
+  // A20a: timesheets and the workspace's time tracking settings.
+  pmTimesheets              Timesheet[]
+  pmTimeSettings            TenantTimeSettings?
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
@@ -1645,6 +1648,7 @@ model User {
   pmCreatedWorkItemLinks     WorkItemLink[]     @relation("PmWorkItemLinkCreator")
   pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
   pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
+  pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
   pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")
 
   @@schema("public")

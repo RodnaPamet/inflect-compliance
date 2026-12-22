@@ -11,7 +11,7 @@
  * (`tests/unit/pm/notification-sentences.test.ts` holds them equal).
  *
  * A bell names the item's key and title, a state, a date, a cycle, a milestone
- * or a review step: never a description's, a comment's or a response's text, which are encrypted
+ * or a review step: never a description's, a comment's, a response's or a returned timesheet's text, which are encrypted
  * at rest while a notification row is not.
  *
  * Client-safe.
@@ -57,6 +57,11 @@ export const PM_BELLS = sentences({
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
     PM_INTAKE_REQUEST_RECEIVED: { type: 'PM_INTAKE_REQUEST_RECEIVED', title: 'New intake request', body: '{project}: "{title}" arrived in intake.' },
     PM_INTAKE_REQUEST_WOKEN: { type: 'PM_INTAKE_REQUEST_WOKEN', title: 'Snoozed request is back', body: '{project}: "{title}" is back in intake.' },
+    // Timesheets (A20a): the week's Monday and who, never the explanation.
+    PM_TIMESHEET_SUBMITTED: { type: 'PM_TIMESHEET_SUBMITTED', title: 'Timesheet submitted', body: '{who} submitted their timesheet for the week of {week}.' },
+    PM_TIMESHEET_RETURNED: { type: 'PM_TIMESHEET_RETURNED', title: 'Timesheet returned', body: '{who} returned your timesheet for the week of {week}. Open it to see why.' },
+    PM_TIMESHEET_REOPENED: { type: 'PM_TIMESHEET_RETURNED', title: 'Timesheet reopened', body: '{who} reopened your approved timesheet for the week of {week}. Open it to see why.' },
+    PM_TIMESHEET_APPROVED: { type: 'PM_TIMESHEET_APPROVED', title: 'Timesheet approved', body: '{who} approved your timesheet for the week of {week}.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;

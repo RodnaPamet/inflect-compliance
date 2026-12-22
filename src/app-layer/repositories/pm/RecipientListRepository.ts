@@ -93,11 +93,11 @@ export class RecipientListRepository {
         });
     }
 
-    /** The people on those of `listIds` that are live and the workspace's or `projectId`'s, first added first. */
-    static async listLiveMembers(db: PrismaTx, ctx: Ctx, listIds: readonly string[], projectId: string): Promise<string[]> {
+    /** The people on those of `listIds` that are live and the workspace's (or `projectId`'s, when one is named), first added first. */
+    static async listLiveMembers(db: PrismaTx, ctx: Ctx, listIds: readonly string[], projectId: string | null): Promise<string[]> {
         if (listIds.length === 0) return [];
         const rows = await db.recipientListMember.findMany({
-            where: { tenantId: ctx.tenantId, listId: { in: [...listIds] }, list: { archivedAt: null, OR: [{ projectId: null }, { projectId }] } },
+            where: { tenantId: ctx.tenantId, listId: { in: [...listIds] }, list: { archivedAt: null, OR: [{ projectId: null }, ...(projectId ? [{ projectId }] : [])] } },
             orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
             take: listIds.length * RECIPIENT_LIST_MEMBERS_MAX,
             select: { userId: true },

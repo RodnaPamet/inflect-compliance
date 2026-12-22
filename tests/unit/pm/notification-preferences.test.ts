@@ -17,7 +17,7 @@ describe('the PM notification preferences', () => {
         expect([...PREFERENCE_TYPES].sort()).toEqual([...new Set(Object.values(PM_BELLS).map((s) => s.type))].sort());
     });
 
-    it('default to the bell for all, email at once for what is asked of a person, daily for due, reviews due and watched, none for intake or a completed review', () => {
+    it('default to the bell for all, email at once for what is asked of a person, daily for due, reviews due and watched, none for intake or a completed review or a week to approve', () => {
         const defaults = Object.fromEntries(PREFERENCE_TYPES.map((t) => [t, resolveDelivery(t, null, OPEN)]));
         expect(Object.values(defaults).every((d) => d.inApp && d.isDefault && d.inAppCap === null && d.emailCap === null)).toBe(true);
         expect(Object.fromEntries(Object.entries(defaults).map(([t, d]) => [t, d.email]))).toEqual({
@@ -32,6 +32,9 @@ describe('the PM notification preferences', () => {
             PM_WORK_ITEM_DUE: 'DAILY',
             PM_INTAKE_REQUEST_RECEIVED: 'OFF',
             PM_INTAKE_REQUEST_WOKEN: 'OFF',
+            PM_TIMESHEET_SUBMITTED: 'OFF',
+            PM_TIMESHEET_RETURNED: 'IMMEDIATE',
+            PM_TIMESHEET_APPROVED: 'OFF',
         });
     });
 
@@ -96,6 +99,9 @@ describe("a bell's key", () => {
         expect(about('PM_WORK_ITEM_REVIEW_DUE', bellKeys.reviewDue('t', 'TODAY', 'item-1', 'step-1', 'u'))).toEqual(item);
         expect(about('PM_INTAKE_REQUEST_RECEIVED', bellKeys.intakeReceived('t', 'req-1', 'u'))).toEqual(request);
         expect(about('PM_INTAKE_REQUEST_WOKEN', bellKeys.intakeWoken('t', 'req-1', 'u', DAY))).toEqual(request);
+        for (const type of ['PM_TIMESHEET_SUBMITTED', 'PM_TIMESHEET_RETURNED', 'PM_TIMESHEET_APPROVED'] as const) {
+            expect(about(type, bellKeys.timesheet('t', type, 'sheet-1', 3, 'u'))).toEqual({ about: type === 'PM_TIMESHEET_SUBMITTED' ? 'timesheet' : 'ownWeek', id: 'sheet-1' });
+        }
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {
