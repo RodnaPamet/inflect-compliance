@@ -619,6 +619,9 @@ model Tenant {
   // A38a: comment by email.
   pmEmailCommentAddresses   EmailCommentAddress[]
   pmInboundCommentEmails    InboundCommentEmail[]
+  // A38b: Slack.
+  pmChatConnections         ChatConnection[]
+  pmChatIdentities          ChatIdentity[]
   // A12g: recipient lists.
   pmRecipientLists          RecipientList[]
   pmRecipientListMembers    RecipientListMember[]
@@ -1334,6 +1337,8 @@ model TenantMembership {
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
   // A38a: the addresses this member replies to PM comments at.
   pmEmailCommentAddresses   EmailCommentAddress[]      @relation("PmEmailCommentAddressMember")
+  // A38b: this member's own Slack users.
+  pmChatIdentities          ChatIdentity[]             @relation("PmChatIdentityMember")
   // A21a: this member's hours a week and time off in the PM module.
   pmCapacities              MemberCapacity[]           @relation("PmMemberCapacityMember")
   pmTimeOff                 TimeOff[]                  @relation("PmTimeOffMember")

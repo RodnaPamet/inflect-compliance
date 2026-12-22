@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringCommentNotPosted`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -878,7 +878,7 @@ export async function sendAutomationNotice(db: PrismaTx, ctx: RequestContext, no
 // ─── Webhooks ─────────────────────────────────────────────────────────────
 
 /** At most this many of those who manage webhooks hear about one (Islestone's `WEBHOOK_MANAGERS_NOTIFIED`). */
-const WEBHOOK_MANAGERS_TOLD = 50;
+const INTEGRATION_MANAGERS_TOLD = 50;
 
 const WEBHOOK_HELD_KINDS = {
     REPEATED_FAILURES: 'PM_WEBHOOK_HELD_FAILURES',
@@ -894,11 +894,27 @@ const WEBHOOK_HELD_KINDS = {
 export function ringWebhookHeld(db: PrismaTx, ctx: RequestContext, webhook: { id: string; name: string; urlHost: string }, reason: WebhookHold, heldAt: Date): void {
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, WEBHOOK_MANAGERS_TOLD);
+            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
             if (told.length === 0) return;
             const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/admin/pm/webhooks/${encodeURIComponent(webhook.id)}`);
             const params = { webhook: webhook.name, host: webhook.urlHost };
             await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind: WEBHOOK_HELD_KINDS[reason], userId, params, linkUrl, dedupeKey: bellKeys.webhookHeld(ctx.tenantId, webhook.id, heldAt, userId) })));
+        }).then(() => undefined),
+    );
+}
+
+/**
+ * Slack stopped a connection (A38b): the app was taken out of the Slack
+ * workspace, or its token refused. In the bell alone, to those who manage
+ * integrations, naming the Slack workspace. Once each time it stops.
+ */
+export function ringChatConnectionStopped(db: PrismaTx, ctx: RequestContext, connection: { id: string; name: string }, stoppedAt: Date): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
+            if (told.length === 0) return;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/admin/pm/chat');
+            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind: 'PM_CHAT_CONNECTION_STOPPED', userId, params: { slack: connection.name }, linkUrl, dedupeKey: bellKeys.chatConnectionStopped(ctx.tenantId, connection.id, stoppedAt, userId) })));
         }).then(() => undefined),
     );
 }
