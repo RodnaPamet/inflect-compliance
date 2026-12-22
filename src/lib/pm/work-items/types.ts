@@ -1,7 +1,6 @@
 /**
  * The shapes the PM module's work-item views read from its API (Islestone
- * module A3; Islestone's `src/lib/work-items/types.ts`, same licensor, cut to
- * what has landed: no reviews yet). Client-safe on purpose: the list, the board and the
+ * module A3; Islestone's `src/lib/work-items/types.ts`, same licensor). Client-safe on purpose: the list, the board and the
  * detail import these, and so does the server usecase that builds the view
  * configuration, so the two cannot drift. The row mirrors `toWorkItemDto`
  * (`src/app-layer/usecases/pm/work-item-shared.ts`) after JSON: dates are
@@ -10,6 +9,7 @@
  */
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
+import type { ReviewSummary } from '@/app-layer/domain/pm/review-steps';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
@@ -60,6 +60,8 @@ export interface WorkItemRow {
      */
     estimatePoints?: number | null;
     estimateMinutes?: number | null;
+    /** Where the item's review stands (A13d, `reviewSummaryOf`): the list's column and the card's mark; absent on a row built before A13d. */
+    review?: ReviewSummary | null;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;

@@ -89,6 +89,8 @@ export interface WorkItemFilters {
     initiativeProjectIds?: readonly string[];
     /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
     waitingOnId?: string;
+    /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
+    reviewerId?: string;
     /** The creator's user id (comma-joinable). */
     createdById?: string;
     /** `me`: the items the CALLER watches, read from the request context. */
@@ -248,6 +250,25 @@ export const workItemListSelect = {
     updatedAt: true,
     project: { select: { keyPrefix: true } },
     labels: { select: { labelId: true }, take: 20, orderBy: { labelId: 'asc' } },
+    /**
+     * The review at a glance (A13d, `reviewSummaryOf`): the two newest rounds,
+     * each with its step count and its OPEN step (at most one a round) and
+     * that step's reviewers still asked, counted.
+     */
+    reviewRounds: {
+        select: {
+            number: true,
+            status: true,
+            _count: { select: { steps: true } },
+            steps: {
+                where: { status: 'OPEN' },
+                take: 1,
+                select: { name: true, dueOn: true, _count: { select: { reviewers: { where: { outcome: null, withdrawnAt: null } } } } },
+            },
+        },
+        orderBy: { number: 'desc' },
+        take: 2,
+    },
 } satisfies Prisma.WorkItemSelect;
 
 /**
@@ -477,6 +498,19 @@ export class WorkItemRepository {
             if (none && ids.length > 0) and.push({ OR: [{ waitingOnUserId: null }, { waitingOnUserId: { in: ids } }] });
             else if (none) and.push({ waitingOnUserId: null });
             else and.push({ waitingOnUserId: { in: ids } });
+        }
+        if (filters.reviewerId) {
+            const people = [
+                ...new Set(
+                    filters.reviewerId
+                        .split(',')
+                        .map((m) => m.trim())
+                        .filter(Boolean)
+                        .map((m) => (m === 'me' ? ctx.userId : m)),
+                ),
+            ];
+            // An OPEN step is only ever in an OPEN round: the engine ends steps before rounds.
+            and.push({ reviewers: { some: { tenantId: ctx.tenantId, userId: { in: people }, outcome: null, withdrawnAt: null, step: { status: 'OPEN' } } } });
         }
         if (filters.watching !== undefined) {
             if (filters.watching !== 'me') throw badRequest('Invalid watching filter. Must be: me.');
