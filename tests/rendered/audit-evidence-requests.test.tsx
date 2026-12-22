@@ -177,6 +177,11 @@ describe('the history', () => {
         expect(events[3].note).toBe('Wrong quarter');
     });
 
+    it('starts at the creation, also for a request stamped sent a moment before it (4UH)', () => {
+        const r = row({ status: 'OPEN', createdAt: '2026-12-01T10:00:00.005Z', openedAt: '2026-12-01T10:00:00.001Z' });
+        expect(requestHistory(r).map((e) => e.step)).toEqual(['CREATED', 'OPENED']);
+    });
+
     it('calls a decision an acceptance only while the request is accepted', () => {
         const r = row({ status: 'ACCEPTED', submittedAt: '2026-12-02T10:00:00.000Z', decidedAt: '2026-12-03T10:00:00.000Z', returnReason: 'old' });
         const last = requestHistory(r).at(-1)!;

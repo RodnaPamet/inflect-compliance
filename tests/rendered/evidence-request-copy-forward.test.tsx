@@ -160,8 +160,18 @@ describe('the copy-forward modal', () => {
         render(<CopyForwardModal open setOpen={jest.fn()} auditId="a-1" onCopied={onCopied} />);
 
         expect(swr).toHaveBeenCalledWith('/audits/evidence-requests?auditId=a-9');
+        // The chosen audit's title wraps: two years of one audit differ only at its end (4UH).
+        const picker = document.getElementById('copy-forward-from')!;
+        expect(picker).toHaveTextContent('FY2025');
+        expect(picker).toHaveClass('h-auto');
+        const chosen = screen.getByText('FY2025', { selector: '#copy-forward-from *' });
+        expect(chosen).toHaveClass('whitespace-normal', 'wrap-anywhere');
         expect(document.getElementById('copy-forward-count')?.textContent).toBe('1 of 2 chosen');
         expect(document.getElementById('copy-forward-pick-r-2')?.getAttribute('aria-checked')).toBe('false');
+        // On a phone the status goes under the title rather than taking a column from it (4UH).
+        const status = document.getElementById('copy-forward-pick-r-2')!.closest('label')!.lastElementChild!;
+        expect(status).toHaveTextContent('Cancelled');
+        expect(status).toHaveClass('max-md:basis-full');
 
         await act(async () => {
             fireEvent.click(document.getElementById('copy-forward-submit')!);

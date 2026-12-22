@@ -50,7 +50,7 @@ export function RequestPeople({
                     <li key={p.id} className="flex flex-wrap items-center gap-tight" id={`${idPrefix}-${p.id}`}>
                         <span>{name}</span>
                         {p.primary ? (
-                            <StatusBadge variant="info" tone="subtle" id={`${idPrefix}-${p.id}-primary`}>
+                            <StatusBadge variant="info" tone="subtle" icon={null} id={`${idPrefix}-${p.id}-primary`}>
                                 {t('primary')}
                             </StatusBadge>
                         ) : (

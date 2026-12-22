@@ -52,9 +52,11 @@ jest.mock('next-intl', () => {
     return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
 });
 
+/** Asks the router to forget the pages it keeps: the list gone to is read again. */
+const refresh = jest.fn();
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
-    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh: jest.fn(), prefetch: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh, prefetch: jest.fn() }),
     usePathname: () => '/t/acme/audits/requests/import',
     useSearchParams: () => new URLSearchParams(),
 }));
@@ -207,6 +209,7 @@ describe('the import page', () => {
             requesteeEmails: ['client@example.com', 'second@example.com'],
         });
         expect(screen.getByText('1 draft created')).toBeTruthy();
+        expect(refresh).toHaveBeenCalled();
         expect(screen.getByText('Row 2: Backup logs')).toBeTruthy();
         expect(
             screen.getByText('Row 3: Firewall rules — an email is not an active member of this workspace'),

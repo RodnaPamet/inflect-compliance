@@ -12,12 +12,12 @@
  * would read as "all done".
  */
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 
 import { cardVariants } from '@/components/ui/card';
 import { KpiFilterCard } from '@/components/ui/kpi-filter-card';
 import { KpiStrip } from '@/components/ui/kpi-strip';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { cn } from '@inflect/ui/lib/cn';
@@ -50,13 +50,13 @@ function RequestList({
                 <ul className="max-h-40 space-y-tight overflow-y-auto text-sm">
                     {items.map((r) => (
                         <li key={r.id} className="flex flex-wrap items-center gap-x-compact gap-y-tight">
-                            <Link
+                            <TextLink
                                 href={`/t/${encodeURIComponent(tenantSlug)}/client/requests/${encodeURIComponent(r.id)}`}
-                                className="font-medium text-content-default hover:underline wrap-anywhere"
+                                className="min-w-0 wrap-anywhere"
                             >
                                 {`${r.label} · ${r.title}`}
-                            </Link>
-                            <span className="text-content-muted">{r.auditTitle}</span>
+                            </TextLink>
+                            <span className="min-w-0 text-content-muted wrap-anywhere">{r.auditTitle}</span>
                             {r.dueDate && <span className="whitespace-nowrap text-content-muted">{formatDate(r.dueDate)}</span>}
                             {r.overdue && (
                                 <StatusBadge variant="error" size="sm">

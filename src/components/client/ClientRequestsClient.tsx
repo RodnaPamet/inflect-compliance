@@ -305,8 +305,8 @@ function ClientRequestsInner({
                 title: tList('title'),
                 description: truncated ? tList('truncated') : tList('about'),
                 actions: (
-                    <div className="flex flex-wrap gap-tight">
-                        {/* The requests on screen, with their details (4Un, decision 158). */}
+                    <>
+                        {/* The requests on screen, with their details (4Un, decision 158); a phone lists it in the "⋯" menu. */}
                         {hasRequests && (
                             <ExportExcelButton
                                 id="client-requests-export-xlsx"
@@ -323,7 +323,7 @@ function ClientRequestsInner({
                             />
                         )}
                         <ClientEmailSettings tenantSlug={tenantSlug} />
-                    </div>
+                    </>
                 ),
             }}
             kpis={

@@ -19,6 +19,14 @@ import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 /** The tenant-relative endpoint. One data path; the pages have no SSR twin. */
 export const EVIDENCE_REQUESTS_ENDPOINT = '/audits/evidence-requests';
 
+/**
+ * How a list of requests is read: again each time it opens. The hook otherwise
+ * answers from what was read in the last five seconds, so a request just made,
+ * sent or accepted was missing from the list its writer came back to, or stood
+ * there as it was before.
+ */
+export const REQUEST_LIST_READ = { dedupingInterval: 0 } as const;
+
 export type RequestStatus = 'DRAFT' | 'OPEN' | 'SUBMITTED' | 'RETURNED' | 'ACCEPTED' | 'CANCELLED';
 export type RequestTransition = 'OPEN' | 'SUBMIT' | 'ACCEPT' | 'RETURN' | 'REOPEN' | 'CANCEL';
 
@@ -79,6 +87,7 @@ export interface EvidenceRequestRow {
     /** When it last changed; an edit sends it back so a stale form is refused (4UH). */
     updatedAt: string;
     openedAt: string | null;
+    openedByUserId?: string | null;
     submittedAt: string | null;
     submittedByUserId: string | null;
     responseNote: string | null;
@@ -86,6 +95,8 @@ export interface EvidenceRequestRow {
     decidedByUserId: string | null;
     returnReason: string | null;
     cancelledAt: string | null;
+    /** Who the stamps above name, on a single read: somebody no longer on the request included. */
+    stampedBy?: PersonRef[];
     actions: { edit: boolean; link: boolean; transitions: RequestTransition[] };
     /** How many notes the firm keeps on it: on the list, for someone doing fieldwork (4Ue). */
     noteCount?: number | null;
@@ -174,6 +185,25 @@ export function useRequestStatusLabel(): (status: RequestStatus) => string {
 export function personName(person: PersonRef | undefined, fallback: string): string {
     return person?.name?.trim() || fallback;
 }
+
+/**
+ * How many documents the page shows, each once: an accepted client file or
+ * link is also the evidence it became, listed under both headings.
+ */
+export function documentCount(r: Pick<EvidenceRequestRow, 'evidence' | 'clientItems' | 'templates'>): number {
+    const linked = new Set(r.evidence.map((e) => e.id));
+    const ownItems = (r.clientItems ?? []).filter((i) => !i.promotedEvidenceId || !linked.has(i.promotedEvidenceId));
+    return r.evidence.length + ownItems.length + (r.templates?.length ?? 0);
+}
+
+/**
+ * How a picker of an audit shows the one chosen: whole, on as many lines as it
+ * takes. Two years of one audit differ only at the end of the title.
+ */
+export const WHOLE_CHOICE = {
+    buttonProps: { className: 'w-full h-auto min-h-7 py-1' },
+    labelProps: { className: 'text-clip whitespace-normal wrap-anywhere' },
+} as const;
 
 /** The API's error message off a failed response, and the reason code it names, if any. */
 export async function refusalOf(res: Response, fallback: string): Promise<{ message: string; reason: string | null }> {

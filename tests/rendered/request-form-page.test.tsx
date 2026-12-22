@@ -38,10 +38,12 @@ jest.mock('next-intl', () => {
 });
 
 const push = jest.fn();
+/** Asks the router to forget the pages it keeps, so the page gone back to is read again. */
+const refresh = jest.fn();
 jest.mock('@/lib/nav/use-guarded-push', () => ({ useGuardedPush: () => push }));
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
-    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh: jest.fn(), prefetch: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh, prefetch: jest.fn() }),
     usePathname: () => '/t/acme/audits/requests/new',
     useSearchParams: () => new URLSearchParams(),
 }));
@@ -50,8 +52,8 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: (key: string | nu
 jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
     useCurrentUserId: () => 'auditor-1',
-    // The workspace's edition (4Ul offers restrictions only in an audit firm's client workspace).
-    useStoredEdition: () => undefined,
+    // An audit firm's client workspace; Inflect Compliance's form is request-edition-surfaces.test.tsx's.
+    useStoredEdition: () => 'AUDIT',
 }));
 const toast = { success: jest.fn(), error: jest.fn(), info: jest.fn(), warning: jest.fn(), dismiss: jest.fn() };
 jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => toast }));
@@ -60,8 +62,8 @@ jest.mock('@inflect/ui/components/ui/hooks/use-media-query', () => ({
 }));
 // The people pickers as buttons that pick one fixed person.
 jest.mock('@/components/ui/user-combobox', () => ({
-    UserCombobox: (props: { id: string; onChange: (ids: string[]) => void }) => (
-        <button type="button" data-testid={props.id} onClick={() => props.onChange(['client-1'])} />
+    UserCombobox: (props: { id: string; placeholder?: string; onChange: (ids: string[]) => void }) => (
+        <button type="button" data-testid={props.id} data-placeholder={props.placeholder} onClick={() => props.onChange(['client-1'])} />
     ),
 }));
 // The audit picker as plain buttons, one per offered option, in order.
@@ -173,6 +175,15 @@ describe('a new request', () => {
         expect((document.getElementById('evidence-request-save-draft') as HTMLButtonElement).disabled).toBe(false);
     });
 
+    it('says what to choose in each people field, and never grows past a phone for a long name (4UH)', () => {
+        render(<RequestFormPage tenantSlug="acme" />);
+        // The picker's own words for "nobody" say "Unassigned", which is not what an empty field means here.
+        expect(screen.getByTestId('evidence-request-requesters')).toHaveAttribute('data-placeholder', 'Add more people…');
+        expect(screen.getByTestId('evidence-request-requestees')).toHaveAttribute('data-placeholder', 'Choose people…');
+        // A fieldset is otherwise as wide as its widest one-line content, here the chosen people.
+        expect(title().closest('fieldset')).toHaveClass('min-w-0');
+    });
+
     it('started from an audit, keeps that audit fixed', () => {
         render(<RequestFormPage tenantSlug="acme" initialAuditId="a-1" />);
         expect(document.getElementById('evidence-request-audit-fixed')).toHaveTextContent('FY2026');
@@ -194,6 +205,8 @@ describe('a new request', () => {
             open: false,
         });
         expect(push).toHaveBeenCalledWith('/t/acme/audits?selected=a-1');
+        // After the push: the page gone back to may be one kept from before.
+        expect(refresh.mock.invocationCallOrder[0]).toBeGreaterThan(push.mock.invocationCallOrder[0]);
     });
 
     it('with "Add another", stays, keeps the people, and clears the title', async () => {
@@ -391,10 +404,18 @@ describe('editing a request', () => {
             release: { on: null, notifyByEmail: true },
             restrictions: { visibility: false, downloads: false, colleagues: false },
         };
-        expect(editBody(form, row, [], false)).toBeNull();
-        expect(editBody({ ...form, primaryRequesterId: 'auditor-2' }, row, [], false)).toMatchObject({ primaryRequesterId: 'auditor-2' });
-        expect(editBody({ ...form, requesteeIds: [] }, row, [], false)).toEqual({ requesteeIds: [], expectedUpdatedAt: existing.updatedAt });
-        expect(editBody({ ...form, dueDate: '' }, row, [], false)).toEqual({ dueDate: null, expectedUpdatedAt: existing.updatedAt });
+        const OFFERED = { restrictions: false, primaries: true };
+        expect(editBody(form, row, [], OFFERED)).toBeNull();
+        expect(editBody({ ...form, primaryRequesterId: 'auditor-2' }, row, [], OFFERED)).toMatchObject({ primaryRequesterId: 'auditor-2' });
+        expect(editBody({ ...form, requesteeIds: [] }, row, [], OFFERED)).toEqual({ requesteeIds: [], expectedUpdatedAt: existing.updatedAt });
+        expect(editBody({ ...form, dueDate: '' }, row, [], OFFERED)).toEqual({ dueDate: null, expectedUpdatedAt: existing.updatedAt });
+        // The first person taken off moves the side's primary by itself, sent only by a form that shows primaries (decision 168).
+        const withoutFirst = { ...form, requesterIds: ['auditor-2'] };
+        expect(editBody(withoutFirst, row, [], OFFERED)).toMatchObject({ primaryRequesterId: 'auditor-2' });
+        expect(editBody(withoutFirst, row, [], { ...OFFERED, primaries: false })).toEqual({
+            requesterIds: ['auditor-2'],
+            expectedUpdatedAt: existing.updatedAt,
+        });
     });
 
     it('says so when the request can no longer be edited', () => {

@@ -227,7 +227,7 @@ export function FindReplaceModal({
                                 <p className="font-medium">
                                     {t('evidenceRequests.findReplace.skippedHeading', { count: result.skipped.length })}
                                 </p>
-                                <ul className="list-disc pl-5 text-content-muted">
+                                <ul className="list-disc pl-5 text-content-muted wrap-anywhere">
                                     {result.skipped.map((s) => (
                                         <li key={s.id}>
                                             {s.label} · {s.title} — {skipText(s.reason)}
@@ -306,7 +306,7 @@ export function FindReplaceModal({
                                                         checked={m.skip === null && !unticked.has(m.id)}
                                                         onCheckedChange={(v) => toggle(m.id, v === true)}
                                                     />
-                                                    <span className="min-w-0 flex-1 break-words">
+                                                    <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
                                                         <span className="block font-medium text-content-default">
                                                             {m.label} · {m.title}
                                                         </span>
@@ -327,7 +327,10 @@ export function FindReplaceModal({
                                                             </span>
                                                         )}
                                                     </span>
-                                                    <StatusBadge variant={STATUS_VARIANT[m.status]}>{statusLabel(m.status)}</StatusBadge>
+                                                    {/* Under the text on a phone, which leaves the text the row. */}
+                                                    <span className="max-md:basis-full max-md:pl-7">
+                                                        <StatusBadge variant={STATUS_VARIANT[m.status]}>{statusLabel(m.status)}</StatusBadge>
+                                                    </span>
                                                 </label>
                                             </ShadedRow>
                                         ))}

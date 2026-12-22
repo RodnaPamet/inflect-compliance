@@ -14,6 +14,7 @@ import { FileDown } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
 import type { FileSafetyState } from './RequestItemList';
@@ -65,22 +66,27 @@ export function RequestTemplateList({
                     data-testid="request-template"
                     id={`${idPrefix}-template-${template.id}`}
                 >
-                    <div className="min-w-0 flex-1 space-y-tight">
+                    {/* A phone gives the name the whole row and puts Remove under it. */}
+                    <div className="min-w-0 flex-1 space-y-tight max-md:basis-full">
                         <div className="flex flex-wrap items-center gap-tight">
-                            <FileDown className="size-4 shrink-0 text-content-muted" aria-hidden="true" />
-                            {template.safety === 'AVAILABLE' ? (
-                                <a
-                                    href={downloadHref(template)}
-                                    className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
-                                    data-testid="request-template-download"
-                                >
-                                    {template.fileName}
-                                </a>
-                            ) : (
-                                <span className="font-medium text-content-default wrap-anywhere" data-testid="request-template-unopenable">
-                                    {template.fileName}
-                                </span>
-                            )}
+                            {/* One flex item, so a name of several lines keeps its icon beside it. */}
+                            <span className="flex min-w-0 items-start gap-tight">
+                                <FileDown className="mt-1 size-4 shrink-0 text-content-muted" aria-hidden="true" />
+                                {template.safety === 'AVAILABLE' ? (
+                                    <TextLink
+                                        external
+                                        href={downloadHref(template)}
+                                        className="min-w-0 wrap-anywhere"
+                                        data-testid="request-template-download"
+                                    >
+                                        {template.fileName}
+                                    </TextLink>
+                                ) : (
+                                    <span className="font-medium text-content-default wrap-anywhere" data-testid="request-template-unopenable">
+                                        {template.fileName}
+                                    </span>
+                                )}
+                            </span>
                             {template.safety === 'WAITING_FOR_CHECK' && (
                                 <StatusBadge variant="warning" size="sm">
                                     {tItems('waitingForCheck')}

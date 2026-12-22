@@ -111,7 +111,7 @@ function FieldEditor({
 
     return (
         <section className="space-y-default border-t border-border-subtle pt-default" aria-labelledby={`${id}-heading`} id={id}>
-            <Heading level={3} as="h3" id={`${id}-heading`}>
+            <Heading level={3} as="h3" id={`${id}-heading`} className="wrap-anywhere">
                 {field.name ?? t('unnamed', { slot: field.slot })}
             </Heading>
             {canManage ? (
@@ -125,7 +125,7 @@ function FieldEditor({
                         });
                     }}
                 >
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-48">
                         <FormField label={t('nameLabel')} hint={t('nameHint')}>
                             <Input
                                 id={`${id}-name`}
@@ -170,7 +170,7 @@ function FieldEditor({
                                 if (ok) setNewValue('');
                             }}
                         >
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 basis-48">
                                 <FormField label={t('newValueLabel')}>
                                     <Input
                                         id={`${id}-new-value`}
@@ -233,7 +233,8 @@ function ValueRow({
                         value={label}
                         maxLength={FIRM_FIELD_VALUE_MAX}
                         onChange={(e) => setLabel(e.target.value)}
-                        className="min-w-0 flex-1"
+                        // A phone gives the value the whole line, its buttons under it.
+                        className="min-w-0 flex-1 max-md:basis-full"
                     />
                     <Button type="submit" size="sm" variant="secondary" disabled={busy || !label.trim()} id={`${id}-save`}>
                         {t('save')}

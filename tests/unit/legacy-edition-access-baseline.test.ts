@@ -127,9 +127,12 @@ describe('what the baseline says about the legacy profiles', () => {
     it('an audit firm reaches nothing a Compliance workspace does not, except what only the audit edition has', () => {
         // The Client's pages and API, the Client people API, the firm's
         // client team and request fields (4Ug), copying requests forward, the
-        // status-bell switch, related requests, find and replace and the Client role exist only in the audit
-        // edition, by their own gates
-        // and writers. Anything else here is an audit firm reaching more.
+        // status-bell switch, related requests, find and replace, what
+        // decision 168 keeps to an audit firm's requests (notes, template
+        // files, tags, the per-request bell, release dates, the Excel export),
+        // the restrictions on the client and the Client role exist only in
+        // the audit edition, by their own gates and writers. Anything else
+        // here is an audit firm reaching more.
         const wider = computed.rows.filter((r) => r.decisions['audit-firm'] === 'ADMIT' && r.decisions.compliance !== 'ADMIT');
         const other = wider.filter(
             (r) =>
@@ -144,6 +147,22 @@ describe('what the baseline says about the legacy profiles', () => {
                     'api:audits/evidence-requests/[requestId]/related GET',
                     'api:audits/evidence-requests/[requestId]/related POST',
                     'api:audits/evidence-requests/[requestId]/related/[otherId] DELETE',
+                    'api:audits/evidence-requests/[requestId]/bell GET',
+                    'api:audits/evidence-requests/[requestId]/bell PUT',
+                    'api:audits/evidence-requests/[requestId]/notes GET',
+                    'api:audits/evidence-requests/[requestId]/notes POST',
+                    'api:audits/evidence-requests/[requestId]/notes/[noteId] PATCH',
+                    'api:audits/evidence-requests/[requestId]/notes/[noteId] DELETE',
+                    'api:audits/evidence-requests/[requestId]/restrictions PUT',
+                    'api:audits/evidence-requests/[requestId]/tags POST',
+                    'api:audits/evidence-requests/[requestId]/tags/[tagId] DELETE',
+                    'api:audits/evidence-requests/[requestId]/templates GET',
+                    'api:audits/evidence-requests/[requestId]/templates POST',
+                    'api:audits/evidence-requests/[requestId]/templates/[templateId] DELETE',
+                    'api:audits/evidence-requests/[requestId]/templates/[templateId]/download GET',
+                    'api:audits/evidence-requests/export/xlsx GET',
+                    'api:audits/evidence-requests/release POST',
+                    'api:audits/evidence-requests/tags GET',
                     'api:notifications/request-status-bells PUT',
                     'org-api:request-fields GET',
                     'org-api:request-fields/[slot] POST',

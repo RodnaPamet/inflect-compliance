@@ -17,6 +17,7 @@
  * would take. A request the Client does not see reads as not found.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Plus } from 'lucide-react';
 
@@ -61,6 +62,7 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
     const tp = useTranslations('requestPage');
     const tTemplates = useTranslations('requestTemplates');
     const toast = useToast();
+    const router = useRouter();
     const triggerUndoToast = useToastWithUndo();
     const base = clientApi(tenantSlug, `/${encodeURIComponent(requestId)}`);
     const [r, setR] = useState<Detail | null>(null);
@@ -114,13 +116,16 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                     return false;
                 }
                 await load();
+                // The figures and My Day are read on the server and kept for half a
+                // minute: without this, going back showed what stood before.
+                router.refresh();
                 return true;
             } catch {
                 toast.error(failed);
                 return false;
             }
         },
-        [base, load, toast],
+        [base, load, router, toast],
     );
 
     const removeItem = (item: RequestItem) => {
@@ -177,8 +182,9 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                     />
                 ) : undefined
             }
+            // Left out when nothing is offered: an empty row would keep its height.
             actions={
-                r ? (
+                r && (r.actions.SUBMIT || r.actions.RECALL) ? (
                     <ActionCluster
                         data-testid="client-request-actions"
                         primary={
@@ -257,7 +263,7 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                         notice={
                             r.status === 'RETURNED' && r.returnReason ? (
                                 <InlineNotice variant="warning" title={t('returnedTitle')} id="client-request-returned">
-                                    <span className="whitespace-pre-wrap">{r.returnReason}</span>
+                                    <span className="whitespace-pre-wrap wrap-anywhere">{r.returnReason}</span>
                                 </InlineNotice>
                             ) : r.status === 'SUBMITTED' ? (
                                 <InlineNotice variant="info" id="client-request-submitted">
@@ -305,7 +311,7 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                                                 <Heading level={3} as="h2" id="client-request-response-heading">
                                                     {t('responseHeading')}
                                                 </Heading>
-                                                <p className="whitespace-pre-wrap text-sm text-content-default" id="client-request-response">
+                                                <p className="whitespace-pre-wrap text-sm text-content-default wrap-anywhere" id="client-request-response">
                                                     {r.responseNote}
                                                 </p>
                                             </section>

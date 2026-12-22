@@ -81,14 +81,14 @@ async function newRequest(title: string, open: boolean, onAudit = auditId, tags?
     return r.id;
 }
 
-const labels = async (requestId: string) => (await getEvidenceRequest(ctx.lead, requestId)).tags.map((t) => t.label);
+const labels = async (requestId: string) => (await getEvidenceRequest(ctx.lead, requestId)).tags?.map((t) => t.label);
 
 beforeAll(async () => {
     await clear();
     // An audit firm's client workspace: copying forward is the audit edition's.
     await prisma.organization.create({ data: { id: ORG, name: 'Audit firm', slug: ORG, productEdition: 'AUDIT' } });
     await prisma.tenant.create({ data: { id: A, name: A, slug: A, organizationId: ORG } });
-    await prisma.tenant.create({ data: { id: B, name: B, slug: B } });
+    await prisma.tenant.create({ data: { id: B, name: B, slug: B, organizationId: ORG } });
     await member('lead', A, Role.AUDITOR);
     await member('colleague', A, Role.AUDITOR);
     await member('reader', A, Role.READER);
@@ -155,7 +155,7 @@ describe('who tags', () => {
         await expect(removeRequestTag(ctx.reader, id, tag.id)).rejects.toMatchObject({ status: 403 });
         await expect(addRequestTag(ctx.client, id, 'Mine')).rejects.toMatchObject({ status: 403 });
         const asReader = await getEvidenceRequest(ctx.reader, id);
-        expect(asReader.tags.map((t) => t.label)).toEqual(['Look only']);
+        expect(asReader.tags?.map((t) => t.label)).toEqual(['Look only']);
         expect(asReader.tagsEditable).toBe(false);
         expect((await getEvidenceRequest(ctx.lead, id)).tagsEditable).toBe(true);
     });
@@ -238,7 +238,7 @@ describe('copying forward', () => {
             copyTemplates: false,
         });
         expect(copy.tagsCopied).toBe(2);
-        expect((await labels(copy.createdIds[0])).sort()).toEqual(['Rolled forward', 'Stock']);
+        expect((await labels(copy.createdIds[0]))?.sort()).toEqual(['Rolled forward', 'Stock']);
     });
 });
 

@@ -152,7 +152,7 @@ function Entry({ comment, idPrefix }: { comment: CommentItem; idPrefix: string }
                 {formatDateTime(comment.createdAt)}
                 {comment.editedAt && ` · ${t('edited')}`}
             </p>
-            <p className="whitespace-pre-wrap text-sm text-content-default">{comment.body}</p>
+            <p className="whitespace-pre-wrap text-sm text-content-default wrap-anywhere">{comment.body}</p>
         </div>
     );
 }

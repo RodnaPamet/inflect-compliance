@@ -93,13 +93,14 @@ export function RequestFormTemplates({
                         const removing = changes.removing.includes(x.id);
                         return (
                             <li key={x.id} className="flex flex-wrap items-center justify-between gap-tight text-sm">
-                                <span className="flex min-w-0 items-center gap-tight">
-                                    <FileDown className="size-4 shrink-0 text-content-muted" aria-hidden="true" />
-                                    <span className={removing ? 'text-content-subtle line-through wrap-anywhere' : 'wrap-anywhere'}>
-                                        {x.fileName}
-                                    </span>
-                                    <span className="text-xs text-content-muted">
-                                        {removing ? t('willRemove') : templateSizeLabel(x.sizeBytes)}
+                                <span className="flex min-w-0 items-start gap-tight">
+                                    <FileDown className="mt-0.5 size-4 shrink-0 text-content-muted" aria-hidden="true" />
+                                    {/* The size follows the name's last word: a column of its own is a sliver on a phone. */}
+                                    <span className="min-w-0 wrap-anywhere">
+                                        <span className={removing ? 'text-content-subtle line-through' : undefined}>{x.fileName}</span>{' '}
+                                        <span className="whitespace-nowrap text-xs text-content-muted">
+                                            {removing ? t('willRemove') : templateSizeLabel(x.sizeBytes)}
+                                        </span>
                                     </span>
                                 </span>
                                 <Button
@@ -124,10 +125,11 @@ export function RequestFormTemplates({
                     })}
                     {changes.pending.map((file, i) => (
                         <li key={`${file.name}-${i}`} className="flex flex-wrap items-center justify-between gap-tight text-sm">
-                            <span className="flex min-w-0 items-center gap-tight">
-                                <FileDown className="size-4 shrink-0 text-content-muted" aria-hidden="true" />
-                                <span className="wrap-anywhere">{file.name}</span>
-                                <span className="text-xs text-content-muted">{t('willAttach')}</span>
+                            <span className="flex min-w-0 items-start gap-tight">
+                                <FileDown className="mt-0.5 size-4 shrink-0 text-content-muted" aria-hidden="true" />
+                                <span className="min-w-0 wrap-anywhere">
+                                    {file.name} <span className="whitespace-nowrap text-xs text-content-muted">{t('willAttach')}</span>
+                                </span>
                             </span>
                             <Button
                                 type="button"

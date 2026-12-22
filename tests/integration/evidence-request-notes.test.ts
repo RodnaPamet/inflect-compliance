@@ -33,6 +33,7 @@ import type { RequestContext } from '@/app-layer/types';
 const prisma: PrismaClient = prismaTestClient();
 const A = 'req-notes-a';
 const B = 'req-notes-b';
+const ORG = 'req-notes-org';
 const EMAIL = '@req-notes-it.test';
 const KEYS = ['lead', 'senior', 'reader', 'client', 'other'];
 
@@ -59,6 +60,7 @@ async function clear() {
     }
     await deleteAuditRowsForTenants(prisma, [A, B]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
+    await prisma.organization.deleteMany({ where: { id: ORG } });
     await prisma.user.deleteMany({ where: { emailHash: { in: KEYS.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
@@ -89,22 +91,24 @@ async function openRequest(tenantId: string, auditId: string, number: number, re
 beforeAll(async () => {
     await clear();
     for (const k of KEYS) await user(k);
-    await prisma.tenant.create({ data: { id: A, name: A, slug: A } });
-    await prisma.tenant.create({ data: { id: B, name: B, slug: B } });
+    // Two client workspaces of one audit firm: notes are the audit edition's (decision 168).
+    await prisma.organization.create({ data: { id: ORG, name: 'Audit firm', slug: ORG, productEdition: 'AUDIT' } });
+    await prisma.tenant.create({ data: { id: A, name: A, slug: A, organizationId: ORG } });
+    await prisma.tenant.create({ data: { id: B, name: B, slug: B, organizationId: ORG } });
     await prisma.tenantMembership.createMany({
         data: [
-            { tenantId: A, userId: people.lead, role: Role.EDITOR },
-            { tenantId: A, userId: people.senior, role: Role.EDITOR },
+            { tenantId: A, userId: people.lead, role: Role.AUDITOR },
+            { tenantId: A, userId: people.senior, role: Role.AUDITOR },
             { tenantId: A, userId: people.reader, role: Role.READER },
             { tenantId: A, userId: people.client, role: Role.CLIENT, clientLevel: 'MANAGER' },
-            { tenantId: B, userId: people.other, role: Role.EDITOR },
+            { tenantId: B, userId: people.other, role: Role.AUDITOR },
         ],
     });
-    ctx.lead = contextFor('lead', A, Role.EDITOR);
-    ctx.senior = contextFor('senior', A, Role.EDITOR);
+    ctx.lead = contextFor('lead', A, Role.AUDITOR);
+    ctx.senior = contextFor('senior', A, Role.AUDITOR);
     ctx.reader = contextFor('reader', A, Role.READER);
     ctx.client = contextFor('client', A, Role.CLIENT, { client: { level: 'MANAGER' } });
-    ctx.other = contextFor('other', B, Role.EDITOR);
+    ctx.other = contextFor('other', B, Role.AUDITOR);
 
     const live = await prisma.audit.create({ data: { tenantId: A, title: 'Live audit', status: 'IN_PROGRESS' } });
     const closed = await prisma.audit.create({ data: { tenantId: A, title: 'Closed audit', status: 'IN_PROGRESS' } });

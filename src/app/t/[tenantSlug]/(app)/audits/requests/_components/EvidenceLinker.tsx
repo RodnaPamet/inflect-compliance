@@ -12,12 +12,12 @@
  * list at once and the DELETE is sent only if nobody undoes it.
  */
 import { useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { TextLink } from '@/components/ui/text-link';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { unwrapCappedList, type CappedList } from '@/lib/list-backfill-cap';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -133,14 +133,16 @@ export function EvidenceLinker({
             ) : (
                 <ul className="space-y-tight">
                     {request.evidence.map((e) => (
-                        <li key={e.id} className="flex flex-wrap items-center justify-between gap-tight">
-                            <Link
+                        // A row is as tall as its link's tap area on touch, so two titles never share one.
+                        <li key={e.id} className="flex flex-wrap items-center justify-between gap-tight pointer-coarse:min-h-11">
+                            {/* An upload's title is its file name: often long, with no space to break at. */}
+                            <TextLink
                                 href={`/t/${tenantSlug}/evidence?ev=${encodeURIComponent(e.id)}`}
-                                className="text-sm text-content-default underline-offset-2 hover:underline"
+                                className="min-w-0 text-sm font-normal wrap-anywhere"
                                 id={`evidence-request-evidence-${e.id}`}
                             >
                                 {e.title}
-                            </Link>
+                            </TextLink>
                             {canLink && (
                                 <Button
                                     variant="ghost"

@@ -236,7 +236,7 @@ describe('evidence requests', () => {
         const { threads } = await listComments(ctx.reader, { type: 'EVIDENCE_REQUEST', id: draft.id });
         expect(threads).toHaveLength(1);
         const bells = await prisma.notification.findMany({ where: { tenantId: A, userId: people.auditor, type: 'COMMENT_ADDED' } });
-        expect(bells.some((n) => n.linkUrl === `/t/${A}/audits?selected=${auditId}`)).toBe(true);
+        expect(bells.some((n) => n.linkUrl === `/t/${A}/audits/requests/${draft.id}?tab=discussion`)).toBe(true);
     }, 60_000);
 
     it('tenant B can neither list, read, move, edit nor link tenant A’s requests', async () => {

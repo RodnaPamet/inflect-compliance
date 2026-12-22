@@ -1211,6 +1211,19 @@ new tenant-membership creation path).
   together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
   in an audit is due only while it is live (`LIVE_AUDIT_STATUSES` in
   `lib/audit-lifecycle.ts`).
+  **What only an audit firm has** (4UH, decision 168): My Day, notes, template
+  files, tags, primary people, release dates, the per-request bell, the
+  restrictions and the Excel export. Each usecase asks `assertInEdition` in its
+  own file, after the caller's permission and before any input or row, and
+  refuses `NOT_IN_EDITION`; an answer in Inflect Compliance LEAVES THE KEY OUT
+  (`toView`), never null. The screens ask once (`useAuditRequestFeatures`) and
+  are never the gate. What a Compliance workspace already stores stays, hidden;
+  a stored bell choice is ignored there, and a stored release date still runs.
+  The list, page, form and CSV are both products'
+  (`evidence-requests-in-compliance.test.ts` holds the answers in both kinds of
+  Compliance workspace, `request-edition-surfaces.test.tsx` the screens in both
+  editions, each feature's own suite its answers in the audit edition). In Bulgarian a
+  request is „заявка“ (decision 170, `evidence-request-wording.test.ts`).
   **Its colleagues** (3c, #6238; decisions 67-70): a manager adds colleagues on
   the request page (`addClientRequestColleagues`, the seventh write template),
   only adding, ACTIVE Clients only, five at most; each one added gets the

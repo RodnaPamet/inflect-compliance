@@ -258,7 +258,7 @@ function CommentEntry({
                     </div>
                 </form>
             ) : (
-                <p className="whitespace-pre-wrap text-sm text-content-default">{comment.body}</p>
+                <p className="whitespace-pre-wrap text-sm text-content-default wrap-anywhere">{comment.body}</p>
             )}
             {!editing && (comment.canEdit || comment.canRemove) && (
                 <div className="flex flex-wrap gap-tight">

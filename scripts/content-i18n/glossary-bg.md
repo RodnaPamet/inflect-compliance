@@ -87,6 +87,7 @@ consultant writing for a client: precise, formal, natural, never word-for-word.
 |---|---|---|
 | open (item, action, issue, finding, exception, ticket, gap) | неприключен | never „открит“: it reads as "discovered". "open a ticket / record" = „регистрирайте заявка / запис“ |
 | ticket | заявка | "ticket queue" = „опашка със заявки“ |
+| evidence request (an auditor's ask) | заявка | feminine. Asked by = Поискана от; Asked of = Отправена към; sent (to the client) = Изпратена; submitted (by the client) = Подадена |
 | Evidence: / Analysis: / Output: (labels in testing methods) | Доказателства: / Анализ: / Резултат: | the label words only; keep the colon |
 | population (sampling) / sample | съвкупност / извадка | "select a sample of N" = „Изберете извадка от N“ |
 | re-perform | изпълнете повторно | |

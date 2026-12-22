@@ -137,7 +137,7 @@ describe('a client user is sent to its own pages (Infleqt Audit 3e)', () => {
         await addComment(ctx.auditor, { targetType: 'EVIDENCE_REQUEST', targetId: requestId, body: 'Any news?' });
         const after = await bellsOf(A, 'client');
         expect(after).toHaveLength(before + 1);
-        expect(after[after.length - 1].linkUrl).toBe(`/t/${A}/client/requests/${requestId}`);
+        expect(after[after.length - 1].linkUrl).toBe(`/t/${A}/client/requests/${requestId}?tab=discussion`);
         expect(await bellsOf(A, 'bystander')).toEqual([]);
 
         // A Client's own comment rings the auditors, on their page, and not itself.
@@ -145,7 +145,7 @@ describe('a client user is sent to its own pages (Infleqt Audit 3e)', () => {
         await addClientRequestComment(ctx.client, requestId, { body: 'Uploading today.' });
         const auditorAfter = await bellsOf(A, 'auditor');
         expect(auditorAfter).toHaveLength(auditorBefore + 1);
-        expect(auditorAfter[auditorAfter.length - 1].linkUrl).toBe(`/t/${A}/audits?selected=${(await auditOf(requestId))}`);
+        expect(auditorAfter[auditorAfter.length - 1].linkUrl).toBe(`/t/${A}/audits/requests/${requestId}?tab=discussion`);
         expect(await bellsOf(A, 'client')).toHaveLength(before + 1);
     });
 
@@ -203,7 +203,3 @@ describe('Inflect Compliance is unchanged', () => {
         expect(mail?.bodyText).not.toContain(`/t/${C}/client`);
     });
 });
-
-async function auditOf(id: string): Promise<string> {
-    return (await prisma.auditEvidenceRequest.findUniqueOrThrow({ where: { id }, select: { auditId: true } })).auditId;
-}

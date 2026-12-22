@@ -13,21 +13,24 @@
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { Plus } from '@inflect/ui/components/ui/icons/glyphs';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import { useEdition } from '@/lib/edition/use-edition';
+import { useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
 
 import { requestFormHref } from './RequestFormPage';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { cn } from '@inflect/ui/lib/cn';
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
+    REQUEST_LIST_READ,
     STATUS_VARIANT,
     useRequestStatusLabel,
     type EvidenceRequestListPayload,
@@ -61,10 +64,18 @@ export function AuditRequestsPanel({
     const [copyOpen, setCopyOpen] = useState(false);
     const [replaceOpen, setReplaceOpen] = useState(false);
     // Copy forward and find and replace are the audit edition's, for fieldwork on a live audit.
-    const mayCopyForward = useEdition() === 'AUDIT' && mayDoFieldwork && !readOnly;
+    const auditFeatures = useAuditRequestFeatures();
+    const mayCopyForward = auditFeatures && mayDoFieldwork && !readOnly;
     const query = useTenantSWR<EvidenceRequestListPayload>(
         `${EVIDENCE_REQUESTS_ENDPOINT}?auditId=${encodeURIComponent(auditId)}`,
+        REQUEST_LIST_READ,
     );
+    const router = useRouter();
+    /** Requests of this audit changed here: its list, and the pages kept from before. */
+    const reload = () => {
+        void query.mutate();
+        router.refresh();
+    };
     const rows = useMemo(() => query.data?.requests ?? [], [query.data]);
     const open = rows.filter((r) => OUTSTANDING.includes(r.status)).length;
 
@@ -78,13 +89,14 @@ export function AuditRequestsPanel({
                         : t('evidenceRequests.panel.heading', { open })}
                 </Heading>
                 <div className="flex flex-wrap gap-tight">
-                    <Link
+                    <TextLink
                         href={`/t/${tenantSlug}/audits/requests?audit=${encodeURIComponent(auditId)}`}
-                        className="self-center text-sm text-content-muted underline-offset-2 hover:underline"
+                        tone="muted"
+                        className="self-center text-sm"
                         id="audit-evidence-requests-all"
                     >
                         {t('evidenceRequests.panel.viewAll')}
-                    </Link>
+                    </TextLink>
                     {mayCopyForward && (
                         <Button variant="ghost" size="sm" onClick={() => setCopyOpen(true)} id="copy-forward-evidence-requests-btn">
                             {t('evidenceRequests.panel.copyForward')}
@@ -119,23 +131,23 @@ export function AuditRequestsPanel({
                 rows.slice(0, SHOWN).map((r) => (
                     <ShadedRow key={r.id} className="mb-2">
                         <div className="flex flex-wrap items-center justify-between gap-tight">
-                            <Link
+                            <TextLink
                                 href={`/t/${tenantSlug}/audits/requests/${encodeURIComponent(r.id)}`}
-                                className="min-w-0 text-sm font-medium text-content-default underline-offset-2 hover:underline"
+                                className="min-w-0 text-sm wrap-anywhere"
                                 id={`audit-evidence-request-link-${r.id}`}
                             >
-                                {r.label} · {r.title}
-                            </Link>
+                                {`${r.label} · ${r.title}`}
+                            </TextLink>
                             <StatusBadge variant={STATUS_VARIANT[r.status]}>{statusLabel(r.status)}</StatusBadge>
                         </div>
                     </ShadedRow>
                 ))
             )}
             {mayCopyForward && copyOpen && (
-                <CopyForwardModal open={copyOpen} setOpen={setCopyOpen} auditId={auditId} onCopied={() => void query.mutate()} />
+                <CopyForwardModal open={copyOpen} setOpen={setCopyOpen} auditId={auditId} onCopied={reload} />
             )}
             {mayCopyForward && replaceOpen && (
-                <FindReplaceModal open={replaceOpen} setOpen={setReplaceOpen} auditId={auditId} onReplaced={() => void query.mutate()} />
+                <FindReplaceModal open={replaceOpen} setOpen={setReplaceOpen} auditId={auditId} onReplaced={reload} />
             )}
         </div>
     );

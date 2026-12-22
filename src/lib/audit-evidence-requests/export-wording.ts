@@ -5,7 +5,9 @@
  * descriptions, names, the firm's field names) is written as they wrote it.
  *
  * The status words are the list's own (`audits.evidenceRequests.status` in
- * `messages/`), held equal by a unit test.
+ * `messages/`), and the people and date columns are the request page's
+ * (`requestPage.fact`, `requestPage.step`), held equal by
+ * `tests/unit/evidence-request-wording.test.ts`.
  */
 import type { Locale } from '@/lib/locale-constants';
 
@@ -68,7 +70,7 @@ const EN: RequestExportWording = {
         dueDate: 'Due date',
         overdue: 'Overdue',
         primaryOwner: 'Primary owner',
-        requesters: 'Requested by',
+        requesters: 'Asked by',
         primaryRequestee: 'Primary requestee',
         requestees: 'Asked of',
         askedOfMe: 'Asked of me',
@@ -83,7 +85,7 @@ const EN: RequestExportWording = {
         restrictVisibility: 'Only the people asked see it',
         restrictDownloads: 'Client users download only their own files',
         restrictColleagues: 'Clients add no colleagues',
-        openedAt: 'Opened',
+        openedAt: 'Sent',
         submittedAt: 'Submitted',
         decidedAt: 'Decided',
         returnReason: 'Return reason',
@@ -112,7 +114,7 @@ const EN: RequestExportWording = {
 };
 
 const BG: RequestExportWording = {
-    sheets: { requests: 'Искания', documents: 'Документи' },
+    sheets: { requests: 'Заявки', documents: 'Документи' },
     columns: {
         audit: 'Одит',
         number: 'Номер',
@@ -120,12 +122,12 @@ const BG: RequestExportWording = {
         description: 'Описание',
         status: 'Статус',
         dueDate: 'Срок',
-        overdue: 'Просрочено',
+        overdue: 'Просрочена',
         primaryOwner: 'Основен отговорник',
-        requesters: 'Заявители',
+        requesters: 'Поискана от',
         primaryRequestee: 'Основен получател',
-        requestees: 'Поискано от',
-        askedOfMe: 'Поискано от мен',
+        requestees: 'Отправена към',
+        askedOfMe: 'Отправена към мен',
         tags: 'Етикети',
         notes: 'Бележки',
         control: 'Контрола',
@@ -134,15 +136,15 @@ const BG: RequestExportWording = {
         clientDocuments: 'Документи от клиента',
         templateFiles: 'Файлове шаблони',
         releaseDate: 'Дата на изпращане',
-        restrictVisibility: 'Вижда се само от тези, от които е поискано',
-        restrictDownloads: 'Клиентите изтеглят само своите файлове',
+        restrictVisibility: 'Виждат я само получателите',
+        restrictDownloads: 'Клиентите изтеглят само собствените си файлове',
         restrictColleagues: 'Клиентите не добавят колеги',
-        openedAt: 'Отворено',
-        submittedAt: 'Изпратено',
-        decidedAt: 'Решено',
+        openedAt: 'Изпратена',
+        submittedAt: 'Подадена',
+        decidedAt: 'Дата на решението',
         returnReason: 'Причина за връщане',
-        requestNumber: 'Искане',
-        requestTitle: 'Заглавие на искането',
+        requestNumber: 'Заявка',
+        requestTitle: 'Заглавие на заявката',
         kind: 'Вид',
         name: 'Име',
         webAddress: 'Уеб адрес',
@@ -155,11 +157,11 @@ const BG: RequestExportWording = {
     kinds: { evidence: 'Свързано доказателство', clientFile: 'Файл от клиента', clientLink: 'Уеб връзка от клиента', template: 'Файл шаблон' },
     status: {
         DRAFT: 'Чернова',
-        OPEN: 'Отворено',
-        SUBMITTED: 'Изпратено',
-        RETURNED: 'Върнато',
-        ACCEPTED: 'Прието',
-        CANCELLED: 'Отменено',
+        OPEN: 'Изпратена',
+        SUBMITTED: 'Подадена',
+        RETURNED: 'Върната',
+        ACCEPTED: 'Приета',
+        CANCELLED: 'Отменена',
     },
     yes: 'Да',
     no: 'Не',

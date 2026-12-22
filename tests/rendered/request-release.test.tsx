@@ -49,6 +49,8 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
     useCurrentUserId: () => 'auditor-1',
+    // Release dates are the audit edition's only (decision 168).
+    useStoredEdition: () => 'AUDIT',
 }));
 const toast = { success: jest.fn(), error: jest.fn(), info: jest.fn(), warning: jest.fn(), dismiss: jest.fn() };
 jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => toast }));
@@ -151,6 +153,16 @@ describe('the request’s actions', () => {
             fireEvent.click(document.getElementById('evidence-request-release-clear')!);
         });
         expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ requestIds: ['r-1'], release: null });
+    });
+
+    it('keep cancelling last in the menu, after the release date (4UH)', () => {
+        render(<RequestActions request={row()} onChanged={jest.fn()} onEdit={jest.fn()} />);
+        more();
+        expect(screen.getAllByRole('menuitem').map((el) => el.id)).toEqual([
+            'evidence-request-edit',
+            'evidence-request-release',
+            'evidence-request-cancel',
+        ]);
     });
 
     it('offer neither to somebody who may not open the draft', () => {

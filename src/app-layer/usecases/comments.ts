@@ -81,6 +81,9 @@ const TARGET_ENTITY: Record<CommentTargetType, string> = {
     EVIDENCE_REQUEST: 'AuditEvidenceRequest',
 };
 
+/** A request's page opens on its discussion from this: a bell about a comment leads to the comment. */
+const DISCUSSION_TAB = 'tab=discussion';
+
 interface LoadedTarget {
     /** The item as a notification names it, from plaintext columns only. */
     label: string;
@@ -160,7 +163,6 @@ async function loadTarget(db: PrismaTx, ctx: RequestContext, target: CommentTarg
                     number: true,
                     status: true,
                     openedAt: true,
-                    auditId: true,
                     audit: { select: { deletedAt: true } },
                     requesters: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
                     requestees: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
@@ -178,7 +180,7 @@ async function loadTarget(db: PrismaTx, ctx: RequestContext, target: CommentTarg
             ];
             return {
                 label: evidenceRequestLabel(r.number),
-                path: `/audits?selected=${r.auditId}`,
+                path: `/audits/requests/${r.id}?${DISCUSSION_TAB}`,
                 ownerIds,
                 ...clientAudienceOf(r.status as EvidenceRequestStatus, r.requestees),
             };
@@ -366,7 +368,6 @@ async function loadClientRequestTarget(db: PrismaTx, ctx: RequestContext, reques
             id: true,
             number: true,
             status: true,
-            auditId: true,
             audit: { select: { status: true } },
             restrictClientVisibility: true,
             restrictClientDownloads: true,
@@ -384,7 +385,7 @@ async function loadClientRequestTarget(db: PrismaTx, ctx: RequestContext, reques
     };
     const loaded: LoadedTarget = {
         label: evidenceRequestLabel(r.number),
-        path: `/audits?selected=${r.auditId}`,
+        path: `/audits/requests/${r.id}?${DISCUSSION_TAB}`,
         ownerIds: [...r.requesters.map((p) => p.userId), ...r.requestees.map((p) => p.userId)],
         ...clientAudienceOf(r.status as EvidenceRequestStatus, r.requestees),
     };
@@ -626,7 +627,7 @@ async function notifyCommentRecipients(
                 label: loaded.label,
                 linkUrl: `/t/${ctx.tenantSlug}${loaded.path}`,
                 ...(clientAskedIds.length > 0
-                    ? { clientLinkUrl: clientRequestPath(ctx.tenantSlug!, target.id), clientUserIds: clientAskedIds }
+                    ? { clientLinkUrl: `${clientRequestPath(ctx.tenantSlug!, target.id)}?${DISCUSSION_TAB}`, clientUserIds: clientAskedIds }
                     : {}),
             });
         });

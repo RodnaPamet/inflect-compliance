@@ -68,6 +68,8 @@ describe('<Modal /> — accessibility', () => {
         const dialog = screen.getByRole('dialog');
         expect(dialog).toBeInTheDocument();
         expect(dialog).toHaveAccessibleName('Edit control');
+        // A title may name a file: it breaks inside a long word rather than running off a phone.
+        expect(document.querySelector('[data-modal-header] h2')).toHaveClass('wrap-anywhere');
     });
 
     it('has no axe violations when open', async () => {

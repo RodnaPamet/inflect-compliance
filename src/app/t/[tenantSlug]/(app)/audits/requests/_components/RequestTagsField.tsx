@@ -130,7 +130,7 @@ export function RequestTagsField({
                 <ul className="flex flex-wrap gap-tight" aria-label={t('label')}>
                     {shown.map((tag) => (
                         <li key={tag.id} className="inline-flex items-center gap-tight">
-                            <StatusBadge variant="info" tone="subtle" id={`evidence-request-tag-${tag.id}`}>
+                            <StatusBadge variant="info" tone="subtle" icon={null} id={`evidence-request-tag-${tag.id}`}>
                                 {tag.label}
                             </StatusBadge>
                             {editable && (

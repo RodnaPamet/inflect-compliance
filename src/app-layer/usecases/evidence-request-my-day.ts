@@ -17,6 +17,10 @@
  *     (`clientEvidenceRequestWhere`), OPEN or RETURNED. A manager's company
  *     view stays on the list; My Day is the person's own.
  *
+ * Audit edition only (decision 168): the auditor's is refused
+ * `NOT_IN_EDITION` elsewhere, and the request list there asks for none; a
+ * Client exists only in the audit edition.
+ *
  * Only audits still under way count (planned or in progress), as on the
  * client dashboard: a completed or cancelled audit asks nothing of anybody.
  * Reads only. Each group reads one past its cap and says how many there are.
@@ -25,7 +29,9 @@ import type { Prisma } from '@prisma/client';
 
 import { LIVE_AUDIT_STATUSES } from '@/lib/audit-lifecycle';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { notFound } from '@/lib/errors/types';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { forbidden, notFound } from '@/lib/errors/types';
 import { evidenceRequestLabel } from '@/lib/audit-evidence-requests/rules';
 import { localDateOf } from '@/lib/tasks/deadline';
 import { addCalendarDays, workingDaysBetween, type CalendarDay } from '@/lib/working-days';
@@ -147,9 +153,17 @@ async function readMyDay(
     return { today, timeZone, horizonDays: MY_DAY_HORIZON_DAYS, overdue, dueToday, upcoming, toDecide };
 }
 
-/** An auditor's (or, in Inflect Compliance, any member's) My Day. */
+/** Audit edition only (owner decision 168): asked after the caller's own permission, before any request is read. */
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
+
+/** An auditor's My Day. */
 export async function getMyDay(ctx: RequestContext, options: { now?: Date } = {}): Promise<MyDay> {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     const now = options.now ?? new Date();
     const live: Prisma.AuditEvidenceRequestWhereInput = {
         tenantId: ctx.tenantId,

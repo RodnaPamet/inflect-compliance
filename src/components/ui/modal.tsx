@@ -447,7 +447,8 @@ function DrawerHandle() {
 /**
  * Pinned header. Rendering this automatically declares the Dialog.Title
  * (so you don't need `title=` on <Modal>). Long body content scrolls
- * underneath the header stays visible.
+ * underneath the header stays visible. A title that names a file or a record
+ * breaks inside a long word rather than running off a phone.
  */
 function Header({
     title,
@@ -470,14 +471,14 @@ function Header({
         >
             {title ? (
                 <Dialog.Title asChild>
-                    <Heading level={2}>
+                    <Heading level={2} className="wrap-anywhere">
                         {title}
                     </Heading>
                 </Dialog.Title>
             ) : null}
             {description ? (
                 <Dialog.Description asChild>
-                    <p className="text-sm text-content-muted">{description}</p>
+                    <p className="text-sm text-content-muted wrap-anywhere">{description}</p>
                 </Dialog.Description>
             ) : null}
             {children}
@@ -718,13 +719,13 @@ function Confirm({
                     <span className="mt-0.5 shrink-0">{toneIcon[tone]}</span>
                     <div className="flex min-w-0 flex-col gap-1">
                         <Dialog.Title asChild>
-                            <Heading level={2}>
+                            <Heading level={2} className="wrap-anywhere">
                                 {title}
                             </Heading>
                         </Dialog.Title>
                         {description ? (
                             <Dialog.Description asChild>
-                                <p className="text-sm text-content-muted">
+                                <p className="text-sm text-content-muted wrap-anywhere">
                                     {description}
                                 </p>
                             </Dialog.Description>

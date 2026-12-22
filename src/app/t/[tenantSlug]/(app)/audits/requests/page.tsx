@@ -4,9 +4,10 @@ import { getTenantCtx } from '@/app-layer/context';
 import { getMyDay } from '@/app-layer/usecases/evidence-request-my-day';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { toPlainJson } from '@/lib/server/to-plain-json';
 import { RequestsClient } from './RequestsClient';
-import { REQUEST_FILTER_KEYS } from './filter-defs';
+import { REQUEST_FILTER_KEYS, SHARED_REQUEST_FILTER_KEYS } from './filter-defs';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,11 +37,14 @@ export default async function EvidenceRequestsPage({
         return <ForbiddenPage title={t('evidenceRequests.accessTitle')} message={t('evidenceRequests.accessMessage')} />;
     }
 
-    const namesAFilter = REQUEST_FILTER_KEYS.some((k) => sp[k] !== undefined);
     const fieldwork = mayDoAuditFieldwork(ctx);
     // My Day (4Ud): the viewer's own requests that are late or due within a
     // week, in their own day. Read here so the panel needs no route of its own.
-    const myDay = toPlainJson(await getMyDay(ctx));
+    // The audit edition's only (decision 168); the list renders without it.
+    const auditEdition = (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT';
+    const myDay = auditEdition ? toPlainJson(await getMyDay(ctx)) : undefined;
+    // Only a filter this list reads counts: one it ignores narrows nothing.
+    const namesAFilter = (auditEdition ? REQUEST_FILTER_KEYS : SHARED_REQUEST_FILTER_KEYS).some((k) => sp[k] !== undefined);
     return (
         <RequestsClient
             tenantSlug={tenantSlug}

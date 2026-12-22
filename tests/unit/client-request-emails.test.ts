@@ -34,8 +34,8 @@ describe('the returned email', () => {
 
     it('is written in Bulgarian for a Bulgarian workspace', async () => {
         const mail = buildEvidenceRequestReturnedEmail({ ...base, request }, await emailWording('bg'));
-        expect(mail.subject).toBe('R-4 е върнато за допълване — FY2026 audit');
-        expect(mail.bodyText).toContain('Вашият одитор върна това искане за FY2026 audit');
+        expect(mail.subject).toBe('R-4 е върната за допълване — FY2026 audit');
+        expect(mail.bodyText).toContain('Вашият одитор върна тази заявка по FY2026 audit');
     });
 });
 
@@ -79,8 +79,9 @@ describe("Monday's summary", () => {
         );
         expect(one.subject).toBe('1 request waiting for you');
         const bulgarian = buildClientRequestDigestEmail({ recipientName: 'Ана', tenantSlug: 'acme-client', requests }, await emailWording('bg'));
-        expect(bulgarian.subject).toBe('3 искания ви очакват');
-        expect(bulgarian.bodyText).toContain(' — с изтекъл срок');
+        expect(bulgarian.subject).toBe('3 заявки ви очакват');
+        expect(bulgarian.bodyText).toContain('3 заявки ви очакват. Просрочени: 1, върнати за допълване: 1.');
+        expect(bulgarian.bodyText).toContain(' — просрочена');
     });
 });
 
@@ -101,6 +102,6 @@ describe('the opening email, to a Client', () => {
         const toFirm = buildEvidenceRequestsOpenedEmail(payload, await emailWording('en'));
         expect(toFirm.bodyText).toContain('https://app.example.test/t/acme-client/audits?selected=aud-1');
         const bulgarian = buildEvidenceRequestsOpenedEmail({ ...payload, toClient: true }, await emailWording('bg'));
-        expect(bulgarian.bodyText).toContain('Вижте исканията си: ');
+        expect(bulgarian.bodyText).toContain('Вижте заявките си: ');
     });
 });

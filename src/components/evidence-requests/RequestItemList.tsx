@@ -27,6 +27,7 @@ import { ExternalLink, Paperclip } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
 /** The server's reading of a file's virus check (`fileSafetyOf`). */
@@ -106,42 +107,48 @@ export function RequestItemList({
                     data-testid="request-item"
                     id={`${idPrefix}-item-${item.id}`}
                 >
-                    <div className="min-w-0 flex-1 space-y-tight">
+                    {/* A phone gives the name the whole row and puts the buttons under it. */}
+                    <div className="min-w-0 flex-1 space-y-tight max-md:basis-full">
                         <div className="flex flex-wrap items-center gap-tight">
-                            {item.kind === 'FILE' ? (
-                                <Paperclip className="size-4 shrink-0 text-content-muted" aria-hidden="true" />
-                            ) : (
-                                <ExternalLink className="size-4 shrink-0 text-content-muted" aria-hidden="true" />
-                            )}
-                            {item.kind === 'FILE' && item.safety && item.safety !== 'AVAILABLE' ? (
-                                <span className="font-medium text-content-default wrap-anywhere" data-testid="request-item-unopenable">
-                                    {item.title}
-                                </span>
-                            ) : item.kind === 'FILE' && item.canDownload === false ? (
-                                <span className="font-medium text-content-default wrap-anywhere" data-testid="request-item-name-only">
-                                    {item.title}
-                                </span>
-                            ) : item.kind === 'FILE' ? (
-                                <a
-                                    href={downloadHref(item)}
-                                    className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
-                                    data-testid="request-item-download"
-                                >
-                                    {item.title}
-                                </a>
-                            ) : safeHttpHref(item.url) ? (
-                                <a
-                                    href={safeHttpHref(item.url)!}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
-                                    data-testid="request-item-link"
-                                >
-                                    {item.title}
-                                </a>
-                            ) : (
-                                <span className="font-medium text-content-default wrap-anywhere">{item.title}</span>
-                            )}
+                            {/* One flex item, so a name of several lines keeps its icon beside it. */}
+                            <span className="flex min-w-0 items-start gap-tight">
+                                {item.kind === 'FILE' ? (
+                                    <Paperclip className="mt-1 size-4 shrink-0 text-content-muted" aria-hidden="true" />
+                                ) : (
+                                    <ExternalLink className="mt-1 size-4 shrink-0 text-content-muted" aria-hidden="true" />
+                                )}
+                                {item.kind === 'FILE' && item.safety && item.safety !== 'AVAILABLE' ? (
+                                    <span className="font-medium text-content-default wrap-anywhere" data-testid="request-item-unopenable">
+                                        {item.title}
+                                    </span>
+                                ) : item.kind === 'FILE' && item.canDownload === false ? (
+                                    <span className="font-medium text-content-default wrap-anywhere" data-testid="request-item-name-only">
+                                        {item.title}
+                                    </span>
+                                ) : item.kind === 'FILE' ? (
+                                    <TextLink
+                                        external
+                                        href={downloadHref(item)}
+                                        className="min-w-0 wrap-anywhere"
+                                        data-testid="request-item-download"
+                                    >
+                                        {item.title}
+                                    </TextLink>
+                                ) : safeHttpHref(item.url) ? (
+                                    <TextLink
+                                        external
+                                        href={safeHttpHref(item.url)!}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="min-w-0 wrap-anywhere"
+                                        data-testid="request-item-link"
+                                    >
+                                        {item.title}
+                                    </TextLink>
+                                ) : (
+                                    <span className="font-medium text-content-default wrap-anywhere">{item.title}</span>
+                                )}
+                            </span>
                             {item.accepted && (
                                 <StatusBadge variant="success" size="sm">
                                     {t('accepted')}

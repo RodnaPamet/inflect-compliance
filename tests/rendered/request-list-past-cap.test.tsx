@@ -27,6 +27,7 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
     useCurrentUserId: () => 'auditor-1',
+    useStoredEdition: () => 'AUDIT',
 }));
 
 import { RequestsClient } from '@/app/t/[tenantSlug]/(app)/audits/requests/RequestsClient';

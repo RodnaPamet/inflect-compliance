@@ -18,9 +18,24 @@ On the [{{ui:nav.audits}}](audits.md) page, click **{{ui:audits.hub.evidenceRequ
 | See drafts | People doing audit fieldwork |
 | Create, import, edit and send requests; accept, return, reopen or cancel them | The requesters: people doing audit fieldwork (Owner, Admin, Editor, Auditor) |
 | Answer a request: link or upload evidence and submit | The people the request asks |
-| Export the requests on the list, or one audit's as CSV | Everyone who can see audits |
+| Export one audit's requests as CSV or, in an audit firm, the requests on the list to Excel | Everyone who can see audits |
 
 If your workspace uses custom roles, these follow the permissions your custom role gives you.
+
+## What only an audit firm has
+
+The list, the request page, the form and the CSV import and export work the same everywhere. In an audit firm's client workspace the page has more, for a firm that asks another company for evidence:
+
+- [{{ui:myDay.title}}](#my-day), beside the list;
+- a primary person on each side of a request;
+- tags, notes, template files and the firm's own request fields;
+- [sending drafts on a set day](#send-drafts-on-a-set-day);
+- [a bell for one request](audit-evidence-request.md#choose-what-this-request-tells-you);
+- [restrictions on what the client can do](audit-evidence-request.md#restrict-it-for-the-client) and [related requests](audit-evidence-request.md#relate-it-to-other-requests);
+- copying requests from an earlier audit, and [find and replace](#find-and-replace-across-an-audits-requests);
+- [the Excel export](#export-the-requests).
+
+In any other workspace you see none of these. In an audit firm, what you see also depends on what you may do: notes, copying requests and find and replace, for example, are for people doing audit fieldwork. Some appear only once there is something to show: the firm's fields once the firm has named one, the tags column once a request carries a tag, and the Excel export once the list has a request.
 
 ## What you see
 
@@ -28,9 +43,9 @@ Requests are grouped by audit, each audit a section you can fold away, with its 
 
 Two views share the page: **{{ui:requestGroups.mine}}**, the requests you ask or are asked, and **{{ui:requestGroups.team}}**, every request you can see. When you do no audit fieldwork, the page opens on **{{ui:requestGroups.mine}}**.
 
-The requests are grouped by audit, each audit a section you can fold away. Each row shows:
+Each row shows:
 
-- **{{ui:audits.evidenceRequests.colRequest}}**: the request's number in its audit and what is asked, as one link. While **{{ui:requestGroups.showDetails}}** is on, which it is at first, the request's description is shown beneath it, and, if you do audit fieldwork, how many notes your firm keeps on it.
+- **{{ui:audits.evidenceRequests.colRequest}}**: the request's number in its audit and what is asked, as one link. While **{{ui:requestGroups.showDetails}}** is on, which it is at first, the request's description is shown beneath it and, in an audit firm, if you do audit fieldwork, how many notes your firm keeps on it.
 - **{{ui:audits.evidenceRequests.colStatus}}**: **{{ui:audits.evidenceRequests.status.DRAFT}}**, **{{ui:audits.evidenceRequests.status.OPEN}}**, **{{ui:audits.evidenceRequests.status.SUBMITTED}}**, **{{ui:audits.evidenceRequests.status.RETURNED}}**, **{{ui:audits.evidenceRequests.status.ACCEPTED}}** or **{{ui:audits.evidenceRequests.status.CANCELLED}}**.
 - **{{ui:audits.evidenceRequests.colDue}}**, marked **{{ui:audits.evidenceRequests.overdue}}** once it has passed.
 - **{{ui:audits.evidenceRequests.colRequestees}}**: the people asked.
@@ -40,17 +55,17 @@ Accepted and cancelled requests are out of the way at first: switch on **{{ui:au
 
 In an audit firm, each request field the firm has named (on its settings page) has a column of its own, and a filter of the same name.
 
-When any request carries a tag, a **{{ui:audits.evidenceRequests.tags.column}}** column shows them, and the **{{ui:audits.evidenceRequests.tags.filter}}** filter shows the requests carrying any of the tags you pick. Tags are your firm's own labels: the company's users never see them. Copying requests to a new audit brings their tags with them.
+In an audit firm, when any request carries a tag, a **{{ui:audits.evidenceRequests.tags.column}}** column shows them, and the **{{ui:audits.evidenceRequests.tags.filter}}** filter shows the requests carrying any of the tags you pick. Tags are your firm's own labels: the company's users never see them. Copying requests to a new audit brings their tags with them.
 
-The **{{ui:audits.evidenceRequests.primary.ownerColumn}}** column names each request's primary owner, and the people asked are listed with the primary requestee first; both columns sort by the primary. Being primary changes nothing else: every requester and everyone asked still hears of the request and finds it under their own requests.
+In an audit firm, the **{{ui:audits.evidenceRequests.primary.ownerColumn}}** column names each request's primary owner, and the people asked are listed with the primary requestee first; both columns sort by the primary. Being primary changes nothing else: every requester and everyone asked still hears of the request and finds it under their own requests.
 
-Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**, and by **{{ui:audits.evidenceRequests.primary.ownerFilter}}** or **{{ui:audits.evidenceRequests.primary.requesteeFilter}}**. The search box finds a request by its number, title, audit or description.
+Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**, and in an audit firm by **{{ui:audits.evidenceRequests.primary.ownerFilter}}** or **{{ui:audits.evidenceRequests.primary.requesteeFilter}}**. The search box finds a request by its number, title, audit or description.
 
 The page loads up to 500 requests at once, the newest audits first. If your workspace has more, it says so above the list: choose an audit or a status in the filter to see the rest.
 
 ### {{ui:myDay.title}}
 
-Beside the list is **{{ui:myDay.title}}**: your requests that are **{{ui:myDay.group.overdue}}**, due today, or due in the next seven days, each with how many working days are left, or how many it is late. Working days are Monday to Friday, less Bulgarian public holidays, and "today" is your own day, in the time zone you keep on the notifications page. Requests you asked that the company has submitted are listed apart, as **{{ui:myDay.group.toDecide}}**. Fold the column away with its arrow; it stays folded. On a narrower screen it is a line of counts above the list: tap it to open it.
+In an audit firm, beside the list is **{{ui:myDay.title}}**: your requests that are **{{ui:myDay.group.overdue}}**, due today, or due in the next seven days, each with how many working days are left, or how many it is late. Working days are Monday to Friday, less Bulgarian public holidays, and "today" is your own day, in the time zone you keep on the notifications page. Requests you asked that the company has submitted are listed apart, as **{{ui:myDay.group.toDecide}}**. Fold the column away with its arrow; it stays folded. On a narrower screen it is a line of counts above the list: tap it to open it.
 
 A draft is seen only by people doing audit fieldwork. Nobody is asked anything until it is sent.
 
@@ -66,16 +81,16 @@ Click **{{ui:audits.evidenceRequests.panel.new}}** above the list and choose the
 
 1. Say what you need, and add details and a due date if you want to.
 2. Under **{{ui:audits.evidenceRequests.form.labelRequesters}}**, add up to four more people doing audit fieldwork. You are always a requester.
-3. Under **{{ui:audits.evidenceRequests.form.labelRequestees}}**, choose one to five people who can upload evidence. Nobody can be on both sides. Once a side has more than one person, choose its **{{ui:audits.evidenceRequests.form.labelPrimaryRequester}}** or **{{ui:audits.evidenceRequests.form.labelPrimaryRequestee}}**: the one who answers for the request. Otherwise it is the first person on that side, and on a new request you are the primary owner.
-4. Under **{{ui:requestTemplates.formSection}}**, choose any files the company should download and fill in, such as a blank workbook, up to ten. They are attached when you save; when you send the request, they are attached first, so the people asked never see it without them. A file that does not go through is named, and you are taken to the request's page to add it again.
+3. Under **{{ui:audits.evidenceRequests.form.labelRequestees}}**, choose one to five people who can upload evidence. Nobody can be on both sides. In an audit firm, once a side has more than one person, choose its **{{ui:audits.evidenceRequests.form.labelPrimaryRequester}}** or **{{ui:audits.evidenceRequests.form.labelPrimaryRequestee}}**: the one who answers for the request. Otherwise it is the first person on that side, and on a new request you are the primary owner.
+4. In an audit firm, under **{{ui:requestTemplates.formSection}}**, choose any files the company should download and fill in, such as a blank workbook, up to ten. They are attached when you save; when you send the request, they are attached first, so the people asked never see it without them. A file that does not go through is named, and you are taken to the request's page to add it again.
 5. In an audit firm, under **{{ui:audits.evidenceRequests.firmFields.formSection}}**, choose a value for each of the firm's request fields, or leave it empty. Only the values the firm offers are listed. Under **{{ui:audits.evidenceRequests.tags.formSection}}**, pick tags your workspace already uses or type new ones, up to ten. A request's tags are changed afterwards on its page.
-6. Click **{{ui:audits.evidenceRequests.form.saveDraft}}** to keep it to yourselves for now, or **{{ui:audits.evidenceRequests.form.request}}** to send it. To send it later by itself, choose a day under **{{ui:audits.evidenceRequests.release.formSection}}**, choose whether it emails the people asked, and save it as a draft; see [Send drafts on a set day](#send-drafts-on-a-set-day).
+6. Click **{{ui:audits.evidenceRequests.form.saveDraft}}** to keep it to yourselves for now, or **{{ui:audits.evidenceRequests.form.request}}** to send it. In an audit firm, to send it later by itself, choose a day under **{{ui:audits.evidenceRequests.release.formSection}}**, choose whether it emails the people asked, and save it as a draft; see [Send drafts on a set day](#send-drafts-on-a-set-day).
 7. Tick **{{ui:audits.evidenceRequests.form.addAnother}}** to stay on the page for the next request, keeping the audit and the people; otherwise you go back to where you started.
-8. When you send it, you are asked whether to email the people asked. **{{ui:audits.evidenceRequests.email.send}}** emails them; **{{ui:audits.evidenceRequests.email.skip}}** does not. Either way they see the request in Inflect. **{{ui:audits.evidenceRequests.email.back}}** sends nothing.
+8. When you send it, you are asked whether to email the people asked. **{{ui:audits.evidenceRequests.email.send}}** emails them; **{{ui:audits.evidenceRequests.email.skip}}** does not. Either way they see the request in the app. **{{ui:audits.evidenceRequests.email.back}}** sends nothing.
 
 ### Send drafts on a set day
 
-A draft can be given a day it is sent by itself: from 08:00 that day it is sent as if you had clicked **{{ui:audits.evidenceRequests.transition.OPEN}}**, in your name, emailing the people asked or not, as you chose. The day is tomorrow or later, within a year; to send a draft today, send it now.
+In an audit firm, a draft can be given a day it is sent by itself: from 08:00 that day it is sent as if you had clicked **{{ui:audits.evidenceRequests.transition.OPEN}}**, in your name, emailing the people asked or not, as you chose. The day is tomorrow or later, within a year; to send a draft today, send it now.
 
 - For one draft, choose the day in the request's form, or on its page under **{{ui:common.ui.moreActions}}** with **{{ui:audits.evidenceRequests.release.scheduleAction}}**.
 - For several drafts of one audit, tick them in that audit's list and click **{{ui:audits.evidenceRequests.release.scheduleAction}}**. Only drafts you could send yourself are scheduled; if one of them cannot be, none is.
@@ -112,14 +127,14 @@ Each row is checked on its own. The result lists the rows skipped because the au
 
 ### Export the requests
 
-**{{ui:evidenceRequestExport.label}}** saves the requests the list shows as a spreadsheet: every filter, the search text, **{{ui:requestGroups.mine}}** or **{{ui:requestGroups.team}}**, and whether accepted and cancelled requests are shown all apply, so filter first and then export. The file is in your language and has two sheets:
+In an audit firm, **{{ui:evidenceRequestExport.label}}** saves the requests the list shows as a spreadsheet: every filter, the search text, **{{ui:requestGroups.mine}}** or **{{ui:requestGroups.team}}**, and whether accepted and cancelled requests are shown all apply, so filter first and then export. The file is in your language and has two sheets:
 
-- **Requests**, one row per request: its audit, number, title, description, status, due date, who asks and who is asked (the primary first), the firm's fields, and how much evidence is linked. In an audit firm's client workspace it also has the request's tags, the client's documents and template files, the release date and the restrictions on the client. People doing audit fieldwork also get how many notes each request has; the notes themselves stay on the request.
+- **Requests**, one row per request: its audit, number, title, description, status, due date, who asks and who is asked (the primary first), the firm's fields, how much evidence is linked, the request's tags, the client's documents and template files, the release date and the restrictions on the client. People doing audit fieldwork also get how many notes each request has; the notes themselves stay on the request.
 - **Documents**, one row per document on those requests: linked evidence, the client's uploads and web links with their descriptions, and template files.
 
 The button is off while the list shows nothing. One export holds at most 500 requests: if the list you chose has more, the export is refused rather than saving part of it. Narrow it by audit or status.
 
-To export one audit's requests as a CSV file instead, choose that audit in the **{{ui:audits.evidenceRequests.filterAudit}}** filter, then click **{{ui:audits.evidenceRequests.exportCsv}}**. The file names people, not their email addresses. Drafts are in it only for people doing audit fieldwork.
+To export one audit's requests as a CSV file, in any workspace, choose that audit in the **{{ui:audits.evidenceRequests.filterAudit}}** filter, then click **{{ui:audits.evidenceRequests.exportCsv}}**. The file names people, not their email addresses. Drafts are in it only for people doing audit fieldwork.
 
 ### Find and replace across an audit's requests
 
@@ -136,7 +151,7 @@ If somebody edits a request between your preview and your replacement, that requ
 
 - **The bell.** When a request moves, the people it concerns hear of it, never the person who moved it. The people asked hear when it is sent to them, returned, or reopened; the requesters hear when an answer is submitted; both sides hear when it is accepted or cancelled. Someone added to a request that is already out hears of it as if it had just been sent. A draft tells nobody, and choosing **{{ui:audits.evidenceRequests.email.skip}}** skips only the email, never the bell.
 - **Due reminders.** For an open or returned request, both sides get a bell one week before its due date, the day before, and on the day.
-- **One request's bell.** On a request's page, the bell button lets you hear everything about that request (every step and comment, even if you are not on it), nothing about it, or the usual rules. See [Choose what this request tells you](audit-evidence-request.md#choose-what-this-request-tells-you).
+- **One request's bell.** In an audit firm, on a request's page, the bell button lets you hear everything about that request (every step and comment, even if you are not on it), nothing about it, or the usual rules. See [Choose what this request tells you](audit-evidence-request.md#choose-what-this-request-tells-you).
 - **The calendar and the digest.** The due date is on the {{ui:calendar.title}} for each person asked, under their own deadlines, and in the daily deadline email of every requester and every person asked.
 
 ## Empty and error states
