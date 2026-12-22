@@ -6,8 +6,8 @@
  * repository's `RichTextEditor.tsx`): the formats of the item text's toolbar,
  * then the page's own blocks: a table, a toggle and a callout with its tone.
  * The link prompt refuses an address outside the page schema's schemes before
- * Tiptap does. "Create work item from selection" comes with A26, "Image" with
- * A32.
+ * Tiptap does. "Image" (A32h) stands where the page takes images from this person.
+ * "Create work item from selection" comes with A26.
  */
 import { useEditorState, type Editor } from '@tiptap/react';
 import {
@@ -16,6 +16,7 @@ import {
     Heading1,
     Heading2,
     Heading3,
+    Image as ImageIcon,
     Italic,
     Link as LinkIcon,
     List,
@@ -42,7 +43,7 @@ const HEADINGS = [
     [3, 'heading3', Heading3],
 ] as const;
 
-export function EditorToolbar({ editor }: { editor: Editor }) {
+export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage?: () => void }) {
     const tFormat = useTranslations('modules.pm.itemText.format');
     const t = useTranslations('modules.pm.pages.editor');
     const toast = useToast();
@@ -92,6 +93,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
                 onPress={() => (active.tone ? chain().lift('callout').run() : chain().wrapIn('callout', { tone: 'info' }).run())}
                 icon={<MessageSquareWarning size={12} />}
             />
+            {onImage && <Format label={t('image.insert')} onPress={onImage} icon={<ImageIcon size={12} />} />}
             <Format label={tFormat('link')} onPress={addLink} icon={<LinkIcon size={12} />} />
             {active.tone && (
                 <ToggleGroup

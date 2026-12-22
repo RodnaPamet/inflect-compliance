@@ -5,7 +5,7 @@
  * and 401).
  *
  * The document holds two maps: `records`, one entry per tldraw record of the
- * document scope (the document, the page, shapes, bindings), keyed by record
+ * document scope (the document, the page, image assets, shapes, bindings), keyed by record
  * id, each value the record as plain JSON; and `meta`, tldraw's serialised
  * store schema and the canvas schema's revision.
  *
@@ -49,6 +49,8 @@ import {
     CANVAS_RECORDS_MAP,
     CANVAS_SCHEMA_REVISION,
     kindAdmits,
+    canvasRecordForDoc,
+    canvasRecordForStore,
     parseCanvasRecord,
     TldrawStoreSchemaSchema,
     tldrawSchemaKey,
@@ -111,9 +113,9 @@ export interface CanvasBinding {
 }
 
 /** The record types the binding syncs (the document scope tldraw holds). */
-const SYNCED_TYPES = new Set(['document', 'page', 'shape', 'binding']);
+const SYNCED_TYPES = new Set(['document', 'page', 'asset', 'shape', 'binding']);
 /** Applied before the rest, so a shape's page and a binding's ends exist first. */
-const TYPE_ORDER: Record<string, number> = { document: 0, page: 1, shape: 2, binding: 3 };
+const TYPE_ORDER: Record<string, number> = { document: 0, page: 1, asset: 2, shape: 3, binding: 4 };
 
 export function bindCanvas(options: {
     doc: Y.Doc;
@@ -172,7 +174,8 @@ export function bindCanvas(options: {
     const accept = (key: string, value: unknown): CanvasRecordLike | null => {
         const parsed = parseCanvasRecord(value);
         if (!parsed.ok || parsed.record.id !== key || !kindAdmits(kind, parsed.record)) return null;
-        const record = parsed.record as unknown as CanvasRecordLike;
+        // An asset names its file in the form tldraw's own validator takes (A32h).
+        const record = canvasRecordForStore(parsed.record) as unknown as CanvasRecordLike;
         try {
             const before = store.get(key) ?? null;
             store.schema.validateRecord(store as never, record, before ? 'updateRecord' : 'createRecord', before);
@@ -271,7 +274,7 @@ export function bindCanvas(options: {
         let refusedNow = 0;
         const stage = (id: string, record: CanvasRecordLike) => {
             if (!SYNCED_TYPES.has(record.typeName)) return;
-            const parsed = parseCanvasRecord(record);
+            const parsed = parseCanvasRecord(canvasRecordForDoc(record));
             if (parsed.ok && kindAdmits(kind, parsed.record)) writes.set(id, parsed.record as unknown as CanvasRecordLike);
             else {
                 refusedNow += 1;

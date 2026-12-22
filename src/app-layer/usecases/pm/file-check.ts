@@ -255,7 +255,9 @@ async function checkClaimed(ctx: RequestContext, claimed: Claimed, deps: FileChe
 
     const head = bytes.subarray(0, DETECTION_HEAD_BYTES);
     const contentType = await detectContentType(head);
-    const refused = refusedFile({ contentType, fileName: upload.fileName, head });
+    // An image of a page's text or canvas (A32h) has a preview copy or is refused, as a refused type is.
+    const notAnImage = upload.placement === 'EMBEDDED' && previewKindOf(contentType) !== 'image';
+    const refused = refusedFile({ contentType, fileName: upload.fileName, head }) ?? (notAnImage ? 'TYPE' : null);
     if (refused) {
         await refuse(ctx, claimed, refused);
         await removeStagedUpload(upload.id);

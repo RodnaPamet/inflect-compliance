@@ -11,7 +11,7 @@ const text = (t: string, marks?: PageJsonNode['marks']): PageJsonNode => ({ type
 const para = (...content: PageJsonNode[]): PageJsonNode => ({ type: 'paragraph', content });
 const doc = (...content: PageJsonNode[]): PageJsonNode => ({ type: 'doc', content });
 
-const labels = { tones: { info: 'Information', success: 'Success', warning: 'Warning', danger: 'Danger' }, noAccess: 'No access', unknownPerson: 'Unknown person' };
+const labels = { tones: { info: 'Information', success: 'Success', warning: 'Warning', danger: 'Danger' }, noAccess: 'No access', unknownPerson: 'Unknown person', image: 'Image' };
 const refs: PageReferenceResolver = {
     item: (id) => (id === 'w1' ? { key: 'ISL-1', href: '/t/acme/pm/work-items/ISL-1' } : null),
     page: (id) => (id === 'p1' ? { title: 'Plan [draft]', href: '/t/acme/pm/pages/p1' } : null),
@@ -78,6 +78,10 @@ describe('a page as Markdown', () => {
         expect(md).toContain('## Scope\n\n### Detail\n\n- Scope\n  - Detail\n');
         expect(md).toContain('> **Warning**\n>\n> Careful\n');
         expect(md).toContain('**More**\n\nHidden\n');
+    });
+
+    it('marks the place of an image and names no file and no address (A32h)', () => {
+        expect(pageToMarkdown(doc(para(text('Before')), { type: 'image', attrs: { attachmentId: 'att_1' } }, para(text('After'))), refs, labels)).toBe('Before\n\n\\[Image\\]\n\nAfter\n');
     });
 
     it('writes lists, nested lists and GitHub tables', () => {

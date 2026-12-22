@@ -50,10 +50,23 @@ jest.mock('tldraw', () => {
     };
 });
 
+const mockUpload = jest.fn<Promise<string>, [unknown, string, File]>();
+jest.mock('@/components/pm/work-items/data/use-uploads', () => ({
+    ...jest.requireActual('@/components/pm/work-items/data/use-uploads'),
+    uploadPageImage: (...args: [unknown, string, File]) => mockUpload(...args),
+}));
+const mockWait = jest.fn<Promise<unknown>, unknown[]>();
+jest.mock('@/components/pm/pages/attachments/use-page-attachments', () => ({
+    ...jest.requireActual('@/components/pm/pages/attachments/use-page-attachments'),
+    waitForPageImage: (...args: unknown[]) => mockWait(...args),
+}));
+const mockToast = { error: jest.fn(), success: jest.fn(), info: jest.fn() };
+jest.mock('@/components/ui/hooks', () => ({ ...jest.requireActual('@/components/ui/hooks'), useToast: () => mockToast }));
+
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { allDefaultFontFaces, type Editor, type TldrawProps } from 'tldraw';
 import * as Y from 'yjs';
 
@@ -62,7 +75,7 @@ import { TLDRAW_ICONS } from '@/components/pm/canvas/tldraw-icons';
 import { CANVAS_RECORDS_MAP } from '@/lib/pm/canvas/schema';
 import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
 
-import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, GEO, INVERTER, NOTE, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START, TITLE_BLOCK } from '../fixtures/pm-canvas/records';
+import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, GEO, IMAGE, IMAGE_ASSET, INVERTER, NOTE, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START, TITLE_BLOCK } from '../fixtures/pm-canvas/records';
 import { canvasDocumentOf, canvasRecordsOf, fakeCanvasProvider } from '../helpers/pm-canvas-document';
 
 const VENDOR = '/vendor/tldraw/3.15.6/';
@@ -225,6 +238,83 @@ describe('the canvas editor', () => {
         expect(editor.getAssets()).toEqual([]);
         expect(statuses.at(-1)?.refused).toBe(1);
         expect(images.filter((address) => address.includes('elsewhere.example'))).toEqual([]);
+    });
+
+    describe('images (A32h)', () => {
+        const png = (name: string, type = 'image/png') => new File(['x'], name, { type });
+        const ready = { state: 'ready', image: { imageWidth: 1600, imageHeight: 800 } };
+        const drop = (editor: Editor, files: File[]) => act(async () => void (await editor.putExternalContent({ type: 'files', files, point: { x: 100, y: 100 } })));
+        beforeEach(() => {
+            mockUpload.mockReset().mockResolvedValue('att_new');
+            mockWait.mockReset().mockResolvedValue(ready);
+            mockToast.error.mockReset();
+        });
+
+        it("draws an image from the canvas's own route, at any size the preview copy, and names no other address", async () => {
+            const { editor } = await mount(canvasDocumentOf([DOCUMENT, PAGE, IMAGE_ASSET, IMAGE]), { editable: false });
+            const url = await editor.resolveAssetUrl(IMAGE_ASSET.id as never, { screenScale: 4 });
+            expect(url).toBe('/api/t/acme/pm/pages/cv-1/files/att_1?as=preview');
+        });
+
+        it('are taken only where the server says this person may attach, and only while the canvas is editable', async () => {
+            const doc = canvasDocumentOf([DOCUMENT, PAGE]);
+            const { editor, again } = await mount(doc);
+            await drop(editor, [png('a.png')]);
+            const dialogs = jest.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+            expect({ uploads: mockUpload.mock.calls.length, tool: screen.queryByTestId('tools.asset') }).toEqual({ uploads: 0, tool: null });
+            await again({ takesImages: true });
+            await act(async () => void fireEvent.click(await screen.findByTestId('tools.asset')));
+            expect(dialogs).toHaveBeenCalledTimes(1);
+            dialogs.mockRestore();
+            await again({ takesImages: true, editable: false });
+            await drop(editor, [png('a.png')]);
+            expect(mockUpload).not.toHaveBeenCalled();
+        });
+
+        it("place a shape once the check let the file through, the document holding the file's id alone", async () => {
+            const doc = canvasDocumentOf([DOCUMENT, PAGE]);
+            const { editor, statuses } = await mount(doc, { takesImages: true });
+            await drop(editor, [png('a.png'), png('plan.pdf', 'application/pdf')]);
+            await waitFor(() => expect(editor.getCurrentPageShapes()).toHaveLength(1));
+            expect(mockToast.error).toHaveBeenCalledWith('canvas.images.typeRefused');
+            expect(mockUpload.mock.calls.map(([, pageId, file]) => [pageId, file.name])).toEqual([['cv-1', 'a.png']]);
+            const records = canvasRecordsOf(doc) as unknown as Array<{ id: string; type?: string; typeName: string; props: Record<string, unknown> }>;
+            const asset = records.find((r) => r.typeName === 'asset')!;
+            expect(asset.props).toEqual({ w: 1600, h: 800, name: '', isAnimated: false, mimeType: null, src: 'islestone-file:att_new' });
+            expect(records.find((r) => r.type === 'image' && r.typeName === 'shape')!.props).toMatchObject({ assetId: asset.id, w: 800, h: 400, url: '' });
+            expect(statuses.at(-1)?.refused).toBe(0);
+        });
+
+        it.each([
+            ['held', 'canvas.images.held'],
+            ['missing', 'canvas.images.typeRefused'],
+            ['checking', 'canvas.images.notReady'],
+        ])('place nothing for a file that is %s, and say so', async (state, said) => {
+            mockWait.mockResolvedValue({ state });
+            const { editor } = await mount(canvasDocumentOf([DOCUMENT, PAGE]), { takesImages: true });
+            await drop(editor, [png('a.png')]);
+            await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith(said));
+            expect(editor.getCurrentPageShapes()).toEqual([]);
+        });
+
+        it('put in the place of another keep its place and its width', async () => {
+            const doc = canvasDocumentOf([DOCUMENT, PAGE, IMAGE_ASSET, IMAGE]);
+            const { editor } = await mount(doc, { takesImages: true });
+            await act(async () => void (await editor.putExternalContent({ type: 'file-replace', file: png('b.png'), shapeId: IMAGE.id as never, isImage: true })));
+            await waitFor(() => expect((editor.getShape(IMAGE.id as never)!.props as { h: number }).h).toBe(160));
+            expect(editor.getShape(IMAGE.id as never)).toMatchObject({ x: IMAGE.x, y: IMAGE.y, props: { w: 320, crop: null } });
+        });
+
+        it('copied within the canvas are pasted; an asset from elsewhere never is', async () => {
+            const doc = canvasDocumentOf([DOCUMENT, PAGE, IMAGE_ASSET, IMAGE]);
+            const { editor } = await mount(doc);
+            await act(async () => {
+                const content = (await editor.getContentFromCurrentPage([IMAGE.id as never]))!;
+                await editor.putExternalContent({ type: 'tldraw', point: { x: 0, y: 0 }, content });
+            });
+            expect(editor.getCurrentPageShapes().map((s) => s.type)).toEqual(['image', 'image']);
+            expect(editor.getAssets()).toHaveLength(1);
+        });
     });
 
     it('makes a pasted address a text shape, a link only when the rule takes it, and fetches nothing', async () => {

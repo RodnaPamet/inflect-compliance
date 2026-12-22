@@ -2,8 +2,8 @@
  * The canvas schema's upgrade (Islestone module A30a; Islestone's
  * `tests/unit/canvas/schema-upgrade.test.ts`, sub-phase 4.2c, same licensor;
  * its decision 387, "an upgrade carries a tested transform run by the server"): a
- * revision-1 or revision-2 document is carried to revision 3 (A34d) whole, in one
- * transaction, and a revision-3 client's binding then edits it and states its own
+ * document of an earlier revision is carried to the current one (A34d, A32h) whole, in
+ * one transaction, and a current client's binding then edits it and states its own
  * tldraw schema.
  */
 import * as Y from 'yjs';
@@ -29,25 +29,35 @@ function docAt(revision: 1 | 2): Y.Doc {
 }
 
 describe('upgradeCanvasDoc', () => {
-    it('is at revision 3', () => {
-        expect(CANVAS_SCHEMA_REVISION).toBe(3);
+    it('is at revision 4', () => {
+        expect(CANVAS_SCHEMA_REVISION).toBe(4);
     });
 
-    it.each([1, 2] as const)('carries a revision-%d document to revision 3 in one transaction with the given origin, its records untouched', (from) => {
+    it.each([1, 2] as const)('carries a revision-%d document to revision 4 in one transaction with the given origin, its records untouched', (from) => {
         const doc = docAt(from);
         const before = JSON.stringify(doc.getMap(CANVAS_RECORDS_MAP).toJSON());
         const origins: unknown[] = [];
         doc.on('afterTransaction', (tx) => origins.push(tx.origin));
         const origin = { server: true };
-        expect(upgradeCanvasDoc(doc, origin)).toEqual({ from, to: 3 });
+        expect(upgradeCanvasDoc(doc, origin)).toEqual({ from, to: 4 });
         expect(origins).toEqual([origin]);
         const meta = doc.getMap(CANVAS_META_MAP);
-        expect(meta.get(CANVAS_META_REVISION)).toBe(3);
+        expect(meta.get(CANVAS_META_REVISION)).toBe(4);
         expect(meta.has(CANVAS_META_TLDRAW_SCHEMA)).toBe(false);
         expect(JSON.stringify(doc.getMap(CANVAS_RECORDS_MAP).toJSON())).toBe(before);
         const projection = projectCanvasDoc(doc);
-        expect(projection.revision).toBe(3);
+        expect(projection.revision).toBe(4);
         expect(Object.values(projection.drops).every((n) => n === 0)).toBe(true);
+    });
+
+    it("carries a revision-3 document to revision 4 with its records and its tldraw schema as they stand (A32h: images are tldraw's own shape)", () => {
+        const doc = docAt(2);
+        const meta = doc.getMap(CANVAS_META_MAP);
+        meta.set(CANVAS_META_REVISION, 3);
+        const before = JSON.stringify([doc.getMap(CANVAS_RECORDS_MAP).toJSON(), meta.get(CANVAS_META_TLDRAW_SCHEMA)]);
+        expect(upgradeCanvasDoc(doc)).toEqual({ from: 3, to: 4 });
+        expect(meta.get(CANVAS_META_REVISION)).toBe(4);
+        expect(JSON.stringify([doc.getMap(CANVAS_RECORDS_MAP).toJSON(), meta.get(CANVAS_META_TLDRAW_SCHEMA)])).toBe(before);
     });
 
     it('leaves an empty, a current and a later document alone', () => {
@@ -63,7 +73,7 @@ describe('upgradeCanvasDoc', () => {
         expect(later.getMap(CANVAS_META_MAP).get(CANVAS_META_REVISION)).toBe(CANVAS_SCHEMA_REVISION + 1);
     });
 
-    it("lets a revision-3 client edit the upgraded document and state its own schema; a revision-2 document stays read-only", () => {
+    it("lets a current client edit the upgraded document and state its own schema; an earlier document stays read-only", () => {
         const stale = docAt(2);
         const staleStore = headlessCanvasStore();
         const staleBinding = bindCanvas({ doc: stale, store: staleStore, editable: true });

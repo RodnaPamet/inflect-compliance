@@ -16,6 +16,8 @@
  *     again, and its own sentence, in the reader's language, is what is shown.
  *   - A finished item's file is attached by then; a comment's is bound when the
  *     comment is posted (`uploadIds`).
+ *   - {@link uploadPageImage}: one image for a page's text or canvas (A32h), answered
+ *     by the attachment the server says it made.
  *   - Stopping a file is tus's DELETE of the upload, which returns the bytes it
  *     had reserved. Leaving the section stops every file still on its way.
  */
@@ -24,7 +26,7 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { recordResultPath } from '@/lib/pm/checklists/record-types';
-import { UPLOAD_CHUNK_BYTES, UPLOAD_RETRY_DELAYS_MS, type PageUploadTarget } from '@/lib/pm/files/attachments';
+import { ATTACHMENT_ID_HEADER, UPLOAD_CHUNK_BYTES, UPLOAD_RETRY_DELAYS_MS, type PageUploadTarget } from '@/lib/pm/files/attachments';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 /** One file the person chose, as the section shows it. */
@@ -83,13 +85,55 @@ export function shouldRetry(refusal: { status: number; message: string | null } 
     return status === 423 || status === 429 || status >= 500 || (status === 409 && message === null);
 }
 
+/** Uppy as this file uses it. */
+type TusUppy = Uppy<Meta, Body>;
+
+/** Uppy with its tus plugin for a start route, both loaded now. `onAttached` hears each attachment the server says an upload made. */
+async function createUppy(apiUrl: (path: string) => string, start: ReturnType<typeof startOf>, onAttached?: (attachmentId: string) => void): Promise<TusUppy> {
+    const [{ default: UppyCore }, { default: Tus }] = await Promise.all([import('@uppy/core'), import('@uppy/tus')]);
+    const uppy = new UppyCore<Meta, Body>({ autoProceed: true, allowMultipleUploadBatches: true, meta: start.meta });
+    uppy.use(Tus, {
+        endpoint: apiUrl(start.path),
+        chunkSize: UPLOAD_CHUNK_BYTES,
+        retryDelays: [...UPLOAD_RETRY_DELAYS_MS],
+        // What the route reads; never Uppy's own `name`, `type` or a relative path.
+        allowedMetaFields: ['filename', ...Object.keys(start.meta)],
+        removeFingerprintOnSuccess: true,
+        onShouldRetry: (err) => shouldRetry(refusalOf(err)),
+        onAfterResponse: (_req, res) => {
+            const id = res.getHeader(ATTACHMENT_ID_HEADER);
+            if (id) onAttached?.(id);
+        },
+    });
+    return uppy;
+}
+
+const fileForUppy = (file: File) => ({ name: file.name || 'image', type: file.type || 'application/octet-stream', data: file, meta: { filename: file.name || 'image' } });
+
+/** Upload one image for a page's text or canvas; the attachment's id once its last byte arrived. It is checked after that. Rejects with tus's error. */
+export async function uploadPageImage(apiUrl: (path: string) => string, pageId: string, file: File): Promise<string> {
+    let attachmentId: string | null = null as string | null;
+    const uppy = await createUppy(apiUrl, startOf({ pageId, target: 'EMBEDDED' }), (id) => {
+        attachmentId = id;
+    });
+    try {
+        return await new Promise<string>((resolve, reject) => {
+            uppy.on('upload-success', () => (attachmentId === null ? reject(new Error('The upload made no attachment')) : resolve(attachmentId)));
+            uppy.on('upload-error', (_file, error) => reject(error));
+            uppy.addFile(fileForUppy(file));
+        });
+    } finally {
+        uppy.destroy();
+    }
+}
+
 /** `onUploaded`: a file finished, an item's, a page's or a check's own attached by now; its caller reads the list again, then forgets the finished rows (`clearDone`). */
 export function useUploads(place: UploadPlace, onUploaded?: (clearDone: () => void) => void) {
     const t = useTranslations('modules.pm.workItems.attachments');
     const apiUrl = useTenantApiUrl();
     const [files, setFiles] = useState<UploadingFile[]>([]);
-    const uppyRef = useRef<Uppy<Meta, Body> | null>(null);
-    const loading = useRef<Promise<Uppy<Meta, Body>> | null>(null);
+    const uppyRef = useRef<TusUppy | null>(null);
+    const loading = useRef<Promise<TusUppy> | null>(null);
     const gone = useRef(false);
     // Read once, when Uppy is made: a section is one place's for as long as it is mounted.
     const start = useRef(startOf(place));
@@ -114,19 +158,9 @@ export function useUploads(place: UploadPlace, onUploaded?: (clearDone: () => vo
         setFiles((current) => current.filter((f) => !done.has(f.id)));
     }, []);
 
-    const load = useCallback((): Promise<Uppy<Meta, Body>> => {
+    const load = useCallback((): Promise<TusUppy> => {
         loading.current ??= (async () => {
-            const [{ default: UppyCore }, { default: Tus }] = await Promise.all([import('@uppy/core'), import('@uppy/tus')]);
-            const uppy = new UppyCore<Meta, Body>({ autoProceed: true, allowMultipleUploadBatches: true, meta: start.current.meta });
-            uppy.use(Tus, {
-                endpoint: apiUrl(start.current.path),
-                chunkSize: UPLOAD_CHUNK_BYTES,
-                retryDelays: [...UPLOAD_RETRY_DELAYS_MS],
-                // What the route reads; never Uppy's own `name`, `type` or a relative path.
-                allowedMetaFields: ['filename', ...Object.keys(start.current.meta)],
-                removeFingerprintOnSuccess: true,
-                onShouldRetry: (err) => shouldRetry(refusalOf(err)),
-            });
+            const uppy = await createUppy(apiUrl, start.current);
             uppy.on('upload-progress', (file, progress) => {
                 if (file && progress.bytesTotal) patch(file.id, { progress: Math.min(1, (progress.bytesUploaded || 0) / progress.bytesTotal) });
             });
@@ -163,7 +197,7 @@ export function useUploads(place: UploadPlace, onUploaded?: (clearDone: () => vo
         async (chosen: readonly File[]) => {
             if (chosen.length === 0) return;
             const row = (file: File, over: Partial<UploadingFile>): UploadingFile => ({ id: '', name: file.name, byteCount: file.size, progress: 0, status: 'uploading', uploadId: null, error: null, ...over });
-            let uppy: Uppy<Meta, Body>;
+            let uppy: TusUppy;
             try {
                 uppy = await load();
             } catch {
@@ -175,7 +209,7 @@ export function useUploads(place: UploadPlace, onUploaded?: (clearDone: () => vo
             const rows: UploadingFile[] = [];
             for (const file of chosen) {
                 try {
-                    rows.push(row(file, { id: uppy.addFile({ name: file.name, type: file.type || 'application/octet-stream', data: file, meta: { filename: file.name } }) }));
+                    rows.push(row(file, { id: uppy.addFile(fileForUppy(file)) }));
                 } catch {
                     // Uppy refuses a file it already holds: that one is listed.
                 }

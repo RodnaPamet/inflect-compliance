@@ -46,6 +46,7 @@ export function PageBodySlot({
     kind,
     canvasKind,
     comments,
+    files,
     canvas,
     onProvider,
 }: {
@@ -54,6 +55,8 @@ export function PageBodySlot({
     /** What a canvas holds (A34d). */
     canvasKind: CanvasPageKind | null;
     comments: CommentBridgeSlot;
+    /** The deployment opened attachments: the text or the canvas may take images (A32h). */
+    files?: boolean;
     /** What a canvas offers with work items (A30a). */
     canvas?: CanvasPageItems;
     /** The page's connection while it is open, for "Here now" beside the title (A28c). */
@@ -63,7 +66,7 @@ export function PageBodySlot({
     return (
         // Another page is another document: nothing of the last one is kept.
         <EditorBoundary key={pageId} fallback={<p className="text-sm text-content-muted">{t('failedToLoad')}</p>}>
-            {kind === 'CANVAS' ? <CanvasBody pageId={pageId} canvasKind={canvasKind} items={canvas} onProvider={onProvider} /> : <PageBody pageId={pageId} comments={comments} onProvider={onProvider} />}
+            {kind === 'CANVAS' ? <CanvasBody pageId={pageId} canvasKind={canvasKind} files={files} items={canvas} onProvider={onProvider} /> : <PageBody pageId={pageId} comments={comments} files={files} onProvider={onProvider} />}
         </EditorBoundary>
     );
 }

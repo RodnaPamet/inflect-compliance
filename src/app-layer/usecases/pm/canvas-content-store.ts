@@ -33,6 +33,7 @@ import * as Y from 'yjs';
 import { buildTenantSystemJobContext, resolveMemberContext } from '@/app-layer/context-system';
 import { planPageVersions, type PageVersionRequest } from '@/app-layer/domain/pm/page-version';
 import { logEvent } from '@/app-layer/events/audit';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
@@ -57,11 +58,11 @@ export interface CanvasStoreOutcome {
     versions: StoredPageVersion[];
 }
 
-function projectCanvasState(state: Uint8Array, kind: CanvasKind): CanvasProjection {
+function projectCanvasState(state: Uint8Array, kind: CanvasKind, embeddedIds: ReadonlySet<string>): CanvasProjection {
     const doc = new Y.Doc();
     try {
         Y.applyUpdate(doc, state);
-        return projectCanvasDoc(doc, kind);
+        return projectCanvasDoc(doc, kind, { embeddedIds });
     } finally {
         doc.destroy();
     }
@@ -81,8 +82,12 @@ export async function storeCanvasContent(input: {
     now?: Date;
 }): Promise<CanvasStoreOutcome> {
     const sys = await buildTenantSystemJobContext({ tenantId: input.tenantId, job: 'pm-collab-store', discriminator: input.pageId });
-    const canvasKind = await runInPmReadContext(sys, (db) => PageContentRepository.canvasKindOf(db, sys, input.pageId));
-    const { content, texts, workItemIds, drops, over } = projectCanvasState(input.state, canvasKindOf(canvasKind));
+    // An image whose asset names no embedded file of this canvas is dropped and counted (A32h).
+    const { canvasKind, embeddedIds } = await runInPmReadContext(sys, async (db) => ({
+        canvasKind: await PageContentRepository.canvasKindOf(db, sys, input.pageId),
+        embeddedIds: await FileRepository.embeddedIdsOfPage(db, sys, input.pageId),
+    }));
+    const { content, texts, workItemIds, drops, over } = projectCanvasState(input.state, canvasKindOf(canvasKind), embeddedIds);
     if (over) return { stored: false, drops, over, versions: [] };
     const at = input.now ?? new Date();
     const newState = Buffer.from(input.state).toString('base64');
