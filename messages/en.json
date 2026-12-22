@@ -13603,7 +13603,9 @@
         "UNKNOWN": "This figure is unavailable and the reason was not recorded.",
         "NO_PROPOSALS_RECORDED": "No agent has ever proposed a change here, so the content guard has had nothing to look at.",
         "NO_MONTHLY_BUDGET_CONFIGURED": "No monthly token budget is set for this workspace, so agent runs are not refused on spend. An absent budget means unlimited, never zero.",
-        "NO_CONCLUDED_WORKPAPER_REVIEWS": "Internal audit has concluded no review of a sampled auditor workpaper in this window. This is not 100% agreement."
+        "NO_CONCLUDED_WORKPAPER_REVIEWS": "Internal audit has concluded no review of a sampled auditor workpaper in this window. This is not 100% agreement.",
+        "NO_PAYMENT_DISCOVERY_SCAN": "No trusted scanner reads agent code here, so nobody has looked. This is not a count of none.",
+        "PAYMENT_DISCOVERY_INCOMPLETE": "No such agent was found, but a scanner meant to look fell short in this window. This is not a count of none."
       },
       "tabsAria": "Report views",
       "tabPack": "Assessor pack",
@@ -13882,6 +13884,19 @@
       },
       "workpaperReviewHeading": "Internal audit’s re-performance of the auditor",
       "workpaperReviewScope": "Internal audit re-performs {percent}% of the auditor agent’s workpapers. The agreement and disagreement rates count concluded reviews only: an unreviewed, indeterminate or unassigned workpaper is shown beside them and never counted as agreement.",
+      "spendingHeading": "Agents with spending authority",
+      "spendingDiscovery": {
+        "COMPLETE": "Every trusted scanner that reads agent code read it in full in its latest scan of the last {days} days and looked for payment clients.",
+        "NOT_RUN": "No trusted scanner reads agent code here, so nobody has looked for an agent that can pay without a declared limit. The counts below are what the register declares, not proof that no other agent can pay.",
+        "INCOMPLETE": "A scanner meant to look for undeclared payment fell short in the last {days} days. The counts below are what the register declares and what was found, not proof that no other agent can pay. The exported pack names each gap."
+      },
+      "spendingReviewed": "reviewed {at}",
+      "spendingAwaitingReview": "awaiting review by a second person",
+      "spendingOpenFindings": "{count, plural, one {# open finding} other {# open findings}}",
+      "spendingFinding": {
+        "PAYS_WITHOUT_DECLARATION": "{agent}: its code can pay and nobody has reviewed a declared limit",
+        "DECLARED_OR_WIDENED_WHILE_ACTIVE": "{agent}: a limit was declared or widened while the agent was active"
+      },
       "tabBehaviour": "Behaviour anomalies",
       "behaviourHeading": "Behaviour anomalies",
       "behaviourScope": "Every agent-day the nightly fingerprint judged unlike the agent’s own baseline in the last {days} days (since {since}, UTC). Finding at z {finding}; latch threshold at z {latch}. Counts only, never content.",
@@ -23510,6 +23525,38 @@
         "population": "reviews that disagreed, divided by reviews that agreed or disagreed, over the same reviews as the agreement rate for the workpapers relied on",
         "includes": "a value between 0 and 1, the complement of the agreement rate over the same denominator",
         "excludes": "workpapers not drawn, drawn but unreviewed, indeterminate and unassigned, as for the agreement rate; any figure at all when no review concluded"
+      }
+    },
+    "spending": {
+      "agents_on_agent_pay_token": {
+        "label": "Agents that may pay with a Mastercard Agent Pay token",
+        "population": "the agents in this workspace’s register with a limit on a Mastercard Agent Pay token that has not been withdrawn",
+        "includes": "limits awaiting review, reviewed limits, and those a kill asked to be suspended; an agent with limits on several means of payment, counted once under each — so these counts can add up to more than the agents with declared spending authority",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; withdrawn limits"
+      },
+      "agents_on_ap4m": {
+        "label": "Agents that may pay through Agent Pay for Machines",
+        "population": "the agents in this workspace’s register with a limit on Agent Pay for Machines that has not been withdrawn",
+        "includes": "limits awaiting review, reviewed limits, and those a kill asked to be suspended; an agent with limits on several means of payment, counted once under each — so these counts can add up to more than the agents with declared spending authority",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; withdrawn limits"
+      },
+      "agents_on_other_rail": {
+        "label": "Agents that may pay some other way",
+        "population": "the agents in this workspace’s register with a limit on any other means of payment that has not been withdrawn",
+        "includes": "limits awaiting review, reviewed limits, and those a kill asked to be suspended; an agent with limits on several means of payment, counted once under each — so these counts can add up to more than the agents with declared spending authority",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; withdrawn limits"
+      },
+      "agents_widened_while_active": {
+        "label": "Agents whose spending authority was declared or widened while they were active",
+        "population": "the agents in this workspace’s register with an open finding that a limit was declared or widened while the agent was active and has not been reviewed since",
+        "includes": "an agent with such a finding on several means of payment, counted once",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; findings closed since, which a second person’s review or a withdrawal does"
+      },
+      "agents_paying_undeclared": {
+        "label": "Agents whose code can pay and whose limit nobody has reviewed",
+        "population": "the agents in this workspace’s register with an open finding that a scan found a payment client in the agent’s code and no declared limit",
+        "includes": "an agent whose limit was declared after the scan and is still awaiting review — the finding stays open until a second person reviews it",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; any count of none that no scan supports: none is stated only when every trusted scanner that reads agent code read it in full, and looked for payment clients, in its latest scan of the reporting window; agents nobody registered, and code no scanner reads; payment clients a scan of the code cannot recognise, so none found is not proof that no agent can pay"
       }
     },
     "thirdparty": {

@@ -480,9 +480,12 @@ A change that adds, removes or reinterprets a member is a new contract id.
 `inflect-agent-harness/2` was the first such change and `/3` the second; the
 next one is `/4`. The verifier accepts exactly the ids in
 `HARNESS_CONTRACT_IDS`, each against its own strict schema, under the
-[transition rule](#the-ids). Stored scans do not record the id they arrived
-under, so a stored source is re-read against every kind and reason any accepted
-id can carry (`SOURCE_KINDS`, `INCOMPLETE_REASONS`). A client estate may declare
+[transition rule](#the-ids). A scan stored since 2026-12-21 records the id it
+arrived under (`AgentHarnessScan.contract`), and an earlier one holds NULL. The
+id is read for one question only: whether the scan could have reported a payment
+client, which `/2` and `/3` cannot, so a count of none rests only on a scan that
+looked. A stored source is still re-read against every kind and reason any
+accepted id can carry (`SOURCE_KINDS`, `INCOMPLETE_REASONS`). A client estate may declare
 exactly those kinds: the database CHECK on `AgentHarnessEstateSource.kind`
 lists the same nine. The migration that widened it for `code`
 (`20261019070000`) was kept as built by the owner on 2026-10-19, and the one
