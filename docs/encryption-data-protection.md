@@ -310,6 +310,7 @@ Use this checklist to verify encryption posture in each deployment environment.
 | **Business** | Controls, risks, assets, tasks | ❌ | ✅ Volume/provider |
 | **System** | Audit logs, sessions, tokens | ❌ | ✅ Volume/provider |
 | **Business (derivative)** | `KnowledgeChunkEmbedding.embedding`, the vector of an encrypted chunk | ❌ (plaintext floats, see below) | ✅ Volume/provider |
+| **Business (derivative)** | `SearchVector.lexemes`, the stems of an encrypted PM description or comment | ❌ (plaintext words, see below) | ✅ Volume/provider |
 
 ### The knowledge store's vectors: a plaintext derivative of encrypted text
 
@@ -473,3 +474,32 @@ This document is the *technical* side of data protection (how data is
 encrypted). The *who-touches-it* side — the external services that
 process data and the data each receives — is inventoried in
 [`docs/sub-processors.md`](./sub-processors.md).
+
+### The PM module's search vectors: a plaintext derivative of encrypted text
+
+A PM work item's description and its comments are ciphertext at rest under the
+tenant's DEK (`WorkItem.description`, `PmComment.body`). Beside them,
+`SearchVector.lexemes` holds what a full-text search needs: the text's words,
+stemmed, and where each stood. **That column is not encrypted** (Islestone
+module A11; Islestone's owner decision 124), because Postgres cannot match a
+word it cannot read.
+
+- **It says much of what the text says.** Word order can be rebuilt from the
+  positions, so the column is business content, the same class as its source.
+  Mention tokens are taken out first, so no person's id becomes a word.
+- **It is held only in Postgres and its backups**, never logged; the plain text
+  reaches Postgres as a bind parameter of the statement that writes the vector.
+- **It has one writer**, `SearchVectorRepository`, in the transaction that
+  writes the encrypted text (`tests/guards/pm-search-vector-write-seam.test.ts`),
+  and one nightly job, `pm-search-index-rebuild`, that writes what is missing.
+- **It follows its source.** A cleared description's and a deleted comment's
+  row goes in the same transaction. A deleted work item keeps its rows, which no
+  search returns, so a restore finds them. The purge of an item, a comment or a
+  tenant takes them by cascade.
+- **A key rotation leaves it alone**, the tenant's or the master key's: it holds
+  no ciphertext, so there is nothing to re-encrypt and nothing to rebuild.
+- **It is tenant-isolated twice.** The table has the module's row-level
+  security; the search reads it through functions that filter the workspace,
+  the module and the reader's projects themselves
+  (`docs/rls-tenant-isolation.md`, "The PM search functions: a named
+  exception").

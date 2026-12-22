@@ -1200,6 +1200,21 @@ executorRegistry.register('pm-page-version-compaction', async (payload) => {
     return makeResult('pm-page-version-compaction', startedAt, startMs, r.versions, r.versions, 0, { tenantId, pages: r.pages, versions: r.versions });
 });
 
+// Islestone module A11a: one workspace's search vectors, nightly or as the admin who asked.
+executorRegistry.register('pm-search-index-rebuild', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, force, requestedByUserId } = payload;
+    const { runPmSearchIndexRebuild } = await import('@/lib/modules/pm/jobs');
+    const run = await runPmSearchIndexRebuild({ tenantId, force, requestedByUserId });
+    if (run.outcome === 'refused') {
+        // The admin who asked left or lost the key: nothing ran, and a retry would not change it.
+        return makeResult('pm-search-index-rebuild', startedAt, startMs, 0, 0, 0, { tenantId, status: run.outcome }, { status: 'ERROR', errorMessage: 'search index rebuild: refused', noRetry: true });
+    }
+    const written = run.result.descriptions + run.result.comments;
+    return makeResult('pm-search-index-rebuild', startedAt, startMs, written, written, 0, { tenantId, ...run.result }, { status: 'PASSED' });
+});
+
 executorRegistry.register('pm-page-sortkey-rebalance', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
