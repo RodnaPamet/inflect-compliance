@@ -172,6 +172,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-chat-event': 'enqueued by the PM Slack receiver (receiveSlackEvent), one job per event that stops a connection',
     'pm-chat-teardown': 'enqueued when a person disconnects a workspace from Slack (disconnectChatConnection)',
     'pm-chat-preview': 'enqueued by the PM Slack receiver (receiveSlackEvent), one job per message that links to a work item of the workspace',
+    'pm-chat-channel-post': 'enqueued by a PM automation rule whose notice names Slack channels (queueChannelPosts), one job per channel, and by itself for the next attempt after a throttle or an outage',
     'pm-goal-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',
     'crm-channel-sync': 'published from the CRM outbox by module-outbox-dispatch, one job per mailbox or calendar synchronisation a manager (or a stale calendar read) asks for',
