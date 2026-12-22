@@ -39,7 +39,7 @@ import { dayHeading } from './time-format';
 import { useTimeWeek, useTimeWrites } from './use-time';
 import { buildWeekGrid, type WeekCell, type WeekRow } from './week-grid-model';
 
-const COLUMNS = 'grid grid-cols-[minmax(12rem,2fr)_repeat(7,minmax(4rem,1fr))_minmax(4.5rem,1fr)]';
+const COLUMNS = 'grid grid-cols-[minmax(12rem,2fr)_repeat(7,minmax(5.25rem,1fr))_minmax(5.5rem,1fr)]';
 
 export function MyTimeView({ today, weekStart }: { today: string; weekStart: string }) {
     const t = useTranslations('modules.pm.time');
@@ -147,7 +147,7 @@ export function MyTimeView({ today, weekStart }: { today: string; weekStart: str
             )}
             {grid && grid.rows.length > 0 && (
                 <div className="overflow-x-auto">
-                    <div role="grid" aria-label={t('myTime.gridLabel', { range })} className="min-w-[44rem] text-sm" data-testid="pm-my-time-grid">
+                    <div role="grid" aria-label={t('myTime.gridLabel', { range })} className="min-w-[56rem] whitespace-nowrap text-sm" data-testid="pm-my-time-grid">
                         <div role="rowgroup">
                             <div role="row" className={cn(COLUMNS, 'border-b border-border-subtle text-xs font-medium text-content-muted')}>
                                 <div role="columnheader" className="px-2 py-1">
