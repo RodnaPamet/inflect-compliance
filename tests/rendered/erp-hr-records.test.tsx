@@ -660,6 +660,19 @@ describe('the register record', () => {
         expect(el('erp-hr-escalate-ev-1')).not.toBeNull();
     });
 
+    it('names what the next record is: the first one, or a correction of what was registered', () => {
+        const can = { prepare: true, escalate: false, cancel: false };
+        show(detail({ events: [hire({ can }), hire({ id: 'ev-2', status: 'REGISTERED', can })] }), ACCESS, 'register');
+        expect(text('erp-hr-prepare-ev-1')).toBe('Prepare record');
+        expect(text('erp-hr-prepare-ev-2')).toBe('Prepare correction');
+    });
+
+    it('says a record taken for filing was handed over, not that it still can be', () => {
+        show(withRecord({ status: 'READY', handedOffAt: '2026-12-29T10:00:00.000Z' }), ACCESS, 'register');
+        expect(text('erp-hr-submission-s-1')).toContain('Handed over for filing');
+        expect(text('erp-hr-submission-s-1')).not.toMatch(/ready to hand over/i);
+    });
+
     it('warns when the prepared record no longer matches what was prepared', async () => {
         const record = {
             employer: { taxpayerId: '000000000', legalName: 'Example Ltd' },

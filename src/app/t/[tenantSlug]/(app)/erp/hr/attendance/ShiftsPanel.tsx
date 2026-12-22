@@ -35,6 +35,8 @@ interface Props {
     today: string;
     controls: ReactNode;
     personOptions: PersonOption[];
+    /** The URL's filters, so the server renders the list the browser does. */
+    initialFilters?: Record<string, string>;
 }
 type Notice = { tone: 'success' | 'warning' | 'error'; text: string } | null;
 
@@ -45,7 +47,7 @@ export function ShiftsPanel(props: Props) {
         () => buildShiftFilters(t, (key) => tGroup(key as Parameters<typeof tGroup>[0]), props.personOptions),
         [t, tGroup, props.personOptions],
     );
-    const context = useFilterContext(filters, SHIFT_FILTER_KEYS);
+    const context = useFilterContext(filters, SHIFT_FILTER_KEYS, { serverFilters: props.initialFilters });
     return (
         <FilterProvider value={context}>
             <ShiftsList {...props} filterDefs={filters} />

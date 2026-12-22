@@ -15,6 +15,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import type { ShiftKind } from '@/lib/erp/hr/wire';
+import { FormProblem } from '../_time/TimeBits';
 import { hrTimePath, minuteOf, SHIFT_KINDS } from '../_time/time-ui';
 import { useCommandIds, useEmploymentSearch, useHrSend, useHrTimeT } from '../_time/use-hr-time';
 
@@ -79,6 +80,7 @@ export function RecordShiftModal({ today, onClose, onDone }: { today: string; on
                                 id="hr-shift-kind"
                                 hideSearch
                                 matchTriggerWidth
+                                buttonProps={{ className: 'w-full' }}
                                 options={kinds}
                                 selected={kinds.find((option) => option.value === shiftKind) ?? null}
                                 setSelected={(option) => option && setShiftKind(option.value as ShiftKind)}
@@ -100,11 +102,7 @@ export function RecordShiftModal({ today, onClose, onDone }: { today: string; on
                             <Input id="hr-shift-break" inputMode="numeric" value={breakMinutes} onChange={(e) => setBreakMinutes(e.target.value)} />
                         </FormField>
                     </div>
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert">
-                            {error}
-                        </p>
-                    )}
+                    <FormProblem text={error} />
                 </div>
             </Modal.Body>
             <Modal.Footer>

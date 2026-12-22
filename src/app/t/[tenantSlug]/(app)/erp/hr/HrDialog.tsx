@@ -15,7 +15,7 @@
  * into a second one. Mount it only while it is open, so each opening starts
  * clean.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Modal } from '@/components/ui/modal';
@@ -72,6 +72,11 @@ export function HrDialog({
     const [outcome, setOutcome] = useState<Outcome | null>(null);
     const [held, setHeld] = useState(version);
     const [rereading, setRereading] = useState(false);
+    const outcomeRef = useRef<HTMLDivElement>(null);
+    // A long form is scrolled when it is sent: what happened is brought to the person, not left below the fold.
+    useEffect(() => {
+        if (outcome) outcomeRef.current?.scrollIntoView?.({ block: 'nearest' });
+    }, [outcome]);
     if (rereading && version !== held) {
         setHeld(version);
         setRereading(false);
@@ -115,20 +120,24 @@ export function HrDialog({
             <Modal.Body>
                 <div className="space-y-default" id={id}>
                     {children}
-                    {outcome?.kind === 'stale' && (
-                        <InlineNotice variant="warning" id={`${id}-stale`}>
-                            {blocked ? t('erp.hr.common.staleGone') : t('erp.hr.common.stale')}
-                        </InlineNotice>
-                    )}
-                    {outcome?.kind === 'noAnswer' && (
-                        <InlineNotice variant="warning" id={`${id}-no-answer`}>
-                            {t('erp.hr.common.answerMissing')}
-                        </InlineNotice>
-                    )}
-                    {(outcome?.kind === 'problem' || outcome?.kind === 'refused') && (
-                        <div className="space-y-tight text-sm text-content-error" role="alert" id={`${id}-error`}>
-                            <p>{outcome.message}</p>
-                            {outcome.kind === 'refused' && refusalExtra?.(outcome.details)}
+                    {outcome && (
+                        <div ref={outcomeRef}>
+                            {outcome.kind === 'stale' && (
+                                <InlineNotice variant="warning" id={`${id}-stale`}>
+                                    {blocked ? t('erp.hr.common.staleGone') : t('erp.hr.common.stale')}
+                                </InlineNotice>
+                            )}
+                            {outcome.kind === 'noAnswer' && (
+                                <InlineNotice variant="warning" id={`${id}-no-answer`}>
+                                    {t('erp.hr.common.answerMissing')}
+                                </InlineNotice>
+                            )}
+                            {(outcome.kind === 'problem' || outcome.kind === 'refused') && (
+                                <div className="space-y-tight text-sm text-content-error" role="alert" id={`${id}-error`}>
+                                    <p>{outcome.message}</p>
+                                    {outcome.kind === 'refused' && refusalExtra?.(outcome.details)}
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

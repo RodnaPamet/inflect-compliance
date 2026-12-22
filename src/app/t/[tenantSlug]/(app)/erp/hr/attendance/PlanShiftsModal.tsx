@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Modal } from '@/components/ui/modal';
 import { addCalendarDays } from '@/lib/working-days';
-import { DayRangeFields, type DayRange } from '../_time/TimeBits';
+import { DayRangeFields, FormProblem, type DayRange } from '../_time/TimeBits';
 import { hrTimePath, monthRange } from '../_time/time-ui';
 import { useCommandIds, useEmploymentSearch, useHrSend, useHrTimeT } from '../_time/use-hr-time';
 
@@ -57,11 +57,7 @@ export function PlanShiftsModal({ month, onClose, onDone }: { month: string; onC
                         />
                     </FormField>
                     <DayRangeFields idPrefix="hr-plan" value={range} onChange={setRange} />
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert">
-                            {error}
-                        </p>
-                    )}
+                    <FormProblem text={error} />
                 </div>
             </Modal.Body>
             <Modal.Footer>

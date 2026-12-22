@@ -5,6 +5,7 @@ import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { localDateOf } from '@/lib/tasks/deadline';
 import { attendanceViewOf, HR_TIME_ZONE, monthOf } from '../_time/time-ui';
 import { AttendanceClient } from './AttendanceClient';
+import { SHIFT_FILTER_KEYS } from './filter-defs';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,12 +28,18 @@ export default async function ErpAttendancePage({
         return <ForbiddenPage message={t('erp.hrTime.attendance.forbidden')} />;
     }
     const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+    const initialFilters: Record<string, string> = {};
+    for (const key of SHIFT_FILTER_KEYS) {
+        const value = first(query[key]);
+        if (value) initialFilters[key] = value;
+    }
     const today = localDateOf(new Date(), HR_TIME_ZONE);
     return (
         <AttendanceClient
             access={access}
             today={today}
             initialLocation={{ view: attendanceViewOf(first(query.view)), month: monthOf(first(query.month), today) }}
+            initialFilters={initialFilters}
         />
     );
 }

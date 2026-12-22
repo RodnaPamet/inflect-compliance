@@ -8,6 +8,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Modal } from '@/components/ui/modal';
 import { formatMonthYear } from '@inflect/ui/lib/format-date';
 import type { ReopenCause } from '@/lib/erp/hr/wire';
+import { FormProblem } from '../_time/TimeBits';
 import { ERP_STALE, hrTimePath, REOPEN_CAUSES } from '../_time/time-ui';
 import { useHrSend, useHrTimeT } from '../_time/use-hr-time';
 
@@ -55,17 +56,14 @@ export function ReopenMonthModal({
                             id="hr-month-cause"
                             hideSearch
                             matchTriggerWidth
+                            buttonProps={{ className: 'w-full' }}
                             options={causes}
                             selected={causes.find((option) => option.value === cause) ?? null}
                             setSelected={(option) => setCause((option?.value as ReopenCause | undefined) ?? null)}
                             caret
                         />
                     </FormField>
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert">
-                            {error}
-                        </p>
-                    )}
+                    <FormProblem text={error} />
                 </div>
             </Modal.Body>
             <Modal.Footer>

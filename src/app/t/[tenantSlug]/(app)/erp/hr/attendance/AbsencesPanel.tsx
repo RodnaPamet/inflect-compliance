@@ -28,6 +28,8 @@ interface Props {
     month: string;
     controls: ReactNode;
     personOptions: PersonOption[];
+    /** The URL's filters, so the server renders the list the browser does. */
+    initialFilters?: Record<string, string>;
 }
 type Notice = { tone: 'success' | 'error'; text: string } | null;
 
@@ -38,7 +40,7 @@ export function AbsencesPanel(props: Props) {
         () => buildAbsenceFilters(t, (key) => tGroup(key as Parameters<typeof tGroup>[0]), props.personOptions),
         [t, tGroup, props.personOptions],
     );
-    const context = useFilterContext(filters, ABSENCE_FILTER_KEYS);
+    const context = useFilterContext(filters, ABSENCE_FILTER_KEYS, { serverFilters: props.initialFilters });
     return (
         <FilterProvider value={context}>
             <AbsencesList {...props} filterDefs={filters} />

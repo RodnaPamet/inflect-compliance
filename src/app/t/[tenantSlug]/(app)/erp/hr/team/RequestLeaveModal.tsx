@@ -10,7 +10,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Modal } from '@/components/ui/modal';
 import type { LeaveRequestInput } from '@/lib/erp/hr/wire';
-import { DayRangeFields, type DayRange } from '../_time/TimeBits';
+import { DayRangeFields, FormProblem, type DayRange } from '../_time/TimeBits';
 import { awayReasonKey, hrTimePath, LEAVE_KINDS } from '../_time/time-ui';
 import { useCommandIds, useHrSend, useHrTimeT } from '../_time/use-hr-time';
 
@@ -52,6 +52,7 @@ export function RequestLeaveModal({ onClose, onDone }: { onClose: () => void; on
                             id="hr-leave-kind"
                             hideSearch
                             matchTriggerWidth
+                            buttonProps={{ className: 'w-full' }}
                             options={kinds}
                             selected={kinds.find((option) => option.value === absenceKind) ?? null}
                             setSelected={(option) => option && setAbsenceKind(option.value as LeaveKind)}
@@ -59,11 +60,7 @@ export function RequestLeaveModal({ onClose, onDone }: { onClose: () => void; on
                         />
                     </FormField>
                     <DayRangeFields idPrefix="hr-leave" value={range} onChange={setRange} />
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert">
-                            {error}
-                        </p>
-                    )}
+                    <FormProblem text={error} />
                 </div>
             </Modal.Body>
             <Modal.Footer>

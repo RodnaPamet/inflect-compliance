@@ -1,6 +1,7 @@
 'use client';
 
 /** Small pieces ERP's time and leave screens share (Inflect Business P22.3). */
+import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
@@ -13,6 +14,20 @@ import { useHrTimeT, type HrTimeList } from './use-hr-time';
 /** One day, or a range of days, in the reader's language. */
 export function daysText(from: string, to: string): string {
     return from === to ? formatDate(from) : formatDateRange(from, to);
+}
+
+/** Why a form was not saved. It sits under the fields, so on a phone it is brought into view. */
+export function FormProblem({ text }: { text: string | null }) {
+    const ref = useRef<HTMLParagraphElement>(null);
+    useEffect(() => {
+        if (text) ref.current?.scrollIntoView?.({ block: 'nearest' });
+    }, [text]);
+    if (!text) return null;
+    return (
+        <p ref={ref} className="text-sm text-content-error" role="alert">
+            {text}
+        </p>
+    );
 }
 
 export function MonthNavigator({ month, onChange }: { month: string; onChange: (month: string) => void }) {
@@ -59,7 +74,8 @@ export function DayRangeFields({ idPrefix, value, onChange }: { idPrefix: string
                     align="start"
                     value={parseYMD(value.from)}
                     onChange={(next) => {
-                        const from = toYMD(next);
+                        // The calendar answers null when the day already chosen is clicked again: keep it.
+                        const from = toYMD(next) ?? value.from;
                         onChange({ from, to: from && (!value.to || value.to < from) ? from : value.to });
                     }}
                 />
@@ -70,7 +86,7 @@ export function DayRangeFields({ idPrefix, value, onChange }: { idPrefix: string
                     className="w-full"
                     align="start"
                     value={parseYMD(value.to)}
-                    onChange={(next) => onChange({ ...value, to: toYMD(next) })}
+                    onChange={(next) => onChange({ ...value, to: toYMD(next) ?? value.to })}
                 />
             </FormField>
         </div>

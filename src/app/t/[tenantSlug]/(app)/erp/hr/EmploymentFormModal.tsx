@@ -129,7 +129,7 @@ export function EmploymentFormModal({
                     />
                 </FormField>
                 <FormField label={t('erp.hr.field.account')} description={t('erp.hr.account.hint')} className="sm:col-span-2">
-                    <UserCombobox id="erp-hr-new-account" tenantSlug={tenantSlug} selectedId={accountUserId} onChange={setAccountUserId} matchTriggerWidth />
+                    <UserCombobox id="erp-hr-new-account" tenantSlug={tenantSlug} selectedId={accountUserId} onChange={setAccountUserId} placeholder={t('erp.hr.common.notLinked')} matchTriggerWidth />
                 </FormField>
             </div>
             <Heading level={3}>{t('erp.hr.create.contractHeading')}</Heading>

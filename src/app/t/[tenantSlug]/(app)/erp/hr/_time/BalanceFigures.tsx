@@ -13,7 +13,7 @@ export function BalanceFigures({ balance }: { balance: LeaveBalanceView }) {
         <div className="space-y-compact" data-testid="hr-leave-balance">
             <dl className="grid grid-cols-2 gap-default text-sm md:grid-cols-5">
                 {FIGURES.map((figure) => (
-                    <div key={figure}>
+                    <div key={figure} className="flex flex-col justify-between">
                         <dt className="text-xs text-content-muted">{t(`erp.hrTime.balance.${figure}`)}</dt>
                         <dd className="font-medium tabular-nums text-content-default">{balance[figure]}</dd>
                     </div>

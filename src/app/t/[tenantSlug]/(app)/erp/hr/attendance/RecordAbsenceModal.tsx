@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
 import type { AbsenceKind } from '@/lib/erp/hr/wire';
-import { DayRangeFields, type DayRange } from '../_time/TimeBits';
+import { DayRangeFields, FormProblem, type DayRange } from '../_time/TimeBits';
 import { awayReasonKey, hrTimePath, LEAVE_KINDS } from '../_time/time-ui';
 import { useCommandIds, useEmploymentSearch, useHrSend, useHrTimeT } from '../_time/use-hr-time';
 
@@ -79,6 +79,7 @@ export function RecordAbsenceModal({ mayRecordSickness, onClose, onDone }: { may
                             id="hr-absence-kind"
                             hideSearch
                             matchTriggerWidth
+                            buttonProps={{ className: 'w-full' }}
                             options={kinds}
                             selected={kinds.find((option) => option.value === absenceKind) ?? null}
                             setSelected={(option) => option && setAbsenceKind(option.value as AbsenceKind)}
@@ -96,11 +97,7 @@ export function RecordAbsenceModal({ mayRecordSickness, onClose, onDone }: { may
                             </FormField>
                         </>
                     )}
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert">
-                            {error}
-                        </p>
-                    )}
+                    <FormProblem text={error} />
                 </div>
             </Modal.Body>
             <Modal.Footer>
