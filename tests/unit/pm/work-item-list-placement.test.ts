@@ -144,6 +144,12 @@ describe('placeRow', () => {
         expect(placed[0]?.items[0]?.customFields).toEqual({ f1: 'x' });
     });
 
+    it("keeps the count of an item's files a write answer does not carry, and takes one it does", () => {
+        const held: WorkItemPage[] = [{ items: [row('a', 'a0', { attachmentCount: 2 })], pageInfo: { hasNextPage: false } }];
+        expect(placeRow(held, {}, row('a', 'a0', { title: 'renamed' }))[0]?.items[0]).toMatchObject({ title: 'renamed', attachmentCount: 2 });
+        expect(placeRow(held, {}, row('a', 'a0', { attachmentCount: 0 }))[0]?.items[0]?.attachmentCount).toBe(0);
+    });
+
     it('removes a row from every page', () => {
         expect(ids(removeRowFromPages(pages, 'a'))).toEqual(['c']);
     });
