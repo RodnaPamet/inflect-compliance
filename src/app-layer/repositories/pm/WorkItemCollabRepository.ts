@@ -17,6 +17,9 @@ import { itemPartNotices } from './work-item-notices';
 /** Watchers and links listed on an item's detail. */
 export const DETAIL_COLLAB_TAKE = 50;
 
+/** Watchers of one item a bell reaches (Islestone's bound). */
+const WATCHERS_RUNG_PER_ITEM = 200;
+
 export const COMMENT_ORDER: KeysetOrder = { column: 'createdAt', direction: 'desc', kind: 'date' };
 
 const commentSelect = { id: true, workItemId: true, authorUserId: true, body: true, bodyJson: true, editedAt: true, createdAt: true } as const;
@@ -83,6 +86,16 @@ export class WorkItemWatcherRepository {
             orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
             take: DETAIL_COLLAB_TAKE,
             select: { userId: true, createdAt: true },
+        });
+    }
+
+    /** The watchers of several items, for the bells of one write (A12b); the caller checks each person. */
+    static async listByWorkItemIds(db: PrismaTx, ctx: RequestContext, workItemIds: readonly string[]) {
+        if (workItemIds.length === 0) return [];
+        return db.workItemWatcher.findMany({
+            where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] } },
+            take: workItemIds.length * WATCHERS_RUNG_PER_ITEM,
+            select: { workItemId: true, userId: true },
         });
     }
 

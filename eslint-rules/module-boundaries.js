@@ -128,6 +128,11 @@ const SEAMS = [
         reason: "Islestone module A9: Platform's email builder asks the one module email registry for a module's type (its prefix, `PM_`), which imports that module's declared templates. A Platform or GRC file never names a module's type; the dependency points from the platform to the module, never back.",
     },
     {
+        importer: 'src/lib/modules/notification-sentences',
+        target: 'src/lib/modules/{m}/notification-sentences',
+        reason: "Islestone module A12b: a bell stores English and the reader's side words it back; for a module's type (its prefix, `PM_`) the platform's reader and its mute list ask the one registry, which imports that module's declared sentences. A Platform or GRC file never names a module's type; the dependency points from the platform to the module, never back.",
+    },
+    {
         importer: 'src/app-layer/automation/module-actions',
         target: 'src/lib/modules/{m}/automation-actions',
         reason: "P11.3a: a module's rule is an AutomationRule tagged with its module, fired by the one event dispatcher and executor; the executor imports each module's declared rule actions and runs one only while the workspace holds the module (readModuleJobAdmission). The dependency points from the platform's executor to the module, never back.",

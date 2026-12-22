@@ -111,6 +111,8 @@ describeFn('the PM list sorts and field filters', () => {
         await deleteAuditRowsForTenants(prisma, [A]);
         await prisma.tenant.updateMany({ where: { id: A }, data: { deletedAt: new Date() } });
         await prisma.customFieldValue.deleteMany({ where: { tenantId: A } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: A } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: A } });
         await prisma.tenant.deleteMany({ where: { id: A } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
