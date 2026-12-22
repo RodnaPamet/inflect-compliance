@@ -58,6 +58,13 @@ export interface WeekSums {
     entries: number;
 }
 
+/** The time pages a person is offered, asked on the server: My time, Timesheets and Time totals. */
+export interface TimeAffordances {
+    track: boolean;
+    approve: boolean;
+    view: boolean;
+}
+
 /** What a person may do with a week, asked on the server. */
 export interface TimesheetWeekViewer {
     /** Submit (or resubmit) the week. */
