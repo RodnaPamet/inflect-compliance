@@ -1335,6 +1335,14 @@ api	pm/work-items/[workItemId]/relations	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/relations	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/relations/[relationId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/review	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/review/send	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/review/steps	PUT	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/review/steps/[stepId]/respond	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/review/steps/[stepId]/reviewers	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/review/steps/[stepId]/reviewers/[userId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/review/steps/[stepId]/skip	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/review/withdraw	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/state	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/sub-items	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/time	GET	REFUSE	REFUSE	REFUSE
