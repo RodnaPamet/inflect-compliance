@@ -1,8 +1,9 @@
 /**
- * A PM page's projections and the shared schema (Islestone module A25;
+ * A PM page's projections and the shared schema (Islestone module A25, A26a;
  * Islestone's `tests/unit/pages/projection.test.ts`, sub-phase 4.1b, same
  * licensor; its owner decisions 345 and 351): what a forged state can hold
- * never reaches a projection; the three added blocks project; the link
+ * never reaches a projection; the three added blocks and the references
+ * project, a reference as its id alone; the link
  * check is the sanitiser's schemes; the server-side transform.
  */
 import * as Y from 'yjs';
@@ -10,7 +11,7 @@ import { getSchema } from '@tiptap/react';
 
 import { itemTextSchemaExtensions } from '@/lib/pm/item-text-schema';
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
-import { pageSchema, projectDoc, projectDocumentJson, projectState, replaceDocContent } from '@/lib/pm/pages/projection';
+import { MAX_REFERENCES_PER_KIND, pageReferences, pageSchema, projectDoc, projectDocumentJson, projectState, replaceDocContent } from '@/lib/pm/pages/projection';
 import { PAGE_SCHEMA_REVISION, pageSchemaExtensions } from '@/lib/pm/pages/schema';
 
 function para(text: string, marks?: unknown[]) {
@@ -18,21 +19,21 @@ function para(text: string, marks?: unknown[]) {
 }
 
 describe('the page schema', () => {
-    it("holds decision 351's blocks, and nothing for images, external embeds or checkbox lists", () => {
+    it("holds decision 351's blocks and the references (A26a), and nothing for images, external embeds or checkbox lists", () => {
         const nodes = Object.keys(pageSchema().nodes).sort();
         expect(nodes).toEqual(
             [
                 'blockquote', 'bulletList', 'callout', 'codeBlock', 'details', 'detailsContent', 'detailsSummary', 'doc', 'hardBreak', 'heading', 'horizontalRule', 'listItem', 'orderedList',
-                'paragraph', 'table', 'tableCell', 'tableHeader', 'tableOfContents', 'tableRow', 'text',
+                'pageLink', 'paragraph', 'personMention', 'table', 'tableCell', 'tableHeader', 'tableOfContents', 'tableRow', 'text', 'workItemEmbed', 'workItemMention',
             ].sort(),
         );
         expect(Object.keys(pageSchema().marks).sort()).toEqual(['bold', 'code', 'italic', 'link', 'strike']);
-        expect(PAGE_SCHEMA_REVISION).toBe(1);
+        expect(PAGE_SCHEMA_REVISION).toBe(2);
     });
 
-    it('item text is its own smaller set: no table, toggle, callout or table of contents', () => {
+    it('item text is its own smaller set: no table, toggle, callout, table of contents, work-item chip, embed or page link', () => {
         const nodes = Object.keys(getSchema(itemTextSchemaExtensions()).nodes);
-        for (const n of ['table', 'details', 'callout', 'tableOfContents']) expect(nodes).not.toContain(n);
+        for (const n of ['table', 'details', 'callout', 'tableOfContents', 'workItemMention', 'workItemEmbed', 'pageLink']) expect(nodes).not.toContain(n);
         for (const n of ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak']) expect(nodes).toContain(n);
         expect(getSchema(pageSchemaExtensions()).nodes.callout).toBeDefined();
     });
@@ -66,6 +67,42 @@ describe('projections', () => {
         expect(out.drops).toEqual({ nodes: 1, marks: 1, attributes: 4, links: 1 });
         expect(out.plainText).toBe('click\nsafe\nTitle\ncode()\nnote');
         expect(json).toContain('"tone":"info"');
+    });
+
+    it('keeps a reference as its id alone, drops one without a valid id, and reads each kind once in order (A26a)', () => {
+        const out = projectDocumentJson({
+            type: 'doc',
+            content: [
+                {
+                    type: 'paragraph',
+                    content: [
+                        { type: 'text', text: 'see ' },
+                        { type: 'workItemMention', attrs: { id: 'wi-1', label: 'WEB-1 Secret title' } },
+                        { type: 'personMention', attrs: { id: 'u-1', label: 'Ada' } },
+                        { type: 'personMention', attrs: { id: 'u-1' } },
+                        { type: 'pageLink', attrs: { id: 'p-1', title: 'Payroll' } },
+                        { type: 'personMention', attrs: { id: 'bad id!' } },
+                        { type: 'pageLink' },
+                    ],
+                },
+                { type: 'workItemEmbed', attrs: { id: 'wi-2' } },
+                { type: 'workItemEmbed', attrs: { id: 'javascript:alert(1)' } },
+            ],
+        });
+        expect(out.ok).toBe(true);
+        if (!out.ok) return;
+        const json = JSON.stringify(out.contentJson);
+        expect(json).not.toMatch(/Secret title|Payroll|Ada|bad id|javascript/);
+        expect(out.drops).toMatchObject({ nodes: 3 });
+        expect(pageReferences(out.contentJson)).toEqual({ people: ['u-1'], workItems: ['wi-1', 'wi-2'], pages: ['p-1'] });
+        // What it names has no text of its own in the projection.
+        expect(out.plainText).not.toMatch(/wi-1|u-1|p-1/);
+    });
+
+    it('reads at most the bound of each kind', () => {
+        const content = Array.from({ length: MAX_REFERENCES_PER_KIND + 20 }, (_, i) => ({ type: 'workItemEmbed', attrs: { id: `wi-${i}` } }));
+        const out = projectDocumentJson({ type: 'doc', content });
+        expect(out.ok && pageReferences(out.contentJson).workItems.length).toBe(MAX_REFERENCES_PER_KIND);
     });
 
     it('projects the three added blocks', () => {
