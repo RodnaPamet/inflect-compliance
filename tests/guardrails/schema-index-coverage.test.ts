@@ -1060,6 +1060,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ChecklistCheck:
         "repositories/pm/ChecklistRepository.ts reads one version's checks (equality on tenantId and versionId, ORDER BY position, "
         + 'at most 300), served by [tenantId, versionId, position] (A33a).',
+    ChecklistRecord:
+        'repositories/pm/ChecklistRecordRepository.ts reads the records a few bells are about by primary key (id IN, bounded by the ids; '
+        + 'A32d); its lists are raw statements on [tenantId, projectId, status, startedAt] and [tenantId, checklistId, startedAt] (A33b).',
     CheckResult:
         "repositories/pm/ChecklistRecordRepository.ts reads one record's results (equality on tenantId and recordId, take 2,400), counts a "
         + "page's (recordId IN) and finds the one that opened an item (workItemId), served by [tenantId, recordId] and [tenantId, workItemId] (A33b).",
