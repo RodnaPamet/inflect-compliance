@@ -674,6 +674,9 @@ enum TaskLinkEntityType {
   ACCOUNT
   /// A CRM deal (Inflect Business P05). Written only by CRM's task usecases.
   DEAL
+  /// An ERP payment batch (Inflect Business P21). Written only by ERP's
+  /// payment usecases.
+  PAYMENT_BATCH
 
   @@schema("public")
 }
