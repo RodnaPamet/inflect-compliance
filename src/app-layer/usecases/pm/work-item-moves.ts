@@ -46,6 +46,7 @@ import { inProjectSequenceQueue } from './project-sequence-queue';
 import { applyStateAudit, assertParentAllowed, getWorkItem, sortKeyForPosition } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
 import { endOpenRoundsOnClose } from './work-item-review-engine';
 import { assertProjectWritable, keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
@@ -119,6 +120,8 @@ export async function moveWorkItemOnBoard(ctx: RequestContext, id: string, input
                 if (!to) throw notFound('Workflow state not found');
                 const err = checkWorkflowStateTransition(from!, to);
                 if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+                // The type may require its review to finish before Done (A13b).
+                await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from!.category, toCategory: to.category }]);
                 const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, {
                     stateId: to.id,
                     stateCategory: to.category,

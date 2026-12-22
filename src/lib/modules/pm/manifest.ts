@@ -97,6 +97,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-item-types',
         'pm/work-item-types/[typeId]',
         'pm/work-item-types/[typeId]/fields',
+        'pm/work-item-types/[typeId]/review-steps',
         'pm/work-item-types/question-preset',
         'pm/work-items',
         'pm/work-items/[workItemId]',

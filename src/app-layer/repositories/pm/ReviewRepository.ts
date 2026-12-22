@@ -164,6 +164,44 @@ export class ReviewRepository {
         return row?.number ?? 0;
     }
 
+    /**
+     * The rounds the Done check reads (A13b): every round of these items that
+     * has at least one step, with its OPEN step's name. A planned round with
+     * no steps left is no review, so it is not read.
+     */
+    static async doneCheckRounds(db: PrismaTx, ctx: Ctx, workItemIds: readonly string[]) {
+        const ids = [...new Set(workItemIds)];
+        if (ids.length === 0) return [];
+        const rows = await db.workItemReviewRound.findMany({
+            where: { tenantId: ctx.tenantId, workItemId: { in: ids }, steps: { some: {} } },
+            orderBy: [{ workItemId: 'asc' }, { number: 'desc' }],
+            take: ids.length * REVIEW_ROUNDS_TAKE,
+            select: {
+                workItemId: true,
+                number: true,
+                status: true,
+                _count: { select: { steps: true } },
+                steps: { where: { status: 'OPEN' }, select: { name: true }, take: 1 },
+            },
+        });
+        return rows.map((r) => ({ workItemId: r.workItemId, number: r.number, status: r.status, stepCount: r._count.steps, openStepName: r.steps[0]?.name ?? null }));
+    }
+
+    /**
+     * The items in one workflow state whose type requires review before Done
+     * (a state's delete moves them all; A13b), deleted ones included: a
+     * restore would bring one back into the target state.
+     */
+    static async itemsInStateRequiringReview(db: PrismaTx, ctx: Ctx, stateId: string) {
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, stateId, type: { reviewRequiredForDone: true } },
+            orderBy: { id: 'asc' },
+            // A state's items whose type requires review: far above a real state's.
+            take: 10_000,
+            select: { id: true, number: true, project: { select: { keyPrefix: true } } },
+        });
+    }
+
     static async createRound(db: PrismaTx, ctx: Ctx, workItemId: string, number: number): Promise<{ id: string; number: number }> {
         const row = await db.workItemReviewRound.create({
             data: { tenantId: ctx.tenantId, workItemId, number, createdById: ctx.userId },
