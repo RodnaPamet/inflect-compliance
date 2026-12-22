@@ -64,6 +64,7 @@ page	admin/pm/work-item-types/[typeId]	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/work-item-types/[typeId]/review-steps	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/working-calendars	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/working-calendars/[teamId]	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/workload	-	REFUSE	REFUSE	REFUSE
 page	admin/privacy	-	ADMIT	ADMIT	ADMIT
 page	admin/rbac	-	ADMIT	ADMIT	ADMIT
 page	admin/risk-appetite	-	ADMIT	ADMIT	ADMIT
@@ -217,6 +218,7 @@ page	pm/time/totals	-	REFUSE	REFUSE	REFUSE
 page	pm/views	-	REFUSE	REFUSE	REFUSE
 page	pm/work-items	-	REFUSE	REFUSE	REFUSE
 page	pm/work-items/[workItemKey]	-	REFUSE	REFUSE	REFUSE
+page	pm/workload	-	REFUSE	REFUSE	REFUSE
 page	policies	-	ADMIT	ADMIT	REFUSE
 page	policies/[policyId]	-	ADMIT	ADMIT	REFUSE
 page	policies/new	-	ADMIT	ADMIT	REFUSE

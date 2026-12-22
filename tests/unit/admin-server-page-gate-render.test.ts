@@ -137,6 +137,7 @@ const reads = {
     listCrmRuleTemplatesForWorkspace: jest.fn(async (_ctx: unknown) => ({ templates: [] })),
     agentProfilesOn: jest.fn(async (_slug: string | undefined) => true),
     getAgentBuilder: jest.fn(async (_ctx: unknown) => ({ tools: [], templates: [], agents: [], truncated: false })),
+    getWorkloadToday: jest.fn(async (_ctx: unknown) => '2026-12-22'),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -245,6 +246,10 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/agent-builder/AgentBuilderClient', (
 jest.mock('@/app-layer/usecases/crm/orders', () => ({
     __esModule: true,
     getCrmOrderSettings: () => reads.getCrmOrderSettings(),
+}));
+jest.mock('@/app-layer/usecases/pm/workload', () => ({
+    __esModule: true,
+    getWorkloadToday: (ctx: unknown) => reads.getWorkloadToday(ctx),
 }));
 jest.mock('@/app-layer/usecases/privacy-posture', () => ({
     __esModule: true,
@@ -376,6 +381,7 @@ import PmProjectsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/projects
 import PmProjectTemplatesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/project-templates/page';
 import PmIntakeSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/intake/page';
 import PmTimeTrackingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/time-tracking/page';
+import PmWorkloadSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/workload/page';
 import PmRecipientListsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/recipient-lists/page';
 import PmWorkingCalendarsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/page';
 import PmTeamWorkingCalendarSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page';
@@ -447,6 +453,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/time-tracking': PmTimeTrackingSettingsPage,
     '/admin/pm/working-calendars': PmWorkingCalendarsSettingsPage,
     '/admin/pm/working-calendars/[teamId]': PmTeamWorkingCalendarSettingsPage,
+    '/admin/pm/workload': PmWorkloadSettingsPage,
     '/admin/privacy': PrivacyPage,
     '/admin/rbac': RbacPage,
     '/admin/risk-matrix': RiskMatrixPage,
@@ -664,7 +671,7 @@ describe('audit log — paged, so an entry older than one page can be reached', 
 });
 
 describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
-    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]'] as const;
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload'] as const;
     /** A built-in membership holding `moduleRole` in the PM module. */
     const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
         makeRequestContext(role, {
@@ -693,6 +700,9 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
             } else if (route === '/admin/pm/time-tracking') {
                 // The rates' section is `pm_time.rates`, which the module's Admins hold (A20c).
                 expect(el.props.rates).toBe(true);
+            } else if (route === '/admin/pm/workload') {
+                // The default, anyone's capacity and time off: `pm_workload.manage`, which the module's Admins hold (A21c).
+                expect(el.props).toMatchObject({ affordances: { view: true, recordOwnTimeOff: true, manage: true }, today: '2026-12-22' });
             } else if (route === '/admin/pm/project-templates') {
                 expect(el.props.templates).toEqual({ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true });
             } else {
@@ -700,7 +710,8 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
             }
             if (route === '/admin/pm/projects') expect(el.props.rates).toBe(true);
             if (route === '/admin/pm/projects') expect(el.props.templates).toEqual({ manageItemTemplates: true, useProjectTemplates: true, manageProjectTemplates: true });
-            expect(readsStarted()).toEqual([]);
+            // Workload's calendar opens on today in the workspace's zone, the one thing read on the server.
+            expect(readsStarted()).toEqual(route === '/admin/pm/workload' ? ['getWorkloadToday'] : []);
         },
     );
 
@@ -708,6 +719,7 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
         "%s: an inflect %s whose module role is MEMBER is refused: the module's role decides, never inflect's",
         async (route, role) => {
             expectAdminForbidden(await renderAs(route, withPmRole(role, 'MEMBER')));
+            expect(readsStarted()).toEqual([]);
         },
     );
 

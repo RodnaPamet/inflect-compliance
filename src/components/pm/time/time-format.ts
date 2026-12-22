@@ -5,7 +5,7 @@
  * (`@inflect/ui/lib/format-date`), in the reader's language; durations by
  * `useDurationText`.
  */
-import { formatWeekdayShort } from '@inflect/ui/lib/format-date';
+import { formatDateLong, formatWeekdayShort } from '@inflect/ui/lib/format-date';
 
 /** Today's date (`YYYY-MM-DD`) in the browser's zone: the default date of a new entry on an item. */
 export function todayKey(now: Date = new Date()): string {
@@ -22,4 +22,9 @@ export function clockText(totalMinutes: number): string {
 /** "Tue 24": a column of the week grid. */
 export function dayHeading(ymd: string): string {
     return `${formatWeekdayShort(ymd)} ${Number(ymd.slice(8, 10))}`;
+}
+
+/** "Tue, 24 November 2026": a date in a cell's label or a list of days. */
+export function dayLabel(ymd: string): string {
+    return `${formatWeekdayShort(ymd)}, ${formatDateLong(ymd)}`;
 }

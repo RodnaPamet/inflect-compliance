@@ -22,8 +22,10 @@
  * "Load more": stacked sections would keep pushing the next one away under
  * load-on-scroll. Closed categories are hidden unless the category filter
  * names some. Sections are lists only; the board is the work-item pages'.
+ * Above the sections, the person's load in one line (`MyWorkloadLine`, A21c).
  */
 import { Plus, Settings } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
@@ -46,6 +48,8 @@ import { NewWorkItemModal } from './NewWorkItemModal';
 import { useWorkItemColumns } from './use-work-item-columns';
 import { useListFiltersFromContext, useWorkItemFilterContext } from './use-work-item-filter-context';
 import { WorkItemSheet } from './WorkItemSheet';
+
+const MyWorkloadLine = dynamic(() => import('../workload/MyWorkloadLine').then((m) => m.MyWorkloadLine), { ssr: false });
 
 /** Rows per page in each section. */
 export const MY_WORK_PAGE_SIZE = 25;
@@ -77,6 +81,8 @@ export interface MyWorkViewProps {
     description: string;
     /** The filters the server page read from the address. */
     serverFilters?: Record<string, string>;
+    /** The person's load, this week and next (A21c), for a holder of `pm_workload.view` (asked on the server). */
+    showWorkload?: boolean;
     /**
      * The module's settings, for a holder of `pm_admin.view` (asked on the
      * server): a module Admin may hold an inflect role the console landing
@@ -94,7 +100,7 @@ export function MyWorkView(props: MyWorkViewProps) {
     );
 }
 
-function MyWorkBody({ userId, title, description, settingsHref, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
+function MyWorkBody({ userId, title, description, showWorkload, settingsHref, filterDefs }: MyWorkViewProps & { filterDefs: ReturnType<typeof useWorkItemFilterContext>['filterDefs'] }) {
     const tMyWork = useTranslations('modules.pm.workItems');
     const can = useWorkConfig().affordances;
     const [sheetId, setSheetId] = useState<string | null>(null);
@@ -137,6 +143,7 @@ function MyWorkBody({ userId, title, description, settingsHref, filterDefs }: My
             data-testid="pm-my-work"
         >
             <div className="space-y-tight">
+                {showWorkload && <MyWorkloadLine userId={userId} />}
                 <FilterToolbar filters={filterDefs} searchId="pm-my-work-search" searchPlaceholder={tMyWork('list.searchPlaceholder')} />
                 {!fromContext.stateCategory && <p className="text-xs text-content-muted">{tMyWork('myWork.closedHidden')}</p>}
             </div>
