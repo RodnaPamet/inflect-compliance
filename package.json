@@ -99,6 +99,7 @@
     "prod:up": "docker compose -f docker-compose.prod.yml up -d --build",
     "prod:down": "docker compose -f docker-compose.prod.yml down",
     "swagger-ui:vendor": "node scripts/copy-swagger-ui.js",
+    "pdfjs:vendor": "node scripts/copy-pdfjs-worker.mjs",
     "analyze": "ANALYZE=true npm run build"
   },
   "dependencies": {
@@ -163,6 +164,8 @@
     "@tus/server": "2.4.7",
     "@types/diff": "^7.0.2",
     "@types/react-grid-layout": "^2.1.0",
+    "@uppy/core": "6.3.2",
+    "@uppy/tus": "6.0.1",
     "@upstash/ratelimit": "^2.2.4",
     "@upstash/redis": "^1.41.0",
     "@visx/axis": "^4.0.0",
@@ -208,6 +211,7 @@
     "next-intl": "^4.16.3",
     "nodemailer": "^10.6.3",
     "pdf-parse": "^1.1.1",
+    "pdfjs-dist": "6.5.438",
     "pdfkit": "^0.21.0",
     "pino": "^10.4.0",
     "pptxgenjs": "^4.0.1",

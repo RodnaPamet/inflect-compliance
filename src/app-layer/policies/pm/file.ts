@@ -27,6 +27,9 @@ import { assertCanCommentOnWorkItems, assertCanEditWorkItems, mayCommentOnWorkIt
 export const assertCanReadFileSettings = (ctx: RequestContext) => assertPm(ctx, ['pm_admin', 'view'], 'TenantFileSettings', ctx.tenantId);
 export const assertCanManageFileSettings = (ctx: RequestContext) => assertPm(ctx, ['pm_admin', 'manage'], 'TenantFileSettings', ctx.tenantId);
 
+/** May change the limits and the switch? What the settings page offers (A31c). */
+export const mayManageFileSettings = (ctx: Pick<RequestContext, 'appPermissions'>): boolean => ctx.appPermissions.pm_admin.manage;
+
 /** May attach to an item (`WORK_ITEM`), or attach to the comment being written on it (`COMMENT`). */
 export const assertCanAttach = (ctx: RequestContext, parent: AttachmentParent, workItemId: string) =>
     parent === 'WORK_ITEM' ? assertCanEditWorkItems(ctx, workItemId) : assertCanCommentOnWorkItems(ctx, workItemId);

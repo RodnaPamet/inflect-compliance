@@ -93,6 +93,8 @@ const MIGRATED_PAGES = [
     'pm/time/totals/page.tsx',
     'pm/time/totals/loading.tsx',
     'admin/pm/time-tracking/page.tsx',
+    // A31c: the storage used, the limits and the switch.
+    'admin/pm/files/page.tsx',
     // A18c: calendar sync's switch.
     'admin/pm/calendar-sync/page.tsx',
     // A12e, A12f: the Inbox and the person's own notification preferences

@@ -484,6 +484,33 @@ sign-in apps this deployment already has; one of the two is enough.
 that is what takes them out of members' calendars. Once the switch is closed no job
 runs, and the events stay where they are.
 
+### Files (`PM_FILES`)
+
+Open, files can be attached in the module. A file is stored only after its type is
+read from its bytes and the malware scanner has passed it.
+
+1. **The store and the scanner** are the ones evidence uses: `STORAGE_PROVIDER`
+   (with `S3_BUCKET` when it is not `local`) and `CLAMAV_HOST` must be set.
+2. **The staging directory**, where an upload waits for its check, is
+   `PM_FILE_UPLOAD_STAGING_PATH`. The Compose file sets it, on the volume `app` and
+   `worker` share, so apply that file first (`VM apply`, action `preflight`, then
+   `apply`). On another deployment, give every service of this image that reads the
+   environment file the same path.
+3. **The room.** A file may be 100 MB and a workspace may hold 10 GB. Lower either
+   with `PM_FILE_MAX_BYTES` and `PM_FILE_WORKSPACE_MAX_BYTES`, in bytes, if the
+   disk is short; never set the first above 100 MB, the most the scanner reads.
+   With `STORAGE_PROVIDER=local` files are on the uploads volume, and on the
+   production VM nothing copies that volume off its disk
+   ([`docs/disaster-recovery.md`](disaster-recovery.md)): decide on a second copy
+   before people rely on them.
+4. Set `PM_FILES=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`. A
+   production process refuses to start with it when one of the three is missing, and
+   says which.
+5. In the workspace: Settings, Files shows the limits and the room used. Attach a
+   file to an item and see that it can be opened after its check.
+
+Closed again, every file is "not found" and none is deleted.
+
 ---
 
 ## The production VM's Compose file is repo-canonical

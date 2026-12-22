@@ -18,6 +18,12 @@ describe('formatBytes with a locale', () => {
         expect(formatBytes(1048575)).toBe('1024.0 KB');
     });
 
+    it('says gigabytes from one on: a workspace limit is no "10240.0 MB"', () => {
+        expect(formatBytes(1073741823, 'en')).toBe('1024.0 MB');
+        expect(formatBytes(10737418240, 'en')).toBe('10.0 GB');
+        expect(formatBytes(1610612736, 'bg')).toBe('1,5 GB');
+    });
+
     it('leaves bytes and the absent size alone', () => {
         expect(formatBytes(500, 'bg')).toBe('500 B');
         expect(formatBytes(null, 'bg')).toBe('—');

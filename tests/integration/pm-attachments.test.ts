@@ -51,6 +51,7 @@ import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem, deleteWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
 import { addComment, addWatcher, deleteComment, listComments } from '@/app-layer/usecases/pm/work-item-collab';
 import { getWorkItemRows } from '@/app-layer/usecases/pm/work-item-rows';
+import { workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { verifyAuditChain } from '@/lib/audit';
 import { runPmFileThumbnail } from '@/lib/modules/pm/jobs';
@@ -500,7 +501,8 @@ describeFn("the PM module's attachments", () => {
         });
     });
 
-    it('closed, every route is a 404, a comment takes no file and the job does nothing', async () => {
+    it('closed, every route is a 404, a comment takes no file, no page offers one and the job does nothing', async () => {
+        expect(workItemAffordances(ctx('vic')).files).toBe(true);
         const id = await attached(PDF, 'closed.pdf');
         const draft = await uploaded(PDF, 'draft.pdf', { parent: 'COMMENT' });
         process.env.PM_FILES = '';
@@ -508,6 +510,7 @@ describeFn("the PM module's attachments", () => {
             expect([(await get('meg', id)).status, (await get('meg', id, '?token=x', true)).status, (await remove('meg', id)).status, (await remove('meg', id, 'c')).status]).toEqual([404, 404, 404, 404]);
             expect(await reasonOf(addComment(ctx('meg'), ids.item!, { body: 'x', uploadIds: [draft] }))).toBe('UPLOADS_NOT_READY');
             expect(await runPmFileThumbnail({ tenantId: A, storedFileId: await storedFileOf(draft) })).toBeNull();
+            expect(workItemAffordances(ctx('meg')).files).toBeUndefined();
         } finally {
             process.env.PM_FILES = '1';
         }
