@@ -189,6 +189,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/roadmap',
         'pm/search',
         'pm/search-index/rebuild',
+        'pm/search/files',
+        'pm/search/page-files',
         'pm/search/pages',
         'pm/teams',
         'pm/teams/[teamId]',
@@ -406,7 +408,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // Automation (A35b): stuck executions and waiting events, always: a rule needs no switch of the deployment's.
     // Webhooks (A37d): lapsed attempts, lost jobs and due holds, always.
     quarterHourlyJobs: { 'pm-calendar-sync-dispatch': 'PM_CALENDAR_SYNC', 'pm-file-sweep': 'PM_FILES', 'pm-automation-sweep': 'ALWAYS', 'pm-webhook-upkeep': 'ALWAYS', 'pm-import-watchdog': 'PM_IMPORTS' },
-    // A11c and A11d: the palette asks `GET /pm/search` and `GET /pm/search/pages` (`src/lib/search/module-search.ts`).
-    search: ['pm.search', 'pm.search.pages'],
+    // A11c, A11d and A32g: the palette asks each in turn (`src/lib/search/module-search.ts`); a file's hit for an item or
+    // a page that is found already is dropped.
+    search: ['pm.search', 'pm.search.pages', 'pm.search.files', 'pm.search.page-files'],
     taskPage: null,
 };

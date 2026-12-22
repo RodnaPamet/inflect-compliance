@@ -23,6 +23,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { mayAllowFiles, mayAttachToComment, mayChangeItemFiles, mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, placeOf, type AttachmentReadRow, type FilePlace } from '@/app-layer/repositories/pm/FileRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
@@ -151,6 +152,7 @@ export async function takeCommentUploadsInTx(db: PrismaTx, ctx: RequestContext, 
 /** Remove one attachment the caller has locked and may remove. */
 export async function removeInTx(db: PrismaTx, ctx: RequestContext, row: AttachmentReadRow): Promise<{ removed: true }> {
     await FileRepository.softDeleteAttachments(db, ctx, placeOf(row), { id: row.id }, new Date());
+    await AttachmentSearchVectorRepository.removeForAttachments(db, ctx, [row.id]);
     await logEvent(db, ctx, {
         action: 'ATTACHMENT_REMOVED',
         entityType: 'Attachment',
