@@ -34,8 +34,15 @@
  * once cannot silently drop each other's change: the second is refused and
  * re-reads. Setting the set it already holds changes nothing and writes
  * nothing.
+ *
+ * What was given ends with the membership. `clearRestrictedAccessInTx`, the
+ * file's second write, can only empty the column: the code that ends or brings
+ * back a membership calls it (`membership-standing.ts`), and a person who
+ * returns holds a key again only once an OWNER grants it again.
  */
-import { runInTenantContext } from '@/lib/db-context';
+import type { Prisma } from '@prisma/client';
+
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { RESTRICTED_PERMISSION_KEYS, type RestrictedPermissionKey } from '@/lib/permissions';
 import { tenantHoldsModule } from '@/lib/server/module-grants.server';
@@ -67,6 +74,28 @@ function assertCanSetRestrictedAccess(ctx: RequestContext): void {
 /** Known keys only, once each, in the order `RESTRICTED_PERMISSION_KEYS` lists them. */
 function normalise(keys: readonly string[]): RestrictedPermissionKey[] {
     return RESTRICTED_PERMISSION_KEYS.filter((k) => keys.includes(k));
+}
+
+/** The memberships that hold a restricted key. */
+export const HOLDS_RESTRICTED_ACCESS = {
+    restrictedAccess: { isEmpty: false },
+} satisfies Prisma.TenantMembershipWhereInput;
+
+/**
+ * Empty the column for these people, in the transaction that ends or brings
+ * back their membership. No key is asked for: this only takes away, and the
+ * caller has already decided the act it is part of.
+ */
+export async function clearRestrictedAccessInTx(
+    db: Pick<PrismaTx, 'tenantMembership'>,
+    tenantId: string,
+    userIds: readonly string[],
+): Promise<void> {
+    if (userIds.length === 0) return;
+    await db.tenantMembership.updateMany({
+        where: { tenantId, userId: { in: [...userIds] } },
+        data: { restrictedAccess: [] },
+    });
 }
 
 export async function setMembershipRestrictedAccess(ctx: RequestContext, membershipId: string, input: unknown) {

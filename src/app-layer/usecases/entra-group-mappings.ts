@@ -12,13 +12,20 @@
  * AI_ADMIN this way. What an ADMIN can still do is re-prioritise ANOTHER
  * mapping so it outranks an AI_ADMIN one — a mapping's effect on a user who is
  * in several groups is not attributable to one row, so that is not gated.
+ *
+ * And nobody maps a group to a role holding a permission they do not hold
+ * (`assertMayGrantBuiltInRole`): on create, on a change of role, and when a
+ * mapping's own priority is raised, which gives its role to people another
+ * mapping decided.
  */
 import { Prisma } from '@prisma/client';
 import { RequestContext } from '../types';
 import { assertCanAdmin } from '../policies/common';
+import { assertMayGrantBuiltInRole } from '../policies/role-grant.policies';
 import { logEvent } from '../events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { conflict, forbidden, notFound } from '@/lib/errors/types';
+import { getPermissionsForRole } from '@/lib/permissions';
 import { isOwnerManagedRole, ownerManagedRoleMessage } from '@/lib/roles';
 import {
     EntraGroupMappingCreateSchema,
@@ -48,6 +55,7 @@ export async function createEntraGroupMapping(ctx: RequestContext, raw: unknown)
     assertCanAdmin(ctx);
     const input = EntraGroupMappingCreateSchema.parse(raw);
     assertMayWriteMappingRole(ctx, input.role);
+    assertMayGrantBuiltInRole(ctx, input.role);
 
     return runInTenantContext(ctx, async (db) => {
         let row;
@@ -101,6 +109,11 @@ export async function updateEntraGroupMapping(
         });
         if (!existing) throw notFound('Group mapping not found');
         assertMayWriteMappingRole(ctx, existing.role, input.role);
+        const role = input.role ?? existing.role;
+        const raised = input.priority !== undefined && input.priority > existing.priority;
+        if (raised || role !== existing.role) {
+            assertMayGrantBuiltInRole(ctx, role, raised ? undefined : getPermissionsForRole(existing.role));
+        }
 
         const row = await db.tenantEntraGroupMapping.update({
             where: { id: existing.id },

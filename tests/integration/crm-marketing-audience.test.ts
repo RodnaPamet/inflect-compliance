@@ -301,6 +301,19 @@ describe('the audience', () => {
         const wire = JSON.stringify(audience);
         for (let n = 1; n <= 10; n += 1) expect(wire.includes(address(n))).toBe(false);
 
+        // A form sent in later about a withdrawn or suppressed address brings nobody back.
+        await grant(form, address(3));
+        await grant(form, address(1));
+        const regranted = await readCrmListAudience(await marketer(), l.id);
+        expect({ eligible: regranted.eligible, excluded: regranted.excluded }).toEqual({ eligible: 7, excluded: audience.excluded });
+        const second = await list(purposeKey);
+        const third = people[2].id;
+        const kept = await addCrmListSubscriptions(await marketer(), second.id, { personIds: [third] });
+        expect(kept.rows).toEqual([expect.objectContaining({ outcome: 'ADDED', consent: 'WITHDRAWN_FOR_PURPOSE' })]);
+        const consented = await list(purposeKey);
+        await addConsentedCrmListSubscriptions(await marketer(), consented.id);
+        expect(await prisma.crmListSubscription.count({ where: { tenantId: T1, listId: consented.id, personId: third } })).toBe(0);
+
         // A campaign of the list sees the same audience, decided again.
         const campaign = await createCrmCampaign(await marketer(), { label: `Декември ${SUITE}`, listId: l.id });
         expect(campaign).toMatchObject({ purposeKey, channel: 'EMAIL', status: 'DRAFT', segmentId: null });

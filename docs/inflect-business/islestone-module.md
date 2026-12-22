@@ -644,7 +644,8 @@ As built (P8):
   `afterMembershipLock`, then the delete, all in its transaction; a hook that
   throws rolls the removal back. A hook runs whether or not the workspace still
   holds its module. Islestone's deactivation clears nothing, so a deactivation
-  has no hook point.
+  has no hook point for a module's own tables. The person's module role is a
+  Platform row and ends with the membership (section 5, "Writers").
 - **The tenant purge** walks `TENANT_PURGE_SCHEMAS` (`public`, `pm`) in the
   catalogue, foreign keys across the two included, and keys a module table as
   `pm.<Table>` (a `public` one stays bare, so the retained set and `NEVER_DML`
@@ -820,6 +821,12 @@ module OWNER needs `admin.owner_management`; conditional on the row's version
 member by id. A census test holds it the one writer, as the restricted-access
 writer is held. The members page shows a module-role column for each held
 layered module.
+
+A module role ends with the membership. Where the membership row stays (a
+deactivation) or comes back, `clearModuleRolesInTx` in the same file deletes the
+person's rows in that transaction (`usecases/membership-standing.ts`), and the
+act's audit row names them. A person who returns has the default from their
+inflect role (decision 817) until somebody gives them a role again.
 
 As built (P5):
 - The body is `{ module, role, version }`. `role: null` removes the row, so the

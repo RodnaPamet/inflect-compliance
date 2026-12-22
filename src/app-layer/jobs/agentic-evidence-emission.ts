@@ -18,6 +18,10 @@
  * the same controls, for every registered agent they are attributed to that is
  * not retired — the artefacts a retirement withdraws.
  *
+ * Two later kinds follow the harness month's rules: the active flavour's probe
+ * runs, and (Agent Pay 3.1) one artefact per agent that held a spending-authority
+ * envelope in the month. Their closed months are re-asserted here too.
+ *
  * ── THE TENANT SET IS THE PRECISE ONE ──────────────────────────────────────
  *
  * Tenants with at least one live control linked to a target requirement. Not
@@ -50,6 +54,7 @@ import {
     planTargetRequirements,
     reconcileClosedHarnessPeriods,
     reconcileClosedProbePeriods,
+    reconcileClosedSpendingAuthorityPeriods,
     targetRequirementClauses,
     withdrawStaleAgenticEvidence,
 } from '../usecases/agentic-evidence-emission';
@@ -129,7 +134,7 @@ export interface EmissionSweepResult {
     updated: number;
     unchanged: number;
     withdrawn: number;
-    /** Approved harness months put back to NEEDS_REVIEW because their scans are not complete evidence. */
+    /** Approved months put back to NEEDS_REVIEW because their records are not complete evidence. */
     demoted: number;
     /** Per-agent artefacts refused because their agent was retired between the plan and the write. */
     perAgentRefused: number;
@@ -187,11 +192,13 @@ export async function runAgenticEvidenceEmission(
             // scan sent after a month's last tick never reaches its artefact.
             if (!payload.asOf) {
                 const now = new Date();
-                // Harness scans and probe runs both judge a month's status on
-                // completeness, so both re-assert the months the tick moved past.
+                // Harness scans, probe runs and spending authority judge a month's
+                // status on completeness, so each re-asserts the months the tick
+                // moved past.
                 for (const closed of [
                     await reconcileClosedHarnessPeriods(ctx, { now }),
                     await reconcileClosedProbePeriods(ctx, { now }),
+                    await reconcileClosedSpendingAuthorityPeriods(ctx, { now }),
                 ]) {
                     emitted.push(...closed.artefacts);
                     result.demoted += closed.demotedEvidenceIds.length;

@@ -2,8 +2,8 @@
 
 /**
  * The "why" of one behaviour-fingerprint anomaly (Morpheus roadmap 1.3): each
- * feature that drove the verdict, its count that day, the agent's own baseline
- * mean and σ, and the z it scored. Shared by the agent's Overview card and the
+ * feature that drove the verdict, its count that day, the agent's own usual day
+ * and its spread, and the z it scored. Shared by the agent's Overview card and the
  * `/agents/reports` behaviour view, so the two cannot word the same anomaly
  * differently.
  *
@@ -18,8 +18,8 @@ import { StatusBadge } from '@/components/ui/status-badge';
 export interface BehaviourDriver {
     feature: string;
     observed: number;
-    mean: number;
-    sd: number;
+    median: number;
+    spread: number;
     z: number;
 }
 
@@ -85,8 +85,8 @@ export function BehaviourAnomalyWhy({ anomaly }: { anomaly: BehaviourAnomaly }) 
                     <span className="font-medium text-content-emphasis">{label(d.feature)}</span>{' '}
                     {t('agentDetail.fingerprint.whyLine', {
                         observed: fmt(d.observed),
-                        mean: fmt(d.mean),
-                        sd: fmt(d.sd),
+                        median: fmt(d.median),
+                        spread: fmt(d.spread),
                         z: fmt(d.z),
                     })}
                 </li>

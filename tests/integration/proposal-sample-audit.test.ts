@@ -523,6 +523,21 @@ describeFn('approved agent proposals are sample-audited, and disagreement is rec
             expect(row.outcome).toBe('PENDING');
         });
 
+        it.each([
+            ['an API key', { apiKeyId: 'key-1' }],
+            ['an agent', { agentId: 'agent-1' }],
+            ['a job', { actorType: 'JOB' as const }],
+        ])('is answered by a person: %s is refused, and the audit stays open', async (_who, caller) => {
+            const open = await prisma.agentProposalSampleAudit.findFirstOrThrow({
+                where: { tenantId: TENANT, outcome: 'PENDING' },
+            });
+            await expect(
+                recordSampleAuditOutcome({ ...reviewerCtx(), ...caller }, open.id, { outcome: 'CONCURRED' }),
+            ).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_A_PERSON' } });
+            const after = await prisma.agentProposalSampleAudit.findUniqueOrThrow({ where: { id: open.id } });
+            expect(after.outcome).toBe('PENDING');
+        });
+
         it('refuses PENDING as an answer — a decided audit cannot be un-decided', async () => {
             const [open] = await listAgentProposalSampleAudits(reviewerCtx(), { take: 1 });
             await expect(

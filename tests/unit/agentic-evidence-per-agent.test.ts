@@ -26,6 +26,7 @@ import {
     ARTEFACT_KIND_PASSPORTS,
     ARTEFACT_KIND_RECEIPTS,
     ARTEFACT_KIND_RECEIPTS_PER_AGENT,
+    ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
     ARTEFACT_WITHDRAWAL_REASONS,
     PER_AGENT_ARTEFACT_KINDS,
     buildAgentDecisionArtefact,
@@ -68,11 +69,13 @@ describe('the tenant-wide artefacts are byte-for-byte what they were before #370
     // could reproduce. The digests above did not move, and the emitter's
     // `unchanged` branch is keyed on the digest, so no stored body is rewritten
     // for that edit; a body takes the corrected line when its population moves.
+    // The receipt CONTENT hash was moved a second time, the same way, for the
+    // sentence that says what a verified signature shows.
     const GOLDEN = {
         receiptDigest: 'ad5f3c11a4d0f1d2396fc492effa809a9419c3ff7789affbf012dd6274a75ba8',
         decisionDigest: 'c12a53ddd6f10615c1fff44aef2c90f3b333defd250f6e02f53abe2b68d5c7b7',
         receiptTitle: 'Agent action receipts — 2026-10',
-        receiptContentSha256: '7f99ac0f7e88287b95acfd6c0809a9a693aa5f2ecb0d218fa709ca2397d193eb',
+        receiptContentSha256: 'e9a0194670a481679956345a6013f8e15638b309c00eb28e96c70771b28692ef',
         decisionTitle: 'AI decision records (EU AI Act Art 12) — 2026-10',
         decisionContentSha256: '6c857c39420570260ccf98332175c00c447e71f57dd0928b1b97c86ecbf63caa',
     };
@@ -102,8 +105,12 @@ describe('the tenant-wide artefacts are byte-for-byte what they were before #370
 });
 
 describe('the per-agent kinds', () => {
-    it('are known kinds, and exactly the two that name an agent', () => {
-        expect(PER_AGENT_ARTEFACT_KINDS).toEqual([ARTEFACT_KIND_RECEIPTS_PER_AGENT, ARTEFACT_KIND_DECISIONS_PER_AGENT]);
+    it('are known kinds, and exactly the three that name an agent', () => {
+        expect(PER_AGENT_ARTEFACT_KINDS).toEqual([
+            ARTEFACT_KIND_RECEIPTS_PER_AGENT,
+            ARTEFACT_KIND_DECISIONS_PER_AGENT,
+            ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        ]);
         for (const kind of PER_AGENT_ARTEFACT_KINDS) expect(AGENTIC_ARTEFACT_KINDS).toContain(kind);
         expect(AGENTIC_ARTEFACT_KINDS.filter(isPerAgentKind)).toEqual([...PER_AGENT_ARTEFACT_KINDS]);
         for (const kind of [ARTEFACT_KIND_RECEIPTS, ARTEFACT_KIND_DECISIONS, ARTEFACT_KIND_HARNESS_SCANS, ARTEFACT_KIND_PASSPORTS, ARTEFACT_KIND_PROBE_RUNS]) {

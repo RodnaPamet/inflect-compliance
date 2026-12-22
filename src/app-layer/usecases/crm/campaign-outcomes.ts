@@ -19,8 +19,8 @@
  *     stop AFTER the event happened (a late event never overrides a later
  *     decision);
  *   - an unsubscribe withdraws consent for the message's purpose, at the
- *     time it happened, unless consent is already withdrawn, or the person
- *     agreed again after it;
+ *     time it happened, unless consent is already withdrawn. A form sent in
+ *     after it changes nothing: a withdrawal outranks every grant;
  *   - a delivery or a delay is recorded and changes nothing.
  *
  * A stop or a withdrawal takes its id from the event, so recording the event
@@ -187,7 +187,7 @@ async function stopAddressInTx(
     return { effect: 'STOPPED', factId };
 }
 
-/** An unsubscribe: withdraw consent for the message's purpose, unless withdrawn or granted again since. */
+/** An unsubscribe: withdraw consent for the message's purpose, unless it already is. */
 async function withdrawConsentInTx(
     db: PrismaTx,
     ctx: RequestContext,
@@ -200,9 +200,6 @@ async function withdrawConsentInTx(
     if (written) return { effect: 'ALREADY_WITHDRAWN', factId };
     const [deciding] = await readDecidingConsentFacts(db, ctx.tenantId, 'EMAIL', contactHash, event.purposeKey);
     if (deciding?.kind === 'WITHDRAWN') return { effect: 'ALREADY_WITHDRAWN', factId: deciding.id };
-    if (deciding?.kind === 'GRANTED' && deciding.occurredAt.getTime() > event.occurredAt.getTime()) {
-        return { effect: 'GRANTED_SINCE', factId: deciding.id };
-    }
     await db.crmConsentEvent.create({
         data: {
             id: factId,

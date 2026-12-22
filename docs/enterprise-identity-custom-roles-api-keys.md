@@ -82,6 +82,24 @@ access-review MODIFY sets a built-in role only: one naming a custom role is
 refused at submission and at close (`CAMPAIGN_MODIFY_SETS_NO_CUSTOM_ROLE`,
 #3727), and an executed MODIFY clears any custom role the member carried.
 
+### Nobody grants what they do not hold
+
+Creating, changing or assigning a custom role is refused when it holds a
+permission its author does not (403, `CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER`, naming
+the permissions in `details.exceeded`). Two other grants answer to the same rule
+and give the same refusal, through `src/app-layer/policies/role-grant.policies.ts`:
+
+- **A built-in role**: the members page, an invitation, an access-review MODIFY
+  (when it is recorded and again when the campaign closes) and an Entra group
+  mapping. It matters for a caller whose own custom role holds less than ADMIN.
+- **Clearing a custom role**, one's own included, and deleting a role members
+  carry: each carrier falls back to the built-in role under it.
+
+Only what the change adds is judged, so a demotion, or clearing a role that gave
+more than the built-in one, is never refused by it. A module's keys count only
+where the workspace holds the module. A built-in OWNER or ADMIN hands out every
+role they could before, and the OWNER-tier rules are asked first.
+
 ### PermissionSet Shape
 
 `PermissionSet` and its companion `PERMISSION_SCHEMA` live in
@@ -141,7 +159,11 @@ merged over the base role's defaults on read by `parsePermissionsJson()`.
 ### Key Lifecycle
 
 ```
-1. Admin creates key via UI
+1. A person creates the key via UI (a key, an agent or a job is refused: 403
+   NOT_A_PERSON, with an AUTHZ_DENIED row)
+   → A scope granting a permission its creator lacks is refused
+     (CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER); a built-in ADMIN holds what every
+     scope grants
    → generateApiKey() produces plaintext + SHA-256 hash
    → Hash stored in DB, plaintext returned ONCE to the UI
    → UI shows plaintext in a copy-once warning box

@@ -8,10 +8,12 @@
  */
 import { RequestContext } from '../types';
 import { assertCanManageMembers, assertCanViewAdminSettings } from '../policies/admin.policies';
+import { assertMayGrant } from '../policies/role-grant.policies';
 import { logEvent } from '../events/audit';
+import { appendAuditEntry } from '@/lib/audit';
 import { runInTenantContext } from '@/lib/db-context';
-import { notFound, badRequest } from '@/lib/errors/types';
-import { generateApiKey, validateScopes } from '@/lib/auth/api-key-auth';
+import { notFound, badRequest, forbidden } from '@/lib/errors/types';
+import { generateApiKey, scopesToPermissions, validateScopes } from '@/lib/auth/api-key-auth';
 import { isAgentRetiredDbRefusal } from '@/lib/agentic/agent-retirement';
 import {
     AUTONOMY_MAX,
@@ -270,8 +272,42 @@ export interface CreateApiKeyInput {
     requiresTokenExchange?: boolean;
 }
 
+/** The named reason a key, an agent or a job is refused creating an API key with. */
+export const API_KEY_CREATOR_NOT_A_PERSON = 'NOT_A_PERSON' as const;
+
+/**
+ * An API key is created by a person. A credential that could issue another
+ * would outlive its own revocation and expiry, and the audit trail would name
+ * a key rather than somebody accountable. Refused with an `AUTHZ_DENIED` row.
+ */
+async function assertCreatedByAPerson(ctx: RequestContext): Promise<void> {
+    const isPerson = !ctx.apiKeyId && !ctx.agentId && (ctx.actorType === undefined || ctx.actorType === 'USER');
+    if (isPerson) return;
+    await appendAuditEntry({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        actorType: ctx.actorType ?? (ctx.apiKeyId ? 'API_KEY' : 'USER'),
+        entity: 'TenantApiKey',
+        entityId: ctx.apiKeyId ?? ctx.tenantId,
+        action: 'AUTHZ_DENIED',
+        requestId: ctx.requestId,
+        detailsJson: { category: 'access', event: 'authz_denied', reason: API_KEY_CREATOR_NOT_A_PERSON },
+        metadataJson: { role: ctx.role, reason: API_KEY_CREATOR_NOT_A_PERSON },
+    }).catch(() => undefined);
+    throw forbidden('An API key is created by a person, never by another key, an agent or a job.', {
+        reason: API_KEY_CREATOR_NOT_A_PERSON,
+    });
+}
+
+/**
+ * Create a key. Its scopes may grant no permission the person creating it does
+ * not hold (403, `CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER`), so nobody reaches through
+ * a key what their own role withholds. A built-in ADMIN holds every permission
+ * any scope grants, `*` included.
+ */
 export async function createApiKey(ctx: RequestContext, input: CreateApiKeyInput) {
     assertCanManageMembers(ctx);
+    await assertCreatedByAPerson(ctx);
 
     const name = input.name.trim();
     if (!name || name.length > 100) {
@@ -283,6 +319,7 @@ export async function createApiKey(ctx: RequestContext, input: CreateApiKeyInput
     if (scopeErrors.length > 0) {
         throw badRequest(`Invalid scopes: ${scopeErrors.join('; ')}`);
     }
+    assertMayGrant(ctx, scopesToPermissions(input.scopes));
 
     // Parse optional expiry
     let expiresAt: Date | null = null;

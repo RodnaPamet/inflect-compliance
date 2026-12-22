@@ -33,6 +33,7 @@ import type { RequestContext } from '../types';
 import { assertCanRead } from '../policies/common';
 import { assertCanRunNis2ExternalAssessment } from '../policies/nis2-external-assessment.policies';
 import { logEvent } from '../events/audit';
+import { FileRepository } from '../repositories/FileRepository';
 import { storeScannedUpload } from '../services/scanned-upload';
 import { runInTenantContext } from '@/lib/db-context';
 import { AppError, badRequest, conflict, notFound } from '@/lib/errors/types';
@@ -401,6 +402,10 @@ export async function takeNis2ExternalAssessmentFile(
     }
 
     return runInTenantContext(ctx, async (db) => {
+        // An identical upload's stored record may have been deleted since.
+        if (!(await FileRepository.holdForAttach(db, ctx.tenantId, [stored.fileRecordId]))) {
+            return { kind: 'refused' as const, code: 'STORE_FAILED' as const };
+        }
         const already = await db.nis2ExternalAssessmentFile.findFirst({
             where: { tenantId: ctx.tenantId, assessmentId, fileRecordId: stored.fileRecordId },
             select: { id: true },
@@ -479,6 +484,9 @@ async function stageArchive(
         return { kind: 'refused', code: storeRefusalCode(err, assessmentId) };
     }
     return runInTenantContext(ctx, async (db) => {
+        if (!(await FileRepository.holdForAttach(db, ctx.tenantId, [stored.fileRecordId]))) {
+            return { kind: 'refused' as const, code: 'STORE_FAILED' as const };
+        }
         const already = await db.nis2ExternalAssessmentArchive.findFirst({
             where: { tenantId: ctx.tenantId, assessmentId, fileRecordId: stored.fileRecordId },
             select: { id: true },
