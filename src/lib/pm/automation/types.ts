@@ -1,10 +1,11 @@
 /**
- * What the automation routes answer (Islestone module A35d; Islestone's
+ * What the automation routes answer (Islestone modules A35d and A36a; Islestone's
  * `lib/automation/types.ts`, sub-phase 5.1b, same licensor), and the paths they
  * answer at. Client-safe: the usecases' answers are these types, so a page and
  * the routes cannot drift apart.
  */
 import type { AutomationActionTypeName } from './action-config';
+import type { ScheduleConfig } from './schedule';
 
 export type AutomationRuleStatusName = 'DRAFT' | 'ENABLED' | 'DISABLED' | 'ARCHIVED';
 export type AutomationHoldReason = 'REPEATED_FAILURES' | 'PROJECT_ARCHIVED' | 'SETTING_GONE';
@@ -27,6 +28,10 @@ export interface AutomationRuleData {
     triggerEvent: string;
     triggerFilter: unknown;
     conditions: Readonly<Record<string, readonly string[]>> | null;
+    /** When a rule on a date or a schedule fires; `null` on every other trigger. */
+    scheduleConfig: ScheduleConfig | null;
+    /** A recurring rule's next time while it is On. */
+    nextFireAt: string | null;
     actionType: AutomationActionTypeName;
     /** `null` when what is stored no longer parses as its action's settings. */
     actionConfig: unknown;
@@ -63,7 +68,7 @@ export interface AutomationExecutionData {
     rootExecutionId: string | null;
     sourceExecutionId: string | null;
     depth: number;
-    triggeredBy: 'EVENT' | 'NEXT_RULE' | 'MANUAL';
+    triggeredBy: 'EVENT' | 'NEXT_RULE' | 'MANUAL' | 'SCHEDULE' | 'RECURRING';
     triggeredByUserId: string | null;
     status: AutomationExecutionStatusName;
     failureReason: string | null;

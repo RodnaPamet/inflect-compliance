@@ -5067,7 +5067,7 @@ notices about rules; d, making and managing rules, their runs and their limits):
   deleted once it is handled (b), so the outbox is empty but for what is waiting.
 - **Thirty events** on work items, comments, review rounds, cycles, intake
   requests and pages, and since A37d six on checklist records. The date
-  triggers' and recurring rules' four wait for A36; Islestone's source-control
+  triggers' and recurring rules' four came with A36a; Islestone's source-control
   names are reserved.
   A payload holds ids, enum values, field names and counts, never a title, a text
   or a value.
@@ -5204,6 +5204,37 @@ As built (A35e, the Automations pages; Islestone's 5.1b):
   notice names and opens it. Islestone asked for the checklists alone.
 - **Left out**: the flow view, date and recurring triggers, "Add review step" and
   "Call webhook" (A36), and posting to chat channels (A38).
+
+As built (A36a, triggers on a date and recurring rules; the server. A36 is
+Islestone's 5.1c and 5.1d in four parts: a, this; b, "Call webhook" and "Add
+review step"; c, the builder, the templates and the sentences; d, the flow view):
+- **Four triggers** a rule's own schedule drives (Islestone's decision 620): an item
+  or a milestone due, a cycle started, each up to a year before or after the date
+  (`{ kind: 'DATE', offsetDays }`), and a recurring rule (every day, every working
+  day, some weekdays, or one day a month, at a quarter hour; about no item). A
+  schedule is a column of the rule, which CHECKs hold to those four triggers. A
+  project's rule may not name a cycle's start, as it may not name its end.
+- **A fire is an event of the outbox that names its rule** (`targetRuleId`). It runs
+  that rule alone, if the rule is still On, on that trigger and matched by its
+  filter, and no webhook hears it or may listen for one.
+- **A fire commits with what made it.** A recurring rule moves on to its next time in
+  the transaction that writes its fire. Islestone queued the fire and then moved the
+  rule, so a stop between the two could fire it twice or lose the time.
+- **Rules on a date** fire at 00:20 in `NOTIFICATIONS_TZ` (`pm-automation-date-sweep`,
+  through the module's nightly dispatch), once for an item and its date, with the
+  night before made up. A date that moves fires again. Closed items, archived
+  projects and completed cycles fire nothing.
+- **Recurring rules** fire at the head of the quarter-hour `pm-automation-sweep`, no
+  job of their own. A time is the working calendar's: the team's for a project's
+  rule, else the workspace's. One a clock change skips is the next quarter hour, one
+  that comes twice is the first, and a sweep that was down makes up the latest time
+  within 24 hours. At most 50 are On (decision 632).
+- **Spread over the hours**: a sweep takes four fifths of the workspace's own hourly
+  limits and leaves the rest for later hours (`dueAt`). Islestone counted on the
+  default limits, so a workspace that had lowered its own spent an hour at once.
+  What ran already, or what the filter refuses, takes no place.
+- **"Run now"** runs a rule on a due date on an item named, as any rule about an item.
+- Until c the builder does not offer the four; a rule on one shows its trigger.
 
 As built (A37a, API keys with the module's scopes, limited to projects; A37 is
 Islestone's 5.2a to c in three parts: a, this; b, the public API and idempotent

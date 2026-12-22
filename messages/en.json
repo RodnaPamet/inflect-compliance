@@ -33547,7 +33547,11 @@
           "PAGE_DELETED": "A page is deleted",
           "PAGE_RESTORED": "A page is restored",
           "PAGE_EDITED": "A page is edited",
-          "PAGE_COMMENT_ADDED": "A comment is added to a page"
+          "PAGE_COMMENT_ADDED": "A comment is added to a page",
+          "WORK_ITEM_DUE": "A work item's due date comes",
+          "CYCLE_STARTED": "A cycle starts",
+          "MILESTONE_DUE": "A milestone's due date comes",
+          "RULE_SCHEDULE_FIRED": "On a schedule"
         },
         "actions": {
           "NOTIFY": "Notify",
@@ -33689,7 +33693,11 @@
           "fromVersionNumber": "From version",
           "toVersionNumber": "To version",
           "editorUserId": "Editor",
-          "commentId": "Comment"
+          "commentId": "Comment",
+          "date": "Date",
+          "offsetDays": "Days before or after",
+          "fireDay": "Day it fires",
+          "scheduledFor": "Scheduled time"
         },
         "values": {
           "PASSED": "Passed",
@@ -33808,7 +33816,9 @@
         "cause": {
           "EVENT": "An event",
           "NEXT_RULE": "A Next or Otherwise rule",
-          "MANUAL": "A person (Run now or Run again)"
+          "MANUAL": "A person (Run now or Run again)",
+          "SCHEDULE": "A date",
+          "RECURRING": "A schedule"
         },
         "reason": {
           "CONDITIONS_NOT_MET": "The conditions were not met",
