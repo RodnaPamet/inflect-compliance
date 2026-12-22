@@ -114,7 +114,9 @@ export async function openHrWorkspace(prisma: PrismaClient, label: string, opts:
             });
         },
         async employ({ employeeId, startOn, accountUserId = null, until = 'ACTIVE', annualLeaveDays = 20, workDays = [1, 2, 3, 4, 5] }) {
-            seq += 1;
+            // Past the ones the usecase numbered itself.
+            const last = await prisma.erpEmployment.findFirst({ where: { tenantId }, orderBy: { employmentNumber: 'desc' }, select: { employmentNumber: true } });
+            seq = Math.max(seq, Number(last?.employmentNumber.slice(2) ?? 0)) + 1;
             const employmentNumber = `E-${String(seq).padStart(4, '0')}`;
             const signedOn = addCalendarDays(startOn, -3);
             const e = await prisma.erpEmployment.create({

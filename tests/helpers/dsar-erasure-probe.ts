@@ -118,6 +118,10 @@ export type Disposition = 'PSEUDONYMIZE' | 'DELETE';
  *     account is RESTRICTED and its `accountUserId` goes to NULL, in every
  *     workspace, in the erasure's transaction. Never deleted.
  *
+ *   task — PSEUDONYMIZE. The steps of those employments on the shared task
+ *     engine are narrowed to the people who may still open the record
+ *     (`Task.audience`), in the same transaction. No other task is touched.
+ *
  * NOTE the deliberate omissions. Authored content (`Task`, `Control`,
  * `Policy`, … — ON DELETE SET NULL) is "retained, attribution anonymized"
  * per docs/dsar.md § "What happens to authored content", and several
@@ -136,6 +140,7 @@ export const ERASURE_DISPOSITIONS: Record<string, Disposition> = {
     dataSubjectRequest: 'PSEUDONYMIZE',
     agentMemory: 'DELETE',
     erpEmployment: 'PSEUDONYMIZE',
+    task: 'PSEUDONYMIZE',
 };
 
 /** The columns of an AuditLog row the probe models. */

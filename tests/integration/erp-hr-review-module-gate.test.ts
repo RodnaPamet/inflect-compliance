@@ -263,11 +263,12 @@ describe('an organization that holds ERP alone', () => {
         at.employmentId = made.id as string;
         at.eventId = (await prisma.erpEmploymentEvent.findFirstOrThrow({ where: { employmentId: at.employmentId } })).id;
 
-        // The steps are tasks of the shared engine, the opener's alone.
+        // The steps are tasks of the shared engine, read by those who manage employment.
         const tasks = await outside(boss, tasksRoute.GET, 'tasks');
         expect([tasks.status, tasks.text.includes('Employment register record for')]).toEqual([200, true]);
         expect(tasks.text).not.toContain('Solo Worker');
-        expect((await outside(second, tasksRoute.GET, 'tasks')).text).not.toContain('Employment register record for');
+        expect((await outside(second, tasksRoute.GET, 'tasks')).text).toContain('Employment register record for');
+        expect((await outside(worker, tasksRoute.GET, 'tasks')).text).not.toContain('Employment register record for');
 
         await send(boss, 'POST events/[eventId]/submissions', {});
         const record = () => prisma.erpEmploymentSubmission.findFirstOrThrow({ where: { eventId: at.eventId }, orderBy: { attempt: 'desc' } });

@@ -40,7 +40,7 @@ function shift(over: Partial<ShiftView> = {}): ShiftView {
         breakMinutes: 60,
         overtimeMinutes: 0,
         version: 3,
-        can: { approve: true, void: true },
+        can: { approve: true, void: true, confirm: false },
         ...over,
     };
 }
@@ -55,7 +55,7 @@ function absence(over: Partial<AbsenceView> = {}): AbsenceView {
         endsOn: '2027-02-12',
         workingDays: 3,
         version: 4,
-        can: { decide: false, cancel: false, readMedical: false },
+        can: { decide: false, cancel: false, readMedical: false, changeRecord: true },
         ...over,
     };
 }
@@ -120,7 +120,7 @@ describe('shifts', () => {
     });
 
     it('offers only the acts the server allows', () => {
-        api.stored.set(SHIFTS, { items: [shift({ can: { approve: false, void: false } })], nextCursor: null });
+        api.stored.set(SHIFTS, { items: [shift({ can: { approve: false, void: false, confirm: false } })], nextCursor: null });
         open('shifts', { manage: false, approve: false });
         expect(byId('hr-shifts-record')).toBeNull();
         expect(byId('hr-shifts-plan')).toBeNull();
@@ -131,7 +131,7 @@ describe('shifts', () => {
     });
 
     it('approves the chosen shifts the server allows, and no others', async () => {
-        const other = shift({ id: 's-2', employeeName: 'Petar Kolev', can: { approve: false, void: false } });
+        const other = shift({ id: 's-2', employeeName: 'Petar Kolev', can: { approve: false, void: false, confirm: false } });
         api.stored.set(SHIFTS, { items: [shift(), other], nextCursor: null });
         open('shifts');
         fireEvent.click(screen.getByText('Mila Georgieva'));
@@ -141,6 +141,54 @@ describe('shifts', () => {
         await settle();
         expect(api.sent).toEqual([{ url: '/api/t/acme/erp/hr/shifts/approvals', method: 'POST', body: { shiftIds: ['s-1'] } }]);
         expect(api.reread).toContain(SHIFTS);
+    });
+
+    const plan = (over: Partial<ShiftView> = {}) =>
+        shift({ id: 'p-1', shiftKind: 'PLANNED', can: { approve: false, void: true, confirm: true }, ...over });
+
+    it('confirms the chosen planned shifts as worked, and says how many could not be', async () => {
+        const future = plan({ id: 'p-2', employeeName: 'Petar Kolev', can: { approve: false, void: true, confirm: false } });
+        api.stored.set(SHIFTS, { items: [plan(), future], nextCursor: null });
+        open('shifts');
+        fireEvent.click(screen.getByText('Mila Georgieva'));
+        fireEvent.click(screen.getByText('Petar Kolev'));
+        api.answers.push({ status: 200, body: { items: [{ shiftId: 'p-1', outcome: 'REFUSED', code: 'ERP_HR_SHIFT_DURING_ABSENCE' }] } });
+        fireEvent.click(screen.getAllByRole('button', { name: 'Confirm as worked' })[0]);
+        await settle();
+        expect(api.sent).toEqual([{ url: '/api/t/acme/erp/hr/shifts/confirmations', method: 'POST', body: { shiftIds: ['p-1'] } }]);
+        expect(byId('hr-shifts-notice')!.textContent).toContain('1');
+        expect(api.reread).toContain(SHIFTS);
+    });
+
+    it('confirms a plan from its sheet, or with the times really worked in place of it', async () => {
+        api.stored.set(SHIFTS, { items: [plan()], nextCursor: null });
+        open('shifts');
+        fireEvent.doubleClick(screen.getByText('Mila Georgieva'));
+        api.answers.push({ status: 200, body: { items: [{ shiftId: 'p-1', outcome: 'CONFIRMED', code: null }] } }, { status: 201 });
+        click('hr-shift-confirm');
+        await settle();
+        expect(api.sent[0].body).toEqual({ shiftIds: ['p-1'] });
+        click('hr-shift-correct');
+        // The person and the day stay as planned; the times start from the plan's own.
+        expect(byId('hr-shift-day')).toBeNull();
+        expect((byId('hr-shift-start') as HTMLInputElement).value).toBe('09:00');
+        fireEvent.change(byId('hr-shift-end')!, { target: { value: '17:00' } });
+        click('hr-shift-submit');
+        await settle();
+        expect(api.sent[1]).toMatchObject({
+            url: '/api/t/acme/erp/hr/shifts',
+            body: { employmentId: 'e-1', shiftKind: 'WORKED', workedOn: '2027-02-08', startMinute: 540, endMinute: 1020, breakMinutes: 60, plannedShiftId: 'p-1' },
+        });
+        expect(byId('hr-shift-submit')).toBeNull();
+    });
+
+    it('offers no confirmation of a plan the server does not allow', () => {
+        api.stored.set(SHIFTS, { items: [plan({ can: { approve: false, void: true, confirm: false } })], nextCursor: null });
+        open('shifts');
+        fireEvent.doubleClick(screen.getByText('Mila Georgieva'));
+        expect(byId('hr-shift-confirm')).toBeNull();
+        expect(byId('hr-shift-correct')).toBeNull();
+        expect(byId('hr-shift-void')).toBeTruthy();
     });
 
     it('voids against the version on screen; when that moved, reads again and voids the new one only when asked', async () => {
@@ -194,8 +242,8 @@ describe('absences', () => {
     const medicalRead = () => api.read.some((path) => path.includes('/medical'));
 
     it.each([
-        ['the reader lacks medical access', { medical: false }, { decide: false, cancel: false, readMedical: true }],
-        ['the server says this one may not be read', { medical: true }, { decide: false, cancel: false, readMedical: false }],
+        ['the reader lacks medical access', { medical: false }, { decide: false, cancel: false, readMedical: true, changeRecord: true }],
+        ['the server says this one may not be read', { medical: true }, { decide: false, cancel: false, readMedical: false, changeRecord: true }],
     ])('neither shows nor asks for medical details when %s', (_, access, can) => {
         api.stored.set(ABSENCES, { items: [absence({ can })], nextCursor: null });
         open('absences', access);
@@ -208,7 +256,7 @@ describe('absences', () => {
 
     it('shows medical details to a reader who may see them, and saves them against the version read', async () => {
         const path = '/erp/hr/absences/a-1/medical';
-        api.stored.set(ABSENCES, { items: [absence({ absenceKind: 'SICKNESS', can: { decide: false, cancel: false, readMedical: true } })], nextCursor: null });
+        api.stored.set(ABSENCES, { items: [absence({ absenceKind: 'SICKNESS', can: { decide: false, cancel: false, readMedical: true, changeRecord: true } })], nextCursor: null });
         api.stored.set(path, { absenceId: 'a-1', medicalCertificateRef: 'CERT-TEST-1', medicalNote: null, version: 4 });
         open('absences', { medical: true });
         expect(medicalRead()).toBe(false);
@@ -287,7 +335,7 @@ describe('absences', () => {
     });
 
     it('decides a request against the version on screen, and only where the server allows it', async () => {
-        const request = absence({ absenceKind: 'PAID_LEAVE', absenceStatus: 'REQUESTED', can: { decide: true, cancel: false, readMedical: false } });
+        const request = absence({ absenceKind: 'PAID_LEAVE', absenceStatus: 'REQUESTED', can: { decide: true, cancel: false, readMedical: false, changeRecord: true } });
         api.stored.set(ABSENCES, { items: [request], nextCursor: null });
         open('absences');
         fireEvent.click(screen.getByText('Mila Georgieva'));

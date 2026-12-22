@@ -14,6 +14,7 @@ import { deadlineState } from '@/lib/erp/hr/deadlines';
 import { startBlocker, type StartBlocker } from '@/lib/erp/hr/submissions';
 import type { ContractBasis, ContractVersionView, EmploymentDetail, EmploymentRow, EmploymentStatus } from '@/lib/erp/hr/wire';
 import { eventDeadline, readEventViewsInTx } from './event-views';
+import { ownEmployeeIdsInTx } from './own';
 import { holdsBankView, holdsHrKey, holdsPayrollView, openEmploymentWhere } from './policy';
 import { employeeNamesInTx, memberNamesInTx, todayIn } from './records';
 import { contractTermsOf, contractTermsSelect } from './time-employments';
@@ -164,7 +165,8 @@ export async function employmentDetailInTx(db: PrismaTx, ctx: RequestContext, em
     const preparing = e.status === 'PREPARING';
     const blocker = preparing ? await startBlockerInTx(db, ctx.tenantId, e.id) : null;
     const standing = preparing ? await standingRecordsInTx(db, ctx.tenantId, e.id) : 0;
-    const manage = holdsHrKey(ctx, 'manage');
+    const own = (await ownEmployeeIdsInTx(db, ctx)).has(e.employeeId);
+    const manage = !own && holdsHrKey(ctx, 'manage');
     const endedOn = day(e.endedOn);
     const registeredStartOn = day(e.registeredStartOn);
     // Once the register holds the hire, the employment ends by a termination, started or not.
@@ -175,7 +177,7 @@ export async function employmentDetailInTx(db: PrismaTx, ctx: RequestContext, em
         registeredStartOn, actualStartOn: day(e.actualStartOn), endedOn, timeZone: e.timeZone,
         accountUserId: e.accountUserId, accountName: e.accountUserId ? (members.get(e.accountUserId) ?? null) : null,
         restricted: e.restrictedAt !== null, restrictedAt: e.restrictedAt?.toISOString() ?? null, restrictionBasis: e.restrictionBasis,
-        version: e.version, contracts: contractViewsOf(versions, today), events, startBlocker: blocker,
+        version: e.version, own, contracts: contractViewsOf(versions, today), events, startBlocker: blocker,
         hasStatutoryRecord: hasStatutory > 0,
         can: {
             amend: manage && !isFinished(e.status) && (endedOn === null || endedOn >= today),

@@ -552,8 +552,8 @@ describe('what HR without the medical key can work out', () => {
         const { items } = await listAbsences(readers.hr, { employmentId: e.employmentId }, NOW);
         // RESTRICTED is by contract the word for "not leave"; no field explains it.
         expect(items.map((i) => [i.id, i.absenceKind, i.absenceStatus, i.can])).toEqual([
-            [paid.id, 'PAID_LEAVE', 'APPROVED', { decide: false, cancel: true, readMedical: false }],
-            [ill.id, 'RESTRICTED', 'APPROVED', { decide: false, cancel: false, readMedical: false }],
+            [paid.id, 'PAID_LEAVE', 'APPROVED', { decide: false, cancel: true, readMedical: false, changeRecord: true }],
+            [ill.id, 'RESTRICTED', 'APPROVED', { decide: false, cancel: false, readMedical: false, changeRecord: true }],
         ]);
         expect(await reasonOf(() => readMedical(readers.hr, ill.id))).toBe(await reasonOf(() => readMedical(readers.hr, paid.id)));
         // One line of absence, whatever it is made of.
@@ -563,7 +563,7 @@ describe('what HR without the medical key can work out', () => {
         expect(JSON.stringify(month)).not.toMatch(/SICKNESS|PAID_LEAVE|medic/i);
         // The view asked directly, as a page would build it.
         const row = (await runInTenantContext(readers.hr, (db) => db.erpAbsence.findFirstOrThrow({ where: { id: ill.id }, include: { employment: true } }))) as unknown as AbsenceRow;
-        const caller = { userId: readers.hr.userId, employeeIds: new Set<string>(), managerEmployeeId: null } as unknown as HrCaller;
+        const caller = { userId: readers.hr.userId, employeeIds: new Set<string>(), selfIds: new Set<string>(), managerEmployeeId: null } as unknown as HrCaller;
         expect(absenceStanding(readers.hr, row, caller, undefined).restricted).toBe(true);
         expect(absenceView(readers.hr, row, caller, undefined).absenceKind).toBe('RESTRICTED');
     });

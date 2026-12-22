@@ -33,6 +33,8 @@ export const ErpShiftRecordBody = z
         /** From the same midnight: past 1440 is the next day. */
         endMinute: z.number().int().min(1).max(2879),
         breakMinutes: z.number().int().min(0).max(1439),
+        /** The planned shift this worked one confirms with corrected times. */
+        plannedShiftId: id.optional(),
         commandId,
     })
     .strict();
@@ -40,6 +42,8 @@ export const ErpShiftRecordBody = z
 export const ErpShiftPlanBody = z.object({ employmentId: id, from: day, to: day, commandId }).strict();
 
 export const ErpShiftApprovalsBody = z.object({ shiftIds: z.array(id).min(1).max(100) }).strict();
+
+export const ErpShiftConfirmationsBody = z.object({ shiftIds: z.array(id).min(1).max(100) }).strict();
 
 export const ErpShiftVoidBody = z.object({ expectedVersion: version }).strict();
 

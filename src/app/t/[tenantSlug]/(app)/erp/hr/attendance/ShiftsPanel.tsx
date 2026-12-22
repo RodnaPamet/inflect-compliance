@@ -2,12 +2,12 @@
 
 /**
  * A month's shifts (Inflect Business P22.3): planned and worked time, recorded
- * by hand or planned from the contract, then approved in one go by somebody
- * else. Every filter is the API's, so the list is the server's answer.
+ * by hand or planned from the contract; a plan that was worked is confirmed,
+ * and somebody else approves it in one go. Every filter is the API's, so the list is the server's answer.
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Check, Plus } from 'lucide-react';
+import { Check, ClipboardCheck, Plus } from 'lucide-react';
 import { FilterToolbar } from '@/components/filters/FilterToolbar';
 import { ListPageShell } from '@/components/layout/ListPageShell';
 import { Button } from '@/components/ui/button';
@@ -26,8 +26,8 @@ import { PlanShiftsModal } from './PlanShiftsModal';
 import { RecordShiftModal } from './RecordShiftModal';
 import { ShiftSheet } from './ShiftSheet';
 
-/** The most shifts one approval request takes. */
-const APPROVAL_BATCH = 100;
+/** The most shifts one approval or confirmation takes. */
+const SHIFT_BATCH = 100;
 
 interface Props {
     access: HrAccess;
@@ -69,6 +69,8 @@ function ShiftsList({ access, month, today, controls, filterDefs }: Props & { fi
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
     const [open, setOpen] = useState<ShiftView | null>(null);
     const [dialog, setDialog] = useState<'record' | 'plan' | null>(null);
+    /** The planned shift whose times are being corrected. */
+    const [correcting, setCorrecting] = useState<ShiftView | null>(null);
     const [notice, setNotice] = useState<Notice>(null);
     const [busy, setBusy] = useState(false);
     const { reload, rows } = list;
@@ -84,8 +86,8 @@ function ShiftsList({ access, month, today, controls, filterDefs }: Props & { fi
             }
             setBusy(true);
             setNotice(null);
-            for (let at = 0; at < ids.length; at += APPROVAL_BATCH) {
-                const result = await send(hrTimePath.approveShifts, { shiftIds: ids.slice(at, at + APPROVAL_BATCH) }, t('erp.hrTime.shifts.approveFailed'));
+            for (let at = 0; at < ids.length; at += SHIFT_BATCH) {
+                const result = await send(hrTimePath.approveShifts, { shiftIds: ids.slice(at, at + SHIFT_BATCH) }, t('erp.hrTime.shifts.approveFailed'));
                 if (!result.ok) {
                     setNotice({ tone: 'error', text: result.message });
                     break;
@@ -93,6 +95,36 @@ function ShiftsList({ access, month, today, controls, filterDefs }: Props & { fi
                 // The list, read again below, says which were approved.
                 setNotice({ tone: 'success', text: t('erp.hrTime.shifts.approvalSent') });
             }
+            setBusy(false);
+            setSelected(new Set());
+            reload();
+        },
+        [send, t, reload],
+    );
+
+    const confirmShifts = useCallback(
+        async (shifts: ShiftView[]) => {
+            const ids = shifts.filter((shift) => shift.can.confirm).map((shift) => shift.id);
+            if (ids.length === 0) {
+                setNotice({ tone: 'warning', text: t('erp.hrTime.shifts.nothingToConfirm') });
+                return;
+            }
+            setBusy(true);
+            setNotice(null);
+            let refused = 0;
+            let failure: string | null = null;
+            for (let at = 0; at < ids.length && failure === null; at += SHIFT_BATCH) {
+                const result = await send<{ items: Array<{ outcome: string }> }>(
+                    hrTimePath.confirmShifts,
+                    { shiftIds: ids.slice(at, at + SHIFT_BATCH) },
+                    t('erp.hrTime.shifts.confirmFailed'),
+                );
+                if (result.ok) refused += result.body.items.filter((item) => item.outcome === 'REFUSED').length;
+                else failure = result.message;
+            }
+            if (failure !== null) setNotice({ tone: 'error', text: failure });
+            else if (refused > 0) setNotice({ tone: 'warning', text: t('erp.hrTime.shifts.confirmRefused', { count: refused }) });
+            else setNotice({ tone: 'success', text: t('erp.hrTime.shifts.confirmed') });
             setBusy(false);
             setSelected(new Set());
             reload();
@@ -114,6 +146,7 @@ function ShiftsList({ access, month, today, controls, filterDefs }: Props & { fi
     const settled = useCallback(
         (text: string) => {
             setDialog(null);
+            setCorrecting(null);
             setNotice({ tone: 'success', text });
             reload();
         },
@@ -194,6 +227,7 @@ function ShiftsList({ access, month, today, controls, filterDefs }: Props & { fi
         [t, duration, orderColumns],
     );
 
+    const mayChoose = access.approve || access.manage;
     const noticeBox = notice && (
         <InlineNotice variant={notice.tone} id="hr-shifts-notice">
             {notice.text}
@@ -236,18 +270,32 @@ function ShiftsList({ access, month, today, controls, filterDefs }: Props & { fi
                     }}
                     loading={list.loading}
                     error={list.failed ? t('erp.hrTime.common.loadFailed') : undefined}
-                    selectionEnabled={access.approve}
-                    selectedRows={access.approve ? Object.fromEntries([...selected].map((id) => [id, true])) : undefined}
-                    onRowSelectionChange={access.approve ? (next) => setSelected(new Set(next.map((row) => row.original.id))) : undefined}
+                    selectionEnabled={mayChoose}
+                    selectedRows={mayChoose ? Object.fromEntries([...selected].map((id) => [id, true])) : undefined}
+                    onRowSelectionChange={mayChoose ? (next) => setSelected(new Set(next.map((row) => row.original.id))) : undefined}
                     batchActions={
-                        access.approve
+                        mayChoose
                             ? [
-                                  {
-                                      label: t('erp.hrTime.shifts.approve'),
-                                      icon: <Check className="size-3.5" />,
-                                      disabled: busy,
-                                      onClick: (chosen) => void approve(chosen.map((row) => row.original)),
-                                  },
+                                  ...(access.manage
+                                      ? [
+                                            {
+                                                label: t('erp.hrTime.shifts.confirm'),
+                                                icon: <ClipboardCheck className="size-3.5" />,
+                                                disabled: busy,
+                                                onClick: (chosen: Array<{ original: ShiftView }>) => void confirmShifts(chosen.map((row) => row.original)),
+                                            },
+                                        ]
+                                      : []),
+                                  ...(access.approve
+                                      ? [
+                                            {
+                                                label: t('erp.hrTime.shifts.approve'),
+                                                icon: <Check className="size-3.5" />,
+                                                disabled: busy,
+                                                onClick: (chosen: Array<{ original: ShiftView }>) => void approve(chosen.map((row) => row.original)),
+                                            },
+                                        ]
+                                      : []),
                               ]
                             : undefined
                     }
@@ -272,11 +320,16 @@ function ShiftsList({ access, month, today, controls, filterDefs }: Props & { fi
                     notice={noticeBox}
                     busy={busy}
                     onApprove={() => approve([shown])}
+                    onConfirm={() => confirmShifts([shown])}
+                    onCorrect={() => setCorrecting(shown)}
                     onVoid={voidShift}
                     onClose={() => setOpen(null)}
                 />
             )}
             {dialog === 'record' && <RecordShiftModal today={today} onClose={() => setDialog(null)} onDone={() => settled(t('erp.hrTime.shifts.recorded'))} />}
+            {correcting && (
+                <RecordShiftModal today={today} planned={correcting} onClose={() => setCorrecting(null)} onDone={() => settled(t('erp.hrTime.shifts.confirmed'))} />
+            )}
             {dialog === 'plan' && <PlanShiftsModal month={month} onClose={() => setDialog(null)} onDone={() => settled(t('erp.hrTime.shifts.planned'))} />}
         </>
     );

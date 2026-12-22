@@ -16,6 +16,8 @@ export function ShiftSheet({
     notice,
     busy,
     onApprove,
+    onConfirm,
+    onCorrect,
     onVoid,
     onClose,
 }: {
@@ -23,6 +25,10 @@ export function ShiftSheet({
     notice: ReactNode;
     busy: boolean;
     onApprove: () => Promise<void>;
+    /** The planned times were worked. */
+    onConfirm: () => Promise<void>;
+    /** Other times were worked: ask for them first. */
+    onCorrect: () => void;
     /** Voids the shift as it was when the question was asked. */
     onVoid: (shift: ShiftView) => Promise<void>;
     onClose: () => void;
@@ -37,8 +43,18 @@ export function ShiftSheet({
             <Sheet.Body>
                 <div className="space-y-section" data-testid="hr-shift-sheet">
                     {notice}
-                    {(shift.can.approve || shift.can.void) && (
+                    {(shift.can.approve || shift.can.confirm || shift.can.void) && (
                         <div className="flex flex-wrap gap-compact">
+                            {shift.can.confirm && (
+                                <Button variant="secondary" size="sm" disabled={busy} onClick={() => void onConfirm()} id="hr-shift-confirm">
+                                    {t('erp.hrTime.shifts.confirm')}
+                                </Button>
+                            )}
+                            {shift.can.confirm && (
+                                <Button variant="secondary" size="sm" disabled={busy} onClick={onCorrect} id="hr-shift-correct">
+                                    {t('erp.hrTime.shifts.correct')}
+                                </Button>
+                            )}
                             {shift.can.approve && (
                                 <Button variant="secondary" size="sm" disabled={busy} onClick={() => void onApprove()} id="hr-shift-approve">
                                     {t('erp.hrTime.shifts.approve')}

@@ -85,19 +85,20 @@ Fixed:
 15. Eleven screen faults: dialog answers out of view, words that did not say
     whose request a button decides, a table wider than 1280 px in Bulgarian.
 
-Left as they are, for the owner to decide:
+Decided by the owner on 2026-12-22, and built where a change was asked for:
 
-- A step is seen only by the person who opened it, so a colleague covering for
-  them finds the deadline in the register list and not in their tasks.
-- HR without the medical key can tell that an absence is a sickness by
-  elimination, since every other kind is named.
-- Nothing stops a person from acting on their own employment record, except
-  that nobody approves what they prepared.
-- Work on a public holiday that falls on a weekday counts as REGULAR and as
-  HOLIDAY. An accountant confirms what payroll does with both.
-- The balance may go below zero after a termination that ends the year early.
-- Hours worked are typed one at a time; a planned shift is not confirmed as
-  worked.
+- **The steps of a hire or a leaver are seen by everybody who manages
+  employment.** They were seen only by the person who opened them. The steps
+  of a restricted employment stay with those who also hold the payroll view.
+- **Nobody changes their own employment record.** They read it; a colleague
+  changes their contract, pay, hours and absences, and records a filing.
+- **A planned shift is confirmed as worked in one step**, at its planned times
+  or corrected ones, and somebody else approves it.
+- **HR without the medical key can still tell an absence is a sickness** by
+  elimination, since every other kind is named. Kept as it is.
+- **Work on a weekday public holiday counts as REGULAR and as HOLIDAY.** An
+  accountant confirms what payroll does with both.
+- **A leaver's balance may show below zero.** It is not cut to zero.
 
 Outside this phase:
 

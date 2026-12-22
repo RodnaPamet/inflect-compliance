@@ -94,6 +94,11 @@ export function EmploymentClient({ employmentId, access, initialTab }: { employm
         >
             {detail && (
                 <div className="space-y-default">
+                    {detail.own && (
+                        <InlineNotice variant="info" id="erp-hr-own" title={t('erp.hr.ownNotice.title')}>
+                            {t('erp.hr.ownNotice.body')}
+                        </InlineNotice>
+                    )}
                     {detail.restricted && (
                         <InlineNotice variant="info" id="erp-hr-restricted" title={t('erp.hr.restrictedNotice.title')}>
                             {t(`erp.hr.restrictedNotice.${detail.restrictionBasis ?? 'HR_REQUEST'}`)}

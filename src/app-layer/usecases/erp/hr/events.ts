@@ -24,6 +24,7 @@ import type { EmploymentEventView, HrPage } from '@/lib/erp/hr/wire';
 import { moduleTasksChanged } from '../../task-module';
 import { erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
 import { eventCancelRefusal, needsEscalation, readEventViewsInTx } from './event-views';
+import { assertNotOwnRecord } from './own';
 import { assertErpHr, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, todayIn } from './records';
 import { undoneAmendmentsInTx } from './register-terms';
@@ -48,7 +49,7 @@ export interface EmploymentEventInput {
 export async function recordEmploymentEventInTx(db: PrismaTx, ctx: RequestContext, input: EmploymentEventInput): Promise<{ id: string }> {
     const { employment, eventKind } = input;
     const submitBy = registerDeadline(eventKind, registerClockStartsOn(eventKind, input));
-    const e = await db.erpEmployment.findFirst({ where: { id: employment.id, tenantId: ctx.tenantId }, select: { timeZone: true } });
+    const e = await db.erpEmployment.findFirst({ where: { id: employment.id, tenantId: ctx.tenantId }, select: { timeZone: true, restrictedAt: true } });
     if (!e) throw notFound('Employment not found.', { reason: 'ERP_HR_NOT_FOUND' });
     const event = await asHrRefusal(() =>
         db.erpEmploymentEvent.create({
@@ -66,7 +67,7 @@ export async function recordEmploymentEventInTx(db: PrismaTx, ctx: RequestContex
             select: { id: true },
         }),
     );
-    await openStepsInTx(db, ctx, { id: event.id, eventKind, submitBy, effectiveOn: input.effectiveOn }, { ...employment, timeZone: e.timeZone });
+    await openStepsInTx(db, ctx, { id: event.id, eventKind, submitBy, effectiveOn: input.effectiveOn }, { ...employment, ...e });
     await logEvent(db, ctx, {
         action: 'ERP_EMPLOYMENT_EVENT_RECORDED',
         entityType: 'ErpEmploymentEvent',
@@ -181,6 +182,7 @@ export async function escalateEmploymentEvent(
     input: { escalationReference: string; expectedVersion: number },
 ): Promise<EmploymentEventView> {
     await assertErpHr(ctx, 'manage', 'ErpEmploymentEvent', eventId);
+    await assertNotOwnRecord(ctx, 'event', eventId);
     const escalationReference = hrReference(input.escalationReference, 'escalationReference');
     return runInTenantContext(ctx, async (db) => {
         await lockEmploymentInTx(db, ctx.tenantId, (await readEvent(db, ctx, eventId)).employmentId);
@@ -226,6 +228,7 @@ const CANCEL_REFUSALS: Readonly<Record<NonNullable<ReturnType<typeof eventCancel
 /** Withdraw an event nobody has registered. A withdrawn termination clears the end date. */
 export async function cancelEmploymentEvent(ctx: RequestContext, eventId: string, input: { expectedVersion: number }): Promise<EmploymentEventView> {
     await assertErpHr(ctx, 'manage', 'ErpEmploymentEvent', eventId);
+    await assertNotOwnRecord(ctx, 'event', eventId);
     const view = await runInTenantContext(ctx, async (db) => {
         const seen = await readEvent(db, ctx, eventId);
         // The end date decides which days count as worked, so time takes turns too.
@@ -265,7 +268,7 @@ async function cancelEventInTx(db: PrismaTx, ctx: RequestContext, e: { id: strin
 
 /**
  * Withdraw every open event of an employment that is being cancelled, with
- * the caller's own steps. The caller holds `lockEmploymentInTx`. A record
+ * their steps. The caller holds `lockEmploymentInTx`. A record
  * still under way refuses the whole act.
  */
 export async function cancelOpenEventsInTx(db: PrismaTx, ctx: RequestContext, employmentId: string): Promise<void> {

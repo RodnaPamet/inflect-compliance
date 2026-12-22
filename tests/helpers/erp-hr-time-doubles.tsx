@@ -98,7 +98,7 @@ export const api = {
     reread: [] as string[],
     sent: [] as Array<{ url: string; method: string; body: Record<string, unknown> }>,
     /** Answers to the next changes, in order. `lost` is a connection that dropped. */
-    answers: [] as Array<'lost' | { status: number; reason?: string; message?: string }>,
+    answers: [] as Array<'lost' | { status: number; reason?: string; message?: string; body?: unknown }>,
 };
 
 export const swrDouble = {
@@ -136,7 +136,7 @@ export function resetApi(url: string): void {
         const answer = api.answers.shift();
         if (!answer) throw new Error(`no answer left for ${target}`);
         if (answer === 'lost') throw new TypeError('Failed to fetch');
-        const body = answer.reason ? { error: { code: 'CONFLICT', message: answer.message ?? 'Refused.', details: { reason: answer.reason } } } : {};
+        const body = answer.reason ? { error: { code: 'CONFLICT', message: answer.message ?? 'Refused.', details: { reason: answer.reason } } } : (answer.body ?? {});
         return { ok: answer.status < 300, status: answer.status, json: async () => body } as Response;
     }) as unknown as typeof fetch;
 }

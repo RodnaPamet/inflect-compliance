@@ -177,6 +177,7 @@ CREATE TABLE "ErpShift" (
     "endsAt" TIMESTAMP(3) NOT NULL,
     "breakMinutes" INTEGER NOT NULL,
     "overtimeMinutes" INTEGER NOT NULL DEFAULT 0,
+    "plannedShiftId" TEXT,
     "recordedByUserId" TEXT NOT NULL,
     "approvedByUserId" TEXT,
     "approvedAt" TIMESTAMP(3),
@@ -283,6 +284,7 @@ CREATE INDEX "ErpEmploymentSubmission_tenantId_authorityId_idx" ON "ErpEmploymen
 CREATE UNIQUE INDEX "ErpEmploymentSubmission_eventId_attempt_key" ON "ErpEmploymentSubmission"("eventId", "attempt");
 CREATE INDEX "ErpShift_tenantId_employmentId_workedOn_idx" ON "ErpShift"("tenantId", "employmentId", "workedOn");
 CREATE INDEX "ErpShift_tenantId_workedOn_idx" ON "ErpShift"("tenantId", "workedOn");
+CREATE INDEX "ErpShift_tenantId_plannedShiftId_idx" ON "ErpShift"("tenantId", "plannedShiftId");
 CREATE UNIQUE INDEX "ErpShift_tenantId_commandId_key" ON "ErpShift"("tenantId", "commandId");
 CREATE INDEX "ErpAbsence_tenantId_employmentId_startsOn_idx" ON "ErpAbsence"("tenantId", "employmentId", "startsOn");
 CREATE INDEX "ErpAbsence_tenantId_absenceStatus_startsOn_idx" ON "ErpAbsence"("tenantId", "absenceStatus", "startsOn");
@@ -311,6 +313,7 @@ ALTER TABLE "ErpEmploymentSubmission" ADD CONSTRAINT "ErpEmploymentSubmission_co
 ALTER TABLE "ErpEmploymentSubmission" ADD CONSTRAINT "ErpEmploymentSubmission_authorityId_fkey" FOREIGN KEY ("authorityId") REFERENCES "ErpNapAuthority"("id") ON DELETE NO ACTION ON UPDATE NO ACTION;
 ALTER TABLE "ErpEmploymentSubmission" ADD CONSTRAINT "ErpEmploymentSubmission_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ErpShift" ADD CONSTRAINT "ErpShift_employmentId_fkey" FOREIGN KEY ("employmentId") REFERENCES "ErpEmployment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "ErpShift" ADD CONSTRAINT "ErpShift_plannedShiftId_fkey" FOREIGN KEY ("plannedShiftId") REFERENCES "ErpShift"("id") ON DELETE NO ACTION ON UPDATE NO ACTION;
 ALTER TABLE "ErpShift" ADD CONSTRAINT "ErpShift_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ErpAbsence" ADD CONSTRAINT "ErpAbsence_employmentId_fkey" FOREIGN KEY ("employmentId") REFERENCES "ErpEmployment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ErpAbsence" ADD CONSTRAINT "ErpAbsence_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -348,6 +351,10 @@ CREATE UNIQUE INDEX "ErpLeaveEntry_opening_key" ON "ErpLeaveEntry"("employmentId
     WHERE "entryKind" = 'OPENING';
 CREATE UNIQUE INDEX "ErpTimeMonthApproval_in_force_key" ON "ErpTimeMonthApproval"("bookId", "periodCode")
     WHERE "approvalStatus" = 'APPROVED';
+
+-- A planned shift is confirmed by one worked shift that counts.
+CREATE UNIQUE INDEX "ErpShift_confirmed_once_key" ON "ErpShift"("plannedShiftId")
+    WHERE "plannedShiftId" IS NOT NULL AND "shiftStatus" <> 'VOIDED';
 
 -- ─── No two shifts, and no two absences, at the same time ──────────────────
 
@@ -432,7 +439,7 @@ ALTER TABLE "ErpShift" ADD CONSTRAINT "ErpShift_shape" CHECK (
     AND "breakMinutes" >= 0
     AND "breakMinutes" * interval '1 minute' < "endsAt" - "startsAt"
     AND "overtimeMinutes" >= 0
-    AND ("shiftKind" = 'WORKED' OR "overtimeMinutes" = 0)
+    AND ("shiftKind" = 'WORKED' OR ("overtimeMinutes" = 0 AND "plannedShiftId" IS NULL))
     AND (("approvedAt" IS NULL) = ("approvedByUserId" IS NULL))
     AND ("shiftStatus" <> 'APPROVED' OR "approvedAt" IS NOT NULL)
     AND (("shiftStatus" = 'VOIDED') = ("voidedAt" IS NOT NULL))
@@ -886,6 +893,13 @@ BEGIN
            OR (e."endedOn" IS NOT NULL AND NEW."workedOn" > e."endedOn") THEN
             RAISE EXCEPTION 'ERP_TIME_OUTSIDE_EMPLOYMENT: the day is outside the employment';
         END IF;
+        IF NEW."plannedShiftId" IS NOT NULL THEN
+            PERFORM 1 FROM "ErpShift" WHERE "id" = NEW."plannedShiftId" AND "tenantId" = NEW."tenantId" AND "employmentId" = NEW."employmentId"
+                AND "shiftKind" = 'PLANNED' AND "shiftStatus" = 'RECORDED' AND "workedOn" = NEW."workedOn";
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'ERP_SHIFT_PLAN: a worked shift confirms a planned one of its own person and day';
+            END IF;
+        END IF;
         RETURN NEW;
     END IF;
     IF (to_jsonb(NEW) - ARRAY['shiftStatus', 'approvedByUserId', 'approvedAt', 'voidedByUserId', 'voidedAt', 'version', 'updatedAt'])
@@ -900,6 +914,9 @@ BEGIN
     END IF;
     IF NEW."shiftStatus" = 'APPROVED' AND NEW."approvedByUserId" = e."accountUserId" THEN
         RAISE EXCEPTION 'ERP_TIME_SELF_APPROVAL: nobody approves their own time';
+    END IF;
+    IF NEW."shiftStatus" = 'APPROVED' AND NEW."plannedShiftId" IS NOT NULL AND NEW."approvedByUserId" = NEW."recordedByUserId" THEN
+        RAISE EXCEPTION 'ERP_TIME_SELF_APPROVAL: somebody else approves a shift confirmed from the plan';
     END IF;
     RETURN NEW;
 END;

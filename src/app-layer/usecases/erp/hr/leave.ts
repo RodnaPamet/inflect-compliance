@@ -21,6 +21,7 @@ import { isErpRecordId } from '../policy';
 import { absenceSelect, absenceViewsInTx, employmentNotFound, readHrCallerInTx } from './absence-views';
 import { createAbsence } from './absences';
 import { employedFrom, leaveBalanceView, readLeaveLedgerInTx } from './leave-ledger';
+import { assertNotOwnRecord } from './own';
 import { assertErpHr, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, lockTimeMonthsInTx, requireDay, todayIn } from './records';
 import { readTimeEmploymentsInTx, type TimeEmployment } from './time-employments';
@@ -57,6 +58,7 @@ export async function recordOpeningLeave(
     now: Date = new Date(),
 ): Promise<LeaveBalanceView & { replayed: boolean }> {
     await assertErpHr(ctx, 'manage', 'ErpLeaveEntry');
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
     if (!Number.isInteger(input.openingDays) || input.openingDays < 0 || input.openingDays > OPENING_MAX_DAYS) {
         throw badRequest('An opening balance is a whole number of days from 0 to 365.', { reason: 'ERP_FIELD_INVALID', field: 'openingDays' });
     }

@@ -25,8 +25,10 @@ import {
     employmentDetailInTx, employmentRowsInTx, employmentSelect, isFinished, readEmploymentInTx, readVersionsInTx, startBlockerInTx, type EmploymentRecord,
 } from './employment-views';
 import { cancelOpenEventsInTx, owedWhere, recordEmploymentEventInTx } from './events';
+import { assertNotForSelf, assertNotOwnRecord } from './own';
 import { assertErpHr, assertPayrollView, holdsPayrollView, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, requireDay, todayIn } from './records';
+import { restrictStepsInTx } from './steps';
 import { checkStatutory, lockStatutoryInTx, sameStatutory, statutoryRecordInTx, writeStatutoryInTx } from './statutory';
 
 /** The only kind of employment this build may keep: a private-sector labour contract. */
@@ -132,6 +134,7 @@ async function assertAccountFreeInTx(db: PrismaTx, tenantId: string, accountUser
 export async function createEmployment(ctx: RequestContext, input: EmploymentCreateInput): Promise<EmploymentDetail & { replayed: boolean }> {
     await assertErpHr(ctx, 'manage');
     await assertPayrollView(ctx);
+    await assertNotForSelf(ctx, input);
     if (input.profile !== SUPPORTED_PROFILE) {
         throw new ConflictError('Only a private-sector labour contract can be opened here. Maritime, civil-service and civil contracts are not supported.', {
             reason: 'ERP_HR_PROFILE_UNSUPPORTED',
@@ -262,6 +265,7 @@ async function changeEmploymentInTx(
 /** Withdraw an employment the register never accepted, with its open events. */
 export async function cancelEmployment(ctx: RequestContext, employmentId: string, input: { expectedVersion: number }): Promise<EmploymentDetail> {
     await assertErpHr(ctx, 'manage', 'ErpEmployment', employmentId);
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
     const detail = await runInTenantContext(ctx, (db) =>
         asHrRefusal(async () => {
             await changeEmploymentInTx(db, ctx, employmentId, input.expectedVersion, true, async (e) => {
@@ -287,6 +291,7 @@ export async function startEmployment(
     input: { actualStartOn: string; expectedVersion: number },
 ): Promise<EmploymentDetail> {
     await assertErpHr(ctx, 'manage', 'ErpEmployment', employmentId);
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
     const actualStartOn = requireDay(input.actualStartOn, 'actualStartOn');
     return runInTenantContext(ctx, (db) =>
         asHrRefusal(async () => {
@@ -329,6 +334,7 @@ export async function startEmployment(
  */
 export async function terminateEmployment(ctx: RequestContext, employmentId: string, input: TerminationInput): Promise<EmploymentDetail> {
     await assertErpHr(ctx, 'manage', 'ErpEmployment', employmentId);
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
     const occurredOn = requireDay(input.occurredOn, 'occurredOn');
     const effectiveOn = requireDay(input.effectiveOn, 'effectiveOn');
     if (effectiveOn < occurredOn) {
@@ -391,6 +397,7 @@ async function voidPlannedAfterInTx(db: PrismaTx, ctx: RequestContext, employmen
 /** Close an employment once its last day has come. */
 export async function endEmployment(ctx: RequestContext, employmentId: string, input: { expectedVersion: number }): Promise<EmploymentDetail> {
     await assertErpHr(ctx, 'manage', 'ErpEmployment', employmentId);
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
     return runInTenantContext(ctx, (db) =>
         asHrRefusal(async () => {
             const now = new Date();
@@ -414,6 +421,8 @@ export async function linkEmploymentAccount(
     input: { accountUserId: string | null; expectedVersion: number },
 ): Promise<EmploymentDetail> {
     await assertErpHr(ctx, 'manage', 'ErpEmployment', employmentId);
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
+    await assertNotForSelf(ctx, { accountUserId: input.accountUserId }, employmentId);
     return runInTenantContext(ctx, (db) =>
         asHrRefusal(async () => {
             await changeEmploymentInTx(db, ctx, employmentId, input.expectedVersion, false, async (e) => {
@@ -442,7 +451,8 @@ export async function restrictEmployment(
     input: { expectedVersion: number },
 ): Promise<EmploymentDetail | { id: string; restricted: true }> {
     await assertErpHr(ctx, 'manage', 'ErpEmployment', employmentId);
-    return runInTenantContext(ctx, (db) =>
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
+    const result = await runInTenantContext(ctx, (db) =>
         asHrRefusal(async () => {
             const now = new Date();
             await changeEmploymentInTx(db, ctx, employmentId, input.expectedVersion, false, async (e) => {
@@ -452,7 +462,10 @@ export async function restrictEmployment(
                     action: 'ERP_EMPLOYMENT_RESTRICTED', details: { basis: 'HR_REQUEST' },
                 };
             });
+            await restrictStepsInTx(db, ctx, employmentId);
             return holdsPayrollView(ctx) ? employmentDetailInTx(db, ctx, employmentId, now) : { id: employmentId, restricted: true as const };
         }),
     );
+    await moduleTasksChanged(ctx);
+    return result;
 }

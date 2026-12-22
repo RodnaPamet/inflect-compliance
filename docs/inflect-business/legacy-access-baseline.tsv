@@ -1115,6 +1115,7 @@ api	erp/hr/shifts	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/shifts	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/shifts/[shiftId]/void	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/shifts/approvals	POST	REFUSE	REFUSE	REFUSE
+api	erp/hr/shifts/confirmations	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/shifts/plan	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/submissions/[submissionId]/approval	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/submissions/[submissionId]/payload	GET	REFUSE	REFUSE	REFUSE

@@ -49,6 +49,8 @@ leaver pass finds nothing new in it.
 | --- | --- |
 | `prisma/schema/erp-hr.prisma` | the ten tables |
 | `prisma/migrations/20261223100000_*`, `20261223100100_*` | enum values (own deploy, first), then tables, triggers and policies |
+| `prisma/migrations/20261223100200_task_audience` | the audience column and its row policy |
+| `src/lib/modules/task-audiences.ts` | who belongs to which audience |
 | `src/lib/erp/hr/` | pure rules: deadlines, contract order, leave, shifts, the month |
 | `src/app-layer/usecases/erp/hr/` | the usecases; `policy.ts` is their gate |
 | `src/lib/modules/erp/erasure.ts` | the seam a DSAR erasure uses to restrict |
@@ -62,8 +64,16 @@ leaver pass finds nothing new in it.
   DSAR erasure stamps them restricted and drops the account link. A trigger
   refuses lifting it. An employment never linked to an account is not found by
   the erasure; the runbook has HR restrict it first.
-- **Step titles name an employment number only.** Anybody holding ERP can see
-  a task list, so each step is shown to the person who opened it.
+- **Steps are shown to everybody who manages employment** (owner decision).
+  Anybody holding ERP reads ERP's tasks, so a step carries an audience
+  (`Task.visibleToAudience`), and a row policy hides it from everybody else.
+  Its title still names an employment number only.
+- **Nobody changes their own record** (owner decision). "Own" is the linked
+  account, or the directory person with the caller's work address, so leaving
+  the account unlinked is no way round it.
+- **Confirming a plan records a worked shift beside it.** The plan is never
+  turned into hours, so what was planned stays readable, and one plan is
+  confirmed once.
 - **An amendment is withdrawn only once the contract says again what it said
   before.** Otherwise terms the register never saw would stay in force with
   nothing left asking for their record.

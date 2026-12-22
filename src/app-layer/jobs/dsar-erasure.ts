@@ -120,6 +120,8 @@ export interface ErasureDb {
      * records are kept by law. Written by `restrictEmploymentRecordsOf`.
      */
     erpEmployment: EmploymentErasureDb['erpEmployment'];
+    /** Those records' steps on the task engine, narrowed with them. */
+    task: EmploymentErasureDb['task'];
 }
 
 /**

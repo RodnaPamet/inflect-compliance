@@ -21907,6 +21907,7 @@
       "ERP_SHIFT_RECORDED": "Shift recorded",
       "ERP_SHIFTS_PLANNED": "Shifts planned",
       "ERP_SHIFTS_APPROVED": "Shifts approved",
+      "ERP_SHIFTS_CONFIRMED": "Planned shifts confirmed as worked",
       "ERP_SHIFT_VOIDED": "Shift voided",
       "ERP_TIME_MONTH_APPROVED": "Month of time approved",
       "ERP_TIME_MONTH_REOPENED": "Month of time reopened"
@@ -28914,6 +28915,10 @@
           "REFUSED": "The register refused the hire. A corrected record is needed first.",
           "NO_EMPLOYEE_COPY": "The person has not been given their copy yet."
         },
+        "ownNotice": {
+          "title": "This is your own employment record",
+          "body": "You can read it. A colleague who manages employment changes your contract, pay and hours."
+        },
         "restrictedNotice": {
           "title": "Access to this record is restricted",
           "DSAR_ERASURE": "The person asked for their data to be erased. The law requires the record to be kept, so only people who may read pay can open it.",
@@ -29308,13 +29313,21 @@
         "shifts": {
           "plan": "Plan shifts",
           "add": "Shift",
+          "confirm": "Confirm as worked",
+          "correct": "Correct and confirm",
+          "correctTitle": "Correct and confirm the shift",
+          "correctDescription": "{person}, {day}. Enter the times really worked. Somebody else approves them.",
+          "confirmed": "Confirmed as worked. The hours count once somebody else approves them.",
+          "confirmRefused": "{count, plural, one {# shift was not confirmed. The person was away, other time is recorded then, or the month is approved.} other {# shifts were not confirmed. The person was away, other time is recorded then, or the month is approved.}}",
+          "confirmFailed": "No answer came back. Send it again: each shift is confirmed only once.",
+          "nothingToConfirm": "None of the chosen shifts can be confirmed by you. Only planned shifts that are over and not yet recorded as worked are confirmed, and never your own.",
           "approve": "Approve",
           "void": "Void shift",
           "voidTitle": "Void this shift?",
           "voidBody": "The shift stays on record and no longer counts. To correct it, record the right one after.",
           "voided": "The shift is voided.",
           "voidFailed": "The shift could not be voided. Try again.",
-          "nothingToApprove": "None of the chosen shifts can be approved by you. Only worked shifts are approved, and never your own.",
+          "nothingToApprove": "None of the chosen shifts can be approved by you. Only worked shifts are approved, and never your own or one you confirmed yourself.",
           "approveFailed": "The shifts could not be approved. Try again.",
           "approvalSent": "Approval done. The list shows each shift as it is now.",
           "recorded": "The shift is recorded.",

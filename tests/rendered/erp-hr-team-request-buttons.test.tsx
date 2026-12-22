@@ -53,7 +53,7 @@ const MY_LEAVE: MyLeave = {
             endsOn: '2027-02-24',
             workingDays: 1,
             version: 7,
-            can: { decide: false, cancel: true, readMedical: false },
+            can: { decide: false, cancel: true, readMedical: false, changeRecord: true },
         },
     ],
 };

@@ -85,7 +85,7 @@ function StatutorySection({ detail, access, onReread }: { detail: EmploymentDeta
                             {t('erp.hr.statutory.show')}
                         </Button>
                     )}
-                    {access.manage && (record || !detail.hasStatutoryRecord) && (
+                    {access.manage && !detail.own && (record || !detail.hasStatutoryRecord) && (
                         <Button variant="secondary" size="sm" onClick={() => setEditing(true)} id="erp-hr-statutory-edit">
                             {t(record ? 'erp.hr.statutory.edit' : 'erp.hr.statutory.add')}
                         </Button>

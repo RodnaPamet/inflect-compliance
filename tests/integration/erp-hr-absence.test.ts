@@ -277,7 +277,7 @@ describe('one request, one movement of the balance', () => {
         expect((await decideAbsence(manager1.ctx, refused.id, { approve: false, expectedVersion: 1 }, NOW)).absenceStatus).toBe('REJECTED');
         // Refused days are free to ask for again.
         const withdrawn = await ask(e, '2026-03-09', '2026-03-10');
-        expect(withdrawn.can).toEqual({ decide: false, cancel: true, readMedical: false });
+        expect(withdrawn.can).toEqual({ decide: false, cancel: true, readMedical: false, changeRecord: false });
         expect((await cancelAbsence(e.ctx, withdrawn.id, { expectedVersion: 1 }, NOW)).absenceStatus).toBe('CANCELLED');
         const unpaid = await ask(e, '2026-03-09', '2026-03-10', 'UNPAID_LEAVE');
         await decideAbsence(manager1.ctx, unpaid.id, { approve: true, expectedVersion: 1 }, NOW);

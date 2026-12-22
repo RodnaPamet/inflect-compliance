@@ -4,8 +4,11 @@
  * A shift is recorded once and never changed: a mistake is voided and
  * recorded again. HR records it (`erp_hr.manage`), somebody other than the
  * employee approves it (`erp_hr.approve`), and a month already approved for
- * payroll refuses both until it is reopened. Every write takes the
- * employer's time lock first, so a shift never slips in beside an approval.
+ * payroll refuses both until it is reopened. A planned shift that is over is
+ * confirmed as worked, at its planned times or corrected ones: that records a
+ * worked shift naming the plan, which somebody other than the person who
+ * confirmed it approves. Every write takes the employer's time lock first, so
+ * a shift never slips in beside an approval.
  */
 import type { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
@@ -19,6 +22,7 @@ import { localInstant, overtimeOf, plannedShift, workedMinutes, type ShiftTimes 
 import { eachDay, isScheduledDay, versionInForce, type ContractTerms } from '@/lib/erp/hr/contracts';
 import type { HrPage, ShiftKind, ShiftStatus, ShiftView } from '@/lib/erp/hr/wire';
 import { assertErpCommandId, erpFingerprint, erpPageSize, erpStaleVersion, isErpRecordId, recordErpDenial } from '../policy';
+import { assertNotOwnRecord, ownEmployeeIdsInTx } from './own';
 import { assertErpHr, holdsHrKey, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, employeeNamesInTx, lockTimeMonthsInTx, pageGone, requireDay } from './records';
 import { readTimeEmploymentsInTx, type TimeEmployment } from './time-employments';
@@ -31,17 +35,19 @@ const DAY_MS = 86_400_000;
 
 const shiftSelect = {
     id: true, employmentId: true, shiftKind: true, shiftStatus: true, workedOn: true, startsAt: true, endsAt: true,
-    breakMinutes: true, overtimeMinutes: true, recordedByUserId: true, version: true,
+    breakMinutes: true, overtimeMinutes: true, recordedByUserId: true, plannedShiftId: true, version: true,
     employment: { select: { bookId: true, employmentNumber: true, employeeId: true, timeZone: true, accountUserId: true } },
 } satisfies Prisma.ErpShiftSelect;
 type ShiftRow = Prisma.ErpShiftGetPayload<{ select: typeof shiftSelect }>;
 
-/** What one shift of an approval request came to. `code` says why it was not approved. */
-export interface ShiftApprovalOutcome {
+/** What one shift of a request came to. `code` says why it was refused. */
+export interface ShiftOutcome<Done extends string> {
     readonly shiftId: string;
-    readonly outcome: 'APPROVED' | 'UNCHANGED' | 'REFUSED';
+    readonly outcome: Done | 'UNCHANGED' | 'REFUSED';
     readonly code: string | null;
 }
+export type ShiftApprovalOutcome = ShiftOutcome<'APPROVED'>;
+export type ShiftConfirmationOutcome = ShiftOutcome<'CONFIRMED'>;
 
 const monthKey = (bookId: string, day: string) => `${bookId}:${periodOfDay(day)}`;
 
@@ -66,30 +72,62 @@ async function shiftViewsInTx(db: PrismaTx, ctx: RequestContext, rows: readonly 
         db, ctx.tenantId, rows.map((r) => ({ bookId: r.employment.bookId, day: dateAsDay(r.workedOn) })),
     );
     const now = new Date();
+    const own = await ownEmployeeIdsInTx(db, ctx);
+    const manage = holdsHrKey(ctx, 'manage');
+    const plans = manage ? rows.filter((r) => r.shiftKind === 'PLANNED' && confirmRefusal(r, own, now) === null) : [];
+    const worked = await workedNearInTx(db, ctx.tenantId, plans);
     return rows.map((r) => {
         const e = r.employment;
         const workedOn = dateAsDay(r.workedOn);
         const open = !closed.has(monthKey(e.bookId, workedOn));
+        const mine = own.has(e.employeeId);
         return {
             id: r.id, employmentId: r.employmentId, employmentNumber: e.employmentNumber,
             employeeName: names.get(e.employeeId) ?? null, shiftKind: r.shiftKind, shiftStatus: r.shiftStatus, workedOn,
             startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(), timeZone: e.timeZone,
             breakMinutes: r.breakMinutes, overtimeMinutes: r.overtimeMinutes, version: r.version,
             can: {
-                approve: open && holdsHrKey(ctx, 'approve') && approvalRefusal(r, ctx.userId, now) === null,
-                void: open && holdsHrKey(ctx, 'manage') && r.shiftStatus !== 'VOIDED',
+                approve: open && holdsHrKey(ctx, 'approve') && approvalRefusal(r, ctx.userId, own, now) === null,
+                void: open && manage && !mine && r.shiftStatus !== 'VOIDED',
+                confirm: open && plans.includes(r) && !worked.some((w) => w.employmentId === r.employmentId && (w.plannedShiftId === r.id || overlaps(w, r))),
             },
         };
     });
 }
 
 /** Why a shift cannot be approved by this person now; the month is asked apart. */
-function approvalRefusal(r: ShiftRow, userId: string | null | undefined, now: Date): string | null {
+function approvalRefusal(r: ShiftRow, userId: string | null | undefined, own: ReadonlySet<string>, now: Date): string | null {
     if (r.shiftKind !== 'WORKED') return 'ERP_HR_SHIFT_NOT_WORKED';
     if (r.shiftStatus !== 'RECORDED') return 'ERP_HR_SHIFT_NOT_WAITING';
-    if (r.employment.accountUserId !== null && r.employment.accountUserId === userId) return 'ERP_HR_SHIFT_OWN';
+    if (own.has(r.employment.employeeId)) return 'ERP_HR_SHIFT_OWN';
+    // Confirming a plan types nothing, so a second person looks at it.
+    if (r.plannedShiftId !== null && r.recordedByUserId === userId) return 'ERP_HR_SELF_APPROVAL';
     if (r.endsAt.getTime() > now.getTime()) return 'ERP_HR_SHIFT_NOT_OVER';
     return null;
+}
+
+/** Why this person cannot confirm a shift as worked now; the month, the contract and other time are asked apart. */
+function confirmRefusal(r: ShiftRow, own: ReadonlySet<string>, now: Date): string | null {
+    if (r.shiftKind !== 'PLANNED' || r.shiftStatus !== 'RECORDED') return 'ERP_HR_SHIFT_NOT_PLANNED';
+    if (own.has(r.employment.employeeId)) return 'ERP_HR_OWN_RECORD';
+    if (r.endsAt.getTime() > now.getTime()) return 'ERP_HR_SHIFT_NOT_OVER';
+    return null;
+}
+
+/** The worked shifts that still count on or beside the days of these ones. */
+async function workedNearInTx(db: PrismaTx, tenantId: string, rows: readonly ShiftRow[]) {
+    if (rows.length === 0) return [];
+    return db.erpShift.findMany({
+        where: {
+            tenantId, shiftKind: 'WORKED', shiftStatus: { not: 'VOIDED' },
+            OR: rows.map((r) => ({
+                employmentId: r.employmentId,
+                workedOn: { gte: dayAsDate(addCalendarDays(dateAsDay(r.workedOn), -1)), lte: dayAsDate(addCalendarDays(dateAsDay(r.workedOn), 1)) },
+            })),
+        },
+        select: { employmentId: true, plannedShiftId: true, workedOn: true, startsAt: true, endsAt: true, breakMinutes: true, overtimeMinutes: true },
+        take: rows.length * ONE_PERSON_SHIFTS_MAX,
+    });
 }
 
 export interface ShiftListQuery {
@@ -231,6 +269,21 @@ async function daysAwayInTx(db: PrismaTx, tenantId: string, employmentId: string
     return (day: CalendarDay) => rows.some((a) => dateAsDay(a.startsOn) <= day && day <= dateAsDay(a.endsOn));
 }
 
+/** The same, asked for the days of several people's shifts at once. */
+async function awayDaysOfInTx(db: PrismaTx, tenantId: string, shifts: readonly ShiftRow[]) {
+    if (shifts.length === 0) return () => false;
+    const rows = await db.erpAbsence.findMany({
+        where: {
+            tenantId, absenceStatus: 'APPROVED',
+            OR: shifts.map((r) => ({ employmentId: r.employmentId, startsOn: { lte: r.workedOn }, endsOn: { gte: r.workedOn } })),
+        },
+        select: { employmentId: true, startsOn: true, endsOn: true },
+        take: shifts.length * ONE_PERSON_SHIFTS_MAX,
+    });
+    return (employmentId: string, day: CalendarDay) =>
+        rows.some((a) => a.employmentId === employmentId && dateAsDay(a.startsOn) <= day && day <= dateAsDay(a.endsOn));
+}
+
 export interface RecordShiftInput {
     employmentId: string;
     shiftKind: ShiftKind;
@@ -240,6 +293,8 @@ export interface RecordShiftInput {
     startMinute: number;
     endMinute: number;
     breakMinutes: number;
+    /** The planned shift this worked one confirms, when its times were corrected first. */
+    plannedShiftId?: string | null;
     commandId: string;
 }
 
@@ -263,6 +318,11 @@ export async function recordShift(ctx: RequestContext, input: RecordShiftInput):
         || endMinute <= startMinute || endMinute >= 2880 || breakMinutes < 0) {
         throw badRequest('Give the start, the end and the break in whole minutes.', { reason: 'ERP_HR_SHIFT_TIMES_INVALID' });
     }
+    const plannedShiftId = input.plannedShiftId ?? null;
+    if (plannedShiftId !== null && input.shiftKind !== 'WORKED') {
+        throw badRequest('Only a worked shift confirms a planned one.', { reason: 'ERP_FIELD_INVALID', field: 'plannedShiftId' });
+    }
+    await assertNotOwnRecord(ctx, 'employment', input.employmentId);
     return writeShifts(() => runInTenantContext(ctx, async (db) => {
         const e = await lockedEmploymentInTx(db, ctx, input.employmentId);
         const times = timesOf(input, day, e.timeZone);
@@ -270,7 +330,7 @@ export async function recordShift(ctx: RequestContext, input: RecordShiftInput):
         if (earlier) {
             const same = earlier.employmentId === e.id && earlier.shiftKind === input.shiftKind && dateAsDay(earlier.workedOn) === day
                 && earlier.startsAt.getTime() === times.startsAt.getTime() && earlier.endsAt.getTime() === times.endsAt.getTime()
-                && earlier.breakMinutes === breakMinutes && earlier.recordedByUserId === actorId(ctx);
+                && earlier.breakMinutes === breakMinutes && earlier.plannedShiftId === plannedShiftId && earlier.recordedByUserId === actorId(ctx);
             if (!same) refuseReusedCommand();
             return { ...(await shiftViewsInTx(db, ctx, [earlier]))[0], replayed: true };
         }
@@ -284,13 +344,14 @@ export async function recordShift(ctx: RequestContext, input: RecordShiftInput):
         }
         const near = await liveShiftsInTx(db, ctx.tenantId, e.id, input.shiftKind, day, day);
         if (near.some((s) => overlaps(s, times))) refuseOverlap();
+        if (plannedShiftId !== null) await assertPlanWaitsInTx(db, ctx, plannedShiftId, e.id, day);
         const overtimeMinutes = input.shiftKind === 'WORKED'
             ? overtimeBeside(near.filter((s) => dateAsDay(s.workedOn) === day), workedMinutes(times), terms, day)
             : 0;
         const made = await db.erpShift.create({
             data: {
                 tenantId: ctx.tenantId, employmentId: e.id, shiftKind: input.shiftKind, workedOn: dayAsDate(day), ...times,
-                overtimeMinutes, recordedByUserId: actorId(ctx), commandId,
+                overtimeMinutes, recordedByUserId: actorId(ctx), plannedShiftId, commandId,
             },
             select: shiftSelect,
         });
@@ -298,11 +359,26 @@ export async function recordShift(ctx: RequestContext, input: RecordShiftInput):
             action: 'ERP_SHIFT_RECORDED', entityType: 'ErpShift', entityId: made.id,
             detailsJson: {
                 category: 'custom', event: 'erp_shift_recorded', employmentId: e.id, shiftKind: input.shiftKind, workedOn: day,
-                workedMinutes: workedMinutes(times), overtimeMinutes,
+                workedMinutes: workedMinutes(times), overtimeMinutes, ...(plannedShiftId !== null ? { plannedShiftId } : {}),
             },
         });
         return { ...(await shiftViewsInTx(db, ctx, [made]))[0], replayed: false };
     }));
+}
+
+/** The plan a corrected shift confirms: this person's, on this day, and confirmed by nothing else that counts. */
+async function assertPlanWaitsInTx(db: PrismaTx, ctx: RequestContext, plannedShiftId: string, employmentId: string, day: CalendarDay): Promise<void> {
+    const plan = isErpRecordId(plannedShiftId)
+        ? await db.erpShift.findFirst({ where: { id: plannedShiftId, tenantId: ctx.tenantId, employmentId }, select: shiftSelect })
+        : null;
+    if (!plan) throw notFound('Shift not found.', { reason: 'ERP_HR_NOT_FOUND' });
+    if (plan.shiftKind !== 'PLANNED' || plan.shiftStatus !== 'RECORDED' || dateAsDay(plan.workedOn) !== day) {
+        throw new ConflictError('That is not a planned shift of this day.', { reason: 'ERP_HR_SHIFT_NOT_PLANNED' });
+    }
+    const confirmed = await db.erpShift.findFirst({
+        where: { tenantId: ctx.tenantId, plannedShiftId, shiftStatus: { not: 'VOIDED' } }, select: { id: true },
+    });
+    if (confirmed) throw new ConflictError('This planned shift is already confirmed as worked.', { reason: 'ERP_HR_SHIFT_CONFIRMED' });
 }
 
 type DayShift = ShiftTimes & { readonly overtimeMinutes: number };
@@ -342,6 +418,7 @@ export async function planShifts(ctx: RequestContext, input: PlanShiftsInput): P
     if (to < from || addCalendarDays(from, PLAN_DAYS_MAX - 1) < to) {
         throw badRequest('Plan from one day to a later one, at most 62 days.', { reason: 'ERP_HR_PLAN_RANGE_INVALID' });
     }
+    await assertNotOwnRecord(ctx, 'employment', input.employmentId);
     // One command writes many rows: each carries the command, what it asked for and its day.
     const prefix = `plan:${erpFingerprint(command).slice(0, 40)}:`;
     const stem = `${prefix}${erpFingerprint({ employmentId: input.employmentId, from, to, by: ctx.userId }).slice(0, 16)}:`;
@@ -391,30 +468,19 @@ export async function planShifts(ctx: RequestContext, input: PlanShiftsInput): P
  */
 export async function approveShifts(ctx: RequestContext, input: { shiftIds: readonly string[] }): Promise<{ items: ShiftApprovalOutcome[] }> {
     await assertErpHr(ctx, 'approve', 'ErpShift');
-    const ids = [...new Set(input.shiftIds)];
-    if (ids.length === 0 || ids.length > 100) {
-        throw badRequest('Name 1 to 100 shifts.', { reason: 'ERP_HR_SHIFT_IDS_INVALID' });
-    }
-    const own = new Set<string>();
+    const ids = shiftIdsOf(input);
+    const denied = new Map<string, string>();
     const items = await writeShifts(() => runInTenantContext(ctx, async (db) => {
-        const where = { tenantId: ctx.tenantId, id: { in: ids }, employment: openEmploymentWhere(ctx) };
-        const books = await db.erpShift.findMany({ where, select: { employment: { select: { bookId: true } } }, take: ids.length });
-        for (const bookId of [...new Set(books.map((b) => b.employment.bookId))].sort()) {
-            await lockTimeMonthsInTx(db, ctx.tenantId, bookId);
-        }
-        const rows = await db.erpShift.findMany({ where, select: shiftSelect, take: ids.length });
-        const byId = new Map(rows.map((r) => [r.id, r]));
-        const closed = await approvedMonthsInTx(
-            db, ctx.tenantId, rows.map((r) => ({ bookId: r.employment.bookId, day: dateAsDay(r.workedOn) })),
-        );
+        const { byId, closed } = await lockedShiftsInTx(db, ctx, ids);
+        const own = await ownEmployeeIdsInTx(db, ctx);
         const now = new Date();
         const outcomes = ids.map((shiftId): ShiftApprovalOutcome => {
             const r = byId.get(shiftId);
             if (!r) return { shiftId, outcome: 'REFUSED', code: 'ERP_HR_NOT_FOUND' };
             if (r.shiftStatus === 'APPROVED') return { shiftId, outcome: 'UNCHANGED', code: null };
-            const code = approvalRefusal(r, ctx.userId, now)
+            const code = approvalRefusal(r, ctx.userId, own, now)
                 ?? (closed.has(monthKey(r.employment.bookId, dateAsDay(r.workedOn))) ? 'ERP_TIME_MONTH_APPROVED' : null);
-            if (code === 'ERP_HR_SHIFT_OWN') own.add(r.employmentId);
+            if (code === 'ERP_HR_SHIFT_OWN' || code === 'ERP_HR_SELF_APPROVAL') denied.set(r.employmentId, code);
             return { shiftId, outcome: code === null ? 'APPROVED' : 'REFUSED', code };
         });
         const approved = outcomes.filter((o) => o.outcome === 'APPROVED').map((o) => o.shiftId);
@@ -430,13 +496,105 @@ export async function approveShifts(ctx: RequestContext, input: { shiftIds: read
         }
         return outcomes;
     }));
-    for (const employmentId of own) await recordErpDenial(ctx, 'ErpEmployment', employmentId, 'ERP_HR_SHIFT_OWN');
+    for (const [employmentId, code] of denied) await recordErpDenial(ctx, 'ErpEmployment', employmentId, code);
     return { items };
+}
+
+/**
+ * Confirm planned shifts as worked at their planned times, each on its own.
+ * The plan stays as it was; the worked shift names it and waits for approval
+ * by somebody else. One already confirmed changes nothing.
+ */
+export async function confirmShifts(ctx: RequestContext, input: { shiftIds: readonly string[] }): Promise<{ items: ShiftConfirmationOutcome[] }> {
+    await assertErpHr(ctx, 'manage', 'ErpShift');
+    const ids = shiftIdsOf(input);
+    const denied = new Set<string>();
+    const items = await writeShifts(() => runInTenantContext(ctx, async (db) => {
+        const { byId, closed } = await lockedShiftsInTx(db, ctx, ids);
+        const rows = [...byId.values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+        const own = await ownEmployeeIdsInTx(db, ctx);
+        const employments = new Map(
+            (await readTimeEmploymentsInTx(db, ctx.tenantId, { id: { in: rows.map((r) => r.employmentId) } }, ids.length)).map((e) => [e.id, e]),
+        );
+        const worked: Array<Awaited<ReturnType<typeof workedNearInTx>>[number]> = await workedNearInTx(db, ctx.tenantId, rows);
+        const away = await awayDaysOfInTx(db, ctx.tenantId, rows);
+        const now = new Date();
+        const data: Prisma.ErpShiftCreateManyInput[] = [];
+        const confirmed: string[] = [];
+        // In the order they were worked: a day's overtime counts the earlier shifts.
+        const decide = (r: ShiftRow): ShiftConfirmationOutcome => {
+            const refuse = (code: string): ShiftConfirmationOutcome => ({ shiftId: r.id, outcome: 'REFUSED', code });
+            const others = worked.filter((w) => w.employmentId === r.employmentId);
+            const refusal = confirmRefusal(r, own, now);
+            if (refusal === 'ERP_HR_OWN_RECORD') denied.add(r.employmentId);
+            if (refusal !== null) return refuse(refusal);
+            if (others.some((w) => w.plannedShiftId === r.id)) return { shiftId: r.id, outcome: 'UNCHANGED', code: null };
+            const day = dateAsDay(r.workedOn);
+            const terms = termsOrCode(employments.get(r.employmentId), day);
+            if (typeof terms === 'string') return refuse(terms);
+            if (closed.has(monthKey(r.employment.bookId, day))) return refuse('ERP_TIME_MONTH_APPROVED');
+            if (away(r.employmentId, day)) return refuse('ERP_HR_SHIFT_DURING_ABSENCE');
+            if (others.some((w) => overlaps(w, r))) return refuse('ERP_HR_SHIFT_OVERLAP');
+            const times = { startsAt: r.startsAt, endsAt: r.endsAt, breakMinutes: r.breakMinutes };
+            const overtimeMinutes = overtimeBeside(others.filter((w) => dateAsDay(w.workedOn) === day), workedMinutes(times), terms, day);
+            const made = { employmentId: r.employmentId, workedOn: r.workedOn, ...times, overtimeMinutes, plannedShiftId: r.id };
+            worked.push(made);
+            data.push({ ...made, tenantId: ctx.tenantId, shiftKind: 'WORKED', recordedByUserId: actorId(ctx) });
+            confirmed.push(r.id);
+            return { shiftId: r.id, outcome: 'CONFIRMED', code: null };
+        };
+        const outcomes = new Map(rows.map((r) => [r.id, decide(r)]));
+        if (data.length > 0) {
+            await db.erpShift.createMany({ data });
+            await logEvent(db, ctx, {
+                action: 'ERP_SHIFTS_CONFIRMED', entityType: 'ErpShift', entityId: confirmed.length === 1 ? confirmed[0] : 'batch',
+                detailsJson: { category: 'custom', event: 'erp_shifts_confirmed', plannedShiftIds: confirmed },
+            });
+        }
+        return ids.map((shiftId) => outcomes.get(shiftId) ?? { shiftId, outcome: 'REFUSED' as const, code: 'ERP_HR_NOT_FOUND' });
+    }));
+    for (const employmentId of denied) await recordErpDenial(ctx, 'ErpEmployment', employmentId, 'ERP_HR_OWN_RECORD');
+    return { items };
+}
+
+function shiftIdsOf(input: { shiftIds: readonly string[] }): string[] {
+    const ids = [...new Set(input.shiftIds)];
+    if (ids.length === 0 || ids.length > 100) {
+        throw badRequest('Name 1 to 100 shifts.', { reason: 'ERP_HR_SHIFT_IDS_INVALID' });
+    }
+    return ids;
+}
+
+/** Take every employer's turn these shifts need, then read them and their approved months under it. */
+async function lockedShiftsInTx(db: PrismaTx, ctx: RequestContext, ids: readonly string[]) {
+    const where = { tenantId: ctx.tenantId, id: { in: [...ids] }, employment: openEmploymentWhere(ctx) };
+    const books = await db.erpShift.findMany({ where, select: { employment: { select: { bookId: true } } }, take: ids.length });
+    for (const bookId of [...new Set(books.map((b) => b.employment.bookId))].sort()) {
+        await lockTimeMonthsInTx(db, ctx.tenantId, bookId);
+    }
+    const rows = await db.erpShift.findMany({ where, select: shiftSelect, take: ids.length });
+    const closed = await approvedMonthsInTx(
+        db, ctx.tenantId, rows.map((r) => ({ bookId: r.employment.bookId, day: dateAsDay(r.workedOn) })),
+    );
+    return { byId: new Map(rows.map((r) => [r.id, r])), closed };
+}
+
+/** The contract in force on a worked day, or the code of why no work counts there. */
+function termsOrCode(e: TimeEmployment | undefined, day: CalendarDay): ContractTerms | string {
+    if (!e) return 'ERP_HR_NOT_FOUND';
+    try {
+        return termsForShift(e, 'WORKED', day);
+    } catch (err) {
+        const reason = isAppError(err) ? (err.details as { reason?: unknown } | undefined)?.reason : undefined;
+        if (typeof reason === 'string') return reason;
+        throw err;
+    }
 }
 
 /** Take a shift out of the count for good; the right one is recorded as a new shift. */
 export async function voidShift(ctx: RequestContext, shiftId: string, input: { expectedVersion: number }): Promise<ShiftView> {
     await assertErpHr(ctx, 'manage', 'ErpShift', shiftId);
+    await assertNotOwnRecord(ctx, 'shift', shiftId);
     return writeShifts(() => runInTenantContext(ctx, async (db) => {
         const where = { tenantId: ctx.tenantId, id: shiftId, employment: openEmploymentWhere(ctx) };
         const known = isErpRecordId(shiftId)

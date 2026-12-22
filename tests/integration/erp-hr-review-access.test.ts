@@ -256,7 +256,7 @@ describe('an id that is not the caller\'s to open', () => {
                 const a = await call(who[caller], w, r, { ...open, [key]: theirs[key] });
                 const b = await call(who[caller], w, r, { ...open, [key]: nobody });
                 if (bare(a, theirs[key]) !== bare(b, nobody)) wrong.push(`${nameOf(r)} ${key}: ${bare(a, theirs[key])} <> ${bare(b, nobody)}`);
-                const shown = a.status < 300 && r.method !== 'GET' && !r.path.endsWith('approvals');
+                const shown = a.status < 300 && r.method !== 'GET' && !/(approvals|confirmations)$/.test(r.path);
                 if (shown || a.status === 409) wrong.push(`${nameOf(r)} ${key}: ${a.status} ${a.reason}`);
             }
         }
@@ -319,15 +319,17 @@ describe('a reference inside a request', () => {
         }
     });
 
-    it('to a shift in an approval batch reads the same, one by one', async () => {
+    it('to a shift in a batch reads the same, one by one', async () => {
         for (const [as, theirs] of [[who.owner, foreign.shiftId], [who.noPay, hidden.shiftId]] as const) {
             const nobody = randomId();
-            const a = await post(as, 'POST shifts/approvals', open, { shiftIds: [theirs, nobody] });
-            const { items: results } = JSON.parse(a.text) as { items: unknown[] };
-            expect(results).toHaveLength(2);
-            const [one, two] = results.map((r) => JSON.stringify(r).replace(/c[a-z0-9]{24}/, '<id>'));
-            expect(one).toBe(two);
-            expect(one).toContain('ERP_HR_NOT_FOUND');
+            for (const name of ['POST shifts/approvals', 'POST shifts/confirmations']) {
+                const a = await post(as, name, open, { shiftIds: [theirs, nobody] });
+                const { items: results } = JSON.parse(a.text) as { items: unknown[] };
+                expect(results).toHaveLength(2);
+                const [one, two] = results.map((r) => JSON.stringify(r).replace(/c[a-z0-9]{24}/, '<id>'));
+                expect(one).toBe(two);
+                expect(one).toContain('ERP_HR_NOT_FOUND');
+            }
         }
         expect((await prisma.erpShift.findUniqueOrThrow({ where: { id: hidden.shiftId } })).shiftStatus).toBe('RECORDED');
     });

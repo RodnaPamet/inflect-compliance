@@ -54,6 +54,8 @@ const TODAY = todayPlus(0);
 const NOVEMBER = '2026-11';
 const MONDAY = '2026-11-02';
 
+const sleep = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
+
 const reasonOf = async (p: Promise<unknown>): Promise<string> => {
     try {
         await p;
@@ -889,7 +891,9 @@ describe('months', () => {
             const approve = (ctx: RequestContext) => reasonOf(approveTimeMonth(ctx, NOVEMBER, { expectedRevision: seen.revision, contentHash: seen.contentHash ?? '' }));
             const evening = shift(e.id, WEEK[round % 6], { startMinute: 1100 + round * 5, endMinute: 1105 + round * 5, breakMinutes: 0 });
             const add = () => reasonOf(recordShift(s.hr, evening));
-            const [added, ...approved] = await (round % 2 ? Promise.all([add(), approve(s.second), approve(s.hr)]) : Promise.all([approve(s.second), approve(s.hr), add()]).then(([x, y, z]) => [z, x, y]));
+            // A shift asks whose record it is before it takes its turn, so every other round gives it a longer start.
+            const start = round % 2 ? sleep(round * 3) : Promise.resolve();
+            const [added, ...approved] = await Promise.all([add(), start.then(() => approve(s.second)), start.then(() => approve(s.hr))]);
             const shifts = await prisma.erpShift.findMany({ where: { employmentId: e.id }, take: 50 });
             if (added === 'accepted') {
                 wins.shift += 1;

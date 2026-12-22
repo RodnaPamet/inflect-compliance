@@ -39,6 +39,7 @@ import { assertNapAuthorityLiveInTx } from '../filings';
 import { erpStaleVersion, isErpRecordId } from '../policy';
 import { needsEscalation, prepareDecision, registeredHiresInTx, type PrepareRefusal } from './event-views';
 import { hrReference, readEventInTx } from './events';
+import { assertNotOwnRecord } from './own';
 import { assertErpHr, assertPayrollView, openEmploymentWhere, refuseHr } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, requireDay, todayIn } from './records';
 import { correctionsOf, syncCorrectionOwedInTx } from './register-terms';
@@ -190,6 +191,7 @@ function deadlineFor(e: EventRow, next: Exclude<NextSubmission, { kind: 'NONE' }
 /** Prepare the event's next record. Two people at once leave one record. */
 export async function prepareSubmission(ctx: RequestContext, eventId: string): Promise<EmploymentEventView> {
     await assertErpHr(ctx, 'manage', 'ErpEmploymentEvent', eventId);
+    await assertNotOwnRecord(ctx, 'event', eventId);
     return runInTenantContext(ctx, async (db) => {
         await lockEmploymentInTx(db, ctx.tenantId, (await readEvent(db, ctx, eventId)).employmentId);
         const e = await readEvent(db, ctx, eventId);
@@ -449,6 +451,7 @@ const wrongStep = () => new ConflictError('This record cannot take that step fro
 /** Take one step on a record. The answer is its event as it now reads. */
 export async function stepSubmission(ctx: RequestContext, submissionId: string, input: SubmissionStepInput): Promise<EmploymentEventView> {
     await assertErpHr(ctx, 'manage', 'ErpEmploymentSubmission', submissionId);
+    await assertNotOwnRecord(ctx, 'submission', submissionId);
     const facts = factsOf(input);
     const view = await runInTenantContext(ctx, async (db) => {
         const { s, e } = await lockedRow(db, ctx, submissionId);
@@ -480,6 +483,7 @@ export async function stepSubmission(ctx: RequestContext, submissionId: string, 
 /** Approve a checked record. Never the person who prepared it. */
 export async function approveSubmission(ctx: RequestContext, submissionId: string, input: { expectedVersion: number }): Promise<EmploymentEventView> {
     await assertErpHr(ctx, 'approve', 'ErpEmploymentSubmission', submissionId);
+    await assertNotOwnRecord(ctx, 'submission', submissionId);
     const seen = await runInTenantReadContext(ctx, (db) => readRow(db, ctx, submissionId));
     // Outside the write, so the refusal's audit row stands on its own.
     if (seen.preparedByUserId === ctx.userId) await refuseHr(ctx, 'ErpEmploymentSubmission', submissionId, 'ERP_HR_SELF_APPROVAL');

@@ -17,6 +17,7 @@ import { isValidIban, isValidPersonalIdentifier, maskTail, normalizeIban, normal
 import type { IdentifierKind, StatutoryInput, StatutoryView } from '@/lib/erp/hr/wire';
 import { erpStaleVersion } from '../policy';
 import { readEmploymentInTx } from './employment-views';
+import { assertNotOwnRecord } from './own';
 import { assertErpHr, assertPayrollView, holdsBankView, refuseHr } from './policy';
 import { actorId, asHrRefusal } from './records';
 
@@ -141,6 +142,7 @@ export interface StatutorySaveInput extends StatutoryInput {
 export async function saveStatutory(ctx: RequestContext, employmentId: string, input: StatutorySaveInput): Promise<StatutoryView> {
     await assertErpHr(ctx, 'manage', 'ErpEmployment', employmentId);
     await assertPayrollView(ctx, 'ErpEmployment', employmentId);
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
     const checked = checkStatutory(input);
     return runInTenantContext(ctx, (db) =>
         asHrRefusal(async () => {

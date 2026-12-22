@@ -15,6 +15,7 @@ import { ERP_EMPLOYMENT_HANDOFF_ACTIVE } from '@/lib/erp/hr/brakes';
 import { deadlineState, type EmploymentEventKind } from '@/lib/erp/hr/deadlines';
 import { nextSubmission, submissionIsOpen, submissionStepAllowed, type NextSubmission, type SubmissionStatus } from '@/lib/erp/hr/submissions';
 import type { EmploymentEventView, EventStatus, SubmissionView } from '@/lib/erp/hr/wire';
+import { ownEmployeeIdsInTx } from './own';
 import { holdsHrKey, holdsPayrollView, openEmploymentWhere } from './policy';
 import { employeeNamesInTx, memberNamesInTx, todayIn } from './records';
 import { undoneAmendmentsInTx } from './register-terms';
@@ -83,12 +84,12 @@ export function prepareDecision(
     return { next, refusal: around.hasStatutoryRecord ? null : 'STATUTORY_RECORD_MISSING' };
 }
 
-function stepsOf(ctx: RequestContext, s: SubmissionRow, handOffBlocked: boolean): SubmissionView['can'] {
-    const manage = holdsHrKey(ctx, 'manage');
+function stepsOf(ctx: RequestContext, s: SubmissionRow, handOffBlocked: boolean, own: boolean): SubmissionView['can'] {
+    const manage = !own && holdsHrKey(ctx, 'manage');
     const to = (status: SubmissionStatus) => manage && submissionStepAllowed(s.status, status);
     return {
         VALIDATE: to('VALIDATED'),
-        APPROVE: s.status === 'VALIDATED' && holdsHrKey(ctx, 'approve') && s.preparedByUserId !== ctx.userId,
+        APPROVE: s.status === 'VALIDATED' && !own && holdsHrKey(ctx, 'approve') && s.preparedByUserId !== ctx.userId,
         HAND_OFF: to('READY') && ERP_EMPLOYMENT_HANDOFF_ACTIVE && !handOffBlocked,
         RECEIPT: to('RECEIVED'),
         AWAIT_EVIDENCE: to('AWAITING_EVIDENCE'),
@@ -152,12 +153,15 @@ export async function readEventViewsInTx(
     const noteOf = new Map(notes.map((n) => [n.id, 'registerRefusalText' in n ? (n.registerRefusalText as string | null) : null]));
     const now = new Date();
     const day = (d: Date | null) => (d ? dateAsDay(d) : null);
-    const manage = holdsHrKey(ctx, 'manage');
-    const undone = manage
+    const manages = holdsHrKey(ctx, 'manage');
+    const own = await ownEmployeeIdsInTx(db, ctx);
+    const undone = manages
         ? await undoneAmendmentsInTx(db, ctx.tenantId, rows.filter((r) => r.eventKind === 'AMENDMENT' && r.status === 'OPEN'))
         : new Set<string>();
 
     return rows.map((e): EmploymentEventView => {
+        const mine = own.has(e.employment.employeeId);
+        const manage = manages && !mine;
         const today = todayIn(e.employment.timeZone, now);
         const facts: EventFacts = { ...e, submitBy: dateAsDay(e.submitBy) };
         const due = eventDeadline(facts);
@@ -207,7 +211,7 @@ export async function readEventViewsInTx(
                 remediateBy: day(s.remediateBy),
                 employeeCopyOn: day(s.employeeCopyOn),
                 version: s.version,
-                can: stepsOf(ctx, s, e.eventKind === 'HIRE' && late),
+                can: stepsOf(ctx, s, e.eventKind === 'HIRE' && late, mine),
             })),
             prepareRefusal: refusal,
             can: {

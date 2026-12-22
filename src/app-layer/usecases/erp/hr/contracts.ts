@@ -26,6 +26,7 @@ import { assertErpCommandId, erpStaleVersion, isErpRecordId } from '../policy';
 import { employmentDetailInTx, HR_CHILD_TAKE, isFinished, readEmploymentInTx, readVersionsInTx, type EmploymentRecord } from './employment-views';
 import { recordEmploymentEventInTx } from './events';
 import { correctionsOf, syncCorrectionOwedInTx } from './register-terms';
+import { assertNotOwnRecord } from './own';
 import { assertErpHr, assertPayrollView } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, requireDay, todayIn } from './records';
 
@@ -226,6 +227,7 @@ async function eventOfVersionInTx(db: PrismaTx, tenantId: string, versionId: str
 /** Amend a contract from a day, or correct what one of its versions says. */
 export async function changeContract(ctx: RequestContext, employmentId: string, input: ContractChangeInput): Promise<EmploymentDetail & { replayed: boolean }> {
     await assertErpHr(ctx, 'manage', 'ErpEmployment', employmentId);
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
     const terms = checkTerms(input.terms);
     const typedPay = checkPay(input.terms);
     if (typedPay) await assertPayrollView(ctx, 'ErpEmployment', employmentId);

@@ -25,7 +25,7 @@ jest.mock('@/lib/erp/hr/brakes', () => ({
     },
 }));
 
-import { approveShifts, listShifts, planShifts, recordShift, voidShift, type RecordShiftInput } from '@/app-layer/usecases/erp/hr/shifts';
+import { approveShifts, confirmShifts, listShifts, planShifts, recordShift, voidShift, type RecordShiftInput } from '@/app-layer/usecases/erp/hr/shifts';
 import { approveTimeMonth, getTimeMonth, listTimeMonths, readApprovedTimeForPayroll, reopenTimeMonth } from '@/app-layer/usecases/erp/hr/months';
 import { ErpShiftRecordBody } from '@/app-layer/schemas/erp/hr-time.schemas';
 
@@ -189,7 +189,7 @@ describe('shifts', () => {
         expect([early.overtimeMinutes, late.overtimeMinutes]).toEqual([0, 120]);
         expect(await reasonOf(voidShift(s.hr, early.id, { expectedVersion: 1 }))).toBe('ERP_HR_SHIFT_LATER_COUNTED');
         expect((await voidShift(s.hr, late.id, { expectedVersion: 1 })).shiftStatus).toBe('VOIDED');
-        expect((await voidShift(s.hr, early.id, { expectedVersion: 1 })).can).toEqual({ approve: false, void: false });
+        expect((await voidShift(s.hr, early.id, { expectedVersion: 1 })).can).toEqual({ approve: false, void: false, confirm: false });
         expect(await reasonOf(voidShift(s.hr, early.id, { expectedVersion: 1 }))).toBe('ERP_STALE_VERSION');
         expect(await reasonOf(voidShift(s.hr, early.id, { expectedVersion: 2 }))).toBe('ERP_HR_SHIFT_VOIDED');
         // The time a voided shift held is free again.
@@ -245,10 +245,17 @@ describe('shifts', () => {
         const selfId = await s.ws.addMember('self', Role.ADMIN);
         const self = await s.ws.ctxOf(selfId);
         const own = (await s.ws.employ({ employeeId: await s.ws.addEmployee('Self Synthetic'), startOn: '2026-08-03', accountUserId: selfId })).id;
-        const mine = await recordShift(self, shift(own, '2026-08-03'));
+        // Nobody records, plans, confirms or voids their own time either.
+        expect(await reasonOf(recordShift(self, shift(own, '2026-08-03')))).toBe('ERP_HR_OWN_RECORD');
+        expect(await reasonOf(planShifts(self, { employmentId: own, from: '2026-08-04', to: '2026-08-04', commandId: randomUUID() }))).toBe('ERP_HR_OWN_RECORD');
+        const { items: [ownPlan] } = await planShifts(s.hr, { employmentId: own, from: '2026-08-05', to: '2026-08-05', commandId: randomUUID() });
+        expect((await confirmShifts(self, { shiftIds: [ownPlan.id] })).items).toEqual([{ shiftId: ownPlan.id, outcome: 'REFUSED', code: 'ERP_HR_OWN_RECORD' }]);
+        const recorded = await recordShift(s.hr, shift(own, '2026-08-03'));
+        expect(await reasonOf(voidShift(self, recorded.id, { expectedVersion: recorded.version }))).toBe('ERP_HR_OWN_RECORD');
+        const mine = (await listShifts(self, { employmentId: own, kind: 'WORKED' })).items[0];
+        expect(mine).toMatchObject({ id: recorded.id, can: { approve: false, void: false, confirm: false } });
         const other = await recordShift(self, shift(work1, '2026-08-03'));
         const plan = await recordShift(self, shift(work1, '2026-08-04', { shiftKind: 'PLANNED' }));
-        expect(mine.can.approve).toBe(false);
         const answer = await approveShifts(self, { shiftIds: [mine.id, other.id, plan.id, 'no-such-shift'] });
         expect(answer.items).toEqual([
             { shiftId: mine.id, outcome: 'REFUSED', code: 'ERP_HR_SHIFT_OWN' },
@@ -256,12 +263,71 @@ describe('shifts', () => {
             { shiftId: plan.id, outcome: 'REFUSED', code: 'ERP_HR_SHIFT_NOT_WORKED' },
             { shiftId: 'no-such-shift', outcome: 'REFUSED', code: 'ERP_HR_NOT_FOUND' },
         ]);
-        expect(await prisma.auditLog.count({ where: { tenantId: s.ws.tenantId, action: 'AUTHZ_DENIED', userId: selfId, entityId: own } })).toBe(1);
+        expect(await prisma.auditLog.count({ where: { tenantId: s.ws.tenantId, action: 'AUTHZ_DENIED', userId: selfId, entityId: own } })).toBe(4);
         await expect(prisma.erpShift.update({
             where: { id: mine.id }, data: { shiftStatus: 'APPROVED', approvedByUserId: selfId, approvedAt: new Date(), version: 2 },
         })).rejects.toThrow('ERP_TIME_SELF_APPROVAL');
         expect((await approveShifts(s.second, { shiftIds: [mine.id] })).items[0].outcome).toBe('APPROVED');
         expect((await approveShifts(s.second, { shiftIds: [mine.id] })).items[0].outcome).toBe('UNCHANGED');
+    });
+
+    it('confirms a plan as worked once, for somebody else to approve', async () => {
+        const e = (await s.ws.employ({ employeeId: await s.ws.addEmployee('Planned Synthetic'), startOn: '2026-08-03' })).id;
+        const { items: plans } = await planShifts(s.hr, { employmentId: e, from: '2026-08-10', to: '2026-08-12', commandId: randomUUID() });
+        expect(plans.map((p) => [p.can.confirm, p.can.approve])).toEqual([[true, false], [true, false], [true, false]]);
+        await addAbsence(s, e, 'PAID_LEAVE', '2026-08-11');
+        const worked = await recordShift(s.hr, shift(e, '2026-08-12', { startMinute: 600, endMinute: 900, breakMinutes: 0 }));
+        const ids = plans.map((p) => p.id);
+        const answer = await confirmShifts(s.hr, { shiftIds: [...ids, worked.id, 'no-such-shift'] });
+        expect(answer.items).toEqual([
+            { shiftId: ids[0], outcome: 'CONFIRMED', code: null },
+            { shiftId: ids[1], outcome: 'REFUSED', code: 'ERP_HR_SHIFT_DURING_ABSENCE' },
+            { shiftId: ids[2], outcome: 'REFUSED', code: 'ERP_HR_SHIFT_OVERLAP' },
+            { shiftId: worked.id, outcome: 'REFUSED', code: 'ERP_HR_SHIFT_NOT_PLANNED' },
+            { shiftId: 'no-such-shift', outcome: 'REFUSED', code: 'ERP_HR_NOT_FOUND' },
+        ]);
+        // Two people pressing at once, or one twice, leave one worked shift.
+        const again = await Promise.all([s.hr, s.second].map((ctx) => confirmShifts(ctx, { shiftIds: [ids[0]] })));
+        expect(again.map((a) => a.items[0].outcome)).toEqual(['UNCHANGED', 'UNCHANGED']);
+        const made = await prisma.erpShift.findMany({ where: { plannedShiftId: ids[0] } });
+        expect(made).toEqual([expect.objectContaining({
+            shiftKind: 'WORKED', shiftStatus: 'RECORDED', recordedByUserId: s.hr.userId, employmentId: e,
+            startsAt: new Date(plans[0].startsAt), endsAt: new Date(plans[0].endsAt), breakMinutes: plans[0].breakMinutes,
+        })]);
+        const read = (await listShifts(s.hr, { employmentId: e, from: '2026-08-10', to: '2026-08-10' })).items;
+        expect(read.map((x) => [x.shiftKind, x.can.confirm, x.can.approve]).sort()).toEqual([['PLANNED', false, false], ['WORKED', false, false]]);
+
+        // Whoever confirmed it typed nothing, so somebody else approves it: the usecase and the database both say so.
+        expect((await approveShifts(s.hr, { shiftIds: [made[0].id] })).items).toEqual([{ shiftId: made[0].id, outcome: 'REFUSED', code: 'ERP_HR_SELF_APPROVAL' }]);
+        await expect(prisma.erpShift.update({
+            where: { id: made[0].id }, data: { shiftStatus: 'APPROVED', approvedByUserId: s.hr.userId, approvedAt: new Date(), version: 2 },
+        })).rejects.toThrow('ERP_TIME_SELF_APPROVAL');
+        expect((await approveShifts(s.second, { shiftIds: [made[0].id] })).items[0].outcome).toBe('APPROVED');
+        // A voided confirmation counts for nothing, so the plan waits again.
+        await voidShift(s.hr, made[0].id, { expectedVersion: 2 });
+        expect((await confirmShifts(s.second, { shiftIds: [ids[0]] })).items[0].outcome).toBe('CONFIRMED');
+    });
+
+    it('confirms a plan with corrected times, and names only a waiting plan of that person and day', async () => {
+        const e = (await s.ws.employ({ employeeId: await s.ws.addEmployee('Corrected Synthetic'), startOn: '2026-08-03' })).id;
+        const { items: [first, next] } = await planShifts(s.hr, { employmentId: e, from: '2026-08-10', to: '2026-08-11', commandId: randomUUID() });
+        const input = shift(e, '2026-08-10', { endMinute: 1140, plannedShiftId: first.id });
+        const made = await recordShift(s.hr, input);
+        expect(made).toMatchObject({ shiftKind: 'WORKED', overtimeMinutes: 60, can: { approve: false, void: true, confirm: false } });
+        expect((await recordShift(s.hr, input)).replayed).toBe(true);
+        const elsewhere = { startMinute: 0, endMinute: 60, breakMinutes: 0 };
+        expect(await reasonOf(recordShift(s.hr, { ...input, plannedShiftId: null }))).toBe('ERP_HR_COMMAND_REUSED');
+        expect(await reasonOf(recordShift(s.hr, shift(e, '2026-08-10', { ...elsewhere, plannedShiftId: first.id })))).toBe('ERP_HR_SHIFT_CONFIRMED');
+        expect(await reasonOf(recordShift(s.hr, shift(e, '2026-08-10', { ...elsewhere, plannedShiftId: next.id })))).toBe('ERP_HR_SHIFT_NOT_PLANNED');
+        expect(await reasonOf(recordShift(s.hr, shift(work1, '2026-08-11', { ...elsewhere, plannedShiftId: next.id })))).toBe('ERP_HR_NOT_FOUND');
+        expect(await reasonOf(recordShift(s.hr, shift(e, '2026-08-13', { shiftKind: 'PLANNED', plannedShiftId: next.id })))).toBe('ERP_FIELD_INVALID');
+        // The database holds the same for any writer.
+        const row = { tenantId: s.ws.tenantId, shiftKind: 'WORKED' as const, breakMinutes: 0, recordedByUserId: s.hr.userId as string };
+        const at = (day: string) => ({ workedOn: asDate(day), startsAt: new Date(`${day}T00:00:00.000Z`), endsAt: new Date(`${day}T01:00:00.000Z`) });
+        await expect(prisma.erpShift.create({ data: { ...row, ...at('2026-08-12'), employmentId: e, plannedShiftId: next.id } })).rejects.toThrow('ERP_SHIFT_PLAN');
+        await expect(prisma.erpShift.create({ data: { ...row, ...at('2026-08-11'), employmentId: work1, plannedShiftId: next.id } })).rejects.toThrow('ERP_SHIFT_PLAN');
+        await expect(prisma.erpShift.create({ data: { ...row, ...at('2026-08-10'), employmentId: e, plannedShiftId: first.id } })).rejects.toThrow();
+        expect(await prisma.erpShift.count({ where: { plannedShiftId: next.id } })).toBe(0);
     });
 
     it('asks the key first, and pages the list without a gap', async () => {

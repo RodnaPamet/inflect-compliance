@@ -227,6 +227,7 @@ function hire(over: Partial<EmploymentEventView> = {}): EmploymentEventView {
         occurredOn: '2026-12-28',
         effectiveOn: '2027-01-04',
         submitBy: '2026-12-31',
+        correctBy: null,
         deadlineState: 'DUE_SOON',
         terminationGround: null,
         status: 'OPEN',
@@ -293,6 +294,7 @@ function detail(over: Partial<EmploymentDetail> = {}): EmploymentDetail {
         restrictedAt: null,
         restrictionBasis: null,
         version: 3,
+        own: false,
         contracts: [CONTRACT],
         events: [hire()],
         startBlocker: 'NOT_SUBMITTED',
@@ -501,6 +503,19 @@ describe('restricted data', () => {
                 body: { statutoryName: 'Ana Petrova Sample', identifierKind: 'EGN', personalIdentifier: EGN, expectedVersion: 2 },
             },
         ]);
+    });
+
+    it('tells somebody reading their own employment that a colleague changes it, and offers no edit of its record', async () => {
+        mockSwrStore.set(`${DETAIL}/pay`, PAY);
+        mockSwrStore.set(`${DETAIL}/statutory`, RECORD);
+        show(detail({ own: true, can: { ...MAY_NOTHING, readPay: true } }), ACCESS, 'pay');
+        expect(text('erp-hr-own')).toContain('This is your own employment');
+        expect(text('erp-hr-pay-versions')).toContain('1500.00 EUR');
+        await click('erp-hr-statutory-show');
+        expect(text('erp-hr-statutory')).toContain(EGN);
+        expect(el('erp-hr-statutory-edit')).toBeNull();
+        show(detail());
+        expect(document.querySelectorAll('#erp-hr-own')).toHaveLength(1);
     });
 
     it('sends no pay field with an amendment by somebody who may not read pay', async () => {

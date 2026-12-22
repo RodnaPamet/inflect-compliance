@@ -178,10 +178,22 @@ function makeFakeDb(
         // Inflect Business P22: the subject's employment records are kept,
         // restricted and unlinked from the account.
         erpEmployment: {
+            async findMany(args: { where: { accountUserId: string } }) {
+                calls.push(`erpEmployment:findMany:${JSON.stringify(args)}`);
+                const held = args.where.accountUserId === SUBJECT ? (options.employmentsOfSubject ?? 0) : 0;
+                return Array.from({ length: held }, (_, i) => ({ id: `employment-${i + 1}`, tenantId: 'tenant-A' }));
+            },
             async updateMany(args: { where: { accountUserId: string; restrictedAt?: unknown }; data: Record<string, unknown> }) {
                 calls.push(`erpEmployment:updateMany:${JSON.stringify(args)}`);
                 const mine = args.where.accountUserId === SUBJECT && args.where.restrictedAt === null;
                 return { count: mine ? (options.employmentsOfSubject ?? 0) : 0 };
+            },
+        },
+        // Their steps on the shared task engine are read as the record is.
+        task: {
+            async updateMany(args: unknown) {
+                calls.push(`task:updateMany:${JSON.stringify(args)}`);
+                return { count: 0 };
             },
         },
         // The DSAR register (#5940): the subject's requests are cleared, and
@@ -330,6 +342,7 @@ describe('eraseUser — the cascade', () => {
             'agentMemory:deleteMany',
             // Inflect Business P22: the employment records, restricted, then
             // unlinked where an earlier act had restricted them.
+            'erpEmployment:findMany',
             'erpEmployment:updateMany',
             'erpEmployment:updateMany',
             'auditLog:findMany',
@@ -780,11 +793,16 @@ describe('eraseUser: employment records kept by law (Inflect Business P22, U21)'
 
         expect(receipt.employmentRecordsRestricted).toBe(2);
         const calls = fake.calls.filter((c) => c.startsWith('erpEmployment:'));
-        expect(calls.every((c) => c.startsWith('erpEmployment:updateMany:'))).toBe(true);
-        const [restrict, unlink] = calls.map((c) => JSON.parse(c.slice('erpEmployment:updateMany:'.length)));
+        expect(calls.map((c) => c.split(':')[1])).toEqual(['findMany', 'updateMany', 'updateMany']);
+        const [restrict, unlink] = calls.slice(1).map((c) => JSON.parse(c.slice('erpEmployment:updateMany:'.length)));
         expect(restrict.where).toEqual({ accountUserId: SUBJECT, restrictedAt: null });
         expect(restrict.data).toMatchObject({ restrictionBasis: 'DSAR_ERASURE', accountUserId: null, version: { increment: 1 } });
         expect(unlink.where).toEqual({ accountUserId: SUBJECT, restrictedAt: { not: null } });
         expect(unlink.data).toEqual({ accountUserId: null, version: { increment: 1 } });
+        // Their open steps are read only by whoever may still open the record.
+        const [steps, ...more] = fake.calls.filter((c) => c.startsWith('task:'));
+        expect(more).toEqual([]);
+        expect(steps).toContain('employment-2');
+        expect(steps).toContain('ERP_HR_RESTRICTED');
     });
 });

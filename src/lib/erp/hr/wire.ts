@@ -153,6 +153,8 @@ export interface EmploymentDetail extends Omit<EmploymentRow, 'nextDeadline'> {
     readonly restrictedAt: string | null;
     readonly restrictionBasis: 'DSAR_ERASURE' | 'HR_REQUEST' | null;
     readonly version: number;
+    /** The reader's own employment: they read it and a colleague changes it. */
+    readonly own: boolean;
     readonly contracts: ContractVersionView[];
     readonly events: EmploymentEventView[];
     /** Why the person may not start yet; null once they may. */
@@ -301,7 +303,12 @@ export interface ShiftView {
     readonly breakMinutes: number;
     readonly overtimeMinutes: number;
     readonly version: number;
-    readonly can: { readonly approve: boolean; readonly void: boolean };
+    readonly can: {
+        readonly approve: boolean;
+        readonly void: boolean;
+        /** A planned shift that is over and not yet recorded as worked. */
+        readonly confirm: boolean;
+    };
 }
 
 /** An absence as HR reads it. Without `erp.medical_view` sickness reads `RESTRICTED`. */
@@ -316,7 +323,7 @@ export interface AbsenceView {
     readonly endsOn: string;
     readonly workingDays: number;
     readonly version: number;
-    readonly can: { readonly decide: boolean; readonly cancel: boolean; readonly readMedical: boolean };
+    readonly can: { readonly decide: boolean; readonly cancel: boolean; readonly readMedical: boolean; /** The leave balance and the sickness details; never one's own. */ readonly changeRecord: boolean };
 }
 
 /** `erp.medical_view` only. */

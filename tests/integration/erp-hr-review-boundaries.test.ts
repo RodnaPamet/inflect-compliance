@@ -402,7 +402,7 @@ describe('a purged workspace', () => {
 });
 
 describe('removing the member who recorded a hire', () => {
-    it('leaves the records and their deadlines with HR, and reminds nobody who has gone', async () => {
+    it('leaves the records, their steps and their deadlines with HR, and reminds nobody who has gone', async () => {
         const ws = await workspace('removed');
         const opener = await ws.addMember('opener', Role.ADMIN, ['erp.payroll_view']);
         const colleague = await ws.ctxOf(await ws.addMember('colleague', Role.ADMIN));
@@ -413,9 +413,10 @@ describe('removing the member who recorded a hire', () => {
 
         expect((await listEmployments(colleague, {})).items.find((x) => x.id === e.id)?.nextDeadline).not.toBeNull();
         expect((await listEmploymentEvents(colleague, {})).items.map((x) => x.employmentId)).toEqual([e.id]);
-        // The steps were the opener's alone, and stay theirs: nobody else sees or gets them.
-        expect(await listHrSteps(colleague, e.id)).toEqual([]);
-        expect(await listHrSteps(owner, e.id)).toEqual([]);
+        // The steps are everybody's who manages employment, so they outlast whoever opened the hire.
+        for (const reader of [colleague, owner]) {
+            expect((await listHrSteps(reader, e.id)).map((x) => [x.done, x.canComplete])).toEqual([[false, expect.any(Boolean)], [false, expect.any(Boolean)]]);
+        }
         const run = await dispatchTaskReminders({ tenantId: ws.tenantId, now: new Date(Date.now() + 30 * 86_400_000) });
         expect(run).toMatchObject({ sent: 0, failed: 0 });
         expect(await prisma.notification.count({ where: { tenantId: ws.tenantId, sourceModule: 'ERP' } })).toBe(0);

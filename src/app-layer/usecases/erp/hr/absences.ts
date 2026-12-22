@@ -36,6 +36,7 @@ import {
     readHrCallerInTx, readHrSubjectsInTx, refuseApprovedMonthInTx, type AbsenceRow,
 } from './absence-views';
 import { employedFrom, readLeaveLedgerInTx, refuseUncoveredLeave } from './leave-ledger';
+import { assertNotOwnRecord } from './own';
 import { assertErpHr, assertMedicalView, holdsHrKey, openEmploymentWhere, refuseHr } from './policy';
 import { actorId, asHrRefusal, lockTimeMonthsInTx, requireDay, todayIn } from './records';
 import { readTimeEmploymentsInTx, type TimeEmployment } from './time-employments';
@@ -198,7 +199,7 @@ export async function createAbsence(ctx: RequestContext, input: CreateAbsenceInp
                 return { ...(await absenceViewInTx(db, ctx, before, caller)), replayed: true };
             }
             // Recording sickness is the approval itself, and nobody approves their own.
-            if (sickness && caller.employeeIds.has(found.employeeId)) return 'SELF' as const;
+            if (sickness && caller.selfIds.has(found.employeeId)) return 'SELF' as const;
 
             // Read again under the lock: the contract may have changed while waiting.
             const [e] = await readTimeEmploymentsInTx(db, ctx.tenantId, mine, 1);
@@ -293,7 +294,7 @@ export async function decideAbsence(
             const hr = holdsHrKey(ctx, 'view');
             // Sickness is no request, so a manager is not told there is one.
             if (!standing.own && !hr && !(standing.manager && row.absenceKind !== 'SICKNESS')) throw absenceNotFound();
-            if (standing.own || row.requestedByUserId === caller.userId) return { refused: 'ERP_HR_SELF_DECISION' };
+            if (standing.self || row.requestedByUserId === caller.userId) return { refused: 'ERP_HR_SELF_DECISION' };
             if (!standing.manager && !holdsHrKey(ctx, 'approve')) return { refused: 'ERP_HR_APPROVE_REQUIRED' };
 
             const decision: AbsenceStatus = input.approve ? 'APPROVED' : 'REJECTED';
@@ -365,6 +366,7 @@ export async function cancelAbsence(
                 if (!holdsHrKey(ctx, 'manage')) return { refused: 'ERP_HR_MANAGE_REQUIRED' };
                 // The audit trail names no record here: it would say which absence is restricted.
                 if (standing.restricted) return { refused: 'ERP_HR_ABSENCE_RESTRICTED' };
+                if (standing.self && row.absenceStatus === 'APPROVED') return { refused: 'ERP_HR_OWN_RECORD' };
             }
             const view = () => absenceView(ctx, row, caller, subject);
             if (row.absenceStatus === 'CANCELLED' && row.cancelledByUserId === caller.userId) return { ...view(), replayed: true };
@@ -438,6 +440,7 @@ export async function readMedical(ctx: RequestContext, absenceId: string): Promi
 export async function saveMedical(ctx: RequestContext, absenceId: string, input: MedicalInput & { readonly expectedVersion: number }): Promise<MedicalView> {
     await assertErpHr(ctx, 'manage', 'ErpAbsence');
     await assertMedicalView(ctx);
+    await assertNotOwnRecord(ctx, 'absence', absenceId);
     const change = {
         ...(input.medicalCertificateRef !== undefined && { medicalCertificateRef: cleanCertificate(input.medicalCertificateRef) }),
         ...(input.medicalNote !== undefined && { medicalNote: cleanNote(input.medicalNote) }),

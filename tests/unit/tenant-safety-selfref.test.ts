@@ -448,6 +448,10 @@ describe('GUARDRAIL: Prisma schema has no unregistered self-referencing models',
         // Tenant-safety is still enforced by RLS + the app-layer same-tenant
         // checks on the owning usecase.
         const EXEMPT_SELF_REF = new Set<string>([
+            // P22.3 — ErpShift.plannedShiftId (a worked shift names the plan it
+            // confirms); not exportable, RLS-isolated, and a trigger holds both
+            // to one employment of one tenant.
+            'ErpShift',
             // RQ-5 — org hierarchy tree; not exportable, RLS-isolated.
             'RiskHierarchyNode',
             // PR-4 — Employee.managerEmployeeId (manager tree); not part of the

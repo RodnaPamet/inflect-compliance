@@ -97,8 +97,14 @@ export function hoursAndMinutes(total: number): { hours: number; minutes: number
 
 /** The shift's start and end on the clock of the place it was worked in. */
 export function shiftTimes(shift: Pick<ShiftView, 'startsAt' | 'endsAt' | 'timeZone'>): string {
+    const { start, end } = localTimes(shift);
+    return `${start}–${end}`;
+}
+
+/** The same two times, each as a time field takes it. */
+export function localTimes(shift: Pick<ShiftView, 'startsAt' | 'endsAt' | 'timeZone'>): { start: string; end: string } {
     const clock = new Intl.DateTimeFormat('en-GB', { timeZone: shift.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    return `${clock.format(new Date(shift.startsAt))}–${clock.format(new Date(shift.endsAt))}`;
+    return { start: clock.format(new Date(shift.startsAt)), end: clock.format(new Date(shift.endsAt)) };
 }
 
 /** Minutes worked: the time between the ends, less the break. */
@@ -147,6 +153,7 @@ export const hrTimePath = {
     recordShift: `${ROOT}/shifts`,
     planShifts: `${ROOT}/shifts/plan`,
     approveShifts: `${ROOT}/shifts/approvals`,
+    confirmShifts: `${ROOT}/shifts/confirmations`,
     voidShift: (id: string) => `${ROOT}/shifts/${id}/void`,
     absences: (q: { month: string; employmentId?: string | null; status?: string | null; cursor?: string }) =>
         withQuery('/absences', { ...monthRange(q.month), employmentId: q.employmentId, status: q.status, cursor: q.cursor }),

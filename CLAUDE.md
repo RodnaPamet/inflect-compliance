@@ -5413,9 +5413,14 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Task.visibleToUserId` (only a module task may, CHECK), and the RESTRICTIVE
   `task_visible_to` hides it, and its children, from everybody else, the
   OWNER included, against `app.user_id`, which both contexts bind; a
-  transaction naming no person sees none. A cached task read keys on the
-  person whenever a module is readable (`taskRowScopeKey`, also the task
-  metrics aggregate's scope). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
+  transaction naming no person sees none. A module task for a GROUP names an
+  audience from a closed list in `Task.visibleToAudience` (P22;
+  `src/lib/modules/task-audiences.ts` and a CHECK hold the same list), and the
+  RESTRICTIVE `task_audience` hides it, and its children, from everybody whose
+  `app.task_audiences` does not name it; an API key and an agent belong to
+  none. A cached task read keys on the person and their audiences whenever a
+  module is readable (`taskRowScopeKey`, also the task metrics aggregate's
+  scope). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
   for CRM's own writer: the generic link path and its schema refuse both.
 - **A module's keys and agent tools follow the module** (P02.2b, U25). A
   permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
@@ -7266,7 +7271,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   person is the HR directory's `Employee`, which ERP reads and NEVER writes,
   nor any directory table: a termination opens shared-engine steps and starts
   no leaver action. Every usecase asks `assertErpHr`
-  (`policy.ts`), a PERSON, never a key, agent or job. Pay, the ЕГН, a register
+  (`policy.ts`), a PERSON, never a key, agent or job. Nobody changes their OWN
+  employment record (owner decision 2026-12-22): `own.ts` decides whose it is
+  by the linked account or the directory's work address, every write asks it,
+  and `can` offers nothing; asking for one's own leave stays. Steps are tasks
+  of the audience `ERP_HR` (whoever holds `erp_hr.manage`), or
+  `ERP_HR_RESTRICTED` for a restricted employment. Pay, the ЕГН, a register
   record's contents and any restricted employment take `erp.payroll_view`; a
   sickness's kind and document take `erp.medical_view` (both held per person,
   U20). A manager (`team_view`) sees only the dates their CURRENT reports are
@@ -7284,7 +7294,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   copy (usecase and trigger). Correcting terms the register already accepted
   sets the event's `correctBy`, the day a correcting record is owed
   (`syncCorrectionOwedInTx`); an amendment is withdrawn only once the contract
-  says again what it said before. Shifts, absences and the insert-only
+  says again what it said before. A planned shift is confirmed as worked by
+  recording a WORKED one naming it (`plannedShiftId`, once per plan), and
+  the person who confirmed it never approves it. Shifts, absences and the insert-only
   `ErpLeaveEntry` ledger feed `ErpTimeMonthApproval`: a month is approved only
   after its last day, by somebody shown every line, against the content hash
   they read, and reopened only by a recorded act whose next revision pays the

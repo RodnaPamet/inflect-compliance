@@ -4,12 +4,13 @@
  *
  * A task's title carries the employment number and nothing else: no name, no
  * kind of event, no pay. It is assigned to the person who recorded the event
- * and visible to them alone.
+ * and seen by everybody who manages employment (owner decision 2026-12-22), so
+ * a colleague carries on when that person is away. A restricted employment's
+ * steps are seen only with the payroll key, as the employment is.
  *
- * That visibility is the database's (`task_visible_to`), so an act by a
- * colleague cannot close somebody else's task. Every write on an employment
- * therefore settles the steps its own actor can see, from what the records
- * say; the assignee's next act, or their own "complete", settles the rest.
+ * That visibility is the database's (`task_audience`). Every write on an
+ * employment settles all of its steps from what the records say, whoever made
+ * it: an approver who accepts a record sees no step and still closes one.
  *
  * Nothing here starts anything outside ERP. A termination's access review is
  * a reminder to a person; no account is touched.
@@ -24,16 +25,20 @@ import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
 import { dateAsDay } from '@/lib/erp/books';
 import type { EmploymentEventKind } from '@/lib/erp/hr/deadlines';
 import type { HrStepKind, HrStepView } from '@/lib/erp/hr/wire';
+import { TASK_AUDIENCES, type TaskAudience } from '@/lib/modules/task-audiences';
 import {
     changeModuleTaskInTx,
     createModuleTaskInTx,
     listModuleTasksInTx,
     moduleTaskFingerprint,
     moduleTasksChanged,
+    setModuleTaskAudienceInTx,
+    withModuleTaskAudienceInTx,
     type ModuleTaskRow,
 } from '../../task-module';
 import { erpStaleVersion, isErpRecordId } from '../policy';
 import { eventDeadline } from './event-views';
+import { assertNotOwnRecord, ownEmployeeIdsInTx } from './own';
 import { assertErpHr, openEmploymentWhere } from './policy';
 import { actorId, lockEmploymentInTx, memberNamesInTx } from './records';
 
@@ -76,12 +81,15 @@ export function stepsForEvent(e: { eventKind: EmploymentEventKind; submitBy: str
     ];
 }
 
-/** Open an event's steps for the person recording it. Repeating it opens nothing new. */
+/** Who reads an employment's steps. */
+const audienceOf = (employment: { restrictedAt: Date | null }): TaskAudience => (employment.restrictedAt ? 'ERP_HR_RESTRICTED' : 'ERP_HR');
+
+/** Open an event's steps, assigned to the person recording it. Repeating it opens nothing new. */
 export async function openStepsInTx(
     db: PrismaTx,
     ctx: RequestContext,
     event: { id: string; eventKind: EmploymentEventKind; submitBy: string; effectiveOn: string },
-    employment: { id: string; employmentNumber: string; timeZone: string },
+    employment: { id: string; employmentNumber: string; timeZone: string; restrictedAt: Date | null },
 ): Promise<void> {
     const me = actorId(ctx);
     for (const { step, dueOn } of stepsForEvent(event)) {
@@ -92,7 +100,7 @@ export async function openStepsInTx(
             {
                 title: `${TITLES[step]} ${employment.employmentNumber}`,
                 assigneeUserId: me,
-                visibleToUserId: me,
+                visibleToAudience: audienceOf(employment),
                 deadline: { kind: 'DATE', on: dueOn, timeZone: employment.timeZone },
                 links: [{ entityType: 'EMPLOYMENT', entityId: employment.id }],
                 createKey: stepKey(event.id, step),
@@ -112,12 +120,21 @@ async function stepTasksInTx(db: PrismaTx, ctx: RequestContext, employmentId: st
     });
 }
 
+/** A restricted employment's steps are read only with the payroll key, from the write that restricts it. */
+export async function restrictStepsInTx(db: PrismaTx, ctx: RequestContext, employmentId: string): Promise<void> {
+    await setModuleTaskAudienceInTx(db, ctx, 'ERP', { entityType: 'EMPLOYMENT', entityId: employmentId }, 'ERP_HR_RESTRICTED');
+}
+
 /**
- * Bring the caller's own steps in line with the records: closed when the
- * record is registered or the copy handed over, cancelled with their event,
- * and due again three days from a refusal.
+ * Bring an employment's steps in line with the records, whoever is acting:
+ * closed when the record is registered or the copy handed over, cancelled with
+ * their event, and due again three days from a refusal.
  */
 export async function settleStepsInTx(db: PrismaTx, ctx: RequestContext, employment: { id: string; timeZone: string }): Promise<void> {
+    await withModuleTaskAudienceInTx(db, ctx, TASK_AUDIENCES, () => settleInTx(db, ctx, employment));
+}
+
+async function settleInTx(db: PrismaTx, ctx: RequestContext, employment: { id: string; timeZone: string }): Promise<void> {
     const open = (await stepTasksInTx(db, ctx, employment.id)).filter((s) => !isTerminalStatus(s.task.status));
     if (open.length === 0) return;
     const ids = [...new Set(open.map((s) => s.eventId))];
@@ -162,7 +179,7 @@ async function changeStepInTx(db: PrismaTx, ctx: RequestContext, task: ModuleTas
     return after;
 }
 
-function stepView(ctx: RequestContext, task: ModuleTaskRow, of: { eventId: string; step: HrStepKind }, names: Map<string, string>): HrStepView {
+function stepView(ctx: RequestContext, task: ModuleTaskRow, of: { eventId: string; step: HrStepKind }, names: Map<string, string>, own: boolean): HrStepView {
     const open = !isTerminalStatus(task.status);
     return {
         taskId: task.id,
@@ -172,32 +189,34 @@ function stepView(ctx: RequestContext, task: ModuleTaskRow, of: { eventId: strin
         dueOn: task.dueOn ? dateAsDay(task.dueOn) : null,
         assigneeName: task.assigneeUserId ? (names.get(task.assigneeUserId) ?? null) : null,
         done: !open,
-        canComplete: open && !FOLLOW_THE_RECORD.includes(of.step) && ctx.appPermissions?.erp_hr?.manage === true,
+        canComplete: open && !own && !FOLLOW_THE_RECORD.includes(of.step) && ctx.appPermissions?.erp_hr?.manage === true,
     };
 }
 
 async function readEmploymentInTx(db: PrismaTx, ctx: RequestContext, employmentId: string) {
     const e = isErpRecordId(employmentId)
-        ? await db.erpEmployment.findFirst({ where: { id: employmentId, tenantId: ctx.tenantId, ...openEmploymentWhere(ctx) }, select: { id: true, timeZone: true } })
+        ? await db.erpEmployment.findFirst({ where: { id: employmentId, tenantId: ctx.tenantId, ...openEmploymentWhere(ctx) }, select: { id: true, employeeId: true, timeZone: true } })
         : null;
     if (!e) throw notFound('Employment not found.', { reason: 'ERP_HR_NOT_FOUND' });
     return e;
 }
 
-/** The caller's own steps on an employment, soonest first. */
+/** An employment's steps, soonest first, for somebody who manages employment; anybody else is answered none. */
 export async function listHrSteps(ctx: RequestContext, employmentId: string): Promise<HrStepView[]> {
     await assertErpHr(ctx, 'view', 'ErpEmployment', employmentId);
     return runInTenantReadContext(ctx, async (db) => {
         const e = await readEmploymentInTx(db, ctx, employmentId);
         const steps = await stepTasksInTx(db, ctx, e.id);
         const names = await memberNamesInTx(db, ctx.tenantId, steps.map((s) => s.task.assigneeUserId));
-        return steps.map((s) => stepView(ctx, s.task, s, names));
+        const own = (await ownEmployeeIdsInTx(db, ctx)).has(e.employeeId);
+        return steps.map((s) => stepView(ctx, s.task, s, names, own));
     });
 }
 
 /** Tick off an attendance check or an access review. Doing it again changes nothing. */
 export async function completeHrStep(ctx: RequestContext, employmentId: string, taskId: string): Promise<HrStepView> {
     await assertErpHr(ctx, 'manage', 'ErpEmployment', employmentId);
+    await assertNotOwnRecord(ctx, 'employment', employmentId);
     const view = await runInTenantContext(ctx, async (db) => {
         const e = await readEmploymentInTx(db, ctx, employmentId);
         await lockEmploymentInTx(db, ctx.tenantId, e.id);
@@ -211,7 +230,7 @@ export async function completeHrStep(ctx: RequestContext, employmentId: string, 
             }
             task = await changeStepInTx(db, ctx, task, { status: 'CLOSED', completedAt: new Date() });
         }
-        return stepView(ctx, task, found, await memberNamesInTx(db, ctx.tenantId, [task.assigneeUserId]));
+        return stepView(ctx, task, found, await memberNamesInTx(db, ctx.tenantId, [task.assigneeUserId]), false);
     });
     await moduleTasksChanged(ctx);
     return view;

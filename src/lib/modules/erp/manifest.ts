@@ -78,6 +78,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/hr/shifts',
         'erp/hr/shifts/[shiftId]/void',
         'erp/hr/shifts/approvals',
+        'erp/hr/shifts/confirmations',
         'erp/hr/shifts/plan',
         'erp/hr/submissions/[submissionId]/approval',
         'erp/hr/submissions/[submissionId]/payload',

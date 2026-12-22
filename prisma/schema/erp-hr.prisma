@@ -279,6 +279,9 @@ model ErpShift {
   breakMinutes      Int
   /// Worked minutes beyond the contract's day, fixed when recorded.
   overtimeMinutes   Int            @default(0)
+  /// The planned shift a worked one confirms; at most one that counts (partial
+  /// unique index), and approved by somebody other than who confirmed it.
+  plannedShiftId    String?
   recordedByUserId  String
   approvedByUserId  String?
   approvedAt        DateTime?
@@ -292,9 +295,13 @@ model ErpShift {
   employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
   tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  plannedShift ErpShift?  @relation("ErpShiftConfirms", fields: [plannedShiftId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  confirmedBy  ErpShift[] @relation("ErpShiftConfirms")
+
   @@unique([tenantId, commandId])
   @@index([tenantId, employmentId, workedOn])
   @@index([tenantId, workedOn])
+  @@index([tenantId, plannedShiftId])
   @@schema("public")
 }
 

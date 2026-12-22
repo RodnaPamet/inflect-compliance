@@ -15,6 +15,7 @@ import { ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import type { AbsenceView } from '@/lib/erp/hr/wire';
 import { isErpRecordId } from '../policy';
+import { ownEmployeeIdsInTx } from './own';
 import { holdsHrKey, holdsMedicalView, holdsPayrollView, openEmploymentWhere } from './policy';
 import { actorId, todayIn } from './records';
 
@@ -32,6 +33,8 @@ export interface HrCaller {
     readonly userId: string;
     /** Every Employee the caller is or was employed as. */
     readonly employeeIds: ReadonlySet<string>;
+    /** Those, and whoever the HR directory lists under the caller's address. Only ever a reason to refuse. */
+    readonly selfIds: ReadonlySet<string>;
     /** The Employee the caller manages people as today; null when not at work. */
     readonly managerEmployeeId: string | null;
 }
@@ -50,7 +53,7 @@ export async function readHrCallerInTx(db: PrismaTx, ctx: RequestContext, now: D
             (e.restrictedAt === null || holdsPayrollView(ctx)) &&
             (e.endedOn === null || dateAsDay(e.endedOn) >= todayIn(e.timeZone, now)),
     );
-    return { userId, employeeIds: new Set(mine.map((e) => e.employeeId)), managerEmployeeId: atWork?.employeeId ?? null };
+    return { userId, employeeIds: new Set(mine.map((e) => e.employeeId)), selfIds: await ownEmployeeIdsInTx(db, ctx), managerEmployeeId: atWork?.employeeId ?? null };
 }
 
 /** What the HR directory says of an employee now. */
@@ -73,6 +76,8 @@ export async function readHrSubjectsInTx(db: PrismaTx, tenantId: string, employe
 /** What the caller is to one absence. */
 export interface AbsenceStanding {
     readonly own: boolean;
+    /** Theirs, linked or not: somebody else decides it. */
+    readonly self: boolean;
     readonly manager: boolean;
     /** The caller may not know what this absence is. */
     readonly restricted: boolean;
@@ -80,15 +85,17 @@ export interface AbsenceStanding {
 
 export function absenceStanding(ctx: RequestContext, row: AbsenceRow, caller: HrCaller, subject: HrSubject | undefined): AbsenceStanding {
     const own = caller.employeeIds.has(row.employment.employeeId);
+    const self = own || caller.selfIds.has(row.employment.employeeId);
     return {
         own,
-        manager: !own && caller.managerEmployeeId !== null && subject?.managerEmployeeId === caller.managerEmployeeId,
+        self,
+        manager: !self && caller.managerEmployeeId !== null && subject?.managerEmployeeId === caller.managerEmployeeId,
         restricted: row.absenceKind === 'SICKNESS' && !own && !holdsMedicalView(ctx),
     };
 }
 
 export function absenceView(ctx: RequestContext, row: AbsenceRow, caller: HrCaller, subject: HrSubject | undefined): AbsenceView {
-    const { own, manager, restricted } = absenceStanding(ctx, row, caller, subject);
+    const { own, self, manager, restricted } = absenceStanding(ctx, row, caller, subject);
     const waiting = row.absenceStatus === 'REQUESTED';
     return {
         id: row.id,
@@ -102,8 +109,9 @@ export function absenceView(ctx: RequestContext, row: AbsenceRow, caller: HrCall
         workingDays: row.workingDays,
         version: row.version,
         can: {
-            decide: waiting && !own && row.requestedByUserId !== caller.userId && (manager || holdsHrKey(ctx, 'approve')),
-            cancel: own ? waiting : holdsHrKey(ctx, 'manage') && !restricted && (waiting || row.absenceStatus === 'APPROVED'),
+            decide: waiting && !self && row.requestedByUserId !== caller.userId && (manager || holdsHrKey(ctx, 'approve')),
+            cancel: own ? waiting : holdsHrKey(ctx, 'manage') && !restricted && (waiting || (row.absenceStatus === 'APPROVED' && !self)),
+            changeRecord: !self && holdsHrKey(ctx, 'manage'),
             readMedical: row.absenceKind === 'SICKNESS' && holdsMedicalView(ctx) && holdsHrKey(ctx, 'view'),
         },
     };

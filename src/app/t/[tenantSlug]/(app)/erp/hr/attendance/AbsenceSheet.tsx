@@ -81,8 +81,8 @@ export function AbsenceSheet({
                             </StatusBadge>
                         </dd>
                     </dl>
-                    {access.medical && absence.can.readMedical && <MedicalPanel absenceId={absence.id} mayEdit={access.manage} onSaved={onMedicalSaved} />}
-                    <LeavePanel employmentId={absence.employmentId} mayRecordOpening={access.manage} />
+                    {access.medical && absence.can.readMedical && <MedicalPanel absenceId={absence.id} mayEdit={absence.can.changeRecord} onSaved={onMedicalSaved} />}
+                    <LeavePanel employmentId={absence.employmentId} mayRecordOpening={absence.can.changeRecord} />
                 </div>
             </Sheet.Body>
             <ConfirmDialog
