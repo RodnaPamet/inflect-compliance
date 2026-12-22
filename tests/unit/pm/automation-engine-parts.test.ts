@@ -11,7 +11,7 @@ const mockEnqueue = jest.fn(async (..._args: unknown[]) => ({ id: 'j' }));
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: (...a: unknown[]) => mockEnqueue(...a) }));
 
 import { withAutomationStamp } from '@/app-layer/events/audit';
-import { dayAfterEvent, needsItem, refusalCode, refused, renderPlaceholders } from '@/app-layer/usecases/pm/automation-actions';
+import { dayAfterEvent, needsItem, noticeAbout, refusalCode, refused, renderPlaceholders } from '@/app-layer/usecases/pm/automation-actions';
 import { conditionsOf, conditionsToListQuery } from '@/app-layer/usecases/pm/automation-conditions';
 import { permissionsHolding } from '@/app-layer/usecases/pm/automation-context';
 import { enqueueAutomationEvents, enqueueChainedRule } from '@/app-layer/usecases/pm/automation-enqueue';
@@ -171,5 +171,31 @@ describe('what is queued', () => {
         mockEnqueue.mockRejectedValue(new Error('no queue'));
         expect(await enqueueAutomationEvents('t', ['e1'])).toBe(0);
         await expect(enqueueChainedRule('t', 'r', 'x', 'next', 0)).resolves.toBeUndefined();
+    });
+});
+
+describe('whom a "Notify" may tell', () => {
+    type Keys = { pm_work_items?: boolean; pm_checklists?: boolean; pm_pages?: boolean; pm_intake?: boolean; pm_cycles?: boolean };
+    const holder = (keys: Keys) => Object.fromEntries(['pm_work_items', 'pm_checklists', 'pm_pages', 'pm_intake', 'pm_cycles'].map((d) => [d, { view: keys[d as keyof Keys] === true }])) as never;
+    const about = (entityType: string, withItem: boolean) =>
+        noticeAbout({ event: { entityType, entityId: 'e1', projectId: 'p1' } } as never, withItem ? { id: 'i1', key: 'WEB-1', projectId: 'p1' } : null);
+    /** `[event's entity, has an item, holds every key named and no other, may be told]` */
+    const cases: Array<[string, boolean, Keys, boolean]> = [
+        ['WorkItem', true, { pm_work_items: true }, true],
+        ['WorkItem', false, { pm_checklists: true }, false],
+        ['ChecklistRecord', false, { pm_checklists: true }, true],
+        ['ChecklistRecord', false, { pm_work_items: true }, false],
+        ['ChecklistRecord', true, { pm_work_items: true }, false],
+        ['ChecklistRecord', true, { pm_checklists: true }, false],
+        ['ChecklistRecord', true, { pm_checklists: true, pm_work_items: true }, true],
+        ['Page', false, { pm_pages: true }, true],
+        ['Page', false, { pm_work_items: true }, false],
+        ['IntakeRequest', false, { pm_intake: true }, true],
+        ['Cycle', false, { pm_cycles: true }, true],
+    ];
+    it("asks each person for the key of what the event is about, a checklist's for checklists", () => {
+        expect(cases.filter(([entityType, withItem, keys, expected]) => about(entityType, withItem).may(holder(keys)) !== expected)).toEqual([]);
+        expect(about('ChecklistRecord', true)).toMatchObject({ what: 'workItem', id: 'i1', path: '/pm/work-items/WEB-1' });
+        expect(about('ChecklistRecord', false)).toMatchObject({ what: 'ruleWords', id: 'e1', path: null });
     });
 });
