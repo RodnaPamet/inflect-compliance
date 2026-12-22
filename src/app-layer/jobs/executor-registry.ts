@@ -1538,6 +1538,15 @@ executorRegistry.register('pm-import-staged-purge', async (payload) => {
     return makeResult('pm-import-staged-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, ...r });
 });
 
+executorRegistry.register('pm-import-source-expiry', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmImportSourceExpiry } = await import('@/lib/modules/pm/jobs');
+    const { removed } = await runPmImportSourceExpiry({ tenantId });
+    return makeResult('pm-import-source-expiry', startedAt, startMs, removed, removed, 0, { tenantId, removed });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
