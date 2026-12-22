@@ -15,9 +15,9 @@
  * Written once a workspace, in the order the triggers admit: records Started,
  * results, sign-offs named then signed, and last the Completed half's status.
  * Remarks are encrypted by the client under the workspace's own key. The hashes
- * are seeded text, not the canonical ones. A result's files join the seed with
- * attachments (A31b), and the large checklist's newer version with the first
- * check that reads a move.
+ * are seeded text, not the canonical ones. A result's files are
+ * `attachments.ts`'s `ensureEvidence` (A32d), after these; the large checklist's
+ * newer version joins with the first check that reads a move.
  */
 import { createHash } from 'node:crypto';
 

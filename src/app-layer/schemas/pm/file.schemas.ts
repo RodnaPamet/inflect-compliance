@@ -27,3 +27,6 @@ export const UploadMetadataSchema = z.object({ filename: z.string().min(1).max(1
 
 /** The same on a page's own route (A32a): the page is the path's, so the metadata says which of its places. */
 export const PageUploadMetadataSchema = z.object({ filename: z.string().min(1).max(1024), target: z.enum(PAGE_UPLOAD_TARGETS) });
+
+/** A check result's evidence (A32d): the record and the check are the path's. */
+export const EvidenceUploadMetadataSchema = z.object({ filename: z.string().min(1).max(1024) });
