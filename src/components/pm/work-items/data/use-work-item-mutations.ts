@@ -70,6 +70,8 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         dueDate: item.dueDate,
         version: item.version,
         labelIds: item.labelIds,
+        // The review at a glance (A13d): the column and the card read it.
+        review: item.review ?? null,
         // Only when the answer carried them (A5c): a row from a list across
         // projects has none, and must not clear a detail's values.
         ...(item.customFields ? { customFields: item.customFields } : {}),
