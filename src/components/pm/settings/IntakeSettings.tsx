@@ -2,15 +2,17 @@
 
 /**
  * The PM module's settings → Intake (Islestone module A8; Islestone's
- * `IntakeSettings.tsx`, same licensor, without the project's email address and
- * blocked senders (A9c) and the recipient list (A12)):
- * per project, whether it takes requests, its notify list (the members a new
- * request rings) and its forms (create, edit,
- * publish, archive, through the builder). The writes are offered only when
+ * `IntakeSettings.tsx`, same licensor, without the recipient list, which
+ * Islestone's 2.7e brings): per project, whether it takes requests, its notify
+ * list (the members a new request rings) and its forms (create, edit, publish,
+ * archive, through the builder). The writes are offered only when
  * the server's affordances say so (`intakeAffordances().manage`); a component
  * never checks a role. A published public form (A9b2) offers its link to
  * copy; whether public forms are open on the deployment is asked on the
- * server.
+ * server. So is whether inbound email is (A9c): while it is, the project's
+ * email address is turned on here; it is copied, or replaced with a new one
+ * after an inline confirmation, and turned off at any time. Blocked senders are
+ * listed below the projects (`IntakeBlockedSenders`).
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -30,6 +32,7 @@ import type { IntakeAffordances, IntakeFormData, ProjectIntakeSettings } from '@
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { INTAKE_PATHS, intakeRefusal, useIntakeApi, useIntakeForms, useProjectIntakes } from '@/components/pm/intake/data/intake-data';
+import { IntakeBlockedSenders } from './IntakeBlockedSenders';
 import { IntakeFormBuilder } from './IntakeFormBuilder';
 
 const noSubscribe = () => () => {};
@@ -39,11 +42,13 @@ function ProjectIntakeCard({
     forms,
     canManage,
     publicForms,
+    inboundEmail,
 }: {
     project: ProjectIntakeSettings;
     forms: IntakeFormData[];
     canManage: boolean;
     publicForms: boolean;
+    inboundEmail: boolean;
 }) {
     const t = useTranslations('modules.pm.settings.intake');
     const toast = useToast();
@@ -53,13 +58,23 @@ function ProjectIntakeCard({
     // A public form's link is this page's own origin; there is none while rendering on the server.
     const origin = useSyncExternalStore(noSubscribe, () => window.location.origin, () => '');
     const [editing, setEditing] = useState<IntakeFormData | 'new' | null>(null);
+    const [confirmRotate, setConfirmRotate] = useState(false);
     const memberOptions = members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }));
     const notify = memberOptions.filter((o) => project.notifyUserIds.includes(o.value));
 
-    const save = async (body: { enabled: boolean; notifyUserIds?: string[] }) => {
+    const save = async (body: { enabled: boolean; notifyUserIds?: string[]; emailEnabled?: boolean }) => {
         try {
             await send('PUT', INTAKE_PATHS.projectIntake(project.projectId), body);
             toast.success(t('saved', { project: project.projectName }));
+        } catch (err) {
+            toast.error(intakeRefusal(err, t('failed')));
+        }
+    };
+    const rotate = async () => {
+        setConfirmRotate(false);
+        try {
+            await send('POST', INTAKE_PATHS.emailAddress(project.projectId));
+            toast.success(t('email.rotated', { project: project.projectName }));
         } catch (err) {
             toast.error(intakeRefusal(err, t('failed')));
         }
@@ -112,6 +127,48 @@ function ProjectIntakeCard({
                             placeholder={t('notifyNone')}
                             buttonProps={{ 'aria-label': t('notifyFor', { project: project.projectName }) }}
                         />
+                    </div>
+                    <div className="space-y-tight">
+                        <div className="flex flex-wrap items-center justify-between gap-tight">
+                            <Heading level={3}>{t('email.title')}</Heading>
+                            <div className="flex items-center gap-tight">
+                                <Switch
+                                    id={`pm-intake-email-${project.projectId}`}
+                                    checked={project.emailEnabled}
+                                    // Turning it on needs inbound email open on the deployment; off is always allowed.
+                                    disabled={!canManage || (!project.emailEnabled && !inboundEmail)}
+                                    onCheckedChange={(v) => void save({ enabled: true, emailEnabled: v })}
+                                    aria-label={t('email.enabledFor', { project: project.projectName })}
+                                />
+                                <label htmlFor={`pm-intake-email-${project.projectId}`} className="text-sm text-content-default">
+                                    {project.emailEnabled ? t('on') : t('off')}
+                                </label>
+                            </div>
+                        </div>
+                        {!inboundEmail && <p className="text-xs text-content-muted">{project.emailEnabled ? t('email.closedOn') : t('email.closed')}</p>}
+                        {project.emailAddress && (
+                            <div className="flex flex-wrap items-center gap-tight">
+                                <code className="break-all rounded-sm bg-bg-subtle px-tight text-sm text-content-emphasis">{project.emailAddress}</code>
+                                <CopyButton value={project.emailAddress} label={t('email.copyFor', { project: project.projectName })} successMessage={t('email.copied')} />
+                                {canManage &&
+                                    (confirmRotate ? (
+                                        <span className="flex flex-wrap items-center gap-tight" role="group" aria-label={t('email.rotateConfirmLabel')}>
+                                            <span className="text-xs text-content-muted">{t('email.rotateWarning')}</span>
+                                            <Button variant="ghost" size="sm" text={t('email.rotateCancel')} onClick={() => setConfirmRotate(false)} />
+                                            <Button variant="destructive" size="sm" text={t('email.rotateConfirm')} onClick={() => void rotate()} />
+                                        </span>
+                                    ) : (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            text={t('email.rotate')}
+                                            aria-label={t('email.rotateFor', { project: project.projectName })}
+                                            onClick={() => setConfirmRotate(true)}
+                                        />
+                                    ))}
+                            </div>
+                        )}
+                        <p className="text-xs text-content-muted">{t('email.hint')}</p>
                     </div>
                     <div className="space-y-tight">
                         <div className="flex items-center justify-between gap-tight">
@@ -183,7 +240,17 @@ function ProjectIntakeCard({
     );
 }
 
-export function IntakeSettings({ affordances, back, publicForms = false }: { affordances: IntakeAffordances; back?: PageHeaderBack; publicForms?: boolean }) {
+export function IntakeSettings({
+    affordances,
+    back,
+    publicForms = false,
+    inboundEmail = false,
+}: {
+    affordances: IntakeAffordances;
+    back?: PageHeaderBack;
+    publicForms?: boolean;
+    inboundEmail?: boolean;
+}) {
     const t = useTranslations('modules.pm.settings.intake');
     const { data: projects, error, isLoading } = useProjectIntakes(affordances.manage);
     const { data: forms } = useIntakeForms(affordances.manage);
@@ -193,8 +260,16 @@ export function IntakeSettings({ affordances, back, publicForms = false }: { aff
             {error && <p role="alert">{intakeRefusal(error, t('failed'))}</p>}
             {affordances.manage && !isLoading && (projects ?? []).length === 0 && <p className="text-sm text-content-muted">{t('noProjects')}</p>}
             {(projects ?? []).map((p) => (
-                <ProjectIntakeCard key={p.projectId} project={p} forms={(forms ?? []).filter((f) => f.projectId === p.projectId)} canManage={affordances.manage} publicForms={publicForms} />
+                <ProjectIntakeCard
+                    key={p.projectId}
+                    project={p}
+                    forms={(forms ?? []).filter((f) => f.projectId === p.projectId)}
+                    canManage={affordances.manage}
+                    publicForms={publicForms}
+                    inboundEmail={inboundEmail}
+                />
             ))}
+            {affordances.manage && (projects ?? []).length > 0 && <IntakeBlockedSenders projects={projects ?? []} />}
         </DashboardLayout>
     );
 }
