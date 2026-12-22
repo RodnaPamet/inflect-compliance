@@ -9,6 +9,8 @@
  *     a whiteboard whatever it says; the kind read back, and in the audit entry.
  *   - The store path and the version read keep what the canvas's own kind holds,
  *     also after the setting is turned off; a symbol's item is an item mention.
+ *   - The page views (A34e) offer the kind to whoever may create a page, and an
+ *     electrical design's tools to whoever reads it, while the setting is on.
  */
 import type { PrismaClient } from '@prisma/client';
 import * as Y from 'yjs';
@@ -19,14 +21,19 @@ import { setElectricalDesignSettings } from '@/app-layer/usecases/pm/electrical-
 import { createPage, getPage } from '@/app-layer/usecases/pm/page';
 import { authorizeServerWrite } from '@/app-layer/usecases/pm/page-collaboration';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
+import type { RequestContext } from '@/app-layer/types';
 import type { CanvasPageKind } from '@/lib/pm/canvas/kind';
 import { CANVAS_RECORDS_MAP } from '@/lib/pm/canvas/schema';
 import { runInPmReadContext } from '@/lib/pm/db-context';
+import { pagePageContext, pageTreePageContext } from '@/lib/pm/server/page-pages.server';
 
 import { ELECTRICAL_RECORDS, INVERTER, NOTE, WORK_ITEM } from '../fixtures/pm-canvas/records';
 import { prismaTestClient } from '../helpers/db';
 import { makeChecklistWorld, type ChecklistWorld } from '../helpers/pm-checklist-world';
 import { DB_AVAILABLE } from './db-helper';
+
+let mockCtx: RequestContext;
+jest.mock('@/app-layer/context', () => ({ ...jest.requireActual('@/app-layer/context'), getTenantCtx: async () => mockCtx }));
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -95,6 +102,23 @@ describeFn("a canvas's kind (PM)", () => {
         const parse = (over: Record<string, unknown>) => CreatePageSchema.safeParse({ projectId: null, title: 'x', ...over }).success;
         expect([parse({ kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' }), parse({ kind: 'CANVAS' }), parse({})]).toEqual([true, true, true]);
         expect([parse({ canvasKind: 'WHITEBOARD' }), parse({ kind: 'TEXT', canvasKind: 'WHITEBOARD' }), parse({ kind: 'CANVAS', canvasKind: 'electricalDesign' })]).toEqual([false, false, false]);
+    });
+
+    it('is offered by the page views only while the setting is on, its tools beside an electrical design alone', async () => {
+        await turn(true);
+        const drawing = await make('Array B', 'ELECTRICAL_DESIGN');
+        const board = await make('Board B');
+        const text = await createPage(w.member(), { projectId: null, title: 'Notes B' });
+        const offered = async (ctx: RequestContext) => {
+            mockCtx = ctx;
+            const tools = async (id: string) => (await pagePageContext(w.a, id, 'Workspace')).canvas?.electrical;
+            return [(await pageTreePageContext(w.a, null, 'Workspace')).electricalDesign, await tools(drawing.id), await tools(board.id), await tools(text.id)];
+        };
+        expect(await offered(w.member())).toEqual([true, true, false, undefined]);
+        // A reader is offered no new canvas, and reads the drawing's checks and tables.
+        expect(await offered(w.viewer())).toEqual([false, true, false, undefined]);
+        await turn(false);
+        expect(await offered(w.member())).toEqual([false, false, false, undefined]);
     });
 
     it("decides what the store path keeps, also once the setting is off; a symbol's item is an item mention", async () => {
