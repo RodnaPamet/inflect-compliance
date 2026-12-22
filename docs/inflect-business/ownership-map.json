@@ -478,6 +478,7 @@
     "modules.prisma": "PLATFORM",
     "nis2.prisma": "GRC",
     "personnel.prisma": "GRC",
+    "pm-analytics.prisma": "PM",
     "pm-cycles.prisma": "PM",
     "pm-intake.prisma": "PM",
     "pm-fields.prisma": "PM",
