@@ -426,4 +426,18 @@ export class PageRepository {
             select: { id: true, title: true, projectId: true },
         });
     }
+
+    /**
+     * The live pages among `ids` the caller may read (A26a: page links, the
+     * Inbox): a workspace page, or a page of a live, visible project (archived
+     * included: readable), by id. An absent id reads "No access".
+     */
+    static async refsByIds(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, ids: readonly string[]): Promise<Array<{ id: string; title: string; projectId: string | null }>> {
+        if (ids.length === 0) return [];
+        return db.page.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v, { includeArchived: true }) }] },
+            take: ids.length,
+            select: { id: true, title: true, projectId: true },
+        });
+    }
 }

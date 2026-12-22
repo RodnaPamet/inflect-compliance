@@ -19,8 +19,8 @@
  * names it (U19); the perf run sets it.
  *
  * Each feature area adds its rows beside its tables (A2 the configuration and
- * the work items, `./work.ts`; A24 the pages, `./pages.ts`; later areas the
- * activity, …) and extends
+ * the work items, `./work.ts`; A24 the pages, `./pages.ts`; A26a what they name,
+ * `./references.ts`; later areas the activity, …) and extends
  * `verifyShape` with them.
  */
 import { randomUUID } from 'node:crypto';
@@ -34,6 +34,7 @@ import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 
 import { ensurePages, verifyPages } from './pages';
+import { ensurePageReferences, verifyPageReferences } from './references';
 import { memberEmail, moduleRoleOf, PM_PERF_ORG_SLUG, shapeOf, siblingSlug, type Shape } from './shapes';
 import { ensureWorkItems, SEEDED, verifyWork } from './work';
 
@@ -112,6 +113,7 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
         const heavy = slug === shape.slug;
         problems.push(...(await verifyWork(tenant.id, slug, heavy ? shape.workItems : siblingItems(shape), heavy ? SEEDED.PROJECTS.length : 1)));
         problems.push(...(await verifyPages(tenant.id, slug)));
+        problems.push(...(await verifyPageReferences(tenant.id, slug)));
     }
     return problems;
 }
@@ -125,8 +127,12 @@ async function main(): Promise<void> {
         const heavy = await ensureWorkspace(shape.slug, shape.members, organizationId);
         const sibling = await ensureWorkspace(siblingSlug(shape), shape.siblingMembers, organizationId);
         // A24: each workspace's pages follow its items, their numbers set by them.
-        await ensurePages(heavy, shape.slug, await ensureWorkItems(heavy, shape.slug, shape.workItems, SEEDED.PROJECTS.length));
-        await ensurePages(sibling, siblingSlug(shape), await ensureWorkItems(sibling, siblingSlug(shape), siblingItems(shape), 1));
+        const writers = await ensureWorkItems(heavy, shape.slug, shape.workItems, SEEDED.PROJECTS.length);
+        await ensurePages(heavy, shape.slug, writers);
+        await ensurePageReferences(heavy, shape.slug, writers);
+        const siblings = await ensureWorkItems(sibling, siblingSlug(shape), siblingItems(shape), 1);
+        await ensurePages(sibling, siblingSlug(shape), siblings);
+        await ensurePageReferences(sibling, siblingSlug(shape), siblings);
     }
     const problems = await verifyShape(shape);
     if (problems.length > 0) {
