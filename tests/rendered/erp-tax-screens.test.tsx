@@ -220,7 +220,13 @@ function type(id: string, value: string) {
     fireEvent.change(byId(id) as HTMLInputElement, { target: { value } });
 }
 
-function renderMonth(view: ErpTaxView, sources: TaxSourcesWire, rules = rulesWire(), readsFiler = false) {
+function renderMonth(
+    view: ErpTaxView,
+    sources: TaxSourcesWire,
+    rules = rulesWire(),
+    readsFiler = false,
+    serverFilters: Record<string, string> = { book: 'b1', period: '2026-03' },
+) {
     return render(
         <TaxClient
             books={[BOOK]}
@@ -228,7 +234,7 @@ function renderMonth(view: ErpTaxView, sources: TaxSourcesWire, rules = rulesWir
             initialPeriods={PERIODS}
             today={TODAY}
             initialView={view}
-            serverFilters={{ book: 'b1', period: '2026-03' }}
+            serverFilters={serverFilters}
             rules={{ path: taxRulesPath('b1', '2026-03'), data: rules }}
             sources={{ path: taxSourcesPath('b1', '2026-03'), data: sources }}
             readsFiler={readsFiler}
@@ -245,6 +251,11 @@ describe("the month's documents", () => {
         expect(screen.getByTestId('erp-tax-kpi-rules').textContent).toMatch(/Not approved yet/);
         expect(screen.getByTestId('erp-tax-kpi-undecided').textContent).toContain('1');
         expect(screen.getByTestId('erp-tax-kpi-stopped').textContent).toContain('3');
+    });
+
+    it('opens the same month when the URL names neither a book nor a month', () => {
+        renderMonth('documents', sourcesWire([sourceRow('s1')]), rulesWire(), false, {});
+        expect(screen.getByText('10s1')).toBeTruthy();
     });
 
     it('offers a decision only where the server lets this person decide, and never beside one that waits', () => {
@@ -282,8 +293,13 @@ describe("the month's documents", () => {
         await press('erp-tax-classify-p1');
         await press('erp-tax-classify-confirm');
         expect(fetchMock).not.toHaveBeenCalled();
+        // The refusal stands outside the form, which scrolls when it is long.
+        expect(byId('erp-tax-classify')?.contains(byId('erp-tax-classify-error'))).toBe(false);
         expect(byId('erp-tax-classify-error')).not.toBeNull();
         choose('erp-tax-classify-deduction-0', 'PARTIAL');
+        // The list reports the chosen option chosen again as no option at all.
+        choose('erp-tax-classify-deduction-0', '__none');
+        expect((screen.getByTestId('erp-tax-classify-deduction-0') as HTMLSelectElement).value).toBe('PARTIAL');
         await press('erp-tax-classify-confirm');
         expect(sent().body.lines).toEqual([{ lineNo: 1, taxCode: 'IN_DOM_20', deduction: 'PARTIAL' }]);
     });

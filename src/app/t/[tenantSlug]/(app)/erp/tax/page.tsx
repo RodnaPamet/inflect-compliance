@@ -67,9 +67,11 @@ export default async function ErpTaxPage({
         ? await Promise.all([unlessRefused(getErpTaxRules(ctx, scope)), unlessRefused(listErpTaxSources(ctx, scope))])
         : [null, null];
 
+    // Only what the URL names: the browser reads its filters from the URL, so a
+    // default put here would draw a filter the first render there does not have.
     const serverFilters: Record<string, string> = {};
-    if (book) serverFilters.book = book.id;
-    if (period) serverFilters.period = period;
+    if (book && book.id === asked) serverFilters.book = book.id;
+    if (period && period === askedPeriod) serverFilters.period = period;
     const state = oneOf(TAX_DOCUMENT_STATES, first(sp.state));
     const status = oneOf(TAX_ENTRY_STATUSES, first(sp.status));
     const service = oneOf(TAX_SERVICES, first(sp.service));
