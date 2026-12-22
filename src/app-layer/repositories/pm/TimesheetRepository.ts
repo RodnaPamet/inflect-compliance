@@ -154,6 +154,17 @@ export class TimesheetRepository {
         });
     }
 
+    /** Who of `userIds` has their week starting `weekStart` SUBMITTED or APPROVED (the Monday reminder skips them, A20d). */
+    static async submittedFor(db: PrismaTx, ctx: Ctx, weekStart: Date, userIds: readonly string[]): Promise<Set<string>> {
+        if (userIds.length === 0) return new Set();
+        const rows = await db.timesheet.findMany({
+            where: { tenantId: ctx.tenantId, weekStart, userId: { in: [...userIds] }, status: { in: ['SUBMITTED', 'APPROVED'] } },
+            take: userIds.length,
+            select: { userId: true },
+        });
+        return new Set(rows.map((r) => r.userId));
+    }
+
     /**
      * The APPROVED weeks starting in `[from, to]` (A20b: their entries' rates
      * are frozen, decision 273), of one person or everyone; at most `take`.

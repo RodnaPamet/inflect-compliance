@@ -37,7 +37,7 @@ import { getBillableRates, removeBillableRate, setMemberRate, setProjectBillable
 import { createProject, deleteProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { addTimeEntry, startTimer, stopTimer } from '@/app-layer/usecases/pm/time-entry';
-import { getTimeTotals } from '@/app-layer/usecases/pm/time-totals';
+import { exportTimeEntries, getTimeTotals } from '@/app-layer/usecases/pm/time-totals';
 import { approveTimesheet, reopenTimesheet, setTimeSettings, submitTimesheet } from '@/app-layer/usecases/pm/timesheet';
 import { createWorkItem, deleteWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { purgeWorkspaceWorkItems, WORK_ITEM_PURGE_DAYS } from '@/app-layer/usecases/pm/work-item-purge';
@@ -270,7 +270,7 @@ describeFn('billable rates and Time totals', () => {
             const filter = { from: day(7), to: day(13) };
             const byPerson = await getTimeTotals(owner, { filter, groupBy: 'person' });
             const of = (userId: string) => byPerson.groups.find((g) => g.key === userId)!;
-            // The member: 60 min × 150.00 + 30 min × 90.00 (her own rate on B) = 150.00 + 45.00.
+            // The member: 60 min × 150.00 + 30 min × 90.00 (their own rate on B) = 150.00 + 45.00.
             expect(of(member.userId).amountMinor).toBe(15_000 + 4_500);
             // The admin: 45 min × 100.00 (the workspace's) = 75.00; their non-billable 20 minutes have no amount.
             expect(of(admin.userId)).toMatchObject({ minutes: 65, billableMinutes: 45, amountMinor: 7_500, noRateMinutes: 0 });
@@ -387,6 +387,78 @@ describeFn('billable rates and Time totals', () => {
             );
             await expect(getTimeTotals(owner, { filter: { from: '2004-06-07', to: '2004-06-13' }, groupBy: 'item' })).rejects.toMatchObject({ status: 422, details: { reason: 'TIME_TOTALS_TOO_LARGE', count: 2_001 } });
             expect((await getTimeTotals(owner, { filter: { from: '2004-06-07', to: '2004-06-13' }, groupBy: 'project' })).total.entries).toBe(2_001);
+        });
+    });
+
+    describe('the export (decision 275)', () => {
+        // The week of day(42): one entry of the member's on project A, one of the admin's on B.
+        const window = { from: day(42), to: day(48) };
+        const lines = async (ctx: ReturnType<typeof as>, filter: Parameters<typeof exportTimeEntries>[1]['filter'] = window, locale = 'en') => (await exportTimeEntries(ctx, { filter, locale })).csv.split('\n');
+
+        it('writes one row an entry: money for a rates holder, a description for its person and an approver, every cell safe in a spreadsheet', async () => {
+            // Priced as the history stands: project A 990.00 from day 7.
+            const a = await item(projectA, '=HYPERLINK("http://x","y")');
+            await addTimeEntry(member, { workItemId: a, workDate: day(42), minutes: 90, billable: true, description: '+cmd, said "hi"' });
+            await addTimeEntry(admin, { workItemId: await item(projectB, 'Plain'), workDate: day(43), minutes: 20, billable: false, description: 'Admin only' });
+            const { number } = await prisma.workItem.findUniqueOrThrow({ where: { id: a }, select: { number: true } });
+
+            const forOwner = await lines(owner);
+            expect(forOwner[0]).toBe('"Date","Person","Project","Work item","Title","Hours","Minutes","Billable","Rate (EUR per hour)","Amount (EUR)","Description"');
+            expect(forOwner[1]).toBe(`"${day(42)}","member","BLA","BLA-${number}","'=HYPERLINK(""http://x"",""y"")","1.50","90","Yes","990.00","1485.00","'+cmd, said ""hi"""`);
+            expect(forOwner[2]).toMatch(/"20","No","","","Admin only"$/);
+            expect(forOwner).toHaveLength(3);
+
+            // A member sees no money column at all, and their own words only.
+            const forMember = await lines(member);
+            expect(forMember[0]).toBe('"Date","Person","Project","Work item","Title","Hours","Minutes","Billable","Description"');
+            expect(forMember[1]).toContain('said');
+            expect(forMember[2]).toMatch(/"20","No",""$/);
+            // A viewer reads the totals and so exports them, with nobody's words.
+            expect((await lines(viewer)).slice(1).every((l) => l.endsWith(',""'))).toBe(true);
+            // The filter narrows it, and the file is in the exporter's language.
+            expect(await lines(owner, { ...window, billable: false })).toHaveLength(2);
+            const bg = await lines(owner, window, 'bg');
+            expect(bg[0]).toMatch(/^\uFEFF"Дата","Човек","Проект"/);
+            expect(bg[1]).toContain('"Да"');
+        });
+
+        it('is audited with its filter and count, never what an entry says', async () => {
+            const { filename, rows } = await exportTimeEntries(member, { filter: { ...window, userId: member.userId }, locale: 'en' });
+            expect({ filename, rows }).toEqual({ filename: `time-entries-${day(42)}-to-${day(48)}.csv`, rows: 1 });
+            const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, action: 'TIME_EXPORTED' }, orderBy: { createdAt: 'desc' } });
+            expect(audit.userId).toBe(member.userId);
+            expect(audit.metadataJson).toMatchObject({ from: day(42), to: day(48), projectId: null, userId: member.userId, billable: null, rows: 1, rates: false });
+            expect(JSON.stringify([audit.details, audit.detailsJson, audit.metadataJson])).not.toMatch(/HYPERLINK|said/);
+            await expectNoAmountAudited();
+        });
+
+        it('names a deleted item and a person who left, refuses a window past a year, and holds nothing of another workspace or without PM', async () => {
+            const purged = await lines(owner, { from: day(35), to: day(35) });
+            expect(purged.length).toBeGreaterThan(2);
+            expect(purged.slice(1).every((l) => l.includes('"Deleted item"'))).toBe(true);
+            expect(purged.some((l) => l.includes('"leaver"'))).toBe(true);
+            expect(await reasonOf(exportTimeEntries(owner, { filter: { from: '2004-01-01', to: '2005-01-02' }, locale: 'en' }))).toBe('TIME_RANGE');
+            expect(await lines(ownerB)).toHaveLength(1);
+            // Without PM the rows are hidden in the database itself.
+            expect(await lines(as('owner', 'OWNER', 'OWNER', A, []))).toHaveLength(1);
+        });
+
+        it('refuses more than 50,000 entries, never cut', async () => {
+            const { id } = await prisma.workItem.findFirstOrThrow({ where: { tenantId: A, title: 'Plain' }, select: { id: true } });
+            await prisma.$executeRawUnsafe(
+                `INSERT INTO pm."TimeEntry" ("id", "tenantId", "userId", "workItemId", "projectId", "workDate", "minutes", "source", "billable", "createdByUserId", "updatedAt")
+                 SELECT 'many-${SUITE}-' || g, $1, $2, $3, $4, DATE '2005-01-03' + (g % 300), 1, 'MANUAL', false, $2, now() FROM generate_series(1, 50001) g`,
+                A,
+                admin.userId,
+                id,
+                projectB,
+            );
+            const filter = { from: '2005-01-03', to: '2005-12-31' };
+            await expect(exportTimeEntries(owner, { filter, locale: 'en' })).rejects.toMatchObject({ status: 422, details: { reason: 'TIME_EXPORT_TOO_LARGE', limit: 50_000 } });
+            await prisma.timeEntry.delete({ where: { id: `many-${SUITE}-1` } });
+            const whole = await exportTimeEntries(owner, { filter, locale: 'en' });
+            expect(whole.rows).toBe(50_000);
+            expect(whole.csv.split('\n')).toHaveLength(50_001);
         });
     });
 
