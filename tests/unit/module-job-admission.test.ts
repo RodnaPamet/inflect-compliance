@@ -103,6 +103,7 @@ describe('moduleOfJobName', () => {
             'pm-automation-rule-chain-dispatch',
             'pm-automation-execution-run',
             'pm-automation-sweep',
+            'pm-automation-date-sweep',
             'pm-automation-purge',
             'pm-api-idempotency-purge',
             'pm-webhook-delivery',
