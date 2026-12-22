@@ -370,7 +370,8 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence', 'WorkItemTypeField', 'ProjectIntake',
     'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
     'IntakeFollowUp', 'IntakeBlockedSender', 'IntakeInboundEmail', 'PmNotificationPreference',
-    'RecipientList', 'RecipientListMember', 'Page', 'PageContent', 'TimeEntry', 'Mention',
+    'RecipientList', 'RecipientListMember', 'Page', 'PageContent', 'WorkItemReviewRound',
+    'WorkItemReviewStep', 'WorkItemReviewer', 'TimeEntry', 'Mention',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];
