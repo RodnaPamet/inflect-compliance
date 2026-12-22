@@ -18,6 +18,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'crypto';
 import { withTenantDb } from '@/lib/db-context';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
+import { hashInviteToken } from '@/lib/auth/invite-token';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveExternalAuditAuthority } from '@/lib/external-audit/authority';
 import {
@@ -73,7 +74,7 @@ async function seedTenant(t: string, suffix: string) {
             tenantId: t,
             email: `${TAG}-${suffix}-inv@example.test`,
             role: Role.EXTERNAL_AUDITOR,
-            token: `${TAG}-${suffix}-token`,
+            tokenHash: hashInviteToken(`${TAG}-${suffix}-token`),
             invitedById: user.id,
             expiresAt: LATER,
         },

@@ -3894,8 +3894,7 @@ model A2aPushSubscription {
   /// The peer's own token, echoed in `X-A2A-Notification-Token` so the peer can
   /// tell our pushes from anyone else's. Encrypted (Epic B manifest). NOT named
   /// `token`: the manifest encrypts a field NAME on every model outside it, and
-  /// `VerificationToken`, `TenantInvite` and `OrgInvite` are looked up by
-  /// their `token` column.
+  /// `VerificationToken` is looked up by its `token` column.
   notificationToken String?
   /// The id of the peer's TASK message that set it. Every push's RESULT
   /// receipt answers that message.

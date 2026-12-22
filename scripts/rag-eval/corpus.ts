@@ -282,7 +282,7 @@ async function createCorpusTenant(slug: string): Promise<People> {
         select: { id: true },
     });
     const invite = await createInviteToken(owner, { email: approverEmail, role: 'ADMIN' });
-    await redeemInvite({ token: invite.invite.token, userId: approverUser.id, userEmail: approverEmail });
+    await redeemInvite({ token: invite.url.slice('/invite/'.length), userId: approverUser.id, userEmail: approverEmail });
     return { tenantId, owner, approver: await memberContext(tenantId, approverUser.id) };
 }
 
