@@ -2,6 +2,7 @@
  * Client-safe shapes of the electrical design reads (Islestone module A34a;
  * Islestone's `src/lib/electrical/types.ts`, sub-phase 4.6a, same licensor).
  */
+import type { AttachmentData } from '@/lib/pm/files/attachments';
 
 /** Settings → Electrical design (decision 411): the switch and its version (`0` while no row is saved). */
 export interface ElectricalDesignSettingsData {
@@ -16,4 +17,14 @@ export interface ElectricalDesignSettingsData {
  */
 export interface CanvasKindOffer {
     electricalDesign: boolean;
+}
+
+/** An electrical design's documentation pack PDF (A34j; Islestone's decision 408), as its Tables view reads it. */
+export interface ElectricalPackPdfData {
+    /** The live PDF, read like every file of the canvas; null while none was made. */
+    pdf: AttachmentData | null;
+    /** The drawing was stored after it, or an underlay it drew, or could not draw yet, has changed. */
+    stale: boolean;
+    /** Whether the reader may ask for one now, asked on the server. */
+    viewer: { request: boolean };
 }

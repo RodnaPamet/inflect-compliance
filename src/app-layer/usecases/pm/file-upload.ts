@@ -63,7 +63,7 @@ export function cleanFileName(raw: string): string {
     return cut.length > 0 ? cut : 'file';
 }
 
-const storageOff = () => new AppError('File storage is not set up on this deployment.', 'SERVICE_UNAVAILABLE', 503, true, { reason: 'FILE_STORAGE_OFF' });
+export const storageOff = () => new AppError('File storage is not set up on this deployment.', 'SERVICE_UNAVAILABLE', 503, true, { reason: 'FILE_STORAGE_OFF' });
 export const checksUnavailable = () => new AppError('Files cannot be checked for malware right now. Try again later.', 'SERVICE_UNAVAILABLE', 503, true, { reason: 'FILE_CHECKS_UNAVAILABLE' });
 const tooMany = (limit: number) => new ConflictError(`At most ${limit} files can be attached here.`, { reason: 'TOO_MANY_ATTACHMENTS', limit });
 
