@@ -495,9 +495,13 @@ BEGIN
           AND NOT (e."eventKind" = 'RECEIPT_WITHDRAWN' AND NEW."receivedAt" IS NULL AND NEW."incomingNumber" IS NULL AND e."incomingNumber" IS NOT DISTINCT FROM OLD."incomingNumber") THEN
         RAISE EXCEPTION 'ERP_DECLARATION_FIXED: a recorded step is never rewritten';
     END IF;
-    IF NEW."attemptStatus" = 'DISPATCHING' AND OLD."attemptStatus" = 'READY' AND NEW."declarationId" IS NOT NULL
-       AND erp_declaration_disputed(d."tenantId", d."bookId", d."declarationKind", d."periodLabel") THEN
-        RAISE EXCEPTION 'ERP_DECLARATION_DISPUTED: this month''s filing is in doubt';
+    -- Asked apart: a certificate's attempt read no declaration, and naming its
+    -- fields in one condition with the test for one fails.
+    IF NEW."declarationId" IS NOT NULL THEN
+        IF NEW."attemptStatus" = 'DISPATCHING' AND OLD."attemptStatus" = 'READY'
+           AND erp_declaration_disputed(d."tenantId", d."bookId", d."declarationKind", d."periodLabel") THEN
+            RAISE EXCEPTION 'ERP_DECLARATION_DISPUTED: this month''s filing is in doubt';
+        END IF;
     END IF;
     IF NEW."certificateId" IS NOT NULL THEN
         IF NEW."attemptStatus" = 'PARTLY_ACCEPTED' THEN
