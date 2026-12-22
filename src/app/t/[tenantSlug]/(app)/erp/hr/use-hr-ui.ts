@@ -8,7 +8,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { apiGet } from '@/lib/api-client';
-import { hrSend, type HrSendResult } from '@/lib/erp/hr/send';
+import { hrSend, type HrSendResult } from './send';
 import type { HrPage } from '@/lib/erp/hr/wire';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';

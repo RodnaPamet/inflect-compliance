@@ -19,7 +19,7 @@ import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Modal } from '@/components/ui/modal';
-import { HR_STALE_REASON, type HrSendResult } from '@/lib/erp/hr/send';
+import { HR_STALE_REASON, type HrSendResult } from './send';
 import { useHrT } from './use-hr-ui';
 
 export interface HrDialogProps {
