@@ -1629,6 +1629,8 @@
   "The other work item already blocks this one.": "Другият работен елемент вече блокира този.",
   "The owner must be a member of this organization.": "Отговорникът трябва да е член на тази организация.",
   "The page changed since you read it.": "Страницата е променена, откакто сте я прочели.",
+  "The page editor service is unavailable; nothing was changed. Try again shortly.": "Услугата на редактора на страници не е достъпна; нищо не е променено. Опитайте отново след малко.",
+  "The page editor service refused the change; nothing was changed.": "Услугата на редактора на страници отказа промяната; нищо не е променено.",
   "The parent must be a node of the same hierarchy": "Родителят трябва да е възел от същата йерархия",
   "The peer's card could not be read ({0}); nothing was approved": "Картата на партньора не можа да бъде прочетена ({0}); нищо не е одобрено",
   "The peer's card could not be read, so its signing key could not be taken from it. Paste the key the peer gave you, or try again.": "Картата на партньора не можа да бъде прочетена, затова ключът му за подписване не можа да бъде взет от нея. Поставете ключа, който партньорът ви е дал, или опитайте отново.",
