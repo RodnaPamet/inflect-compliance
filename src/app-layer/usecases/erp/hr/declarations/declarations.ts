@@ -32,8 +32,9 @@ import { assertPayrollApprove, assertPayrollPrepare, lockPayrollInTx } from '../
 import { PAY_RUN_TX } from '../payroll/runs';
 import { readPayrollBookInTx, requireMonth, requireOneOf, requireReference } from '../payroll/setup';
 import { actorId } from '../records';
-import { asDeclarationRefusal, declarationDigest } from './guards';
-import { composeDeclaration, contentHashOf, declarationSourceInTx, type DeclarationMonthKey } from './sources';
+import { asDeclarationRefusal, assertStoredContent, declarationDigest } from './guards';
+import { PAY_RUN_PEOPLE_MAX } from '../payroll/inputs';
+import { composeDeclaration, contentHashOf, declarationSourceInTx, MONTH_DECLARATIONS_MAX, type DeclarationMonthKey } from './sources';
 
 export const declarationSelect = {
     id: true, bookId: true, declarationKind: true, periodLabel: true, sequence: true, declarationStatus: true, settledOutcome: true, settledAt: true, dueOn: true,
@@ -118,6 +119,8 @@ export async function prepareDeclaration(ctx: RequestContext, input: PrepareDecl
             throw new ConflictError('A declaration of this month is not settled yet. Finish it first.', { reason: 'ERP_DECLARATION_OPEN', declarationId: last.id });
         }
         if (await isDisputedInTx(db, ctx.tenantId, month)) throw disputed();
+        // What was accepted decides what is declared now.
+        await assertContentIntactInTx(db, ctx.tenantId, { bookId: book.id, declarationKind: kind, periodLabel, declarationStatus: 'APPROVED' });
         const source = await declarationSourceInTx(db, ctx.tenantId, month, { increaseBasis, permitted: permissionReference !== null }, sofiaDay(now));
         if (!source) throw new ConflictError('No approved pay run says anything about this month.', { reason: 'ERP_DECLARATION_NO_PAYROLL' });
         const made = composeDeclaration(source.compose);
@@ -168,6 +171,19 @@ export async function auditDeclaration(db: PrismaTx, ctx: RequestContext, verb: 
     });
 }
 
+/** The stored records and columns of these declarations are the ones that were prepared. */
+export async function assertContentIntactInTx(db: PrismaTx, tenantId: string, where: Prisma.ErpDeclarationWhereInput): Promise<void> {
+    const held = await db.erpDeclaration.findMany({
+        where: { ...where, tenantId }, orderBy: { sequence: 'asc' }, take: MONTH_DECLARATIONS_MAX,
+        select: {
+            recordCount: true, columnCount: true,
+            records: { select: { employmentId: true, recordCode: true, recordPayload: true, recordHash: true }, take: PAY_RUN_PEOPLE_MAX * 2 },
+            columns: { select: { columnCode: true, paymentCode: true, columnMonth: true, columnDay: true, columnPayload: true, columnHash: true }, take: 4 },
+        },
+    });
+    for (const d of held) assertStoredContent(d, d.records, d.columns);
+}
+
 /** Whether the declaration still says what its sources do. */
 export async function isCurrentInTx(db: PrismaTx, ctx: RequestContext, d: DeclarationRow, now: Date): Promise<boolean> {
     const month = monthOf(d);
@@ -200,6 +216,7 @@ export async function submitDeclaration(ctx: RequestContext, declarationId: stri
         if (replayed) return declarationReceipt(d, true);
         if (d.declarationStatus !== 'DRAFT') throw wrongStep();
         if (d.blockerCount > 0) throw new ConflictError('Settle every blocking point first, then prepare the declaration again.', { reason: 'ERP_DECLARATION_BLOCKED' });
+        await assertContentIntactInTx(db, ctx.tenantId, { id: d.id });
         if (!(await isCurrentInTx(db, ctx, d, now))) throw sourceChanged();
         const row = await moveInTx(db, ctx, d, { declarationStatus: 'PENDING_APPROVAL', submittedByUserId: actorId(ctx), submittedAt: now });
         await auditDeclaration(db, ctx, 'SUBMITTED', d.id, monthOf(d));
@@ -227,6 +244,7 @@ export async function approveDeclaration(ctx: RequestContext, declarationId: str
         const month = monthOf(d);
         if (await isDisputedInTx(db, ctx.tenantId, month)) throw disputed();
         if (d.contentHash !== input.contentHash) throw new ConflictError('These are not the figures you were shown. Read the declaration again.', { reason: 'ERP_DECLARATION_CONTENT_HASH' });
+        await assertContentIntactInTx(db, ctx.tenantId, { id: d.id });
         const accepted = [...new Set(input.acceptedWarnings)].sort();
         if (canonicalJson(accepted) !== canonicalJson(d.warningCodes)) {
             throw new ConflictError('Accept each warning by name first.', { reason: 'ERP_DECLARATION_WARNINGS_NOT_ACCEPTED', warnings: d.warningCodes });

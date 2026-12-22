@@ -31,29 +31,36 @@ export interface FiledRecord extends PlannedRecord {
 
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 
-/** Each person's record as the authority holds it. `filed` is in the order it was filed. */
-export function acceptedRecords(filed: readonly FiledRecord[]): Map<string, D1Record> {
-    const held = new Map<string, D1Record>();
+/**
+ * Each person's records as the authority holds them, one for each key: a wrong
+ * identifier stands beside the right one until its own deletion is taken.
+ * `filed` is in the order it was filed.
+ */
+export function acceptedRecords(filed: readonly FiledRecord[]): Map<string, readonly D1Record[]> {
+    const held = new Map<string, readonly D1Record[]>();
     for (const f of filed) {
         if (!f.accepted) continue;
-        if (f.recordCode === 'DELETION') held.delete(f.employmentId);
-        else held.set(f.employmentId, f.record);
+        const others = (held.get(f.employmentId) ?? []).filter((r) => !same(keyOf(r), keyOf(f.record)));
+        const now = f.recordCode === 'DELETION' ? others : [...others, f.record];
+        if (now.length > 0) held.set(f.employmentId, now);
+        else held.delete(f.employmentId);
     }
     return held;
 }
 
 /** The records still to file, by employment. */
-export function planRecords(desired: ReadonlyMap<string, D1Record>, accepted: ReadonlyMap<string, D1Record>): PlannedRecord[] {
+export function planRecords(desired: ReadonlyMap<string, D1Record>, accepted: ReadonlyMap<string, readonly D1Record[]>): PlannedRecord[] {
     const planned: PlannedRecord[] = [];
     const add = (employmentId: string, recordCode: RecordCode, record: D1Record) => planned.push({ employmentId, recordCode, record });
     for (const employmentId of [...new Set([...accepted.keys(), ...desired.keys()])].sort()) {
-        const [want, held] = [desired.get(employmentId), accepted.get(employmentId)];
-        if (!held) { if (want) add(employmentId, 'INITIAL', want); continue; }
-        if (!want) { add(employmentId, 'DELETION', held); continue; }
-        if (same(want, held)) continue;
-        if (same(keyOf(want), keyOf(held))) { add(employmentId, 'CORRECTION', want); continue; }
-        add(employmentId, 'DELETION', held);
-        add(employmentId, 'INITIAL', want);
+        const [want, held] = [desired.get(employmentId), accepted.get(employmentId) ?? []];
+        const current = want && held.find((r) => same(keyOf(want), keyOf(r)));
+        // One deletion of a person in a declaration. A second wrong key waits for the next one.
+        const wrong = held.find((r) => r !== current);
+        if (wrong) add(employmentId, 'DELETION', wrong);
+        if (!want) continue;
+        if (!current) add(employmentId, 'INITIAL', want);
+        else if (!same(want, current)) add(employmentId, 'CORRECTION', want);
     }
     return planned;
 }

@@ -7,7 +7,7 @@
 import { composeDeclaration, type ComposeInput } from '@/lib/erp/declarations/compose';
 import { ZERO_D6, type D1Record, type D6Amounts, type D6Column } from '@/lib/erp/declarations/contract';
 import { columnFreeUntil, declarationDueOn, lateAccrualDueOn, recordFreeUntil, refileDueOn } from '@/lib/erp/declarations/deadlines';
-import { acceptedColumns, planColumns, planRecords, sumD6 } from '@/lib/erp/declarations/plan';
+import { acceptedColumns, acceptedRecords, planColumns, planRecords, sumD6 } from '@/lib/erp/declarations/plan';
 import { activityCodeOf, buildRecord, contributionsOf, divideName, type RecordPerson } from '@/lib/erp/declarations/record';
 import { columnSheet, recordFields } from '@/lib/erp/declarations/sheet';
 import { runLiabilities } from '@/lib/erp/payroll/posting';
@@ -162,6 +162,20 @@ describe('after the authority answered', () => {
         expect(made.records.map((r) => [r.employmentId, r.recordCode, r.record.personId])).toEqual([['b', 'DELETION', `SYN00000${'Б'.codePointAt(0)}`], ['b', 'INITIAL', 'SYN0000099']]);
     });
 
+    it('keeps a wrong number on the list until its own deletion is taken', () => {
+        const wrong = outcome(b).record!;
+        const right = outcome(b, { ...person('Бетов'), personalIdentifier: 'SYN0000099' }).record!;
+        const took = (deletion: boolean, initial: boolean) => acceptedRecords([
+            { employmentId: 'b', recordCode: 'INITIAL', record: wrong, accepted: true },
+            { employmentId: 'b', recordCode: 'DELETION', record: wrong, accepted: deletion },
+            { employmentId: 'b', recordCode: 'INITIAL', record: right, accepted: initial },
+        ]);
+        const plan = (deletion: boolean, initial: boolean) => planRecords(new Map([['b', right]]), took(deletion, initial)).map((r) => [r.recordCode, r.record.personId]);
+        expect([plan(false, true), plan(true, false), plan(false, false), plan(true, true)]).toEqual([
+            [['DELETION', wrong.personId]], [['INITIAL', right.personId]], [['DELETION', wrong.personId], ['INITIAL', right.personId]], [],
+        ]);
+    });
+
     it('needs the authority\'s permission after the last free day', () => {
         expect(codes(composeDeclaration(month({ ...filed(['a'], true), today: '2027-05-01' })))).toEqual(['PERMISSION_NEEDED', 'OVERDUE']);
         expect(codes(composeDeclaration(month({ ...filed(['a'], true), today: '2027-05-01', permitted: true })))).toEqual(['OVERDUE']);
@@ -211,5 +225,5 @@ it('lists a record and the columns as the forms do', () => {
 it('plans nothing over the same records in another key order', () => {
     const held = recordOf(a);
     const shuffled = Object.fromEntries(Object.entries(held).reverse()) as unknown as D1Record;
-    expect(planRecords(new Map([['a', held]]), new Map([['a', shuffled]]))).toEqual([]);
+    expect(planRecords(new Map([['a', held]]), new Map([['a', [shuffled]]]))).toEqual([]);
 });
