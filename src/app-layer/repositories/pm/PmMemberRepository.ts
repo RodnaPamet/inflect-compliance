@@ -209,6 +209,11 @@ export class PmMemberRepository {
      * picker shows. Bounded; a workspace past the bound offers its first.
      */
     static async listNameable(db: PrismaTx, ctx: RequestContext) {
+        return (await PmMemberRepository.roster(db, ctx)).map((m) => m.user);
+    }
+
+    /** The same members, each with their resolved role in the module (the public API's roster, A37b). */
+    static async roster(db: PrismaTx, ctx: RequestContext) {
         const memberships = await db.tenantMembership.findMany({
             where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
             orderBy: { createdAt: 'asc' },
@@ -227,11 +232,10 @@ export class PmMemberRepository {
         });
         const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
         return memberships
-            .filter((m) => {
+            .flatMap((m) => {
                 const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
-                return role !== null && NAMEABLE_ROLES.has(role);
-            })
-            .map((m) => m.user);
+                return role !== null && NAMEABLE_ROLES.has(role) ? [{ user: m.user, role }] : [];
+            });
     }
 }
 

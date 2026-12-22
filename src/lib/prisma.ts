@@ -62,6 +62,9 @@ const DIFF_ACTIONS = new Set(['update', 'upsert']);
 // ─── Models to exclude from audit logging ───
 const EXCLUDED_MODELS = new Set([
     'AuditLog', // Prevent infinite recursion
+    // An API request's idempotency record (Islestone module A37b, its owner decision 681): hashes and an encrypted
+    // answer, kept a day. The write it records has its own entries; a claim and a release beside each would drown them.
+    'ApiIdempotentRequest',
 ]);
 
 /**

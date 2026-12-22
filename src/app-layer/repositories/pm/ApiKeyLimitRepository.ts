@@ -30,4 +30,12 @@ export class ApiKeyLimitRepository {
             select: { apiKeyId: true, projectIds: true },
         });
     }
+
+    /** The calling key and its workspace, as the public API names them to it (A37b). */
+    static async callingKey(db: PrismaTx, ctx: RequestContext, apiKeyId: string) {
+        return db.tenantApiKey.findFirst({
+            where: { id: apiKeyId, tenantId: ctx.tenantId },
+            select: { id: true, expiresAt: true, tenant: { select: { slug: true, name: true } } },
+        });
+    }
 }

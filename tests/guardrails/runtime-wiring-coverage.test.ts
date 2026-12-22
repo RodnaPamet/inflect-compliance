@@ -151,6 +151,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-automation-rule-chain-dispatch': "enqueued when an execution ends and its rule names a Next or an Otherwise rule (enqueueChainedRule)",
     'pm-automation-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
     'pm-automation-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-api-idempotency-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-goal-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',
     'crm-channel-sync': 'published from the CRM outbox by module-outbox-dispatch, one job per mailbox or calendar synchronisation a manager (or a stale calendar read) asks for',
