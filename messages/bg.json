@@ -29459,7 +29459,9 @@
         },
         "activity": {
           "commented": "коментира",
-          "stateChangedFromTo": "премести това от {from} в {to}"
+          "stateChangedFromTo": "премести това от {from} в {to}",
+          "automation": "Автоматизация: {name}",
+          "automationRuleGone": "премахнато правило"
         },
         "relation": {
           "blocks": "Блокира",
