@@ -23,6 +23,7 @@ import { useTextPage, type TextPage } from '@/components/pm/pages/editor/use-tex
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
 
+import type { CommentBridgeSlot } from '../comments/comment-bridge';
 import { usePageCollaboration, type PageCollaboration } from './use-page-collaboration';
 
 const loading = () => <Skeleton className="h-64 w-full" />;
@@ -38,7 +39,7 @@ function noteOf({ status, access, ready, otherSchema }: PageCollaboration & Pick
     return access === 'read' ? { key: 'readOnly', strong: false } : null;
 }
 
-export function PageBody({ pageId }: { pageId: string }) {
+export function PageBody({ pageId, comments }: { pageId: string; comments: CommentBridgeSlot }) {
     const t = useTranslations('modules.pm.pages.editor');
     const live = useTextPage(usePageCollaboration(pageId));
     const { doc, provider, status, access, ready } = live;
@@ -54,7 +55,7 @@ export function PageBody({ pageId }: { pageId: string }) {
                     </p>
                 ))}
             {status === 'forbidden' ? null : ready && doc && provider ? (
-                <PageEditor pageId={pageId} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
+                <PageEditor pageId={pageId} comments={comments} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
             ) : status === 'unavailable' ? (
                 <StoredPageText pageId={pageId} />
             ) : (
