@@ -7197,6 +7197,26 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (`readModuleTermAudience`, the gate file's read: released, granted, not
   revoked); a workspace that opted out hears only about the export. The
   brake does not pause notices.
+- **An organization's owner may start a module's trial; paid checkout stays
+  off** (P12.2d, `startModuleTrialAsOwner` and `readModulePlansForOrganization`
+  in `usecases/module-subscriptions.ts`, routes `/api/org/:slug/module-plans`
+  GET and `/module-plans/trials` POST, both `canManageModules`; the trial is
+  the ORG_OWNER's alone, refused to an org admin with an `ORG_AUTHZ_DENIED`
+  row). A trial is a `SANDBOX` `TRIAL_STARTED` event through the one writer,
+  audited `by: 'organization-owner'` with the owner as actor, event id
+  `owner-trial:<org>:<commandId>`: the same command replays its first answer
+  (a double click included, which re-sends at the recorded time), and the
+  same id for another offer is 409 `MODULE_TRIAL_COMMAND_REUSED`. The pure
+  `moduleTrialRefusal` (`src/lib/billing/module-trial.ts`) asks in order: an
+  Audit edition, self-hosted billing, every module of the offer granted to
+  the organization (`readOrganizationGrantedModules`), and no subscription,
+  of any state, on an offer sharing a module, so a module is tried ONCE
+  whichever offer carried it (a CRM trial then Business is refused). A trial
+  carries no seat count, and the plan-change brake pauses it.
+  `MODULE_PAID_CHECKOUT_ACTIVE` (`src/lib/billing/module-checkout-brake.ts`)
+  is `false` and the plans read reports `paidCheckout: 'OFF'`: no price, no
+  provider and no Stripe mapping exists until the paid terms (U07) are
+  approved.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
