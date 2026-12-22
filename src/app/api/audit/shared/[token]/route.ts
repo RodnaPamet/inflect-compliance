@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPackByShareToken, addShareComment } from '@/app-layer/usecases/audit-readiness';
 import { withApiErrorHandling } from '@/lib/errors/api';
@@ -5,6 +6,14 @@ import { jsonResponse } from '@/lib/api-response';
 import { API_READ_LIMIT, API_MUTATION_LIMIT } from '@/lib/security/rate-limit';
 import { enforceRateLimit, getClientIp, isRateLimitBypassed } from '@/lib/security/rate-limit-middleware';
 import { z } from 'zod';
+
+// A rate-limit scope is logged when a request is refused and is returned in the
+// 429 body, so it names the share by a digest and never by the token itself.
+// One digest per token keeps one budget per share.
+function shareScope(kind: 'read' | 'write', token: string): string {
+    const digest = createHash('sha256').update(`rate-limit-scope:${token}`).digest('hex');
+    return `audit-share-${kind}:${digest.slice(0, 16)}`;
+}
 
 // PUBLIC unauthenticated GET — the token IS the auth, and it does an
 // unbounded pack+items read per request. `withApiErrorHandling` only
@@ -14,7 +23,7 @@ import { z } from 'zod';
 function applyShareReadRateLimit(req: NextRequest, token: string): NextResponse | null {
     if (isRateLimitBypassed()) return null;
     const enforcement = enforceRateLimit(req, {
-        scope: `audit-share-read:${token}`,
+        scope: shareScope('read', token),
         config: API_READ_LIMIT,
         ip: getClientIp(req),
     });
@@ -50,7 +59,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: param
 function applyShareWriteRateLimit(req: NextRequest, token: string): NextResponse | null {
     if (isRateLimitBypassed()) return null;
     const enforcement = enforceRateLimit(req, {
-        scope: `audit-share-write:${token}`,
+        scope: shareScope('write', token),
         config: API_MUTATION_LIMIT,
         ip: getClientIp(req),
     });

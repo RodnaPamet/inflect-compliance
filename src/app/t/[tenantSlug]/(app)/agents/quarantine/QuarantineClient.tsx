@@ -114,6 +114,7 @@ const RULE_FAMILY_KEY: Readonly<Record<string, string>> = {
     'inj.answer_steering': 'answerSteering',
     'inj.ignore_previous': 'ignorePrevious',
     'inj.system_role': 'systemRole',
+    'inj.hidden_text': 'hiddenText',
     'inj.instruction_override': 'instructionOverride',
     'inj.tool_poisoning': 'toolPoisoning',
     'inj.exfil': 'exfil',

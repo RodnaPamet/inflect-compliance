@@ -21,8 +21,9 @@
  * client dashboard: a completed or cancelled audit asks nothing of anybody.
  * Reads only. Each group reads one past its cap and says how many there are.
  */
-import type { AuditStatus, Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 
+import { LIVE_AUDIT_STATUSES } from '@/lib/audit-lifecycle';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { evidenceRequestLabel } from '@/lib/audit-evidence-requests/rules';
@@ -38,7 +39,6 @@ export const MY_DAY_HORIZON_DAYS = 7;
 /** At most this many requests are listed in a group; the count says the rest. */
 export const MY_DAY_GROUP_CAP = 25;
 
-const LIVE_AUDIT_STATUSES: readonly AuditStatus[] = ['PLANNED', 'IN_PROGRESS'];
 const WITH_THE_CLIENT = ['OPEN', 'RETURNED'] as const;
 
 export interface MyDayItem {

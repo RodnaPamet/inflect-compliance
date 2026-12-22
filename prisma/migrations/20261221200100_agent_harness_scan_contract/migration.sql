@@ -1,0 +1,22 @@
+-- Agent Pay 3 — a harness scan keeps the id of the report contract it was sent under.
+--
+-- A scanner looks for payment-client libraries in agent code only from contract
+-- `inflect-agent-harness/4` on. A `/2` or `/3` scan that read the code in full saw
+-- no payment client because it did not look, and nothing stored on the scan said
+-- so. Evidence and the governance pack state "no agent was found able to pay
+-- without a declaration" only from a scan that could have found one, so the scan
+-- now says which contract it was.
+--
+-- FORWARD-ONLY, ADDITIVE: one nullable column with no default, so no row is
+-- rewritten and no lock is held for a scan. No CHECK, on purpose: the accepted ids
+-- are the verifier's list, and a contract added there must not be refused here.
+--
+-- ROLLING-DEPLOY SAFETY. A container built before this migration does not name the
+-- column, so its scans store NULL. NULL reads as "not known to have looked for
+-- payment clients", never as "looked and found none", and the next scan ingested
+-- by a new container clears it. No backfill: a stored scan keeps no copy of its
+-- contract id to read one from.
+--
+-- ROLLBACK. Redeploy the prior image; the column stays and is ignored.
+
+ALTER TABLE "AgentHarnessScan" ADD COLUMN "contract" TEXT;

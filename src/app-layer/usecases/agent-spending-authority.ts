@@ -69,6 +69,7 @@ import {
     SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND,
     SPENDING_RAILS,
     SpendingEnvelopeSchema,
+    spendingWidenedRefOf,
     wideningsOf,
     type SpendingAuthorityRefusal,
     type SpendingEnvelopeInput,
@@ -249,9 +250,6 @@ async function findRow(db: PrismaTx, ctx: RequestContext, agentId: string, rail:
     });
 }
 
-/** The widened-on-active finding's key: one per agent and rail. */
-const widenedFindingRef = (agentId: string, rail: AgentSpendingRail) => `${agentId}:${rail}`;
-
 /**
  * The HIGH finding a declaration on an ACTIVE agent raises (1.3): the agent is
  * in service with an envelope nobody else has reviewed. Opened, or reopened if
@@ -269,7 +267,7 @@ async function raiseWidenedOnActiveFinding(
         where: {
             tenantId: ctx.tenantId,
             sourceKind: SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND,
-            sourceRef: widenedFindingRef(agent.id, rail),
+            sourceRef: spendingWidenedRefOf(agent.id, rail),
             deletedAt: null,
         },
         select: { id: true, status: true },
@@ -309,7 +307,7 @@ async function raiseWidenedOnActiveFinding(
         ),
         status: 'OPEN',
         sourceKind: SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND,
-        sourceRef: widenedFindingRef(agent.id, rail),
+        sourceRef: spendingWidenedRefOf(agent.id, rail),
     });
     await logEvent(db, ctx, {
         action: 'SPENDING_AUTHORITY_FINDING_RAISED',
@@ -347,7 +345,7 @@ async function closeWidenedOnActiveFinding(
         where: {
             tenantId: ctx.tenantId,
             sourceKind: SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND,
-            sourceRef: widenedFindingRef(envelope.agentId, envelope.rail),
+            sourceRef: spendingWidenedRefOf(envelope.agentId, envelope.rail),
             status: { not: 'CLOSED' },
             deletedAt: null,
         },

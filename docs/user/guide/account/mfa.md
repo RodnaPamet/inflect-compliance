@@ -42,7 +42,7 @@ The QR code and key are shown only while you set up. **{{ui:mfa.cancelEnrollment
 
 ### Remove MFA
 
-Click **{{ui:mfa.removeMfa}}** and confirm **{{ui:mfa.removeConfirmTitle}}** The message **{{ui:mfa.removedSuccess}}** confirms it. You can set it up again at any time. You cannot remove MFA in the middle of signing in, before you have entered your code.
+Click **{{ui:mfa.removeMfa}}** and confirm **{{ui:mfa.removeConfirmTitle}}** The message **{{ui:mfa.removedSuccess}}** confirms it. You can set it up again at any time. You can remove MFA only after you have entered a code for this workspace since you signed in. If you have not, for example because you set MFA up after signing in, the page says so and offers **{{ui:mfa.enterCodeFirst}}**; enter the code your app shows, then remove it.
 
 ## What happens next
 
@@ -59,6 +59,7 @@ Click **{{ui:mfa.removeMfa}}** and confirm **{{ui:mfa.removeConfirmTitle}}** The
 | **{{ui:mfa.invalidCodeFormat}}** | The code is not six digits | Type the six digits the app shows |
 | **{{ui:mfa.invalidCodeRetry}}**, or the reason the server gave | The code was wrong or has expired | Type the code that shows now; codes change every 30 seconds |
 | **{{ui:mfa.startFailed}}** | Setup could not start | Try again |
+| **{{ui:mfa.enterCodeFirst}}** beside a message when you click **{{ui:mfa.removeMfa}}** | You have not entered a code for this workspace since you signed in | Click it, enter the code, and remove MFA again |
 | **{{ui:mfa.removeFailed}}**, or the reason the server gave | MFA was not removed | Follow the reason given |
 
 ## Related

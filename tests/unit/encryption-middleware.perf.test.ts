@@ -139,7 +139,7 @@ const { walkReadResult, walkWriteArgument } = _internals;
 interface CryptoTally {
     encryptField: number;
     decryptField: number;
-    isEncryptedValue: number;
+    isSealedEnvelope: number;
 }
 
 /**
@@ -151,10 +151,10 @@ interface CryptoTally {
  * refactored.
  */
 function withCryptoTally<T>(run: () => T): { tally: CryptoTally; value: T } {
-    const tally: CryptoTally = { encryptField: 0, decryptField: 0, isEncryptedValue: 0 };
+    const tally: CryptoTally = { encryptField: 0, decryptField: 0, isSealedEnvelope: 0 };
     const realEncryptField = encryption.encryptField;
     const realDecryptField = encryption.decryptField;
-    const realIsEncryptedValue = encryption.isEncryptedValue;
+    const realIsSealedEnvelope = encryption.isSealedEnvelope;
 
     const spies = [
         jest.spyOn(encryption, 'encryptField').mockImplementation((plaintext: string) => {
@@ -165,10 +165,12 @@ function withCryptoTally<T>(run: () => T): { tally: CryptoTally; value: T } {
             tally.decryptField += 1;
             return realDecryptField(ciphertext);
         }),
-        jest.spyOn(encryption, 'isEncryptedValue').mockImplementation((value: string | null | undefined) => {
-            tally.isEncryptedValue += 1;
-            return realIsEncryptedValue(value);
-        }),
+        jest.spyOn(encryption, 'isSealedEnvelope').mockImplementation(
+            (value: string | null | undefined): value is string => {
+                tally.isSealedEnvelope += 1;
+                return realIsSealedEnvelope(value);
+            },
+        ),
     ];
 
     try {
@@ -251,7 +253,7 @@ describe('encryption middleware — decryption work per read shape', () => {
         // once. A walk that revisits a node decrypts nothing extra (the
         // value is already plaintext) but does re-inspect it, so this is
         // the assertion that sees a double traversal.
-        expect(tally.isEncryptedValue).toBeLessThanOrEqual(RISK_FIELDS.length);
+        expect(tally.isSealedEnvelope).toBeLessThanOrEqual(RISK_FIELDS.length);
     });
 
     it('LIST — 100 rows x 2 encrypted fields costs exactly 200 decryptions', () => {
@@ -261,7 +263,7 @@ describe('encryption middleware — decryption work per read shape', () => {
         const { tally } = withCryptoTally(() => walkReadResult(rows, 'Task', NO_DEKS));
 
         expect(tally.decryptField).toBe(expected);
-        expect(tally.isEncryptedValue).toBeLessThanOrEqual(expected);
+        expect(tally.isSealedEnvelope).toBeLessThanOrEqual(expected);
         expect(rows[0].description).toBe(PLAINTEXT_SAMPLES[0]);
     });
 
@@ -272,7 +274,7 @@ describe('encryption middleware — decryption work per read shape', () => {
         // 4x the rows, 4x the work — exactly, because the count is
         // fixed by the data rather than measured off a clock.
         expect(large.tally.decryptField).toBe(small.tally.decryptField * 4);
-        expect(large.tally.isEncryptedValue).toBe(small.tally.isEncryptedValue * 4);
+        expect(large.tally.isSealedEnvelope).toBe(small.tally.isSealedEnvelope * 4);
     });
 
     it('LIST + INCLUDES — nested relations add their own fields and nothing else', () => {
@@ -300,7 +302,7 @@ describe('encryption middleware — decryption work per read shape', () => {
         const { tally } = withCryptoTally(() => walkReadResult(rows, 'Task', NO_DEKS));
 
         expect(tally.decryptField).toBe(expected);
-        expect(tally.isEncryptedValue).toBeLessThanOrEqual(expected);
+        expect(tally.isSealedEnvelope).toBeLessThanOrEqual(expected);
         // The 1000 included User nodes contributed nothing.
         expect(rows[0].comments[0].createdBy.name).toBe('plaintext');
     });
@@ -323,11 +325,11 @@ describe('encryption middleware — decryption work per read shape', () => {
         const { tally } = withCryptoTally(() => walkReadResult(rows, 'Framework', NO_DEKS));
 
         expect(tally.decryptField).toBe(0);
-        expect(tally.isEncryptedValue).toBe(0);
-        // `description` IS a manifest field name on OTHER models, so
-        // this also pins that the walk resolves fields per model rather
-        // than by name alone — mangling this row would be a data bug,
-        // not a perf one.
+        // `description` IS a manifest field name on OTHER models, so each
+        // row's one is looked at (a model outside the manifest is sealed by
+        // field name), found to be plain text, and left alone. Its
+        // requirements carry no such name and cost nothing.
+        expect(tally.isSealedEnvelope).toBe(LIST_ROWS);
         expect(rows).toStrictEqual(before);
     });
 });
@@ -362,12 +364,12 @@ describe('encryption middleware — encryption work per write shape', () => {
         expect(data.comments.createMany.data[0].createdByUserId).toBe('u-1');
     });
 
-    it('WRITE — re-walking an already-encrypted payload encrypts nothing (idempotent)', () => {
-        const data = { description: SAMPLE(0), resolution: SAMPLE(1) };
-        walkWriteArgument(data, 'Task', null);
+    it('WRITE — an object used in several places of one payload is encrypted once', () => {
+        const comment = { body: SAMPLE(0) };
+        const data = { comments: { create: [comment, comment, comment] } };
 
         const { tally } = withCryptoTally(() => walkWriteArgument(data, 'Task', null));
 
-        expect(tally.encryptField).toBe(0);
+        expect(tally.encryptField).toBe(1);
     });
 });

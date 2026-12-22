@@ -114,6 +114,13 @@ describe('the inbox page (#4643)', () => {
         expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/t/acme/policies/p1');
     });
 
+    it('offers no "Open" for a stored link that is neither an in-app path nor http(s)', async () => {
+        fetchMock.mockImplementation(async () => ok([{ ...ROW, linkUrl: 'javascript:void(0)' }]));
+        render(<NotificationsPage />);
+        expect(await screen.findByText('Acknowledge the access policy')).toBeTruthy();
+        expect(screen.queryByTestId('inbox-notification-open-n1')).toBeNull();
+    });
+
     it('makes "Open", a stand-alone 12px link, a 44px target on a touch screen (#5924)', async () => {
         render(<NotificationsPage />);
         const open = await screen.findByRole('link', { name: 'Open' });

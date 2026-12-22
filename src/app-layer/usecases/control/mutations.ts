@@ -12,6 +12,7 @@ import {
     softDeleteBlockedMessage,
 } from '@/lib/soft-delete-blockers';
 import { runInTenantContext } from '@/lib/db-context';
+import { assertActiveTenantMember } from '../../domain/tenant-member-reference';
 import { restoreEntity, purgeEntity } from '../soft-delete-operations';
 import { assertCanAdmin } from '../../policies/common';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
@@ -25,6 +26,12 @@ import { CreateControlSchema, UpdateControlSchema } from '@/lib/schemas';
 import { computeNextDueAt } from '../../utils/cadence';
 
 // ─── Create / Update ───
+
+/** A control's owner must be an active member of the tenant; see tenant-member-reference. */
+const CONTROL_OWNER_REFUSAL = {
+    code: 'INVALID_OWNER',
+    message: 'Owner must be an active member of this tenant',
+};
 
 /**
  * `data` is typed as the SCHEMA's inferred output, not a hand-written shape.
@@ -56,6 +63,7 @@ export async function createControl(
     await assertWithinLimit(ctx, 'control');
 
     const created = await runInTenantContext(ctx, async (db) => {
+        await assertActiveTenantMember(db, ctx.tenantId, data.ownerUserId, CONTROL_OWNER_REFUSAL);
         // Mint a per-tenant `CTL-N` code for custom-control creates
         // that don't supply their own code. Mirrors
         // `assetKeySequence` / `riskKeySequence` — the upsert

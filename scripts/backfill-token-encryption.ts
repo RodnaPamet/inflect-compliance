@@ -21,6 +21,9 @@
  * Safety:
  *   The script uses $executeRawUnsafe to bypass the PII middleware (which
  *   would double-encrypt). It reads via $queryRawUnsafe for the same reason.
+ *   --execute refuses to run without the deployment's own DATA_ENCRYPTION_KEY;
+ *   --allow-dev-key is for a local database whose app runs on the development
+ *   key too.
  */
 
 const { encryptField: _encryptField, decryptField: _decryptField, isEncryptedValue: _isEncryptedValue } = require('../src/lib/security/encryption');
@@ -238,6 +241,9 @@ module.exports = { needsMigration, main, BATCH_SIZE };
 // ─── Entry Point ────────────────────────────────────────────────────
 
 if (require.main === module) {
+    const args = process.argv.slice(2);
+    (require('./lib/write-target') as typeof import('./lib/write-target')).assertWriteKey(args, process.env);
+
     // Only instantiate PrismaClient when running as a standalone script
 
     const { PrismaClient } = require('@prisma/client');
@@ -245,7 +251,6 @@ if (require.main === module) {
     const { PrismaPg } = require('@prisma/adapter-pg');
     const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL ?? '' }) });
 
-    const args = process.argv.slice(2);
     const execute = args.includes('--execute');
     const nullPlaintext = args.includes('--null-plaintext');
 

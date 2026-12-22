@@ -5,6 +5,8 @@ import { editionAdmitsOrgPath, orgEditionHome } from '@/lib/edition/edition';
 import { unstable_noStore as noStore } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { auth } from '@/auth';
+import { isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
+import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
 import { getOrgServerContext } from '@/lib/server/org-context.server';
 import { orgModuleFlags } from '@/lib/server/org-modules.server';
 import { OrgProvider } from '@/lib/org-context-provider';
@@ -25,10 +27,11 @@ import { ClientProviders } from '@/components/layout/ClientProviders';
  *      `/login` here too as a defence-in-depth gate (the tenant layout
  *      pattern does the same).
  *
- *   2. `getOrgServerContext({ orgSlug, userId, ssoTenantId })` — verifies the user
+ *   2. `getOrgServerContext({ orgSlug, userId, ssoTenantId, mfa })` — verifies the user
  *      has an `OrgMembership` for this org. Throws `NotFoundError`
  *      (org slug doesn't exist) or `ForbiddenError` (user isn't a
- *      member). Both collapse to `notFound()` here so non-members get
+ *      member, or it still owes an MFA code, which goes to the
+ *      challenge). The first two collapse to `notFound()` here so non-members get
  *      the standard 404 surface — same anti-enumeration posture as
  *      the API-layer `getOrgCtx`.
  *
@@ -60,8 +63,13 @@ export default async function OrgLayout({
             orgSlug,
             userId: session.user.id,
             ssoTenantId: session.user.ssoTenantId,
+            mfa: session.user,
         });
-    } catch {
+    } catch (err) {
+        // A code still owed: the challenge, not a 404. The refusal is asked
+        // before the slug is looked up, so it says nothing about the org.
+        const challenge = isWorkspaceMfaRefusal(err) ? mfaChallengeSlug(session.user) : null;
+        if (challenge) redirect(`/t/${challenge}/auth/mfa`);
         // NotFoundError | ForbiddenError both → standard 404 surface.
         // Anti-enumeration: a non-member sees the same 404 as a
         // missing slug.

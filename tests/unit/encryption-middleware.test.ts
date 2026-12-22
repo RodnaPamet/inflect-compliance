@@ -5,9 +5,9 @@
  *   - manifest fields round-trip (plaintext → ciphertext → plaintext)
  *   - non-manifest fields are never touched
  *   - null / undefined / '' are passthrough
- *   - already-encrypted values are NOT re-encrypted (idempotent)
+ *   - a value that looks like ciphertext is sealed like any other text
  *   - legacy plaintext on read passes through (rollout-safe)
- *   - malformed ciphertext on read logs + returns raw (never throws)
+ *   - a damaged envelope on read is logged and refused
  *   - nested relation writes encrypt descendant models
  *   - included relations on reads get decrypted recursively
  */
@@ -267,11 +267,13 @@ describe('encryptDataNode', () => {
         expect(data.tenantId).toBe('tenant-1');
     });
 
-    it('is idempotent — re-encrypting a ciphertext is a no-op', () => {
-        const alreadyEncrypted = encryptField('existing ciphertext');
-        const data = { treatmentNotes: alreadyEncrypted };
+    it('seals a value that looks like ciphertext, as the text it is', () => {
+        const pasted = encryptField('existing ciphertext');
+        const data = { treatmentNotes: pasted };
         encryptDataNode(data, 'Risk', null);
-        expect(data.treatmentNotes).toBe(alreadyEncrypted);
+        expect(data.treatmentNotes).not.toBe(pasted);
+        decryptResultNode(data, 'Risk', NO_DEKS);
+        expect(data.treatmentNotes).toBe(pasted);
     });
 
     it('passes null / undefined / empty string through unchanged', () => {
@@ -324,17 +326,19 @@ describe('decryptResultNode', () => {
     });
 
     it('logs warn + THROWS on malformed ciphertext', () => {
-        // Valid prefix, gibberish payload — AES-GCM rejects it.
+        // An envelope with a changed tag — AES-GCM rejects it. (A prefix
+        // with something that is no envelope after it is text, and is
+        // returned as text; see the next test.)
         //
         // NOTE THIS IS A v1 ROW: decrypted under the global KEK, so no tenant
         // DEK is involved and `NO_DEKS` is irrelevant to the outcome. The
         // fail-closed posture therefore covers v1 corruption too, not just
         // per-tenant v2 key mismatches — a corrupt legacy row stops the read
-        // wherever it is encountered rather than passing `v1:garbage…` on to
-        // a renderer as if it were content.
-        const node: Record<string, unknown> = {
-            treatmentNotes: 'v1:garbage-that-is-not-valid-base64-or-ciphertext',
-        };
+        // wherever it is encountered rather than passing `v1:…` on to a
+        // renderer as if it were content.
+        const sealed = encryptField('sensitive');
+        const damaged = sealed.slice(0, 20) + (sealed[20] === 'A' ? 'B' : 'A') + sealed.slice(21);
+        const node: Record<string, unknown> = { treatmentNotes: damaged };
         expect(() => decryptResultNode(node, 'Risk', NO_DEKS)).toThrow(
             /failed to decrypt Risk\.treatmentNotes/,
         );
@@ -348,9 +352,19 @@ describe('decryptResultNode', () => {
         );
         // The node is left untouched — no partial write of a half-decrypted
         // row, and nothing that could be mistaken for plaintext.
-        expect(node.treatmentNotes).toBe(
-            'v1:garbage-that-is-not-valid-base64-or-ciphertext',
-        );
+        expect(node.treatmentNotes).toBe(damaged);
+    });
+
+    it('returns text that starts with a prefix but is no envelope, without a warning', () => {
+        (logger.warn as jest.Mock).mockClear();
+        const node: Record<string, unknown> = {
+            treatmentNotes: 'v1: the first version of the plan',
+            threat: 'v1:garbage-that-is-not-valid-base64-or-ciphertext',
+        };
+        const before = { ...node };
+        decryptResultNode(node, 'Risk', NO_DEKS);
+        expect(node).toEqual(before);
+        expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it('handles null / empty gracefully', () => {
@@ -528,8 +542,8 @@ describe('walkReadResult — end-to-end decrypt', () => {
             comments: [
                 {
                     body: encryptField('mid'),
-                    nestedExtra: {
-                        body: encryptField('deep'),
+                    task: {
+                        resolution: encryptField('deep'),
                     },
                 },
             ],
@@ -537,12 +551,9 @@ describe('walkReadResult — end-to-end decrypt', () => {
         walkReadResult(node, 'Task', NO_DEKS);
         expect(node.description).toBe('top');
         expect(node.comments[0].body).toBe('mid');
-        // The nestedExtra node is walked via the fan-out path.
-        // Since `TaskComment` is in the manifest with `body`, the
-        // nested body also gets decrypted.
-        expect(
-            (node.comments[0].nestedExtra as { body: string }).body,
-        ).toBe('deep');
+        // Each level is opened by the fields of the model the relation
+        // points at.
+        expect(node.comments[0].task.resolution).toBe('deep');
     });
 
     it('handles null / undefined / empty result shapes', () => {

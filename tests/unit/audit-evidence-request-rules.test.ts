@@ -10,6 +10,8 @@ import {
     evidenceRequestLabel,
     linkRefusal,
     maySeeEvidenceRequest,
+    NEVER_SENT_WHERE,
+    neverSent,
     offeredActions,
     peopleRefusal,
     transitionRefusal,
@@ -120,14 +122,42 @@ describe('who acts', () => {
 });
 
 describe('seeing a request', () => {
-    it('a draft is seen only by fieldwork holders; anything else by every audit reader', () => {
-        expect(maySeeEvidenceRequest(auditor, 'DRAFT')).toBe(true);
-        expect(maySeeEvidenceRequest(viewer('EDITOR', 'x'), 'DRAFT')).toBe(true);
-        expect(maySeeEvidenceRequest(reader, 'DRAFT')).toBe(false);
-        expect(maySeeEvidenceRequest(viewer('AI_ADMIN', 'x'), 'DRAFT')).toBe(false);
-        for (const s of EVIDENCE_REQUEST_STATUSES.filter((x) => x !== 'DRAFT')) {
-            expect(maySeeEvidenceRequest(reader, s)).toBe(true);
+    const OPENED = new Date('2026-12-01T09:00:00.000Z');
+    const draft = { status: 'DRAFT', openedAt: null } as const;
+    const cancelledDraft = { status: 'CANCELLED', openedAt: null } as const;
+
+    it('a draft is seen only by fieldwork holders; anything sent by every audit reader', () => {
+        expect(maySeeEvidenceRequest(auditor, draft)).toBe(true);
+        expect(maySeeEvidenceRequest(viewer('EDITOR', 'x'), draft)).toBe(true);
+        expect(maySeeEvidenceRequest(reader, draft)).toBe(false);
+        expect(maySeeEvidenceRequest(viewer('AI_ADMIN', 'x'), draft)).toBe(false);
+        for (const status of EVIDENCE_REQUEST_STATUSES.filter((x) => x !== 'DRAFT')) {
+            expect(maySeeEvidenceRequest(reader, { status, openedAt: OPENED })).toBe(true);
         }
+    });
+
+    it('cancelling a draft does not publish it, and cancelling a sent request does not hide it', () => {
+        expect(maySeeEvidenceRequest(auditor, cancelledDraft)).toBe(true);
+        expect(maySeeEvidenceRequest(reader, cancelledDraft)).toBe(false);
+        expect(maySeeEvidenceRequest(reader, { status: 'CANCELLED', openedAt: OPENED })).toBe(true);
+        // A page holds the time as text.
+        expect(maySeeEvidenceRequest(reader, { status: 'CANCELLED', openedAt: OPENED.toISOString() })).toBe(true);
+    });
+
+    it('never sent is a draft or a cancelled draft, in the rule and in the database’s where alike', () => {
+        for (const status of EVIDENCE_REQUEST_STATUSES) {
+            for (const openedAt of [null, OPENED]) {
+                const byWhere = NEVER_SENT_WHERE.OR.some(
+                    (w) => w.status === status && (!('openedAt' in w) || w.openedAt === openedAt),
+                );
+                expect([status, openedAt, neverSent({ status, openedAt })]).toEqual([status, openedAt, byWhere]);
+            }
+        }
+        expect(neverSent(draft)).toBe(true);
+        expect(neverSent(cancelledDraft)).toBe(true);
+        expect(neverSent({ status: 'CANCELLED', openedAt: OPENED })).toBe(false);
+        // Only a cancelled request is judged by whether it was opened.
+        expect(neverSent({ status: 'OPEN', openedAt: null })).toBe(false);
     });
 
     it('a viewer without audits.view sees none', () => {
@@ -135,7 +165,7 @@ describe('seeing a request', () => {
             ...reader,
             appPermissions: { ...getPermissionsForRole('READER'), audits: { ...getPermissionsForRole('READER').audits, view: false } },
         };
-        expect(maySeeEvidenceRequest(noView, 'OPEN')).toBe(false);
+        expect(maySeeEvidenceRequest(noView, { status: 'OPEN', openedAt: OPENED })).toBe(false);
     });
 });
 
