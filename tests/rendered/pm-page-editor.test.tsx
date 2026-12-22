@@ -49,7 +49,7 @@ function mount(editable = true) {
     const doc = new Y.Doc();
     const awareness = new Awareness(doc);
     const provider = { awareness } as unknown as HocuspocusProvider;
-    const view = render(<PageEditor pageId="pg-1" doc={doc} provider={provider} editable={editable} />);
+    const view = render(<PageEditor pageId="pg-1" comments={{}} doc={doc} provider={provider} editable={editable} />);
     return { doc, awareness, provider, ...view };
 }
 
@@ -100,7 +100,7 @@ describe('the page editor', () => {
         await waitFor(() => expect(el).toHaveTextContent('Read me'));
         expect(el).toHaveAttribute('contenteditable', 'false');
         expect(screen.queryByRole('toolbar')).toBeNull();
-        rerender(<PageEditor pageId="pg-1" doc={doc} provider={provider} editable />);
+        rerender(<PageEditor pageId="pg-1" comments={{}} doc={doc} provider={provider} editable />);
         await waitFor(() => expect(el).toHaveAttribute('contenteditable', 'true'));
         expect(screen.getByRole('toolbar')).toBeInTheDocument();
     });
