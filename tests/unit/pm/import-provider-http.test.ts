@@ -11,7 +11,9 @@
  *   - an attachment follows exactly one redirect, only to the media origin, without
  *     the source's credential; a second redirect or another host is refused, and a
  *     body past the bound is refused with its file removed;
- *   - a refused credential, a throttle and a server error are classified.
+ *   - a refused credential, a throttle and a server error are classified;
+ *   - Linear is one address for its answers and one host for its files, whose size
+ *     is asked by a file's first byte and which redirect nowhere (A40a).
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -198,5 +200,56 @@ describe('downloadFromSource: the media hop', () => {
         const streamed = target();
         await expect(http.downloadFromSource(`${SITE}/a/1`, {}, streamed, BigInt(25))).rejects.toMatchObject({ name: 'ImportDownloadTooLargeError' });
         expect(fs.existsSync(streamed)).toBe(false);
+    });
+});
+
+describe("Linear's API and its files", () => {
+    const API = 'https://api.linear.app/graphql';
+    const FILE = 'https://uploads.linear.app/org/a/b';
+    const key = { Authorization: 'lin_api_x' };
+
+    it('are one address and one host, each only for what it is', async () => {
+        const { http } = await load();
+        expect([API, FILE, 'https://api.linear.app/oauth/token', `${API}?q=1`, 'https://uploads.linear.app.evil.test/a', 'http://uploads.linear.app/a', 'https://linear.app/x'].map(http.importOriginOf)).toEqual(['linear', 'linearFiles', null, null, null, null, null]);
+        await expect(http.importRequest(FILE, { method: 'GET', headers: key })).rejects.toMatchObject({ code: 'HOST_NOT_ALLOWED' });
+        await expect(http.downloadFromSource(API, key, '/nowhere', BigInt(1))).rejects.toMatchObject({ code: 'HOST_NOT_ALLOWED' });
+        await expect(http.fileSizeAtSource(`${SITE}/a/1`, key)).rejects.toMatchObject({ code: 'HOST_NOT_ALLOWED' });
+        expect(sent).toEqual([]);
+    });
+
+    it('a 400 is answered with its body, any other refusal thrown', async () => {
+        const { http, errors } = await load();
+        transport = async () => json({ errors: [] }, 400, { 'retry-after': '3' });
+        expect(await http.importRequest(API, { method: 'POST', body: '{}' })).toEqual({ status: 400, json: { errors: [] }, retryAfterMs: 3_000 });
+        await expect(http.importRequest(`${SITE}/x`, { method: 'GET' })).rejects.toMatchObject({ name: 'ImportSourceHttpError', status: 400 });
+        transport = async () => json({}, 401);
+        await expect(http.importRequest(API, { method: 'POST', body: '{}' })).rejects.toBeInstanceOf(errors.IntegrationAuthError);
+    });
+
+    it("a file's size is what the answer says it is, and null for a file not given, moved or without one", async () => {
+        const { http, errors } = await load();
+        const sizeOf = async (status: number, headers: Record<string, string> = {}) => {
+            transport = async () => new Response(null, { status, headers });
+            return http.fileSizeAtSource(FILE, key);
+        };
+        expect([
+            await sizeOf(206, { 'content-range': 'bytes 0-0/2048' }),
+            await sizeOf(200, { 'content-length': '77' }),
+            await sizeOf(416, { 'content-range': 'bytes */0' }),
+            await sizeOf(206, { 'content-range': 'bytes 0-0/*' }),
+            await sizeOf(404),
+            await sizeOf(403),
+            await sizeOf(302, { location: 'https://evil.test/x' }),
+        ]).toEqual([2048, 77, 0, null, null, null, null]);
+        expect(sent.map((s) => [new URL(s.url).host, s.headers.get('range')])).toEqual(Array.from({ length: 7 }, () => ['uploads.linear.app', 'bytes=0-0']));
+        await expect(sizeOf(401)).rejects.toBeInstanceOf(errors.IntegrationAuthError);
+        await expect(sizeOf(500)).rejects.toMatchObject({ status: 500 });
+    });
+
+    it("a file that redirects is not followed, to Atlassian's media origin neither", async () => {
+        const { http } = await load();
+        transport = async () => new Response(null, { status: 302, headers: { location: `${MEDIA}/file/1` } });
+        await expect(http.downloadFromSource(FILE, key, '/nowhere', BigInt(10))).rejects.toMatchObject({ code: 'REDIRECT_REFUSED' });
+        expect(sent).toHaveLength(1);
     });
 });

@@ -359,7 +359,7 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
         'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',
     ImportSource:
-        "credentialEncrypted is the email and API token a workspace gave for a Jira site (Islestone module A39d), sent to Jira as they are: no page shows either, and " +
+        "credentialEncrypted is the email and API token a workspace gave for a Jira site (Islestone module A39d), or its key for Linear (A40a), sent there as they are: no page shows one, and " +
         "changing one would break the sign-in. The source's label is plain text, sanitised in usecases/pm/import-source.ts.",
     ImportStagedEntity:
         "payloadEncrypted is one row exactly as the file held it (Islestone module A39a), read by the import, by the refused rows' page as text and by their CSV, " +

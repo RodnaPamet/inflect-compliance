@@ -35261,6 +35261,7 @@
           "ATTACHMENTS_OFF": "Attachments are off in this workspace",
           "ATTACHMENTS_FULL": "The item already holds 200 attachments",
           "TOO_MANY_ATTACHMENTS": "An item filled up with attachments since the check",
+          "FILE_UNAVAILABLE": "A file the source did not give, or did not give the size of",
           "FILE_EMPTY": "An empty file",
           "FILE_TOO_LARGE": "A file over the workspace's limit",
           "FILE_LIMIT_REACHED": "The workspace's file storage is full",

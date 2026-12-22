@@ -121,6 +121,21 @@ export function suggestByName(values: readonly string[], live: ReadonlyArray<{ v
     return Object.fromEntries(values.flatMap((v) => (byName.has(foldValue(v)) ? [[foldValue(v), byName.get(foldValue(v))!]] : [])));
 }
 
+/** Suggested states for a tracker's statuses: the same name, else the first state of the categories its own kind prefers. */
+export function suggestStates<S extends { id: string; name: string }>(
+    statuses: readonly S[],
+    states: ReadonlyArray<{ id: string; name: string; category: string }>,
+    prefer: (status: S) => readonly string[],
+): Record<string, string> {
+    const byName = new Map(states.map((s) => [foldValue(s.name), s.id]));
+    const out: Record<string, string> = {};
+    for (const s of statuses) {
+        const hit = byName.get(foldValue(s.name)) ?? prefer(s).map((c) => states.find((st) => st.category === c)?.id).find(Boolean);
+        if (hit) out[s.id] = hit;
+    }
+    return out;
+}
+
 /**
  * Suggested targets for headers (decision 739): Jira's and Linear's own export
  * headers, English and Bulgarian. A header seen twice keeps a repeatable

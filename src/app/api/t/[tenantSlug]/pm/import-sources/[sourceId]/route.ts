@@ -1,6 +1,6 @@
 /**
  * Remove a connected source: its credential is destroyed at once. Open while
- * `PM_IMPORT_JIRA` is closed, so a stored credential can always be removed.
+ * the source's own switch is closed, so a stored credential can always be removed.
  *
  * (Islestone module A39d; Islestone's route of the same path, same licensor.)
  * Under `pm_admin.manage`, a signed-in person's; a 404 while the deployment's

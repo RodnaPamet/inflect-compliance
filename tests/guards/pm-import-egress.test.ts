@@ -31,7 +31,7 @@ const IMPORT_PATHS = [
 ];
 const HTTP_MODULE = 'src/app-layer/integrations/providers/pm-import/provider-http.ts';
 const FETCH_CALL = /\b\w*fetch\s*\(/gi;
-const SENDERS = ['importRequest', 'downloadFromSource'];
+const SENDERS = ['importRequest', 'downloadFromSource', 'fileSizeAtSource'];
 
 interface Source {
     rel: string;
@@ -84,6 +84,7 @@ describe("the PM module's import egress", () => {
             'async function send(url, init) { return safeFetch(url, init); }',
             'export async function importRequest(url, init) { const k = importOriginOf(url); if (!k) throw 1; return send(url, init); }',
             "export async function downloadFromSource(url, h, t, m) { if (!importOriginOf(url)) throw 1; try { return await send(url, {}); } catch (e) { if (importOriginOf(e.location) !== 'media') throw 1; return send(e.location, {}); } }",
+            "export async function fileSizeAtSource(url, h) { if (importOriginOf(url) !== 'linearFiles') throw 1; return send(url, h); }",
         ].join('\n');
         const at = (rel: string, text: string): Source[] => [{ rel, text }];
         expect(strays(at(HTTP_MODULE, GOOD))).toEqual([]);
@@ -91,6 +92,7 @@ describe("the PM module's import egress", () => {
             GOOD.replace('const k = importOriginOf(url); if (!k) throw 1; return send(url, init);', 'const r = await send(url, init); importOriginOf(url); return r;'),
             GOOD.replace("if (importOriginOf(e.location) !== 'media') throw 1; ", ''),
             GOOD.replace('async function send', 'export async function send'),
+            GOOD.replace("if (importOriginOf(url) !== 'linearFiles') throw 1; ", ''),
             `${GOOD}\nexport const again = () => fetch(u);`,
             '',
         ]) {

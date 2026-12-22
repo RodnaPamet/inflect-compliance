@@ -20,23 +20,12 @@
  * (`tests/unit/pm/import-adf-fuzz.test.ts` holds that it always accepts it).
  */
 import type { ItemTextDocument, ItemTextMark, ItemTextNode } from '@/lib/pm/item-text';
-import { isAllowedPageUri } from '@/lib/pm/link-uri';
 
-/**
- * The href an imported link may keep, or null. The module's link rule admits a
- * same-origin path (`/…`) and `tel:`, but a path in Jira's text is relative to
- * the Jira site, so kept as a link it would point into this workspace; a link from
- * an import is kept only on an absolute `http`, `https` or `mailto` address,
- * and anything else stays as its text.
- */
-export function importedLinkHref(raw: string): string | null {
-    const href = raw.trim();
-    if (!href || href.length > 2_000 || !isAllowedPageUri(href)) return null;
-    return /^(?:https?|mailto):/i.test(href) ? href : null;
-}
+import { clean, codeBlock, documentOf, IMPORT_TEXT_LIMITS, importedLinkHref, ImportTextBudget, orderedMarks, paragraph, textNode, textParagraph } from './import-text';
 
-/** The converter's own bounds, under item text's (10,000 nodes, 100,000 characters of JSON, 16 levels). */
-export const ADF_LIMITS = { maxNodes: 8_000, maxJsonChars: 80_000, maxListDepth: 5, maxInputDepth: 64, maxTextChars: 30_000, maxLines: 2_000 } as const;
+export { importedLinkHref } from './import-text';
+
+export const ADF_LIMITS = IMPORT_TEXT_LIMITS;
 
 export interface AdfConversion {
     document: ItemTextDocument | null;
@@ -58,53 +47,6 @@ function childrenOf(node: Obj): Obj[] {
 function str(v: unknown): string {
     return typeof v === 'string' ? v : '';
 }
-
-/** Control characters (but tab and newline) never reach item text. */
-function clean(text: string): string {
-    return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u2028\u2029]/g, '');
-}
-
-/**
- * What the output may still hold: nodes and JSON characters under item
- * text's caps, and 30,000 characters of text on 2,000 lines.
- */
-class Budget {
-    nodes = 0;
-    chars = 0;
-    text = 0;
-    lines = 0;
-    cut = false;
-    take(nodes: number, chars: number): boolean {
-        if (this.nodes + nodes > ADF_LIMITS.maxNodes || this.chars + chars > ADF_LIMITS.maxJsonChars) {
-            this.cut = true;
-            return false;
-        }
-        this.nodes += nodes;
-        this.chars += chars;
-        return true;
-    }
-    /** A line (a block or a break): refused, and the rest cut, past the last line. */
-    line(n = 1): boolean {
-        if (this.lines + n > ADF_LIMITS.maxLines) {
-            this.cut = true;
-            return false;
-        }
-        this.lines += n;
-        return true;
-    }
-    /** How much of `text` fits the text that is left; a shorter text cuts the rest. */
-    textOf(text: string): string {
-        const left = ADF_LIMITS.maxTextChars - this.text;
-        if (text.length > left) {
-            this.cut = true;
-            text = text.slice(0, Math.max(0, left));
-        }
-        this.text += text.length;
-        return text;
-    }
-}
-
-const MARK_ORDER = ['link', 'bold', 'code', 'italic', 'strike'] as const;
 
 /** ADF marks as item text's, in the schema's order; code alone when present. */
 function marksOf(node: Obj): ItemTextMark[] {
@@ -133,11 +75,7 @@ function marksOf(node: Obj): ItemTextMark[] {
                 break;
         }
     }
-    if (out.has('code')) {
-        const link = out.get('link');
-        return link ? [link, { type: 'code' }] : [{ type: 'code' }];
-    }
-    return MARK_ORDER.flatMap((k) => (out.has(k) ? [out.get(k)!] : []));
+    return orderedMarks(out);
 }
 
 /** Plain text of a node and everything below it (for tables, cards and the like). */
@@ -194,19 +132,8 @@ function mediaText(node: Obj): string {
     return name ? `[${kind}: ${name}]` : `[${kind}]`;
 }
 
-/** A text node, cut to what is left of the text budget. */
-function textNode(text: string, marks: ItemTextMark[], b: Budget): ItemTextNode | null {
-    const cleaned = clean(text);
-    if (!cleaned) return null;
-    const t = b.textOf(cleaned);
-    if (!t) return null;
-    const chars = t.length + 40 + marks.length * 30;
-    if (!b.take(1, chars)) return null;
-    return marks.length > 0 ? { type: 'text', text: t, marks } : { type: 'text', text: t };
-}
-
 /** Inline content of a paragraph-like node. */
-function inlineOf(node: Obj, b: Budget, depth: number): ItemTextNode[] {
+function inlineOf(node: Obj, b: ImportTextBudget, depth: number): ItemTextNode[] {
     const out: ItemTextNode[] = [];
     const push = (n: ItemTextNode | null) => {
         if (n) out.push(n);
@@ -250,18 +177,8 @@ function inlineOf(node: Obj, b: Budget, depth: number): ItemTextNode[] {
     return out;
 }
 
-function paragraph(content: ItemTextNode[], b: Budget): ItemTextNode | null {
-    if (!b.line() || !b.take(1, 30)) return null;
-    return content.length > 0 ? { type: 'paragraph', content } : { type: 'paragraph' };
-}
-
-function textParagraph(text: string, b: Budget): ItemTextNode | null {
-    const t = textNode(text, [], b);
-    return t ? paragraph([t], b) : null;
-}
-
 /** A list item: its first child a paragraph (item text's `paragraph block*`). */
-function listItem(node: Obj, b: Budget, depth: number, listDepth: number): ItemTextNode | null {
+function listItem(node: Obj, b: ImportTextBudget, depth: number, listDepth: number): ItemTextNode | null {
     const inner = blocksOf(childrenOf(node), b, depth + 1, listDepth);
     if (b.cut && inner.length === 0) return null;
     const content = inner[0]?.type === 'paragraph' ? inner : [{ type: 'paragraph' } as ItemTextNode, ...inner];
@@ -269,7 +186,7 @@ function listItem(node: Obj, b: Budget, depth: number, listDepth: number): ItemT
     return { type: 'listItem', content };
 }
 
-function list(node: Obj, ordered: boolean, b: Budget, depth: number, listDepth: number): ItemTextNode[] {
+function list(node: Obj, ordered: boolean, b: ImportTextBudget, depth: number, listDepth: number): ItemTextNode[] {
     const items = childrenOf(node).filter((c) => c.type === 'listItem' || c.type === 'taskItem' || c.type === 'decisionItem');
     if (listDepth >= ADF_LIMITS.maxListDepth) {
         // Deeper lists than item text shows well: their text as paragraphs.
@@ -296,7 +213,7 @@ function list(node: Obj, ordered: boolean, b: Budget, depth: number, listDepth: 
     return [{ type: 'bulletList', content: out }];
 }
 
-function table(node: Obj, b: Budget, depth: number): ItemTextNode[] {
+function table(node: Obj, b: ImportTextBudget, depth: number): ItemTextNode[] {
     const out: ItemTextNode[] = [];
     for (const row of childrenOf(node)) {
         if (b.cut) break;
@@ -308,7 +225,7 @@ function table(node: Obj, b: Budget, depth: number): ItemTextNode[] {
 }
 
 /** Blocks of a container: what item text holds kept, the rest as its blocks or text. */
-function blocksOf(nodes: Obj[], b: Budget, depth: number, listDepth: number): ItemTextNode[] {
+function blocksOf(nodes: Obj[], b: ImportTextBudget, depth: number, listDepth: number): ItemTextNode[] {
     const out: ItemTextNode[] = [];
     if (depth > ADF_LIMITS.maxInputDepth) return out;
     for (const n of nodes) {
@@ -341,19 +258,8 @@ function blocksOf(nodes: Obj[], b: Budget, depth: number, listDepth: number): It
                 out.push(...list(n, true, b, depth, listDepth));
                 break;
             case 'codeBlock': {
-                const raw = clean(childrenOf(n).map((c) => str(c.text)).join(''));
-                // The code's lines count against the 2,000 lines, and what does not fit is cut.
-                const lineList = raw.split('\n');
-                const room = ADF_LIMITS.maxLines - b.lines;
-                const fitting = lineList.length > room ? lineList.slice(0, Math.max(0, room)).join('\n') : raw;
-                if (lineList.length > room) b.cut = true;
-                if (room <= 0 || !b.line(Math.min(lineList.length, room))) break;
-                const text = b.textOf(fitting);
-                const lang = isObj(n.attrs) ? str(n.attrs.language).replace(/[^a-z0-9+#.-]/gi, '').slice(0, 30) : '';
-                if (!b.take(2, text.length + 80)) break;
-                const block: ItemTextNode = { type: 'codeBlock', ...(lang ? { attrs: { language: lang } } : {}) };
-                if (text) block.content = [{ type: 'text', text }];
-                out.push(block);
+                const block = codeBlock(childrenOf(n).map((c) => str(c.text)).join(''), isObj(n.attrs) ? str(n.attrs.language) : '', b);
+                if (block) out.push(block);
                 break;
             }
             case 'rule':
@@ -411,13 +317,10 @@ function blocksOf(nodes: Obj[], b: Budget, depth: number, listDepth: number): It
  * A string (Jira's version 2 bodies) is read as plain text by the caller.
  */
 export function adfToItemText(input: unknown): AdfConversion {
-    const b = new Budget();
+    const b = new ImportTextBudget();
     if (!isObj(input) || input.type !== 'doc') return { document: null, cut: false };
     const blocks = blocksOf(childrenOf(input), b, 0, 0);
-    const meaningful = blocks.some(function has(n: ItemTextNode): boolean {
-        return (n.type === 'text' && (n.text ?? '').trim().length > 0) || n.type === 'codeBlock' || n.type === 'horizontalRule' || (n.content ?? []).some(has);
-    });
-    return { document: meaningful ? { type: 'doc', content: blocks } : null, cut: b.cut };
+    return { document: documentOf(blocks), cut: b.cut };
 }
 
 /** An ADF document's plain text (for a comment's or change's summary), cut to `max` characters. */

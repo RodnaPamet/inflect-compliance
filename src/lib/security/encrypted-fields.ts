@@ -243,8 +243,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     WorkImport: ['scopeEncrypted', 'mappingEncrypted'],
     ImportStagedEntity: ['payloadEncrypted'],
     ImportPersonMatch: ['displayNameEncrypted'],
-    //  A connected Jira site's email and API token, read only to make a request
-    //  (A39d), and a change the source recorded: names and values of an issue.
+    //  A connected Jira site's email and API token (A39d) or a Linear key (A40a),
+    //  read only to make a request, and a change the source recorded: names and values of an issue.
     ImportSource: ['credentialEncrypted'],
     ImportedChange: ['changeEncrypted'],
 
