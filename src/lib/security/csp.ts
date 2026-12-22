@@ -33,6 +33,8 @@
  *   - script-src dev: 'unsafe-eval' required for Next.js HMR/Fast Refresh eval().
  */
 
+import { env } from '@/env-client';
+
 // Edge-compatible crypto — works in both Node.js and Edge Runtime
 function getRandomBytes(size: number): Uint8Array {
     if (typeof globalThis.crypto?.getRandomValues === 'function') {
@@ -52,6 +54,16 @@ export function generateNonce(): string {
     const bytes = getRandomBytes(16);
     // Edge-compatible base64 encoding
     return btoa(String.fromCharCode(...bytes));
+}
+
+/**
+ * The PM module's collaboration server (Islestone module A25), when a build
+ * names its own address for it. A deployed image does not: the editor connects
+ * to `wss://<this host>/collab`, which `'self'` already covers (CSP Level 3:
+ * a secure upgrade of the page's own scheme on its own host matches).
+ */
+function collabSources(): string[] {
+    return env.NEXT_PUBLIC_COLLAB_URL ? [new URL(env.NEXT_PUBLIC_COLLAB_URL).origin] : [];
 }
 
 // ─── Directive types ────────────────────────────────────────────────
@@ -181,6 +193,7 @@ export function buildCspHeader(nonce: string, isDev = false): string {
             'https:',
             // In dev, allow HMR WebSocket
             ...(isDev ? ['ws://localhost:*', 'ws://127.0.0.1:*'] : []),
+            ...collabSources(),
         ],
         'object-src': ["'none'"],
         'base-uri': ["'self'"],

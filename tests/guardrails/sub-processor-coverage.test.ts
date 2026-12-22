@@ -156,6 +156,7 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // our own compose network. No third party is named or reached.
     COLLAB_PORT: 'The WebSocket port our own PM collaboration server binds inside the compose network (Islestone module A25). Inbound only; it names no external service.',
     COLLAB_INTERNAL_PORT: 'The private port of that same server: our own signed writes and its healthcheck. Inbound only; it names no external service.',
+    NEXT_PUBLIC_COLLAB_URL: 'Where a browser reaches that same server when no Caddy stands in front (local development). Unset in every deployed image; our own process, so there is no processor.',
     COLLAB_INTERNAL_URL: 'Where our app reaches that private port, a service name on our own compose network. Nothing leaves the deployment, so there is no processor.',
     // #1309 NVD CVE feed — NIST's PUBLIC vulnerability database. We PULL
     // CVE data from it; no customer/personal data is ever sent to NVD, so
