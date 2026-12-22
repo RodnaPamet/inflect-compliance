@@ -194,6 +194,16 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM initiative' }),
     [`${T}/pm/projects/[projectKey]/pages`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/checklists/[checklistId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM checklist' }),
+    [`${T}/pm/checklists/records/[recordId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM checklist record' }),
+    [`${T}/pm/projects/[projectKey]/checklists`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/projects/[projectKey]/checklists/new`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/projects/[projectKey]/checklists/records`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
     [`${T}/admin/pm/teams/[teamId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team' }),
     [`${T}/admin/pm/work-item-types/[typeId]`]: async () =>
