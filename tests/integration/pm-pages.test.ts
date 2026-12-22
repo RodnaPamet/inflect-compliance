@@ -17,7 +17,9 @@
  *     read-only, and who may do what;
  *   - delete as a group, restore through its root and under a live parent
  *     only, the Deleted list, the purge past the window, the rebalance;
- *   - thirty tree writes at once, and two pages moved under each other.
+ *   - thirty tree writes at once, and two pages moved under each other;
+ *   - what the browser's pages read on the server (A24b): a tree, a page and
+ *     the trees it may move to, and the 404s.
  *
  * Islestone's `tests/integration/pages.test.ts` and
  * `concurrency/page-tree.test.ts`, same licensor, on the module's tables,
@@ -51,6 +53,17 @@ import {
 } from '@/app-layer/usecases/pm/page';
 import { PAGE_PURGE_DAYS, purgeWorkspacePages, rebalanceWorkspacePageSortKeys } from '@/app-layer/usecases/pm/page-purge';
 import { PAGE_TREE_WRITES_PER_WORKSPACE } from '@/app-layer/usecases/pm/page-tree-lock';
+import { pagePageContext, pageTreePageContext } from '@/lib/pm/server/page-pages.server';
+
+// The page readers resolve their context from the session; here a test names it.
+let mockCtx: unknown;
+jest.mock('@/app-layer/context', () => ({ ...jest.requireActual('@/app-layer/context'), getTenantCtx: async () => mockCtx }));
+jest.mock('next/navigation', () => ({
+    ...jest.requireActual('next/navigation'),
+    notFound: () => {
+        throw new Error('NEXT_NOT_FOUND');
+    },
+}));
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -517,6 +530,48 @@ describeFn('the PM pages and their tree', () => {
                 reason(movePage(member(), b.id, { projectId: null, parentId: a.id })),
             ]);
             expect(reasons.sort()).toEqual(['PAGE_WOULD_CYCLE', 'written']);
+        });
+    });
+
+    describe("the browser's pages (A24b)", () => {
+        it('a tree by its project key with the writes it offers, and the trees a page may move to', async () => {
+            const live = await createProject(as('owner', 'OWNER'), { teamId, name: 'Shown', keyPrefix: 'SHW' });
+            const old = await createProject(as('owner', 'OWNER'), { teamId, name: 'Archived', keyPrefix: 'OLD' });
+            await createPage(member(), { projectId: live.id, title: 'Shown page' });
+            await createPage(member(), { projectId: old.id, title: 'Old page' });
+            await setProjectArchived(as('owner', 'OWNER'), old.id, true);
+
+            mockCtx = member();
+            const tree = await pageTreePageContext(A, 'shw', 'Workspace pages');
+            expect(tree.scope).toMatchObject({ kind: 'project', projectId: live.id, keyPrefix: 'SHW', archived: false });
+            expect(tree.children.pages.map((p) => p.title)).toEqual(['Shown page']);
+            expect(tree.affordances).toEqual({ view: true, create: true, edit: true, delete: true });
+            expect(tree.trees[0]).toEqual({ key: { kind: 'workspace' }, label: 'Workspace pages' });
+            expect(tree.trees).toContainEqual({ key: { kind: 'project', projectId: live.id }, label: 'Shown (SHW)' });
+            expect(tree.trees.map((t) => t.label)).not.toContain('Archived (OLD)');
+
+            // An archived project's pages are read, with no write offered.
+            const archived = await pageTreePageContext(A, 'OLD', 'Workspace pages');
+            expect(archived.scope).toMatchObject({ kind: 'project', archived: true });
+            expect(archived.children.pages.map((p) => p.title)).toEqual(['Old page']);
+            expect(archived.affordances).toEqual({ view: true, create: false, edit: false, delete: false });
+
+            expect((await pageTreePageContext(A, null, 'Workspace pages')).scope).toEqual({ kind: 'workspace' });
+        });
+
+        it('a page with its tree; a viewer is offered no write; unknown, deleted and refused are the 404 page', async () => {
+            const page = await createPage(member(), { projectId, title: 'Opened' });
+            mockCtx = viewer();
+            const seen = await pagePageContext(A, page.id, 'Workspace pages');
+            expect(seen.detail).toMatchObject({ page: { id: page.id, title: 'Opened' }, scope: { kind: 'project', projectId }, level: 1, subpageFits: true });
+            expect(seen.detail.affordances).toEqual({ view: true, create: false, edit: false, delete: false });
+
+            expect(await refusal(pageTreePageContext(A, 'NOPE', 'Workspace pages'))).toBe('NEXT_NOT_FOUND');
+            await deletePage(member(), page.id);
+            expect(await refusal(pagePageContext(A, page.id, 'Workspace pages'))).toBe('NEXT_NOT_FOUND');
+            // A guest of the module reads no page: the same 404, never a 403.
+            mockCtx = as('viewer', 'GUEST');
+            expect(await refusal(pageTreePageContext(A, null, 'Workspace pages'))).toBe('NEXT_NOT_FOUND');
         });
     });
 });
