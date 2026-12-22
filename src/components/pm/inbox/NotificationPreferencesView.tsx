@@ -98,7 +98,7 @@ function PreferenceRow({ row, busy, onSave }: { row: PreferenceRowData; busy: bo
                             if (o && o.value !== row.email) void onSave({ type: row.type, inApp: row.inApp, email: o.value as EmailDelivery });
                         }}
                         options={options}
-                        disabled={busy || row.emailCap === 'WORKSPACE_EMAIL_OFF'}
+                        disabled={busy || row.emailCap === 'WORKSPACE_EMAIL_OFF' || options.length === 1}
                         caret
                         hideSearch
                         buttonProps={{ 'aria-label': t('preferences.emailFor', { type: label }) }}
