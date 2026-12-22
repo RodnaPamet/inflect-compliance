@@ -104,7 +104,7 @@ describe("the PM project's milestones", () => {
         withSWR(<MilestonesView project={PROJECT} initialMilestones={[BETA, GA]} affordances={MANAGE} />);
         const beta = screen.getByTestId('pm-milestone-m-beta');
         expect(within(beta).getByRole('link', { name: 'Beta' })).toHaveAttribute('href', '/t/acme/pm/projects/WEB/milestones/m-beta');
-        expect(within(beta).getByText(/Due 2026-12-01/)).toBeInTheDocument();
+        expect(within(beta).getByText(/Due 01 Dec 2026/)).toBeInTheDocument();
         expect(within(beta).getByText('Late')).toBeInTheDocument();
         expect(within(beta).getByRole('progressbar', { name: 'Beta: 25% done' })).toBeInTheDocument();
         const ga = screen.getByTestId('pm-milestone-m-ga');

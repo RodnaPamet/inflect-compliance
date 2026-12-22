@@ -147,7 +147,7 @@ export function ProjectTemplatesSettings({ templates, back }: { templates: Templ
                 onSubmit={rename}
             >
                 <FormField label={t('projectTemplates.name')} required>
-                    <Input id="pm-project-template-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={TEMPLATE_LIMITS.nameLength} autoFocus />
+                    <Input id="pm-project-template-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={TEMPLATE_LIMITS.nameLength} />
                 </FormField>
             </SettingsFormModal>
         </EntityListPage>

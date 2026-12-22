@@ -19,6 +19,7 @@ import { Plus } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { Button } from '@/components/ui/button';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { percentDone } from '@/app-layer/domain/pm/progress';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import type { MilestoneAffordances, MilestoneData } from '@/lib/pm/work-items/types';
@@ -74,7 +75,7 @@ function MilestoneRow({
                         {milestone.name}
                     </Link>
                     <p className="text-xs text-content-muted">
-                        {milestone.dueDate ? tRow('due', { date: milestone.dueDate }) : tRow('noDueDate')}
+                        {milestone.dueDate ? tRow('due', { date: formatDate(milestone.dueDate) }) : tRow('noDueDate')}
                         {milestone.late && <span className="ml-2 font-medium text-content-error">{tRow('late')}</span>}
                         {complete && <span className="ml-2 font-medium text-content-success">{tRow('complete')}</span>}
                     </p>

@@ -153,7 +153,7 @@ export function SavedViewsMenu({ projectId, affordances, snapshot, onApply, acti
                     <Modal.Body>
                         <div className="space-y-default">
                             <FormField label={tViews('name')} required>
-                                <Input id="pm-saved-view-name" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} autoFocus />
+                                <Input id="pm-saved-view-name" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
                             </FormField>
                             {affordances.saveShared && (
                                 <label className="flex items-center gap-tight text-sm">

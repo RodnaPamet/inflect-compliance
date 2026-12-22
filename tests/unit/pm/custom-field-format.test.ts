@@ -1,7 +1,8 @@
 /**
  * How a PM custom-field value reads in a list cell and a lane (Islestone
  * module A5c): option names in option order, a member's name, a checkbox's
- * word, the stored date and number unchanged, and nothing for no value.
+ * word, a date in the reader's language on the day it was stored, the number
+ * unchanged, and nothing for no value.
  */
 import { customFieldLaneKey, customFieldText } from '@/components/pm/work-items/fields/custom-field-format';
 
@@ -20,8 +21,8 @@ describe('customFieldText', () => {
         expect(customFieldText({ type: 'CHECKBOX', options: [] }, true, name, 'Yes')).toBe('Yes');
     });
 
-    it('keeps a date and a number as stored, and shows nothing for no value or an unknown option', () => {
-        expect(customFieldText({ type: 'DATE', options: [] }, '2026-12-24', name, 'Yes')).toBe('2026-12-24');
+    it('writes a date for a reader without moving its day, keeps a number as stored, and shows nothing for no value or an unknown option', () => {
+        expect(customFieldText({ type: 'DATE', options: [] }, '2026-12-24', name, 'Yes')).toBe('24 Dec 2026');
         expect(customFieldText({ type: 'NUMBER', options: [] }, 3.5, name, 'Yes')).toBe('3.5');
         expect(customFieldText({ type: 'TEXT', options: [] }, undefined, name, 'Yes')).toBe('');
         expect(customFieldText({ type: 'SELECT', options }, 'o-gone', name, 'Yes')).toBe('');

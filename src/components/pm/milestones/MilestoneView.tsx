@@ -16,6 +16,7 @@ import { useState } from 'react';
 
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { Button } from '@/components/ui/button';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { percentDone } from '@/app-layer/domain/pm/progress';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import type { MilestoneAffordances, MilestoneData, SavedViewAffordances } from '@/lib/pm/work-items/types';
@@ -44,8 +45,8 @@ function MilestoneSummary({ milestone, projectId, milestonesHref, editable }: { 
     return (
         <div className="space-y-default" data-testid="pm-milestone-summary">
             <div className="flex flex-wrap items-start justify-between gap-default">
-                <dl className="grid grid-cols-2 gap-default sm:grid-cols-4" aria-label={tSummary('stats.label')}>
-                    <Stat label={tSummary('stats.dueDate')} value={milestone.dueDate ?? tSummary('noDueDate')} extra={milestone.late ? tSummary('late') : undefined} />
+                <dl className="grid grid-cols-2 gap-default sm:flex" aria-label={tSummary('stats.label')}>
+                    <Stat label={tSummary('stats.dueDate')} value={formatDate(milestone.dueDate, tSummary('noDueDate'))} extra={milestone.late ? tSummary('late') : undefined} />
                     <Stat label={tSummary('stats.scope')} value={milestone.progress.scope} />
                     <Stat label={tSummary('stats.done')} value={milestone.progress.done} />
                     <Stat label={tSummary('stats.percent')} value={`${percentDone(milestone.progress)}%`} />

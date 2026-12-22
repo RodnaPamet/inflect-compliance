@@ -18,6 +18,7 @@ import { Plus } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { Button } from '@/components/ui/button';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import type { CycleAffordances, CycleData } from '@/lib/pm/work-items/types';
 
@@ -43,7 +44,7 @@ function CycleRow({ cycle, canDelete, onDelete }: { cycle: CycleData; canDelete:
                     {title}
                 </Link>
                 <p className="text-xs text-content-muted">
-                    {tRow('dates', { start: cycle.startsOn, end: cycle.endsOn })} · {tRow(`status.${cycle.status}`)}
+                    {tRow('dates', { start: formatDate(cycle.startsOn), end: formatDate(cycle.endsOn) })} · {tRow(`status.${cycle.status}`)}
                 </p>
             </div>
             <div className="flex items-center gap-tight text-xs text-content-muted">
@@ -67,7 +68,7 @@ function CurrentCycle({ cycle }: { cycle: CycleData }) {
                     {cycleTitle(tCurrent, cycle)}
                 </Link>
                 <span className="text-xs text-content-muted">
-                    {tCurrent('dates', { start: cycle.startsOn, end: cycle.endsOn })} ·{' '}
+                    {tCurrent('dates', { start: formatDate(cycle.startsOn), end: formatDate(cycle.endsOn) })} ·{' '}
                     {cycle.status === 'ended' ? tCurrent('status.ended') : tCurrent('daysLeft', { count: cycle.daysLeft })}
                 </span>
             </div>

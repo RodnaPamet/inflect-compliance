@@ -1,10 +1,13 @@
 /**
  * How a PM custom-field value reads in a cell, a lane header or a card
  * (Islestone module A5c; Islestone's `custom-field-format.ts`, same
- * licensor): option names in option order, a member's name, the date as
- * stored (date-only, never shifted by a time zone), the number as stored.
+ * licensor): option names in option order, a member's name, the date in
+ * the reader's language (date-only, never shifted by a time zone), the number
+ * as stored.
  * Pure, so the list, the board and the detail render a value alike.
  */
+import { formatDate } from '@inflect/ui/lib/format-date';
+
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import type { ViewCustomField } from '@/lib/pm/work-items/types';
 
@@ -29,6 +32,8 @@ export function customFieldText(
             return memberName(String(value)) ?? '';
         case 'CHECKBOX':
             return value === true ? checkedLabel : '';
+        case 'DATE':
+            return formatDate(String(value), '');
         default:
             return String(value);
     }

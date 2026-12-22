@@ -3,7 +3,7 @@
 /**
  * A PM project's custom-field definitions for the field manager (Islestone
  * module A5c; Islestone's `use-custom-fields.ts`, same licensor):
- * `GET /pm/projects/:id/custom-fields?includeArchived=1` and the writes, each
+ * `GET /pm/projects/:id/custom-fields?includeArchived=true` and the writes, each
  * followed by a fresh read. Every write also revalidates the views' own read
  * of the project's live fields (`useProjectCustomFields`, the key the detail
  * shares), and the field manager asks the page to refresh when it closes, so
@@ -39,9 +39,11 @@ export interface ManagedField {
 }
 
 const fieldsPath = (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}/custom-fields`;
+/** The manager's read, archived fields included; the route takes `true` or `false`, nothing else. */
+export const managedFieldsPath = (projectId: string) => `${fieldsPath(projectId)}?includeArchived=true`;
 
 export function useCustomFields(projectId: string, enabled = true) {
-    const path = enabled ? `${fieldsPath(projectId)}?includeArchived=1` : null;
+    const path = enabled ? managedFieldsPath(projectId) : null;
     const { data, error, isLoading, mutate } = useTenantSWR<ManagedField[]>(path);
     const apiUrl = useTenantApiUrl();
     const toast = useToast();

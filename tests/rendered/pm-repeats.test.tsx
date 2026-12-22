@@ -145,14 +145,14 @@ describe('the Repeat control', () => {
     it('offers nothing to change a repeat to a viewer the server does not let change it', () => {
         mockReads[PATH] = series({ rule: RULE, viewer: { set: false, stop: false } });
         renderControl();
-        expect(screen.getByText('Next copy due 2027-01-01, made 3 day(s) before.')).toBeInTheDocument();
+        expect(screen.getByText('Next copy due 01 Jan 2027, made 3 day(s) before.')).toBeInTheDocument();
         expect(screen.queryByRole('button')).toBeNull();
     });
 
     it('names the date of a copy and links to the item where the repeat was set', () => {
         mockReads[PATH] = series({ occurrenceOf: { id: 'w-0', key: 'WEB-1', occurrenceOn: '2026-12-28' }, viewer: { set: false, stop: false } });
         renderControl();
-        expect(screen.getByText(/A copy for 2026-12-28, from/)).toBeInTheDocument();
+        expect(screen.getByText(/A copy for 28 Dec 2026, from/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'WEB-1' })).toHaveAttribute('href', '/t/acme/pm/work-items/WEB-1');
     });
 });

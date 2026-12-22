@@ -23,6 +23,7 @@ import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import type { RecurrenceData, RecurrenceFrequencyName } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -40,7 +41,7 @@ export function describeRepeat(rule: Pick<RecurrenceData, 'frequency' | 'interva
     if (rule.frequency === 'WEEKLY' && rule.weekdays.length > 0) {
         parts.push(t('onDays', { days: WEEK.filter((d) => rule.weekdays.includes(d)).map((d) => t(`weekday.${d}`)).join(', ') }));
     }
-    if (rule.endsOn) parts.push(t('until', { date: rule.endsOn }));
+    if (rule.endsOn) parts.push(t('until', { date: formatDate(rule.endsOn) }));
     if (rule.maxOccurrences) parts.push(t('times', { count: rule.maxOccurrences }));
     return parts.join(' · ');
 }
@@ -211,7 +212,7 @@ export function RepeatControl({ itemId, hasDueDate }: { itemId: string; hasDueDa
         <div className="space-y-tight" id={`pm-repeat-${itemId}`}>
             {series?.occurrenceOf && (
                 <p className="text-xs text-content-muted">
-                    {tRepeat('occurrenceOf', { date: series.occurrenceOf.occurrenceOn ?? '' })}{' '}
+                    {tRepeat('occurrenceOf', { date: formatDate(series.occurrenceOf.occurrenceOn, '') })}{' '}
                     <Link href={tenantHref(`/pm/work-items/${encodeURIComponent(series.occurrenceOf.key)}`)} className="text-content-emphasis hover:underline">
                         {series.occurrenceOf.key}
                     </Link>
@@ -225,7 +226,7 @@ export function RepeatControl({ itemId, hasDueDate }: { itemId: string; hasDueDa
                             {tRepeat(`held.${rule.heldReason}`)}
                         </p>
                     ) : (
-                        rule.nextOccurrenceOn && <p className="text-xs text-content-muted">{tRepeat('next', { date: rule.nextOccurrenceOn, lead: rule.leadDays })}</p>
+                        rule.nextOccurrenceOn && <p className="text-xs text-content-muted">{tRepeat('next', { date: formatDate(rule.nextOccurrenceOn), lead: rule.leadDays })}</p>
                     )}
                     {canSet && (
                         <div className="flex flex-wrap gap-tight">

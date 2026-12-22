@@ -105,6 +105,7 @@ export function CustomFieldsManager({
     onOpenChange: (open: boolean) => void;
 }) {
     const tManager = useTranslations('modules.pm.workItems.customFields');
+    const tCommon = useTranslations('modules.pm.settings.common');
     const api = useCustomFields(projectId, open);
     const [name, setName] = useState('');
     const [type, setType] = useState<CustomFieldType>('TEXT');
@@ -150,6 +151,10 @@ export function CustomFieldsManager({
                         </Heading>
                         {api.isLoading ? (
                             <p className="text-sm text-content-muted">{tManager('loading')}</p>
+                        ) : api.error && ordered.length === 0 ? (
+                            <p role="alert" className="text-sm text-content-error">
+                                {tCommon('loadFailed')}
+                            </p>
                         ) : ordered.length === 0 ? (
                             <p className="text-sm text-content-muted">{tManager('empty')}</p>
                         ) : (

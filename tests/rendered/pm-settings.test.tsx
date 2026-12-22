@@ -110,6 +110,8 @@ import { ProjectsSettings } from '@/components/pm/settings/ProjectsSettings';
 import { ProjectTemplatesSettings } from '@/components/pm/settings/ProjectTemplatesSettings';
 import type { ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import type { TemplateAffordances } from '@/lib/pm/work-items/types';
+import { IncludeArchivedQuery } from '@/app-layer/schemas/pm/work-config.schemas';
+import { managedFieldsPath } from '@/components/pm/work-items/data/use-custom-fields';
 import { CustomFieldsManager } from '@/components/pm/work-items/fields/CustomFieldsManager';
 import { ProjectsList } from '@/components/pm/work-items/ProjectsList';
 import { SettingsOverview } from '@/components/pm/settings/SettingsOverview';
@@ -612,7 +614,19 @@ describe("a project's field manager (A5c)", () => {
         },
     ];
     beforeEach(() => {
-        Object.assign(mockReads, { '/pm/projects/p-1/custom-fields?includeArchived=1': MANAGED, '/pm/projects/p-1/custom-fields': MANAGED });
+        Object.assign(mockReads, { [managedFieldsPath('p-1')]: MANAGED, '/pm/projects/p-1/custom-fields': MANAGED });
+    });
+
+    it("asks for the list with a query the route's own schema takes", () => {
+        const query = Object.fromEntries(new URL(managedFieldsPath('p-1'), 'http://localhost').searchParams);
+        expect(IncludeArchivedQuery.parse(query)).toEqual({ includeArchived: true });
+    });
+
+    it('says that the list could not be loaded, not that the project has no fields', async () => {
+        mockReads[managedFieldsPath('p-1')] = new Error('refused');
+        renderPage(<CustomFieldsManager projectId="p-1" projectName="Islands" open onOpenChange={() => undefined} />);
+        expect(await screen.findByRole('alert')).toHaveTextContent('This list could not be loaded.');
+        expect(screen.queryByText('This project has no fields yet.')).toBeNull();
     });
 
     it('lists the fields, adds one, and removes an option only when the undo window closes, with no axe violations', async () => {
