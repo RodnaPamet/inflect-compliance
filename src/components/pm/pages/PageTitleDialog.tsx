@@ -3,7 +3,7 @@
 /**
  * A PM page's title form (Islestone module A24; Islestone's
  * `components/pages/PageTitleDialog.tsx`, sub-phase 4.1a, same licensor):
- * create a page in a tree (under an optional parent), or rename one (the
+ * create a page or a canvas in a tree (under an optional parent), or rename one (the
  * version it was based on goes as `If-Match`; a 409 says someone else changed
  * it). The server's refusal is shown in the dialog. Opened only where the
  * server offered the write. Built on the module's Settings form modal so every
@@ -16,12 +16,12 @@ import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
-import { PAGE_TITLE_MAX, type PageData, type PageTreeKey } from '@/lib/pm/pages/types';
+import { PAGE_TITLE_MAX, type PageData, type PageKindValue, type PageTreeKey } from '@/lib/pm/pages/types';
 
 import { pageRefusal, usePageWrites } from './use-pages';
 
 export type PageTitleDialogTarget =
-    | { mode: 'create'; tree: PageTreeKey; parentId: string | null }
+    | { mode: 'create'; tree: PageTreeKey; parentId: string | null; kind?: PageKindValue }
     | { mode: 'rename'; page: Pick<PageData, 'id' | 'title' | 'version'> };
 
 export function PageTitleDialog({ target, onClose, onCreated }: { target: PageTitleDialogTarget | null; onClose: () => void; onCreated?: (page: PageData) => void }) {
@@ -30,6 +30,7 @@ export function PageTitleDialog({ target, onClose, onCreated }: { target: PageTi
     const writes = usePageWrites();
     const [title, setTitle] = useState('');
     const renaming = target?.mode === 'rename';
+    const canvas = target?.mode === 'create' && target.kind === 'CANVAS';
 
     const [shown, setShown] = useState<PageTitleDialogTarget | null>(null);
     if (target !== shown) {
@@ -49,9 +50,10 @@ export function PageTitleDialog({ target, onClose, onCreated }: { target: PageTi
                 const created = await writes.create({
                     projectId: target.tree.kind === 'project' ? target.tree.projectId : null,
                     parentId: target.parentId,
+                    ...(canvas ? { kind: 'CANVAS' as const } : {}),
                     ...(text ? { title: text } : {}),
                 });
-                toast.success(tForm('created'));
+                toast.success(canvas ? tForm('canvasCreated') : tForm('created'));
                 onCreated?.(created);
             }
             return null;
@@ -64,8 +66,8 @@ export function PageTitleDialog({ target, onClose, onCreated }: { target: PageTi
         <SettingsFormModal
             open={target !== null}
             onOpenChange={(o) => !o && onClose()}
-            title={renaming ? tForm('renameTitle') : target?.mode === 'create' && target.parentId ? tForm('createSubpageTitle') : tForm('createTitle')}
-            submitLabel={renaming ? tForm('rename') : tForm('create')}
+            title={renaming ? tForm('renameTitle') : canvas ? tForm('createCanvasTitle') : target?.mode === 'create' && target.parentId ? tForm('createSubpageTitle') : tForm('createTitle')}
+            submitLabel={renaming ? tForm('rename') : canvas ? tForm('createCanvas') : tForm('create')}
             onSubmit={submit}
         >
             <FormField label={tForm('title')} description={renaming ? undefined : tForm('titleHint')} required={renaming}>

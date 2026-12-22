@@ -99,6 +99,8 @@ export interface CanvasBinding {
     status(): CanvasBindingStatus;
     /** The connection's access changed (the server's `access` message). */
     setEditable(editable: boolean): void;
+    /** Pasted shapes a canvas does not hold, left out before they reached the store (`paste.ts`). */
+    noteRefused(count: number): void;
     destroy(): void;
 }
 
@@ -341,6 +343,11 @@ export function bindCanvas(options: {
             editable = next;
             recomputeMode();
             seed();
+        },
+        noteRefused(count: number) {
+            if (count <= 0) return;
+            refused += count;
+            report();
         },
         destroy() {
             destroyed = true;
