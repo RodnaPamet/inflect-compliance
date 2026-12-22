@@ -20,6 +20,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/books/[bookId]/accounts',
         'erp/books/[bookId]/dimension-values',
         'erp/books/[bookId]/journals',
+        'erp/books/[bookId]/opening',
         'erp/books/[bookId]/periods',
         'erp/books/[bookId]/policies',
         'erp/books/[bookId]/routes',

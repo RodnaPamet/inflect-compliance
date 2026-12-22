@@ -1099,6 +1099,7 @@ api	erp/books/[bookId]/dimension-values	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/dimension-values	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/journals	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/journals	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/opening	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/periods	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/policies	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/routes	GET	REFUSE	REFUSE	REFUSE
