@@ -68,7 +68,8 @@ const SECRETS = {
     hexStartingWithC: 'cf3a2b1c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8',
     base64url: 'Ab3-x9_Qz1LmNoPqRsTuVwXyZ0123456789abcdEFG',
     longFirstRun: 'AbcdefghijKLMNOPqrstuvwx-yz_AbcdefghKLMNOPq',
-    prefixed: 'cql_Ab3-x9_Qz1LmNoPqRsTuVwXyZ0123456789abcdEFG',
+    // Made up, in the shape of a customer link's token. No workspace ever issued it.
+    prefixed: 'cql_Ab3-x9_Qz1LmNoPqRsTuVwXyZ0123456789abcdEFG', // pragma: allowlist secret
 } as const;
 
 /** Every URL on disk that carries a `[token]` segment, as `/a/b/[token]/c`. */
