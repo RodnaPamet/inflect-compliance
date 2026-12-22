@@ -31320,6 +31320,36 @@
             "noChanges": "Няма разлики между „{from}“ и „{to}“",
             "bodyLabel": "Промени от „{from}“ до „{to}“",
             "failed": "Версиите не можаха да се сравнят."
+          },
+          "canvas": {
+            "drawing": "Платно: {version}",
+            "previewFailed": "Тази версия не можа да се начертае.",
+            "compareDrawing": "{version} с очертани промени",
+            "legend": "Промени по вид",
+            "changes": "Промени",
+            "count": {
+              "added": "Добавени: {count, number}",
+              "removed": "Премахнати: {count, number}",
+              "moved": "Преместени: {count, number}",
+              "modified": "Променени: {count, number}"
+            },
+            "change": {
+              "added": "Добавено",
+              "removed": "Премахнато",
+              "moved": "Преместено",
+              "modified": "Променено"
+            },
+            "kind": {
+              "text": "Текст",
+              "note": "Лепяща бележка",
+              "geo": "Фигура",
+              "frame": "Рамка",
+              "arrow": "Съединител",
+              "draw": "Рисунка",
+              "line": "Линия",
+              "workItem": "Работен елемент",
+              "end": "Край на съединител"
+            }
           }
         },
         "exportMarkdown": "Изтегляне като Markdown",

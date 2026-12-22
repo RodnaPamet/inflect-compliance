@@ -12,8 +12,8 @@
  * Every reader has its versions (A27b), its Markdown file and its print view
  * (A27c); the last two are recorded as exports, so nothing prefetches them.
  * Beside the title stand the other people who have it open (A28c).
- * A canvas (A29b) is a page with another body: it keeps no versions yet, and
- * its comments are on the whole of it.
+ * A canvas (A29b) is a page with another body, and its comments are on the
+ * whole of it.
  */
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { useRouter } from 'next/navigation';
@@ -106,11 +106,9 @@ export function PageView({
                             <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
                         </>
                     )}
-                    {page.kind === 'TEXT' && (
-                        <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/versions`)} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
-                            {t('versions.heading')}
-                        </Link>
-                    )}
+                    <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/versions`)} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
+                        {t('versions.heading')}
+                    </Link>
                     <a href={apiUrl(PAGE_PATHS.export(page.id))} download className={buttonVariants({ variant: 'secondary' })}>
                         {t('exportMarkdown')}
                     </a>

@@ -3416,8 +3416,7 @@ decisions 375 to 397):
   checked by the server (decision 390).
 - **Corrected on the way**, as A27a did for a page: a change that only deletes
   shapes moves the page's time too.
-- **Not here.** Versions: saving or restoring one on a canvas answers 409
-  `CANVAS_NOT_EDITABLE_YET` and the list is empty until A30. Comments stand on
+- **Not here.** Versions, until A30b. Comments stand on
   the canvas as a whole; one on a piece of text is a 400 `ANCHOR_NOT_TEXT`. The
   schema stands at revision 1; A30's work item shape is revision 2.
 - **Tests.** `tests/unit/pm/canvas/`, `tests/integration/pm-canvas-collab.test.ts`
@@ -3513,6 +3512,38 @@ items on the canvas; b, a canvas's versions; c, "Tidy up" and the export):
 - **Tests.** `tests/integration/pm-canvas-work-items.test.ts`,
   `pm-canvas-collab.test.ts`, `tests/rendered/pm-canvas-items.test.tsx` (a real
   tldraw), `tests/unit/pm/canvas/`. No browser walk was made.
+
+As built (A30b, a canvas's versions; Islestone's 4.2d, its owner decisions 361
+and 395):
+- **A canvas keeps versions as a text page does**: saved ones, automatic ones by
+  the same quiet and hourly rules, and one before each restore, thinned by the
+  same nightly job. Each holds the validated records (`contentJson`) and, new,
+  the Yjs state they came from (`PageVersion.yjsState`, migration
+  `20270119100000_pm_canvas_versions`, encrypted, NULL on a text page's). The
+  write-once trigger lets a key rotation re-wrap one of the two columns at a time.
+- **One writer** for both kinds (`src/app-layer/usecases/pm/page-version-store.ts`),
+  called by the two store paths in their own transaction
+  (`tests/guards/pm-page-version-write-seam.test.ts`).
+- **A restore** goes through the private port, as a page's: it reads the version
+  from its state, carried to this schema revision and validated, or from its
+  records when there is no state it can read, and writes the difference over the
+  live canvas in one Yjs transaction (`src/lib/pm/canvas/restore.ts`). Open
+  editors see it at once and go on. A canvas past a cap takes none (409).
+- **Drawn and compared**: the Versions screen draws a canvas's version with the
+  editor's read-only preview, connected to nothing, and compares two by their
+  shapes (`src/lib/pm/canvas/diff.ts`): the newer drawn with an outline round what
+  it added, moved or changed, and every change in words beside it, a removed
+  shape's too. A card, in the drawing and in the list, is the item as this reader
+  may see it now. The editor's frame is `CanvasFrame.tsx`, its one loader.
+- **The private port** now takes a save and a restore for a canvas; a text sent
+  to a canvas, or operations to a text page, are still a 400 `kind`.
+- **Beyond Islestone**: a connector whose end moved is listed as "Connector end",
+  and an item's shape is named in the list of changes (Islestone lists it by its
+  kind alone).
+- **Tests.** `tests/integration/pm-canvas-versions.test.ts` (the collaboration
+  server and its private port running), `tests/unit/pm/canvas/versions.test.ts`,
+  `tests/rendered/pm-canvas-versions.test.tsx`, `pm-canvas-editor.test.tsx` (the
+  outlines on a real tldraw). No browser walk was made.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time

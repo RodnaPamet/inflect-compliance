@@ -31320,6 +31320,36 @@
             "noChanges": "No changes between {from} and {to}",
             "bodyLabel": "Changes from {from} to {to}",
             "failed": "The versions could not be compared."
+          },
+          "canvas": {
+            "drawing": "Canvas: {version}",
+            "previewFailed": "This version could not be drawn.",
+            "compareDrawing": "{version}, its changes outlined",
+            "legend": "Changes by kind",
+            "changes": "Changes",
+            "count": {
+              "added": "{count, number} added",
+              "removed": "{count, number} removed",
+              "moved": "{count, number} moved",
+              "modified": "{count, number} changed"
+            },
+            "change": {
+              "added": "Added",
+              "removed": "Removed",
+              "moved": "Moved",
+              "modified": "Changed"
+            },
+            "kind": {
+              "text": "Text",
+              "note": "Sticky note",
+              "geo": "Shape",
+              "frame": "Frame",
+              "arrow": "Connector",
+              "draw": "Drawing",
+              "line": "Line",
+              "workItem": "Work item",
+              "end": "Connector end"
+            }
           }
         },
         "exportMarkdown": "Download Markdown",
