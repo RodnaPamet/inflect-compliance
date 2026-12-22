@@ -193,6 +193,15 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'not from the audit.',
     },
     {
+        route: 't/[tenantSlug]/security/mfa/enroll/passkeys/[passkeyId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            'Self-service only: it removes one of the CALLER\'s own passkeys, which every ' +
+            'member may do, and anybody else\'s is a 404. The refusals it has (a session that ' +
+            'has not given its second factor, an API key, an agent) are audited by ' +
+            '`assertMayRemoveSecondFactor`, shared with the enrolment DELETE below.',
+    },
+    {
         route: 't/[tenantSlug]/security/mfa/enroll/route.ts',
         disposition: 'exempt',
         reason:

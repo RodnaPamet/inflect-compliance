@@ -399,6 +399,10 @@ const TENANT_ROUTES_WITHOUT_A_CONTEXT: Record<string, string> = {
         'Device-agent token, a public path at the edge: side door `device-report`, refused in authorizeDeviceReport.',
     'src/app/api/t/[tenantSlug]/security/mfa/challenge/verify/route.ts':
         'The MFA challenge, by session: `security` is in the edition, and the edge applies it to the session.',
+    'src/app/api/t/[tenantSlug]/security/mfa/challenge/passkey/start/route.ts':
+        'The MFA challenge with a passkey, by session, as the code above.',
+    'src/app/api/t/[tenantSlug]/security/mfa/challenge/passkey/verify/route.ts':
+        'The MFA challenge with a passkey, by session, as the code above.',
 };
 
 const FLAT_CONTEXT_DIRS = [

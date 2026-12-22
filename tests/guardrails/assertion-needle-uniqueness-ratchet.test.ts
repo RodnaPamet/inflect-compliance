@@ -1625,8 +1625,9 @@ describe('Class D — needles that match more than the thing they name', () => {
         // number grows — the needle names one model and matches every model
         // with that index — so a new model moving it is the guard working, not
         // drift. Re-derived against the schema, not incremented on faith.
-        it('entra-ei2-group-mapping.test.ts:30 — @@index([tenantId]) is satisfied by sixteen models', () => {
-            expect(at('entra-ei2-group-mapping.test.ts', 30)?.occurrences).toBe(16);
+        // 16 -> 17: `UserPasskey`, the same way.
+        it('entra-ei2-group-mapping.test.ts:30 — @@index([tenantId]) is satisfied by seventeen models', () => {
+            expect(at('entra-ei2-group-mapping.test.ts', 30)?.occurrences).toBe(17);
         });
 
         it('vendor-audit.test.ts:112 — a `.toContain`, the matcher the class hid behind', () => {

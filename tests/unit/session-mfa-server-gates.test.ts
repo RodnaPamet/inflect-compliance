@@ -50,6 +50,7 @@ jest.mock('@/lib/prisma', () => {
             ),
         },
         userMfaEnrollment: { findMany: jest.fn(async () => []) },
+        userPasskey: { findMany: jest.fn(async () => []) },
         tenantMembership: { findMany: jest.fn(async () => []) },
         userSession: {
             findUnique: jest.fn(async () => ({ userId: 'user-1', mfaPassedTenantIds: db.passes })),

@@ -355,7 +355,7 @@ Every flag the credentials path honors:
 | `AUTH_SECRET` | **yes** | — | NextAuth JWT signing secret (≥16 chars) |
 | `JWT_SECRET` | yes (env schema) | — | Still required (≥16 chars) by `src/env.ts`, but nothing reads it since the legacy `token` cookie was removed |
 | `AUTH_TEST_MODE` | no | unset | `1` disables **both** credentials rate-limit gates. It does not change the session cookie, whose name and `Secure` flag follow the deployment URL's scheme. E2E tests set this |
-| `MFA_REQUIRED_FOR_EVERYONE` | no | unset (= on) | On, every sign-in owes one authenticator-app code, whatever the workspace's MFA policy says. `0` leaves it to each workspace's policy, and is the rollback. Unset is off only under `AUTH_TEST_MODE=1`. See [MFA and session security](./mfa-session-security.md) |
+| `MFA_REQUIRED_FOR_EVERYONE` | no | unset (= on) | On, every sign-in owes a second factor (an authenticator-app code or a passkey), whatever the workspace's MFA policy says. `0` leaves it to each workspace's policy, and is the rollback. Unset is off only under `AUTH_TEST_MODE=1`. See [MFA and session security](./mfa-session-security.md) |
 | `AUTH_REQUIRE_EMAIL_VERIFICATION` | no | unset | `1` rejects credentials login when `User.emailVerified` is null. Default OFF so existing deployments behave unchanged |
 | `RATE_LIMIT_ENABLED` | no | unset (= enabled) | `0` disables both rate-limit gates. Operator kill switch |
 | `RATE_LIMIT_MODE` | no | `upstash` | `memory` to use in-process fallback (dev/CI) |

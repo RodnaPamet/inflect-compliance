@@ -12,7 +12,10 @@ import type { RequestContext } from '../types';
 import type { UpdateMfaPolicyInputType } from '../schemas/mfa.schemas';
 import type { MfaPolicy } from '@prisma/client';
 import { everySignInOwesACode } from '@/lib/auth/second-factor-floor';
+import { anyoneHasSecondFactor } from '@/lib/auth/second-factors';
+import type { PasskeyHost } from '@/lib/auth/passkey-host';
 import { effectiveMfaPolicy } from '@/lib/auth/workspace-mfa';
+import { listPasskeys, type PasskeySummary } from './passkeys';
 import { forbidden, badRequest } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 
@@ -32,6 +35,10 @@ export interface UserMfaStatusResult {
     verifiedAt: Date | null;
     tenantMfaPolicy: MfaPolicy;
     mfaRequired: boolean;
+    /** The caller's passkeys in this workspace, newest first. */
+    passkeys: PasskeySummary[];
+    /** Whether a passkey can be added or used on the address the request came to. */
+    passkeysAvailable: boolean;
 }
 
 // ─── Get Tenant Security Settings ───────────────────────────────────
@@ -112,16 +119,7 @@ export async function updateTenantMfaPolicy(
         // an active OWNER — so reaching it means that invariant broke, and
         // skipping the count is the same answer the old code gave.
         if (adminCapableUserIds.length > 0) {
-            const enrolledAdminCapableCount = await prisma.userMfaEnrollment.count({
-                where: {
-                    userId: { in: adminCapableUserIds },
-                    tenantId: ctx.tenantId,
-                    type: 'TOTP',
-                    isVerified: true,
-                },
-            });
-
-            if (enrolledAdminCapableCount === 0) {
+            if (!(await anyoneHasSecondFactor(ctx.tenantId, adminCapableUserIds))) {
                 throw badRequest(
                     'Cannot enable REQUIRED MFA: at least one active owner or admin must be ' +
                     'enrolled in MFA first. Please set up MFA for your account before enabling ' +
@@ -203,13 +201,16 @@ export async function updateTenantMfaPolicy(
  * Returns the MFA enrollment status for the current user in the current tenant.
  * Includes whether MFA is required: by the tenant's policy, or because this is
  * the caller's primary workspace, where every sign-in owes its code.
- * `sessionPrimaryTenantId` is the session's own `tenantId`.
+ * `sessionPrimaryTenantId` is the session's own `tenantId`; `host` is the
+ * address the request came to, when passkeys work there. `isEnrolled` and
+ * `isVerified` are the authenticator app's.
  */
 export async function getUserMfaStatus(
     ctx: RequestContext,
     sessionPrimaryTenantId?: string | null,
+    host: PasskeyHost | null = null,
 ): Promise<UserMfaStatusResult> {
-    const [enrollment, settings] = await Promise.all([
+    const [enrollment, settings, passkeys] = await Promise.all([
         prisma.userMfaEnrollment.findUnique({
             where: {
                 userId_tenantId_type: {
@@ -222,6 +223,7 @@ export async function getUserMfaStatus(
         prisma.tenantSecuritySettings.findUnique({
             where: { tenantId: ctx.tenantId },
         }),
+        listPasskeys(ctx, host),
     ]);
 
     const policy = settings?.mfaPolicy ?? 'DISABLED';
@@ -236,5 +238,7 @@ export async function getUserMfaStatus(
         mfaRequired:
             effectiveMfaPolicy(policy, ctx.role) === 'REQUIRED' ||
             (sessionPrimaryTenantId === ctx.tenantId && everySignInOwesACode()),
+        passkeys,
+        passkeysAvailable: host !== null,
     };
 }

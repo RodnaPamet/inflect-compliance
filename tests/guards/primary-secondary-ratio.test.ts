@@ -721,7 +721,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // One primary is earned: "Start trial" in the trial dialog, its one commit.
 // The plan row's "Start trial" trigger is secondary, and switching a module
 // off ends in the shared confirm dialog's confirm button.
-const MAX_PRIMARY_COUNT = 235;
+// 2026-12-22 — passkeys, the sign-in challenge: 235 -> 236. "Use a passkey" is
+// primary only for somebody with no authenticator app, for whom the code form
+// and its "Continue" are not drawn; beside the code form it is secondary. The
+// census counts both branches, and one primary is ever on screen. The MFA
+// page's passkey buttons are secondary and ghost.
+const MAX_PRIMARY_COUNT = 236;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
