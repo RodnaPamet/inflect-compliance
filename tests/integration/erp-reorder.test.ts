@@ -4,7 +4,7 @@
  *
  * What the part carries: a rule names a supplier the item can be bought from;
  * a person asks a warehouse what it is running low on, counting what is free
- * now and what approved orders will still bring; an item gets ONE open
+ * now, what approved orders will still bring and what other warehouses sent; an item gets ONE open
  * proposal and its buyer one task, however many people ask at once; a proposal
  * becomes ONE draft order, which still needs its approval; a need that is gone
  * or changed is refused with the figures as they are; figures ERP does not
@@ -35,7 +35,10 @@ import {
     requestErpReorderProposals,
 } from '@/app-layer/usecases/erp/reorder-proposals';
 import { createErpReorderRule, listErpReorderRules, updateErpReorderRule } from '@/app-layer/usecases/erp/reorder-rules';
+import { receiveErpPurchaseOrder, returnErpPurchaseOrderToSupplier } from '@/app-layer/usecases/erp/purchase-receipts';
+import { reportMissingStock, resolveStockException } from '@/app-layer/usecases/erp/stock-exceptions';
 import { receiveErpStock, reserveErpStock } from '@/app-layer/usecases/erp/stock-movements';
+import { dispatchErpStockTransfer, receiveErpStockTransfer } from '@/app-layer/usecases/erp/stock-transfers';
 import { addDays } from '@/lib/erp/sales';
 import { stockDayOf } from '@/lib/erp/stock';
 
@@ -72,19 +75,9 @@ async function lowItem(onHand = 4, over: { min?: string; point?: string; quantit
 const receive = (warehouse: StockWarehouse, itemId: string, quantity: string, binId = warehouse.a1) =>
     receiveErpStock(clerk, { warehouseId: warehouse.id, lines: [{ itemId, binId, quantity }], commandId: stockCommand() });
 
-/**
- * Goods arriving on an approved order: the stock, and the order's own counter
- * as the receiving step moves it (that step is not on this base, so the counter
- * is set with the triggers off, as the purchase-order suite does).
- */
-async function receiveOrder(order: { id: string; lines: Array<{ id: string }> }, low: LowItem, quantity: string) {
-    await receive(low.warehouse, low.item.id, quantity);
-    await prisma.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
-        await tx.$executeRawUnsafe(`UPDATE "ErpPurchaseOrderLine" SET "receivedQuantity" = $2::numeric WHERE "id" = $1`, order.lines[0].id, quantity);
-        await tx.$executeRawUnsafe(`UPDATE "ErpPurchaseOrder" SET "status" = 'PARTIALLY_RECEIVED', "version" = "version" + 1 WHERE "id" = $1`, order.id);
-    });
-}
+/** Goods arriving on an approved order: one receipt moves the stock and the order's own counter. */
+const receiveOrder = (order: { id: string; lines: Array<{ id: string }> }, low: LowItem, quantity: string) =>
+    receiveErpPurchaseOrder(clerk, order.id, { lines: [{ orderLineId: order.lines[0].id, binId: low.warehouse.a1, quantity }], commandId: stockCommand() });
 
 const ask = (warehouse: StockWarehouse, ctx = clerk) => requestErpReorderProposals(ctx, { warehouseId: warehouse.id });
 
@@ -226,6 +219,59 @@ describe('asking a warehouse', () => {
         const partly = await getErpPurchaseOrder(clerk, order.id);
         await closeErpPurchaseOrder(clerk, order.id, { expectedVersion: partly.version, closeCode: 'SUPPLIER_SHORT' });
         expect((await getErpReorderProposal(clerk, (await proposed(low)).id)).current).toMatchObject({ available: '5', inbound: '0', needed: true });
+    });
+
+    test('a delivery in parts moves units from on the way to free, and what goes back to the supplier is on the way again', async () => {
+        const low = await lowItem(0, { point: '12', quantity: '12' });
+        const { order } = await createErpPurchaseOrder(clerk, {
+            supplierId, warehouseId: low.warehouse.id, expectedDay: NEXT_WEEK, lines: [{ itemId: low.item.id, quantity: '1' }], commandId: stockCommand(),
+        });
+        const approved = await approve(order.id);
+        // Twelve on the way and none here is at the point: the proposal keeps the figures it was made with.
+        const p = await proposed(low);
+        expect(p).toMatchObject({ availableQuantity: '0', inboundQuantity: '12' });
+        const current = async () => (await getErpReorderProposal(clerk, p.id)).current;
+        await receiveOrder(approved, low, '7');
+        expect(await current()).toMatchObject({ available: '7', inbound: '5', inTransit: '0', needed: true });
+        const back = { orderLineId: approved.lines[0].id, binId: low.warehouse.a1, quantity: '2' };
+        await returnErpPurchaseOrderToSupplier(clerk, order.id, { lines: [back], commandId: stockCommand() });
+        expect(await current()).toMatchObject({ available: '5', inbound: '7' });
+        await receiveOrder(approved, low, '7');
+        expect(await current()).toMatchObject({ available: '12', inbound: '0', needed: true });
+        expect(await getErpPurchaseOrder(clerk, order.id)).toMatchObject({ status: 'RECEIVED' });
+        expect(await getErpReorderProposal(clerk, p.id)).toMatchObject({ availableQuantity: '0', inboundQuantity: '12' });
+    });
+
+    test('goods another warehouse sent are on their way until they arrive, and missing ones are not', async () => {
+        const low = await lowItem(4);
+        const source = await stock.erpWarehouse((x) => [{ itemId: low.item.id, binId: x.a1, quantity: '40' }]);
+        await createErpReorderRule(clerk, { warehouseId: source.id, itemId: low.item.id, supplierId, reorderPoint: '31', reorderQuantity: '30' });
+        const open = await proposed(low);
+        expect(open).toMatchObject({ availableQuantity: '4', inboundQuantity: '0' });
+        const figures = async () => (await getErpReorderProposal(clerk, open.id)).current;
+
+        const sent = await dispatchErpStockTransfer(clerk, {
+            fromWarehouseId: source.id, toWarehouseId: low.warehouse.id, lines: [{ itemId: low.item.id, quantity: '10' }], commandId: stockCommand(),
+        });
+        expect(await figures()).toMatchObject({ available: '4', inbound: '10', inTransit: '10', needed: false });
+        // Ordering looks again: the need is gone.
+        expect(await reasonOf(orderErpReorderProposal(clerk, open.id, { expectedVersion: 1 }))).toBe('ERP_REORDER_NEED_GONE');
+        await dismissErpReorderProposal(clerk, open.id, { expectedVersion: 1, dismissCode: 'NOT_NEEDED' });
+        expect(await ask(low.warehouse)).toMatchObject({ created: 0, proposals: [] });
+        // They are on the way INTO the one warehouse only: the sender has thirty and nothing coming.
+        expect((await ask(source)).proposals).toMatchObject([{ availableQuantity: '30', inboundQuantity: '0' }]);
+
+        const lineId = sent.transfer.lines[0].id;
+        await receiveErpStockTransfer(clerk, sent.transfer.id, { lines: [{ transferLineId: lineId, binId: low.warehouse.a1, quantity: '3' }], commandId: stockCommand() });
+        expect((await ask(low.warehouse)).created).toBe(0);
+        // Five of the seven left cannot be found: seven here and two coming is low again.
+        const { exception } = await reportMissingStock(clerk, { transferId: sent.transfer.id, transferLineId: lineId, quantity: '5', commandId: stockCommand() });
+        const again = await proposed(low);
+        expect(again).toMatchObject({ availableQuantity: '7', inboundQuantity: '2' });
+        const audited = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: w.T1, action: 'ERP_REORDER_PROPOSED', entityId: again.id }, select: { detailsJson: true } });
+        expect(audited.detailsJson).toMatchObject({ available: '7', inbound: '2', inTransit: '2' });
+        await resolveStockException(clerk, exception.id, { outcome: 'FOUND', binId: low.warehouse.a1, commandId: stockCommand() });
+        expect((await getErpReorderProposal(clerk, again.id)).current).toMatchObject({ available: '12', inbound: '2', inTransit: '2', needed: false });
     });
 
     test('an item that cannot be bought now is named with why, and the others still get their proposal', async () => {

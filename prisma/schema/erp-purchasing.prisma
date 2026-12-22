@@ -284,6 +284,7 @@ model ErpReorderProposal {
   reorderPoint      Decimal                  @db.Decimal(20, 6)
   reorderQuantity   Decimal                  @db.Decimal(20, 6)
   availableQuantity Decimal                  @db.Decimal(20, 6)
+  /// On its way then: approved orders, and transfers from other warehouses.
   inboundQuantity   Decimal                  @db.Decimal(20, 6)
   figuresAt         DateTime
   /// What to buy: in the base unit, and the same in the unit it is ordered in.

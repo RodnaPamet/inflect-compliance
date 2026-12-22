@@ -3,10 +3,11 @@
  * is running low in a warehouse, and how much of it to buy then.
  *
  * What counts as there is what is AVAILABLE now (on hand, less what is
- * reserved, in quarantine or expired) plus what approved purchase orders to
- * that warehouse will still bring. Goods on their way from another warehouse
- * are not counted. Quantities are canonical decimal text of the item's base
- * unit, computed in millionths; nothing here reads a database or a clock.
+ * reserved, in quarantine or expired) plus what is on its way to that
+ * warehouse: what approved purchase orders will still bring, and what
+ * transfers from other warehouses carry, less units reported missing.
+ * Quantities are canonical decimal text of the item's base unit, computed in
+ * millionths; nothing here reads a database or a clock.
  *
  * @module lib/erp/reorder
  */
@@ -35,7 +36,7 @@ export interface ReorderRuleFigures {
 
 export interface ReorderStockFigures {
     readonly available: string;
-    /** Ordered on approved orders and not here yet. */
+    /** Not here yet: on approved orders, or sent from another warehouse. */
     readonly inbound: string;
 }
 

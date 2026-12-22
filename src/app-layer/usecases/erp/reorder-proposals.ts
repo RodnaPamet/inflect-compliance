@@ -10,7 +10,9 @@
  *   workspace, the partial unique index holds the same, and asking again
  *   answers with the open ones.
  * - The figures are ERP's own, read in ONE statement: what is available now,
- *   and what approved orders to that warehouse will still bring. A frozen
+ *   and what is on its way to that warehouse: what approved orders will still
+ *   bring, and what transfers from other warehouses carry. Units of a transfer
+ *   reported missing are not on their way until somebody finds them. A frozen
  *   warehouse, an archived one, or one whose stock another system keeps is
  *   refused by name (trigger too), so a stale or foreign figure never
  *   suggests a purchase.
@@ -102,7 +104,10 @@ interface ReorderFacts {
     reorderPoint: string;
     reorderQuantity: string;
     available: string;
+    /** On its way: from suppliers, and from other warehouses. */
     inbound: string;
+    /** The part of `inbound` that comes from other warehouses. */
+    inTransit: string;
     baseDecimals: number;
     /** The supplier's terms in use for the item; null without any. */
     unitId: string | null;
@@ -120,7 +125,8 @@ interface ReorderFacts {
 
 /**
  * The rules of one warehouse with their figures, in one statement, so stock
- * received beside this read is counted once: as inbound or as available.
+ * received beside this read, from a supplier or another warehouse, is counted
+ * once: as inbound or as available.
  * With `itemId`, that item's rule whatever it says; without, the rules in use
  * whose item is running low and has no open proposal, the ones nobody is
  * buying yet first.
@@ -144,6 +150,16 @@ async function readFacts(
               WHERE o."tenantId" = $1 AND o."warehouseId" = $2 AND o."status" IN ('APPROVED', 'PARTIALLY_RECEIVED')
                 AND ($3::text IS NULL OR l."itemId" = $3)
               GROUP BY l."itemId"
+         ), transit AS (
+             SELECT l."itemId", sum(l."sent" - l."received" - coalesce(e.missing, 0)) AS units
+               FROM "ErpStockTransfer" t
+               JOIN "ErpStockTransferLine" l ON l."tenantId" = t."tenantId" AND l."transferId" = t."id"
+               LEFT JOIN LATERAL (
+                    SELECT sum(x."quantity") AS missing FROM "ErpStockException" x
+                     WHERE x."tenantId" = l."tenantId" AND x."transferLineId" = l."id" AND x."state" = 'OPEN') e ON true
+              WHERE t."tenantId" = $1 AND t."toWarehouseId" = $2 AND t."status" IN ('IN_TRANSIT', 'PARTIALLY_RECEIVED')
+                AND ($3::text IS NULL OR l."itemId" = $3) AND NOT coalesce(l."expiryDay" < $4::date, false)
+              GROUP BY l."itemId"
          ), pending AS (
              SELECT p."itemId", min(o."id") AS "orderId"
                FROM "ErpReorderProposal" p
@@ -157,7 +173,8 @@ async function readFacts(
          SELECT r."id" AS "ruleId", r."active", r."itemId", i."sku" AS "itemSku", i."status" = 'ACTIVE' AS "itemActive",
                 r."supplierId", s."status" = 'ACTIVE' AS "supplierActive",
                 r."reorderPoint"::text AS "reorderPoint", r."reorderQuantity"::text AS "reorderQuantity",
-                coalesce(k.available, 0)::text AS "available", coalesce(d.inbound, 0)::text AS "inbound",
+                coalesce(k.available, 0)::text AS "available", (coalesce(d.inbound, 0) + coalesce(v.units, 0))::text AS "inbound",
+                coalesce(v.units, 0)::text AS "inTransit",
                 bu."quantityDecimals" AS "baseDecimals",
                 t."purchaseUnitId" AS "unitId", pu."unitCode", pu."quantityDecimals" AS "unitDecimals", pu."active" AS "unitActive",
                 t."minQuantity", t."leadTimeDays", t."currency",
@@ -170,6 +187,7 @@ async function readFacts(
            JOIN "ErpSupplier" s ON s."tenantId" = r."tenantId" AND s."id" = r."supplierId"
            LEFT JOIN stock k ON k."itemId" = r."itemId"
            LEFT JOIN ordered d ON d."itemId" = r."itemId"
+           LEFT JOIN transit v ON v."itemId" = r."itemId"
            LEFT JOIN pending w ON w."itemId" = r."itemId"
            LEFT JOIN "ErpSupplierItemTerm" t ON t."tenantId" = r."tenantId" AND t."supplierId" = r."supplierId"
             AND t."itemId" = r."itemId" AND t."active"
@@ -178,7 +196,7 @@ async function readFacts(
             AND c."unitId" = t."purchaseUnitId" AND c."active"
           WHERE r."tenantId" = $1 AND r."warehouseId" = $2
             AND CASE WHEN $3::text IS NOT NULL THEN r."itemId" = $3
-                ELSE r."active" AND coalesce(k.available, 0) + coalesce(d.inbound, 0) <= r."reorderPoint"
+                ELSE r."active" AND coalesce(k.available, 0) + coalesce(d.inbound, 0) + coalesce(v.units, 0) <= r."reorderPoint"
                      AND NOT EXISTS (SELECT 1 FROM "ErpReorderProposal" p WHERE p."tenantId" = r."tenantId"
                                         AND p."warehouseId" = r."warehouseId" AND p."itemId" = r."itemId" AND p."status" = 'OPEN') END
           ORDER BY (w."orderId" IS NOT NULL), i."sku", r."id"
@@ -186,7 +204,8 @@ async function readFacts(
         ctx.tenantId, warehouseId, itemId, stockDayOf(asOf), limit,
     );
     return rows.map((r) => ({
-        ...r, reorderPoint: text(r.reorderPoint), reorderQuantity: text(r.reorderQuantity), available: text(r.available), inbound: text(r.inbound),
+        ...r, reorderPoint: text(r.reorderPoint), reorderQuantity: text(r.reorderQuantity),
+        available: text(r.available), inbound: text(r.inbound), inTransit: text(r.inTransit),
     }));
 }
 
@@ -219,7 +238,7 @@ function currentFigures(f: ReorderFacts, asOf: Date) {
     const planned = suggestionFor(f);
     return {
         asOf: asOf.toISOString(), ruleActive: f.active, reorderPoint: f.reorderPoint, reorderQuantity: f.reorderQuantity,
-        available: f.available, inbound: f.inbound, needed: f.active && reorderNeeded(f, f),
+        available: f.available, inbound: f.inbound, inTransit: f.inTransit, needed: f.active && reorderNeeded(f, f),
         suggestedQuantity: 'suggestion' in planned ? planned.suggestion.baseQuantity : null,
     };
 }
@@ -335,7 +354,7 @@ async function writeProposals(
             detailsJson: {
                 category: 'custom', event: 'erp_reorder_proposed', proposalNumber, warehouseId: input.warehouseId, itemId: facts.itemId,
                 supplierId: facts.supplierId, ruleId: facts.ruleId, reorderPoint: facts.reorderPoint, available: facts.available,
-                inbound: facts.inbound, suggestedQuantity: suggestion.baseQuantity, targetUserId: input.buyerUserId, taskId: task.id,
+                inbound: facts.inbound, inTransit: facts.inTransit, suggestedQuantity: suggestion.baseQuantity, targetUserId: input.buyerUserId, taskId: task.id,
             },
         });
     }
