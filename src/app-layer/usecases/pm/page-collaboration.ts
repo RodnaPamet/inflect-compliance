@@ -16,17 +16,21 @@
  *     and the page (live, in a tree the person may read), and answers the
  *     access the person has NOW, never more than the token's.
  *   - `getStoredPageContent`: the stored projection, for a reader whose
- *     browser cannot reach the collaboration server.
+ *     browser cannot reach the collaboration server; a canvas's is its shapes'
+ *     texts as a list (A29a).
  *   - `authorizeServerWrite` and `loadPageVersionForRestore` (A27a): what the
  *     server's private port asks before a person's save or restore.
  *   - `loadPageContentState`: the stored state, as the workspace's system user.
- *     Writing it back is `storePageContent` (`page-content-store.ts`).
+ *     Writing it back is `storePageContent` (`page-content-store.ts`) for a text
+ *     page and `storeCanvasContent` (`canvas-content-store.ts`) for a canvas.
  *
  * A refusal in `authorizeCollaboration` writes no `AUTHZ_DENIED` entry: it is
  * asked again every 45 seconds of every open page, and what took the access
  * away has its own entry. The token route's refusals are audited like every
  * other route's.
  */
+import type { PageKind } from '@prisma/client';
+
 import { buildTenantSystemJobContext, resolveInitiatorContext } from '@/app-layer/context-system';
 import { assertCanReadPages, mayEditPages, mayReadPages } from '@/app-layer/policies/pm/page';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
@@ -43,6 +47,7 @@ import {
     type CollabAccess,
     type CollabTokenClaims,
 } from '@/lib/pm/collab/token';
+import { storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import type { CollaborationToken, PageScope, StoredPageContentData } from '@/lib/pm/pages/types';
 import { sessionIsLive } from '@/lib/security/session-liveness';
@@ -102,7 +107,7 @@ export async function getStoredPageContent(ctx: RequestContext, pageId: string):
         const { page } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), pageId);
         const row = await PageContentRepository.readProjection(db, ctx, page.id);
         return {
-            content: row?.contentJson ? (JSON.parse(row.contentJson) as Record<string, unknown>) : null,
+            content: storedDocumentOf(page.kind, row?.contentJson ?? null),
             contentUpdatedAt: page.contentUpdatedAt?.toISOString() ?? null,
         };
     });
@@ -144,16 +149,17 @@ export async function authorizeCollaboration(claims: CollabTokenClaims): Promise
  * May this person change the page's content through the server-side write path
  * (Islestone's decision 361: a version's save and restore, A27a)? They must be
  * an ACTIVE member of a workspace holding PM, hold `pm_pages.edit`, and the
- * page must be live in a tree they may write. Their context, or `null`: a
- * refusal, never a fallback to the system user.
+ * page must be live in a tree they may write. Their context and the page's
+ * kind (a text change is never applied to a canvas, nor a canvas's operations
+ * to a text page), or `null`: a refusal, never a fallback to the system user.
  */
-export async function authorizeServerWrite(input: { tenantId: string; userId: string; pageId: string }): Promise<RequestContext | null> {
+export async function authorizeServerWrite(input: { tenantId: string; userId: string; pageId: string }): Promise<{ ctx: RequestContext; kind: PageKind } | null> {
     const ctx = await resolveInitiatorContext({ tenantId: input.tenantId, userId: input.userId, requestId: `pm-collab-apply-${input.pageId}` });
     if (!ctx || !holdsPm(ctx) || !mayEditPages(ctx)) return null;
     try {
         return await runInPmReadContext(ctx, async (db) => {
-            const { scope } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), input.pageId);
-            return isArchived(scope) ? null : ctx;
+            const { page, scope } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), input.pageId);
+            return isArchived(scope) ? null : { ctx, kind: page.kind };
         });
     } catch (err) {
         if (err instanceof AppError && err.status === 404) return null;
@@ -166,13 +172,13 @@ export function loadPageVersionForRestore(ctx: RequestContext, pageId: string, v
     return runInPmReadContext(ctx, (db) => PageVersionRepository.get(db, ctx, pageId, versionId));
 }
 
-/** The stored Yjs state of a page, decoded from base64 (`null` while it was never stored). */
-export async function loadPageContentState(tenantId: string, pageId: string): Promise<{ state: Uint8Array | null; stateBytes: number }> {
+/** The stored Yjs state of a page, decoded from base64 (`null` while it was never stored), and the page's kind. */
+export async function loadPageContentState(tenantId: string, pageId: string): Promise<{ state: Uint8Array | null; stateBytes: number; kind: PageKind }> {
     const ctx = await buildTenantSystemJobContext({ tenantId, job: 'pm-collab-load' });
     const row = await runInPmReadContext(ctx, (db) => PageContentRepository.read(db, ctx, pageId));
     // A page that is gone, or a workspace that no longer holds PM: never an
     // empty document, which the next store would write over what is there.
     if (!row) throw notFound('Page not found', { reason: 'PAGE_NOT_FOUND' });
-    if (!row.yjsState) return { state: null, stateBytes: 0 };
-    return { state: new Uint8Array(Buffer.from(row.yjsState, 'base64')), stateBytes: row.stateBytes };
+    if (!row.yjsState) return { state: null, stateBytes: 0, kind: row.kind };
+    return { state: new Uint8Array(Buffer.from(row.yjsState, 'base64')), stateBytes: row.stateBytes, kind: row.kind };
 }
