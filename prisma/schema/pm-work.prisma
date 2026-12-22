@@ -364,6 +364,8 @@ model WorkItem {
   relationsTo       WorkItemRelation[] @relation("PmWorkItemRelationTo")
   labels            WorkItemLabel[]
   comments          PmComment[]        @relation("PmWorkItemComments")
+  /// A31: its own files and its comments'.
+  attachments       Attachment[]
   watchers          WorkItemWatcher[]
   links             WorkItemLink[]
   /// A5a: the item's custom-field values.
@@ -548,6 +550,8 @@ model PmComment {
   /// A12d and A26b: who it mentions, as an item's comment or as a page's.
   mentions     Mention[]   @relation("PmMentionItemComment")
   pageMentions Mention[]   @relation("PmMentionPageComment")
+  /// A31: its files.
+  attachments  Attachment[]
 
   /// Target of the answer link (A10c): another item's comment cannot be stored.
   @@unique([id, workItemId, tenantId])

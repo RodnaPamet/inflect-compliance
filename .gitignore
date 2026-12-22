@@ -93,6 +93,8 @@ Thumbs.db
 
 # Uploads (local storage)
 uploads/
+# …but a route that is called uploads is source, not somebody's file.
+!src/app/api/**/uploads/
 tmp/
 
 # Logs

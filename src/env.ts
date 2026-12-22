@@ -11,6 +11,7 @@ import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
 import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
+import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
 import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
@@ -1041,6 +1042,29 @@ export const env = createEnv({
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
 
+        // The PM module's files (Islestone module A31): '1' opens uploads and
+        // attachments, anything else keeps them closed, in every environment.
+        // Closed, the routes are a 404 and no job runs. The store and the
+        // scanner are the ones above (STORAGE_PROVIDER, CLAMAV_HOST);
+        // PM_FILE_UPLOAD_STAGING_PATH is a directory the app and the worker
+        // SHARE, where an upload's chunks wait for the malware check.
+        // Production refuses '1' without all three
+        // (`src/lib/security/startup-pm-files-check.ts`, which the web and
+        // worker startups ask again).
+        PM_FILES: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmFiles({ ...process.env, PM_FILES: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        PM_FILE_UPLOAD_STAGING_PATH: emptyToUndefined(z.string().optional()),
+        // The deployment's ceilings: a workspace may lower its own limits,
+        // never raise them past these. Unset: 100 MB a file (clamd's own
+        // stream limit, so never set it higher than that) and 10 GB a workspace.
+        PM_FILE_MAX_BYTES: emptyToUndefined(z.coerce.number().int().min(1).optional()),
+        PM_FILE_WORKSPACE_MAX_BYTES: emptyToUndefined(z.coerce.number().int().min(1).optional()),
+
         // Optional NVD API key. Without it NVD throttles to ~5 req / 30s;
         // with it, ~50 req / 30s. The sync paces itself to respect both.
         NVD_API_KEY: z.string().optional(),
@@ -1257,6 +1281,10 @@ export const env = createEnv({
         PM_RESEND_API_KEY: process.env.PM_RESEND_API_KEY,
         PM_RESEND_WEBHOOK_SECRET: process.env.PM_RESEND_WEBHOOK_SECRET,
         PM_CALENDAR_SYNC: process.env.PM_CALENDAR_SYNC,
+        PM_FILES: process.env.PM_FILES,
+        PM_FILE_UPLOAD_STAGING_PATH: process.env.PM_FILE_UPLOAD_STAGING_PATH,
+        PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
+        PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,
         PLATFORM_ADMIN_API_KEY: process.env.PLATFORM_ADMIN_API_KEY,
         PLATFORM_ADMIN_API_KEY_PREVIOUS: process.env.PLATFORM_ADMIN_API_KEY_PREVIOUS,
