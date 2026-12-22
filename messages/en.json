@@ -19837,14 +19837,16 @@
     "moduleKinds": {
       "PM": {
         "workItem": "Work items",
-        "project": "Projects"
+        "project": "Projects",
+        "page": "Pages"
       }
     },
     "matchedIn": {
       "description": "In the description",
-      "comment": "In a comment"
+      "comment": "In a comment",
+      "body": "In the page"
     },
-    "recentMatches": "Many descriptions and comments match: showing the best of the most recent ones. Titles and keys are searched in full."
+    "recentMatches": "Many texts match: showing the best of the most recent ones. Titles and keys are searched in full."
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -22708,6 +22710,7 @@
       "label": "Label",
       "work_item_label": "Work item label",
       "pm_comment": "Work item comment",
+      "page_search_vector": "Page search index",
       "search_vector": "Search index",
       "work_item_watcher": "Work item watcher",
       "work_item_link": "Work item link",
@@ -32612,10 +32615,10 @@
       },
       "search": {
         "title": "Search",
-        "description": "Work items by title, key, description and comment, and projects by name and key, among what you can see.",
+        "description": "Work items by title, key, description and comment, projects by name and key, and pages by title, text and comment, among what you can see.",
         "loadingAria": "Loading the search",
         "label": "Words, a phrase in quotes, or a key",
-        "placeholder": "Search work items and projects…",
+        "placeholder": "Search work items, projects and pages…",
         "submit": "Search",
         "hint": "Type a word, a phrase in quotes, or a key such as WEB-12.",
         "emptyTitle": "Nothing found",
@@ -32623,12 +32626,15 @@
         "capped": "The best {count} are shown. Narrow the search to see others.",
         "group": {
           "workItem": "Work items",
-          "project": "Projects"
+          "project": "Projects",
+          "page": "Pages"
         },
         "matchedIn": {
           "description": "In the description",
-          "comment": "In a comment"
-        }
+          "comment": "In a comment",
+          "body": "In the page"
+        },
+        "recentPages": "Many page texts and page comments match: showing the best of the most recent ones. Page titles are searched in full."
       },
       "hereNow": {
         "label": "Here now",
