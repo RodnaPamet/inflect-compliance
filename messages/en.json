@@ -32009,6 +32009,14 @@
             "svgDark": "SVG, dark",
             "nothingToExport": "There is nothing on this canvas to export.",
             "exportFailed": "The canvas could not be exported. Try again."
+          },
+          "images": {
+            "uploading": "{count, plural, one {# image is being uploaded. It is placed once the malware check clears it.} other {# images are being uploaded. Each is placed once the malware check clears it.}}",
+            "typeRefused": "Only PNG, JPEG, GIF and WebP images can be placed on a canvas.",
+            "held": "The image is held: the malware check did not clear it. It was not placed.",
+            "notReady": "The image is still being checked. Place it again in a moment.",
+            "tooLarge": "This image is larger than the workspace allows.",
+            "uploadFailed": "The image could not be uploaded. Try again."
           }
         },
         "editor": {
@@ -32062,7 +32070,8 @@
             "workItem": "Work item",
             "mentionWorkItem": "Mention work item",
             "linkPage": "Link to page",
-            "mentionPerson": "Mention person"
+            "mentionPerson": "Mention person",
+            "image": "Image"
           },
           "refs": {
             "loading": "Loading…",
@@ -32080,6 +32089,16 @@
             "insert": "Insert",
             "item": "Work item",
             "page": "Page"
+          },
+          "image": {
+            "insert": "Image",
+            "checking": "Checking this image for malware…",
+            "held": "This image is held: the malware check did not clear it.",
+            "missing": "This image is not available.",
+            "uploading": "{count, plural, one {# image is being uploaded…} other {# images are being uploaded…}}",
+            "typeRefused": "Only PNG, JPEG, GIF and WebP images can be placed in a page.",
+            "tooLarge": "This image is larger than the workspace allows.",
+            "uploadFailed": "The image could not be uploaded. Try again."
           }
         },
         "watch": {
@@ -32219,6 +32238,7 @@
               "islestone-title-block": "Title block",
               "islestone-array-layout": "Array layout",
               "end": "Connector end",
+              "image": "Image",
               "conductorEnd": "Conductor end"
             }
           }
