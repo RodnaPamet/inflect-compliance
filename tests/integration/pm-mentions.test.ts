@@ -162,10 +162,13 @@ describeFn('mentions', () => {
             expect(indexes.map((i) => [i.indexname, /UNIQUE/.test(i.indexdef), i.indexdef.split(' WHERE ')[1]])).toEqual([
                 ['Mention_one_per_comment_person', true, '("commentId" IS NOT NULL)'],
                 ['Mention_one_per_description_person', true, '("commentId" IS NULL)'],
+                // A page's body (A26a).
+                ['Mention_one_per_page_person', true, '(("pageId" IS NOT NULL) AND ("commentId" IS NULL))'],
             ]);
             const keys = await prisma.$queryRaw<Array<{ conname: string; confdeltype: string }>>`
                 SELECT conname, confdeltype::text FROM pg_constraint WHERE conrelid = 'pm."Mention"'::regclass AND contype = 'f' ORDER BY conname`;
-            expect(keys).toHaveLength(4);
+            // The workspace, the item, its comment, the person, the page (A26a) and its comment (A26b).
+            expect(keys).toHaveLength(6);
             expect(keys.every((k) => k.confdeltype === 'c')).toBe(true);
             const { id } = await newItem('Unique');
             const row = { tenantId: A, workItemId: id, commentId: null, mentionedUserId: users.vic!, mentionedById: users.olive! };

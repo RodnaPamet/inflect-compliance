@@ -11,15 +11,18 @@
  * cannot be reached is shown as it was last stored, read-only, and says so
  * (`StoredPageText.tsx`; the module's own, for a deployment where the
  * collaboration server does not run). The live editor takes its place when the
- * connection is made.
+ * connection is made. The open connection is handed up (`onProvider`), so the
+ * page's view can show who else is here (A28c).
  */
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
 
-import { usePageCollaboration, type PageCollaboration } from './use-page-collaboration';
+import type { CommentBridgeSlot } from '../comments/comment-bridge';
+import { useConnectionHandedUp, usePageCollaboration, type PageCollaboration } from './use-page-collaboration';
 
 const loading = () => <Skeleton className="h-64 w-full" />;
 const PageEditor = dynamic(() => import('./PageEditor'), { ssr: false, loading });
@@ -33,11 +36,12 @@ function noteOf({ status, access, ready }: PageCollaboration): { key: string; st
     return access === 'read' ? { key: 'readOnly', strong: false } : null;
 }
 
-export function PageBody({ pageId }: { pageId: string }) {
+export function PageBody({ pageId, comments, onProvider }: { pageId: string; comments: CommentBridgeSlot; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.editor');
     const live = usePageCollaboration(pageId);
     const { doc, provider, status, access, ready } = live;
     const note = noteOf(live);
+    useConnectionHandedUp(live, onProvider);
     return (
         <div className="space-y-tight" data-testid="pm-page-body" data-status={status}>
             {note &&
@@ -49,7 +53,7 @@ export function PageBody({ pageId }: { pageId: string }) {
                     </p>
                 ))}
             {status === 'forbidden' ? null : ready && doc && provider ? (
-                <PageEditor doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
+                <PageEditor pageId={pageId} comments={comments} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
             ) : status === 'unavailable' ? (
                 <StoredPageText pageId={pageId} />
             ) : (

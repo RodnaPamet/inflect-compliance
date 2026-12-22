@@ -13,12 +13,16 @@
  * them (A19b, Islestone's decision 259): the switch offers the measures the
  * server names, and the summary line says how many items in scope carry no
  * estimate. Hours arrive as minutes and are drawn as hours.
+ *
+ * As a dashboard's widget (A23d) it fills its place on the grid under its own
+ * title, with the widget's buttons and a line saying what it is over.
  */
 import { useTranslations } from 'next-intl';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 
 import { Areas, TimeSeriesChart, XAxis, YAxis, type TimeSeriesDatum } from '@inflect/ui/components/ui/charts';
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { FILL_CHART, FILL_TABLE } from '@/components/pm/analytics/ChartSection';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useDurationText } from '@/components/pm/work-items/fields/EstimateInput';
@@ -42,9 +46,17 @@ export interface BurnUpChartProps {
     onMeasure?: (measure: BurnUpMeasureName) => void;
     /** The chosen measure was refused (the team stopped estimating in it). */
     unavailable?: boolean;
+    /** A dashboard widget's title (A23d), in place of "Burn-up". */
+    heading?: string;
+    /** What a dashboard widget is over. */
+    frame?: ReactNode;
+    /** A dashboard widget's own buttons, at the end of the header. */
+    actions?: ReactNode;
+    /** Fill the parent's height (a dashboard widget's place on the grid). */
+    fill?: boolean;
 }
 
-export function BurnUpChart({ points, truncated, loading, measure = 'items', selected, measures = ['items'], onMeasure, unavailable }: BurnUpChartProps) {
+export function BurnUpChart({ points, truncated, loading, measure = 'items', selected, measures = ['items'], onMeasure, unavailable, heading, frame, actions, fill = false }: BurnUpChartProps) {
     const t = useTranslations('modules.pm.cycles.burnUp');
     const duration = useDurationText();
     // Hours arrive as minutes: drawn as hours, read in the table as "2h 30m".
@@ -67,10 +79,10 @@ export function BurnUpChart({ points, truncated, loading, measure = 'items', sel
     const summaryScope = measure === 'hours' ? duration(last?.scope ?? 0) : (last?.scope ?? 0);
 
     return (
-        <section aria-labelledby={`${tableId}-title`} className="space-y-tight" data-testid="pm-burn-up">
+        <section aria-labelledby={`${tableId}-title`} className={fill ? 'flex h-full min-h-0 flex-col gap-tight' : 'space-y-tight'} data-testid="pm-burn-up">
             <div className="flex flex-wrap items-center justify-between gap-tight">
                 <Heading level={3} as="h2" id={`${tableId}-title`}>
-                    {t('title')}
+                    {heading ?? t('title')}
                 </Heading>
                 <div className="flex flex-wrap items-center gap-default text-xs text-content-muted">
                     {measures.length > 1 && onMeasure && (
@@ -99,8 +111,10 @@ export function BurnUpChart({ points, truncated, loading, measure = 'items', sel
                             onClick={() => setAsTable((v) => !v)}
                         />
                     )}
+                    {actions}
                 </div>
             </div>
+            {frame && <p className="text-xs text-content-muted">{frame}</p>}
             {truncated && <p className="text-xs text-content-muted">{t('truncated')}</p>}
             {measure !== 'items' && last && (
                 <p className="text-xs text-content-muted" data-testid="pm-burn-up-summary">
@@ -119,8 +133,9 @@ export function BurnUpChart({ points, truncated, loading, measure = 'items', sel
             ) : (
                 <>
                     {!asTable && (
-                        <div className="relative h-48 w-full" role="img" aria-label={t(`measure.aria.${measure}`, { scope: show(last?.scope ?? 0), completed: show(last?.completed ?? 0) })}>
+                        <div className={fill ? FILL_CHART : 'relative h-48 w-full'}>
                             <TimeSeriesChart
+                                ariaLabel={t(`measure.aria.${measure}`, { scope: show(last?.scope ?? 0), completed: show(last?.completed ?? 0) })}
                                 data={data}
                                 series={series}
                                 type="area"
@@ -143,7 +158,7 @@ export function BurnUpChart({ points, truncated, loading, measure = 'items', sel
                             </TimeSeriesChart>
                         </div>
                     )}
-                    <div id={`${tableId}-table`} className={asTable ? '' : 'sr-only'}>
+                    <div id={`${tableId}-table`} className={asTable ? (fill ? FILL_TABLE : '') : 'sr-only'}>
                         <table className="w-full text-sm">
                             <caption className="sr-only">{t('caption')}</caption>
                             <thead>

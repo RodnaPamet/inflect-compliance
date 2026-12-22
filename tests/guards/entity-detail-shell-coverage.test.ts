@@ -75,6 +75,7 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
   // Islestone module A24 — a PM page, on EntityDetailLayout through PageView.
   { page: "src/components/pm/pages/PageView.tsx", entity: "PM page" },
+  { page: "src/components/pm/pages/versions/PageVersionsView.tsx", entity: "PM page's versions" },
   // Islestone module A16d — a PM goal and a PM initiative.
   { page: "src/components/pm/goals/GoalView.tsx", entity: "PM goal" },
   { page: "src/components/pm/goals/InitiativeView.tsx", entity: "PM initiative" },
@@ -258,6 +259,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // EntityListPage with the cycle's figures above, under [cycleId] only
       // because the cycle is in the path.
       "src/app/t/[tenantSlug]/(app)/pm/cycles/[cycleId]/page.tsx",
+      // Islestone module A23d: one saved PM dashboard, a DashboardLayout page of
+      // widgets, not a record's detail.
+      "src/app/t/[tenantSlug]/(app)/pm/analytics/dashboards/[dashboardId]/page.tsx",
       // Islestone module A8c: one PM intake form, a DashboardLayout page that
       // renders the form to send a request through, not a record's detail.
       "src/app/t/[tenantSlug]/(app)/pm/forms/[formId]/page.tsx",
@@ -278,6 +282,12 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // route file, which renders PageView, listed as adopted above.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/pages/page.tsx",
       "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/page.tsx",
+      // Islestone module A27c: a page's print view, a document for paper with no
+      // detail chrome, as the Statement of Applicability's.
+      "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/print/page.tsx",
+      // Islestone module A27b: a page's versions' route file, which renders
+      // PageVersionsView, listed as adopted above.
+      "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/versions/page.tsx",
       // Islestone module A16d: a goal's and an initiative's route files, which
       // render GoalView and InitiativeView, listed as adopted above.
       "src/app/t/[tenantSlug]/(app)/pm/roadmap/goals/[goalId]/page.tsx",

@@ -1,8 +1,8 @@
 /**
  * The PM module's pages and their tree (Islestone module A24; Islestone's
  * `src/app-layer/usecases/page.ts`, sub-phase 4.1a, same licensor; its owner
- * decisions 339 and 341 to 344, ADR 0015 §1). Its watchers (A26), automation
- * events (A35) and canvases (A29) arrive with their own parts of the module.
+ * decisions 339, 341 to 344 and 376, ADR 0015 §1 and ADR 0016 §1). Its
+ * automation events (A35) arrive with their own part of the module.
  *
  *   - Two kinds of tree, one table: a project's (`projectId` set) and the
  *     workspace's (`projectId` NULL). A page's parent is in its own tree;
@@ -12,6 +12,9 @@
  *     `pm_pages.view`. An archived project's pages are readable and take no
  *     write (409 `PROJECT_ARCHIVED`). A page the caller cannot read is a 404,
  *     never a 403.
+ *   - A page is a text page or a canvas (A29a), chosen at create and never
+ *     changed (the trigger `page_kind_immutable`); the tree, the keys and every
+ *     rule here are the same for both.
  *   - The title is a plaintext row field of at most 200 characters, renamed
  *     by a versioned write (`If-Match` required).
  *   - Every create, move, reorder, delete and restore waits its workspace's
@@ -26,7 +29,8 @@
  *     a live, unarchived project. There is no page archive: an archived
  *     project makes its pages read-only. The purge is `page-purge.ts`.
  *   - Creating a page writes the row and its empty `PageContent` in one
- *     transaction; the body is A25's.
+ *     transaction, and its creator watches it (A26a; its decision 364); the
+ *     body is A25's.
  *   - Reads take `pm_pages.view`, creates `.create`, renames and moves
  *     `.edit`, deletes, restores and the Deleted list `.delete`. Every write
  *     is audited with the transaction client, naming the page; titles are
@@ -40,6 +44,8 @@ import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { MAX_PAGE_DEPTH, pageGroupRoots, pageMoveRefusal, subpageFits } from '@/app-layer/domain/pm/page-tree';
 import { assertCanCreatePages, assertCanDeletePages, assertCanEditPages, assertCanReadPages, pageAffordances } from '@/app-layer/policies/pm/page';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { PageWatcherRepository } from '@/app-layer/repositories/pm/PageWatcherRepository';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { PageRepository, PAGE_SUBTREE_CAP, type PageRow, type PageTreeSpot } from '@/app-layer/repositories/pm/PageRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import type { PrismaTx } from '@/lib/db-context';
@@ -57,11 +63,13 @@ import {
     type PageCrumb,
     type PageData,
     type PageDetail,
+    type PageKindValue,
     type PageNode,
     type PageScope,
     type PageSearchHit,
     type PageTreeKey,
 } from '@/lib/pm/pages/types';
+import { SEARCH_ROW_CAP, normaliseSearchQuery } from '@/lib/pm/search/query';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
@@ -75,6 +83,7 @@ export function toPageDto(row: PageRow): PageData {
         projectId: row.projectId,
         parentId: row.parentId,
         title: row.title,
+        kind: row.kind,
         version: row.version,
         createdByUserId: row.createdByUserId,
         createdAt: row.createdAt.toISOString(),
@@ -265,20 +274,32 @@ export async function getPage(ctx: RequestContext, id: string): Promise<PageDeta
     });
 }
 
+/** The visibility of one tree, so that the match's bound is not spent on other projects' pages: never wider than `v`. */
+function narrowedToTree(v: ProjectVisibility, projectId: string | null | undefined): ProjectVisibility {
+    if (projectId === undefined) return v;
+    if (projectId === null || (v.kind === 'GRANTED' && !v.projectIds.includes(projectId))) return { kind: 'GRANTED', projectIds: [] };
+    return { kind: 'GRANTED', projectIds: [projectId] };
+}
+
 /**
  * Pages by title in the trees the caller reads, or in one of them (the move
  * dialog's parent search). An archived project's pages are left out, though
- * they are readable, as the work-item list leaves its items out. Fewer than
- * {@link PAGE_SEARCH_MIN} characters find nothing.
+ * they are readable, as the work-item list leaves its items out. The match is
+ * the search's (A11d): the title holds the text or all its words, stemmed, the
+ * best first. Fewer than {@link PAGE_SEARCH_MIN} characters find nothing.
  */
 export async function searchPageTitles(ctx: RequestContext, rawQuery: string, ref?: PageTreeKey): Promise<{ pages: PageSearchHit[] }> {
     await assertCanReadPages(ctx);
-    const text = rawQuery.replace(/\s+/g, ' ').trim();
+    const text = normaliseSearchQuery(rawQuery.replace(/\s+/g, ' '));
     if (text.length < PAGE_SEARCH_MIN) return { pages: [] };
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const projectId = ref === undefined ? undefined : ref.kind === 'project' ? ref.projectId : null;
-        return { pages: await PageRepository.searchTitles(db, ctx, v, text, { projectId, take: PAGE_SEARCH_TAKE }) };
+        const wanted = ref === undefined ? undefined : ref.kind === 'project' ? ref.projectId : null;
+        const within = narrowedToTree(v, wanted);
+        const ids = await PageRepository.searchTitleIds(db, ctx, within, text, { limit: SEARCH_ROW_CAP });
+        const rows = new Map((await PageRepository.findSearchRows(db, ctx, within, ids.map((i) => i.id))).map((r) => [r.id, r] as const));
+        const pages = ids.flatMap((i) => rows.get(i.id) ?? []).filter((r) => wanted === undefined || r.projectId === wanted);
+        return { pages: pages.slice(0, PAGE_SEARCH_TAKE) };
     });
 }
 
@@ -316,22 +337,46 @@ function inPageTree<T>(ctx: RequestContext, fn: (db: PrismaTx) => Promise<T>): P
     );
 }
 
+/** The audit entry of one person following a page, or stopping. */
+export async function logPageWatch(db: PrismaTx, ctx: RequestContext, page: { id: string; title: string }, userId: string, change: { watching: boolean; reason?: 'created' | 'mentioned' | 'commented' }): Promise<void> {
+    const why = change.reason ? ` (${change.reason})` : '';
+    await logEvent(db, ctx, {
+        action: change.watching ? 'PAGE_WATCHER_ADDED' : 'PAGE_WATCHER_REMOVED',
+        entityType: 'Page',
+        entityId: page.id,
+        details: `${change.watching ? 'Watching' : 'Stopped watching'} the page ${page.title}${why}`,
+        detailsJson: {
+            category: 'relationship',
+            operation: change.watching ? 'linked' : 'unlinked',
+            sourceEntity: 'Page',
+            sourceId: page.id,
+            targetEntity: 'TenantMembership',
+            targetId: userId,
+            relation: 'watcher',
+        },
+        metadata: { watcherUserId: userId, self: userId === ctx.userId, ...(change.reason ? { reason: change.reason } : {}) },
+    });
+}
+
 export interface CreatePageInput {
     projectId: string | null;
     parentId?: string | null;
     title?: string;
+    /** A text page when absent. */
+    kind?: PageKindValue;
     afterId?: string | null;
     beforeId?: string | null;
 }
 
 /**
- * Create a page in a tree, under an optional parent (it must fit), at a place
+ * Create a page (a text page or a canvas) in a tree, under an optional parent (it must fit), at a place
  * among its siblings (last by default), with its empty content row, audited
- * `PAGE_CREATED`.
+ * `PAGE_CREATED`. The creator watches it.
  */
 export async function createPage(ctx: RequestContext, input: CreatePageInput): Promise<PageData> {
     await assertCanCreatePages(ctx);
     const title = checkedTitle(input.title, PAGE_DEFAULT_TITLE);
+    const kind = input.kind ?? 'TEXT';
     return inPageTree(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const projectId = projectIdOf(await resolveWritableTree(db, ctx, v, treeRefOf(input)));
@@ -342,14 +387,17 @@ export async function createPage(ctx: RequestContext, input: CreatePageInput): P
             if (!subpageFits(chain.length)) tooDeep(chain.length + 1);
         }
         const sortKey = await placementKey(db, ctx, { projectId, parentId }, input);
-        const page = await PageRepository.create(db, ctx, { projectId, parentId, title, sortKey });
+        const page = await PageRepository.create(db, ctx, { projectId, parentId, title, kind, sortKey });
+        // Read FOR KEY SHARE like every row that names a member; the workspace's system user is none.
+        const creator = await PmMemberRepository.pageReadersAmong(db, ctx, projectId, [ctx.userId], true);
+        await PageWatcherRepository.addMany(db, ctx, page.id, [...creator]);
         await logEvent(db, ctx, {
             action: 'PAGE_CREATED',
             entityType: 'Page',
             entityId: page.id,
-            details: `Created page ${title}`,
+            details: `Created ${kind === 'CANVAS' ? 'canvas' : 'page'} ${title}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'created', summary: 'PAGE_CREATED' },
-            metadata: { projectId, parentId },
+            metadata: { projectId, parentId, kind, creatorWatching: creator.size > 0 },
         });
         return toPageDto(page);
     });

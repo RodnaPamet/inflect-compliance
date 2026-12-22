@@ -28,6 +28,7 @@ import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsF
 import { DB_AVAILABLE } from './db-helper';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { hashForLookup } from '@/lib/security/encryption';
+import { createRecipientList } from '@/app-layer/usecases/pm/recipient-list';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createProject, deleteProject } from '@/app-layer/usecases/pm/project';
 import { addQuestionType, listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
@@ -100,8 +101,8 @@ describeFn('the PM nightly jobs', () => {
     };
 
     /** A review sent and returned: one ended round, and the round planned after it. */
-    const returnedReview = async (ctx: ReturnType<typeof owner>, id: string) => {
-        await setWorkItemReviewSteps(ctx, id, { steps: [{ name: 'Check', mode: 'ALL', memberIds: [ownerId], dueInWorkingDays: 2 }] });
+    const returnedReview = async (ctx: ReturnType<typeof owner>, id: string, recipientListIds: string[] = []) => {
+        await setWorkItemReviewSteps(ctx, id, { steps: [{ name: 'Check', mode: 'ALL', memberIds: [ownerId], recipientListIds, dueInWorkingDays: 2 }] });
         await sendWorkItemReview(ctx, id);
         const step = (await getWorkItemReview(ctx, id)).rounds[0]!.steps[0]!;
         await respondToReviewStep(ctx, id, step.id, { outcome: 'RETURNED', text: 'Not yet' });
@@ -160,7 +161,7 @@ describeFn('the PM nightly jobs', () => {
 
         const outcome = await runPmWorkItemPurge({ tenantId: A });
 
-        expect(outcome).toEqual({ items: 2, projects: 0 });
+        expect(outcome).toEqual({ items: 2, projects: 0, tombstones: 0 });
         const left = await prisma.workItem.findMany({ where: { tenantId: A, projectId }, select: { id: true } });
         expect(left.map((r) => r.id).sort()).toEqual([recent.id, live.id].sort());
         expect(await prisma.pmComment.count({ where: { tenantId: A, workItemId: parent.id } })).toBe(0);
@@ -174,7 +175,7 @@ describeFn('the PM nightly jobs', () => {
         expect(audit?.detailsJson).toMatchObject({ category: 'data_lifecycle', operation: 'purged', recordCount: 2, graceDays: WORK_ITEM_PURGE_DAYS });
         // Nothing left past the window: a second run deletes nothing and writes no entry.
         const before = await prisma.auditLog.count({ where: { tenantId: A, action: 'WORK_ITEM_PURGED' } });
-        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 0, projects: 0 });
+        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 0, projects: 0, tombstones: 0 });
         expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'WORK_ITEM_PURGED' } })).toBe(before);
     });
 
@@ -185,7 +186,7 @@ describeFn('the PM nightly jobs', () => {
         await deleteWorkItem(owner(), gone.itemId);
         await ageDeletion({ id: { in: [gone.itemId] } }, WORK_ITEM_PURGE_DAYS + 1);
 
-        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 1, projects: 0 });
+        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 1, projects: 0, tombstones: 0 });
 
         expect(await prisma.workItem.count({ where: { tenantId: A, id: gone.itemId } })).toBe(0);
         expect(await prisma.pmComment.count({ where: { tenantId: A, workItemId: gone.itemId } })).toBe(0);
@@ -208,7 +209,7 @@ describeFn('the PM nightly jobs', () => {
 
         const outcome = await runPmWorkItemPurge({ tenantId: A });
 
-        expect(outcome).toEqual({ items: 3, projects: 1 });
+        expect(outcome).toEqual({ items: 3, projects: 1, tombstones: 0 });
         expect(await prisma.project.count({ where: { tenantId: A, id: projectId } })).toBe(0);
         expect(await prisma.workItem.count({ where: { tenantId: A, projectId } })).toBe(0);
         // The project's requests and forms go with it.
@@ -250,7 +251,7 @@ describeFn('the PM nightly jobs', () => {
         const now = new Date('2026-12-18T03:25:00Z');
         await runModuleMaintenanceDispatch(now);
         const mine = enqueued.filter((e) => [A, B].includes((e.payload as { tenantId: string }).tenantId));
-        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-goal-purge', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-timesheet-reminder', 'pm-work-item-due', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
+        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-goal-purge', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-timesheet-reminder', 'pm-work-item-due', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
         expect(mine.every((e) => (e.payload as { tenantId: string }).tenantId === A)).toBe(true);
         expect(mine.map((e) => e.jobId).sort()).toEqual([
             dispatchJobId('pm-work-item-purge', A, DAILY_BUCKET_MS, now.getTime()),
@@ -264,6 +265,8 @@ describeFn('the PM nightly jobs', () => {
             dispatchJobId('pm-notification-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-page-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-page-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-page-version-compaction', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-search-index-rebuild', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-goal-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-timesheet-reminder', A, DAILY_BUCKET_MS, now.getTime()),
         ].sort());
@@ -306,8 +309,11 @@ describeFn('the PM nightly jobs', () => {
         const projectId = (await createProject(ctx, { teamId: team.id, name: 'Reviewed', keyPrefix: 'REV' })).id;
         const typeId = (await listWorkItemTypes(ctx))[0].id;
         const item = await createWorkItem(ctx, { projectId, typeId, title: 'Read me' });
-        await returnedReview(ctx, item.id);
+        // Each of its steps names a list too (A13e): those rows are as fixed as the step.
+        await returnedReview(ctx, item.id, [(await createRecipientList(ctx, null, { name: 'Reviewers', userIds: [ownerId] })).id]);
         const where = { where: { tenantId: D } };
+        await expect(prisma.workItemReviewStepList.deleteMany(where)).rejects.toThrow(/REVIEW_STEP_FROZEN/);
+        expect(await prisma.workItemReviewStepList.count(where)).toBe(2);
         await expect(prisma.workItemReviewer.deleteMany(where)).rejects.toThrow(/REVIEWER_NEVER_DELETED/);
         await expect(prisma.workItemReviewRound.deleteMany(where)).rejects.toThrow(/REVIEW/);
         expect(await prisma.workItemReviewer.count(where)).toBe(2);
@@ -316,6 +322,7 @@ describeFn('the PM nightly jobs', () => {
         await purgeSoftDeletedTenants({ tenantId: D });
 
         expect(await prisma.workItemReviewer.count(where)).toBe(0);
+        expect(await prisma.workItemReviewStepList.count(where)).toBe(0);
         expect(await prisma.workItemReviewStep.count(where)).toBe(0);
         expect(await prisma.workItemReviewRound.count(where)).toBe(0);
         expect(await prisma.workItem.count(where)).toBe(0);

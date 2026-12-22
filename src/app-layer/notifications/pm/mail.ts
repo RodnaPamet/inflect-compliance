@@ -10,7 +10,8 @@
  * "waiting on", a mention, a review asked of them and an item returned. A DAILY choice leaves the bell to the digest.
  * Several items assigned to one person by one action are one email.
  *
- * A returned timesheet (A20a) is the person's own, so it goes one by one.
+ * A returned timesheet (A20a) is the person's own, and a page's mention (A26a)
+ * is about no item, so each goes one by one.
  *
  * Every row names the module (`sourceModules`), so the outbox sends it only
  * while the workspace still holds it.
@@ -121,6 +122,19 @@ export async function mailTimesheetReturned(
         toEmail: to.email,
         entityId: `${week.id}:${week.version}`,
         payload: { module: 'PM', fields: { name: to.name || to.email, who, week: week.weekStart, reopened: reopened ? 'yes' : null, link: appLink(path) } },
+        sourceModules: ['PM'],
+        requestId: ctx.requestId,
+    });
+}
+
+/** A mention on a page or in a comment on it, to one person at once (A26a): who, and the page's title, never the text (Islestone's decision 130). */
+export async function mailPageMentioned(db: PrismaTx, ctx: RequestContext, page: { id: string; title: string }, to: MailContact, { who, path, source }: { who: string | null; path: string; source: string }): Promise<void> {
+    await enqueueEmail(db, {
+        tenantId: ctx.tenantId,
+        type: 'PM_PAGE_MENTIONED',
+        toEmail: to.email,
+        entityId: `page:${page.id}:${source}`,
+        payload: { module: 'PM', fields: { name: to.name || to.email, who, label: page.title, link: appLink(path) } },
         sourceModules: ['PM'],
         requestId: ctx.requestId,
     });

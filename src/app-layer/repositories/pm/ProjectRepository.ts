@@ -1,18 +1,21 @@
 /**
  * The PM module's projects and their key prefixes and sequences (Islestone
- * module A2; Islestone's `ProjectRepository.ts`, same licensor; search,
- * the roadmap and tombstones arrive with their areas; A14 the due date, A16 the
- * initiative, A20b the billable default).
+ * module A2; Islestone's `ProjectRepository.ts`, same licensor; search and
+ * the roadmap arrive with their areas; A14 the due date, A16 the initiative,
+ * A20b the billable default, A20 the tombstone).
  *
  * Reads carry the caller's project visibility (`projectRowVisibilityWhere`),
  * so a guest sees only granted projects and a deleted project reads as absent.
+ * A tombstone (`purgedAt`, what the purge leaves of a project time names) is
+ * read by `labelsForTime` alone.
  */
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
+import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
 import type { RequestContext } from '@/app-layer/types';
-import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { projectNotices } from './work-item-notices';
 
 export const PROJECT_LIST_TAKE = 200;
@@ -57,9 +60,68 @@ function roadmapProjectWhere(ctx: RequestContext, v: ProjectVisibility, scope: R
     };
 }
 
+/**
+ * A project that is not a tombstone always has a team (CHECK
+ * `Project_team_unless_tombstone`; Islestone's owner decision 305). Every read
+ * here that leaves tombstones out returns its rows through this, so callers
+ * keep a `string` team.
+ */
+export function withTeam<T extends { teamId: string | null }>(row: T): T & { teamId: string } {
+    if (row.teamId === null) throw new Error('A project that is not a tombstone has no team (Project_team_unless_tombstone)');
+    return row as T & { teamId: string };
+}
+
+/** One search row (`ProjectRepository.findSearchRows`, after `searchNameIds`). */
+export interface ProjectSearchRow {
+    id: string;
+    name: string;
+    keyPrefix: string;
+}
+
 export class ProjectRepository {
-    static async list(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, opts: { teamId?: string; includeArchived?: boolean } = {}) {
+    /**
+     * Live, visible, unarchived projects whose name holds the query
+     * (substring, `Project_search_name_trgm`) or all of its words (full text
+     * through `pm.pm_bg_en`, `Project_search_name_fts`), or whose key
+     * prefix is the query, as ids in candidate order (prefix, exact name,
+     * name prefix, rank, similarity, id); bounded by `limit` (at most
+     * `SEARCH_ROW_CAP`, which the function also caps). The read is the
+     * SECURITY DEFINER function `search_project_names` (Islestone's decision
+     * 245): it reads the workspace from `app.tenant_id` and
+     * filters it, `deletedAt`, `archivedAt` and visibility itself. The query
+     * and the patterns are bind parameters.
+     */
+    static async searchNameIds(
+        db: PrismaTx,
+        _ctx: RequestContext,
+        v: ProjectVisibility,
+        query: string,
+        opts: { limit: number },
+    ): Promise<Array<{ id: string; ordinal: number }>> {
+        const limit = Math.min(Math.max(1, Math.floor(opts.limit)), SEARCH_ROW_CAP);
+        const rows = await db.$queryRaw<Array<{ id: string; ordinal: number }>>(Prisma.sql`
+            SELECT t."id", t."ordinal"
+              FROM "pm"."search_project_names"(${query}::text, ${containsPattern(query)}::text, ${prefixPattern(query)}::text,
+                                        ${projectVisibilityArgs(v)}, ${limit}::integer) t
+             ORDER BY t."ordinal"`);
+        return rows.map((r) => ({ id: r.id, ordinal: Number(r.ordinal) }));
+    }
+
+    /**
+     * The search rows of projects found by `searchNameIds`: live, visible,
+     * unarchived, by id, under row-level security; at most `SEARCH_ROW_CAP`.
+     */
+    static async findSearchRows(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<ProjectSearchRow[]> {
+        if (ids.length === 0) return [];
         return db.project.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, AND: [projectRowVisibilityWhere(v)] },
+            take: SEARCH_ROW_CAP,
+            select: { id: true, name: true, keyPrefix: true },
+        });
+    }
+
+    static async list(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, opts: { teamId?: string; includeArchived?: boolean } = {}) {
+        const rows = await db.project.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 ...(opts.teamId ? { teamId: opts.teamId } : {}),
@@ -69,30 +131,34 @@ export class ProjectRepository {
             take: PROJECT_LIST_TAKE,
             select: projectSelect,
         });
+        return rows.map(withTeam);
     }
 
     /** A visible project (archived ones included: they stay readable). */
     static async getVisible(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
-        return db.project.findFirst({
+        const row = await db.project.findFirst({
             where: { id, tenantId: ctx.tenantId, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
             select: projectSelect,
         });
+        return row ? withTeam(row) : null;
     }
 
     /** The visible projects among `ids` (archived ones included), in id order (the calendar, A17). */
     static async visibleByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
         if (ids.length === 0) return [];
-        return db.project.findMany({
+        const rows = await db.project.findMany({
             where: { id: { in: [...ids] }, tenantId: ctx.tenantId, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
             orderBy: { id: 'asc' },
             take: ids.length,
             select: projectSelect,
         });
+        return rows.map(withTeam);
     }
 
-    /** Any project row of the workspace, deleted included (restore, purge). */
+    /** Any project of the workspace, a deleted one included (restore); never a tombstone, which only time reads. */
     static async getAny(db: PrismaTx, ctx: RequestContext, id: string) {
-        return db.project.findFirst({ where: { id, tenantId: ctx.tenantId }, select: projectSelect });
+        const row = await db.project.findFirst({ where: { id, tenantId: ctx.tenantId, purgedAt: null }, select: projectSelect });
+        return row ? withTeam(row) : null;
     }
 
     /** Lock the project row for the rest of the transaction. */
@@ -128,7 +194,7 @@ export class ProjectRepository {
         await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: project.id } });
         await db.projectKeySequence.create({ data: { tenantId: ctx.tenantId, projectId: project.id, lastValue: 0 } });
         recordNotice(db, ctx.tenantId, { kind: 'project', op: 'upsert', id: project.id, version: project.version });
-        return project;
+        return withTeam(project);
     }
 
     /** Rename, re-prefix and/or re-date. A prefix change retires the old prefix row. */
@@ -197,7 +263,11 @@ export class ProjectRepository {
         return r.count;
     }
 
-    /** The projects Time totals name: any row of the workspace among `ids`, deleted ones included (A20b; time stays with the project it was recorded in). */
+    /**
+     * The projects Time totals and the export name: any row of the workspace
+     * among `ids`, deleted ones and tombstones included (A20b; time stays with
+     * the project it was recorded in). A tombstone's team is null.
+     */
     static async labelsForTime(db: PrismaTx, ctx: RequestContext, ids: readonly string[]) {
         if (ids.length === 0) return [];
         return db.project.findMany({
@@ -247,12 +317,13 @@ export class ProjectRepository {
     ) {
         const where = roadmapProjectWhere(ctx, v, scope);
         if (!where) return [];
-        return db.project.findMany({
+        const rows = await db.project.findMany({
             where,
             orderBy: [{ name: 'asc' }, { id: 'asc' }],
             take,
             select: { id: true, name: true, keyPrefix: true, teamId: true, initiativeId: true, dueDate: true, archivedAt: true },
         });
+        return rows.map(withTeam);
     }
 
     /** How many projects `roadmapProjects` would read with no limit: the count a refusal names. */
@@ -268,12 +339,13 @@ export class ProjectRepository {
 
     /** An initiative's live, visible projects (archived ones included), by name. */
     static async listOfInitiative(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, initiativeId: string) {
-        return db.project.findMany({
+        const rows = await db.project.findMany({
             where: { tenantId: ctx.tenantId, initiativeId, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
             orderBy: [{ name: 'asc' }, { id: 'asc' }],
             take: PROJECT_LIST_TAKE,
             select: projectSelect,
         });
+        return rows.map(withTeam);
     }
 
     /** How many projects (deleted ones included) name the given initiatives: what a purge unlinks. */
@@ -302,7 +374,7 @@ export class ProjectRepository {
 
     static async restore(db: PrismaTx, ctx: RequestContext, id: string) {
         const result = await db.project.updateMany({
-            where: { id, tenantId: ctx.tenantId, deletedAt: { not: null } },
+            where: { id, tenantId: ctx.tenantId, deletedAt: { not: null }, purgedAt: null },
             data: { deletedAt: null, deletedByUserId: null, version: { increment: 1 } },
         });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));

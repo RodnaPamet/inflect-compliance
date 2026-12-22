@@ -45,7 +45,9 @@
 --    after #6017's client-side control pointers
 --                              99 statements
 --    after #6237's client-item promotion pointer (this PR)
---                              101 statements (THIS FILE'S CURRENT STATE)
+--                              101 statements
+--    after the PM module's covering index on WorkItem (this PR)
+--                              102 statements (THIS FILE'S CURRENT STATE)
 --
 --  THE ROWS ABOVE WERE RE-MEASURED, not copied.  Each is the statement
 --  count of THIS FILE at that commit, counted with the same parser the
@@ -75,13 +77,26 @@
 --  from the schema is exactly what that ratchet blocks.  So the diff will
 --  always want to relax the column, and we will always refuse.
 --
---  ── GROUP 2 — 3 statements, pg_trgm GIN indexes.  PERMANENT. ───────
+--  ── GROUP 2 — 4 statements, indexes Prisma cannot declare.
+--     PERMANENT. ────────────────────────────────────────────
 --  Control_code_trgm_idx / Control_name_trgm_idx /
 --  Control_objective_trgm_idx are `USING gin (… gin_trgm_ops)`.  Prisma
 --  cannot express an operator-class-qualified GIN index, so they cannot
 --  be declared in prisma/schema at any cost; the diff therefore always
 --  proposes dropping them and we always keep them.  Verify with
 --      SELECT indexdef FROM pg_indexes WHERE indexname LIKE 'Control_%_trgm_idx';
+--
+--  pm.WorkItem_tenantId_id_covering is ("tenantId", "id") INCLUDE
+--  ("projectId", "teamId"), migration
+--  20270111100000_pm_work_item_covering_index (Islestone's index and its
+--  owner decision 499).  Prisma has no INCLUDE: it reads the index as its
+--  two key columns and would drop it, and with `@@index([tenantId, id])`
+--  declared it would drop it and create one without the INCLUDE columns
+--  (both measured, 2026-12-22).  Making the two columns keys instead is no
+--  fix: a project's scan then uses them as index conditions and walks the
+--  whole workspace once per project (the workload read 12,890 buffers
+--  against 3,444).  tests/integration/pm-analytics.test.ts holds the
+--  definition in the catalogue.
 --
 --  ── GROUP 3 — 96 statements, 48 × column-scoped SET NULL FKs.
 --     PERMANENT. ───────────────────────────────────────────────────────
@@ -350,6 +365,9 @@ DROP INDEX "Control_name_trgm_idx";
 
 -- DropIndex
 DROP INDEX "Control_objective_trgm_idx";
+
+-- DropIndex
+DROP INDEX "pm"."WorkItem_tenantId_id_covering";
 
 -- AlterTable
 ALTER TABLE "User" ALTER COLUMN "emailHash" DROP NOT NULL;

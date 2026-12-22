@@ -591,6 +591,10 @@
     "flat:org": {
       "owner": "PLATFORM"
     },
+    "flat:pm-calendar": {
+      "owner": "PM",
+      "note": "A18a: where Google and Microsoft return after a member connects their calendar. The sealed state names the workspace; the usecase refuses one that does not hold PM."
+    },
     "flat:pm-email": {
       "owner": "PM",
       "note": "A9c: the inbound email provider's signed webhook. The recipient's address names the workspace; the usecase stores nothing for one that does not hold PM."
@@ -1249,6 +1253,34 @@
       "owner": "PLATFORM",
       "note": "Islestone module A2d: enqueues each module's nightly jobs once a day for every live workspace holding the module."
     },
+    "module-quarter-hour-dispatch": {
+      "owner": "PLATFORM",
+      "note": "Islestone module A18a: enqueues each module's quarter-hourly jobs for every live workspace holding the module, and reads nothing while the jobs' deployment switch is closed."
+    },
+    "pm-calendar-sync-dispatch": {
+      "owner": "PM",
+      "note": "Islestone module A18a: queues one workspace's calendar sync runs and teardowns. Nothing while PM_CALENDAR_SYNC is closed."
+    },
+    "pm-calendar-sync-connection": {
+      "owner": "PM",
+      "note": "Islestone module A18a: pushes one member's due dates to the calendar they connected. Nothing while PM_CALENDAR_SYNC is closed."
+    },
+    "pm-file-check": {
+      "owner": "PM",
+      "note": "Islestone module A31a: detects, scans and stores one uploaded file. Nothing while PM_FILES is closed."
+    },
+    "pm-file-sweep": {
+      "owner": "PM",
+      "note": "Islestone module A31a: queues one workspace's due file checks, ends its abandoned uploads and deletes its removed files' bytes. Nothing while PM_FILES is closed."
+    },
+    "pm-attachment-purge": {
+      "owner": "PM",
+      "note": "Islestone module A31a: purges one workspace's attachments removed or held past the window, and the files nothing names."
+    },
+    "pm-calendar-teardown": {
+      "owner": "PM",
+      "note": "Islestone module A18a: removes one connection's events, then the empty calendar, then the token. Nothing while PM_CALENDAR_SYNC is closed."
+    },
     "pm-work-item-purge": {
       "owner": "PM",
       "note": "Islestone module A2d: removes one workspace's items and projects deleted more than 30 days ago."
@@ -1300,6 +1332,14 @@
     "pm-page-sortkey-rebalance": {
       "owner": "PM",
       "note": "Islestone module A24: rewrites one workspace's long page sort keys, keeping their order."
+    },
+    "pm-page-version-compaction": {
+      "owner": "PM",
+      "note": "Islestone module A27a: thins one workspace's automatic page versions by age, keeping the saved and before-restore ones."
+    },
+    "pm-search-index-rebuild": {
+      "owner": "PM",
+      "note": "Islestone module A11a: writes one workspace's missing and outdated search vectors each night, or every one when a module Admin asks."
     },
     "pm-work-item-recurrence": {
       "owner": "PM",
@@ -1602,6 +1642,9 @@
     "modules.prisma": "PLATFORM",
     "nis2.prisma": "GRC",
     "personnel.prisma": "GRC",
+    "pm-calendar-sync.prisma": "PM",
+    "pm-files.prisma": "PM",
+    "pm-analytics.prisma": "PM",
     "pm-cycles.prisma": "PM",
     "pm-intake.prisma": "PM",
     "pm-fields.prisma": "PM",
@@ -1613,6 +1656,7 @@
     "pm-scheduling.prisma": "PM",
     "pm-time.prisma": "PM",
     "pm-work.prisma": "PM",
+    "pm-workload.prisma": "PM",
     "policy.prisma": "GRC",
     "processes.prisma": "GRC",
     "questionnaire.prisma": "GRC",

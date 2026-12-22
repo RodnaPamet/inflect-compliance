@@ -214,6 +214,7 @@ sudo docker exec inflect-caddy-1 wget -qO- http://app:3000/api/livez
 | `app` restarting after a new image arrived | [Rollback](#6-rollback) |
 | readyz `failed` includes `database` | [Database](#2-database-unavailable--slow) |
 | readyz `failed` includes `redis` | [Redis](#3-redis-oom--degraded-queueing) |
+| readyz `failed` includes `search`, or `app` or `worker` exits with `the PM module's search configuration pm.pm_bg_en failed its check` | Postgres runs an image without the Bulgarian dictionary. Run `VM apply` → `postgres-refresh` ([`docs/deployment.md`](deployment.md), "`postgres`: the image carries pgvector"). Checked only while a workspace holds the PM module. |
 | `No space left on device` in any log | [Disk Full](#8-disk-full) |
 | The app answers inside the VM but not from outside | Caddy, DNS or TLS. `sudo docker logs --tail 100 inflect-caddy-1`, then [Certificate Expiry](#5-certificate-expiry). Check that `app.inflect.bg` still resolves to the VM's external address. |
 | Containers missing after a reboot | Bring the stack up as defined (next section). |

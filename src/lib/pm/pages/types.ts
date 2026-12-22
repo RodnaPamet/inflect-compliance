@@ -17,6 +17,10 @@ export const PAGE_SEARCH_MIN = 2;
 /** The most pages one title search answers. */
 export const PAGE_SEARCH_TAKE = 50;
 
+/** What a page's body is: a text document or a canvas, chosen at create (A29; Islestone's decision 376). */
+export const PAGE_KINDS = ['TEXT', 'CANVAS'] as const;
+export type PageKindValue = (typeof PAGE_KINDS)[number];
+
 /** Which tree a page is in: a project's, or the workspace's (Islestone's decision 341). */
 export type PageScope = { kind: 'workspace' } | { kind: 'project'; projectId: string; keyPrefix: string; name: string; archived: boolean };
 
@@ -27,6 +31,7 @@ export interface PageData {
     projectId: string | null;
     parentId: string | null;
     title: string;
+    kind: PageKindValue;
     /** The row's title and placement; a rename names it (`If-Match`). */
     version: number;
     createdByUserId: string;
@@ -120,7 +125,37 @@ export interface CollaborationToken {
 
 /** A page's stored content, shown read-only when the editor cannot be reached (A25). */
 export interface StoredPageContentData {
-    /** The validated document (ProseMirror JSON), or null while nothing was ever stored. */
+    /**
+     * The validated document (ProseMirror JSON), or null while nothing was ever
+     * stored. A canvas's is a list of its shapes' texts in reading order (A29a).
+     */
     content: Record<string, unknown> | null;
     contentUpdatedAt: string | null;
+}
+
+/** A page to print (A27c): its title and its stored document. */
+export interface PagePrintData extends StoredPageContentData {
+    id: string;
+    title: string;
+}
+
+/** Nothing stored, or empty paragraphs alone. */
+export const isBlankDocument = (content: Record<string, unknown> | null): boolean =>
+    ((content?.content ?? []) as Array<{ type?: string; content?: unknown[] }>).every((block) => block.type === 'paragraph' && !block.content?.length);
+
+/** At most this many ids in one page refs read (`GET /pm/pages/refs?ids=`, A26a). */
+export const PAGE_REFS_MAX = 100;
+
+/** A page link's chip: the page's current title, or "No access" alike for a missing, deleted or unreadable page (A26a). */
+export type PageRefData = { id: string; access: 'read'; title: string; projectId: string | null } | { id: string; access: 'none' };
+
+/** The people a page's body has recorded: a person chip is drawn only for these (A26a). */
+export interface PageMentionsData {
+    mentions: string[];
+}
+
+/** Whether the caller follows a page, and how many people do (A26a). */
+export interface PageWatchData {
+    watching: boolean;
+    watchers: number;
 }

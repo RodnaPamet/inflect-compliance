@@ -93,12 +93,24 @@ const MIGRATED_PAGES = [
     'pm/time/totals/page.tsx',
     'pm/time/totals/loading.tsx',
     'admin/pm/time-tracking/page.tsx',
+    // A18c: calendar sync's switch.
+    'admin/pm/calendar-sync/page.tsx',
     // A12e, A12f: the Inbox and the person's own notification preferences
     // (components in src/components/pm/inbox/).
     'pm/inbox/page.tsx',
     'pm/inbox/loading.tsx',
     'pm/inbox/notification-preferences/page.tsx',
     'pm/inbox/notification-preferences/loading.tsx',
+    // A22c: Analytics (components in src/components/pm/analytics/).
+    'pm/analytics/page.tsx',
+    'pm/analytics/loading.tsx',
+    // A21c: Workload and its settings (components in src/components/pm/workload/ and settings/).
+    'pm/workload/page.tsx',
+    'pm/workload/loading.tsx',
+    'admin/pm/workload/page.tsx',
+    // A23d: a saved dashboard (components in src/components/pm/analytics/dashboard/).
+    'pm/analytics/dashboards/[dashboardId]/page.tsx',
+    'pm/analytics/dashboards/[dashboardId]/loading.tsx',
     // A16d, A16e: the roadmap, the goals and the initiatives (components in src/components/pm/goals/).
     'pm/roadmap/page.tsx',
     'pm/roadmap/loading.tsx',
@@ -110,11 +122,19 @@ const MIGRATED_PAGES = [
     'pm/roadmap/initiatives/loading.tsx',
     'pm/roadmap/initiatives/[initiativeId]/page.tsx',
     'pm/roadmap/initiatives/[initiativeId]/loading.tsx',
+    // A11c: search (the results are src/components/pm/search/PmSearchView.tsx).
+    'pm/search/page.tsx',
+    'pm/search/loading.tsx',
     // A24: the page trees and a page (components in src/components/pm/pages/).
     'pm/pages/page.tsx',
     'pm/pages/loading.tsx',
     'pm/pages/[pageId]/page.tsx',
     'pm/pages/[pageId]/loading.tsx',
+    // A27b, A27c: a page's versions and print view (components in src/components/pm/pages/).
+    'pm/pages/[pageId]/print/page.tsx',
+    'pm/pages/[pageId]/print/loading.tsx',
+    'pm/pages/[pageId]/versions/page.tsx',
+    'pm/pages/[pageId]/versions/loading.tsx',
     // Islestone module A12g2 — a project's recipient lists.
     'pm/projects/[projectKey]/recipient-lists/page.tsx',
     'pm/projects/[projectKey]/recipient-lists/loading.tsx',

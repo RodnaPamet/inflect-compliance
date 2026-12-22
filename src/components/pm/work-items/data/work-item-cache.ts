@@ -2,11 +2,11 @@
 
 /**
  * The one place a PM work-item change reaches every view that shows the item
- * (Islestone module A3; Islestone's `work-item-cache.ts`, same licensor, cut
- * to the list, the detail, the timeline (A15) and the calendar (A17): the
- * workload and refs reads arrive with their areas). Every view reads through
- * the same hooks (`useWorkItemList`, the detail's read), which keep their data
- * in the one SWR cache; this module is how a mutation writes into it.
+ * (Islestone module A3; Islestone's `work-item-cache.ts`, same licensor: the
+ * list, the detail, the timeline (A15), the calendar (A17), the workload
+ * (A21c) and a page's chips (A26c)). Every view reads through the same hooks
+ * (`useWorkItemList`, the detail's read), which keep their data in the one SWR
+ * cache; this module is how a mutation, or a change notice (A28b), writes into it.
  *
  *   - `applyRow(row)` puts a row where it belongs in every loaded list: out of
  *     the lists it no longer matches, into the ones it now matches at its
@@ -18,6 +18,8 @@
  *   - `placeDates` changes the dates every mounted timeline and calendar shows
  *     (a change before it is sent), `updateTimelines` a timeline's cached read
  *     (a relation's removal before it is sent).
+ *   - Every one of them reads each mounted workload again: allocation is the
+ *     server's to compute, so nothing is placed in that cache.
  *
  * `useSWRInfinite` keeps its pages under a `$inf$` key that SWR's
  * filter-`mutate` skips, so each list registers its own `mutate` here while it
@@ -37,6 +39,8 @@ export interface RegisteredList {
     filters: WorkItemListFilters;
     /** The list route's tenant-relative path (`/pm/work-items`, or an item's `/sub-items`). */
     path: string;
+    /** The loaded pages now, or `undefined` before the first answer. */
+    pages: () => WorkItemPage[] | undefined;
     /** Apply a change to the list's pages without a refetch. */
     update: (fn: (pages: WorkItemPage[]) => WorkItemPage[]) => void;
     /** Refetch the list's loaded pages. */
@@ -80,6 +84,8 @@ export function registerWorkItemTimeline(timeline: RegisteredTimeline): () => vo
 export interface RegisteredCalendar {
     /** The list filters the calendar was read with. */
     filters: WorkItemListFilters;
+    /** The cached read now, or `undefined` before the first answer. */
+    current: () => CalendarResponse | undefined;
     /** Apply a change to the cached calendar; `fn` answers `null` when it cannot place the change. */
     update: (fn: (current: CalendarResponse) => CalendarResponse | null) => void;
     revalidate: () => void;
@@ -93,6 +99,54 @@ export function registerWorkItemCalendar(calendar: RegisteredCalendar): () => vo
     return () => {
         calendars.delete(calendar);
     };
+}
+
+/** A mounted workload read (A21c, `use-workload.ts`): the server computes allocation, so a write only reads it again. */
+export interface RegisteredWorkload {
+    revalidate: () => void;
+}
+
+const workloads = new Set<RegisteredWorkload>();
+
+/** Register a mounted workload read; returns the unregister function. */
+export function registerWorkload(workload: RegisteredWorkload): () => void {
+    workloads.add(workload);
+    return () => {
+        workloads.delete(workload);
+    };
+}
+
+function revalidateWorkloads(): void {
+    for (const workload of workloads) workload.revalidate();
+}
+
+/**
+ * A mounted refs read (A26c, `useWorkItemRefs`: a page's chips and embeds): a
+ * change of an item it names reads it again, so a chip shows the current key,
+ * title, state and dates.
+ */
+export interface RegisteredRefs {
+    holds: (id: string) => boolean;
+    revalidate: () => void;
+}
+
+const refReads = new Set<RegisteredRefs>();
+
+/** Register a mounted refs read; returns the unregister function. */
+export function registerWorkItemRefs(refs: RegisteredRefs): () => void {
+    refReads.add(refs);
+    return () => {
+        refReads.delete(refs);
+    };
+}
+
+function revalidateRefsOf(id: string): void {
+    for (const refs of refReads) if (refs.holds(id)) refs.revalidate();
+}
+
+/** Every mounted read a change notice may reach (A28b, `live-work-items.ts`); the workload is not one (decision 429). */
+export function liveSurfaces(): { lists: RegisteredList[]; timelines: RegisteredTimeline[]; calendars: RegisteredCalendar[]; refs: RegisteredRefs[] } {
+    return { lists: [...lists], timelines: [...timelines], calendars: [...calendars], refs: [...refReads] };
 }
 
 /** Register a mounted list; returns the unregister function. */
@@ -171,7 +225,7 @@ export interface WorkItemCache {
     setPath: <T>(path: string, fn: (current: T | undefined) => T | undefined) => Promise<unknown>;
     /** Change every mounted timeline's cached copy (a relation's removal, before it is sent). */
     updateTimelines: (fn: (current: TimelineData) => TimelineData | null) => void;
-    /** Re-read every mounted timeline and calendar (after a refusal, or a change the client cannot place). */
+    /** Re-read every mounted timeline, calendar and workload (after a refusal, or a change the client cannot place). */
     revalidateTimelines: () => void;
     /** New dates shown in every mounted timeline and calendar at once: a change before it is sent, its undo, and the server's answer. */
     placeDates: (changes: readonly TimelineDateChange[]) => void;
@@ -186,6 +240,8 @@ export function useWorkItemCache(): WorkItemCache {
                 for (const list of lists) list.update((pages) => placeRow(pages, list.filters, row));
                 for (const timeline of timelines) timeline.update((current) => placeRowInTimeline(current, row));
                 for (const calendar of calendars) calendar.update((current) => placeRowInCalendar(current, row, rowBelongs(calendar.filters, row)));
+                revalidateWorkloads();
+                revalidateRefsOf(row.id);
                 // Only a detail that is loaded: SWR drops an in-flight fetch's
                 // answer when its key is mutated after the fetch began.
                 const key = apiUrl(workItemDetailPath(row.id));
@@ -196,12 +252,15 @@ export function useWorkItemCache(): WorkItemCache {
                 for (const list of lists) list.update((pages) => removeRowFromPages(pages, id));
                 for (const timeline of timelines) timeline.update((current) => removeRowFromTimeline(current, id));
                 for (const calendar of calendars) calendar.update((current) => removeRowFromCalendar(current, id) ?? current);
+                revalidateWorkloads();
+                revalidateRefsOf(id);
             },
             revalidateLists(match) {
                 for (const list of lists) if (!match || match(list.filters)) list.revalidate();
                 // A timeline and a calendar read their whole scope: any change a list re-reads for may move them.
                 for (const timeline of timelines) timeline.revalidate();
                 for (const calendar of calendars) calendar.revalidate();
+                revalidateWorkloads();
             },
             revalidateItem(id) {
                 return mutate(apiUrl(workItemDetailPath(id)));
@@ -219,10 +278,12 @@ export function useWorkItemCache(): WorkItemCache {
             revalidateTimelines() {
                 for (const timeline of timelines) timeline.revalidate();
                 for (const calendar of calendars) calendar.revalidate();
+                revalidateWorkloads();
             },
             placeDates(changes) {
                 for (const timeline of timelines) timeline.update((current) => withRowDates(current, changes));
                 for (const calendar of calendars) calendar.update((current) => withCalendarDates(current, changes));
+                revalidateWorkloads();
             },
         }),
         [mutate, cache, apiUrl],

@@ -1,11 +1,12 @@
 'use client';
 
 /**
- * The PM module's settings → a work item type's review steps (Islestone module
- * A13d4; Islestone's `WorkItemTypeReviewStepsSettings.tsx`, same licensor, its
+ * The PM module's settings → a work item type's review steps (Islestone modules
+ * A13d4 and A13e; Islestone's `WorkItemTypeReviewStepsSettings.tsx`, same licensor, its
  * ADR 0009 and owner decisions 149, 158 and 159): the type's default review
  * steps, copied onto every new item of the type as its first round, planned
- * and never sent; and "Review must finish before Done". A change applies to
+ * and never sent, with the members and the workspace's recipient lists each
+ * names; and "Review must finish before Done". A change applies to
  * items made afterwards, never to existing ones. The item's assignee is left
  * out of the copy.
  *
@@ -71,7 +72,10 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
                 id: 'reviewers',
                 header: tSteps('col.reviewers'),
                 cell: ({ row }) => {
-                    const names = row.original.memberIds.map((id) => memberLabel(byId.get(id)) ?? tSteps('formerMember'));
+                    const names = [
+                        ...row.original.memberIds.map((id) => memberLabel(byId.get(id)) ?? tSteps('formerMember')),
+                        ...row.original.lists.map((l) => tSteps(l.archived ? 'archivedList' : 'list', { name: l.name })),
+                    ];
                     return names.length > 0 ? names.join(', ') : <span className="text-content-warning">{tSteps('nobody')}</span>;
                 },
             },
@@ -170,7 +174,7 @@ export function WorkItemTypeReviewStepsSettings({ typeId, affordances, back }: {
             }}
         >
             {editing && (
-                <StepEditorDialog initial={editing.mode === 'edit' ? defaultDraftOf(editing.step) : null} onClose={() => setEditing(null)} onSave={saveStep} />
+                <StepEditorDialog projectId={null} namedLists={editing.mode === 'edit' ? editing.step.lists : []} initial={editing.mode === 'edit' ? defaultDraftOf(editing.step) : null} onClose={() => setEditing(null)} onSave={saveStep} />
             )}
         </EntityListPage>
     );

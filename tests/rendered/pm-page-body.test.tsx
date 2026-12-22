@@ -15,8 +15,10 @@
  *      for again.
  *   6. A token older than its life is never presented; a lapsed one reattaches
  *      the same document; the server's `access` message makes it read-only.
+ *   7. The connection is handed up while it is open, and its awareness says when
+ *      the tab is idle, for "Here now" (A28c).
  */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import * as React from 'react';
 import type * as Y from 'yjs';
 
@@ -52,6 +54,7 @@ interface FakeProvider {
     destroy: jest.Mock;
     sendToken: jest.Mock;
     startSync: jest.Mock;
+    setAwarenessField: jest.Mock;
 }
 const mockProviders: FakeProvider[] = [];
 const presented: string[] = [];
@@ -70,6 +73,7 @@ jest.mock('@hocuspocus/provider', () => ({
             }
         });
         startSync = jest.fn();
+        setAwarenessField = jest.fn();
         constructor(public config: Config) {
             mockProviders.push(this as unknown as FakeProvider);
         }
@@ -93,14 +97,17 @@ jest.mock('@/lib/tenant-context-provider', () => {
 let mockStored: { content: Record<string, unknown> | null; contentUpdatedAt: string | null } = { content: null, contentUpdatedAt: null };
 const mockContentReads: string[] = [];
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
-    useTenantSWR: (path: string) => {
+    useTenantSWR: (path: string | null) => {
+        // What the text names is `pm-page-references.test.tsx`.
+        if (!path?.endsWith('/content')) return { data: undefined, error: undefined, mutate: jest.fn() };
         mockContentReads.push(path);
         return { data: mockStored, error: undefined, mutate: jest.fn() };
     },
 }));
 
 import { PageBody } from '@/components/pm/pages/editor/PageBody';
-import { CONNECT_PATIENCE_MS, MINT_RETRY_MS, REOPEN_MS } from '@/components/pm/pages/editor/use-page-collaboration';
+import { CONNECT_PATIENCE_MS, MINT_RETRY_MS, REOPEN_MS, usePageCollaboration } from '@/components/pm/pages/editor/use-page-collaboration';
+import { PRESENCE_IDLE_AFTER_MS } from '@/lib/pm/collab/presence';
 import en from '../../messages/en.json';
 
 const copy = en.modules.pm.pages.editor;
@@ -146,7 +153,7 @@ const status = () => screen.getByTestId('pm-page-body').dataset.status;
 
 /** The page mounted and its provider opened. */
 async function open(): Promise<Config> {
-    render(<PageBody pageId="pg-1" />);
+    render(<PageBody pageId="pg-1" comments={{}} />);
     await wait(0);
     return mockProviders[0]!.config;
 }
@@ -240,7 +247,7 @@ describe("a page's body", () => {
 
     it('a page that is gone (404) and a connection closed for good say so and show nothing', async () => {
         fetchMock.mockImplementation(async () => answer({ error: { message: 'Not found', code: 'NOT_FOUND' } }, 404));
-        const { unmount } = render(<PageBody pageId="pg-1" />);
+        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
         await wait(0);
         expect(status()).toBe('forbidden');
         expect(mockProviders).toHaveLength(0);
@@ -266,13 +273,26 @@ describe("a page's body", () => {
         expect(screen.getByTestId('live')).toHaveAttribute('data-editable', 'false');
     });
 
+    it("keeps which cap a canvas passed (A29b), from the server's message before it closes the document", async () => {
+        const { result } = renderHook(() => usePageCollaboration('pg-1'));
+        await wait(0);
+        const c = mockProviders[0]!.config;
+        await act(async () => c.onStateless({ payload: JSON.stringify({ type: 'canvas-full', cap: 'pages', count: 1, limit: 1 }) }));
+        expect(result.current.full).toBeNull();
+        await act(async () => {
+            c.onStateless({ payload: JSON.stringify({ type: 'canvas-full', cap: 'shapes', count: 2_001, limit: 2_000 }) });
+            c.onClose({ event: { code: 4413, reason: 'page-too-large' } });
+        });
+        expect(result.current).toMatchObject({ status: 'tooLarge', full: { cap: 'shapes', count: 2_001, limit: 2_000 } });
+    });
+
     it.each([
         ['the network', async () => Promise.reject(new TypeError('fetch failed'))],
         ['a 503', async () => answer({ error: { message: 'x', code: 'X' } }, 503)],
         ['a rate limit', async () => answer({ error: { message: 'x', code: 'RATE_LIMITED' } }, 429)],
     ])('%s is not a refusal: the page is read-only and the token is asked for again', async (_name, failing) => {
         fetchMock.mockImplementation(failing as never);
-        render(<PageBody pageId="pg-1" />);
+        render(<PageBody pageId="pg-1" comments={{}} />);
         await wait(0);
         expect(status()).toBe('unavailable');
         expect(mockProviders).toHaveLength(0);
@@ -371,12 +391,35 @@ describe("a page's body", () => {
         expect(mockProviders[0]!.destroy).toHaveBeenCalledTimes(1);
     });
 
+    it('hands its connection up while it is open, and says in its awareness when the tab is idle', async () => {
+        const handed: unknown[] = [];
+        const onProvider = (p: unknown) => void handed.push(p);
+        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} onProvider={onProvider} />);
+        await wait(0);
+        // Nobody is "here" before the server has let the person in.
+        expect(handed.filter(Boolean)).toEqual([]);
+        const [provider] = mockProviders;
+        await act(async () => {
+            provider!.config.onAuthenticated({ scope: 'read-write' });
+            provider!.config.onSynced({ state: true });
+        });
+        expect(handed.at(-1)).toBe(provider);
+        const hidden = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        act(() => void document.dispatchEvent(new Event('visibilitychange')));
+        await wait(PRESENCE_IDLE_AFTER_MS);
+        hidden.mockRestore();
+        act(() => void document.dispatchEvent(new Event('visibilitychange')));
+        expect(provider!.setAwarenessField.mock.calls).toEqual([['idle', false], ['idle', true], ['idle', false]]);
+        unmount();
+        expect(handed.at(-1)).toBeNull();
+    });
+
     it('leaving the page gives the socket back and closes the document', async () => {
-        render(<PageBody pageId="pg-1" />).unmount();
+        render(<PageBody pageId="pg-1" comments={{}} />).unmount();
         await wait(0);
         // Left before the token came: nothing was opened.
         expect(mockProviders).toHaveLength(0);
-        const { unmount } = render(<PageBody pageId="pg-1" />);
+        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
         await wait(0);
         unmount();
         expect(mockProviders[0]!.destroy).toHaveBeenCalledTimes(1);

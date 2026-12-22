@@ -224,14 +224,16 @@ would split a page's editors.
   never routes it.
 - **What it admits**: an upgrade whose `Origin` is the app's own (`APP_URL`,
   `AUTH_URL` or `NEXTAUTH_URL`), at most 30 a minute from one address; then a
-  signed 60-second token for one page, checked against the session, the
-  workspace's modules, the membership and the page, again every 45 seconds. Its
-  limits are in `src/lib/pm/collab/limits.ts`.
+  signed 60-second token for one page or one item's presence room, checked
+  against the session, the workspace's modules, the membership and the page or
+  item, again every 45 seconds. A presence room is never read from or written to
+  the database. Its limits are in `src/lib/pm/collab/limits.ts`.
 - **What it needs**: Postgres, Redis (the module's change notices,
   `pm:notices:*`) and the same encryption key as `app`, or it refuses to start.
 - **Without it the app serves everything else.** Nothing depends on it at
   start or in a health check. A page opens read only, with its last stored
   content and a message, and turns editable by itself when the server answers.
+  "Here now" shows nobody on an item or a page.
 - **A restart loses nothing that was acknowledged.** On SIGTERM it stores every
   page with pending changes within 12 seconds; the container's
   `stop_grace_period` is 20. A crash loses at most the last 10 seconds of
@@ -240,8 +242,11 @@ would split a page's editors.
   (2026-12-22): 205 MiB of live heap before a page is open, 0.5 MiB more for an
   ordinary open page, about 50 MiB for one at the 4 MB cap. Re-measure from the
   capacity recorder after a week of use.
-- Metrics: `pm.collab.connections.open`, `pm.collab.refusals` by reason,
+- Metrics: `pm.collab.connections.open` by kind (a page, an item's presence
+  room), `pm.collab.refusals` by reason,
   `pm.collab.store.duration` and `pm.collab.store.state_bytes` by outcome.
+  A canvas adds `pm.canvas.records_refused` (records the schema does not take)
+  and `pm.canvas.store_refused` by the cap it passed.
 - Watchtower updates it with `app` and `worker`. **First deployment, in this
   order**: (1) release the image that carries `dist/collab.mjs` and let
   Watchtower pull it; (2) `CONFIRM=1 deploy/apply.sh` (or the `VM apply`
@@ -1061,14 +1066,27 @@ image's superuser; if the VM's `.env.prod` names another role, run
 that carries the migration, and its own statement is then a no-op. Check
 which role the URL names before that apply; the repository cannot see it.
 
+**The Bulgarian dictionary.** The image also carries the bgOffice Hunspell
+files the PM module's search configuration `pm.pm_bg_en` is made of (Islestone
+module A11, owner decision 841). The migration
+`20270116100000_pm_search_configuration` refuses a server without them, with a
+message naming the two actions above, and a refused migration keeps `app` from
+starting. So the VM's Postgres must run an image with the dictionary BEFORE the
+release that carries it: run `postgres-refresh-preflight`, then
+`postgres-refresh`, then merge. Afterwards the startup checks of `app` and
+`worker` and the `search` check of `/api/readyz` ask for it only while a
+workspace holds the PM module.
+
 **Rolling back.** Point the line tag at the previous build
 (`docker buildx imagetools create -t ghcr.io/rodnapamet/postgres-pgvector:16-alpine
 ghcr.io/rodnapamet/postgres-pgvector:<previous build tag>`) and run
 `postgres-refresh`, which then sees a registry digest that differs from the
 running one, or revert the reference to `postgres:16-alpine` and apply (a
-changed `image:` line is one `apply` does act on). Either keeps the volume. Once a migration has run `CREATE EXTENSION vector`, the official image
-can still start on the volume, but any query touching a `vector` column fails
-until an image with the extension returns.
+changed `image:` line is one `apply` does act on). Either keeps the volume.
+Once a migration has run `CREATE EXTENSION vector`, the official image can
+still start on the volume, but any query touching a `vector` column fails until
+an image with the extension returns. The same holds for the dictionary: without
+it no PM description or comment can be written or searched.
 
 ### `deploy/.env.prod.example` describes a different deployment
 

@@ -11,6 +11,10 @@
  *   5. The item's project's live custom fields show with their values, and a
  *      change is a PUT of the one value naming the version read (A5c).
  *   6. While a review round is open the item waits on its reviewers (A13d).
+ *   7. A linked page shows its title and leads to it, or that the reader may
+ *      not see it, never its id; the pages that name the item are listed (A26c).
+ *   8. "Here now" is told what the person is doing here, the description before a
+ *      comment, and never what they wrote (A28c).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -86,6 +90,11 @@ jest.mock('@/components/ui/tooltip', () => ({
     DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+// Who else has the item open is `pm-here-now.test.tsx`; here, what the detail says this person is doing (A28c).
+jest.mock('@/components/pm/presence/lazy-here-now', () => ({
+    LazyItemHereNow: ({ workItemId, doing }: { workItemId: string; doing: string }) => <span data-testid="here-now">{`${workItemId} ${doing}`}</span>,
+}));
+
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { WorkItemDetail } from '@/components/pm/work-items/WorkItemDetail';
 import type { WorkItemAffordances, WorkItemDetailData, WorkItemViewConfig } from '@/lib/pm/work-items/types';
@@ -159,14 +168,17 @@ function renderSheet(affordances: WorkItemAffordances = ALL, config: WorkItemVie
         ],
         pageInfo: { hasNextPage: false },
     };
-    return render(
-        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={config} affordances={affordances}>
-                <WorkItemDetail workItemId="w-1" variant="sheet" />
-            </WorkConfigProvider>
-        </SWRConfig>,
-    );
+    return render(sheet(affordances, config));
 }
+
+const cacheOf = () => new Map();
+const sheet = (affordances: WorkItemAffordances = ALL, config: WorkItemViewConfig = CONFIG) => (
+    <SWRConfig value={{ provider: cacheOf, dedupingInterval: 0 }}>
+        <WorkConfigProvider config={config} affordances={affordances}>
+            <WorkItemDetail workItemId="w-1" variant="sheet" />
+        </WorkConfigProvider>
+    </SWRConfig>
+);
 
 // jsdom lays nothing out, so a Range has no boxes; the editor asks for them to scroll to the caret.
 beforeAll(() => {
@@ -216,6 +228,19 @@ describe('the PM work-item detail', () => {
         expect(JSON.parse(init.body as string)).toEqual({ title: 'Fix the footer links' });
     });
 
+    it('keeps a title being typed when a live re-read brings somebody else\'s, and saves it against the version it began from (A28b)', async () => {
+        const view = renderSheet();
+        const input = () => document.getElementById('pm-title-w-1') as HTMLInputElement;
+        fireEvent.change(input(), { target: { value: 'Fix the footer links' } });
+        mockReads['/pm/work-items/w-1'] = { ...ITEM, title: 'Fix the page footer', version: 5 };
+        view.rerender(sheet());
+        expect(input().value).toBe('Fix the footer links');
+        fetchMock.mockResolvedValue({ ok: false, status: 409, text: async () => JSON.stringify({ error: { code: 'VERSION_CONFLICT', message: 'x' } }) });
+        await act(async () => void fireEvent.blur(input()));
+        const [, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
+    });
+
     it.each([
         ['nobody else changed the item', {}, '"4"'],
         ['someone changed its title meanwhile', { version: 5, title: 'Fix the page footer' }, '"5"'],
@@ -238,6 +263,28 @@ describe('the PM work-item detail', () => {
         });
     });
 
+    it('says to "Here now" when a comment is being written or the description edited, the description when both, and no longer than that (A28c)', async () => {
+        renderSheet();
+        const doing = () => screen.getByTestId('here-now').textContent;
+        const tab = (name: string) => act(async () => void fireEvent.click(screen.getByRole('radio', { name })));
+        const write = async () => {
+            await act(async () => void fireEvent.click(document.getElementById('comment-open-w-1')!));
+            const opened = doing();
+            const box = (await screen.findByRole('textbox', { name: 'Write a comment' })) as HTMLElement & { editor: Editor };
+            act(() => void box.editor.commands.insertContent('A thought'));
+            return [opened, doing()];
+        };
+        await tab('Comments');
+        // Opening the box is not writing yet.
+        expect(await write()).toEqual(['w-1 viewing', 'w-1 writingComment']);
+        await tab('Overview');
+        expect(doing()).toBe('w-1 viewing');
+        await act(async () => void fireEvent.click(document.getElementById('pm-edit-description-w-1')!));
+        expect(doing()).toBe('w-1 editingDescription');
+        await tab('Comments');
+        expect(await write()).toEqual(['w-1 editingDescription', 'w-1 editingDescription']);
+    });
+
     it("offers Edit and Delete on a comment only where the server's answer says so", async () => {
         renderSheet();
         await act(async () => {
@@ -249,6 +296,22 @@ describe('the PM work-item detail', () => {
         expect(within(items[0] as HTMLElement).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Edit' })).toBeNull();
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Delete' })).toBeNull();
+    });
+
+    it('names a linked page by its title or as one the reader may not see, never by its id, and lists the pages that name the item (A26c)', async () => {
+        const link = (id: string, over: Record<string, unknown>) => ({ id, type: 'PAGE', createdByUserId: 'u-ana', createdAt: '2026-12-18T10:00:00.000Z', ...over });
+        mockReads['/pm/work-items/w-1/links'] = [link('l-1', { location: 'pg-1', title: 'Roadmap', access: 'read' }), link('l-2', { location: 'pg-hidden', title: null, access: 'none' })];
+        mockReads['/pm/work-items/w-1/pages'] = { readsPages: true, pages: [{ id: 'pg-3', title: 'Release notes', projectId: null, firstSeenAt: '2026-12-18T10:00:00.000Z' }] };
+        renderSheet();
+        fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
+        const links = within(await screen.findByRole('region', { name: 'Links' }));
+        expect(links.getByRole('link', { name: 'Roadmap' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-1');
+        expect(links.getByText('No access to this page')).toBeInTheDocument();
+        expect(links.getByRole('button', { name: 'Remove the link No access to this page' })).toBeInTheDocument();
+        expect(screen.getByTestId('pm-work-item-sheet-body')).not.toHaveTextContent('pg-hidden');
+        expect(await links.findByRole('combobox', { name: 'Link a page' })).toBeInTheDocument();
+        const naming = within(await screen.findByRole('region', { name: 'Mentioned in pages' }));
+        expect(naming.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3');
     });
 
     it('gives a reader no title editor, disabled pickers and no Delete', () => {
@@ -348,8 +411,8 @@ describe('the PM work-item detail', () => {
     });
 
     it('names the open review step\'s reviewers as whom the item waits on, with no picker, and shows the steps (A13d)', async () => {
-        const reviewer = { userId: 'u-bob', outcome: null, respondedAt: null, responseText: null, itemVersionAt: null, withdrawnAt: null, withdrawnReason: null };
-        const step = { id: 'st-1', position: 1, name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, status: 'OPEN', openedAt: '2026-12-18T10:00:00.000Z', dueOn: '2026-12-23', endedAt: null, skippedByUserId: null, skipReason: null, reviewers: [reviewer], pendingUserIds: ['u-bob'], noReviewersLeft: false };
+        const reviewer = { userId: 'u-bob', outcome: null, respondedAt: null, responseText: null, itemVersionAt: null, withdrawnAt: null, withdrawnReason: null, viaRecipientListId: null };
+        const step = { id: 'st-1', position: 1, name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, status: 'OPEN', openedAt: '2026-12-18T10:00:00.000Z', dueOn: '2026-12-23', endedAt: null, skippedByUserId: null, skipReason: null, reviewers: [reviewer], pendingUserIds: ['u-bob'], noReviewersLeft: false, lists: [] };
         const round = { id: 'r-1', number: 1, status: 'OPEN', version: 2, startedAt: '2026-12-18T10:00:00.000Z', startedByUserId: 'u-ana', endedAt: null, endedByUserId: null, endReason: null, steps: [step] };
         mockReads['/pm/work-items/w-1/review'] = { workItemId: 'w-1', itemVersion: 4, rounds: [round], waitingOnReviewerIds: ['u-bob'], viewer: { editSteps: false, send: false, withdraw: false, skip: false, respondStepId: null } };
         try {

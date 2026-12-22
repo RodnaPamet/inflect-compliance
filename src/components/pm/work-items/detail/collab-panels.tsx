@@ -14,7 +14,9 @@
  */
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -22,7 +24,7 @@ import { Input } from '@/components/ui/input';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';
-import { useCurrentUserId } from '@/lib/tenant-context-provider';
+import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
 import type { RelationRow } from '@/lib/pm/work-items/types';
 
 import { ItemRichText } from '../../item-text/ItemRichText';
@@ -32,6 +34,8 @@ import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config'
 import { useWorkItemActivity, useWorkItemCollab, useWorkItemComments, useWorkItemLinks, useWorkItemRelations, useWorkItemWatchers } from '../data/use-work-item-collab';
 import { AddMemberPicker } from '../pickers';
 import { WorkItemPicker } from '../WorkItemPicker';
+
+const LinkPagePicker = dynamic(() => import('./page-panels').then((m) => m.LinkPagePicker), { ssr: false });
 
 function useMemberName() {
     const tName = useTranslations('modules.pm.workItems');
@@ -50,7 +54,18 @@ export interface CommentsAnswerProps {
     onMark: (commentId: string) => void;
 }
 
-export function CommentsPanel({ workItemId, canComment, answer }: { workItemId: string; canComment: boolean; answer: CommentsAnswerProps }) {
+export function CommentsPanel({
+    workItemId,
+    canComment,
+    answer,
+    onWriting,
+}: {
+    workItemId: string;
+    canComment: boolean;
+    answer: CommentsAnswerProps;
+    /** Whether the person has a comment begun, or one open for editing: "Here now" says it, never the text (A28c). */
+    onWriting?: (writing: boolean) => void;
+}) {
     const tComments = useTranslations('modules.pm.workItems');
     const nameOf = useMemberName();
     const { data, error } = useWorkItemComments(workItemId);
@@ -58,6 +73,11 @@ export function CommentsPanel({ workItemId, canComment, answer }: { workItemId: 
     const [writing, setWriting] = useState(false);
     const [draft, setDraft] = useState<ItemTextDocument | null>(null);
     const [editing, setEditing] = useState<{ id: string; text: ItemTextDocument | null } | null>(null);
+    const begun = says(draft) || editing !== null;
+    useEffect(() => {
+        onWriting?.(begun);
+        return () => onWriting?.(false);
+    }, [onWriting, begun]);
     const post = async () => {
         if (!says(draft) || !(await collab.addComment(draft))) return;
         setDraft(null);
@@ -254,6 +274,7 @@ export function LinksPanel({ workItemId, canEdit }: { workItemId: string; canEdi
     const tLinks = useTranslations('modules.pm.workItems');
     const { data } = useWorkItemLinks(workItemId);
     const collab = useWorkItemCollab(workItemId);
+    const tenantHref = useTenantHref();
     const [location, setLocation] = useState('');
     const [title, setTitle] = useState('');
     const add = async () => {
@@ -270,14 +291,26 @@ export function LinksPanel({ workItemId, canEdit }: { workItemId: string; canEdi
                 {tLinks('detail.links')}
             </Heading>
             <ul className="space-y-tight" aria-label={tLinks('detail.links')}>
-                {(data ?? []).map((l) => (
-                    <li key={l.id} className="flex items-center justify-between gap-tight text-sm">
-                        <a href={l.location} target="_blank" rel="noopener noreferrer nofollow" className="truncate text-content-emphasis hover:underline">
-                            {l.title || l.location}
-                        </a>
-                        {canEdit && <Button variant="ghost" size="sm" text={tLinks('detail.remove')} aria-label={tLinks('detail.removeLink', { title: l.title || l.location })} onClick={() => collab.removeLink(l.id)} />}
-                    </li>
-                ))}
+                {(data ?? []).map((l) => {
+                    // A page's link never shows an id: its title now, or that the reader may not see it (A26c).
+                    const name = l.type === 'PAGE' ? (l.title ?? tLinks('detail.noAccessPage')) : l.title || l.location;
+                    return (
+                        <li key={l.id} className="flex items-center justify-between gap-tight text-sm">
+                            {l.type !== 'PAGE' ? (
+                                <a href={l.location} target="_blank" rel="noopener noreferrer nofollow" className="truncate text-content-emphasis hover:underline">
+                                    {name}
+                                </a>
+                            ) : l.access === 'read' ? (
+                                <Link href={tenantHref(`/pm/pages/${encodeURIComponent(l.location)}`)} className="truncate text-content-emphasis hover:underline">
+                                    {name}
+                                </Link>
+                            ) : (
+                                <span className="text-content-muted">{name}</span>
+                            )}
+                            {canEdit && <Button variant="ghost" size="sm" text={tLinks('detail.remove')} aria-label={tLinks('detail.removeLink', { title: name })} onClick={() => collab.removeLink(l.id)} />}
+                        </li>
+                    );
+                })}
             </ul>
             {data && data.length === 0 && <p className="text-sm text-content-muted">{tLinks('detail.noLinks')}</p>}
             {canEdit && (
@@ -285,6 +318,7 @@ export function LinksPanel({ workItemId, canEdit }: { workItemId: string; canEdi
                     <Input aria-label={tLinks('detail.linkUrl')} placeholder={tLinks('detail.linkUrlPlaceholder')} value={location} onChange={(e) => setLocation(e.target.value)} maxLength={2_000} />
                     <Input aria-label={tLinks('detail.linkTitle')} placeholder={tLinks('detail.linkTitle')} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={500} />
                     <Button variant="secondary" text={tLinks('detail.addLink')} disabled={!location.trim()} onClick={() => void add()} />
+                    <LinkPagePicker workItemId={workItemId} />
                 </div>
             )}
         </section>

@@ -21,6 +21,7 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ActivityPage, CommentsPage, LinkRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
 
 import { useRefusalText } from './use-field-sets';
+import { useLiveWorkItems } from './use-live-work-items';
 import { useWorkItemCache, workItemDetailPath } from './work-item-cache';
 
 export const itemPaths = (id: string) => {
@@ -31,13 +32,16 @@ export const itemPaths = (id: string) => {
         watchers: `${base}/watchers`,
         relations: `${base}/relations`,
         links: `${base}/links`,
+        pages: `${base}/pages`,
         activity: `${base}/activity`,
         labels: `${base}/labels`,
         ancestry: `${base}/ancestry`,
     };
 };
 
+/** The detail read (the page and the sheet), read again when the item or a part of it changes (A28b). */
 export function useWorkItem(id: string | null) {
+    useLiveWorkItems(id !== null);
     return useTenantSWR<WorkItemDetailData>(id ? itemPaths(id).item : null);
 }
 
@@ -220,6 +224,10 @@ export function useWorkItemCollab(id: string) {
 
             addLink(location: string, title: string | null) {
                 return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'URL', location, ...(title ? { title } : {}) }));
+            },
+            /** Link a page the caller can read (A26c); its title is read each time, never stored. */
+            addPageLink(pageId: string) {
+                return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'PAGE', location: pageId }));
             },
             removeLink(linkId: string) {
                 removeWithUndo<LinkRow[]>(paths.links, (l) => (l ?? []).filter((x) => x.id !== linkId), t('linkRemoved'), () => pmSend('DELETE', apiUrl(`${paths.links}/${linkId}`)));

@@ -20,6 +20,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { CALENDAR_TOO_LARGE, type CalendarResponse, type CalendarTooLargeDetails } from '@/lib/pm/work-items/calendar';
 
 import { listQueryString, normaliseFilters, type WorkItemListFilters } from './list-filters';
+import { useLiveWorkItems } from './use-live-work-items';
 import { registerWorkItemCalendar } from './work-item-cache';
 
 export interface WorkItemCalendarResult {
@@ -58,6 +59,10 @@ export function useWorkItemCalendar(filters: WorkItemListFilters, range: { from:
     });
 
     const mutateRef = useRef(mutate);
+    const currentRef = useRef(data);
+    useEffect(() => {
+        currentRef.current = data;
+    }, [data]);
     useEffect(() => {
         mutateRef.current = mutate;
     }, [mutate]);
@@ -65,6 +70,7 @@ export function useWorkItemCalendar(filters: WorkItemListFilters, range: { from:
         if (!enabled) return undefined;
         return registerWorkItemCalendar({
             filters,
+            current: () => currentRef.current,
             update: (fn) => {
                 let missed = false;
                 void mutateRef.current(
@@ -87,6 +93,8 @@ export function useWorkItemCalendar(filters: WorkItemListFilters, range: { from:
             },
         });
     }, [enabled, path, filters]);
+    // Live (A28b): placed on a change notice.
+    useLiveWorkItems(enabled);
 
     const tooLarge = tooLargeOf(error);
     return {

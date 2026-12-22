@@ -149,7 +149,13 @@ const R_REVERSE_RARE =
 const R_CHILD_VIA_PARENT =
     'child rows are always loaded through the parent record\'s include (the parent FK is already indexed), never by a bare scan on this FK.';
 
+const R_PRIMARY_KEY =
+    'the primary key is (tenantId, pageId, …), so the page\'s own rows and its cascade read its leading columns; the check above reads @@index and @@unique only.';
+
 const FK_INDEX_EXEMPT: Record<string, string> = {
+    // The PM module's page references (Islestone module A26a).
+    'PageWatcher.pageId': R_PRIMARY_KEY,
+    'PageItemMention.pageId': R_PRIMARY_KEY,
     'AuditLog.userId': R_ACTOR,
     'OrgAuditLog.actorUserId': R_ACTOR,
     'OrgAuditLog.targetUserId': R_ACTOR,
@@ -319,6 +325,51 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'mentionedUserId', 'createdAt'],
         justification: "The membership's cascade (a removed member's mentions), and the Inbox's \"mentioned you\", newest first (A12f).",
     },
+    {
+        model: 'Mention',
+        fields: ['tenantId', 'pageId'],
+        justification: "MentionRepository.listForPage reads whom a page's body mentions (equality on tenantId and pageId); the page's cascade (A26a).",
+    },
+    {
+        model: 'PageItemMention',
+        fields: ['tenantId', 'workItemId'],
+        justification: "PageItemMentionRepository.pagesNaming reads the pages that name one work item; the item's cascade (A26a).",
+    },
+    {
+        model: 'PageWatcher',
+        fields: ['tenantId', 'userId'],
+        justification: "The membership's cascade: a removed member's page watches (A26a). A page's own watchers read by the primary key.",
+    },
+    {
+        model: 'PageVersion',
+        fields: ['tenantId', 'origin', 'createdAt'],
+        justification: "PageVersionRepository.compactionCandidates reads a workspace's AUTOMATIC versions, some of them past a date, each night (A27a). A page's own list reads the unique key (tenantId, pageId, number).",
+    },
+    {
+        model: 'SearchVector',
+        fields: ['tenantId', 'workItemId'],
+        justification: "The item's cascade, and the removal of one item's description vector (A11a). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'SearchVector',
+        fields: ['tenantId', 'commentId'],
+        justification: "The comment's cascade, and the removal of a deleted comment's vector (A11a).",
+    },
+    {
+        model: 'PageContent',
+        fields: ['tenantId', 'pageId'],
+        justification: "PageContentRepository.storedBodyPage walks a workspace's stored bodies in page order for the search rebuild; plainTexts and searchSnippetTexts read named pages (A11d).",
+    },
+    {
+        model: 'PageSearchVector',
+        fields: ['tenantId', 'pageId'],
+        justification: "The page's cascade, and the removal of a page's vectors (A11d). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'PageSearchVector',
+        fields: ['tenantId', 'commentId'],
+        justification: "The page comment's cascade, and the removal of a deleted comment's vector (A11d).",
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',
@@ -394,6 +445,16 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         model: 'PmComment',
         fields: ['tenantId', 'workItemId', 'createdAt'],
         justification: "repositories/pm/WorkItemCollabRepository.ts::CommentRepository.list pages an item's live comments newest first (A2c).",
+    },
+    {
+        model: 'PmComment',
+        fields: ['tenantId', 'pageId', 'createdAt'],
+        justification: "repositories/pm/PageCommentRepository.ts::listForPage reads a page's live comments oldest first (A26b).",
+    },
+    {
+        model: 'PmComment',
+        fields: ['tenantId', 'parentCommentId'],
+        justification: "repositories/pm/PageCommentRepository.ts::liveReplyIds reads one conversation's replies; the key's cascade walks it (A26b).",
     },
     {
         model: 'WorkItem',
@@ -925,6 +986,35 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/InitiativeRepository.ts lists the workspace's initiatives (equality on tenantId, ORDER BY id, take 2,000, "
         + 'sorted in memory), a goal\'s by [tenantId, goalId], a delete group by [tenantId, deletionId] and a member\'s on '
         + 'removal by [tenantId, leadUserId]; a workspace holds tens (A16).',
+    CalendarConnection:
+        "repositories/pm/CalendarSyncRepository.ts reads a member's own connections (equality on tenantId and userId, ORDER BY provider, "
+        + 'take 2) and those of the people a change names (userId IN), served by the unique [tenantId, userId, provider], and a '
+        + "workspace's by state (ORDER BY id, take 5,000), served by [tenantId, state] (A18a).",
+    CalendarSyncedEvent:
+        "repositories/pm/CalendarSyncRepository.ts reads one connection's rows (equality on tenantId and connectionId, ORDER BY id, "
+        + 'take 5,000), served by [tenantId, connectionId, state]; a run holds at most about 1,200 (A18a).',
+    StoredFile:
+        "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
+        + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',
+    Attachment:
+        "repositories/pm/FileRepository.ts lists one file's placements (equality on tenantId and storedFileId, ORDER BY id, take 500), served by "
+        + '[tenantId, storedFileId], and the removed ones past the window, served by [tenantId, deletedAt] (A31a).',
+    FileUpload:
+        "repositories/pm/FileRepository.ts lists a workspace's upload ids once, at its purge (equality on tenantId); an upload lives a day. The caps count "
+        + 'by [tenantId, workItemId] and the sweep reads by [tenantId, expiresAt] (A31a).',
+    StoredFileRemoval:
+        "repositories/pm/FileRepository.ts reads one workspace's queue a page at a time (equality on tenantId, ORDER BY id, take 200), served by "
+        + '[tenantId, id]; a row lives a quarter of an hour (A31a).',
+    TimeOff:
+        "repositories/pm/TimeOffRepository.ts reads one person's dates in a window or by name (equality on tenantId and userId, a range or "
+        + 'IN on day, ORDER BY day), served by the unique [tenantId, userId, day] (A21a).',
+    MemberCapacity:
+        "repositories/pm/WorkloadRepository.ts reads a person's capacity rows, newest first, take 200, and those of the named people "
+        + '(equality on tenantId, userId one or IN, ORDER BY userId, effectiveFrom), served by the unique [tenantId, userId, effectiveFrom] (A21a).',
+    Dashboard:
+        "repositories/pm/DashboardRepository.ts lists a person's own dashboards and every shared one (equality on tenantId, the "
+        + "person's own or SHARED, ORDER BY name, id, take 201) and counts a person's (equality on tenantId and createdByUserId), "
+        + 'served by [tenantId, createdByUserId] and [tenantId, visibility]; a workspace holds tens of dashboards (A23b).',
     WorkingCalendar:
         "repositories/pm/WorkingCalendarRepository.ts lists the workspace's calendars (equality on tenantId, ORDER BY teamId, id, take "
         + '1,000), one per team and one for the workspace, served by [tenantId, teamId] (A14).',

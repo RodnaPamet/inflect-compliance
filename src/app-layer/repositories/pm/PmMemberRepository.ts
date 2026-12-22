@@ -16,12 +16,27 @@ import { Prisma, type Role } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { pmPermissionsForRole, resolvePmRole, type PmModuleRole, type PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 import type { RequestContext } from '@/app-layer/types';
+import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 
 /** The module roles a work item may name: every role that sees the projects. */
 const NAMEABLE_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
 
 /** At most this many members a picker reads (Islestone's `MEMBERSHIP_SCAN_CAP`). */
 const NAMEABLE_TAKE = 5000;
+
+/** A person of the Workload page (A21). */
+export interface WorkloadPersonRecord {
+    userId: string;
+    name: string | null;
+    active: boolean;
+}
+
+/** Whom a workload read is about: every ACTIVE member, or these; the DEACTIVATED among `holders`; `anyStatus` whatever their status. */
+export interface WorkloadPeopleQuery {
+    active: 'all' | readonly string[];
+    holders?: readonly string[];
+    anyStatus?: readonly string[];
+}
 
 export class PmMemberRepository {
     /** Of `userIds`, the ACTIVE members holding a nameable module role, each membership locked `FOR KEY SHARE`. */
@@ -41,6 +56,21 @@ export class PmMemberRepository {
     /** Of `userIds`, the ACTIVE members whose module role holds what `may` asks (A12b: who a bell about a request may reach). */
     static async activeUserIdsWho(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], may: (p: PmPermissionSet) => boolean): Promise<Set<string>> {
         return activeAmong(db, ctx, userIds, false, (role) => may(pmPermissionsForRole(role)));
+    }
+
+    /**
+     * Of `userIds`, the ACTIVE members who may read a page of `projectId`
+     * (null: a workspace page): their module role holds `pm_pages.view` and sees
+     * the project (A26a; Islestone's `pageMentionableAmong`, its decision 342).
+     * `lock` reads each membership `FOR KEY SHARE`, before a row that names it.
+     */
+    static async pageReadersAmong(db: PrismaTx, ctx: RequestContext, projectId: string | null, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
+        return activeAmong(db, ctx, userIds, lock, (role) => {
+            if (!pmPermissionsForRole(role).pm_pages.view) return false;
+            if (projectId === null) return true;
+            const v = resolveProjectVisibility({ moduleRoles: { PM: role } });
+            return v.kind === 'ALL' || v.projectIds.includes(projectId);
+        });
     }
 
     /**
@@ -84,6 +114,18 @@ export class PmMemberRepository {
         return new Map(members.map((m) => [m.userId, { name: m.user.name?.trim() || null, email: m.user.email }]));
     }
 
+    /** Of `userIds`, those who hold a membership in the workspace, of any status, with their name (A22b: whom work waited on; a person with none is a former member). */
+    static async partiesOf(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Map<string, { name: string | null; active: boolean }>> {
+        const unique = [...new Set(userIds)];
+        if (unique.length === 0) return new Map();
+        const members = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, userId: { in: unique } },
+            take: unique.length,
+            select: { userId: true, status: true, user: { select: { name: true } } },
+        });
+        return new Map(members.map((m) => [m.userId, { name: m.user.name?.trim() || null, active: m.status === 'ACTIVE' }]));
+    }
+
     /**
      * One page of the ACTIVE members holding a role in the module, by user id,
      * with that role, its keys and where to write to them (the daily digest,
@@ -111,6 +153,41 @@ export class PmMemberRepository {
                 return [{ userId: m.userId, name: m.user.name?.trim() || null, email: m.user.email, role, permissions: pmPermissionsForRole(role) }];
             }),
         };
+    }
+
+    /**
+     * The people of the Workload page (A21; Islestone's
+     * `WorkloadRepository.people`): members holding a role in the module that
+     * sees its projects, never a Guest. The DEACTIVATED among `holders` still
+     * hold open work, which shows as over and can be handed on. Oldest
+     * membership first, at most `take`; the caller reads one past its limit and
+     * refuses above.
+     */
+    static async workloadPeople(db: PrismaTx, ctx: RequestContext, query: WorkloadPeopleQuery, take: number): Promise<WorkloadPersonRecord[]> {
+        const or: Prisma.TenantMembershipWhereInput[] = [];
+        if (query.active === 'all') or.push({ status: 'ACTIVE' });
+        else if (query.active.length > 0) or.push({ status: 'ACTIVE', userId: { in: [...query.active] } });
+        if (query.holders?.length) or.push({ status: 'DEACTIVATED', userId: { in: [...query.holders] } });
+        if (query.anyStatus?.length) or.push({ userId: { in: [...query.anyStatus] } });
+        if (or.length === 0) return [];
+        const members = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, OR: or },
+            orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+            take: NAMEABLE_TAKE,
+            select: { userId: true, status: true, role: true, customRole: { select: { baseRole: true } }, user: { select: { name: true } } },
+        });
+        const stored = members.length === 0 ? [] : await db.tenantModuleRole.findMany({
+            where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: members.map((m) => m.userId) } },
+            select: { userId: true, role: true },
+        });
+        const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+        return members
+            .filter((m) => {
+                const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
+                return role !== null && NAMEABLE_ROLES.has(role);
+            })
+            .slice(0, take)
+            .map((m) => ({ userId: m.userId, name: m.user.name?.trim() || null, active: m.status === 'ACTIVE' }));
     }
 
     /**

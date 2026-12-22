@@ -151,6 +151,27 @@ export class TimeEntryRepository {
     }
 
     /**
+     * Every person's finished minutes on each of several items, in one grouped
+     * statement on `TimeEntry_tenantId_workItemId_workDate_idx` (A21b: recorded
+     * time shrinks each item's remaining hours, decision 295). A running timer
+     * is left out, as in every total. Items with no time are absent. The ids are
+     * a sub-select's array, so that each is probed by the index: given as a
+     * list, a workspace's few thousand items are read by a scan of every
+     * workspace's entries.
+     */
+    static async totalsForItems(db: PrismaTx, ctx: Ctx, workItemIds: readonly string[]): Promise<Map<string, number>> {
+        if (workItemIds.length === 0) return new Map();
+        const rows = await db.$queryRaw<Array<{ workItemId: string; minutes: bigint | null }>>(Prisma.sql`
+            SELECT t."workItemId", SUM(t."minutes") AS minutes
+              FROM pm."TimeEntry" t
+             WHERE t."tenantId" = ${ctx.tenantId}
+               AND t."workItemId" = ANY(ARRAY(SELECT unnest(${[...workItemIds]}::text[])))
+               AND t."minutes" IS NOT NULL
+             GROUP BY t."workItemId"`);
+        return new Map(rows.map((r) => [r.workItemId, Number(r.minutes ?? 0)]));
+    }
+
+    /**
      * One page of the item's finished entries, newest first: `limit + 1`
      * rows after the cursor, each with its person's name. `onlyUserId` narrows
      * to one person's own (a caller without `pm_time.view`, decision 266).
@@ -387,6 +408,12 @@ export class TimeEntryRepository {
             data: { frozenRateMinor: null, frozenRateLevel: null },
         });
         return result.count;
+    }
+
+    /** Whether any entry names the project: the purge's choice between a tombstone and a delete (Islestone's decision 281). */
+    static async anyInProject(db: PrismaTx, ctx: Ctx, projectId: string): Promise<boolean> {
+        const row = await db.timeEntry.findFirst({ where: { tenantId: ctx.tenantId, projectId }, select: { id: true } });
+        return row !== null;
     }
 
     /** Remove the person's own entry for good (decision 277). */

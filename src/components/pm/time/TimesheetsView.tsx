@@ -73,7 +73,6 @@ export function TimesheetsView({ affordances, back }: { affordances: TimeAfforda
                         selectAction={(v) => setView(v === 'DECIDED' ? 'DECIDED' : 'SUBMITTED')}
                     />
                 ),
-                back: { smart: true },
             }}
             kpis={<TimeTabs affordances={affordances} />}
             table={{

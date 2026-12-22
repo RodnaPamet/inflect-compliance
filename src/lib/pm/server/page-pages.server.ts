@@ -13,9 +13,12 @@ import { getTenantCtx } from '@/app-layer/context';
 import { mayReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import type { RequestContext } from '@/app-layer/types';
 import { getPage, getPageTree } from '@/app-layer/usecases/pm/page';
+import { printPage } from '@/app-layer/usecases/pm/page-export';
+import { listPageVersions } from '@/app-layer/usecases/pm/page-version';
 import { listProjects } from '@/app-layer/usecases/pm/project';
 import { notFound } from '@/lib/errors/types';
-import type { PageAffordances, PageChildren, PageDetail, PageScope, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
+import type { PageAffordances, PageChildren, PageDetail, PagePrintData, PageScope, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
+import type { PageVersionsData } from '@/lib/pm/pages/versions';
 
 import { orNotFound } from './work-item-pages.server';
 
@@ -54,4 +57,14 @@ export async function pagePageContext(tenantSlug: string, pageId: string, worksp
         const detail = await getPage(ctx, pageId);
         return { detail, trees: await moveTrees(ctx, workspaceLabel) };
     });
+}
+
+/** A page's versions (A27b): the list as the route answers it. */
+export async function pageVersionsPageContext(tenantSlug: string, pageId: string): Promise<PageVersionsData> {
+    return orNotFound(async () => listPageVersions(await getTenantCtx({ tenantSlug }), pageId));
+}
+
+/** A page to print (A27c); reading it is recorded as an export. */
+export async function pagePrintContext(tenantSlug: string, pageId: string): Promise<PagePrintData> {
+    return orNotFound(async () => printPage(await getTenantCtx({ tenantSlug }), pageId));
 }

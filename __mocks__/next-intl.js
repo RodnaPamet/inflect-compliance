@@ -85,8 +85,9 @@ const IntlProvider = NextIntlClientProvider;
  * catalogue: `{n, plural, =0 {…} one {# day} other {# days}}` and
  * `{kind, select, a {…} other {…}}`, nested, with `#` as the number. Plural
  * categories come from `Intl.PluralRules` for the translator's locale, so a
- * test sees the form a Bulgarian or English reader is sent. Anything else in
- * braces is a plain `{param}`, interpolated as before.
+ * test sees the form a Bulgarian or English reader is sent. `{n, number}` is
+ * the number in that locale's own writing. Anything else in braces is a plain
+ * `{param}`, interpolated as before.
  */
 function formatIcu(message, params, locale) {
     let out = '';
@@ -122,6 +123,11 @@ function matchingBrace(text, open) {
 }
 
 function formatArgument(body, params, locale, raw) {
+    const number = /^\s*(\w+)\s*,\s*number\s*$/.exec(body);
+    if (number) {
+        const given = params ? params[number[1]] : undefined;
+        return typeof given === 'number' ? new Intl.NumberFormat(locale).format(given) : raw;
+    }
     const m = /^\s*(\w+)\s*,\s*(plural|select)\s*,([\s\S]*)$/.exec(body);
     if (!m) {
         const name = body.trim();

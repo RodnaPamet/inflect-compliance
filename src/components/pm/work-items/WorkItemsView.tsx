@@ -23,6 +23,7 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import { ForecastAction } from '@/components/pm/analytics/forecast';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FilterProvider, useFilters } from '@/components/ui/filter';
@@ -37,7 +38,9 @@ import { WORKFLOW_STATE_CATEGORIES, type SavedViewAffordances, type SavedViewDat
 import { LANE_BY_VALUES, categoryColumns, isLaneableField, laneByOf, stateColumns } from './board/board-model';
 import { DEFAULT_CALENDAR_SETTINGS, type CalendarSettings } from './calendar/calendar-settings';
 import type { WorkItemListFilters } from './data/list-filters';
+import { useLiveWorkItems } from './data/use-live-work-items';
 import { useWorkConfig } from './data/use-work-config';
+import { RecentMatchesNote } from './RecentMatchesNote';
 import { useWorkItemList } from './data/use-work-item-list';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
 import { useSavedView } from './data/use-saved-views';
@@ -77,7 +80,9 @@ export interface WorkItemsViewProps {
     back?: { smart: true };
     /** What the views menu offers (A5c4), asked on the server; absent or `null` shows no menu. */
     savedViews?: SavedViewAffordances | null;
-    /** Above the filters: a cycle's figures and burn-up (A6c). */
+    /** The Forecast action for the current filters (A23c; `mayViewAnalytics`, asked on the server). */
+    forecast?: boolean;
+    /** Above the filters: a cycle's figures and burn-up (A6c), a project's forecast (A23c). */
     summary?: ReactNode;
     /** Links in the header beside the views menu (a project's milestones, A7b). */
     links?: ReactNode;
@@ -146,6 +151,7 @@ function DeletedView({ onBack }: { onBack: () => void }) {
     const tDeleted = useTranslations('modules.pm.workItems');
     const mutations = useWorkItemMutations();
     const { data, error, isLoading } = useTenantSWR<{ rows: DeletedRow[]; truncated: boolean }>('/pm/work-items/deleted');
+    useLiveWorkItems();
     const columns = useMemo(
         () =>
             createColumns<DeletedRow>([
@@ -201,7 +207,7 @@ export function WorkItemsView(props: WorkItemsViewProps) {
     );
 }
 
-function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs, savedViews, summary, links }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
+function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDefs, savedViews, forecast = false, summary, links }: WorkItemsViewProps & { filterDefs: ReturnType<typeof buildWorkItemFilterDefs>['filters'] }) {
     const tBody = useTranslations('modules.pm.workItems');
     const config = useWorkConfig();
     const can = config.affordances;
@@ -348,6 +354,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                     onActiveChange={setActiveViewId}
                 />
             )}
+            {forecast && <ForecastAction filters={filters} />}
             <ToggleGroup
                 ariaLabel={tBody('layout.label')}
                 options={[
@@ -474,6 +481,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
             header={header}
             kpis={summary}
             filters={filterBar}
+            banner={list.contentMatchesBounded ? <RecentMatchesNote /> : undefined}
             table={{
                 data: list.items,
                 columns,

@@ -63,6 +63,9 @@ interface TimeSeriesChartExtraProps {
 
     /** Optional className forwarded to the outer wrapper (positioning / height). */
     className?: string;
+
+    /** The chart's text alternative: the svg is an image, and an image needs a name. */
+    ariaLabel?: string;
 }
 
 type TimeSeriesChartProps<T extends Datum> = PropsWithChildren<ChartProps<T>> &
@@ -131,6 +134,7 @@ function TimeSeriesChartInner<T extends Datum>({
     onHoverDateChange,
     margin: marginProp = DEFAULT_CHART_MARGIN,
     padding: paddingProp,
+    ariaLabel,
 }: {
     width: number;
     height: number;
@@ -233,6 +237,7 @@ function TimeSeriesChartInner<T extends Datum>({
                     height={outerHeight}
                     ref={containerRef}
                     role="img"
+                    aria-label={ariaLabel}
                     data-chart="time-series"
                     data-chart-type={type}
                 >

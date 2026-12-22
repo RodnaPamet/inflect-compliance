@@ -275,6 +275,8 @@ export function buildCalendarAuthorizeUrl(opts: {
     codeChallenge: string;
     entraTenantId?: string;
     env?: Partial<MsEnv>;
+    /** Google scopes other than the push's own (the PM module's calendar sync, Islestone module A18). */
+    googleScopes?: readonly string[];
 }): string {
     if (!opts.codeChallenge) throw new Error('Calendar authorize URL requires a PKCE code challenge');
     const pkce = { code_challenge: opts.codeChallenge, code_challenge_method: 'S256' };
@@ -283,7 +285,7 @@ export function buildCalendarAuthorizeUrl(opts: {
             client_id: env.GOOGLE_CLIENT_ID,
             redirect_uri: opts.redirectUri,
             response_type: 'code',
-            scope: GOOGLE_CALENDAR_SCOPES.join(' '),
+            scope: (opts.googleScopes ?? GOOGLE_CALENDAR_SCOPES).join(' '),
             state: opts.state,
             ...pkce,
             // BOTH are required to get a refresh token from Google, and
@@ -438,6 +440,8 @@ export async function refreshCalendarToken(
         refreshToken: string;
         entraTenantId?: string;
         env?: Partial<MsEnv>;
+        /** The Google scopes of the original grant, when they were not the push's own. */
+        googleScopes?: readonly string[];
     },
     deps: { fetchImpl?: typeof fetch; now?: () => number } = {},
 ): Promise<CalendarToken> {
@@ -455,7 +459,7 @@ export async function refreshCalendarToken(
             // consent, failing every write in a way that looks like revocation.
             scope:
                 opts.provider === 'google-calendar'
-                    ? GOOGLE_CALENDAR_SCOPES.join(' ')
+                    ? (opts.googleScopes ?? GOOGLE_CALENDAR_SCOPES).join(' ')
                     : MICROSOFT_CALENDAR_SCOPES.join(' '),
         },
         deps.fetchImpl,
