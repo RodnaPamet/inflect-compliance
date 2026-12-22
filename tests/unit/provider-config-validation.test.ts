@@ -192,6 +192,19 @@ describe('a stored credential cannot be redirected to another host by a config e
             .toBe('url');
     });
 
+    it.each([
+        ['workday', 'tenant'],
+        ['entra-id', 'tenantId'],
+        ['microsoft-agent-365', 'tenantId'],
+        ['azure-posture', 'tenantId'],
+    ])('flags a change of the %s %s, which names whose account at the vendor receives it', (provider, field) => {
+        // The vendor's host is the same for every customer; the tenant in the
+        // path of the token endpoint is what says which one.
+        expect(redirectsStoredCredential(provider, { [field]: 'acme' }, { [field]: 'other' })).toBe(field);
+        expect(redirectsStoredCredential(provider, { [field]: 'acme' }, { [field]: ' acme ' })).toBeNull();
+        expect(redirectsStoredCredential(provider, { [field]: 'acme' }, { benchmark: 'soc2' })).toBeNull();
+    });
+
     it('does NOT flag an ordinary edit that leaves the host alone', () => {
         // The positive control. Without it, a function that returned a field
         // name unconditionally would satisfy every assertion above.
@@ -227,6 +240,7 @@ describe('a stored credential cannot be redirected to another host by a config e
         // with no second list to remember.
         expect(originFieldsFor('servicenow')).toEqual(['instance']);
         expect(originFieldsFor('active-directory')).toEqual(['url']);
+        expect(originFieldsFor('workday')).toEqual(['host', 'tenant']);
         // An inert field is not an origin — otherwise every edit would refuse.
         // Asserted as an EXACT list rather than `not.toContain('apiToken')`,
         // which is how it was written: #2837 deleted okta's `apiToken` rule, so

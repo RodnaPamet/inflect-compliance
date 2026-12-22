@@ -8444,7 +8444,7 @@
       "connectionName": "Connection Name",
       "namePlaceholder": "e.g. Acme GitHub Org",
       "nameInvalidCharacters": "A connection name can't contain control characters or broken characters. Remove them and save again.",
-      "credentialHostChanged": "This address points the connection at a different host, so its stored credential was not used. Edit the connection, type the credential again with the new address, and save.",
+      "credentialHostChanged": "This change points the connection at a different host or account, so its stored credential was not used. Edit the connection, type the credential again with this change, and save.",
       "hrisFeedOwnerOnly": "The directory write policy is on, so only an owner can connect an HR system, switch one on, or change its address, report or credentials. Nothing was changed. Ask an owner to do it.",
       "hrisFeedHeldNotice": "The directory write policy is on, so only an owner can connect an HR system, switch one on, or change its address, report or credentials. You can still rename the connection, sync it, test it and switch it off.",
       "configuration": "Configuration",

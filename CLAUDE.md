@@ -2172,7 +2172,9 @@ that nearly went wrong:
 - **Any new origin rule kind MUST go in `ORIGIN_KINDS`.** That `Set` is the whole
   population of `originFieldsFor`, which is the whole population of
   `redirectsStoredCredential`. A host-bearing field outside it can be repointed at
-  an attacker's host while keeping the stored credential. `originFieldsFor` used to
+  an attacker's host while keeping the stored credential. A field that names WHOSE
+  account at the vendor's one host the credential is presented to is an origin
+  too: `vendorSubdomain`, or `vendorTenant` for an id in the request path. `originFieldsFor` used to
   filter on two kinds spelled out inline beneath a docstring promising a third
   would be covered automatically — it would not have been, and adding
   `publicOrigin` is what proved it.

@@ -308,14 +308,15 @@ async function assertSoleEnabledHrisConnection(
 }
 
 /**
- * A stored credential stays with the host it was saved for: a save or a Test
- * that names another host needs the credential typed again. `reason` is what
- * the form words in the reader's language (`isStoredCredentialHostRefusal`).
+ * A stored credential stays with the host, and the customer account there, it
+ * was saved for: a save or a Test that names another needs the credential typed
+ * again. `reason` is what the form words in the reader's language
+ * (`isStoredCredentialHostRefusal`).
  */
 function storedCredentialHostChanged(field: string) {
     return badRequest(
-        `Changing "${field}" points this connection at a different host, so the stored ` +
-            'credential cannot be used with it. Re-enter the credential with this change.',
+        `Changing "${field}" points this connection at a different host or customer account, so ` +
+            'the stored credential cannot be used with it. Re-enter the credential with this change.',
         { reason: STORED_CREDENTIAL_HOST_CHANGED, field },
     );
 }

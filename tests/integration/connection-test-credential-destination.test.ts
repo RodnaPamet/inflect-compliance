@@ -187,3 +187,47 @@ describe('a BambooHR company domain is where its key goes', () => {
         expect(sent).toEqual([]);
     });
 });
+
+describe('whose account at the vendor a credential is presented to', () => {
+    // Nothing leaves the process, whatever the usecase decides.
+    const fetchMock = jest.fn(async () => {
+        throw new Error('no network in this test');
+    });
+    let fetchSpy: jest.SpyInstance;
+    beforeEach(() => {
+        fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(fetchMock);
+    });
+    afterEach(() => fetchSpy.mockRestore());
+
+    it.each([
+        ['workday', { host: 'wd2-impl-services1.workday.com', clientId: 'client-1', reportPath: 'svc/Roster' }, 'tenant'],
+        ['entra-id', { clientId: 'client-1' }, 'tenantId'],
+    ])('%s asks for the credential again when it changes, on a test and on a save', async (provider, config, field) => {
+        const row = await upsertIntegrationConnection(ctx(), {
+            provider,
+            name: `${provider} ${randomUUID().slice(0, 8)}`,
+            configJson: { ...config, [field]: 'acme' },
+            secrets: { clientSecret: 'stored-account-fixture' }, // pragma: allowlist secret — a fixture
+            isEnabled: false,
+        });
+        const changed = { configJson: { ...config, [field]: 'othercompany' } };
+        const refused = { details: { reason: 'STORED_CREDENTIAL_HOST_CHANGED', field } };
+
+        await expect(
+            testConnectionCredentials(ctx(), { connectionId: row.id, provider, ...changed }),
+        ).rejects.toMatchObject(refused);
+        await expect(
+            upsertIntegrationConnection(ctx(), { id: row.id, provider, ...changed, isEnabled: false }),
+        ).rejects.toMatchObject(refused);
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        const saved = await upsertIntegrationConnection(ctx(), {
+            id: row.id,
+            provider,
+            ...changed,
+            secrets: { clientSecret: 'typed-account-fixture' }, // pragma: allowlist secret — a fixture
+            isEnabled: false,
+        });
+        expect(saved.configJson).toMatchObject({ [field]: 'othercompany' });
+    });
+});

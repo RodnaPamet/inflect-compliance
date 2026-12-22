@@ -93,11 +93,21 @@ export type ConfigFieldRule =
      * `check` keeps it to a single label.
      */
     | { kind: 'vendorSubdomain'; check: (value: string) => string | null }
+    /**
+     * WHICH customer of the vendor the credential is presented to, named by an
+     * account or directory id in the request rather than in the hostname
+     * (`https://{host}/ccx/oauth2/{tenant}/token`,
+     * `https://login.microsoftonline.com/{tenantId}/…`). It carries no host and
+     * decides the same thing a `vendorSubdomain` does, so it is an origin kind
+     * too. `check` bounds its shape where the vendor's is known.
+     */
+    | { kind: 'vendorTenant'; check?: (value: string) => string | null }
     /** A filter that must remain a filter. */
     | { kind: 'boundedQuery'; check: (value: string) => string | null };
 
 /**
- * The rule kinds that carry a HOST, as a value.
+ * The rule kinds that say WHERE a stored credential goes, as a value: a host,
+ * or whose account at a vendor's one host.
  *
  * `originFieldsFor` filtered on two kinds spelled out inline, directly beneath a
  * docstring promising that "a third origin kind added to `ConfigFieldRule` is
@@ -114,6 +124,7 @@ const ORIGIN_KINDS = new Set<ConfigFieldRule['kind']>([
     'publicOrigin',
     'peerReference',
     'vendorSubdomain',
+    'vendorTenant',
 ]);
 
 /**
@@ -234,7 +245,7 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
     },
     workday: {
         host: { kind: 'vendorOrigin', allow: WORKDAY_HOSTS },
-        tenant: { kind: 'inert' },
+        tenant: { kind: 'vendorTenant' },
         clientId: { kind: 'inert' },
         reportPath: { kind: 'inert' },
     },
@@ -297,7 +308,7 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
         sysparm_query: { kind: 'boundedQuery', check: serviceNowQuery },
     },
     'entra-id': {
-        tenantId: { kind: 'inert' },
+        tenantId: { kind: 'vendorTenant' },
         clientId: { kind: 'inert' },
         // Inert as a STRING — it reaches no host and carries no query. It is
         // nonetheless the most consequential field on this connection: the
@@ -383,7 +394,8 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
     // 'cis']` nested inside the first field, and a regex over it reports one
     // field where the registry reports three.
     //
-    // All eight are `inert` by this type's own definition — an identifier, a
+    // All but Azure's directory id, which says whose sign-in the client secret
+    // is sent to, are `inert` by this type's own definition — an identifier, a
     // threshold, a display toggle. `benchmark` is the one worth saying out loud:
     // it selects a Powerpipe benchmark id, and an unexpected value reaches
     // `execFile('powerpipe', ['benchmark', 'run', id, …])` as a single argv
@@ -397,7 +409,7 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
     },
     'azure-posture': {
         benchmark: { kind: 'inert' },
-        tenantId: { kind: 'inert' },
+        tenantId: { kind: 'vendorTenant' },
         subscriptionId: { kind: 'inert' },
     },
     'gcp-posture': {
@@ -472,7 +484,7 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
     'microsoft-agent-365': {
         // Interpolated into the token URL's PATH, so only a GUID is accepted.
         tenantId: {
-            kind: 'boundedQuery',
+            kind: 'vendorTenant',
             check: (v) => (ENTRA_GUID_SHAPE.test(v.trim()) ? null : 'must be a directory (tenant) ID (a GUID)'),
         },
         // Sent in the token request's form body; a GUID too, so the form never
@@ -520,8 +532,9 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
  * The config fields that decide WHERE a stored credential gets sent.
  *
  * The origin kinds mark exactly these — the vendor API's host, one label of it,
- * the LDAPS bind target, a customer-run MCP server and a registered A2A peer —
- * so the set is derived from {@link ORIGIN_KINDS} rather than restated.
+ * the customer account named at it, the LDAPS bind target, a customer-run MCP
+ * server and a registered A2A peer — so the set is derived from
+ * {@link ORIGIN_KINDS} rather than restated.
  *
  * This used to promise that a third origin kind would be "covered here the day it
  * is added", while filtering on two kinds spelled out inline. Adding
@@ -537,7 +550,8 @@ export function originFieldsFor(provider: string): string[] {
 }
 
 /**
- * Did this update REDIRECT a stored credential at a different host?
+ * Did this update REDIRECT a stored credential at a different host, or at a
+ * different customer's account on the same one?
  *
  * ═══ THE ATTACK THIS CLOSES ═══
  *
@@ -715,8 +729,8 @@ export function validateProviderConfig(
             if (!/^[a-z0-9]{8,64}$/.test(String(raw).trim())) {
                 throw badRequest(`Invalid ${key}: not a peer id`);
             }
-        } else if (rule.kind === 'boundedQuery' || rule.kind === 'vendorSubdomain') {
-            const problem = rule.check(String(raw));
+        } else if (rule.kind === 'boundedQuery' || rule.kind === 'vendorSubdomain' || rule.kind === 'vendorTenant') {
+            const problem = rule.check?.(String(raw));
             if (problem) throw badRequest(`Invalid ${key}: ${problem}`);
         }
     }
