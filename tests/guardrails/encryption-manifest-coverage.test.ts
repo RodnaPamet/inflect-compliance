@@ -121,6 +121,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ChecklistSection.contentHash':
         'A SHA-256 over one section of a PM checklist (Islestone module A33a), compared to decide whether a sign-off carries over to a newer version; ' +
         'the guidance it covers stays encrypted.',
+    'ChecklistRecord.contentHash':
+        "A SHA-256 over a completed checklist record (Islestone module A33b), what a signed PDF and a later reader check it against. It covers each remark by " +
+        "the remark's own digest over the whole text, so it discloses none of them; the remarks stay encrypted.",
     'StoredFile.contentType':
         "The media type the file check read from a file's first bytes (Islestone module A31a), such as image/png: one of the detector's own names, never " +
         "the browser's or the person's.",

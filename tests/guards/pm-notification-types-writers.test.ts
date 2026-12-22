@@ -51,8 +51,15 @@ const READER = 'src/app-layer/repositories/pm/PmInboxRepository.ts';
 /** The one read of the workspace's mute list and of members' choices. */
 const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
 
-/** The bell types whose area is not ported yet: nothing writes them, so they have no sentence. None since A31b. */
-const AWAITING: readonly string[] = [];
+/**
+ * The bell types nothing writes yet, so they have no sentence: an area that is not
+ * ported, or a value that lands one release before its writer (the checklists' two,
+ * A33b: a running version that does not know a value cannot read a row that holds it).
+ */
+const AWAITING: readonly string[] = [
+    'PM_CHECKLIST_RECORD_COMPLETED',
+    'PM_CHECKLIST_SIGN_OFF_REQUESTED',
+];
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -66,9 +73,9 @@ describe('the PM notification types', () => {
 
     it('are in the enums (the denominator)', () => {
         expect(bells).toContain('PM_WORK_ITEM_ASSIGNED');
-        expect(bells.length).toBe(21);
+        expect(bells.length).toBe(23);
         expect(emails).toContain('PM_NOTIFICATION_DIGEST');
-        expect(emails.length).toBe(13);
+        expect(emails.length).toBe(15);
         expect(sources.length).toBeGreaterThan(3000);
     });
 

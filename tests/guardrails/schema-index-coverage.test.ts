@@ -1024,6 +1024,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ChecklistCheck:
         "repositories/pm/ChecklistRepository.ts reads one version's checks (equality on tenantId and versionId, ORDER BY position, "
         + 'at most 300), served by [tenantId, versionId, position] (A33a).',
+    CheckResult:
+        "repositories/pm/ChecklistRecordRepository.ts reads one record's results (equality on tenantId and recordId, take 2,400), counts a "
+        + "page's (recordId IN) and finds the one that opened an item (workItemId), served by [tenantId, recordId] and [tenantId, workItemId] (A33b).",
+    ChecklistSignOff:
+        "repositories/pm/ChecklistRecordRepository.ts reads one record's sign-offs (equality on tenantId and recordId, take 480) and clears a "
+        + 'leaving member (signerUserId), served by [tenantId, recordId] and [tenantId, signerUserId] (A33b).',
     Dashboard:
         "repositories/pm/DashboardRepository.ts lists a person's own dashboards and every shared one (equality on tenantId, the "
         + "person's own or SHARED, ORDER BY name, id, take 201) and counts a person's (equality on tenantId and createdByUserId), "

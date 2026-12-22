@@ -32,6 +32,8 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
+import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
+import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
@@ -62,6 +64,7 @@ import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSear
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
 import { mostAttachedItem } from '../../scripts/pm-seed-scale/attachments';
+import { seededRecords } from '../../scripts/pm-seed-scale/checklists';
 import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
 import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
@@ -118,6 +121,10 @@ interface PerfWorld {
     /** A full week of the heavy member's (its Monday), and the item with the most time (A19c). */
     timeWeek: string;
     timeItemId: string;
+    /** `projectId`'s 30-check checklist, its 300-check record, and an item a record was run against (A33b). */
+    checklistId: string;
+    recordId: string;
+    recordItemId: string;
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -438,6 +445,30 @@ const RUNNERS: Record<string, Runner> = {
         const from = new Date().toISOString().slice(0, 10);
         return WorkloadRepository.capacityInputs(db, c, { userIds: people.map((p) => p.userId), from, to: addDays(from, 83), rowsTake: 20_000, timeOffTake: 100_000 });
     },
+    // The Records tab (A33b): a project's Started ones, every visible project's, one checklist's, and the page's counts;
+    // the Checklists tab's own list rides along (Islestone's decision 528; `Checklist` is not a guarded table).
+    'checklist records: the list and its counts': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await ChecklistRepository.list(db, c, { kind: 'project', projectId: w.projectId });
+        const started = await ChecklistRecordRepository.list(db, c, v, { projectId: w.projectId, status: 'STARTED' }, 51);
+        const all = await ChecklistRecordRepository.list(db, c, v, {}, 51);
+        await ChecklistRecordRepository.list(db, c, v, { checklistId: w.checklistId }, 51);
+        await ChecklistRecordRepository.countsFor(db, c, started);
+        return ChecklistRecordRepository.countsFor(db, c, all);
+    },
+    // As `getChecklistRecord` reads the 300-check record.
+    'checklist record: its results (300 checks)': async (db, c) => {
+        const header = await ChecklistRecordRepository.header(db, c, await visibleProjects(c, db), w.recordId);
+        await ChecklistRecordRepository.versionSections(db, c, header!.versionId);
+        await ChecklistRecordRepository.versionChecks(db, c, header!.versionId);
+        await ChecklistRecordRepository.signOffs(db, c, w.recordId, { live: true });
+        return ChecklistRecordRepository.results(db, c, w.recordId);
+    },
+    'checklist records: against an item, and "Opened from"': async (db, c) => {
+        await ChecklistRecordRepository.list(db, c, await visibleProjects(c, db), { workItemId: w.recordItemId }, 51);
+        await ChecklistRecordRepository.countForItem(db, c, w.recordItemId);
+        return ChecklistRecordRepository.resultsNamingItem(db, c, w.recordItemId);
+    },
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };
 
@@ -476,7 +507,15 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         ...(await referencesOf(tenantId)),
         timeWeek: addDays(weekStartOf(new Date().toISOString().slice(0, 10)), -14),
         timeItemId: timed!.workItemId!,
+        ...(await recordsOf(tenantId)),
     };
+}
+
+/** A33b: the rows the checklist runners name. */
+async function recordsOf(tenantId: string): Promise<Pick<PerfWorld, 'checklistId' | 'recordId' | 'recordItemId'>> {
+    const seeded = await seededRecords(tenantId);
+    if (!seeded) throw new Error('pm-perf: no seeded checklist records (run the seed again)');
+    return seeded;
 }
 
 /** A15: the project's first item that blocks another, and the next hundred items it may push. */
