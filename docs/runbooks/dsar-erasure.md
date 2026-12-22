@@ -53,6 +53,13 @@ Step 5 is yours to check.
    - the stamp is more than 24 hours old (`ERASURE_PREFLIGHT_VALID_HOURS`),
      `PREFLIGHT_EXPIRED`. Run the preflight again, and read it again.
 
+8. **Employment records with no account link.** Where the workspace uses ERP,
+   the erasure restricts the person's employment records instead of deleting
+   them, and it finds them by the linked account only. Ask the HR lead whether
+   the person has an employment that was never linked, and have them restrict it
+   by hand on the employment's page before you run the erasure. Afterwards there
+   is no account left to find it by.
+
 ## Run it in production
 
 1. Dispatch **VM apply** from `main` with the action `dsar-erase-preflight`.
@@ -166,10 +173,13 @@ The DSAR register is not a blocker: its rows survive the erasure, unlinked
 
 ## After the erasure
 
-The command prints three things:
+The command prints:
 
 - **The receipt:** `user deleted`, audit rows pseudonymized, erasure records
   written.
+- **Employment records restricted:** how many of the person's ERP employments
+  were restricted. `0` also covers an employment that was never linked to the
+  account (step 8 above).
 - **The register line:** `register: request completed=<id> requests cleared=N`.
 - **One line per clean-up record it opened:** tenant, connection, status.
 

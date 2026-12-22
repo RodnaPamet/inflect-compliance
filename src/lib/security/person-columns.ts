@@ -98,6 +98,12 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // ERP's counterparties (P14.1): a sole trader's legal name is a person's name.
     ErpCustomer: ['legalName', 'legalNameKey'],
     ErpSupplier: ['legalName', 'legalNameKey'],
+    // P22: why somebody is away is a fact about their health or family, and an
+    // identifier's hash equals the person's identifier to whoever holds the key.
+    ErpAbsence: ['absenceKind'],
+    ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'personalIdentifierHash', 'bankIban'],
+    // P23: who a salary instruction would pay, and into which account.
+    ErpSalaryInstruction: ['instructionPayee', 'instructionIban'],
     CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
     CrmLead: [
         'companyName',

@@ -342,6 +342,8 @@
       "aiFeatures": "AI features",
       "erpLedger": "General ledger",
       "erpJournals": "Journals",
+      "erpEmployment": "Employment",
+      "erpPayroll": "Payroll",
       "erpTax": "VAT",
       "erpAssets": "Fixed assets",
       "erpClose": "Month close",
@@ -6370,6 +6372,10 @@
         "payroll_view": "Payroll",
         "bank_view": "Bank details",
         "treasury_view": "Treasury",
+        "medical_view": "Medical details",
+        "team_view": "See team absence dates",
+        "payroll_prepare": "Prepare payroll",
+        "payroll_approve": "Approve payroll",
         "leads_manage": "Work leads",
         "accounts_manage": "Manage customers",
         "team_manage": "Manage the sales team",
@@ -9512,6 +9518,7 @@
       "admin": "Admin",
       "erp": "ERP (restricted)",
       "erp_accounting": "ERP accounting",
+      "erp_hr": "ERP employment records",
       "crm": "CRM",
       "agent_memory": "Agent memory"
     },
@@ -21899,6 +21906,62 @@
       "ERP_DISPUTE_RESOLVED": "Open item dispute resolved",
       "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued",
       "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn",
+      "ERP_EMPLOYMENT_OPENED": "Employment opened",
+      "ERP_EMPLOYMENT_CANCELLED": "Employment cancelled before it started",
+      "ERP_EMPLOYMENT_STARTED": "Employment started",
+      "ERP_EMPLOYMENT_TERMINATION_RECORDED": "Employment termination recorded",
+      "ERP_EMPLOYMENT_ENDED": "Employment ended",
+      "ERP_EMPLOYMENT_ACCOUNT_LINKED": "Account linked to an employment",
+      "ERP_EMPLOYMENT_RESTRICTED": "Employment record restricted",
+      "ERP_CONTRACT_VERSION_ADDED": "Contract version added",
+      "ERP_STATUTORY_RECORD_SAVED": "Statutory employee data saved",
+      "ERP_EMPLOYMENT_EVENT_RECORDED": "Employment event recorded",
+      "ERP_EMPLOYMENT_EVENT_CANCELLED": "Employment event cancelled",
+      "ERP_EMPLOYMENT_EVENT_ESCALATED": "Employment event escalated",
+      "ERP_REGISTER_RECORD_PREPARED": "Employment Register record prepared",
+      "ERP_REGISTER_RECORD_APPROVED": "Employment Register record approved",
+      "ERP_REGISTER_RECORD_VALIDATED": "Employment Register record checked",
+      "ERP_REGISTER_RECORD_READY": "Employment Register record handed over",
+      "ERP_REGISTER_RECORD_RECEIVED": "Employment Register receipt recorded",
+      "ERP_REGISTER_RECORD_AWAITING_EVIDENCE": "Employment Register record waiting for its protocol",
+      "ERP_REGISTER_RECORD_UNKNOWN": "Employment Register result not known",
+      "ERP_REGISTER_RECORD_ACCEPTED": "Employment Register record accepted",
+      "ERP_REGISTER_RECORD_REJECTED": "Employment Register record rejected",
+      "ERP_REGISTER_RECORD_CANCELLED": "Employment Register record cancelled",
+      "ERP_REGISTER_RECORD_COPY_GIVEN": "Employee given a copy of the register record",
+      "ERP_PAY_READ": "Pay read",
+      "ERP_STATUTORY_RECORD_READ": "Identity and bank details read",
+      "ERP_REGISTER_RECORD_READ": "Employment Register record read",
+      "ERP_HR_STEP_COMPLETED": "Employment step completed",
+      "ERP_HR_STEP_CANCELLED": "Employment step cancelled",
+      "ERP_HR_STEP_RESCHEDULED": "Employment step rescheduled",
+      "ERP_HR_ABSENCE_RECORDED": "Absence recorded",
+      "ERP_HR_ABSENCE_DECIDED": "Absence decided",
+      "ERP_HR_ABSENCE_CANCELLED": "Absence cancelled",
+      "ERP_HR_RESTRICTED_NOTE_READ": "Restricted absence details read",
+      "ERP_HR_RESTRICTED_NOTE_SAVED": "Restricted absence details saved",
+      "ERP_HR_LEAVE_OPENING_RECORDED": "Opening leave balance recorded",
+      "ERP_SHIFT_RECORDED": "Shift recorded",
+      "ERP_SHIFTS_PLANNED": "Shifts planned",
+      "ERP_SHIFTS_APPROVED": "Shifts approved",
+      "ERP_SHIFTS_CONFIRMED": "Planned shifts confirmed as worked",
+      "ERP_SHIFT_VOIDED": "Shift voided",
+      "ERP_TIME_MONTH_APPROVED": "Month of time approved",
+      "ERP_TIME_MONTH_REOPENED": "Month of time reopened",
+      "ERP_PAYROLL_RULES_REVIEWED": "Payroll rules reviewed",
+      "ERP_PAYROLL_PROFILE_PROPOSED": "Employer payroll values prepared",
+      "ERP_PAYROLL_PROFILE_DECIDED": "Employer payroll values decided",
+      "ERP_PAYROLL_POSTING_MAP_SET": "Payroll accounts set",
+      "ERP_PAY_TERMS_RECORDED": "Payroll terms recorded",
+      "ERP_PAY_COMPONENT_ADDED": "Pay component added",
+      "ERP_PAY_COMPONENT_ENDED": "Pay component ended",
+      "ERP_PAY_RUN_PREPARED": "Payroll run prepared",
+      "ERP_PAY_RUN_SUBMITTED": "Payroll run submitted for approval",
+      "ERP_PAY_RUN_APPROVED": "Payroll run approved",
+      "ERP_PAY_RUN_DISCARDED": "Payroll run discarded",
+      "ERP_PAY_RUN_POSTED": "Payroll run posted",
+      "ERP_PAY_RUN_INSTRUCTIONS_COMPLETED": "Payroll payment list completed",
+      "ERP_SALARY_INSTRUCTION_WITHDRAWN": "Payment instruction withdrawn",
       "ERP_TAX_RULES_REVIEWED": "VAT rules reviewed",
       "ERP_TAX_COEFFICIENT_RECORDED": "Share of partial VAT credit recorded",
       "ERP_TAX_FILER_SAVED": "VAT filer details saved",
@@ -22449,6 +22512,26 @@
       "erp_allocation": "Open item match",
       "erp_open_item_dispute": "Open item dispute",
       "erp_due_reminder": "Due reminder",
+      "erp_employment": "Employment record",
+      "erp_employee_statutory_record": "Statutory employee data",
+      "erp_employment_contract_version": "Employment contract version",
+      "erp_employment_event": "Employment event",
+      "erp_employment_submission": "Employment Register record",
+      "erp_shift": "Shift",
+      "erp_absence": "Absence",
+      "erp_leave_entry": "Leave balance entry",
+      "erp_time_month_approval": "Approved month of time",
+      "erp_time_month_line": "Approved time line",
+      "erp_payroll_rule_review": "Payroll rules review",
+      "erp_payroll_employer_profile": "Employer payroll values",
+      "erp_payroll_posting_map": "Payroll accounts",
+      "erp_pay_terms": "Payroll terms",
+      "erp_pay_component": "Pay component",
+      "erp_pay_run": "Payroll run",
+      "erp_payslip": "Payslip",
+      "erp_payroll_obligation": "Payroll obligation",
+      "erp_salary_instruction": "Salary payment instruction",
+      "erp_time_month": "Month of time",
       "erp_tax_ruleset_review": "VAT rules review",
       "erp_tax_coefficient": "Share of partial VAT credit",
       "erp_tax_entry": "VAT decision",
@@ -28482,6 +28565,11 @@
         "accounting": "Accounting",
         "ledger": "Ledger",
         "journals": "Journals",
+        "employment": "Employment",
+        "attendance": "Attendance",
+        "leave": "Leave",
+        "payroll": "Payroll",
+        "ownPayslips": "My payslips",
         "tax": "VAT",
         "assets": "Fixed assets",
         "close": "Month close",
@@ -28748,6 +28836,1539 @@
         "cancel": "Cancel",
         "failed": "The journal could not be saved.",
         "accountsTruncated": "Only the first accounts of the chart are listed."
+      },
+      "hr": {
+        "title": "Employment",
+        "description": "Everybody the company employs, their contracts, and what the employment register still has to be told.",
+        "forbidden": "You need access to employment records to open this page. Ask an owner or an administrator of the workspace.",
+        "notFound": "This employment was not found, or you may not open it.",
+        "loadingAria": "Loading the employment register",
+        "loadingOneAria": "Loading the employment",
+        "searchPlaceholder": "Search employments…",
+        "resourceSingular": "employment",
+        "resourcePlural": "employments",
+        "deadlineSingular": "register deadline",
+        "deadlinePlural": "register deadlines",
+        "handoffPaused": "Handing records to the register is paused. Receipts, protocols and results can still be recorded.",
+        "view": {
+          "label": "Show",
+          "employments": "Employments",
+          "deadlines": "Register deadlines"
+        },
+        "filters": {
+          "status": "Status",
+          "statusDesc": "Where the employment stands",
+          "kind": "Event",
+          "kindDesc": "What the register has to be told about",
+          "deadline": "Deadline",
+          "deadlineDesc": "How near the register deadline is"
+        },
+        "col": {
+          "person": "Person",
+          "position": "Position",
+          "status": "Status",
+          "start": "Start",
+          "nextDeadline": "Next register deadline",
+          "due": "Due",
+          "event": "Event",
+          "record": "Record",
+          "occurred": "Event day"
+        },
+        "empty": {
+          "title": "No employments yet",
+          "desc": "An employment is opened for a person the HR directory already keeps, with their first contract.",
+          "matchingTitle": "Nothing matches",
+          "matchingDesc": "Try a different search or filter.",
+          "deadlinesTitle": "Nothing is due",
+          "deadlinesDesc": "Every hire, amendment and termination on record has reached the register."
+        },
+        "status": {
+          "PREPARING": "Preparing",
+          "READY_TO_START": "Ready to start",
+          "ACTIVE": "Active",
+          "ENDED": "Ended",
+          "CANCELLED": "Discarded"
+        },
+        "eventKind": {
+          "HIRE": "Hire",
+          "AMENDMENT": "Contract amendment",
+          "TERMINATION": "Termination"
+        },
+        "eventStatus": {
+          "OPEN": "To be registered",
+          "REGISTERED": "Registered",
+          "CANCELLED": "Discarded"
+        },
+        "deadlineState": {
+          "ON_TIME": "On time",
+          "DUE_SOON": "Due soon",
+          "LATE": "Late"
+        },
+        "submissionStatus": {
+          "DRAFT": "Prepared",
+          "VALIDATED": "Checked",
+          "APPROVED": "Approved",
+          "READY": "Handed over for filing",
+          "DISPATCHING": "Being sent",
+          "RECEIVED": "Received by the register",
+          "AWAITING_EVIDENCE": "Awaiting the protocol",
+          "UNKNOWN": "Result not known",
+          "ACCEPTED": "Accepted",
+          "REJECTED": "Refused",
+          "CANCELLED": "Discarded"
+        },
+        "submissionKind": {
+          "INITIAL": "Record {attempt}",
+          "REMEDIATION": "Record {attempt}, corrected after a refusal",
+          "CORRECTION": "Record {attempt}, a correction"
+        },
+        "submissionAnswers": {
+          "INITIAL": "Record {attempt}, after record {former}",
+          "REMEDIATION": "Record {attempt}, answers the refusal of record {former}",
+          "CORRECTION": "Record {attempt}, corrects record {former}"
+        },
+        "changeKind": {
+          "INITIAL": "First contract",
+          "AMENDMENT": "Amendment",
+          "CORRECTION": "Correction"
+        },
+        "basis": {
+          "INDEFINITE": "Without a term",
+          "FIXED_TERM": "For a fixed term",
+          "PROBATION": "With a trial period"
+        },
+        "identifierKind": {
+          "EGN": "Personal number (EGN)",
+          "LNCH": "Foreigner number (LNCH)",
+          "NAP_SERVICE_NUMBER": "Service number from the NRA"
+        },
+        "ground": {
+          "MUTUAL_AGREEMENT": "Mutual agreement",
+          "EMPLOYEE_NOTICE": "Notice from the employee",
+          "EMPLOYER_NOTICE": "Notice from the employer",
+          "TERM_EXPIRED": "The term ended",
+          "PROBATION_ENDED": "Ended in the trial period",
+          "DISCIPLINARY": "Disciplinary dismissal",
+          "OTHER_STATUTORY": "Another ground in law"
+        },
+        "weekDay": {
+          "day1": "Mon",
+          "day2": "Tue",
+          "day3": "Wed",
+          "day4": "Thu",
+          "day5": "Fri",
+          "day6": "Sat",
+          "day7": "Sun"
+        },
+        "tab": {
+          "overview": "Overview",
+          "contracts": "Contracts",
+          "register": "Register",
+          "pay": "Pay",
+          "steps": "Steps"
+        },
+        "common": {
+          "close": "Close",
+          "loading": "Loading…",
+          "loadMore": "Load more",
+          "loadMoreFailed": "The next page could not be read. Try again.",
+          "loadFailed": "This could not be read. Try again.",
+          "failed": "The change was not made. Try again.",
+          "stale": "Somebody changed this record in the meantime. It was read again. Check it and confirm once more.",
+          "staleGone": "Somebody changed this record in the meantime, and this step is no longer available. Close this window to see where it stands.",
+          "answerMissing": "No answer arrived, so it is not known whether this was saved. Send it again: it will not be recorded twice.",
+          "answerMissingReread": "No answer arrived. The record was read again, so what you see is where it stands.",
+          "sendAgain": "Send again",
+          "nameUnknown": "Name not available",
+          "none": "None",
+          "notSet": "Not recorded",
+          "notYet": "Not yet",
+          "notLinked": "Not linked",
+          "restricted": "Restricted"
+        },
+        "field": {
+          "book": "Employer",
+          "person": "Person",
+          "account": "Account in Inflect",
+          "signedOn": "Signed on",
+          "effectiveFrom": "In force from",
+          "positionTitle": "Position",
+          "occupationCode": "Occupation code",
+          "occupationCodeHint": "Eight digits from the national classification of occupations.",
+          "contractBasis": "Kind of contract",
+          "termEndsOn": "Term ends on",
+          "workDays": "Working days",
+          "dailyHours": "Hours a day",
+          "startTime": "Day starts at",
+          "breakMinutes": "Break, in minutes",
+          "annualLeaveDays": "Paid leave, days a year",
+          "baseSalary": "Basic monthly pay ({currency})",
+          "baseSalaryKeepHint": "Leave it empty to keep the pay as it is.",
+          "statutoryName": "Full name on the identity document",
+          "statutoryNameHint": "As the register and the payroll need it.",
+          "identifierKind": "Kind of number",
+          "personalIdentifier": "Personal number",
+          "bankIban": "Bank account (IBAN)",
+          "scheduledStartOn": "Agreed start",
+          "registeredStartOn": "Start in the register",
+          "actualStartOn": "Started work on",
+          "endedOn": "Ended on",
+          "timeZone": "Time zone",
+          "occurredOn": "Event day",
+          "effectiveOn": "In effect from",
+          "terminationGround": "Ground",
+          "escalationReference": "Reference from the labour inspectorate",
+          "referenceHint": "Up to 120 letters, digits and the signs . _ : / -",
+          "authority": "Filed under",
+          "portalReference": "Reference from the portal",
+          "receivedOn": "Received on",
+          "protocolReference": "Protocol number",
+          "protocolOn": "Protocol date",
+          "protocolFile": "Protocol file",
+          "protocolFileHint": "Used here to work out the checksum. The file is not sent anywhere.",
+          "protocolFileUnreadable": "The file could not be read. Type the checksum yourself.",
+          "protocolSha256": "Protocol checksum (SHA-256)",
+          "refusalCode": "Why it was refused",
+          "registerRefusalText": "What the protocol says",
+          "registerRefusalTextHint": "Kept encrypted and shown only to people who may read pay.",
+          "employeeCopyOn": "Copy given on",
+          "cancelCode": "Why it is given up"
+        },
+        "problem": {
+          "book": "Choose the employer.",
+          "person": "Choose the person.",
+          "profile": "Confirm that this is a private-sector labour contract.",
+          "signedOn": "Add the day the contract was signed.",
+          "effectiveFrom": "Add the day it takes effect.",
+          "positionTitle": "Write the position.",
+          "occupationCode": "The occupation code has eight digits.",
+          "termMissing": "A fixed-term contract needs its last day.",
+          "workDays": "Choose at least one working day.",
+          "dailyHours": "Write the hours a day as a number, for example 8 or 7.5.",
+          "startTime": "Write when the working day starts.",
+          "breakMinutes": "Write the break as whole minutes, at most 480.",
+          "annualLeaveDays": "Write the leave as whole days.",
+          "baseSalary": "Write the pay as an amount with at most two decimals.",
+          "statutoryName": "Write the full name.",
+          "personalIdentifier": "This number is not valid for the kind chosen.",
+          "bankIban": "This bank account number is not valid.",
+          "actualStartOn": "Add the day the person started.",
+          "occurredOn": "Add the day it happened.",
+          "effectiveOn": "Add the day it takes effect.",
+          "terminationGround": "Choose the ground.",
+          "escalationReference": "Write the reference from the labour inspectorate.",
+          "authorityId": "Choose under which authority it is filed.",
+          "portalReference": "Write the reference the portal gave.",
+          "receivedOn": "Add the day the portal received it.",
+          "protocolReference": "Write the protocol number.",
+          "protocolOn": "Add the protocol date.",
+          "protocolSha256": "Choose the protocol file, or write its checksum: 64 characters, digits and the letters a to f.",
+          "outcomeCode": "Choose the reason.",
+          "employeeCopyOn": "Add the day the copy was given."
+        },
+        "create": {
+          "open": "Employment",
+          "title": "New employment",
+          "description": "Records the first contract and opens the hire the register has to be told about. Nothing is sent to the NRA.",
+          "submit": "Create employment",
+          "needsPayroll": "Opening an employment records its pay, so it also needs access to payroll. An owner gives that access.",
+          "booksUnreadable": "The list of employers could not be read. Close this and try again.",
+          "alreadyEmployed": "This person already has an employment that has not ended.",
+          "personPlaceholder": "Choose a person",
+          "personSearch": "Search by name",
+          "contractHeading": "First contract",
+          "statutoryHint": "Optional now, needed before the register record is prepared.",
+          "profile": "This is a private-sector labour contract under the Labour Code."
+        },
+        "overview": {
+          "terms": "Terms in force",
+          "termsMissing": "No contract version is in force today.",
+          "record": "Dates and record"
+        },
+        "readiness": {
+          "blocked": "Not ready to start work",
+          "ready": "Ready to start work",
+          "readyHint": "The register accepted the hire and the person has their copy. The start in the register is {day}."
+        },
+        "startBlocker": {
+          "HIRE_NOT_RECORDED": "The hire is not recorded yet.",
+          "NOT_SUBMITTED": "The register has not been told about the hire yet.",
+          "NO_PROTOCOL": "The register has not answered with a protocol yet.",
+          "REFUSED": "The register refused the hire. A corrected record is needed first.",
+          "NO_EMPLOYEE_COPY": "The person has not been given their copy yet."
+        },
+        "ownNotice": {
+          "title": "This is your own employment record",
+          "body": "You can read it. A colleague who manages employment changes your contract, pay and hours."
+        },
+        "restrictedNotice": {
+          "title": "Access to this record is restricted",
+          "DSAR_ERASURE": "The person asked for their data to be erased. The law requires the record to be kept, so only people who may read pay can open it.",
+          "HR_REQUEST": "Only people who may read pay can open it."
+        },
+        "contract": {
+          "version": "Version {revision}",
+          "inForce": "In force",
+          "corrected": "Corrected later",
+          "corrects": "Corrects version {revision}",
+          "correct": "Correct",
+          "basisUntil": "{basis}, until {day}",
+          "workingTime": "Working time",
+          "workingTimeValue": "{hours} h a day from {start}, {rest} min break",
+          "amend": "Amend contract",
+          "amendTitle": "Amend the contract",
+          "amendDescription": "An amendment both sides signed. It becomes a new version, and the register has to be told about it.",
+          "amendSubmit": "Save amendment",
+          "correctTitle": "Correct version {revision}",
+          "correctDescription": "For a version recorded wrongly. The version stays as it was, and the corrected one takes its place.",
+          "correctSubmit": "Save correction"
+        },
+        "pay": {
+          "title": "Basic monthly pay",
+          "salary": "Basic monthly pay",
+          "from": "Version {revision}, from {day}",
+          "none": "No pay is recorded."
+        },
+        "statutory": {
+          "title": "Identity record",
+          "recorded": "Recorded",
+          "notRecorded": "Not recorded",
+          "missing": "No name and personal number are recorded. The register record needs them.",
+          "hidden": "The full name, the personal number and the bank account are read only when you ask for them.",
+          "show": "Show identity record",
+          "add": "Add identity record",
+          "edit": "Edit identity record",
+          "addTitle": "Add the identity record",
+          "editTitle": "Edit the identity record",
+          "description": "Used for the register and the payroll. Kept encrypted.",
+          "submit": "Save identity record",
+          "ibanMasked": "Part of the account is hidden. Reading it whole needs access to bank details.",
+          "bankUntouched": "The bank account is not shown and stays as it is. Changing it needs access to bank details."
+        },
+        "start": {
+          "open": "Record start",
+          "title": "Record the start of work",
+          "description": "The first day the person actually worked.",
+          "submit": "Record start"
+        },
+        "terminate": {
+          "open": "Record termination",
+          "title": "Record a termination",
+          "description": "Opens the termination the register has to be told about. The deadline counts from the day it happened.",
+          "submit": "Record termination",
+          "untouched": "The HR directory and the person’s accounts are not touched. A step is added for somebody to review their access."
+        },
+        "account": {
+          "open": "Link account",
+          "title": "Link an account",
+          "hint": "The account the person signs in with, so they can see their own shifts and leave. It gives no other access.",
+          "submit": "Save account"
+        },
+        "restrict": {
+          "open": "Restrict access",
+          "title": "Restrict access to this record",
+          "description": "Only people who may read pay will be able to open it. The record is kept, and the restriction stays.",
+          "submit": "Restrict access"
+        },
+        "end": {
+          "open": "Close employment",
+          "title": "Close the employment",
+          "description": "The last day has passed. The record is kept and takes no more shifts or leave after it.",
+          "submit": "Close employment"
+        },
+        "cancel": {
+          "title": "Discard this employment",
+          "description": "For a hire that will not happen. The record stays and cannot be used again.",
+          "submit": "Discard employment"
+        },
+        "escalate": {
+          "open": "Record inspectorate reference",
+          "title": "The deadline for the hire was missed",
+          "description": "A hire past its deadline is taken to the labour inspectorate before its record is prepared. Write the reference they gave.",
+          "submit": "Save reference"
+        },
+        "discardEvent": {
+          "title": "Discard this event",
+          "description": "For something recorded that did not happen. It stays in the history as discarded.",
+          "amendmentDescription": "The contract was corrected back to what it said before this amendment, so the register has nothing to record. The event stays in the history as discarded.",
+          "terminationDescription": "For a termination that will not happen. The employment continues without an end date.",
+          "submit": "Discard event"
+        },
+        "prepareRefusal": {
+          "EVENT_CANCELLED": "This event was discarded, so no record can be prepared.",
+          "RECORD_UNDER_WAY": "A record of this event is already under way.",
+          "ESCALATION_REQUIRED": "The deadline for this hire has passed. Record the reference from the labour inspectorate first.",
+          "HIRE_NOT_REGISTERED": "The hire has to be in the register first.",
+          "STATUTORY_RECORD_MISSING": "The person’s full name and personal number have to be recorded first.",
+          "OTHER": "A record cannot be prepared right now."
+        },
+        "register": {
+          "manualHint": "A person files each record at the portal of the NRA and records the answer here. Nothing is sent from this page.",
+          "noEvents": "Nothing to register",
+          "noEventsHint": "A hire, an amendment or a termination appears here once it is recorded.",
+          "submitBy": "Register by",
+          "correctBy": "Correct by",
+          "correctionOwed": "The contract was corrected after the register accepted it. Prepare a correcting record.",
+          "contract": "Contract",
+          "prepare": "Prepare record",
+          "prepareCorrection": "Prepare correction",
+          "notPrepared": "No record prepared yet",
+          "preparedBy": "Prepared by",
+          "approvedBy": "Approved by",
+          "handedOff": "Handed over on",
+          "detailWithheld": "The protocol says more. Reading it needs access to pay.",
+          "remediateBy": "A corrected record is due by {day}.",
+          "approveByAnother": "Somebody else has to approve this record: not the person who prepared it."
+        },
+        "act": {
+          "VALIDATE": {
+            "button": "Check",
+            "title": "Check record {attempt}",
+            "description": "Checks that the record has everything the register asks for.",
+            "submit": "Check record"
+          },
+          "APPROVE": {
+            "button": "Approve",
+            "title": "Approve record {attempt}",
+            "description": "Confirms that the record may be filed as it stands.",
+            "submit": "Approve record"
+          },
+          "HAND_OFF": {
+            "button": "Hand over for filing",
+            "title": "Hand over record {attempt} for filing",
+            "description": "A person files it at the portal of the NRA. Nothing is sent from here.",
+            "submit": "Hand over"
+          },
+          "RECEIPT": {
+            "button": "Record receipt",
+            "title": "Record the receipt of record {attempt}",
+            "description": "The reference the portal gave. It is not yet an answer.",
+            "submit": "Record receipt"
+          },
+          "AWAIT_EVIDENCE": {
+            "button": "Await protocol",
+            "title": "Record {attempt} awaits its protocol",
+            "description": "The portal has it, and the protocol has not arrived.",
+            "submit": "Await protocol"
+          },
+          "UNKNOWN": {
+            "button": "Result not known",
+            "title": "The result of record {attempt} is not known",
+            "description": "Use it when nobody can say whether the portal took the record. Find out at the portal before anything is filed again.",
+            "submit": "Mark as not known"
+          },
+          "ACCEPTED": {
+            "button": "Record acceptance",
+            "title": "Record {attempt} was accepted",
+            "description": "Enter what the protocol of the register says.",
+            "submit": "Record acceptance"
+          },
+          "REJECTED": {
+            "button": "Record refusal",
+            "title": "Record {attempt} was refused",
+            "description": "The refused record stays as it is. A corrected one is prepared beside it.",
+            "submit": "Record refusal"
+          },
+          "EMPLOYEE_COPY": {
+            "button": "Record employee copy",
+            "title": "The person has their copy of record {attempt}",
+            "description": "The day the person was given a copy of the registered contract.",
+            "submit": "Save day"
+          },
+          "CANCEL": {
+            "button": "Discard record",
+            "title": "Discard record {attempt}",
+            "description": "Only for a record that was not filed. Another can be prepared after it.",
+            "submit": "Discard record"
+          }
+        },
+        "cancelCode": {
+          "PREPARED_WRONG": "Prepared with a mistake",
+          "NOT_SENT": "Never filed",
+          "NOT_RECEIVED_BY_PORTAL": "The portal did not receive it",
+          "EVENT_WITHDRAWN": "The event will not happen"
+        },
+        "refusalCode": {
+          "IDENTIFIER_MISMATCH": "The person’s number or name does not match",
+          "MANDATE_INVALID": "The authority to file is not valid",
+          "DUPLICATE_RECORD": "The register already has this record",
+          "CONTRACT_DATA_INVALID": "The contract data is not valid",
+          "PRIOR_RECORD_MISSING": "An earlier record is missing",
+          "OTHER": "Another reason"
+        },
+        "recordProblem": {
+          "EMPLOYER_IDENTIFIER_INVALID": "The employer’s company number is not valid.",
+          "EMPLOYER_NAME_MISSING": "The employer’s name is missing.",
+          "PERSON_NAME_MISSING": "The person’s full name is missing.",
+          "PERSONAL_IDENTIFIER_INVALID": "The personal number is not valid.",
+          "BEFORE_THE_REGISTER": "The event is from before the register existed.",
+          "CONTRACT_MISSING": "The contract is missing.",
+          "OCCUPATION_CODE_INVALID": "The occupation code is not valid.",
+          "SALARY_INVALID": "The pay is not valid.",
+          "TERM_INVALID": "The end of the term is not valid.",
+          "TERMINATION_GROUND_MISSING": "The ground for the termination is missing.",
+          "PRIOR_PROTOCOL_MISSING": "The protocol of the earlier record is missing."
+        },
+        "authority": {
+          "hint": "Only authorities in force that cover the employment register.",
+          "none": "There is no authority in force that covers the employment register. Somebody in accounting records it first.",
+          "unreadable": "The authorities could not be read. Close this and try again."
+        },
+        "record": {
+          "altered": "This record no longer matches what was prepared. Do not file it.",
+          "open": "Open prepared record",
+          "title": "Prepared record",
+          "description": "What to type into the portal of the NRA. It holds personal data and pay.",
+          "failed": "The prepared record could not be read. Try again.",
+          "employer": "Employer",
+          "employerNumber": "Company number",
+          "employmentNumber": "Employment number",
+          "answersProtocol": "Follows protocol"
+        },
+        "step": {
+          "REGISTER_RECORD": "File the register record",
+          "EMPLOYEE_COPY": "Give the person their copy",
+          "LAST_TIME": "Check the last shifts and leave",
+          "ACCESS_REVIEW": "Review the person’s access"
+        },
+        "steps": {
+          "due": "Due {day}",
+          "done": "Done",
+          "markDone": "Mark done",
+          "withRecord": "Closes with the record",
+          "none": "No steps",
+          "noneHint": "Steps appear when a hire, an amendment or a termination is recorded."
+        }
+      },
+      "hrTime": {
+        "common": {
+          "hours": "{hours} h",
+          "minutes": "{minutes} min",
+          "hoursMinutes": "{hours} h {minutes} min",
+          "personAndNumber": "{name} ({number})",
+          "loadMore": "Show more",
+          "loadMoreFailed": "The next rows could not be read. Try again.",
+          "loadFailed": "This could not be read. Try again in a moment.",
+          "reading": "Reading…",
+          "stale": "Somebody changed this in the meantime. It has been read again: check it and decide again.",
+          "none": "None",
+          "notRecorded": "Not recorded",
+          "noMatchHint": "Change or clear the filters, or choose another month.",
+          "cancel": "Cancel",
+          "goBack": "Go back",
+          "choosePerson": "Choose a person",
+          "searchPeople": "Search people…"
+        },
+        "month": {
+          "navigator": "Month",
+          "previous": "Previous month",
+          "next": "Next month",
+          "state": {
+            "OPEN": "Open",
+            "APPROVED": "Approved",
+            "REOPENED": "Reopened"
+          },
+          "others": "Other approved and reopened months",
+          "reading": "Reading the month…",
+          "approve": "Approve month",
+          "approveTitle": "Approve {month}?",
+          "approveBody": "Payroll will use the hours and days shown here. To change them later, the month has to be reopened.",
+          "approved": "{month} is approved.",
+          "approveFailed": "The month could not be approved. Check whether it is approved before trying again.",
+          "approvedBy": "Approved by {who}, {when} (approval {revision}).",
+          "approvedAt": "Approved {when} (approval {revision}).",
+          "changed": "The month changed since you read it, so nothing was approved. The hours and days below are the current ones: check them and approve again.",
+          "paused": "Approving months is paused for now. You can still check the month and settle what is in the way.",
+          "reopen": "Reopen month",
+          "reopenTitle": "Reopen {month}?",
+          "reopenDescription": "The approved hours and days stay on record. Correct the shifts or absences, then approve the month again.",
+          "reopenFailed": "The month could not be reopened. Try again.",
+          "reopened": "{month} is reopened.",
+          "reopenedFor": "Reopened {when}. Reason: {cause}.",
+          "cause": {
+            "LATE_TIME_ENTRY": "Hours recorded late",
+            "LATE_ABSENCE": "Absence recorded late",
+            "WRONG_SCHEDULE": "Wrong schedule",
+            "PAYROLL_QUERY": "Question from payroll"
+          },
+          "blockers": "In the way of approval",
+          "blocker": {
+            "MONTH_NOT_OVER": "The month is not over yet.",
+            "START_NOT_RECORDED": "The first day of work is not recorded.",
+            "SHIFT_NOT_APPROVED": "A shift is not approved.",
+            "LEAVE_NOT_DECIDED": "A leave request is not decided.",
+            "SHIFT_DURING_ABSENCE": "A shift is recorded during an absence.",
+            "DAY_UNACCOUNTED": "A working day has no shift and no absence.",
+            "OTHER": "Something else needs settling. Ask your administrator."
+          },
+          "moreDays": "and {count} more",
+          "linesPreview": "Hours and days if approved now",
+          "linesApproved": "Approved hours and days",
+          "changeValue": "{hours}, days {days}",
+          "lineSingular": "line",
+          "linePlural": "lines",
+          "noLines": "No hours or days this month",
+          "noLinesHint": "Approved shifts and absences of the month appear here."
+        },
+        "field": {
+          "firstDay": "First day",
+          "lastDay": "Last day",
+          "when": "When",
+          "person": "Person",
+          "shiftKind": "Kind",
+          "status": "Status",
+          "worked": "Hours",
+          "overtime": "Overtime",
+          "break": "Break",
+          "day": "Day",
+          "start": "Start",
+          "end": "End",
+          "breakMinutes": "Break in minutes",
+          "dates": "Dates",
+          "workingDays": "Working days",
+          "reason": "Reason",
+          "leaveKind": "Leave",
+          "payCode": "What for",
+          "hours": "Hours",
+          "days": "Days",
+          "change": "Change since last approval",
+          "cause": "Reason"
+        },
+        "filters": {
+          "person": "Person",
+          "personDesc": "One person's records",
+          "shiftKind": "Kind",
+          "shiftKindDesc": "Planned or worked",
+          "status": "Status",
+          "shiftStatusDesc": "Recorded, approved or voided",
+          "absenceStatusDesc": "Requested, approved, rejected or cancelled"
+        },
+        "shiftKind": {
+          "PLANNED": "Planned",
+          "WORKED": "Worked"
+        },
+        "shiftStatus": {
+          "RECORDED": "Recorded",
+          "APPROVED": "Approved",
+          "VOIDED": "Voided"
+        },
+        "absenceStatus": {
+          "REQUESTED": "Requested",
+          "APPROVED": "Approved",
+          "REJECTED": "Rejected",
+          "CANCELLED": "Cancelled"
+        },
+        "absenceKind": {
+          "PAID_LEAVE": "Paid leave",
+          "UNPAID_LEAVE": "Unpaid leave",
+          "SICKNESS": "Sick leave",
+          "RESTRICTED": "Absence"
+        },
+        "payCode": {
+          "REGULAR": "Regular hours",
+          "OVERTIME": "Overtime",
+          "NIGHT": "Night work",
+          "HOLIDAY": "Work on a public holiday"
+        },
+        "need": {
+          "person": "Choose a person.",
+          "day": "Choose a day.",
+          "times": "Enter the start and the end as times, for example 09:00.",
+          "break": "Enter the break as whole minutes, or 0.",
+          "range": "Choose the first and the last day.",
+          "shorterPlan": "Plan at most {days} days at once.",
+          "days": "Enter the days as a whole number, or 0.",
+          "cause": "Choose a reason."
+        },
+        "attendance": {
+          "title": "Attendance",
+          "description": "Shifts, absences and the month for payroll.",
+          "forbidden": "You need permission to read employment records to open attendance. Ask your administrator.",
+          "loadingAria": "Loading attendance",
+          "viewLabel": "What to show",
+          "view": {
+            "shifts": "Shifts",
+            "absences": "Absences",
+            "months": "Month for payroll"
+          }
+        },
+        "shifts": {
+          "plan": "Plan shifts",
+          "add": "Shift",
+          "confirm": "Confirm as worked",
+          "correct": "Correct and confirm",
+          "correctTitle": "Correct and confirm the shift",
+          "correctDescription": "{person}, {day}. Enter the times really worked. Somebody else approves them.",
+          "confirmed": "Confirmed as worked. The hours count once somebody else approves them.",
+          "confirmRefused": "{count, plural, one {# shift was not confirmed. The person was away, other time is recorded then, or the month is approved.} other {# shifts were not confirmed. The person was away, other time is recorded then, or the month is approved.}}",
+          "confirmFailed": "No answer came back. Send it again: each shift is confirmed only once.",
+          "nothingToConfirm": "None of the chosen shifts can be confirmed by you. Only planned shifts that are over and not yet recorded as worked are confirmed, and never your own.",
+          "approve": "Approve",
+          "void": "Void shift",
+          "voidTitle": "Void this shift?",
+          "voidBody": "The shift stays on record and no longer counts. To correct it, record the right one after.",
+          "voided": "The shift is voided.",
+          "voidFailed": "The shift could not be voided. Try again.",
+          "nothingToApprove": "None of the chosen shifts can be approved by you. Only worked shifts are approved, and never your own or one you confirmed yourself.",
+          "approveFailed": "The shifts could not be approved. Try again.",
+          "approvalSent": "Approval done. The list shows each shift as it is now.",
+          "recorded": "The shift is recorded.",
+          "planned": "The shifts are planned.",
+          "recordTitle": "Record a shift",
+          "recordDescription": "One shift for one person. It counts once it is approved, and nobody approves their own shift.",
+          "recordFailed": "No answer came back. Send it again: the shift is recorded only once.",
+          "recordConfirm": "Record shift",
+          "nextDay": "Ends the next day.",
+          "planTitle": "Plan shifts",
+          "planDescription": "Adds a planned shift for each working day, from the working time in the contract.",
+          "planFailed": "No answer came back. Send it again: the shifts are planned only once.",
+          "planConfirm": "Plan shifts",
+          "resourceSingular": "shift",
+          "resourcePlural": "shifts",
+          "noShifts": "No shifts this month",
+          "noShiftsHint": "Record a shift, or plan them from the contract.",
+          "noMatch": "No shifts match the filters"
+        },
+        "absences": {
+          "add": "Absence",
+          "act": {
+            "approve": "Approve",
+            "reject": "Reject",
+            "cancel": "Cancel absence"
+          },
+          "ask": {
+            "approve": "Approve this absence?",
+            "reject": "Reject this absence?",
+            "cancel": "Cancel this absence?"
+          },
+          "askHint": {
+            "approve": "{person} will be away: {days}.",
+            "reject": "Request from {person}: {days}.",
+            "cancel": "{person} will no longer be marked away: {days}."
+          },
+          "confirm": {
+            "approve": "Approve absence",
+            "reject": "Reject absence",
+            "cancel": "Cancel absence"
+          },
+          "done": {
+            "approve": "The absence is approved.",
+            "reject": "The absence is rejected.",
+            "cancel": "The absence is cancelled."
+          },
+          "failed": {
+            "approve": "The absence could not be approved. Try again.",
+            "reject": "The absence could not be rejected. Try again.",
+            "cancel": "The absence could not be cancelled. Try again."
+          },
+          "recorded": "The absence is recorded.",
+          "recordTitle": "Record an absence",
+          "recordDescription": "For one person, from the first day to the last.",
+          "recordFailed": "No answer came back. Send it again: the absence is recorded only once.",
+          "recordConfirm": "Record absence",
+          "resourceSingular": "absence",
+          "resourcePlural": "absences",
+          "noAbsences": "No absences this month",
+          "noAbsencesHint": "Leave people ask for and absences HR records appear here.",
+          "noMatch": "No absences match the filters"
+        },
+        "medical": {
+          "heading": "Medical details",
+          "certificate": "Certificate number",
+          "note": "Note",
+          "whoReads": "Only people allowed to read medical details see this.",
+          "edit": "Edit medical details",
+          "save": "Save details",
+          "saved": "The medical details are saved.",
+          "failed": "The medical details could not be saved. Try again."
+        },
+        "balance": {
+          "heading": "Paid leave this year",
+          "available": "Days left",
+          "requested": "Requested",
+          "taken": "Taken",
+          "earned": "Earned",
+          "opening": "Brought forward",
+          "through": "Counted to {day}.",
+          "openingMissing": "The balance brought forward is not recorded yet, so days from before may be missing.",
+          "recordOpening": "Record balance brought forward",
+          "openingDays": "Days brought forward",
+          "asOf": "As of",
+          "openingConfirm": "Record balance",
+          "openingFailed": "The balance could not be recorded. Try again."
+        },
+        "team": {
+          "title": "Leave",
+          "description": "Leave requests to decide, your own leave, and when your team is away.",
+          "forbidden": "You need permission to see your team's leave to open this page. Ask your administrator.",
+          "loadingAria": "Loading leave",
+          "add": "Leave",
+          "requests": "Requests to decide",
+          "noRequests": "No requests to decide",
+          "noRequestsHint": "When somebody who reports to you asks for leave, it appears here.",
+          "requestLine": "{kind}: {dates}, {days, plural, one {# working day} other {# working days}}",
+          "unnamed": "Name not recorded",
+          "mine": "My leave",
+          "noEmployment": "No employment linked to you",
+          "noEmploymentHint": "Ask HR to link your employment record to your account. Then you can ask for leave here.",
+          "nothingMine": "You have no leave or absences on record.",
+          "askCancel": "You will no longer be marked away: {days}.",
+          "away": "When the team is away",
+          "noTeam": "Nobody reports to you",
+          "noTeamHint": "People appear here when HR records you as their manager.",
+          "notAway": "Not away this month",
+          "requested": "Your request is sent to your manager.",
+          "requestTitle": "Ask for leave",
+          "requestDescription": "Your manager decides it. You can cancel it from this page.",
+          "requestFailed": "No answer came back. Send it again: you are asking only once.",
+          "requestConfirm": "Ask for leave"
+        }
+      },
+      "payroll": {
+        "title": "Payroll",
+        "description": "Prepare and approve the monthly payroll. Every figure on a payslip can be followed back to its source.",
+        "forbidden": "Payroll is shown only to people who were given access to salaries.",
+        "loadingAria": "Loading payroll",
+        "loadingOneAria": "Loading the pay run",
+        "notFound": "There is no such pay run in this workspace.",
+        "resourceSingular": "pay run",
+        "resourcePlural": "pay runs",
+        "book": {
+          "option": "{code} {name}",
+          "label": "Employer",
+          "missingTitle": "Employer not available",
+          "missingDesc": "Payroll is kept per employer. Ask somebody who manages employment records to set one up, or to give you access."
+        },
+        "view": {
+          "label": "Payroll view",
+          "runs": "Pay runs",
+          "rules": "Legal rates",
+          "employer": "Employer figures",
+          "accounts": "Accounts"
+        },
+        "filters": {
+          "status": "Status",
+          "statusDesc": "Where the pay run stands",
+          "period": "Month",
+          "periodDesc": "The month the pay is for"
+        },
+        "status": {
+          "PREPARED": "Prepared",
+          "SUBMITTED": "Waiting for approval",
+          "APPROVED": "Approved",
+          "DISCARDED": "Discarded"
+        },
+        "kind": {
+          "REGULAR": "Pay run",
+          "DELTA": "Correction"
+        },
+        "tab": {
+          "overview": "Overview",
+          "people": "People",
+          "changes": "Since last month",
+          "checks": "Checks",
+          "payment": "Payment list"
+        },
+        "col": {
+          "month": "Month",
+          "status": "Status",
+          "paymentOn": "Payment date",
+          "preparedBy": "Prepared by",
+          "decidedBy": "Decided by"
+        },
+        "run": {
+          "title": "{kind} for {month}",
+          "number": "Number",
+          "booked": "Ledger",
+          "posted": "In the ledger",
+          "notPosted": "Not in the ledger",
+          "nothingLeavesTitle": "Inflect pays nobody and files nothing from here",
+          "nothingLeaves": "Salaries, taxes and contributions are paid by you through your bank, and declarations are filed by you with the National Revenue Agency.",
+          "people": "Payslips",
+          "ofPeople": "of {count} employed",
+          "deltaNotice": "This is a correction. The amounts are differences from what was already approved for the month: a plus is still owed, a minus was paid too much.",
+          "totals": "Totals",
+          "owed": "What is owed",
+          "dueOn": "Due by {day}",
+          "dueNotSet": "No due date is worked out for this",
+          "record": "Record",
+          "prepared": "Prepared",
+          "submitted": "Handed over for approval",
+          "approved": "Approved",
+          "discarded": "Discarded",
+          "byAt": "{name}, {at}",
+          "accrualOn": "Accounting date",
+          "withholdingOn": "Date the tax is withheld",
+          "rules": "Legal rates used",
+          "timeRevision": "Attendance version",
+          "note": "Note",
+          "deltaPeople": "Only the people whose pay changed",
+          "confirmed": "Confirmed at approval",
+          "confirmedLeftOut": "Who is left out was seen.",
+          "confirmedSmallGroup": "The totals can show one person’s pay to everybody who may read the books."
+        },
+        "common": {
+          "unknownPerson": "Somebody no longer here",
+          "reference": "Source",
+          "referenceHint": "The document, order or law this comes from.",
+          "referenceMissing": "Say what this is based on, in at least three characters.",
+          "amountWrong": "Enter an amount in euro greater than zero, with at most two decimals.",
+          "fromMonth": "From {month}",
+          "recorded": "{name}, {day}. {reference}"
+        },
+        "empty": {
+          "title": "No pay runs yet",
+          "desc": "Once the attendance for a month is approved, its pay run can be prepared here.",
+          "matchingTitle": "No matching pay runs",
+          "matchingDesc": "Change or clear the filters to see other pay runs."
+        },
+        "prepare": {
+          "open": "Pay run",
+          "title": "Prepare a pay run",
+          "desc": "The pay is worked out from the contracts, the approved attendance and the rates in force. Nothing is approved or paid.",
+          "correctionTitle": "Correct {month}",
+          "correctionDesc": "The month is worked out again from what is recorded now, and only the difference from what was approved is owed.",
+          "submit": "Prepare",
+          "datesMissing": "Choose the payment date and the date the tax is withheld.",
+          "datesEarly": "None of the dates can be before the month being paid.",
+          "openExisting": "Open the existing pay run",
+          "paymentHint": "The day the salaries are meant to be paid.",
+          "withholdingHint": "Usually the payment date. The deadline for paying the tax counts from it.",
+          "accrualHint": "Leave empty for the last day of the month.",
+          "accrualCorrectionHint": "Leave empty for the last day of the month. If that month is closed in the ledger, choose a day in an open one.",
+          "noteHint": "For whoever approves it."
+        },
+        "line": {
+          "SALARY": "Basic pay",
+          "PERMANENT_ALLOWANCE": "Permanent allowance",
+          "PAID_LEAVE": "Paid leave",
+          "OVERTIME": "Overtime",
+          "HOLIDAY_SUPPLEMENT": "Supplement for work on a public holiday",
+          "NIGHT_SUPPLEMENT": "Supplement for night work",
+          "EMPLOYER_SICK_PAY": "Sick pay from the employer",
+          "BONUS": "Bonus",
+          "TAXABLE_BENEFIT": "Benefit in kind",
+          "TAX_ONLY_BENEFIT": "Benefit in kind, tax only",
+          "EXEMPT_ALLOWANCE": "Allowance without tax or contributions",
+          "UNUSED_LEAVE": "Compensation for unused leave",
+          "INSURABLE_EARNINGS": "Earnings subject to insurance",
+          "INSURANCE_FLOOR": "Minimum insurable income",
+          "CEILING_ROOM": "Room under the maximum",
+          "INSURANCE_BASE": "Insurable income",
+          "SICKNESS_HEALTH_BASE": "Base for health insurance during sickness",
+          "UNPAID_LEAVE_HEALTH_BASE": "Base for health insurance during unpaid leave",
+          "CONTRIBUTION": "Contribution",
+          "SICKNESS_HEALTH": "Health insurance during sickness",
+          "UNPAID_LEAVE_HEALTH": "Health insurance during unpaid leave",
+          "TAX_BASE": "Taxable income",
+          "INCOME_TAX": "Income tax",
+          "NET_DEDUCTION": "Deduction from net pay",
+          "NET_PAY": "Net pay",
+          "EMPLOYER_COST": "Cost to the employer"
+        },
+        "how": {
+          "SALARY": "{salaryMinor} a month for {monthScheduledDays} working days of {dailyMinutes}. Worked: {workedMinutes}.",
+          "SALARY_PART": "{from} to {to}: {salaryMinor} a month × {workedDays, plural, one {1 day} other {# days}} worked ÷ {monthScheduledDays} working days in the month.",
+          "PERMANENT_ALLOWANCE": "{monthlyMinor} a month, {share} of the month worked.",
+          "PERMANENT_ALLOWANCE_FULL": "{monthlyMinor} a month, for the whole month.",
+          "LEAVE": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day.",
+          "LEAVE_AGREED": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day. The day is the agreed pay of {agreedMonthlyMinor} over {monthScheduledDays} working days.",
+          "LEAVE_AVERAGE": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day. The day is the average {baseDailyMinor} of a month with {baseMonthDays} working days, adjusted to the {monthScheduledDays} in this one.",
+          "OVERTIME": "{minutes} at {hourlyMinor} an hour plus {supplementBp}.",
+          "HOLIDAY_SUPPLEMENT": "{supplementBp} of {hourlyMinor} an hour, for {minutes}.",
+          "NIGHT_SUPPLEMENT": "{minutes} of night work at {perHourMilli} an hour.",
+          "EMPLOYER_SICK_PAY": "{days, plural, one {1 day} other {# days}} from {onsetOn}. Each is {rateBp} of the higher of the average day, {averageDailyMinor}, and the agreed day, {agreedDailyMinor}.",
+          "TAXABLE_BENEFIT": "Not paid out. It is added to the insurable and the taxable income.",
+          "TAX_ONLY_BENEFIT": "Not paid out. It is added to the taxable income only.",
+          "EXEMPT_ALLOWANCE": "Paid out without tax or contributions.",
+          "INSURABLE_EARNINGS": "{cashMinor} in money + {benefitsMinor} in kind.",
+          "INSURANCE_FLOOR": "Occupational group {occupationGroup}: {fullFloorMinor} for a full month, for {insuredDays} of {monthScheduledDays} working days of {dailyMinutes}.",
+          "CEILING_ROOM": "Maximum {maximumBaseMinor} − {elsewhereMinor} insured with another employer.",
+          "INSURANCE_BASE": "Earnings of {insurableMinor}, not below the minimum of {floorMinor} and not above {roomMinor}.",
+          "SICKNESS_HEALTH_BASE": "The minimum for the self-insured, {selfInsuredMinimumMinor}, for {days} of {monthScheduledDays} working days.",
+          "UNPAID_LEAVE_HEALTH_BASE": "Half the minimum for the self-insured, {selfInsuredMinimumMinor}, for {days} of {monthScheduledDays} working days.",
+          "CONTRIBUTION": "{baseMinor} × {rateBp}.",
+          "TAX_BASE": "{taxableCashMinor} in money + {taxableBenefitsMinor} in kind − {employeeContributionsMinor} employee contributions − {reliefMinor} tax relief.",
+          "INCOME_TAX": "{taxBaseMinor} × {rateBp}.",
+          "NET_PAY": "{cashGrossMinor} gross − {employeeContributionsMinor} employee contributions − {incomeTaxMinor} tax − {netDeductionsMinor} other deductions.",
+          "EMPLOYER_COST": "{cashGrossMinor} gross + {employerContributionsMinor} employer contributions.",
+          "EMPLOYER_SICK_PAY_UNDATED": "{days, plural, one {1 day} other {# days}}. Each is {rateBp} of the higher of the average day, {averageDailyMinor}, and the agreed day, {agreedDailyMinor}."
+        },
+        "fund": {
+          "PENSIONS": "Pensions Fund",
+          "SICKNESS_MATERNITY": "Sickness and Maternity Fund",
+          "UNEMPLOYMENT": "Unemployment Fund",
+          "WORK_ACCIDENT": "Work Accident and Occupational Disease Fund",
+          "UNIVERSAL_PENSION": "Universal pension fund",
+          "PROFESSIONAL_PENSION": "Professional pension fund",
+          "HEALTH": "Health insurance"
+        },
+        "section": {
+          "EARNINGS": "Earnings",
+          "INSURANCE_BASE": "Insurable income",
+          "EMPLOYEE_CONTRIBUTION": "Contributions paid by the employee",
+          "EMPLOYER_CONTRIBUTION": "Contributions paid by the employer",
+          "TAX": "Tax",
+          "DEDUCTION": "Deductions",
+          "NET": "Net pay",
+          "EMPLOYER_COST": "Cost to the employer"
+        },
+        "total": {
+          "cashGrossMinor": "Gross pay",
+          "benefitsInKindMinor": "Benefits in kind",
+          "insurableBaseMinor": "Insurable income",
+          "employeeContributionsMinor": "Employee contributions",
+          "employerContributionsMinor": "Employer contributions",
+          "taxBaseMinor": "Taxable income",
+          "incomeTaxMinor": "Income tax",
+          "netDeductionsMinor": "Other deductions",
+          "netPayMinor": "Net pay",
+          "employerCostMinor": "Cost to the employer"
+        },
+        "funds": {
+          "title": "Contributions by fund",
+          "split": "Base {base}. Employer {employer}, employee {employee}."
+        },
+        "change": {
+          "same": "Nothing changed.",
+          "nothing": "nothing",
+          "fromTo": "Before: {before}. Now: {now}."
+        },
+        "changes": {
+          "title": "Compared with {month}",
+          "people": "Whose payslip changed",
+          "peopleHint": "{moved} of {all} people. Open a name to see which steps moved.",
+          "net": "Net pay {amount}",
+          "joined": "Not paid the month before",
+          "left": "Not calculated in this run",
+          "netSame": "Net pay the same"
+        },
+        "payslip": {
+          "title": "Payslip",
+          "subtitle": "Employment {number}, {month}",
+          "leftOut": "Left out of this pay run",
+          "notices": "Worth knowing",
+          "sinceMonth": "Changes since {month}",
+          "notPaidBefore": "There is no approved pay for that month to compare with.",
+          "correction": "What this correction changes",
+          "correctionSame": "The net pay stays the same.",
+          "correctionPays": "Another {amount} net is owed.",
+          "correctionTakesBack": "The month comes to {amount} net less than was approved before. How that is settled is agreed with the person.",
+          "totals": "Totals",
+          "totalsNow": "Corrected totals for the month",
+          "correctionZero": "Nothing is paid for this month any more.",
+          "correctionOwes": "Nothing is paid for this month, and the person owes the employer {amount}.",
+          "changes": "Changes",
+          "medicalWithheld": "The sick pay is shown with its days and its amount. When the sickness began is shown only to people who may read medical details."
+        },
+        "source": {
+          "title": "Source values",
+          "workerKind": "Insured as",
+          "category": "Labour category",
+          "cohort": "Born",
+          "occupation": "Occupational group",
+          "monthDays": "Working days in the month",
+          "leaveDaily": "Average day for paid leave",
+          "unusedLeave": "Days of unused leave",
+          "contracts": "Contract",
+          "period": "{from} to {to}",
+          "contractHint": "{day} a day. {days} working days, {absent} of them away.",
+          "salaryMissing": "Pay not recorded",
+          "time": "Approved attendance",
+          "days": "{count, plural, one {1 day} other {# days}}",
+          "sickness": "Sickness",
+          "sickFrom": "From {day}",
+          "sickHint": "Days paid by the employer: {employer}. Days paid by social security: {fund}. Average day in the month it began: {average}.",
+          "components": "Additions and deductions"
+        },
+        "workerKind": {
+          "STANDARD": "Employee, insured for all risks",
+          "PENSIONER": "Employee who draws a pension",
+          "SPECIALIST": "Special insurance rules"
+        },
+        "category": {
+          "I": "First category",
+          "II": "Second category",
+          "III": "Third category"
+        },
+        "cohort": {
+          "BORN_BEFORE_1960": "Before 1960",
+          "BORN_FROM_1960": "In 1960 or later"
+        },
+        "cohortBorn": {
+          "BORN_BEFORE_1960": "Born before 1960",
+          "BORN_FROM_1960": "Born in 1960 or later"
+        },
+        "componentKind": {
+          "PERMANENT_ALLOWANCE": "Permanent allowance",
+          "BONUS": "Bonus",
+          "TAXABLE_BENEFIT": "Benefit in kind",
+          "TAX_ONLY_BENEFIT": "Benefit in kind, tax only",
+          "EXEMPT_ALLOWANCE": "Allowance without tax or contributions",
+          "NET_DEDUCTION": "Deduction from net pay",
+          "TAX_RELIEF": "Tax relief",
+          "INSURABLE_ELSEWHERE": "Insurable income with another employer"
+        },
+        "componentHint": {
+          "PERMANENT_ALLOWANCE": "Paid for the part of the month worked. Tax and contributions are due.",
+          "BONUS": "Paid in full. Tax and contributions are due.",
+          "TAXABLE_BENEFIT": "Not paid out. Tax and contributions are due on it.",
+          "TAX_ONLY_BENEFIT": "Not paid out. Only tax is due on it.",
+          "EXEMPT_ALLOWANCE": "Paid in full. No tax and no contributions.",
+          "NET_DEDUCTION": "Taken from net pay and owed to somebody else, for example an attachment order.",
+          "TAX_RELIEF": "Lowers the taxable income.",
+          "INSURABLE_ELSEWHERE": "What another employer already insures. It counts towards the maximum insurable income."
+        },
+        "isolation": {
+          "WORKER_KIND_UNSUPPORTED": "This person is insured under rules Inflect does not calculate yet. Work out their pay outside Inflect.",
+          "PAY_TERMS_MISSING": "How this person is insured is not recorded for the month. Record it on their pay page.",
+          "NO_SCHEDULE_FOR_CATEGORY": "There are no contribution rates for this labour category and year of birth.",
+          "OCCUPATION_FLOOR_MISSING": "The minimum insurable income for their occupational group is missing. Add it to the employer figures.",
+          "SALARY_MISSING": "The contract has no basic pay recorded.",
+          "CURRENCY_UNSUPPORTED": "The pay in the contract is not in euro.",
+          "CONTRACT_NOT_IN_FORCE": "No contract version is in force for a part of the month.",
+          "SECOND_EMPLOYMENT": "This person has another employment here in the same month, and one maximum insurable income covers both. On each of the two, add “Insurable income with another employer” with the amount the other one insures.",
+          "SEGMENT_DAYS_UNRECONCILED": "The working days of the contract do not match the approved attendance. Correct the attendance, then approve the month again.",
+          "TIME_MISSING": "There is no approved attendance for this person in the month.",
+          "TIME_NOT_EXPLAINED": "The approved attendance does not say what happened on some working days. Record the work or the absence, then approve the month again.",
+          "TIME_CODE_UNKNOWN": "The attendance holds a kind of time or absence that is not paid by rule.",
+          "SICKNESS_DAYS_UNRECONCILED": "The days of sickness do not match the approved attendance.",
+          "SICKNESS_ONSET_MONTH_UNKNOWN": "The sickness began in a month that was not paid here, so the average daily pay is not known.",
+          "NET_NEGATIVE": "The deductions are more than the pay. Lower or end one of them.",
+          "INPUT_INVALID": "The recorded data do not fit together. Check the contract, the attendance and the additions."
+        },
+        "notice": {
+          "LEAVE_BASE_THIS_MONTH": "Paid leave is worked out from the pay agreed for this month, because no earlier month was paid here.",
+          "LEAVE_BASE_NOT_ADJUSTED": "The average day for paid leave was not adjusted to the working days of this month.",
+          "BASE_RAISED_TO_FLOOR": "The insurable income was raised to the minimum for the occupational group.",
+          "SUPPLEMENT_HOURLY_AVERAGED": "The pay changed during the month, so supplements use an average hourly rate.",
+          "SEGMENT_MINUTES_DIFFER": "The hours worked differ from the scheduled ones, while the pay follows the days worked.",
+          "OVERTIME_DAY_UNKNOWN": "Overtime is paid at the rate for working days. If it was on a weekend or a holiday, more may be due.",
+          "HOLIDAY_WITH_OVERTIME": "There is both overtime and work on a public holiday. Check whether they are the same hours."
+        },
+        "check": {
+          "POPULATION_NOT_EMPTY": "At least one person was calculated",
+          "ONE_PAYSLIP_EACH": "Everybody has exactly one payslip",
+          "PAYSLIP_NET": "Net pay follows from the steps on every payslip",
+          "PAYSLIP_FUNDS": "Contributions add up by fund on every payslip",
+          "PAYSLIP_COST": "Cost to the employer adds up on every payslip",
+          "RUN_TOTALS": "The totals are the sum of the payslips",
+          "RUN_FUNDS": "The funds are the sum of the payslips",
+          "RUN_NET": "Net pay to be paid is the sum of the payslips",
+          "EXPENSE_IS_LIABILITIES": "The expense equals everything owed",
+          "LIABILITIES": "What is owed follows from the payslips",
+          "JOURNAL_BALANCED": "The journal entry balances",
+          "JOURNAL_IS_LIABILITIES": "The journal entry matches what is owed",
+          "D1_TIES_D6": "The data for Declarations 1 and 6 agree",
+          "DECLARATION_MONTHS": "The declaration data are for the right months"
+        },
+        "checks": {
+          "title": "Checks",
+          "allPass": "Every figure was compared with the ones it should follow from, and they all agree.",
+          "somePass": "Some figures do not agree, so this pay run cannot be approved. Discard it and prepare it again.",
+          "ok": "Agrees",
+          "failed": "Does not agree",
+          "offBy": "Difference: {amount}"
+        },
+        "verify": {
+          "title": "Calculate again",
+          "hint": "Works the pay out once more from the data stored with this pay run and compares every step. Nothing is changed.",
+          "run": "Calculate again",
+          "running": "Calculating…",
+          "sameTitle": "The result is the same",
+          "same": "People: {people}. Steps compared: {lines}. Every one came out as stored.",
+          "differsTitle": "The result is not the same",
+          "cause": {
+            "rules": "The legal rates kept for that month are no longer the ones this pay run used.",
+            "totals": "The totals differ."
+          },
+          "personDiffers": "{name}: the payslip came out differently.",
+          "lineDiffers": "{name}: stored {stored}, now {again}.",
+          "engineChangedTitle": "Not compared",
+          "engineChanged": "Inflect now works pay out with a newer version of the calculation than the one that made this pay run, so the two are not compared. The stored payslips stay as they are."
+        },
+        "liability": {
+          "NET_PAY": "Net pay to people",
+          "INCOME_TAX": "Income tax",
+          "STATE_INSURANCE": "State social insurance",
+          "SUPPLEMENTARY_PENSION": "Universal pension funds",
+          "PROFESSIONAL_PENSION": "Professional pension funds",
+          "HEALTH_INSURANCE": "Health insurance",
+          "NET_DEDUCTIONS": "Deductions owed to others"
+        },
+        "role": {
+          "WAGES_EXPENSE": "Wages expense",
+          "EMPLOYER_CONTRIBUTIONS_EXPENSE": "Employer contributions expense",
+          "NET_PAY": "Net pay owed to people",
+          "INCOME_TAX": "Income tax owed",
+          "STATE_INSURANCE": "State social insurance owed",
+          "SUPPLEMENTARY_PENSION": "Universal pension funds owed",
+          "PROFESSIONAL_PENSION": "Professional pension funds owed",
+          "HEALTH_INSURANCE": "Health insurance owed",
+          "NET_DEDUCTIONS": "Deductions owed to others"
+        },
+        "people": {
+          "person": "Person",
+          "withheld": "Withheld",
+          "state": "State",
+          "calculated": "Calculated",
+          "leftOut": "Left out",
+          "notCalculated": "Not calculated",
+          "notices": "{count, plural, one {1 thing to check} other {# things to check}}",
+          "singular": "person",
+          "plural": "people",
+          "emptyTitle": "Nobody on this pay run",
+          "emptyDesc": "Nobody was employed in the month."
+        },
+        "leftOut": {
+          "title": "{count, plural, one {1 person is left out} other {# people are left out}}",
+          "effect": "No payslip from this pay run, and nothing in its totals.",
+          "next": {
+            "PREPARED": "Once the cause is put right, prepare the pay run again.",
+            "SUBMITTED": "Once the cause is put right, prepare the pay run again.",
+            "APPROVED": "Once the cause is put right, correct this month."
+          }
+        },
+        "blocked": {
+          "timeMoved": {
+            "title": "The attendance changed after this was prepared",
+            "body": "The month was opened or approved again. Discard this pay run and prepare it from the new attendance."
+          },
+          "NOT_RECONCILED": {
+            "title": "The figures do not agree",
+            "body": "This pay run cannot be approved. The checks tab shows which figures differ."
+          },
+          "NOBODY_CALCULATED": {
+            "title": "Nobody could be calculated",
+            "body": "Everybody is left out, so there is nothing to approve. Put the causes right and prepare the pay run again."
+          },
+          "NO_APPROVE_KEY": {
+            "title": "Somebody else approves it",
+            "body": "Whoever has the right to approve payroll decides it, but not the person who prepared it or handed it over: {names}."
+          },
+          "PREPARED_BY_YOU": {
+            "title": "Somebody else approves it",
+            "body": "You prepared this pay run, so another person has to approve it."
+          },
+          "SUBMITTED_BY_YOU": {
+            "title": "Somebody else approves it",
+            "body": "You handed this pay run over, so another person has to approve it."
+          },
+          "NOT_SUBMITTED": {
+            "title": "Not ready to approve yet",
+            "body": "It can be approved once it is handed over for approval. Prepared by: {names}."
+          },
+          "BOOK_CLOSED": {
+            "title": "This employer is archived",
+            "body": "Its books are closed, so no pay run of theirs can be approved any more."
+          },
+          "SOURCE_CHANGED": {
+            "title": "Something changed after this was prepared",
+            "body": "Discard this pay run and prepare it again. What changed:"
+          },
+          "RESULTS_CHANGED": {
+            "title": "The calculation no longer gives the same result",
+            "body": "Worked out again from the same data, the pay is different. Discard this pay run and prepare it again."
+          },
+          "changed": {
+            "TIME": "The approved attendance for the month",
+            "CONTRACT": "A contract, or what is carried over from an earlier month",
+            "COMPONENTS": "An addition or a deduction",
+            "RULES": "The legal rates, or who reviewed them",
+            "PROFILE": "The employer figures, or the payroll accounts",
+            "PEOPLE": "Who is employed in the month"
+          }
+        },
+        "submit": {
+          "open": "Hand over for approval",
+          "title": "Hand over for approval",
+          "desc": "Somebody else then approves or discards it. The figures no longer change.",
+          "submit": "Hand over"
+        },
+        "approve": {
+          "open": "Approve",
+          "title": "Approve the pay run",
+          "desc": "The payslips become visible to the people they are for, and the payment list is made. Nothing is paid and nothing is filed.",
+          "submit": "Approve",
+          "people": "People on this pay run: {count}.",
+          "youArePaidTitle": "Your own pay is on this pay run",
+          "youArePaid": "You may still approve it. That you did is kept with the approval.",
+          "approverWasPaid": "Whoever approved this pay run is also paid by it. That is kept with the approval.",
+          "ackIsolated": "I know who is left out, and their pay is handled separately.",
+          "isolatedMissing": "Confirm that you have seen who is left out.",
+          "smallGroupTitle": "Everybody who may read the books can work out somebody’s pay",
+          "smallGroup": "The totals of this pay run go into the books. So few people are on it that everybody who may read the books can work out what one of them earns, also without access to payroll.",
+          "ackSmallGroup": "I know that everybody who may read the books will be able to read these totals.",
+          "smallGroupMissing": "Confirm that everybody who may read the books will be able to read these totals.",
+          "youEnteredTitle": "You entered some of the pay this pay run uses",
+          "youEntered": "You may still approve it, because another person prepared the figures. That you did is kept with the approval.",
+          "approverEntered": "Whoever approved this pay run also entered some of the pay it uses. That is kept with the approval."
+        },
+        "discard": {
+          "open": "Discard",
+          "title": "Discard the pay run",
+          "desc": "It is kept in the history and can no longer be approved. The month can be prepared again.",
+          "submit": "Discard pay run",
+          "codeLabel": "Reason",
+          "codePlaceholder": "Choose a reason",
+          "codeMissing": "Choose a reason.",
+          "noteMissing": "Say what the reason is.",
+          "discardedTitle": "This pay run was discarded",
+          "code": {
+            "SOURCE_CHANGED": "The attendance, a contract or an addition changed.",
+            "SOURCE_WRONG": "Something it was worked out from is wrong.",
+            "DATES_WRONG": "One of the dates is wrong.",
+            "RESULT_REFUSED": "The approver did not accept the result.",
+            "OTHER": "Another reason."
+          }
+        },
+        "post": {
+          "open": "Enter in the ledger",
+          "title": "Enter in the ledger",
+          "desc": "One journal entry with the totals. No names and no individual pay appear in the ledger.",
+          "submit": "Enter in the ledger",
+          "secondPerson": "If one of the payroll accounts is restricted, somebody else has to approve the journal entry before it counts.",
+          "waiting": "The journal entry was made and waits for somebody else to approve it in the ledger."
+        },
+        "correct": {
+          "open": "Correct this month"
+        },
+        "payment": {
+          "title": "Payment list",
+          "hint": "Net pay per person with the bank account on record. Inflect sends nothing to a bank. Every time the list is opened, that is recorded.",
+          "show": "Show the payment list",
+          "payOn": "Pay on {day}",
+          "nothingToPay": "There is nothing to pay from this pay run.",
+          "missingBankTitle": "Bank account missing",
+          "missingBank": "No bank account is recorded for: {names}. Record it on their pay page.",
+          "notInstructedTitle": "Not on the list yet",
+          "notInstructed": "Owed net pay but not on the list: {names}. Their bank account was recorded after the approval, or their payment was withdrawn.",
+          "complete": "Add them to the list",
+          "recoveriesTitle": "Paid too much",
+          "recoveries": "More was put on the payment list than the month comes to for: {names}. If it was already paid, agree with them how the difference is returned. If it was not, withdraw it from the list it is on.",
+          "withdrawFirstTitle": "Owed more than the list says",
+          "withdrawFirst": "The amount on the list is too low for: {names}. If it was not paid yet, withdraw it, then have another person add them to the list again with the right amount.",
+          "laterRunTitle": "Paid from a later pay run",
+          "laterRun": "A later pay run for the same month holds what is still owed to: {names}. Open its payment list.",
+          "listTitle": "To be paid",
+          "withdrawnTitle": "Withdrawn, not to be paid",
+          "withdrawnOn": "Withdrawn on {day}. {reason}",
+          "accountChanged": "This account was not on the list that was approved. Check it with the person before you pay.",
+          "notPayableTitle": "On the list for too much",
+          "notPayable": "The month comes to less than the payment list asks for. None of these payments is made. If one was not paid yet, withdraw it, then add what is still owed. If it was paid, agree with the person how the difference is returned. Whoever prepared this pay run or handed it over cannot withdraw a payment.",
+          "notPayableList": "Not to be paid",
+          "completedByAnother": "You withdrew one of these payments, so another person adds them to the list."
+        },
+        "rules": {
+          "intro": "The rates and limits set by law. Inflect carries them; an accountant you trust confirms them before they are used for your payroll.",
+          "months": "{from} to {to}",
+          "state": {
+            "approved": "Confirmed",
+            "rejected": "Refused",
+            "waiting": "Not confirmed"
+          },
+          "review": "Record a review",
+          "notReviewedTitle": "An accountant has not confirmed these figures",
+          "notReviewed": "No pay run can be prepared for these months until somebody records that an accountant checked them.",
+          "reviewed": {
+            "APPROVED": "Confirmed by {name} on {day}. {evidence}",
+            "REJECTED": "Refused by {name} on {day}. {evidence}"
+          },
+          "split": "employer {employer}, employee {employee}",
+          "sickPay": "{days} days at {rate}",
+          "range": "{from} to {to}",
+          "code": "Version",
+          "schedules": "Contribution rates",
+          "sources": "Where the figures come from",
+          "reviewTitle": "Review {code}",
+          "reviewDesc": "Say what an accountant concluded about exactly these figures. If the figures change, the review has to be repeated.",
+          "reviewSubmit": "Record review",
+          "verdict": "Conclusion",
+          "verdictMissing": "Choose a conclusion.",
+          "verdictOption": {
+            "APPROVED": "The figures are right",
+            "REJECTED": "The figures are wrong"
+          },
+          "evidence": "Who checked them, and where that is written",
+          "evidenceHint": "For example the accountant’s name and the date of the letter."
+        },
+        "rule": {
+          "minimumWageMinor": "Minimum monthly wage",
+          "maximumBaseMinor": "Maximum insurable income",
+          "selfInsuredMinimumMinor": "Minimum insurable income of the self-insured",
+          "incomeTaxBp": "Income tax",
+          "health": "Health insurance",
+          "employerSickDays": "Sick pay from the employer",
+          "unpaidLeaveHealthBp": "Health insurance during unpaid leave",
+          "minimumOvertimeBp": "Overtime, at least",
+          "minimumHolidayBp": "Public holiday, at least",
+          "minimumNightPerHourMilli": "Night work per hour, at least",
+          "workAccident": "Work accident contribution"
+        },
+        "profile": {
+          "intro": "What depends on the employer: its activity, the minimum insurable income by occupational group, and the supplements it pays. One person enters them and another approves them.",
+          "open": "Employer figures",
+          "emptyTitle": "No employer figures yet",
+          "emptyDesc": "A pay run needs them.",
+          "from": "From {month}",
+          "status": {
+            "DRAFT": "Waiting for approval",
+            "APPROVED": "Approved",
+            "REJECTED": "Rejected"
+          },
+          "reject": "Reject",
+          "approve": "Approve",
+          "rejectSubmit": "Reject figures",
+          "preparedBy": "Entered by {name} on {day}.",
+          "decidedBy": {
+            "APPROVED": "Approved by {name} on {day}.",
+            "REJECTED": "Rejected by {name} on {day}."
+          },
+          "waiting": "Somebody who may approve payroll decides these, other than {name}.",
+          "activityCode": "Economic activity code",
+          "workAccident": "Work accident contribution",
+          "overtime": "Overtime supplement",
+          "holiday": "Public holiday supplement",
+          "night": "Night work per hour",
+          "floors": "Minimum insurable income by occupational group, for a full month",
+          "floorsHint": "In euro. Leave a group empty if nobody works in it: a person of an empty group is left out of the pay run.",
+          "group": "Group {group}",
+          "approveTitle": "Approve the employer figures",
+          "rejectTitle": "Reject the employer figures",
+          "approveDesc": "Pay runs from {month} on use these figures.",
+          "rejectDesc": "Pay runs from {month} on keep the figures approved before.",
+          "title": "Employer figures",
+          "desc": "They count from the month you choose, after somebody else approves them.",
+          "submit": "Send for approval",
+          "numberWrong": "Enter the percentages and the night supplement as numbers, with a decimal point or comma.",
+          "field": {
+            "activityCode": "Economic activity code",
+            "workAccident": "Work accident contribution, %",
+            "overtime": "Overtime supplement, %",
+            "holiday": "Public holiday supplement, %",
+            "night": "Night work, euro cents per hour",
+            "reference": "Source"
+          },
+          "hint": {
+            "activityCode": "The code the employer is registered under.",
+            "workAccident": "Set by law for the activity code.",
+            "night": "Up to three decimals.",
+            "reference": "For example the law and its annex, or the company pay rules."
+          },
+          "problem": {
+            "ACTIVITY_CODE_MISSING": "Enter the economic activity code.",
+            "WORK_ACCIDENT_RATE_OUT_OF_RANGE": "The work accident contribution is outside the limits of the law.",
+            "FLOORS_MISSING": "Enter the minimum insurable income of at least one group.",
+            "FLOOR_GROUP_UNKNOWN": "The occupational groups are 1 to 9.",
+            "FLOOR_BELOW_MINIMUM_WAGE": "A minimum insurable income is below the minimum wage.",
+            "FLOOR_ABOVE_MAXIMUM_BASE": "A minimum insurable income is above the maximum.",
+            "OVERTIME_BELOW_MINIMUM": "The overtime supplement is below the legal minimum.",
+            "HOLIDAY_BELOW_MINIMUM": "The public holiday supplement is below the legal minimum.",
+            "NIGHT_BELOW_MINIMUM": "The night work supplement is below the legal minimum."
+          }
+        },
+        "accounts": {
+          "title": "Payroll accounts",
+          "change": "Change",
+          "set": "Choose accounts",
+          "intro": "Where an approved pay run goes in the ledger. Only totals are entered.",
+          "missingTitle": "Accounts not chosen",
+          "missing": "A pay run can be prepared and approved, but not entered in the ledger.",
+          "secondPerson": "One of these accounts is restricted, so somebody else approves each payroll journal entry.",
+          "setBy": "Chosen by {name} on {day}.",
+          "setDesc": "Pay runs entered in the ledger from now on use these accounts. What is already entered stays.",
+          "submit": "Save accounts",
+          "incomplete": "Choose an account for every line.",
+          "refusedFor": "It is about the account for: {role}.",
+          "chartFailed": "The chart of accounts could not be read.",
+          "chartTruncated": "Only the first part of the chart of accounts is listed."
+        },
+        "terms": {
+          "title": "Insurance details",
+          "set": "Record",
+          "change": "Record a change",
+          "missing": "How this person is insured is not recorded, so pay runs leave them out.",
+          "replaced": "Replaced",
+          "formTitle": "Insurance details",
+          "formDesc": "They count from the month you choose until the next change. Earlier records stay.",
+          "submit": "Record details",
+          "cohortPlaceholder": "Choose",
+          "cohortMissing": "Choose when the person was born: it decides the pension funds."
+        },
+        "component": {
+          "title": "Additions and deductions",
+          "add": "Addition or deduction",
+          "empty": "There is nothing beside the basic pay.",
+          "truncated": "Only the latest records are shown.",
+          "months": "{from} to {to}",
+          "withdrawn": "Withdrawn, never applied",
+          "end": "End",
+          "endAria": "End {label}",
+          "formTitle": "Addition or deduction",
+          "formDesc": "It goes into every pay run from the first month to the last.",
+          "submit": "Record",
+          "kindField": "Kind",
+          "kindPlaceholder": "Choose a kind",
+          "kindMissing": "Choose what kind it is.",
+          "labelField": "Name on the payslip",
+          "labelHint": "The person reads it on their payslip.",
+          "labelMissing": "Give it the name the payslip shows.",
+          "amountField": "Amount a month, euro",
+          "fromField": "First month",
+          "toField": "Last month",
+          "toHint": "Leave empty while it goes on.",
+          "toPlaceholder": "Without an end",
+          "monthsWrong": "The last month comes before the first.",
+          "endTitle": "End {label}",
+          "endDesc": "Approved pay runs do not change. If one of them should have been different, correct that month.",
+          "endSubmit": "End it",
+          "lastField": "Last month it applies",
+          "neverApplied": "It never applied: withdraw it"
+        },
+        "own": {
+          "title": "My payslips",
+          "description": "Your approved payslips, with every step of the calculation. Only you and payroll see them.",
+          "forbidden": "Payslips are shown to people employed in this workspace.",
+          "loadingAria": "Loading your payslips",
+          "notLinkedTitle": "Your account is not linked to an employment",
+          "notLinked": "Ask whoever keeps the employment records to link it. Your payslips then appear here.",
+          "emptyTitle": "No payslips yet",
+          "emptyDesc": "A payslip appears here once the payroll for the month is approved.",
+          "retry": "Try again",
+          "payslipOf": "Payslip for {month}",
+          "correctionOf": "Correction for {month}",
+          "paymentOn": "Payment date {day}",
+          "open": "Open",
+          "openAria": "Open: {title}",
+          "correctionPays": "Another {amount} net is owed to you.",
+          "correctionTakesBack": "The month comes to {amount} net less than was approved before. How that is settled is agreed with you.",
+          "correctionOwes": "Nothing is paid for this month, and you owe your employer {amount}.",
+          "firstPayslip": "There is no earlier payslip of yours to compare this month with."
+        },
+        "withdraw": {
+          "open": "Withdraw",
+          "openAria": "Withdraw the payment to {name}",
+          "title": "Withdraw a payment",
+          "desc": "The payment is taken off the list and the amount is owed again. Another person then adds it to the list. Withdraw it only if it was not paid.",
+          "submit": "Withdraw payment",
+          "payee": "To",
+          "account": "Bank account",
+          "amount": "Amount",
+          "codeLabel": "Reason",
+          "codePlaceholder": "Choose a reason",
+          "codeMissing": "Choose a reason.",
+          "code": {
+            "WRONG_ACCOUNT": "The bank account is wrong.",
+            "WRONG_AMOUNT": "The amount is wrong.",
+            "OTHER_SPECIALIST": "Another reason, decided by whoever runs payroll."
+          },
+          "notPaid": "I checked that this payment was not made.",
+          "notPaidMissing": "Confirm that the payment was not made. If it was, leave it on the list."
+        },
+        "laterMonths": {
+          "title": "Later months to check",
+          "body": "This correction changes the average pay that paid leave or sick pay was worked out from in: {months}. Look at those months and correct them if their pay changes."
+        }
       },
       "tax": {
         "title": "VAT",
@@ -30999,7 +32620,7 @@
           "VAT": "The month’s VAT return, compared with the VAT accounts in the ledger.",
           "FIXED_ASSETS": "The asset register and the month’s depreciation, compared with the ledger.",
           "BANK": "The balances on the bank statements, compared with the bank accounts in the ledger.",
-          "PAYROLL": "The balances of the payroll system, compared with the payroll accounts in the ledger.",
+          "PAYROLL": "What payroll says for the month, compared with the payroll accounts in the ledger.",
           "INVENTORY": "The value of the stock from the warehouse system, compared with the stock accounts in the ledger.",
           "TRIAL_BALANCE": "Debits equal credits, and every account has its place in the financial statements.",
           "ACCRUALS": "Every proposed closing entry is decided, and last month’s accruals are taken back.",
@@ -31022,7 +32643,10 @@
           "ledger": "Ledger",
           "source": "Source",
           "difference": "Difference",
-          "showAll": "Show all {count} figures"
+          "showAll": "Show all {count} figures",
+          "matches": "Matches the ledger.",
+          "differs": "Differs from the ledger.",
+          "withheld": "The amounts are hidden because so few people are on the pay run that they would show what somebody earns."
         },
         "figure": {
           "ACCOUNT_BALANCE": "Balance of account",
@@ -31030,6 +32654,15 @@
           "VAT_MOVEMENT": "VAT of the month",
           "ASSET_COST": "Cost of the assets",
           "ASSET_ACCUMULATED": "Accumulated depreciation",
+          "PAYROLL_NET_PAY": "Net pay to people",
+          "PAYROLL_INCOME_TAX": "Income tax",
+          "PAYROLL_STATE_INSURANCE": "State social insurance",
+          "PAYROLL_SUPPLEMENTARY_PENSION": "Universal pension funds",
+          "PAYROLL_PROFESSIONAL_PENSION": "Professional pension funds",
+          "PAYROLL_HEALTH_INSURANCE": "Health insurance",
+          "PAYROLL_NET_DEDUCTIONS": "Deductions owed to others",
+          "PAYROLL_SEVERAL": "Several payroll liabilities on one account",
+          "PAYROLL_OTHER": "Payroll account that no pay run explains",
           "generic": "Compared figure"
         },
         "blocker": {
@@ -31059,7 +32692,10 @@
           "DEPRECIATION_NOT_POSTED": "Some assets have no depreciation posted for this month.",
           "ASSET_CHANGES_UNDECIDED": "Some changes to assets wait for a decision.",
           "generic": "Something else holds this line. Read the sources again, and ask support if it stays.",
-          "VAT_RETURN_OUTDATED": "A document of the month was decided or taken back after the VAT return was prepared. Prepare the return again."
+          "VAT_RETURN_OUTDATED": "A document of the month was decided or taken back after the VAT return was prepared. Prepare the return again.",
+          "PAY_RUN_NOT_POSTED": "Some approved pay runs are not in the ledger yet, or their entry waits for a second person. Finish entering them.",
+          "PAY_RUN_NOT_APPROVED": "Some pay runs that belong to this month are not approved yet. Approve them or discard them.",
+          "PAYROLL_MISSING": "People were employed this month, but no regular pay run for it is approved. Approve one in Payroll. If the company runs payroll outside ERP, enter its balances instead."
         },
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
@@ -31069,7 +32705,8 @@
           "entries": "Go to closing entries",
           "journals": "Open the draft entries",
           "vat": "Open VAT for the month",
-          "assets": "Open fixed assets"
+          "assets": "Open fixed assets",
+          "payroll": "Open payroll for the month"
         },
         "balanceKind": {
           "RECEIVABLE": "Receivables",
@@ -31155,7 +32792,8 @@
           "noBalancesDesc": "Enter what the outside system shows on the last day of the month.",
           "notNeeded": "The ledger holds nothing on these accounts this month, so no balances are needed.",
           "past": "{when}, {name}. {outcome}",
-          "done": "The balances are entered and wait for approval."
+          "done": "The balances are entered and wait for approval.",
+          "fromPayRuns": "This month’s payroll is read from the pay runs in ERP, so nobody enters its balances."
         },
         "importStatus": {
           "PENDING_REVIEW": "Waiting for approval",
@@ -31363,7 +33001,8 @@
           "ERP_REOPENING_NOT_REQUESTER": "Only the person who asked can withdraw the request.",
           "NO_ANSWER": "No answer arrived, so it is not known whether this was saved. Press the button again: the same request is never carried out twice.",
           "generic": "This could not be done. Reload the page and try again.",
-          "ERP_CLOSE_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed."
+          "ERP_CLOSE_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed.",
+          "ERP_CLOSE_PAYROLL_IN_ERP": "ERP runs the payroll of this month, so its balance is read from the pay runs."
         },
         "byYou": "you",
         "decisionReason": "Reason for the decision",

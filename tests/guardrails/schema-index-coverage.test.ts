@@ -275,6 +275,21 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── ERP's payroll (Inflect Business P23) ────────────────────────
+    {
+        model: 'ErpPayrollRuleReview',
+        fields: ['tenantId', 'bookId', 'rulesetHash', 'reviewedAt'],
+        justification:
+            "usecases/erp/hr/payroll/rule-reviews.ts reads a book's reviews of the shipped rule sets, the latest first "
+            + '(equality on tenantId and bookId, rulesetHash one or the shipped few).',
+    },
+    {
+        model: 'ErpPayrollEmployerProfile',
+        fields: ['tenantId', 'bookId', 'profileStatus', 'effectiveFrom'],
+        justification:
+            "usecases/erp/hr/payroll/profiles.ts finds the approved values in force for a month (equality on tenantId, bookId and "
+            + 'profileStatus, range and ORDER BY on effectiveFrom), and lists a book\'s values on the same prefix (take bounded).',
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -877,6 +892,51 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/journals.ts::postErpSourceEvent reads the other revisions of one source document (equality on bookId, ' +
         'sourceSystem, documentType, sourceId and effectType, ORDER BY revision, take 100), served by the unique [bookId, ' +
         'sourceSystem, documentType, sourceId, revision, effectType]; a document carries a handful of revisions.',
+    ErpEmployment:
+        'usecases/erp/hr/employments.ts::listErpEmployments pages the register (equality on tenantId, optional status, ORDER BY employmentNumber), ' +
+        'served by the unique [tenantId, employmentNumber] and [tenantId, status]; one workspace keeps one employer\'s people.',
+    ErpEmployeeStatutoryRecord:
+        'usecases/erp/hr/event-views.ts reads which of one page\'s employees hold a record: equality on tenantId, employeeId IN (…) , ' +
+        'take = the page\'s employees, served by the unique [tenantId, employeeId]. Never listed or searched.',
+    ErpEmploymentContractVersion:
+        'usecases/erp/hr/contracts.ts reads one employment\'s versions (equality on tenantId and employmentId, take 200), ' +
+        'served by [tenantId, employmentId, effectiveFrom] and the unique [employmentId, revision].',
+    ErpEmploymentEvent:
+        'usecases/erp/hr/events.ts lists the open events by deadline (equality on tenantId and status, ORDER BY submitBy, bounded), ' +
+        'served by [tenantId, status, submitBy], and one employment\'s events by [tenantId, employmentId].',
+    ErpEmploymentSubmission:
+        'usecases/erp/hr/submissions.ts reads one event\'s or one employment\'s attempts (take 200), served by the unique ' +
+        '[eventId, attempt] and [tenantId, employmentId].',
+    ErpShift:
+        'usecases/erp/hr/shifts.ts lists one month\'s shifts (equality on tenantId, range on workedOn, optionally one employment, bounded), ' +
+        'served by [tenantId, workedOn] and [tenantId, employmentId, workedOn].',
+    ErpAbsence:
+        'usecases/erp/hr/absences.ts and availability.ts list absences by employment and day range or by status (bounded), ' +
+        'served by [tenantId, employmentId, startsOn] and [tenantId, absenceStatus, startsOn].',
+    ErpLeaveEntry:
+        'usecases/erp/hr/absences.ts reads one employment\'s leave ledger (equality on tenantId and employmentId, ORDER BY entryOn, take 1000), ' +
+        'served by [tenantId, employmentId, entryOn].',
+    ErpTimeMonthApproval:
+        'usecases/erp/hr/months.ts reads one month\'s approvals (equality on tenantId and periodCode, ORDER BY revision, bounded), ' +
+        'served by [tenantId, periodCode] and the unique [bookId, periodCode, revision].',
+    ErpTimeMonthLine:
+        'usecases/erp/hr/months.ts reads one approval\'s lines (equality on tenantId and approvalId, bounded), ' +
+        'served by the unique [approvalId, employmentId, payCode].',
+    ErpPayComponent:
+        'usecases/erp/hr/payroll/components.ts reads named employments\' pay components (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY recordedAt, bounded), served by [tenantId, employmentId].',
+    ErpPayTerms:
+        'usecases/erp/hr/payroll/pay-terms.ts reads named employments\' pay terms (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY termsNumber or effectiveFrom, bounded), served by [tenantId, employmentId] and the unique [employmentId, termsNumber].',
+    ErpPayRun:
+        'usecases/erp/hr/payroll/run-views.ts and runs.ts list one book\'s runs (equality on tenantId and bookId, optionally the month ' +
+        'and the status, ORDER BY runNumber or sequence, bounded), served by [tenantId, bookId, periodCode, runStatus] and the unique [bookId, runNumber].',
+    ErpPayslip:
+        'usecases/erp/hr/payroll reads one run\'s payslips (equality on tenantId and runId, bounded), served by the unique ' +
+        '[runId, employmentId], and named employments\' payslips by [tenantId, employmentId].',
+    ErpSalaryInstruction:
+        'usecases/erp/hr/payroll/instructions.ts reads one run\'s instructions (equality on tenantId and runId, bounded), ' +
+        'served by the unique [runId, employmentId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +

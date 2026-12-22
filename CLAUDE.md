@@ -5413,9 +5413,14 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Task.visibleToUserId` (only a module task may, CHECK), and the RESTRICTIVE
   `task_visible_to` hides it, and its children, from everybody else, the
   OWNER included, against `app.user_id`, which both contexts bind; a
-  transaction naming no person sees none. A cached task read keys on the
-  person whenever a module is readable (`taskRowScopeKey`, also the task
-  metrics aggregate's scope). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
+  transaction naming no person sees none. A module task for a GROUP names an
+  audience from a closed list in `Task.visibleToAudience` (P22;
+  `src/lib/modules/task-audiences.ts` and a CHECK hold the same list), and the
+  RESTRICTIVE `task_audience` hides it, and its children, from everybody whose
+  `app.task_audiences` does not name it; an API key and an agent belong to
+  none. A cached task read keys on the person and their audiences whenever a
+  module is readable (`taskRowScopeKey`, also the task metrics aggregate's
+  scope). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
   for CRM's own writer: the generic link path and its schema refuse both.
 - **A module's keys and agent tools follow the module** (P02.2b, U25). A
   permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
@@ -7261,6 +7266,47 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   new-lead form for a `crm.leads_manage` holder and the parameter is cleared
   when it closes. ERP has no opening balances to offer until its ledger
   phase.
+- **ERP's employment records** (P22, `prisma/schema/erp-hr.prisma`,
+  `usecases/erp/hr/`, `src/lib/erp/hr/`, routes and pages under `erp/hr`). A
+  person is the HR directory's `Employee`, which ERP reads and NEVER writes,
+  nor any directory table: a termination opens shared-engine steps and starts
+  no leaver action. Every usecase asks `assertErpHr`
+  (`policy.ts`), a PERSON, never a key, agent or job. Nobody changes their OWN
+  employment record (owner decision 2026-12-22): `own.ts` decides whose it is
+  by the linked account or the directory's work address, every write asks it,
+  and `can` offers nothing; asking for one's own leave stays. Steps are tasks
+  of the audience `ERP_HR` (whoever holds `erp_hr.manage`), or
+  `ERP_HR_RESTRICTED` for a restricted employment. Pay, the ЕГН, a register
+  record's contents and any restricted employment take `erp.payroll_view`; a
+  sickness's kind and document take `erp.medical_view` (both held per person,
+  U20). A manager (`team_view`) sees only the dates their CURRENT reports are
+  away, never the kind. No refusal, audit row, task title, cursor or count may
+  say more: audit rows carry ids, step titles an employment number, and a
+  cursor a place in the list. Reads of pay, of a statutory record and of
+  restricted absence details are audited (`ERP_PAY_READ`,
+  `ERP_STATUTORY_RECORD_READ`). Contract versions are written once; an
+  AMENDMENT or CORRECTION adds one, and `lib/erp/hr/contracts.ts` alone
+  decides which is in force on a day. Each HIRE, AMENDMENT and TERMINATION is
+  an `ErpEmploymentEvent` with its НАП deadline; a filing is an
+  `ErpEmploymentSubmission` kept as filed, and nothing is sent (U17): a person
+  files at the portal under a live mandate and records the result. An
+  employment is ACTIVE only with an accepted hire record and the employee's
+  copy (usecase and trigger). Correcting terms the register already accepted
+  sets the event's `correctBy`, the day a correcting record is owed
+  (`syncCorrectionOwedInTx`); an amendment is withdrawn only once the contract
+  says again what it said before. A planned shift is confirmed as worked by
+  recording a WORKED one naming it (`plannedShiftId`, once per plan), and
+  the person who confirmed it never approves it. Shifts, absences and the insert-only
+  `ErpLeaveEntry` ledger feed `ErpTimeMonthApproval`: a month is approved only
+  after its last day, by somebody shown every line, against the content hash
+  they read, and reopened only by a recorded act whose next revision pays the
+  difference. Take `lockTimeMonthsInTx` before `lockEmploymentInTx`, both
+  FIRST in the transaction. Every update bumps `version` by exactly one
+  (triggers). Kept 50 years (U21): a DSAR erasure RESTRICTS
+  (`src/lib/modules/erp/erasure.ts`), one way, and drops the account link; the
+  tenant purge keeps the ten tables. Their write-once triggers admit a re-wrap
+  under a new master key as well as to the workspace's. The brakes are
+  `src/lib/erp/hr/brakes.ts`.
 - **ERP's fixed assets, month close and annual statements (P18)**
   (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
   `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the
@@ -7280,8 +7326,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     on. A line that moved is STALE until a person signs again, even when the
     figures move back. A source is a reading in `close/sources/`; it agrees
     only with no blocker and every difference zero, and a source with no ERP
-    subledger (bank, payroll, stock) needs balances one person stated and
-    another approved once its accounts hold anything; it is never assumed.
+    subledger (bank, stock) needs balances one person stated and another
+    approved once its accounts hold anything; it is never assumed.
+  - A month with any pay run in ERP that was not discarded is read from its
+    runs (`sources/payroll.ts`), by accrual date, and takes no stated balance
+    (409 `ERP_CLOSE_PAYROLL_IN_ERP`); a month with none keeps it, and waits
+    with `PAYROLL_MISSING` while somebody was employed. Totals per liability
+    only. One run of too few people (`paysTooFew`) withholds the whole month's
+    amounts, because the rest could be subtracted: a signature, a freeze, a
+    refusal and an audit row keep "matches" or "differs" for everybody, and
+    only `revealPayrollReadingInTx` shows amounts, on screen, to a holder of
+    `erp.payroll_view`, on record. An approved run without a posted journal
+    holds its accrual month and every later one.
   - A refusal commits what it found: the lock stales lines, a depreciation
     batch is DISCARDED, a statement set INVALIDATED, and the 409 is thrown
     AFTER the transaction. Never throw inside it.
@@ -7347,6 +7403,36 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     rule changes its hash, and so asks for a new review.
   - A correction is a new revision on a basis worked out again at every step.
     A WRITTEN_NOTICE packet gets no attempt. The purge keeps every table.
+- **ERP's payroll** (P23, `prisma/schema/erp-payroll.prisma`,
+  `usecases/erp/hr/payroll/`, `src/lib/erp/payroll/`, routes and pages under
+  `erp/hr/payroll`). Preparing takes `erp_hr.payroll_prepare`, approving
+  `erp_hr.payroll_approve`, and every act `erp.payroll_view` beside it
+  (`gate.ts`): a PERSON, never a key, agent or job. Rules are code, dated by
+  the month the work was done in (`rulesets.ts`); a month outside them has no
+  payroll, a changed rule is a new hash and needs a new review, and no
+  accountant has reviewed any of them (U10). The engine is pure: integer
+  cents, each line rounded once, and anything it cannot work out safely is
+  ISOLATED by a code, never guessed. A change to what it computes raises the
+  engine version, and `verifyErpPayRun` then answers `ENGINE_CHANGED` for older
+  runs. A run freezes its inputs and its posting map when prepared; approval
+  (never the preparer or submitter) rebuilds every input, compares every hash
+  and refuses with codes only. Inputs, payslips, obligations and approved runs
+  are written once: a mistake is corrected by a DELTA run, never by an edit,
+  and a PAY_RUN journal is never reversed by hand. Salary instructions are
+  CUMULATIVE per person and month (approved net less what already stands);
+  the preparer and submitter withdraw none, whoever withdrew one does not
+  write its replacement, and `notPayable` ones are never paid. P21 reads them
+  through `readSalaryInstructionsForPayment` and nothing here pays, files or
+  sends. No amount, account or name goes into an audit row, a refusal, a
+  journal memo or a plain column; hashes over pay are KEYED; totals of a run
+  that paid fewer than three people are withheld from shared reports. The start
+  of a sickness on a payslip takes `erp.medical_view`. Locks:
+  `lockTimeMonthsInTx`, then `lockPayrollInTx`, then rows, the ledger's last.
+  Owner decisions 2026-12-22: people left out do not stop a run (the approver
+  confirms the names); a run of one or two people posts after a warning; an
+  approver may be on the payroll, and it is shown. Kept 50 years (U21). The
+  brakes are `src/lib/erp/payroll/brakes.ts`; reading and verifying approved
+  payslips never stops.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

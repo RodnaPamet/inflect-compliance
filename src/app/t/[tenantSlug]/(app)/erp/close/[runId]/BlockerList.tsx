@@ -53,6 +53,7 @@ export function BlockerList({
         journals: `${base}/journals?${book}&status=DRAFT&period=${periodCode}`,
         vat: `${base}/tax?${book}&period=${periodCode}`,
         assets: `${base}/assets?${book}`,
+        payroll: `${base}/hr/payroll?${book}&period=${periodCode}`,
     };
     return (
         <ul className="space-y-compact text-sm">

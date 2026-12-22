@@ -300,6 +300,18 @@ const RICH_TEXT_COVERAGE: Readonly<
     // what the fulfilment worker typed (or the accepted buyer's address),
     // each through sanitizePlainText in delivery-notes.ts before it is checked.
     CrmDeliveryNote: { usecases: ['src/app-layer/usecases/crm/delivery-notes.ts'], sanitizer: 'sanitizePlainText' },
+    // P22 — what HR typed: the name and numbers of a statutory record, the
+    // salary, the refusal a protocol gave, and an absence's certificate and
+    // note, each through sanitizePlainText before it is checked. A submission's
+    // register payload is built from those stored values.
+    ErpEmployeeStatutoryRecord: { usecases: ['src/app-layer/usecases/erp/hr/statutory.ts'], sanitizer: 'sanitizePlainText' },
+    ErpEmploymentContractVersion: { usecases: ['src/app-layer/usecases/erp/hr/contracts.ts'], sanitizer: 'sanitizePlainText' },
+    ErpEmploymentSubmission: { usecases: ['src/app-layer/usecases/erp/hr/submissions.ts'], sanitizer: 'sanitizePlainText' },
+    ErpAbsence: { usecases: ['src/app-layer/usecases/erp/hr/absences.ts'], sanitizer: 'sanitizePlainText' },
+    // P23 — what a payroll specialist typed: a pay component's label, and the
+    // notes on a run.
+    ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },
+    ErpPayRun: { usecases: ['src/app-layer/usecases/erp/hr/payroll/runs.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,
@@ -336,6 +348,13 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'filingPartBase64 is one piece of the exact bytes of a tax filing as the server built it (Inflect Business P19), ' +
         'whose SHA-256 the packet names. Nobody supplies it, and a sanitiser would change the bytes that were approved. ' +
         'It is served only as a file download, never as markup.',
+    ErpPayslip:
+        'frozenInput, payslipFigures and payslipDelta are the payroll engine\'s own input and output as JSON (Inflect ' +
+        'Business P23): minutes, amounts, dates and codes. The one typed text in them is a pay component\'s label, ' +
+        'already sanitised when the component was recorded, and changing it here would break the keyed hash beside it.',
+    ErpSalaryInstruction:
+        'instructionPayee and instructionIban are copied from the ErpEmployeeStatutoryRecord, sanitised when it was ' +
+        'saved, and instructionAmount is the engine\'s own figure (Inflect Business P23).',
     ErpTaxPackageFile:
         'taxFileBase64 is the exact bytes of a VAT or VIES file as the server built it (Inflect Business P17), ' +
         'base64 of windows-1251 text whose SHA-256 the package names. Nobody supplies it, and a sanitiser ' +

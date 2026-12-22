@@ -82,6 +82,10 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   // Inflect Business P15.3b — one ERP journal; one ERP account's ledger.
   { page: "src/app/t/[tenantSlug]/(app)/erp/journals/[journalId]/JournalClient.tsx", entity: "ERP journal" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/ledger/accounts/[accountId]/AccountLedgerClient.tsx", entity: "ERP account ledger" },
+  // Inflect Business P22.1 — one employment. Server page delegates to the client.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/hr/[employmentId]/EmploymentClient.tsx", entity: "ERP employment" },
+  // Inflect Business P23 — one pay run.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/PayRunClient.tsx", entity: "ERP pay run" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/tax/packages/[packageId]/PackageClient.tsx", entity: "ERP tax package" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/assets/[assetId]/AssetClient.tsx", entity: "ERP fixed asset" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/RunClient.tsx", entity: "ERP month close" },

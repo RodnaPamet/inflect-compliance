@@ -739,6 +739,20 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-22 (241 → 242): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
 //
+// 2026-12-22 — Inflect Business P22 employment records: 242 -> 252. Ten are
+// earned. The commits: the shared employment dialog's submit (HrDialog, which
+// every contract, statutory and register act uses), and the record-absence,
+// record-shift, plan-shifts, reopen-month and request-leave dialogs, one each.
+// The one act of a page: "Employment" on the register, "Leave" on the team
+// page, "Record start" on an employment ready to start, and "Approve month" on
+// a month with nothing in its way. The attendance tabs' "Shift" and "Absence"
+// triggers, every row act and every step are secondary or ghost.
+// 2026-12-22 — Inflect Business P23 payroll: 252 -> 254. Two are earned: "Pay
+// run" on the list of pay runs, its one create, and the one next step of a pay
+// run (hand over, then approve, then enter in the ledger; never two at once).
+// Every dialog commits through the shared employment dialog counted above, and
+// the setup panels' and the person page's triggers are secondary.
+//
 // 2026-12-22 (242 → 245): Inflect Business P17 VAT and VIES screens. Three
 // primaries are earned: the confirm button of the one frame every tax dialog
 // shares, "Record" on the documents view and "Return" on the returns view.
@@ -762,7 +776,9 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primaries are earned and never on one surface: stating whether a filing is
 // owed (the Decisions view), the one next step of a period's packet panel, and
 // the one next step in the packet page's header. Every other step is secondary.
-const MAX_PRIMARY_COUNT = 266;
+// 2026-12-22 — the two lines of work above merged: 242 + 12 + 16 = 270.
+// 2026-12-22 — P19 merged with P22 and P23: 266 + 270 - 258 = 278.
+const MAX_PRIMARY_COUNT = 278;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

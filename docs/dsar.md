@@ -379,3 +379,22 @@ transaction (owner decision D-MEM-10, agent memory Step 8), through
 refused erasure rolls the delete back with everything else. The receipt and
 the operator command report the count (`agentMemoriesDeleted`), never a memory.
 The column has no foreign key, so `planErasure` never lists it as a blocker.
+
+## Employment records kept by law
+
+An employer keeps payroll and employment records for fifty years, so Art.
+17(3)(b) applies to ERP's employment records (Inflect Business P22): the erasure
+**restricts** them instead of deleting them. Every `ErpEmployment` whose
+`accountUserId` is the subject is stamped `restrictedAt` with the basis
+`DSAR_ERASURE` and loses the account id, inside the erasure's own transaction
+and in every workspace, through `src/lib/modules/erp/erasure.ts`. A restricted
+employment is read only by a person holding `erp.payroll_view`, and a database
+trigger refuses lifting the restriction. The receipt and the operator command
+report the count (`employmentRecordsRestricted`), never whose records they are.
+An employment that was never linked to an account is not found by the erasure:
+the HR lead restricts it by hand (basis `HR_REQUEST`).
+
+Payroll (Inflect Business P23) is kept by the same rule. Pay terms, pay
+components, payslips and salary instructions name an employment and no account,
+so the erasure changes none of them: restricting the employment is what stops
+anybody but a person holding `erp.payroll_view` from reading them.

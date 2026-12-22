@@ -283,6 +283,12 @@ model ErpBook {
   accounts        ErpAccount[]
   dimensionValues ErpDimensionValue[]
   journals        ErpJournal[]
+  employments     ErpEmployment[]
+  timeMonths      ErpTimeMonthApproval[]
+  payrollRuleReviews ErpPayrollRuleReview[]
+  payrollProfiles    ErpPayrollEmployerProfile[]
+  payrollPostingMaps ErpPayrollPostingMap[]
+  payRuns            ErpPayRun[]
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
@@ -435,8 +441,9 @@ model ErpNapAuthority {
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
 
-  filings ErpFilingObligation[]
-  tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  filings               ErpFilingObligation[]
+  employmentSubmissions ErpEmploymentSubmission[]
+  tenant                Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, taxpayerId, status])
   @@schema("public")

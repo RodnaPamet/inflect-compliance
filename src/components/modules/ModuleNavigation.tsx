@@ -30,6 +30,7 @@ import {
     BoxArchive,
     BulletList,
     Calendar6,
+    CalendarIcon,
     CirclePercentage,
     CircleUser,
     Cube,
@@ -46,6 +47,7 @@ import {
     ShieldCheck,
     SquareCheck,
     SquareLayoutGrid5,
+    Users,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
 import { useEdition } from '@/lib/edition/use-edition';
@@ -83,6 +85,11 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/accounting': Receipt2,
     'erp/ledger': Book2,
     'erp/journals': BulletList,
+    'erp/hr': Users,
+    'erp/hr/attendance': Calendar6,
+    'erp/hr/team': CalendarIcon,
+    'erp/hr/payroll': MoneyBills2,
+    'erp/hr/payroll/own': Receipt2,
     'erp/assets': Cube,
     'erp/tax': CirclePercentage,
     'erp/close': Lock,
@@ -194,6 +201,21 @@ export function useModuleRail(pathname: string): ModuleRailSection[] | null {
     }));
 }
 
+/**
+ * The entry a page belongs to: the most specific one whose path holds it, so
+ * a page nested under another entry's path marks one entry, never both.
+ */
+function railItemAt(rail: readonly ModuleRailSection[], pathname: string): string | null {
+    let best: string | null = null;
+    for (const { items } of rail) {
+        for (const item of items) {
+            const holds = pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
+            if (holds && (best === null || item.href.length > best.length)) best = item.href;
+        }
+    }
+    return best;
+}
+
 interface ModuleSidebarProps {
     onNavClick?: () => void;
 }
@@ -206,6 +228,7 @@ interface ModuleSidebarProps {
 export function ModuleSidebar({ onNavClick }: ModuleSidebarProps) {
     const pathname = usePathname() ?? '';
     const rail = useModuleRail(pathname);
+    const current = rail ? railItemAt(rail, pathname) : null;
     return (
         <>
             <ModuleSwitcher onNavClick={onNavClick} />
@@ -217,7 +240,7 @@ export function ModuleSidebar({ onNavClick }: ModuleSidebarProps) {
                             href={item.href}
                             icon={item.icon}
                             label={item.label}
-                            active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
+                            active={item.href === current}
                             onClick={onNavClick}
                             prefetch={false}
                         />
