@@ -1,14 +1,15 @@
 /**
- * Storing a canvas's body (Islestone module A29a; Islestone's
+ * Storing a canvas's body (Islestone module A29a, A30a; Islestone's
  * `storeCanvasContent` in `src/app-layer/usecases/page-collaboration.ts`,
- * sub-phase 4.2b, same licensor; its ADR 0016 §3, owner decisions 387 to 389):
+ * sub-phases 4.2b to 4.2d, same licensor; its ADR 0016 §3, owner decisions 387
+ * to 389, 392 and 396):
  * the store path of a page of kind `CANVAS`, as the workspace's system user.
  * Only the collaboration server calls it, from its store hook
  * (`tests/guards/pm-page-content-write-seam.test.ts`).
  *
  * The document is projected over the canvas schema (`projectCanvasDoc`):
  * records the schema refuses are left out of the projection and counted; past a
- * cap (2,000 shapes, 4,000 bindings) NOTHING is written and the outcome names
+ * cap (2,000 shapes, 4,000 bindings, 500 work item shapes) NOTHING is written and the outcome names
  * the cap, so the server can tell the editors and refuse later changes.
  * Otherwise one transaction locks the content row, checks that the page is a
  * canvas, and writes the state (base64, encrypted by the manifest),
@@ -17,14 +18,18 @@
  * `contentUpdatedAt` when the document changed, and one `PAGE_EDITED` per person
  * the ten-minute window says is due, never what they wrote.
  *
- * A canvas names no person and, until A30, no work item, so it records neither;
- * its versions are A30's too.
+ * The same transaction brings what the canvas names to its work item shapes'
+ * items, behind "Mentioned in pages and canvases" (`PageItemMention`), and,
+ * when the content changed, its text to page search. A canvas names no person.
  */
 import * as Y from 'yjs';
 
 import { buildTenantSystemJobContext, resolveMemberContext } from '@/app-layer/context-system';
 import { logEvent } from '@/app-layer/events/audit';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
+import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
+import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { projectCanvasDoc, type CanvasDrops, type CanvasOverCap, type CanvasProjection } from '@/lib/pm/canvas/projection';
 import { CANVAS_SCHEMA_REVISION } from '@/lib/pm/canvas/schema';
 import { runInPmContext } from '@/lib/pm/db-context';
@@ -57,8 +62,10 @@ export async function storeCanvasContent(input: {
     contentChanged?: boolean;
     now?: Date;
 }): Promise<CanvasStoreOutcome> {
-    const { content, texts, drops, over } = projectCanvasState(input.state);
+    const { content, texts, workItemIds, drops, over } = projectCanvasState(input.state);
     if (over) return { stored: false, drops, over };
+    const contentJson = JSON.stringify(content);
+    const plainText = texts.map((text) => sanitizePlainText(text)).filter((text) => text !== '').join('\n');
     const sys = await buildTenantSystemJobContext({ tenantId: input.tenantId, job: 'pm-collab-store', discriminator: input.pageId });
     const editors = await Promise.all(
         [...new Set(input.auditFor)].map(async (userId) => ({
@@ -72,16 +79,17 @@ export async function storeCanvasContent(input: {
         const ok = await PageContentRepository.store(db, sys, input.pageId, {
             yjsState: Buffer.from(input.state).toString('base64'),
             stateBytes: input.state.byteLength,
-            projections: {
-                contentJson: JSON.stringify(content),
-                plainText: texts.map((text) => sanitizePlainText(text)).filter((text) => text !== '').join('\n'),
-                schemaRevision: CANVAS_SCHEMA_REVISION,
-            },
+            projections: { contentJson, plainText, schemaRevision: CANVAS_SCHEMA_REVISION },
             at: input.now ?? new Date(),
             touchPage: input.contentChanged !== false,
             versioning: null,
         });
         if (!ok) return false;
+        // The body's search vector (A11d), as a text page's store writes it: only when the content changed.
+        if (contentJson !== locked.contentJson) await PageSearchVectorRepository.replaceForSource(db, sys, { pageId: input.pageId, commentId: null }, plainText);
+        // A deleted page keeps what it names for a restore.
+        const page = await PageRepository.getAny(db, sys, input.pageId);
+        if (page && !page.deletedAt) await PageItemMentionRepository.replaceForPage(db, sys, page.id, workItemIds);
         for (const editor of editors) {
             await logEvent(db, editor.ctx ?? sys, {
                 action: 'PAGE_EDITED',
