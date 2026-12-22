@@ -65,6 +65,10 @@ const EXCLUDED_MODELS = new Set([
     // An API request's idempotency record (Islestone module A37b, its owner decision 681): hashes and an encrypted
     // answer, kept a day. The write it records has its own entries; a claim and a release beside each would drown them.
     'ApiIdempotentRequest',
+    // A webhook's deliveries and their attempts (A37c, Islestone's decision 686): a log of its own, written several
+    // times a delivery. The acts on a webhook are audited by name.
+    'WebhookDelivery',
+    'WebhookDeliveryAttempt',
 ]);
 
 /**

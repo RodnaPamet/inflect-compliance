@@ -226,6 +226,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  An idempotent API request keeps its first answer for a day (Islestone
     //  module A37b): a work item, a comment, a link, as the API sent it.
     ApiIdempotentRequest: ['responseBodyEncrypted'],
+    //  A webhook's URL (its query may hold a secret), its signing secrets, and
+    //  a delivery's body, which names an item (Islestone module A37c).
+    Webhook: ['urlEncrypted', 'signingSecretEncrypted', 'previousSigningSecretEncrypted'],
+    WebhookDelivery: ['payloadJson'],
 
     // ─── The Islestone module's automation rules (A35a) ─────
     //  What the rule does, as JSON text: a comment's words, a notice's, a new
