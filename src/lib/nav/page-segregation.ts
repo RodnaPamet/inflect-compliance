@@ -260,6 +260,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/teams/[teamId]',
     '/admin/pm/work-item-types',
     '/admin/pm/work-item-types/[typeId]',
+    // Islestone module A13d4: a type's default review steps.
+    '/admin/pm/work-item-types/[typeId]/review-steps',
     '/admin/pm/labels',
     '/admin/pm/projects',
     '/admin/pm/project-templates',

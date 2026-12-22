@@ -6,10 +6,11 @@
  * for new ones. Names only: icon, colour and order are the API's. A type's
  * name opens its fields (A10b). "Add the Question type" (A10c, Islestone's
  * owner decision 116) makes a type with the preset's field set in one request;
- * its name is offered as "Question" and can be changed when that is taken.
+ * its name is offered as "Question" and can be changed when that is taken. A
+ * type links to its review steps and says when they hold Done (A13d4).
  *
  * Islestone module A4a: Islestone's `WorkItemTypesSettings.tsx`, same
- * licensor (review steps are a later part).
+ * licensor.
  */
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
@@ -57,6 +58,22 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
                     </Link>
                 ) },
             { id: 'status', header: t('types.col.status'), cell: ({ row }) => (row.original.archivedAt ? t('common.archived') : t('common.active')) },
+            {
+                id: 'review',
+                header: t('types.col.review'),
+                cell: ({ row }) => (
+                    <div className="flex flex-wrap items-baseline gap-tight">
+                        <Link
+                            href={tenantHref(PM_SETTINGS_PAGES.typeReviewSteps(row.original.id))}
+                            aria-label={t('types.reviewStepsFor', { name: row.original.name })}
+                            className="text-content-emphasis hover:underline"
+                        >
+                            {t('types.reviewSteps')}
+                        </Link>
+                        {row.original.reviewRequiredForDone && <span className="text-xs text-content-muted">{t('types.reviewRequired')}</span>}
+                    </div>
+                ),
+            },
             ...(canManage
                 ? [
                       {

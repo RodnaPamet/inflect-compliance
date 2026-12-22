@@ -2,8 +2,8 @@
 
 /**
  * The PM module's settings → a work item type's fields (Islestone module
- * A10b; Islestone's `WorkItemTypeFieldsSettings.tsx`, same licensor, without
- * the review steps' link, A13's; its owner decisions 108 to 112): every
+ * A10b; Islestone's `WorkItemTypeFieldsSettings.tsx`, same licensor, its owner
+ * decisions 108 to 112), with the way to the type's review steps: every
  * built-in field the field set configures, with Required, Optional or Hidden
  * (the answer: Shown or Hidden). The rules belong to the type across the
  * workspace; a project's custom fields are ruled in its field manager. The
@@ -11,6 +11,7 @@
  * as it words it; the change is offered only with `manageWorkConfig`, the
  * predicate the usecase asserts.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
@@ -20,8 +21,9 @@ import { Combobox } from '@/components/ui/combobox';
 import { useToast } from '@/components/ui/hooks';
 import { createColumns } from '@/components/ui/table';
 import type { FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
+import { useTenantHref } from '@/lib/tenant-context-provider';
 
-import { refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsTypeFields, useSettingsApi, useTypeFields, useWorkItemTypes } from './settings-data';
+import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordances, type SettingsTypeFields, useSettingsApi, useTypeFields, useWorkItemTypes } from './settings-data';
 
 type FieldRow = SettingsTypeFields['fields'][number];
 
@@ -29,6 +31,7 @@ export function WorkItemTypeFieldsSettings({ typeId, affordances, back }: { type
     const t = useTranslations('modules.pm.settings');
     const tField = useTranslations('modules.pm.workItems.fieldSet');
     const toast = useToast();
+    const tenantHref = useTenantHref();
     const { data: types } = useWorkItemTypes();
     const { data, error, isLoading } = useTypeFields(typeId);
     const { send, setPath } = useSettingsApi();
@@ -76,6 +79,11 @@ export function WorkItemTypeFieldsSettings({ typeId, affordances, back }: { type
     return (
         <EntityListPage<FieldRow>
             header={{ title: t('typeFields.title', { type: typeName }), description: t('typeFields.description'), back }}
+            banner={
+                <Link id="pm-type-review-steps-link" href={tenantHref(PM_SETTINGS_PAGES.typeReviewSteps(typeId))} className="text-sm text-content-info underline">
+                    {t('typeFields.reviewSteps')}
+                </Link>
+            }
             table={{
                 data: data?.fields ?? [],
                 columns,
