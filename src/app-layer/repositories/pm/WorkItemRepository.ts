@@ -701,6 +701,22 @@ export class WorkItemRepository {
         return mintLockedWorkItemIds(rows.map((r) => r.id));
     }
 
+    /**
+     * The items, deleted ones included, that name any of `goalIds` directly,
+     * locked in id order (decision 173) before a purge deletes the goals and
+     * the database clears their `goalId` (decision 219): what the purge
+     * unlinks, counted.
+     */
+    static async lockItemsNamingGoals(db: PrismaTx, ctx: RequestContext, goalIds: readonly string[]): Promise<LockedWorkItemIds> {
+        if (goalIds.length === 0) return mintLockedWorkItemIds([]);
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM pm."WorkItem"
+             WHERE "tenantId" = ${ctx.tenantId} AND "goalId" = ANY(${[...goalIds]}::text[])
+             ORDER BY "id"
+             FOR UPDATE`;
+        return mintLockedWorkItemIds(rows.map((r) => r.id));
+    }
+
     /** Lock every row in a workflow state, deleted rows included (a state's delete moves them all). */
     static async lockInState(db: PrismaTx, ctx: RequestContext, stateId: string): Promise<LockedWorkItemIds> {
         const rows = await db.$queryRaw<Array<{ id: string }>>`
@@ -987,6 +1003,61 @@ export class WorkItemRepository {
 
     // ── Milestones (A7a) ────────────────────────────────────────────────
 
+    // ── Goals and initiatives (A16; decisions 211 and 212) ──
+
+    /**
+     * Live, visible, non-cancelled items per project and category: the
+     * project path of an initiative's and a goal's progress (decision
+     * 212). Archived projects count (finished projects are usually archived);
+     * deleted projects do not. Cancelled items never count towards progress,
+     * so the read leaves them out.
+     *
+     * Raw SQL so the predicate is the literal the partial
+     * `WorkItem_progress_project_path` is declared with: Prisma binds an enum
+     * as a cast of a text parameter, which the planner cannot prove implies
+     * the index's predicate. `tenantId`, `deletedAt` (the item's and the
+     * project's) and the caller's visibility are in its own `WHERE`.
+     */
+    static async countsByProjects(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, projectIds: readonly string[]) {
+        if (projectIds.length === 0) return [];
+        const all = v.kind === 'ALL';
+        const granted = v.kind === 'GRANTED' ? [...v.projectIds] : [];
+        const t = ctx.tenantId;
+        const rows = await db.$queryRaw<Array<{ projectId: string; stateCategory: WorkflowStateCategory; count: number }>>(Prisma.sql`
+            SELECT w."projectId", w."stateCategory", count(*)::int AS "count"
+              FROM pm."WorkItem" w
+              JOIN pm."Project" p ON p."id" = w."projectId" AND p."tenantId" = ${t} AND p."deletedAt" IS NULL
+             WHERE w."tenantId" = ${t}
+               AND w."projectId" = ANY(${[...projectIds]}::text[])
+               AND w."deletedAt" IS NULL
+               AND w."stateCategory" <> 'CANCELLED'
+               AND (${all}::boolean OR w."projectId" = ANY(${granted}::text[]))
+             GROUP BY w."projectId", w."stateCategory"`);
+        return rows.map((r) => ({ projectId: r.projectId, stateCategory: r.stateCategory, count: Number(r.count) }));
+    }
+
+    /**
+     * Live, visible, non-cancelled items naming one of `goalIds` directly,
+     * per goal, project and category (decision 211): the direct path of a
+     * goal's progress. The project lets the caller count an item reached both
+     * ways once (`goalProgress` in `domain/progress.ts`). Served by
+     * `[tenantId, goalId, stateCategory]`.
+     */
+    static async countsByGoals(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, goalIds: readonly string[]) {
+        if (goalIds.length === 0) return [];
+        return db.workItem.groupBy({
+            by: ['goalId', 'projectId', 'stateCategory'],
+            where: {
+                tenantId: ctx.tenantId,
+                goalId: { in: [...goalIds] },
+                deletedAt: null,
+                stateCategory: { not: 'CANCELLED' },
+                AND: [projectVisibilityWhere(v, { includeArchived: true })],
+            },
+            _count: { _all: true },
+        });
+    }
+
     /**
      * Live, visible items per milestone and category: progress and "late".
      * Unlike a cycle's counts, an archived project's items count, as its
@@ -996,7 +1067,7 @@ export class WorkItemRepository {
         if (milestoneIds.length === 0) return [];
         return db.workItem.groupBy({
             by: ['milestoneId', 'stateCategory'],
-            where: { tenantId: ctx.tenantId, deletedAt: null, milestoneId: { in: [...milestoneIds] }, AND: [projectVisibilityWhere(v)] },
+            where: { tenantId: ctx.tenantId, deletedAt: null, milestoneId: { in: [...milestoneIds] }, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             _count: { _all: true },
         });
     }
