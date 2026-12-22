@@ -1080,7 +1080,7 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
                     </ElectricalMarksContext.Provider>
                 </div>
                 {designed && items?.electrical && (
-                    <ElectricalDesign editor={designed} runtime={ELECTRICAL_RUNTIME} editable={mode === 'editing'} onMarks={setMarks} recordExport={(scope) => recordExport({ format: 'csv', scope })} items={{ mayLink: items.affordances.placeItems, mayCreate: items.affordances.createWorkItems, room, onCreate: (rows) => setDialog({ kind: 'create', shapes: rows }) }} />
+                    <ElectricalDesign pageId={pageId} editor={designed} runtime={ELECTRICAL_RUNTIME} editable={mode === 'editing'} onMarks={setMarks} recordExport={(scope) => recordExport({ format: 'csv', scope })} items={{ mayLink: items.affordances.placeItems, mayCreate: items.affordances.createWorkItems, room, onCreate: (rows) => setDialog({ kind: 'create', shapes: rows }) }} />
                 )}
             </div>
             {dialog?.kind === 'add' && <AddWorkItemDialog room={room} onPlace={(ids) => void placeItems(ids)} onClose={closeDialog} />}
