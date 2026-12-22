@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
  */
 export default async function PmInitiativePage({ params }: { params: Promise<{ tenantSlug: string; initiativeId: string }> }) {
     const { tenantSlug, initiativeId } = await params;
-    const { detail, goalOptions, projects, teams, affordances, settings } = await initiativePageContext(tenantSlug, decodeURIComponent(initiativeId));
+    const { detail, goalOptions, projects, teams, affordances, settings, forecast } = await initiativePageContext(tenantSlug, decodeURIComponent(initiativeId));
     return (
         <InitiativeView
             key={detail.initiative.id}
@@ -21,6 +21,7 @@ export default async function PmInitiativePage({ params }: { params: Promise<{ t
             teams={teams}
             affordances={affordances}
             teamsHref={settings ? `/t/${tenantSlug}/admin/pm/teams` : undefined}
+            forecast={forecast}
             back={{ smart: true }}
         />
     );
