@@ -3224,6 +3224,29 @@ search, which waits for A11):
   `tests/unit/pm/page-export-filename.test.ts`,
   `tests/rendered/pm-page-print.test.tsx`.
 
+As built (A28a, the module's live client; A28 is Islestone's 4.3b and 4.3c in
+three parts: a, this; b, the views that follow it; c, presence). The stream
+itself is F2's (`GET /api/t/:slug/pm/change-notices`); nothing read it before:
+- **One stream a tab** (`LiveUpdatesProvider`), opened by the module's own layout,
+  so no other product's page opens one. It closes after the tab has been hidden
+  for five minutes and opens again when it is shown.
+- **Catching up.** After a gap the module's reads are made again, spread over 3
+  seconds; the server's planned 15-minute renewal is not a gap, so nothing is
+  read then. A change of the person's own access refreshes the page as well.
+  After 30 seconds without the stream the module's frame says "Updates paused".
+- **`GET /pm/work-items/rows?ids=`** (`pm_work_items.view`, at most 100): the list
+  rows of the items a notice named, each `access: read` or `none`, one answer for
+  missing, deleted and invisible (Islestone's decision 430). A notice carries ids
+  only; what changed is always read under the reader's own key and visibility.
+- **The stream's minute re-check** now compares the person's module role as well
+  as what they see, so a Guest's notices are the ones their pages would show.
+- **Left out**: Islestone's count of reads made because of a notice
+  (`live.refetches`), which needs a header on Platform's shared client.
+- **Tests.** `tests/rendered/pm-live-updates.test.tsx`,
+  `tests/unit/pm/live/change-notice-stream-client.test.ts`,
+  `tests/integration/pm-work-item-rows.test.ts`,
+  `tests/guards/pm-change-notice-client-seam.test.ts`.
+
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
 entries on the server; d, timers and time in the browser):
