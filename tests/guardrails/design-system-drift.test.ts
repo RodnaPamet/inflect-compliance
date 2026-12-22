@@ -98,6 +98,9 @@ const MIGRATED_PAGES = [
     'pm/pages/loading.tsx',
     'pm/pages/[pageId]/page.tsx',
     'pm/pages/[pageId]/loading.tsx',
+    // Islestone module A12g2 — a project's recipient lists.
+    'pm/projects/[projectKey]/recipient-lists/page.tsx',
+    'pm/projects/[projectKey]/recipient-lists/loading.tsx',
     'pm/projects/[projectKey]/pages/page.tsx',
     'pm/projects/[projectKey]/pages/loading.tsx',
     // Islestone module A4a — the PM module's settings section, on
@@ -116,6 +119,8 @@ const MIGRATED_PAGES = [
     'admin/pm/projects/page.tsx',
     'admin/pm/project-templates/page.tsx',
     'admin/pm/intake/page.tsx',
+    // Islestone module A12g2 — the workspace's recipient lists.
+    'admin/pm/recipient-lists/page.tsx',
     'admin/pm/working-calendars/page.tsx',
     'admin/pm/working-calendars/[teamId]/page.tsx',
     'admin/pm/working-calendars/[teamId]/loading.tsx',
