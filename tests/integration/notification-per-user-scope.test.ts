@@ -13,7 +13,9 @@
  *     `{ success: true }` either way — it does not reveal whether the id
  *     exists — so the row itself is what is checked);
  *   • A's own mark-read does take effect, so the negative cases are not
- *     passing because marking is broken.
+ *     passing because marking is broken;
+ *   • an API key and an agent, whose context carries a person's `userId`
+ *     without being that person, list and mark nothing.
  */
 import { PrismaClient, Role, MembershipStatus } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -123,5 +125,17 @@ describeFn('notifications are scoped to their own user (integration)', () => {
     it('user A can mark their own notification read', async () => {
         await markNotificationRead(ctxFor(TENANT_A, userA), NOTE_A);
         expect(await isRead(NOTE_A)).toBe(true);
+    });
+
+    it.each([
+        ['an API key', { apiKeyId: 'key-1' }],
+        ['an agent', { agentId: 'agent-1' }],
+    ])("%s acting under A's authority reads and marks none of A's notifications", async (_who, principal) => {
+        const unread = await notify(TENANT_A, userA, 'still unread');
+        const ctx = makeRequestContext(Role.READER, { tenantId: TENANT_A, userId: userA, tenantSlug: TENANT_A, ...principal });
+        const refused = expect.objectContaining({ status: 403, details: expect.objectContaining({ reason: 'NOT_A_PERSON' }) });
+        await expect(listMyNotifications(ctx)).rejects.toEqual(refused);
+        await expect(markNotificationRead(ctx, unread.id)).rejects.toEqual(refused);
+        expect(await isRead(unread.id)).toBe(false);
     });
 });

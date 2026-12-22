@@ -593,6 +593,23 @@ ONE person out — per-user or one device — of an OWNER or AI_ADMIN needs
 owner decision, 2026-10-25); Revoke All does not ask it, being the incident
 lever.
 
+**An open stream answers to the authority that opened it.** A
+`text/event-stream` response outlives the check that admitted it, so the bell's
+stream, the run tail and the assistant's turn each hold `guardStream`
+(`src/lib/http/stream-guard.ts`) over `streamAuthority`
+(`src/app-layer/stream-authority.ts`: the session row, `sessionVersion`, the
+ACTIVE membership, or the key and its agent, and the route's permission). It
+asks before anything is delivered on an answer older than 5 seconds, and once a
+minute while idle, and ends the stream after 15 minutes; a refusal and an
+unreadable answer both end it. It never touches `lastActiveAt`: an open tab is
+not a person at work. PM's change notices, A2A and MCP `subscriptions/listen`
+keep their own re-checks. A new stream holds the guard or names its own in
+`tests/guards/open-streams-reask-authority.test.ts`.
+
+**Personal notifications are a person's.** Listing, marking and streaming them
+refuse an API key and an agent (`assertActingAsPerson`, 403 `NOT_A_PERSON`),
+whatever the key's scopes: a key's `userId` is its creator, not its holder.
+
 **C.4 — Audit event streaming.** Every committed audit row is
 fired through `streamAuditEvent` into a per-tenant in-memory
 buffer (lazy-imported by `appendAuditEntry` so cold-start cost is

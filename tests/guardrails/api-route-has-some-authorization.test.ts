@@ -318,8 +318,6 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       note: 'Patch MY profile — writes to session.user.id, takes no user identifier from the request.' },
     { handler: 'api/auth/me/route.ts#GET', klass: 'SESSION_SELF_SERVICE',
       note: 'Read MY session user + first membership. 401s without a session.' },
-    { handler: 'api/notifications/stream/route.ts#GET', klass: 'SESSION_SELF_SERVICE',
-      note: 'SSE feed of MY notifications, subscribed under getLegacyCtx.' },
     { handler: 'api/org/route.ts#GET', klass: 'SESSION_SELF_SERVICE',
       note: 'List the orgs I am a member of — queried by session.userId.' },
     { handler: 'api/org/route.ts#POST', klass: 'SESSION_SELF_SERVICE',
