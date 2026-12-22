@@ -162,7 +162,7 @@ export function connectorItems(
     return { fromItemId, toItemId };
 }
 
-/** What a canvas offers its viewer with work items (`canvasAffordances`, asked on the server). */
+/** What a canvas offers its viewer beyond drawing (`canvasAffordances`, asked on the server). */
 export interface CanvasAffordances {
     /** "Add work item", and a pasted or dropped key or item address. */
     placeItems: boolean;
@@ -170,6 +170,10 @@ export interface CanvasAffordances {
     createWorkItems: boolean;
     /** "Make it a dependency" on a connector between two work item shapes. */
     addDependencies: boolean;
+    /** "Tidy up": the shapes laid out in layers (A30c). */
+    tidyUp: boolean;
+    /** "Export": the drawing as a PNG or SVG file, recorded (A30c). */
+    export: boolean;
 }
 
 /** One item "Create work items" made, and the shape it was made from. */
@@ -210,7 +214,7 @@ export function pastedItem(text: string, here: { origin: string; tenantSlug: str
     return ITEM_ID.test(segment) ? { kind: 'id', id: segment } : null;
 }
 
-/** What a canvas's page hands its editor for work items, read on the server. */
+/** What a canvas's page hands its editor, read on the server. */
 export interface CanvasPageItems {
     affordances: CanvasAffordances;
     /** A project canvas's project; `null` on a workspace canvas. */
