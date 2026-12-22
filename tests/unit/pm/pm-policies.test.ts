@@ -77,6 +77,8 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'analytics.ts dashboardDeleteBasis',
     'analytics.ts dashboardAffordances',
     'calendar-sync.ts calendarFeedIsReadOnly',
+    'checklist.ts mayManageChecklistsOf',
+    'checklist.ts assertCanManageChecklistsOf',
     'comment.ts mayEditComment',
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
@@ -157,6 +159,23 @@ describe("the PM module's recipient lists", () => {
         await expect(assertCanManageListsOf(ctxOf('MEMBER'), null)).rejects.toMatchObject({ status: 403 });
         for (const role of ['VIEWER', null]) for (const scope of [null, 'p-1']) await expect(assertCanManageListsOf(ctxOf(role), scope)).rejects.toMatchObject({ status: 403 });
         expect(mockAudit).toHaveBeenCalledTimes(5);
+    });
+});
+
+describe("the PM module's checklists (A33)", () => {
+    const { assertCanManageChecklistsOf, mayManageChecklistsOf, mayRecordChecklists } = jest.requireActual('@/app-layer/policies/pm/checklist') as typeof import('@/app-layer/policies/pm/checklist');
+
+    it("a workspace checklist takes the administration key too, a project's the checklist key alone; a Viewer only reads", async () => {
+        for (const role of ['OWNER', 'ADMIN']) for (const scope of [null, 'p-1']) await expect(assertCanManageChecklistsOf(ctxOf(role), scope)).resolves.toBeUndefined();
+        await expect(assertCanManageChecklistsOf(ctxOf('MEMBER'), 'p-1')).resolves.toBeUndefined();
+        await expect(assertCanManageChecklistsOf(ctxOf('MEMBER'), null)).rejects.toMatchObject({ status: 403 });
+        for (const role of ['VIEWER', null]) for (const scope of [null, 'p-1']) await expect(assertCanManageChecklistsOf(ctxOf(role), scope)).rejects.toMatchObject({ status: 403 });
+        expect(mockAudit).toHaveBeenCalledTimes(5);
+        expect(['OWNER', 'MEMBER', 'VIEWER'].map((r) => [mayManageChecklistsOf(ctxOf(r), null), mayManageChecklistsOf(ctxOf(r), 'p-1'), mayRecordChecklists(ctxOf(r))])).toEqual([
+            [true, true, true],
+            [false, true, true],
+            [false, false, false],
+        ]);
     });
 });
 

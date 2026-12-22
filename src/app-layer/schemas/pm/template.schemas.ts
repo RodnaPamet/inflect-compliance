@@ -11,6 +11,15 @@ import { z } from 'zod';
 import { CustomFieldValuesInputSchema } from './custom-field.schemas';
 import { CUSTOM_FIELD_TYPES } from '@/lib/pm/work-items/custom-fields';
 import { EstimateMinutesSchema, EstimatePointsSchema, WORK_ITEM_PRIORITIES, itemTextInputSchema } from './work-item.schemas';
+import {
+    CHECKLIST_CHECKS_MAX,
+    CHECKLIST_CHECK_TITLE_MAX,
+    CHECKLIST_DESCRIPTION_MAX,
+    CHECKLIST_GUIDANCE_MAX,
+    CHECKLIST_NAME_MAX,
+    CHECKLIST_SECTIONS_MAX,
+    CHECKLIST_SECTION_TITLE_MAX,
+} from '@/lib/pm/checklists/types';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 
 export { TEMPLATE_LIMITS };
@@ -89,13 +98,53 @@ const ContentItemBase = {
 };
 
 /**
+ * A project's checklist in a template (A33a; Islestone's 4.5a, its rule 13): its
+ * current version's content by value, its failure items' types and its default
+ * recipient list by name (a workspace list only; a project's own is not
+ * carried). Applied as the new project's checklist, version 1.
+ */
+const ContentChecklist = z
+    .object({
+        name: z.string().min(1).max(CHECKLIST_NAME_MAX),
+        description: z.string().max(CHECKLIST_DESCRIPTION_MAX).nullable(),
+        recipientListName: z.string().min(1).max(200).nullable(),
+        sections: z
+            .array(
+                z
+                    .object({
+                        title: z.string().min(1).max(CHECKLIST_SECTION_TITLE_MAX),
+                        signOffRequired: z.boolean(),
+                        checks: z
+                            .array(
+                                z
+                                    .object({
+                                        title: z.string().min(1).max(CHECKLIST_CHECK_TITLE_MAX),
+                                        guidance: z.string().max(CHECKLIST_GUIDANCE_MAX).nullable(),
+                                        evidenceRequired: z.boolean(),
+                                        failNeedsWorkItem: z.boolean(),
+                                        notApplicableAllowed: z.boolean(),
+                                        workItemTypeName: Name.nullable(),
+                                    })
+                                    .strict(),
+                            )
+                            .max(CHECKLIST_CHECKS_MAX),
+                    })
+                    .strict(),
+            )
+            .max(CHECKLIST_SECTIONS_MAX),
+    })
+    .strict();
+
+export type ProjectTemplateChecklist = z.infer<typeof ContentChecklist>;
+
+/**
  * A project template's content (Islestone's `ProjectTemplateContentSchema`,
  * version 1 here): custom fields with options, milestones with their offsets,
  * item templates and starter items with sub-items. Types and labels are
  * named, never referenced; people are not carried. The fields' rules per type
- * (A10b), the project's due date (A14) and the items' estimates (A19a) are
- * optional members, so a document saved before them still reads; Islestone's
- * checklists join the same way with their area.
+ * (A10b), the project's due date (A14), the items' estimates (A19a) and the
+ * project's checklists (A33a) are optional members, so a document saved before
+ * them still reads.
  */
 export const ProjectTemplateContentSchema = z
     .object({
@@ -127,6 +176,8 @@ export const ProjectTemplateContentSchema = z
          * is a project without one.
          */
         projectDueInDays: DueInDays.nullable().optional(),
+        /** The project's checklists (A33a; Islestone's rule 13): optional, content saved before has none. */
+        checklists: z.array(ContentChecklist).max(TEMPLATE_LIMITS.checklists).optional(),
     })
     .strict()
     .refine((c) => c.items.every((i) => i.milestoneIndex === null || i.milestoneIndex < c.milestones.length), 'A starter item names a milestone the template does not hold.');
