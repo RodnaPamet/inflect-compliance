@@ -79,6 +79,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   // Islestone module A16d — a PM goal and a PM initiative.
   { page: "src/components/pm/goals/GoalView.tsx", entity: "PM goal" },
   { page: "src/components/pm/goals/InitiativeView.tsx", entity: "PM initiative" },
+  // Islestone module A39b — one PM import.
+  { page: "src/components/pm/import/ImportView.tsx", entity: "PM import" },
   // Inflect Business P03.2b — CRM's record pages.
   { page: "src/app/t/[tenantSlug]/(app)/crm/accounts/[accountId]/AccountProfileClient.tsx", entity: "CRM account" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/leads/[leadId]/LeadDetailClient.tsx", entity: "CRM lead" },
@@ -322,6 +324,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // deliveries on EntityListPage, under [webhookId] only because the
       // webhook is in the path.
       "src/app/t/[tenantSlug]/(app)/admin/pm/webhooks/[webhookId]/page.tsx",
+      // Islestone module A39b: one PM import's route file, which renders
+      // ImportView, listed as adopted above.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/import/[importId]/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {
