@@ -961,6 +961,8 @@ api	crm/finance/accounting	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/accounting/[connectionId]/links	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/accounting/[connectionId]/links	POST	REFUSE	REFUSE	REFUSE
 api	crm/finance/accounting/[connectionId]/provider-records	GET	REFUSE	REFUSE	REFUSE
+api	crm/finance/book-recoveries	GET	REFUSE	REFUSE	REFUSE
+api	crm/finance/book-recoveries	POST	REFUSE	REFUSE	REFUSE
 api	crm/finance/evidence-chain	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/handoffs	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/handoffs	POST	REFUSE	REFUSE	REFUSE

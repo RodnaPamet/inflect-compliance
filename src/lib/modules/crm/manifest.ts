@@ -60,6 +60,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/finance/accounting',
         'crm/finance/accounting/[connectionId]/links',
         'crm/finance/accounting/[connectionId]/provider-records',
+        'crm/finance/book-recoveries',
         'crm/finance/evidence-chain',
         'crm/finance/handoffs',
         'crm/finance/handoffs/[batchId]',

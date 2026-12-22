@@ -6716,6 +6716,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (`issue-policy.ts`) is the brake on new attempts; reading and reconciling
   continue. Nothing issues a fiscal receipt or files a return, and no
   document is deleted or issued again by itself.
+  After a restore, an invoice the book holds under a tag no attempt records is
+  recorded again by finance (`usecases/crm/invoice-recovery.ts`, route
+  `crm/finance/book-recoveries`): only while CRM is held (usecase and trigger),
+  sending nothing, on the entry a person names, never by itself; the attempt
+  keeps the tag and settles ACCEPTED as `RECOVERED_FROM_BOOK`
+  (`recoveredFromBookAt`) with its link in one transaction.
 - **CRM's issued invoice standing** (P07.3b, `CrmInvoiceBalanceObservation` /
   `CrmInvoiceStatusFact`, `src/lib/crm/invoice-status.ts`,
   `usecases/crm/invoice-status{,-view}.ts`, routes
