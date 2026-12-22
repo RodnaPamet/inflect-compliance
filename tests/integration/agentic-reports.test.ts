@@ -685,7 +685,7 @@ describe('every number carries a written definition', () => {
         const pack = await buildAgentGovernancePack(ctxFor(T1));
         const reports = [
             pack.inventory, pack.asiCoverage, pack.approvals, pack.incidents, pack.thirdParty,
-            pack.workpaperReview,
+            pack.workpaperReview, pack.spendingAuthority,
         ];
 
         expect(reports.map((r) => r.reportId).sort()).toEqual([...REPORT_IDS].sort());

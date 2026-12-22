@@ -62,6 +62,7 @@ const MEMBERSHIP_ADMIN = {
     tenantId: 'tenant-1',
     userId: 'user-1',
     role: 'ADMIN' as const,
+    status: 'ACTIVE',
     createdAt: new Date(),
     updatedAt: new Date(),
 };

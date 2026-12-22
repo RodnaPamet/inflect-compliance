@@ -61,6 +61,7 @@ import {
     sampleAuditSelfReviewBasis,
     type SampleAuditAnswerRefusal,
 } from '@/lib/agentic/sample-audit-answerability';
+import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 
 /**
@@ -318,10 +319,11 @@ export async function getSampleAuditDisagreementRate(
  * Answer one sample audit.
  *
  * Refuses, in this order and for these reasons:
- *   1. The audit does not exist in this tenant           → 404
- *   2. The caller approved the proposal being reviewed   → 403 + AUTHZ_DENIED
- *   3. The audit already has an answer                   → 400
- *   4. DISSENTED with no codes, or codes without DISSENT → 400
+ *   1. The caller is an API key, an agent or a job       → 403
+ *   2. The audit does not exist in this tenant           → 404
+ *   3. The caller approved the proposal being reviewed   → 403 + AUTHZ_DENIED
+ *   4. The audit already has an answer                   → 400
+ *   5. DISSENTED with no codes, or codes without DISSENT → 400
  *
  * The self-review check sits ABOVE the already-answered check, so an approver
  * who tries to close their own sample audit leaves an `AUTHZ_DENIED` row
@@ -335,6 +337,12 @@ export async function recordSampleAuditOutcome(
     input: RecordSampleAuditOutcomeInput,
 ): Promise<{ id: string; outcome: AgentSampleAuditOutcome }> {
     assertCanWrite(ctx);
+    // The figure measures whether a second PERSON agrees with an approval.
+    if (!isPersonContext(ctx)) {
+        throw forbidden('A sample audit is answered by a person, never by a credential, an agent or a job.', {
+            reason: 'NOT_A_PERSON',
+        });
+    }
     const parsed = RecordOutcomeSchema.parse(input);
 
     const audit = await runInTenantContext(ctx, (db) =>

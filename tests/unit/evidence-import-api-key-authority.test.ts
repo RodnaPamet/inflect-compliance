@@ -108,7 +108,7 @@ const files = FileRepository as unknown as Record<string, jest.Mock>;
 const EDITOR = getPermissionsForRole('EDITOR');
 
 /** A membership row as `resolveInitiatorContext` selects it. */
-const builtIn = (role: string) => ({ role, customRole: null });
+const builtIn = (role: string) => ({ role, status: 'ACTIVE', customRole: null });
 
 /** A `TenantApiKey` row with its tenant, as the job's re-read loads it. */
 function keyRow(overrides: Record<string, unknown> = {}) {
