@@ -79,6 +79,7 @@ export function RecordShiftModal({ today, onClose, onDone }: { today: string; on
                                 id="hr-shift-kind"
                                 hideSearch
                                 matchTriggerWidth
+                                buttonProps={{ className: 'w-full' }}
                                 options={kinds}
                                 selected={kinds.find((option) => option.value === shiftKind) ?? null}
                                 setSelected={(option) => option && setShiftKind(option.value as ShiftKind)}

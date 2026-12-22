@@ -52,6 +52,7 @@ export function RequestLeaveModal({ onClose, onDone }: { onClose: () => void; on
                             id="hr-leave-kind"
                             hideSearch
                             matchTriggerWidth
+                            buttonProps={{ className: 'w-full' }}
                             options={kinds}
                             selected={kinds.find((option) => option.value === absenceKind) ?? null}
                             setSelected={(option) => option && setAbsenceKind(option.value as LeaveKind)}

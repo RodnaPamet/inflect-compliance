@@ -55,6 +55,7 @@ export function ReopenMonthModal({
                             id="hr-month-cause"
                             hideSearch
                             matchTriggerWidth
+                            buttonProps={{ className: 'w-full' }}
                             options={causes}
                             selected={causes.find((option) => option.value === cause) ?? null}
                             setSelected={(option) => setCause((option?.value as ReopenCause | undefined) ?? null)}

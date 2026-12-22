@@ -79,6 +79,7 @@ export function RecordAbsenceModal({ mayRecordSickness, onClose, onDone }: { may
                             id="hr-absence-kind"
                             hideSearch
                             matchTriggerWidth
+                            buttonProps={{ className: 'w-full' }}
                             options={kinds}
                             selected={kinds.find((option) => option.value === absenceKind) ?? null}
                             setSelected={(option) => option && setAbsenceKind(option.value as AbsenceKind)}
