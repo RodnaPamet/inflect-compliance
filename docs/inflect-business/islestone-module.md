@@ -3467,12 +3467,54 @@ As built (A29b, the canvas in the browser; A29 is complete):
   offered; they are here.
 - **"Here now"** beside a canvas's title is the page's (A28c), read from the
   canvas's own awareness.
-- **Not here.** A canvas's versions, work items on it and "Tidy up" (A30).
+- **Not here.** A canvas's versions, work items on it (since A30a) and "Tidy up"
+  (A30).
   tldraw's menu exports SVG and PNG in the browser,
   as Islestone's did before its 4.2d; neither is recorded (A30).
 - **Tests.** `tests/rendered/pm-canvas-body.test.tsx`, `pm-canvas-editor.test.tsx`
   (a real tldraw), `pm-pages.test.tsx`, `tests/unit/pm/canvas/paste.test.ts`. No
   browser walk was made.
+
+As built (A30a, work items on the canvas; A30 is Islestone's 4.2c and 4.2d, its
+owner decisions 381, 383, 384, 387, 389 and 392 to 396, in three parts: a, work
+items on the canvas; b, a canvas's versions; c, "Tidy up" and the export):
+- **A work item shape** holds an item's id and a size and nothing else
+  (`src/lib/pm/canvas/schema.ts`; 500 to a canvas, decision 389). Its card reads
+  the item through the pages' own refs read, live, as this reader may see it now;
+  one they may not see, a deleted one and one that never was read "No access"
+  alike, and the page holds nothing that tells them apart, the id included. So do
+  the shape's name to a screen reader and its picture in an export.
+- **The schema's second revision** (decision 387): the collaboration server
+  carries a canvas over when it loads it (`src/lib/pm/canvas/schema-upgrade.ts`),
+  before a client syncs. A tab still on the first revision opens it read-only,
+  "saved by a newer version".
+- **The bar above the canvas**, each part where `canvasAffordances`
+  (`src/app-layer/policies/pm/canvas.ts`) offered it: "Add work item" (a search,
+  several at once); "Create work items" from selected stickies, texts and drawn
+  shapes; "Make it a dependency" for a connector between two items the person may
+  see, which asks first and goes through the relation route. A pasted or dropped
+  key, or an item's address in this workspace, becomes a shape too. For the one
+  selected item the bar has its link, the keyboard's way to what a card's link
+  opens.
+- **"Create work items"** (`POST /pm/pages/:pageId/canvas/work-items`,
+  `pm_work_items.create`; `pm_pages.edit` and `pm_projects.view` asked in the
+  usecase): up to 100 titles in one transaction through the create path's own
+  core, so every item is numbered, checked against its type's field set, audited
+  and announced as any other; a refusal names its row and shape and writes
+  nothing. One `WORK_ITEMS_CREATED_FROM_CANVAS` has counts and ids, never a title.
+  The person's own editor then turns the shapes into the items', their connectors
+  kept, as one step to undo. An item whose shape somebody deleted meanwhile is
+  named, with "Place them".
+- **"Mentioned in pages and canvases"** on an item lists both; a canvas's words
+  are in the page search (decision 396).
+- **Beyond Islestone**: a canvas's Markdown, print and stored text name its items
+  where they stand, each reader's own view of them (Islestone leaves them out);
+  labels for the export are held by editor, not for the whole tab; a drawn shape's
+  card keeps its size, a text's takes the card's (Islestone gave it the text's
+  width).
+- **Tests.** `tests/integration/pm-canvas-work-items.test.ts`,
+  `pm-canvas-collab.test.ts`, `tests/rendered/pm-canvas-items.test.tsx` (a real
+  tldraw), `tests/unit/pm/canvas/`. No browser walk was made.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
