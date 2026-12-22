@@ -7,8 +7,8 @@
  * driven as the editor's store drives it.
  *
  *   - the kind: TEXT by default, CANVAS through the page's own create, audited,
- *     never changed after; a canvas has no version, takes no text anchor, and is
- *     read, exported and printed as its shapes' texts;
+ *     never changed after; a canvas takes no text anchor, and is read, exported
+ *     and printed as its shapes' texts;
  *   - two clients converge after interleaved edits, and after one of them was
  *     offline;
  *   - the store writes the state and the projections encrypted, one
@@ -37,7 +37,7 @@ import { authorizeServerWrite, getStoredPageContent, loadPageContentState, mintC
 import { addPageComment } from '@/app-layer/usecases/pm/page-comment';
 import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
 import { exportPageMarkdown, printPage } from '@/app-layer/usecases/pm/page-export';
-import { getPageVersionContent, listPageVersions, restorePageVersion, savePageVersion } from '@/app-layer/usecases/pm/page-version';
+import { getPageVersionContent, listPageVersions } from '@/app-layer/usecases/pm/page-version';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
@@ -246,12 +246,10 @@ describeFn('a PM canvas', () => {
         expect(await prisma.page.update({ where: { id: p.id }, data: { title: 'Fixed still' }, select: { title: true, kind: true } })).toEqual({ title: 'Fixed still', kind: 'CANVAS' });
     });
 
-    it('has no version, takes no comment on a piece of text, and neither store path writes the other kind', async () => {
+    it('has no version before its first, takes no comment on a piece of text, and neither store path writes the other kind', async () => {
         const p = await canvas('Limits of a canvas');
         const text = await createPage(as('olive'), { projectId: null, title: 'A text page' });
-        expect(await listPageVersions(as('max'), p.id)).toMatchObject({ versions: [], affordances: { save: false, restore: false } });
-        expect(await refusal(savePageVersion(as('max'), p.id, { name: 'One' }))).toBe('409 CANVAS_NOT_EDITABLE_YET');
-        expect(await refusal(restorePageVersion(as('max'), p.id, 'cmnoversion'))).toBe('409 CANVAS_NOT_EDITABLE_YET');
+        expect(await listPageVersions(as('max'), p.id)).toMatchObject({ versions: [], affordances: { save: true, restore: true } });
         expect(await refusal(addPageComment(as('max'), p.id, { body: 'Here', anchor: { from: 'AAAA', to: 'AAAA' } }))).toBe('400 ANCHOR_NOT_TEXT');
         expect((await addPageComment(as('max'), p.id, { body: 'On the whole canvas' })).anchor).toBeNull();
         expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toMatchObject({ kind: 'CANVAS' });
@@ -393,7 +391,6 @@ describeFn('a PM canvas', () => {
         expect(a.store.has(GEO.id)).toBe(false);
 
         expect((await post(page.id, { ...base, change: { kind: 'replace', contentJson: { type: 'doc', content: [] } } })).status).toBe(400);
-        expect((await post(page.id, { ...base, change: { kind: 'saveVersion', name: null } })).status).toBe(400);
         const text = await createPage(as('olive'), { projectId: null, title: 'A text page' });
         expect((await post(text.id, { ...base, pageId: text.id, change: { kind: 'canvas', operations: [{ op: 'add', records: [GEO] }] } })).status).toBe(400);
         expect((await post(page.id, { ...base, actorUserId: people.vic!.userId, change: { kind: 'canvas', operations: [{ op: 'add', records: [GEO] }] } })).status).toBe(403);

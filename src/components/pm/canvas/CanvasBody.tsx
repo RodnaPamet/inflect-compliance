@@ -7,7 +7,7 @@
  *
  * The canvas rides the page's collaboration document (`usePageCollaboration`),
  * and the editor (`CanvasEditor.tsx`, the only file that loads tldraw) binds a
- * tldraw store to it. The editor comes in through `next/dynamic` once the
+ * tldraw store to it. The editor comes in through `CanvasFrame.tsx` once the
  * document has synced, so tldraw is in no route's first load.
  *
  * A line says what the connection and the canvas are doing: read only, offline,
@@ -32,7 +32,7 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type * as Y from 'yjs';
 
 import { useTheme } from '@/components/theme/ThemeProvider';
@@ -44,21 +44,11 @@ import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
 import { useConnectionHandedUp, usePageCollaboration } from '../pages/editor/use-page-collaboration';
+import { CanvasFrame } from './CanvasFrame';
 
-const CanvasEditor = dynamic(() => import('./CanvasEditor'), { ssr: false, loading: () => <Skeleton className="h-full w-full" /> });
 const StoredPageText = dynamic(() => import('../pages/editor/StoredPageText'), { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> });
 
-class CanvasBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-    override state = { failed: false };
-    static getDerivedStateFromError() {
-        return { failed: true };
-    }
-    override render() {
-        return this.state.failed ? this.props.fallback : this.props.children;
-    }
-}
-
-/** What the boundary shows: that the canvas could not load and its shapes' words, in the order the server stores them. */
+/** What is shown in the editor's place: that the canvas could not load and its shapes' words, in the order the server stores them. */
 function CanvasTextFallback({ doc }: { doc: Y.Doc }) {
     const tFallback = useTranslations('modules.pm.pages.canvas');
     const [texts, setTexts] = useState<string[]>([]);
@@ -129,21 +119,20 @@ export function CanvasBody({ pageId, items, onProvider }: { pageId: string; item
                 </p>
             )}
             {status === 'forbidden' ? null : ready && doc && provider ? (
-                <CanvasBoundary fallback={<CanvasTextFallback doc={doc} />}>
-                    <section aria-label={t('label')} className="h-[65vh] min-h-[24rem] w-full rounded-md border border-border-subtle">
-                        <CanvasEditor
-                            pageId={pageId}
-                            items={items}
-                            theme={theme}
-                            doc={doc}
-                            provider={provider}
-                            userId={userId}
-                            editable={!small && access === 'write' && (status === 'connected' || status === 'offline')}
-                            variant={small ? 'preview' : 'editor'}
-                            onStatus={setBinding}
-                        />
-                    </section>
-                </CanvasBoundary>
+                <CanvasFrame
+                    label={t('label')}
+                    height="h-[65vh] min-h-[24rem]"
+                    fallback={<CanvasTextFallback doc={doc} />}
+                    pageId={pageId}
+                    items={items}
+                    theme={theme}
+                    doc={doc}
+                    provider={provider}
+                    userId={userId}
+                    editable={!small && access === 'write' && (status === 'connected' || status === 'offline')}
+                    variant={small ? 'preview' : 'editor'}
+                    onStatus={setBinding}
+                />
             ) : status === 'unavailable' ? (
                 <StoredPageText pageId={pageId} />
             ) : (

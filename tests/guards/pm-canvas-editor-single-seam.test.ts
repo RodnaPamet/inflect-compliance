@@ -8,8 +8,9 @@
  *      `@tldraw/*` or its stylesheet. The canvas's schema, its projection and
  *      the Yjs binding are shared with the collaboration server and name
  *      tldraw's records by their shape alone.
- *   2. The editor is reached only from `CanvasBody.tsx`, through `next/dynamic`
- *      with `ssr: false`, so tldraw is in no route's first load.
+ *   2. The editor is reached only from `CanvasFrame.tsx` (the live canvas's and
+ *      a version's frame, A30b), through `next/dynamic` with `ssr: false`, so
+ *      tldraw is in no route's first load.
  *   3. Nothing the collaboration server, the worker or the scheduler bundles
  *      reaches tldraw: the walk follows every bundled edge from their entry
  *      points, dynamic imports and client modules included.
@@ -23,7 +24,7 @@ import { bundledSpecifiers, reachFrom, resolveSpecifier, specifiersOf } from '..
 import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
 const EDITOR = 'src/components/pm/canvas/CanvasEditor.tsx';
-const BODY = 'src/components/pm/canvas/CanvasBody.tsx';
+const FRAME = 'src/components/pm/canvas/CanvasFrame.tsx';
 const SERVER_ENTRIES = ['scripts/collab.ts', 'scripts/worker.ts', 'scripts/scheduler.ts', 'scripts/worker-healthcheck.ts'];
 
 const namesTldraw = (spec: string) => spec === 'tldraw' || spec.startsWith('tldraw/') || spec.startsWith('@tldraw/');
@@ -64,18 +65,18 @@ describe('GUARD: the canvas editor is the one door to tldraw', () => {
     it('no other file of the module imports tldraw', () => {
         const files = sources.filter((f) => /\/pm\//.test(repoRelative(f)));
         // The population is real, and holds the canvas's shared files.
-        expect(files.map(repoRelative)).toEqual(expect.arrayContaining(['src/lib/pm/canvas/schema.ts', 'src/lib/pm/canvas/yjs-binding.ts', BODY]));
+        expect(files.map(repoRelative)).toEqual(expect.arrayContaining(['src/lib/pm/canvas/schema.ts', 'src/lib/pm/canvas/yjs-binding.ts', FRAME]));
         expect(files.filter((f) => specifiersOf(f).some(namesTldraw)).map(repoRelative)).toEqual([EDITOR]);
     });
 
-    it('the editor is loaded by the canvas body alone, through next/dynamic', () => {
+    it('the editor is loaded by its frame alone, through next/dynamic', () => {
         const target = path.join(REPO_ROOT, EDITOR);
         const loads = sources.flatMap((f) =>
             specifiersOf(f)
                 .filter((spec) => resolveSpecifier(spec, f) === target)
                 .flatMap((spec) => loadsOf(fs.readFileSync(f, 'utf8'), spec).map((how) => `${repoRelative(f)}: ${how}`)),
         );
-        expect(loads).toEqual([`${BODY}: dynamic`]);
+        expect(loads).toEqual([`${FRAME}: dynamic`]);
     });
 
     it('nothing a server process bundles reaches tldraw', () => {
