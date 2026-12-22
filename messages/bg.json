@@ -33533,7 +33533,11 @@
           "PAGE_DELETED": "Изтрита е страница",
           "PAGE_RESTORED": "Възстановена е страница",
           "PAGE_EDITED": "Редактирана е страница",
-          "PAGE_COMMENT_ADDED": "Добавен е коментар към страница"
+          "PAGE_COMMENT_ADDED": "Добавен е коментар към страница",
+          "WORK_ITEM_DUE": "Настъпва срокът на работен елемент",
+          "CYCLE_STARTED": "Започва цикъл",
+          "MILESTONE_DUE": "Настъпва срокът на етап",
+          "RULE_SCHEDULE_FIRED": "По график"
         },
         "actions": {
           "NOTIFY": "Уведомяване",
@@ -33675,7 +33679,11 @@
           "fromVersionNumber": "От версия",
           "toVersionNumber": "Към версия",
           "editorUserId": "Редактирал",
-          "commentId": "Коментар"
+          "commentId": "Коментар",
+          "date": "Дата",
+          "offsetDays": "Дни преди или след",
+          "fireDay": "Ден на задействане",
+          "scheduledFor": "Час по график"
         },
         "values": {
           "PASSED": "Успешна",
@@ -33794,7 +33802,9 @@
         "cause": {
           "EVENT": "Събитие",
           "NEXT_RULE": "Следващо или алтернативно правило",
-          "MANUAL": "Човек (изпълняване сега или повторно)"
+          "MANUAL": "Човек (изпълняване сега или повторно)",
+          "SCHEDULE": "Дата",
+          "RECURRING": "График"
         },
         "reason": {
           "CONDITIONS_NOT_MET": "Условията не бяха изпълнени",
