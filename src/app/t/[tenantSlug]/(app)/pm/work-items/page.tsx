@@ -22,7 +22,7 @@ export default async function PmWorkItemsPage({
     const { ctx, config, affordances, savedViews } = await pmWorkItemPageContext(tenantSlug);
     const t = await getTranslations('modules.pm.workItems');
     return (
-        <WorkConfigProvider config={config} affordances={affordances}>
+        <WorkConfigProvider config={config} affordances={affordances} live>
             <WorkItemsView scope={{}} title={t('list.title')} description={t('list.description')} viewKey="workspace" savedViews={savedViews} forecast={mayViewAnalytics(ctx)} serverFilters={serverFiltersOf(await searchParams)} />
         </WorkConfigProvider>
     );

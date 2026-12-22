@@ -19,7 +19,7 @@ export default async function PmWorkItemPage({ params }: { params: Promise<{ ten
     const found = await orNotFound(() => getWorkItemByKey(ctx, decodeURIComponent(workItemKey)));
     if (found.redirected) redirect(`/t/${tenantSlug}/pm/work-items/${encodeURIComponent(found.canonicalKey)}`);
     return (
-        <WorkConfigProvider config={config} affordances={affordances}>
+        <WorkConfigProvider config={config} affordances={affordances} live>
             <WorkItemDetail workItemId={found.item.id} variant="page" back={{ smart: true }} />
         </WorkConfigProvider>
     );

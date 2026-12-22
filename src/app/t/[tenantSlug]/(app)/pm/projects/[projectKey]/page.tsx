@@ -37,7 +37,7 @@ export default async function PmProjectPage({
     // The forecast of the project's open items, and the toolbar's action for its filters (A23c).
     const forecast = mayViewAnalytics(ctx);
     return (
-        <WorkConfigProvider config={config} affordances={affordances}>
+        <WorkConfigProvider config={config} affordances={affordances} live>
             <WorkItemsView
                 scope={{ projectId: project.id, teamId: project.teamId }}
                 title={project.name}
