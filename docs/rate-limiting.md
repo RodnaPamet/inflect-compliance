@@ -93,7 +93,10 @@ budget and enforcement module under its own bucket namespace:
 The PM module's inbound email webhook (`POST /api/pm-email/resend`) is not in
 that table: its handler applies `PM_INTAKE_EMAIL_WEBHOOK_LIMIT` (300 a minute
 per IP) before it reads the body, and the database counts each intake address's
-and each sender's emails (30 an hour and 300 a day, and 10 an hour).
+and each sender's emails (30 an hour and 300 a day, and 10 an hour). Neither are
+Slack's deliveries (`POST /api/pm-chat/slack/events`): `PM_SLACK_RECEIVER_LIMIT`,
+1,200 a minute per IP, before the body is read, since Slack sends every
+workspace's events from its own addresses.
 
 None of these are matched by `isApiReadRateLimited`, which stays scoped to
 `/api/t/` GETs. The middleware calls the check directly so it can run ahead
