@@ -1,7 +1,7 @@
 /**
- * Putting a canvas back to one of its versions (Islestone module A30b;
- * Islestone's `src/lib/canvas/restore.ts`, sub-phase 4.2d, same licensor; its
- * ADR 0016 §5, owner decision 395).
+ * Putting a canvas back to one of its versions (Islestone module A30b, A34d;
+ * Islestone's `src/lib/canvas/restore.ts`, sub-phases 4.2d and 4.6a, same
+ * licensor; its ADR 0016 §5, owner decision 395).
  *
  * A canvas's version keeps its Yjs state and its validated projection
  * (`PageVersion.yjsState`, `contentJson`). A restore is a change forward, never a
@@ -19,17 +19,21 @@
 import * as Y from 'yjs';
 
 import { projectCanvasDoc } from './projection';
-import { CANVAS_RECORDS_MAP, parseCanvasRecord, type CanvasRecord } from './schema';
+import { CANVAS_RECORDS_MAP, parseCanvasRecord, type CanvasKind, type CanvasRecord } from './schema';
 import { upgradeCanvasDoc } from './schema-upgrade';
 
-/** A version's records by id, from its state when it has one, else from its stored projection. */
-export function canvasVersionRecords(version: { yjsState: string | null; contentJson: string }): Map<string, CanvasRecord> | null {
+/**
+ * A version's records by id, from its state when it has one, else from its stored
+ * projection. The state is projected over the canvas's own kind, so an electrical
+ * design's symbols survive its restore.
+ */
+export function canvasVersionRecords(version: { yjsState: string | null; contentJson: string }, kind: CanvasKind = 'whiteboard'): Map<string, CanvasRecord> | null {
     if (version.yjsState) {
         const scratch = new Y.Doc();
         try {
             Y.applyUpdate(scratch, Uint8Array.from(atob(version.yjsState), (c) => c.charCodeAt(0)));
             upgradeCanvasDoc(scratch);
-            const projected = projectCanvasDoc(scratch);
+            const projected = projectCanvasDoc(scratch, kind);
             if (projected.over) return null;
             return new Map(projected.content.records.map((r) => [r.id, r] as const));
         } catch {
