@@ -87,18 +87,19 @@ function PageTreeRow({ page, previous, next, tree, level, affordances, actions }
     return (
         <li data-testid={`pm-page-row-${page.id}`}>
             <div className="flex flex-wrap items-center gap-tight rounded-md px-1 py-1 hover:bg-bg-muted">
-                {hasChildren ? (
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={open ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
-                        aria-expanded={open}
-                        aria-label={open ? tRow('collapseNamed', named) : tRow('expandNamed', { ...named, count: page.childCount })}
-                        onClick={() => setOpen((o) => !o)}
-                    />
-                ) : (
-                    <span className="inline-block w-8" aria-hidden="true" />
-                )}
+                {/* One width with and without the chevron, so the titles line up. */}
+                <span className="flex w-10 shrink-0 justify-center pointer-coarse:w-11">
+                    {hasChildren && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={open ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
+                            aria-expanded={open}
+                            aria-label={open ? tRow('collapseNamed', named) : tRow('expandNamed', { ...named, count: page.childCount })}
+                            onClick={() => setOpen((o) => !o)}
+                        />
+                    )}
+                </span>
                 <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}`)} className="min-w-0 flex-1 truncate text-sm text-content-emphasis hover:underline">
                     {page.title}
                 </Link>
