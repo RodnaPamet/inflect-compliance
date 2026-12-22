@@ -23,6 +23,9 @@
  *   - The three added blocks (decision 351): a toggle is its summary in bold
  *     followed by its content; a callout is a quote led by its tone's label;
  *     a table of contents is a list of the page's headings.
+ *   - An image (A32h) is the word "Image" in brackets on a line of its own, with no
+ *     address: the file is this app's and is read under the page's own rules.
+ *     Islestone writes nothing for it; here a compare shows that one came or went.
  *   - Tables are GitHub tables, the first row the header; a cell's blocks are
  *     joined on one line, `|` escaped.
  *
@@ -57,6 +60,8 @@ export interface PageTextLabels {
     tones: Record<CalloutToneLabel, string>;
     noAccess: string;
     unknownPerson: string;
+    /** An image's place (A32h): a line of its own, because the file is not part of the text. */
+    image: string;
 }
 
 /** Nesting deeper than this is not written (the projection's own bound is 48). */
@@ -238,6 +243,8 @@ class Writer {
             }
             case 'workItemEmbed':
                 return [this.reference(node)];
+            case 'image':
+                return [escapeMarkdownText(`[${this.labels.image}]`)];
             default:
                 // An unknown block (never in a validated projection): its text, escaped.
                 return node.content ? this.blocks(node.content, depth) : [];
