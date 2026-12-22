@@ -3672,6 +3672,19 @@ from being undone:
   lives there and carries no gate of its own: retirement is one act under
   `admin.agent_registry`, and borrowing the emitter's `assertCanWrite` would add
   a gate nobody decided.
+- **`AGENT_SPENDING_AUTHORITY_PER_AGENT` (Agent Pay 3.1) has no tenant-wide
+  twin, and its source is a row CHANGED IN PLACE.** A closed month is re-emitted
+  only for an agent none of whose envelopes changed after the month ended
+  (`loadSpendingAuthorityMonth`); drop that filter and December's limits are
+  printed as October's. Its body carries limits, currency and merchant COUNTS;
+  the fact types in `spending-authority-evidence.ts` are the complete set of
+  fields it may render, so do not add a token requestor or reference, a merchant,
+  a person, an agent name or free text to them.
+- **"No agent pays undeclared" is a number only when a scan LOOKED**
+  (`paymentDiscoveryBasis`, read by that body and by report 7): every trusted
+  scanner that reads code read it in full, under a contract that reports payment
+  clients (`/4` on, `AgentHarnessScan.contract`; NULL is not known to have
+  looked). Otherwise it is NOT_ASSESSED, and an open finding is still counted.
 
 **The integration passport** (#3672, `docs/integration-passport.md` is the
 specification) is one record per `mcp-server` connection, built by the pure

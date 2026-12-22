@@ -88,6 +88,14 @@ function input(over: Partial<PackDocumentInput> = {}): PackDocumentInput {
                     samplePercent: 100,
                 },
             }),
+            spendingAuthority: env('spending-authority', {
+                window: { days: 90, since: new Date('2026-02-03T09:30:00.000Z') },
+                body: {
+                    envelopes: [],
+                    findings: [],
+                    discovery: { state: 'NOT_RUN', reasons: [{ code: 'NO_TRUSTED_SCANNER', scannerAgentId: null }] },
+                },
+            }),
         },
         enforcing: true,
         unboundCredentials: 0,
@@ -704,5 +712,138 @@ describe("report 6 — internal audit's re-performance of the auditor (#3677)", 
         const appendix = doc.slice(doc.indexOf('APPENDIX'));
         expect(appendix).toContain('assurance.workpaper_reperformance_agreement_rate');
         expect(appendix).toContain('Excludes: indeterminate answers, which are neither agreement nor disagreement');
+    });
+});
+
+/**
+ * Report 7 (Agent Pay 3.2). The register can only say what somebody declared, so
+ * the claim that matters is what a count of none rests on: it must be said as
+ * NOT ASSESSED or INCOMPLETELY ASSESSED unless a scan really looked, and it must
+ * NOT be said when one did.
+ */
+describe('report 7 says what a count of none rests on', () => {
+    const REVIEWED_AT = new Date('2026-04-20T10:00:00.000Z');
+    const row = (over: Record<string, unknown> = {}) => ({
+        agentId: 'a1',
+        agentName: 'Buyer',
+        agentStatus: 'ACTIVE',
+        rail: 'AGENT_PAY_TOKEN',
+        status: 'REVIEWED',
+        reviewedAt: REVIEWED_AT,
+        unreviewed: false,
+        openFindings: 0,
+        ...over,
+    });
+
+    /** Section 7 alone: from its heading to the appendix. */
+    function section7(body: Record<string, unknown>, over: Record<string, unknown> = {}): string {
+        const doc = renderGovernancePackDocument(
+            input({
+                pack: {
+                    ...input().pack,
+                    spendingAuthority: env('spending-authority', {
+                        body: { envelopes: [], findings: [], discovery: { state: 'COMPLETE', reasons: [] }, ...body },
+                        ...over,
+                    }),
+                },
+            }),
+        );
+        const start = doc.indexOf('7 — AGENTS WITH SPENDING AUTHORITY');
+        const end = doc.indexOf('APPENDIX — WHAT EVERY FIGURE COUNTS');
+        expect(start).toBeGreaterThan(-1);
+        expect(end).toBeGreaterThan(start);
+        return doc.slice(start, end);
+    }
+
+    it('lists each rail with its own agents, and states a rail with none as a count of the register', () => {
+        const text = section7({
+            envelopes: [
+                row(),
+                row({ agentId: 'a2', agentName: 'Refiller', status: 'DECLARED', reviewedAt: null, unreviewed: true, openFindings: 2 }),
+                row({ agentId: 'a1', rail: 'AP4M' }),
+            ],
+        });
+        const lines = text.split('\n');
+        expect(lines).toContain('Rail — Mastercard Agent Pay token: 2');
+        expect(lines).toContain('Rail — Agent Pay for Machines: 1');
+        expect(lines).toContain('Rail — other rail: 0 declared in the register');
+
+        // Once under each of its two rails, each time with its own last review.
+        const buyer = lines.filter((l) => l.includes('[a1]'));
+        const standing = buyer.map((l) => [
+            l.includes('last review: 2026-04-20T10:00:00.000Z'),
+            l.includes('open findings: 0'),
+            l.includes('AWAITING'),
+        ]);
+        expect(standing).toEqual([[true, true, false], [true, true, false]]);
+        const unreviewed = lines.find((l) => l.includes('[a2]'));
+        expect(unreviewed).toContain('AWAITING A SECOND PERSON');
+        expect(unreviewed).toContain('open findings: 2');
+    });
+
+    it('names each open finding by its rail and what it is about', () => {
+        const text = section7({
+            findings: [
+                {
+                    id: 'f1', about: 'PAYS_WITHOUT_DECLARATION', rail: null, severity: 'HIGH', status: 'OPEN',
+                    raisedAt: '2026-04-01T00:00:00.000Z', agentId: 'a9', agentName: 'Scraper',
+                },
+                {
+                    id: 'f2', about: 'DECLARED_OR_WIDENED_WHILE_ACTIVE', rail: 'AP4M', severity: 'HIGH', status: 'OPEN',
+                    raisedAt: '2026-04-02T00:00:00.000Z', agentId: 'a1', agentName: 'Buyer',
+                },
+            ],
+        });
+        expect(text).toContain('Open findings about spending: 2');
+        const lines = text.split('\n');
+        expect(lines.find((l) => l.includes('(finding f1)'))).toContain("payment client in the agent's code");
+        expect(lines.find((l) => l.includes('(finding f2)'))).toContain('Agent Pay for Machines: spending authority was declared or widened');
+    });
+
+    it('says NOT ASSESSED when nobody looked, naming why', () => {
+        const text = section7({
+            discovery: { state: 'NOT_RUN', reasons: [{ code: 'NO_CODE_SOURCE', scannerAgentId: null }] },
+        });
+        expect(text).toContain('NOT ASSESSED');
+        expect(text).toContain('no scanner reads agent code');
+        expect(text).not.toContain('read it\nin full');
+    });
+
+    it('says INCOMPLETELY ASSESSED when a scan fell short, naming every gap', () => {
+        const text = section7({
+            discovery: {
+                state: 'INCOMPLETE',
+                reasons: [
+                    { code: 'SCANNER_SILENT', scannerAgentId: 'scan-1' },
+                    { code: 'CONTRACT_DOES_NOT_LOOK', scannerAgentId: 'scan-2' },
+                ],
+            },
+        });
+        expect(text).toContain('INCOMPLETELY ASSESSED');
+        expect(text).toContain('scanner scan-1 holds a trusted key and sent no scan');
+        expect(text).toContain("scanner scan-2's latest scan is not known to have looked for payment clients");
+    });
+
+    it('does NOT qualify the zero when every scanner that reads code looked', () => {
+        const text = section7({});
+        expect(text).toContain('WHAT A COUNT OF NONE RESTS ON: every trusted scanner that reads agent code read it');
+        expect(text).not.toContain('ASSESSED');
+    });
+
+    it('prints a zero of undeclared payment as its basis, never as a number, when nobody looked', () => {
+        const id = 'spending.agents_paying_undeclared';
+        const text = section7(
+            { discovery: { state: 'NOT_RUN', reasons: [{ code: 'NO_TRUSTED_SCANNER', scannerAgentId: null }] } },
+            { metrics: { [id]: notAssessed('NO_PAYMENT_DISCOVERY_SCAN') }, definitions: [METRIC_DEFINITIONS[id]] },
+        );
+        const line = text.split('\n').find((l) => l.includes('NOT_ASSESSED'));
+        expect(line).toContain('NO_PAYMENT_DISCOVERY_SCAN');
+        expect(line).toContain('This is not a count of none');
+    });
+
+    it('strips markup from an agent name a tenant wrote', () => {
+        const text = section7({ envelopes: [row({ agentName: '<img src=x onerror=alert(1)>Buyer' })] });
+        expect(text).not.toContain('onerror');
+        expect(text).toContain('Buyer');
     });
 });
