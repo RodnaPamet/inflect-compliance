@@ -65,6 +65,12 @@ concurrency:
 
 jobs:
   notice:
+    # `branches: [main]` compares the NAME of the run's head branch, and a pull
+    # request from a fork may come from a branch of its own called `main`. Only
+    # a run of this repository's own `main` speaks for it.
+    if: >-
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
