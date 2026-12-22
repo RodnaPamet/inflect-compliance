@@ -57,6 +57,9 @@ export const PM_BELLS = sentences({
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
     // A page (A26a): who, and which page, never its text (Islestone's decision 130).
     PM_PAGE_MENTIONED: { type: 'PM_PAGE_MENTIONED', title: 'You were mentioned on a page', body: '{who} mentioned you on "{page}".' },
+    // A comment on a watched page (A26b): one type, so one switch; the words tell a reply apart.
+    PM_PAGE_COMMENTED: { type: 'PM_PAGE_COMMENTED', title: 'New comment on a page', body: '{who} commented on "{page}".' },
+    PM_PAGE_COMMENT_REPLIED: { type: 'PM_PAGE_COMMENTED', title: 'New comment on a page', body: '{who} replied to a comment on "{page}".' },
     PM_INTAKE_REQUEST_RECEIVED: { type: 'PM_INTAKE_REQUEST_RECEIVED', title: 'New intake request', body: '{project}: "{title}" arrived in intake.' },
     PM_INTAKE_REQUEST_WOKEN: { type: 'PM_INTAKE_REQUEST_WOKEN', title: 'Snoozed request is back', body: '{project}: "{title}" is back in intake.' },
     // Timesheets (A20a): the week's Monday and who, never the explanation.

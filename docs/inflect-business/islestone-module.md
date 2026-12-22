@@ -3062,18 +3062,48 @@ the browser):
   read the page is recorded. Islestone marks a mention seen at each store; here
   only when the content projected, so a mention in a refused store is not lost.
 - **What follows**: the mentioned watch the page and hear "{who} mentioned you on
-  "{page}"", once a day per page, with an email at once by default
+  "{page}"", once a day per page (from A26b, per comment too), with an email at once by default
   (`PM_PAGE_MENTIONED`; the Inbox and the digest drop it for somebody who may no
   longer read the page). Never the text. 5 of the module's 21 bell types wait.
 - **Watching** (`GET/PUT/DELETE /pm/pages/:id/watch`): the creator watches, and
-  the migration made the creators of the pages that existed watch them. Nothing
-  rings a watcher until comments (A26b).
+  the migration made the creators of the pages that existed watch them. A
+  comment rings them (A26b).
 - **A work item links a page** (`WorkItemLink` type `PAGE`, the page's id): its
   current title, or "No access"; a page the caller cannot read is a 404.
 - The scale seed names items on about 30 % of its pages; the three reads are
   plan-checked at Islestone's budgets.
 - **Tests.** `tests/integration/pm-page-mentions.test.ts` (with the collaboration
   server running), `tests/unit/pm/collab/attribution.test.ts`.
+
+As built (A26b, comments on a page, on the server; Islestone's 4.1d, its
+decisions 355, 356 and 364):
+- **A page's comment is a `PmComment` whose parent is a page** (migration
+  `20270109110000_pm_page_comments`; one parent, by CHECK), so its text is an
+  item comment's: item text, sanitised, both columns encrypted. An item's
+  comment never replies, anchors or resolves.
+- **An anchor is two Yjs relative positions**, never the anchored text: base64,
+  at most 512 characters each, on a root only, all by CHECK. The browser (A26c)
+  reads them against the live document; one it cannot place is shown as a
+  comment on text that is gone, never dropped.
+- **Replies are one level deep** (a trigger, and the key keeps a reply on its
+  root's page), at most 200 a conversation. Anyone who may comment resolves and
+  reopens a root. The author edits; the author, or one who administers the
+  module (audited `COMMENT_MODERATED`), deletes, a root with its replies.
+- **Routes**: `GET/POST /pm/pages/:id/comments`, `PATCH/DELETE …/:commentId`,
+  `PUT …/:commentId/resolution`; read under `pm_pages.view`, written under
+  `pm_pages.comment`, which a Viewer lacks. 1,000 comments a read, and whether
+  there are more. An archived project's pages take none (409).
+- **What follows**: mentions as on an item, for people who may read the page;
+  the commenter and the mentioned watch it. The page's other watchers hear
+  "{who} commented on "{page}"" (or replied), in the bell and the daily digest,
+  never at once by email (`PM_PAGE_COMMENTED`). A mention's bell and email are
+  once a day per source, as on an item, where Islestone's are once a day per
+  page; so a second comment naming somebody the same day still tells them.
+  Each write tells the open page through its `comments` notice. 4 of the
+  module's 21 bell types wait.
+- **Not here.** Files on a comment (A32), its search text (A27), automation
+  events (A35).
+- **Tests.** `tests/integration/pm-page-comments.test.ts`.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
