@@ -17,14 +17,14 @@
  *     dropped, withdraws sign-offs whose section changed (said first) and carries the
  *     rest;
  *   - a check that asks for evidence cannot pass or fail without an available file, so
- *     until A31b gives a result files its record waits (`evidenceOf`);
+ *     its record waits (the files themselves: `pm-checklist-evidence.test.ts`, A32d);
  *   - its PDF is drawn once it is completed, and each export is recorded (A33d);
  *   - a removed member's name leaves the sign-offs they had not signed;
  *   - every write is audited, never with a remark, and the chain verifies;
  *   - the purge of a deleted workspace takes signed and completed records with it.
  *
  * Islestone's `tests/integration/checklist-records.test.ts` (4.5b), same licensor; its
- * owner decisions 466 to 480. Its evidence cases come with A31b, its bells with the
+ * owner decisions 466 to 480. Its evidence cases are `pm-checklist-evidence.test.ts`, its bells come with the
  * notices' own part.
  */
 import type { PrismaClient } from '@prisma/client';
@@ -248,7 +248,7 @@ describeFn('the PM checklist records', () => {
         });
 
         it('a check that asks for evidence waits for a file, unless it is not applicable', async () => {
-            // Files on a result come with A31b: until then a Pass or a Fail keeps its gap.
+            // Without a file a Pass or a Fail keeps its gap (`pm-checklist-evidence.test.ts` attaches one).
             const c = (await createChecklist(member, projectId, { name: 'Evidence', sections: [{ title: 'A', signOffRequired: true, checks: [{ title: 'Photo of the lock', evidenceRequired: true }] }] })).checklist;
             const own = await startChecklistRecord(member, { checklistId: c.id, projectId, signers: askSigner(c, signer.userId) });
             const photo = checkOf(own, 'Photo of the lock');

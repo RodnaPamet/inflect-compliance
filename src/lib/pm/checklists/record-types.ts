@@ -27,8 +27,8 @@ export const ITEM_RECORDS_TAKE = 50;
 export type ResultGap = 'NEEDS_NEW_ANSWER' | 'WORK_ITEM_REQUIRED' | 'EVIDENCE_REQUIRED' | 'EVIDENCE_CHECKING' | 'EVIDENCE_HELD';
 
 /**
- * A result's evidence, counted by what the file check says. No file joins a result
- * until attachments do (Islestone module A31b), so every count is 0 until then.
+ * A result's evidence, counted by what the file check says (its files are
+ * attachments of the result, Islestone module A32d).
  */
 export interface EvidenceCounts {
     available: number;
