@@ -1199,6 +1199,15 @@ api	pm/labels	POST	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/members	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/move	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/deleted	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/search	GET	REFUSE	REFUSE	REFUSE
 api	pm/project-templates	GET	REFUSE	REFUSE	REFUSE
 api	pm/project-templates	POST	REFUSE	REFUSE	REFUSE
 api	pm/project-templates/[templateId]	PATCH	REFUSE	REFUSE	REFUSE

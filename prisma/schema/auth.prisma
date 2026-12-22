@@ -550,6 +550,9 @@ model Tenant {
   // A14: working calendars.
   pmWorkingCalendars        WorkingCalendar[]
   pmWorkingCalendarHolidays WorkingCalendarHoliday[]
+  // A24: pages and their content.
+  pmPages        Page[]
+  pmPageContents PageContent[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
