@@ -23,10 +23,10 @@
  * (`remindReviewsDue`).
  *
  * Each person's own choice, under the workspace's settings, is asked by the
- * writer (A12e). An assignment, "waiting on" and a mention are also emailed,
- * in the same transaction as their bells, to whoever takes that type at once
- * (`mailPmNotices`); a choice of the digest leaves the bell to it. A review's
- * bells are in the app only.
+ * writer (A12e). An assignment, "waiting on", a mention, a review asked of
+ * somebody and an item returned are also emailed, in the same transaction as
+ * their bells, to whoever takes that type at once (`mailPmNotices`); a choice
+ * of the digest leaves the bell to it.
  */
 import { epochDayToDate, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { bellKeys } from '@/app-layer/domain/pm/bell-key';
@@ -226,7 +226,11 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
             if (e.kind === 'PM_WORK_ITEM_REVIEW') {
                 const params = { label, ...e.params, ...(e.byUserId === undefined ? {} : { who: contacts.get(e.byUserId ?? '')?.name ?? SOMEBODY }) };
                 for (const userId of e.userIds) {
-                    if (reachable.has(userId)) bells.push({ kind: e.sentence, userId, params, linkUrl, dedupeKey: `${ctx.tenantId}:${e.sentence}:${e.about}:${userId}` });
+                    if (!reachable.has(userId)) continue;
+                    bells.push({ kind: e.sentence, userId, params, linkUrl, dedupeKey: bellKeys.review(ctx.tenantId, e.sentence, item.id, e.about, userId) });
+                    // A step left with nobody and a completion are in the bell only (Islestone's decision 161).
+                    if (e.sentence !== 'PM_WORK_ITEM_REVIEW_REQUESTED' && e.sentence !== 'PM_WORK_ITEM_REVIEW_RETURNED') continue;
+                    mails.push({ kind: e.sentence, ...mailed, userId, who: contacts.get(e.byUserId ?? '')?.name ?? null, step: { id: e.about, name: e.params.step! } });
                 }
                 continue;
             }
@@ -322,9 +326,9 @@ export async function remindReviewsDue(db: PrismaTx, ctx: RequestContext, due: R
         .filter((d) => reachable.has(d.row.userId))
         .map(({ row, window }): PmBell => {
             const { label, linkUrl } = itemWords(row.workItem, slug);
-            return { kind: REVIEW_DUE_KINDS[window], userId: row.userId, params: { label, step: row.step.name }, linkUrl, dedupeKey: `${ctx.tenantId}:PM_WORK_ITEM_REVIEW_DUE:${window}:${row.stepId}:${row.userId}` };
+            return { kind: REVIEW_DUE_KINDS[window], userId: row.userId, params: { label, step: row.step.name }, linkUrl, dedupeKey: bellKeys.reviewDue(ctx.tenantId, window, row.workItem.id, row.stepId, row.userId) };
         });
-    return writePmBells(db, ctx.tenantId, bells);
+    return (await writePmBells(db, ctx.tenantId, bells)).count;
 }
 
 // ─── Intake ───────────────────────────────────────────────────────────────
