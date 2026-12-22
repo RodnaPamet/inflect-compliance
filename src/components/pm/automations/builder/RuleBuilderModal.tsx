@@ -28,6 +28,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import type { BuilderTarget } from '../RulesView';
 import { keyWords } from '../rule-words';
 import { automationRefusal, useAutomationWrites } from '../use-automations';
+import { MANAGES_WEBHOOKS } from '../use-rule-names';
 import { ActionFields } from './ActionFields';
 import { closing } from './closing';
 import { ConditionsFields } from './ConditionsFields';
@@ -113,7 +114,7 @@ export function RuleBuilderModal({ target, rules, heldKeys, onClose, onSaved }: 
                         </section>
                         <TriggerFields draft={draft} setDraft={setDraft} opts={opts} />
                         {itemTrigger && <ConditionsFields key={draft.triggerEvent} initial={draft.conditions} onChange={setConditions} />}
-                        <ActionFields draft={draft} setDraft={setDraft} opts={opts} itemTrigger={itemTrigger} />
+                        <ActionFields draft={draft} setDraft={setDraft} opts={opts} itemTrigger={itemTrigger} webhooks={heldKeys.includes(MANAGES_WEBHOOKS)} />
                         <section aria-labelledby="pm-automation-after" className="space-y-default">
                             <Heading level={3} as="h2" id="pm-automation-after">
                                 {t('after')}
