@@ -41,9 +41,10 @@ model ErpBankAccount {
   createdByUserId    String
   createdAt          DateTime  @default(now())
 
-  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   statements ErpBankStatement[]
   movements  ErpBankMovement[]
+  feeds      ErpBankFeedConnection[]
 
   @@index([tenantId, bookId, accountStatus])
   @@index([tenantId, bankIdentifierHash])
@@ -113,9 +114,10 @@ model ErpBankStatement {
   importedByUserId String
   createdAt        DateTime @default(now())
 
-  tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  account ErpBankAccount         @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
-  lines   ErpBankStatementLine[]
+  tenant      Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account     ErpBankAccount          @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
+  lines       ErpBankStatementLine[]
+  checkpoints ErpBankFeedCheckpoint[]
 
   @@unique([tenantId, bankAccountId, statementKey])
   @@unique([tenantId, bankAccountId, contentHash])
@@ -206,5 +208,91 @@ model ErpBankMovement {
   @@index([bankAccountId])
   @@index([tenantId, bankAccountId, bookingDay])
   @@index([tenantId, bookId, bookingDay])
+  @@schema("public")
+}
+
+/// Read access to one bank account at a provider, under a recorded consent:
+/// what may be read, who agreed, the bank's consent reference and the day it
+/// ends. It reads and nothing else: no payment, no credential of the bank's.
+/// The grant token is encrypted and nulled when the consent is revoked, which
+/// is final. The cursor moves only with the page it read, in one transaction.
+model ErpBankFeedConnection {
+  id                String    @id @default(cuid())
+  tenantId          String
+  /// Plain id of the book.
+  bookId            String
+  bankAccountId     String
+  /// `SYNTHETIC`: a real provider is a new sub-processor with its own notice.
+  feedProvider      String
+  /// The provider's grant token (encrypted); NULL once revoked.
+  feedGrantToken    String?
+  /// `TRANSACTIONS_READ`, the only scope there is.
+  consentScope      String
+  /// The bank's or provider's reference for the consent.
+  consentReference  String
+  consentedByUserId String
+  consentedAt       DateTime  @default(now())
+  consentExpiresOn  DateTime  @db.Date
+  /// Where the next read resumes; NULL reads from the start.
+  syncCursor        String?
+  /// Moves when a person rolls the cursor back, pauses or resumes, so a read
+  /// in flight across it writes nothing.
+  syncEpoch         Int       @default(1)
+  lastSyncAt        DateTime?
+  lastSyncOutcome   String?
+  /// The last read that ended with every page verified.
+  lastSuccessAt     DateTime?
+  /// Plain id of the checkpoint whose opening balance did not follow, while
+  /// nobody has settled it.
+  gapCheckpointId   String?
+  pausedAt          DateTime?
+  pausedByUserId    String?
+  revokedAt         DateTime?
+  revokedByUserId   String?
+  /// `BY_PERSON` or `BY_PROVIDER`.
+  revocationCode    String?
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant      Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account     ErpBankAccount          @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
+  checkpoints ErpBankFeedCheckpoint[]
+
+  @@index([tenantId, bookId, createdAt])
+  @@index([bankAccountId])
+  @@schema("public")
+}
+
+/// One page a feed read: the statement it became, the cursor after it, and
+/// whether its opening balance followed what was read before (verified). A
+/// cursor is rolled back only to a verified or accepted checkpoint; the
+/// statements after it stay.
+model ErpBankFeedCheckpoint {
+  id               String    @id @default(cuid())
+  tenantId         String
+  connectionId     String
+  /// 1, 2, … per connection.
+  sequence         Int
+  cursorAfter      String
+  statementId      String
+  throughDay       DateTime  @db.Date
+  closingMinor     Int
+  verified         Boolean
+  /// The opening balance less the closing one before it, on a gap.
+  gapMinor         Int?
+  /// Who accepted the gap as it is, once.
+  acceptedAt       DateTime?
+  acceptedByUserId String?
+  /// The cursor was rolled back to before it.
+  rolledBackAt     DateTime?
+  createdAt        DateTime  @default(now())
+
+  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection ErpBankFeedConnection @relation(fields: [connectionId], references: [id], onDelete: NoAction)
+  statement  ErpBankStatement      @relation(fields: [statementId], references: [id], onDelete: NoAction)
+
+  @@unique([connectionId, sequence])
+  @@index([tenantId, connectionId])
+  @@index([statementId])
   @@schema("public")
 }

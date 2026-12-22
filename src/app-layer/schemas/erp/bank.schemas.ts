@@ -80,3 +80,13 @@ export const ErpBankStatementQuery = z
     .strict();
 
 export const ErpBankLineDecisionBody = z.object({ decision: z.enum(['SAME', 'DISTINCT']), movementId: id.optional() }).strict();
+
+export const ErpBankFeedBody = z.object({ provider: z.enum(['SYNTHETIC']), consentReference: z.string().min(1).max(120), consentExpiresOn: day }).strict();
+
+export const ErpBankFeedPauseBody = z.object({ expectedVersion: version, paused: z.boolean() }).strict();
+
+export const ErpBankFeedRevokeBody = z.object({ expectedVersion: version }).strict();
+
+export const ErpBankFeedSettleBody = z
+    .object({ expectedVersion: version, action: z.enum(['ROLL_BACK', 'ACCEPT_GAP']), checkpointId: id.nullable().optional() })
+    .strict();

@@ -804,6 +804,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpBankMovement:
         'usecases/erp/bank-statements.ts reads one account\'s transactions around a statement\'s days (equality on tenantId ' +
         'and bankAccountId, a bookingDay range), served by [tenantId, bankAccountId, bookingDay].',
+    ErpBankFeedConnection:
+        'usecases/erp/bank-feeds.ts lists one book\'s feeds (equality on tenantId and bookId, take 100), served by ' +
+        '[tenantId, bookId, createdAt].',
+    ErpBankFeedCheckpoint:
+        'usecases/erp/bank-feeds.ts reads one feed\'s newest checkpoints (connectionId, ORDER BY sequence DESC, take 50), ' +
+        'served by the unique [connectionId, sequence].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

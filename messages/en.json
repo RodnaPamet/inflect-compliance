@@ -21871,7 +21871,15 @@
       "ERP_BANK_PROFILE_SAVED": "Statement mapping profile saved",
       "ERP_BANK_PROFILE_ARCHIVED": "Statement mapping profile archived",
       "ERP_BANK_STATEMENT_IMPORTED": "Bank statement imported",
-      "ERP_BANK_LINE_DECIDED": "Bank statement line decided"
+      "ERP_BANK_LINE_DECIDED": "Bank statement line decided",
+      "ERP_BANK_FEED_CONNECTED": "Bank feed connected",
+      "ERP_BANK_FEED_READ": "Bank feed read",
+      "ERP_BANK_FEED_PAUSED": "Bank feed paused",
+      "ERP_BANK_FEED_RESUMED": "Bank feed resumed",
+      "ERP_BANK_FEED_REVOKED": "Bank feed consent revoked",
+      "ERP_BANK_FEED_GAP_FOUND": "Gap found in a bank feed",
+      "ERP_BANK_FEED_GAP_ACCEPTED": "Gap in a bank feed accepted",
+      "ERP_BANK_FEED_ROLLED_BACK": "Bank feed rolled back to a checkpoint"
     },
     "entity": {
       "access_review": "Access review",
@@ -22353,7 +22361,9 @@
       "erp_bank_statement_profile": "Statement mapping profile",
       "erp_bank_statement": "Bank statement",
       "erp_bank_statement_line": "Bank statement line",
-      "erp_bank_movement": "Bank transaction"
+      "erp_bank_movement": "Bank transaction",
+      "erp_bank_feed_connection": "Bank feed",
+      "erp_bank_feed_checkpoint": "Bank feed checkpoint"
     }
   },
   "workspaceText": {

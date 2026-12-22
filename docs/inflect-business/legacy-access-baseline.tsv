@@ -1039,9 +1039,15 @@ api	erp/accounts/[accountId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/accounts/[accountId]/ledger	GET	REFUSE	REFUSE	REFUSE
 api	erp/allocations/[allocationId]/reverse	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-accounts/[bankAccountId]	PATCH	REFUSE	REFUSE	REFUSE
+api	erp/bank-accounts/[bankAccountId]/feed	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-accounts/[bankAccountId]/review-lines	GET	REFUSE	REFUSE	REFUSE
 api	erp/bank-accounts/[bankAccountId]/statements	GET	REFUSE	REFUSE	REFUSE
 api	erp/bank-accounts/[bankAccountId]/statements	POST	REFUSE	REFUSE	REFUSE
+api	erp/bank-feeds/[feedId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/bank-feeds/[feedId]/pause	POST	REFUSE	REFUSE	REFUSE
+api	erp/bank-feeds/[feedId]/read	POST	REFUSE	REFUSE	REFUSE
+api	erp/bank-feeds/[feedId]/revoke	POST	REFUSE	REFUSE	REFUSE
+api	erp/bank-feeds/[feedId]/settle	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-lines/[lineId]/decision	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-profiles/[profileId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/bank-statements/[statementId]	GET	REFUSE	REFUSE	REFUSE
@@ -1054,6 +1060,7 @@ api	erp/books/[bookId]/aging	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/allocations	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/bank-accounts	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/bank-accounts	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/bank-feeds	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/bank-profiles	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/bank-profiles	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/dimension-values	GET	REFUSE	REFUSE	REFUSE

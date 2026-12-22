@@ -162,11 +162,16 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // P20.1: a bank statement is a primary accounting document. The account,
     // the statements, their lines and the transactions they carry cascade only
     // from the tenant and from each other; how a file is read
-    // (`ErpBankStatementProfile`) is configuration and purged.
+    // (`ErpBankStatementProfile`) is configuration and purged. A feed's consent
+    // and checkpoints (P20.1b) are how a statement was obtained: the consent's
+    // reference, its days and what each read verified. The token is cleared
+    // when the consent is revoked.
     'ErpBankAccount',
     'ErpBankStatement',
     'ErpBankStatementLine',
     'ErpBankMovement',
+    'ErpBankFeedConnection',
+    'ErpBankFeedCheckpoint',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

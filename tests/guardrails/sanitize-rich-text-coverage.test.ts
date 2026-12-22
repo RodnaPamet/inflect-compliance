@@ -326,6 +326,9 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    ErpBankFeedConnection:
+        'The token a bank feed\'s consent gave (Inflect Business P20.1b): an opaque provider credential no ' +
+        'person types and no screen shows, never free text.',
     ErpBankAccount:
         'An IBAN or local account number (Inflect Business P20.1), reduced to capitals and digits by ' +
         'normaliseBankIdentifier in usecases/erp/bank-accounts.ts before it is stored, never free text.',

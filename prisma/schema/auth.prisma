@@ -457,6 +457,8 @@ model Tenant {
   erpBankStatements             ErpBankStatement[]
   erpBankStatementLines         ErpBankStatementLine[]
   erpBankMovements              ErpBankMovement[]
+  erpBankFeedConnections        ErpBankFeedConnection[]
+  erpBankFeedCheckpoints        ErpBankFeedCheckpoint[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]

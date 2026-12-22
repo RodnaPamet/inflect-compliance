@@ -21871,7 +21871,15 @@
       "ERP_BANK_PROFILE_SAVED": "Запазен профил за четене на извлечения",
       "ERP_BANK_PROFILE_ARCHIVED": "Архивиран профил за четене на извлечения",
       "ERP_BANK_STATEMENT_IMPORTED": "Импортирано банково извлечение",
-      "ERP_BANK_LINE_DECIDED": "Решение по ред от банково извлечение"
+      "ERP_BANK_LINE_DECIDED": "Решение по ред от банково извлечение",
+      "ERP_BANK_FEED_CONNECTED": "Свързан банков канал",
+      "ERP_BANK_FEED_READ": "Прочетен банков канал",
+      "ERP_BANK_FEED_PAUSED": "Спрян банков канал",
+      "ERP_BANK_FEED_RESUMED": "Възобновен банков канал",
+      "ERP_BANK_FEED_REVOKED": "Оттеглено съгласие за банков канал",
+      "ERP_BANK_FEED_GAP_FOUND": "Открита липса в банков канал",
+      "ERP_BANK_FEED_GAP_ACCEPTED": "Приета липса в банков канал",
+      "ERP_BANK_FEED_ROLLED_BACK": "Банков канал върнат до контролна точка"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22353,7 +22361,9 @@
       "erp_bank_statement_profile": "Профил за четене на извлечения",
       "erp_bank_statement": "Банково извлечение",
       "erp_bank_statement_line": "Ред от банково извлечение",
-      "erp_bank_movement": "Банкова транзакция"
+      "erp_bank_movement": "Банкова транзакция",
+      "erp_bank_feed_connection": "Банков канал",
+      "erp_bank_feed_checkpoint": "Контролна точка на банков канал"
     }
   },
   "workspaceText": {

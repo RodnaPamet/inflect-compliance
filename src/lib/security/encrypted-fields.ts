@@ -842,6 +842,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // from every other model's columns, as above.
     ErpBankAccount: ['bankIdentifier'],
     ErpBankStatementLine: ['bankNarrative', 'payerText', 'payerIdentifier', 'originalLineText'],
+    // P20.1b — the token a bank feed's consent gave.
+    ErpBankFeedConnection: ['feedGrantToken'],
     // The PM module's work core (Islestone; module map, A1): a work item's
     // description and an item comment's body, each a plain-text projection
     // beside its item-text document (Islestone's decision 369), written
