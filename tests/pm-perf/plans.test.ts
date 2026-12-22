@@ -36,6 +36,7 @@ import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryReposi
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
 import { resolveWorkingCalendars } from '@/app-layer/usecases/pm/working-calendar';
 import { addDays, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
@@ -46,6 +47,7 @@ import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/Pa
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { ROADMAP_PROJECT_LIMIT } from '@/lib/pm/goals/roadmap';
+import { CALENDAR_ITEM_LIMIT } from '@/lib/pm/work-items/calendar';
 import { TIMELINE_CONTEXT_LIMIT, TIMELINE_ITEM_LIMIT } from '@/lib/pm/work-items/timeline';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { dueDatesRemindedOn } from '@/app-layer/domain/pm/work-item-due';
@@ -97,6 +99,12 @@ const list = (filters: WorkItemFilters, order: ListSort = 'manual'): Runner => a
 const open = 'BACKLOG,UNSTARTED,STARTED';
 
 let w: PerfWorld;
+
+/** The 42 days around today, date-only: the window the calendar first asks for (A17). */
+function monthGrid(): { from: Date; to: Date } {
+    const today = Math.floor(Date.now() / 86_400_000) * 86_400_000;
+    return { from: new Date(today - 14 * 86_400_000), to: new Date(today + 27 * 86_400_000) };
+}
 
 /** One runner per listed query, by name. */
 const RUNNERS: Record<string, Runner> = {
@@ -193,6 +201,18 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemRepository.timelineContextRows(db, c, v, rows.slice(0, context).map((r) => r.id), TIMELINE_CONTEXT_LIMIT);
     },
     'timeline: what an item pushes': (db, c) => WorkItemRelationRepository.liveBlocksReach(db, c, w.blockingId, w.blockedIds),
+    // A17: a month grid around today (42 days), as the calendar view first reads it.
+    'calendar: workspace, a month grid': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await WorkItemRepository.listForCalendar(db, c, v, {}, { ...monthGrid(), take: CALENDAR_ITEM_LIMIT + 1 });
+        await WorkItemRepository.countForCalendar(db, c, v, {}, monthGrid());
+        return WorkItemRepository.countWithoutDueDate(db, c, v, {});
+    },
+    'calendar: project, a month grid': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await WorkItemRepository.listForCalendar(db, c, v, { projectId: w.projectId }, { ...monthGrid(), take: CALENDAR_ITEM_LIMIT + 1 });
+        return WorkItemRepository.countWithoutDueDate(db, c, v, { projectId: w.projectId });
+    },
     'timeline: working calendars': async (db, c) => {
         await resolveWorkingCalendars(db, c, [w.teamId]);
         return resolveWorkingCalendars(db, c);
@@ -343,6 +363,19 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
         expect(context).toBeGreaterThan(0);
         const statements = plans.filter((p) => /\bpm"?\."/.test(p.query)).length;
         expect(statements).toBeGreaterThanOrEqual(6);
+        expect(statements).toBeLessThanOrEqual(8);
+    });
+
+    // Islestone counts the calendar's statements the same way (its 3.3a).
+    it("the calendar's read asks the module's tables at most 8 statements", async () => {
+        const { from, to } = monthGrid();
+        let items = 0;
+        const plans = await capturePlans(async () => {
+            items = (await getWorkItemCalendar(ctx, { projectId: w.projectId, from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) })).items.length;
+        });
+        expect(items).toBeGreaterThan(0);
+        const statements = plans.filter((p) => /\bpm"?\."/.test(p.query)).length;
+        expect(statements).toBeGreaterThanOrEqual(5);
         expect(statements).toBeLessThanOrEqual(8);
     });
 
