@@ -110,6 +110,7 @@ import { IntakeSettings } from '@/components/pm/settings/IntakeSettings';
 import type { IntakeFormDefinition } from '@/lib/pm/intake/form-definition';
 import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import type { IntakeAffordances, IntakeBlockedSenderView, IntakeFormData, ProjectIntakeSettings } from '@/lib/pm/intake/types';
+import type { RecipientListData } from '@/lib/pm/recipient-lists/types';
 
 const MANAGE: IntakeAffordances = { view: true, triage: true, createItems: true, manage: true };
 const READ_ONLY: IntakeAffordances = { view: true, triage: false, createItems: false, manage: false };
@@ -154,8 +155,10 @@ function readsFor(forms: IntakeFormData[] = [FORM, DRAFT]) {
         '/pm/members': [{ id: 'u-ana', name: 'Ana', email: 'ana@example.com' }],
         '/pm/projects/p-1/custom-fields': [{ id: 'cf-env', name: 'Environment', type: 'TEXT' }],
         '/pm/intake/blocked-senders': [],
+        '/pm/recipient-lists?usable=1': [LIST('l-ws', 'Leads', null), LIST('l-own', 'Desk', 'p-1'), LIST('l-other', 'Harbour desk', 'p-2')],
     });
 }
+const LIST = (id: string, name: string, projectId: string | null): RecipientListData => ({ id, projectId, name, description: null, archived: false, memberUserIds: [], createdAt: '2027-01-04T09:00:00.000Z', updatedAt: '2027-01-04T09:00:00.000Z' });
 
 /** Close the undo toast's window: the DELETE is sent from inside it. */
 async function closeUndoWindow() {
@@ -200,6 +203,19 @@ describe('settings → Intake', () => {
         await userEvent.click(await screen.findByRole('switch', { name: 'Harbour takes requests' }));
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PUT', '/api/t/acme/pm/projects/p-2/intake', { enabled: true }, {}));
         expect(mockToasts).toContainEqual({ kind: 'success', message: 'Saved the intake of Harbour.' });
+    });
+
+    it("names one recipient list beside the notify list: the workspace's or the project's, never another project's (A12g2)", async () => {
+        readsFor();
+        mockSend.mockResolvedValue({});
+        renderPage(<IntakeSettings affordances={MANAGE} />);
+        const picker = await screen.findByRole('combobox', { name: 'Recipient list for Islands' });
+        expect(picker).toHaveTextContent('No recipient list');
+        await userEvent.click(picker);
+        expect(await screen.findByRole('option', { name: 'Leads (workspace)' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'Harbour desk' })).toBeNull();
+        await userEvent.click(screen.getByRole('option', { name: 'Desk' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PUT', '/api/t/acme/pm/projects/p-1/intake', { enabled: true, recipientListId: 'l-own' }, {}));
     });
 
     it('publishes, unpublishes and archives a form on its version', async () => {
