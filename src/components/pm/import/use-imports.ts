@@ -2,7 +2,7 @@
 
 /**
  * The PM module's settings → Import, its reads and writes (Islestone module
- * A39b, Jira's part A39e; Islestone's `use-imports.ts`, sub-phases 5.5a and
+ * A39b, Jira's part A39e, Linear's A40b; Islestone's `use-imports.ts`, sub-phases 5.5a and
  * 5.5b, same licensor). Reads go
  * through the tenant SWR cache at the routes' own paths; an import in progress
  * is read again every five seconds while its page is open (its decision 731),
@@ -17,6 +17,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend, pmSendFile } from '@/lib/pm/data/api-client';
 import type { CsvMapping } from '@/lib/pm/import/csv-mapping';
 import type { JiraMapping } from '@/lib/pm/import/jira-mapping';
+import type { LinearMapping } from '@/lib/pm/import/linear-mapping';
 import type { ImportPersonDto, ImportSourceDto, WorkImportDto, WorkImportListItem, WorkImportStatusValue } from '@/lib/pm/import/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
@@ -79,9 +80,9 @@ export function useImportWrites(id: string) {
         },
         [apiUrl, id, mutate],
     );
-    /** `fresh`: a new dry run that reads Jira again, not the copy the last one kept. */
+    /** `fresh`: a new dry run that reads the source again, not the copy the last one kept. */
     const act = useCallback((which: ImportAct, version: number, body?: { fresh: true }) => write('POST', which, body, version), [write]);
-    const saveMapping = useCallback((mapping: CsvMapping | JiraMapping, version: number) => write('PUT', 'mapping', mapping, version), [write]);
+    const saveMapping = useCallback((mapping: CsvMapping | JiraMapping | LinearMapping, version: number) => write('PUT', 'mapping', mapping, version), [write]);
     const undo = useCallback((confirmation: string, version: number) => write('POST', 'undo', { confirmation }, version), [write]);
     const savePeople = useCallback(
         async (people: Array<{ sourceUserId: string; userId: string | null }>, version: number) => {
@@ -108,26 +109,30 @@ export function useCsvUpload() {
     );
 }
 
-/** The connected Jira sites; read only for a person who may import. */
+/** The connected Jira sites and Linear workspaces; read only for a person who may import. */
 export const useImportSources = () => useTenantSWR<{ sources: ImportSourceDto[] }>(IMPORT_PATHS.sources);
 
-/** A connected site's projects, asked of Jira when the dialog opens and not again while it is open. */
+/** A connected site's projects, or a workspace's teams, asked of the source when the dialog opens and not again while it is open. */
 export const useSourceProjects = (sourceId: string) =>
     useTenantSWR<{ projects: Array<{ id: string; key: string; name: string }> }>(IMPORT_PATHS.catalogue(sourceId), { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false });
 
-export function useJiraWrites() {
+/** What a source is connected with, and what an import of it names. */
+type ConnectInput = { kind: 'JIRA'; site: string; email: string; token: string; label?: string } | { kind: 'LINEAR'; token: string; label?: string };
+type SourceImportInput = { sourceId: string; previousImportId?: string } & ({ projectKey: string; jql: string | null } | { teamId: string });
+
+export function useSourceWrites() {
     const apiUrl = useTenantApiUrl();
     const { mutate } = useSWRConfig();
     const connect = useCallback(
-        async (input: { site: string; email: string; token: string; label?: string }) => {
-            const made = await pmSend<ImportSourceDto>('POST', apiUrl(IMPORT_PATHS.sources), { kind: 'JIRA', ...input });
+        async (input: ConnectInput) => {
+            const made = await pmSend<ImportSourceDto>('POST', apiUrl(IMPORT_PATHS.sources), input);
             await mutate(apiUrl(IMPORT_PATHS.sources));
             return made;
         },
         [apiUrl, mutate],
     );
     const createImport = useCallback(
-        async (input: { sourceId: string; projectKey: string; jql: string | null; previousImportId?: string }) => {
+        async (input: SourceImportInput) => {
             const created = await pmSend<WorkImportDto>('POST', apiUrl(IMPORT_PATHS.list), input);
             await mutate(apiUrl(IMPORT_PATHS.list));
             return created;

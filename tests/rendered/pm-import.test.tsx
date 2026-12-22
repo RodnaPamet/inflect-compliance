@@ -10,7 +10,8 @@
  * the project's key prefix, typed. For Jira (A39e, sub-phase 5.5b): the connected
  * sites with never more of a token than its last four characters, a project
  * chosen from one, its mapping, reading Jira again, importing again, and an
- * item's imported history.
+ * item's imported history. For Linear (A40b): the same of a workspace and its team,
+ * in Linear's own words, beside Jira's or alone.
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -35,7 +36,7 @@ import { ImportView } from '@/components/pm/import/ImportView';
 import { IMPORT_POLL_MS } from '@/components/pm/import/use-imports';
 import { ImportedChanges } from '@/components/pm/work-items/detail/imported-changes';
 import { getPermissionsForRole } from '@/lib/permissions';
-import type { ImportSourceDto, JiraImportView, WorkImportDto, WorkImportListItem, WorkImportViewer } from '@/lib/pm/import/types';
+import type { ImportSourceDto, JiraImportView, LinearImportView, WorkImportDto, WorkImportListItem, WorkImportViewer } from '@/lib/pm/import/types';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
 const NONE: WorkImportViewer = { setMapping: false, setPeople: false, dryRun: false, import: false, stop: false, resume: false, cancel: false, undo: false, importAgain: false };
@@ -86,11 +87,12 @@ function dto(over: Partial<WorkImportDto> = {}): WorkImportDto {
         project: null,
         undoConfirmation: null,
         jira: null,
+        linear: null,
         viewer: { ...NONE, setMapping: true, setPeople: true, dryRun: true, import: true, cancel: true },
         ...over,
     };
 }
-const ITEM: WorkImportListItem = { id: 'imp1', sourceKind: 'CSV', status: 'COMPLETED', fileName: 'pumps.csv', jira: null, createdAt: '2026-12-17T09:00:00.000Z', completedAt: '2026-12-17T09:05:00.000Z', startedBy: { id: 'u-ada', name: 'Ada' }, created: 2, refused: 1 };
+const ITEM: WorkImportListItem = { id: 'imp1', sourceKind: 'CSV', status: 'COMPLETED', fileName: 'pumps.csv', jira: null, linear: null, createdAt: '2026-12-17T09:00:00.000Z', completedAt: '2026-12-17T09:05:00.000Z', startedBy: { id: 'u-ada', name: 'Ada' }, created: 2, refused: 1 };
 const COMPLETED = dto({
     status: 'COMPLETED',
     version: 9,
@@ -601,6 +603,146 @@ describe('one Jira import', () => {
     });
 });
 
+const WORKSPACE: ImportSourceDto = { ...SOURCE, id: 'src3', kind: 'LINEAR', site: 'linear.app/alpine', label: 'Alpine Linear', credentialHint: 'k7Q2' };
+const LINEAR: LinearImportView = {
+    sourceId: 'src3',
+    sourceRemoved: false,
+    site: 'linear.app/alpine',
+    staging: { issues: 3, done: true },
+    mapping: null,
+    catalogue: {
+        team: { id: 'team-alp', key: 'ALP', name: 'Alpine line' },
+        statuses: [
+            { id: 's1', name: 'Todo', type: 'unstarted' },
+            { id: 's2', name: 'Done', type: 'completed' },
+            { id: 's3', name: 'Parked', type: 'paused' },
+        ],
+        timeZone: 'Europe/Sofia',
+        initiatives: 1,
+    },
+};
+const linearDto = (over: Partial<WorkImportDto> = {}, linear: Partial<LinearImportView> = {}) => dto({ sourceKind: 'LINEAR', file: null, sample: [], columnValues: {}, suggested: [], mapping: null, linear: { ...LINEAR, ...linear }, ...over });
+
+describe('settings, Import, the connected Linear workspaces', () => {
+    it('lists them apart from the Jira sites, and connects one with its API key alone', async () => {
+        const calls = installFetch({ ...NO_IMPORTS, 'GET /pm/import-sources': { body: { sources: [SOURCE, WORKSPACE] } }, 'POST /pm/import-sources': { status: 201, body: { ...WORKSPACE, id: 'src4', site: 'linear.app/beta' } } });
+        const { container } = renderPage(<ImportSettings canImport open jiraOpen linearOpen />);
+        const spaces = await region('Connected Linear workspaces');
+        expect(within(spaces).getAllByRole('listitem')).toHaveLength(1);
+        expect(within(spaces).getByText('linear.app/alpine · key ending k7Q2 · connected by Ada · last used never')).toBeInTheDocument();
+        expect(within(await region('Connected Jira sites')).getAllByRole('listitem')).toHaveLength(1);
+        expect(await axe(container)).toHaveNoViolations();
+        fireEvent.click(within(spaces).getByRole('button', { name: 'Connect Linear' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Connect a Linear workspace' });
+        expect(within(dialog).queryByLabelText(/^Account email/)).toBeNull();
+        const key = within(dialog).getByLabelText(/^API key/);
+        expect(key).toHaveAttribute('type', 'password');
+        fireEvent.change(key, { target: { value: 'linear-key-1234' } }); // pragma: allowlist secret
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+        expect(await screen.findByText('Connected linear.app/beta.')).toBeInTheDocument();
+        expect(writes(calls).map((c) => c.body)).toEqual([{ kind: 'LINEAR', token: 'linear-key-1234' }]); // pragma: allowlist secret
+    });
+
+    it("starts an import of one of the workspace's teams, named by its id, and opens it", async () => {
+        const user = userEvent.setup();
+        const calls = installFetch({
+            ...NO_IMPORTS,
+            'GET /pm/import-sources': { body: { sources: [WORKSPACE] } },
+            'GET /pm/import-sources/src3/catalogue': { body: { projects: [{ id: 'team-alp', key: 'ALP', name: 'Alpine line' }] } },
+            'POST /pm/imports': { status: 201, body: linearDto({ id: 'imp9', status: 'MAPPING' }) },
+        });
+        renderPage(<ImportSettings canImport open linearOpen />);
+        await user.click(within(await region('Connected Linear workspaces')).getByRole('button', { name: 'Import from Linear' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Import from Alpine Linear' });
+        expect(within(dialog).queryByLabelText(/^JQL filter/)).toBeNull();
+        await user.click(within(dialog).getByRole('combobox', { name: /^Linear team/ }));
+        await user.click(await screen.findByRole('option', { name: 'ALP · Alpine line' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
+        await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/t/acme/admin/pm/import/imp9'));
+        expect(writes(calls).map((c) => c.body)).toEqual([{ sourceId: 'src3', teamId: 'team-alp' }]);
+    });
+
+    it("shows only the removal while Linear's own switch is closed", async () => {
+        installFetch({ ...NO_IMPORTS, 'GET /pm/import-sources': { body: { sources: [WORKSPACE] } } });
+        renderPage(<ImportSettings canImport open jiraOpen />);
+        const spaces = await region('Connected Linear workspaces');
+        expect(within(spaces).getByText(/^Imports from Linear are not switched on/)).toBeInTheDocument();
+        expect(within(spaces).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Remove Alpine Linear']);
+    });
+});
+
+describe('one Linear import', () => {
+    const DRY_RUN = { ...dto().dryRun!, counts: { WORK_ITEM: { CREATED: 3 } }, refused: {}, notes: { CYCLE_ENDED: 1 }, keys: { kept: 3, renumbered: 0 }, changes: 4, notImported: { initiatives: 1, trashed: 2, reactions: 3, external: 1, comments: 0, links: 1 } };
+
+    it('shows the team and what the check found, in its own words, and reads Linear again', async () => {
+        const calls = installFetch({ ...NO_IMPORTS, 'GET /pm/imports/imp1': { body: linearDto({ dryRun: DRY_RUN }) }, 'POST /pm/imports/imp1/dry-run': { status: 202, body: linearDto({ status: 'CHECKING', version: 5, dryRun: null, viewer: NONE }, { staging: { issues: 1, done: false } }) } });
+        const { container } = renderPage(view);
+        expect(await screen.findByRole('heading', { level: 1, name: 'ALP from linear.app/alpine' })).toBeInTheDocument();
+        expect(within(await region('The Linear team')).getByText('linear.app/alpine · ALP · Alpine line')).toBeInTheDocument();
+        await region('Mapping');
+        const check = await region('What the import will do');
+        expect(within(check).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+            'A Linear cycle to be imported has ended since the check: 1',
+            "4 changes from the issues' history kept as imported changes",
+            'Not imported: 1 initiative, 2 issues in the trash, 3 reactions, 1 link to other services, 0 comments past 1,000 an issue, 1 relation of types not imported',
+        ]);
+        expect(await axe(container)).toHaveNoViolations();
+        fireEvent.click(within(check).getByRole('button', { name: 'Read Linear again' }));
+        expect(await screen.findByText('Reading Linear: 1 issue so far…')).toBeInTheDocument();
+        expect(writes(calls)).toMatchObject([{ path: '/pm/imports/imp1/dry-run', ifMatch: '"4"', body: { fresh: true } }]);
+    });
+
+    it('maps its statuses and relations, a type Linear adds later as Linear writes it, and saves them', async () => {
+        const user = userEvent.setup();
+        const calls = installFetch({
+            ...NO_IMPORTS,
+            'GET /pm/teams/team1': { body: { id: 'team1', name: 'Field', workflowStates: [{ id: 'st-new', name: 'Planned', category: 'UNSTARTED', archivedAt: null }, { id: 'st-done', name: 'Done', category: 'DONE', archivedAt: null }] } },
+            'GET /pm/imports/imp1': { body: linearDto({ dryRun: null, status: 'MAPPING' }) },
+            'PUT /pm/imports/imp1/mapping': { body: linearDto({ dryRun: null, version: 5 }) },
+        });
+        renderPage(view);
+        const mapping = await region('Mapping');
+        await user.click(await within(mapping).findByRole('combobox', { name: /^Team/ }));
+        await user.click(await screen.findByRole('option', { name: 'Field' }));
+        await user.click(within(mapping).getByRole('combobox', { name: 'Type for the issues' }));
+        await user.click(await screen.findByRole('option', { name: 'Task' }));
+        expect(await within(mapping).findByRole('combobox', { name: 'What Parked (paused) becomes' })).toBeInTheDocument();
+        await user.click(within(mapping).getByRole('combobox', { name: 'What Todo (To do) becomes' }));
+        await user.click(await screen.findByRole('option', { name: 'Done' }));
+        await user.click(within(mapping).getByRole('combobox', { name: /^What Similar/ }));
+        await user.click(await screen.findByRole('option', { name: 'Relates' }));
+        await user.click(within(mapping).getByRole('button', { name: 'Fill in suggestions' }));
+        await user.click(within(mapping).getByRole('button', { name: 'Save mapping' }));
+        await waitFor(() => expect(writes(calls)).toHaveLength(1));
+        expect(writes(calls)[0]).toMatchObject({
+            path: '/pm/imports/imp1/mapping',
+            body: {
+                kind: 'linear',
+                target: { kind: 'new', teamId: 'team1', name: 'Alpine line', keyPrefix: 'ALP' },
+                statuses: { s1: 'st-done', s2: 'st-done', s3: 'st-new' },
+                defaultTypeId: 'type1',
+                links: { blocks: 'BLOCKS', related: 'RELATES', duplicate: 'RELATES', similar: 'RELATES' },
+            },
+        });
+    });
+
+    it("imports the same team again, names a refused key in Linear's words, and reads in Bulgarian", async () => {
+        const calls = installFetch({ ...NO_IMPORTS, 'GET /pm/imports/imp1': { body: linearDto({ ...COMPLETED, sourceKind: 'LINEAR', file: null, mapping: null, linear: LINEAR }) }, 'POST /pm/imports': { status: 201, body: linearDto({ id: 'imp2' }) } });
+        const { unmount } = renderPage(view);
+        fireEvent.click(await within(await region('What the import did')).findByRole('button', { name: 'Import again' }));
+        await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([{ sourceId: 'src3', teamId: 'team-alp', previousImportId: 'imp1' }]));
+        unmount();
+        mockLocale = 'bg';
+        installFetch({ ...NO_IMPORTS, 'GET /pm/imports/imp1': { body: linearDto({ status: 'FAILED', failureCode: 'SOURCE_REFUSED', dryRun: null }) }, 'GET /pm/import-sources': { body: { sources: [WORKSPACE] } } });
+        const second = renderPage(view);
+        expect(await screen.findByText('Импортирането спря: Linear отказа API ключа')).toBeInTheDocument();
+        await region('Съпоставяне');
+        second.unmount();
+        renderPage(<ImportSettings canImport open linearOpen />);
+        expect(within(await region('Свързани работни пространства в Linear')).getByText('linear.app/alpine · ключ, завършващ на k7Q2 · свързано от Ada · последно използване: никога')).toBeInTheDocument();
+    });
+});
+
 describe("an item's imported history", () => {
     const change = (id: string, field: string) => ({ id, occurredAt: '2026-11-02T10:00:00.000Z', who: 'Ana', field, from: 'Open', to: null, sourceKind: 'JIRA' as const });
 
@@ -615,6 +757,12 @@ describe("an item's imported history", () => {
         expect(await within(history).findByText(/^In Jira: Priority/)).toBeInTheDocument();
         expect(calls.map((c) => c.path)).toContain('/pm/work-items/wi1/imported-changes?after=n1');
         expect(within(history).queryByRole('button', { name: 'Show more changes' })).toBeNull();
+    });
+
+    it('says only that a field changed when its source kept no values, as Linear does of a description', async () => {
+        installFetch({ 'GET /pm/work-items/wi1/imported-changes': { body: { changes: [{ ...change('c3', 'description'), from: null, sourceKind: 'LINEAR' as const }], next: null, source: { sourceKind: 'LINEAR', sourceKey: 'ALP-7' } } } });
+        renderPage(<ImportedChanges workItemId="wi1" />);
+        expect(within(await region('From the import')).getByText(/^In Linear: description changed/)).toBeInTheDocument();
     });
 
     it('shows nothing for an item no import made', async () => {
