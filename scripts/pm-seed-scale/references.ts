@@ -75,8 +75,8 @@ export async function ensurePageReferences(tenantId: string, slug: string, write
             { timeout: 120_000 },
         ),
     );
-    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."PageItemMention"');
-    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Mention"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."PageItemMention"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."Mention"');
 }
 
 /** The hot item: the one the most pages name. */
