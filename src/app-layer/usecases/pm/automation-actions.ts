@@ -1,5 +1,5 @@
 /**
- * What a rule does (Islestone module A35b; Islestone's
+ * What a rule does (Islestone module A35b, A35c; Islestone's
  * `automation/action-executor.ts`, sub-phase 5.1a, same licensor; its owner
  * decisions 617 and 626 and its map's rules 3, 4 and 7).
  *
@@ -14,6 +14,9 @@
  *     read; a conflict is tried once more on the version it lost to.
  *   - Assign, Add comment: the item's own usecases. A rule's comment mentions
  *     nobody (`writesAsPerson`).
+ *   - Notify: the people and lists the rule names and the item's own people, as
+ *     they are now, each asked again whether they may read what the event is
+ *     about (`sendAutomationNotice`).
  *   - Create work item: `createWorkItem`, with the check for this rule's open
  *     item for the same source inside its transaction.
  *
@@ -24,6 +27,7 @@ import { fromEpochDay, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AutomationCreatedWorkItemRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
+import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { env } from '@/env';
@@ -34,11 +38,14 @@ import type {
     AssignActionConfig,
     AutomationActionConfig,
     CreateWorkItemActionConfig,
+    NotifyActionConfig,
     SetFieldActionConfig,
 } from '@/lib/pm/automation/action-config';
-import { runInPmReadContext } from '@/lib/pm/db-context';
+import { ITEM_ACTION_TYPES, NOTICE_WORDS_MAX } from '@/lib/pm/automation/action-config';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { sendAutomationNotice, type AutomationNotice } from './bells';
 import { setWorkItemCustomFieldValue } from './custom-field';
 import { setWorkItemCycle } from './cycle';
 import { setWorkItemMilestone } from './milestone';
@@ -49,18 +56,19 @@ import { addWorkItemLabels, removeWorkItemLabel } from './work-item-labels';
 
 /** What an action did, or why not. `outcome` holds ids and names of fields only. */
 export type ActionResult =
-    | { status: 'SUCCEEDED'; outcome: Record<string, string | boolean | null | readonly string[]> }
+    | { status: 'SUCCEEDED'; outcome: Record<string, string | number | boolean | null | readonly string[]> }
     | { status: 'SKIPPED'; code: string; outcome?: Record<string, string> }
     | { status: 'FAILED'; code: string; detail?: string; hold?: 'SETTING_GONE' };
 
 /** The rule and the event an action runs for. */
 export interface ActionRun {
     ruleId: string;
+    /** The rule's name, which its notice says. */
+    ruleName: string;
+    executionId: string;
     action: AutomationActionConfig;
-    /** What the event is about: the source of an item the rule makes when there is no item. */
-    entityId: string;
-    /** When the change happened: the day a relative date counts from. */
-    at: Date;
+    /** What the event is about (the source of an item the rule makes when there is no item, and what a notice is about), and when the change happened: the day a relative date counts from. */
+    event: { entityType: string; entityId: string; projectId: string | null; at: Date };
 }
 
 /** The item as an action reads it. */
@@ -72,6 +80,7 @@ export interface ItemSnapshot {
     version: number;
     projectId: string;
     assigneeId: string | null;
+    waitingOnUserId: string | null;
     createdByUserId: string;
     archived: boolean;
 }
@@ -120,16 +129,17 @@ export function dayAfterEvent(at: Date, days: number): string {
     return fromEpochDay(todayIn(env.NOTIFICATIONS_TZ, at) + days);
 }
 
-/** Does the action act on the event's own item? Creating one does not need it. */
-export const needsItem = (action: AutomationActionConfig) => action.actionType !== 'CREATE_WORK_ITEM';
+/** Does the action act on the event's own item? Creating one, or telling somebody, does not need it. */
+export const needsItem = (action: AutomationActionConfig) => ITEM_ACTION_TYPES.has(action.actionType);
 
 /** Run one rule's action. `item` is what the engine read, `null` when the event has none or it is gone. Never throws. */
 export async function runRuleAction(ctx: RequestContext, run: ActionRun, item: ItemSnapshot | null): Promise<ActionResult> {
     try {
+        if (run.action.actionType === 'NOTIFY') return await notify(ctx, run, run.action.config, item);
         if (run.action.actionType === 'CREATE_WORK_ITEM') return await createItem(ctx, run, run.action.config, item);
         if (!item) return { status: 'SKIPPED', code: 'NO_ITEM' };
         if (run.action.actionType === 'ADD_COMMENT') return await comment(ctx, run.action.config, item);
-        const write = run.action.actionType === 'ASSIGN' ? assignTo(ctx, run.action.config) : setField(ctx, run.action.config, run.at);
+        const write = run.action.actionType === 'ASSIGN' ? assignTo(ctx, run.action.config) : setField(ctx, run.action.config, run.event.at);
         return await onItsVersion(ctx, item, write);
     } catch (err) {
         const result = refused(err);
@@ -138,6 +148,38 @@ export async function runRuleAction(ctx: RequestContext, run: ActionRun, item: I
         if (result.hold && item && !(await readItemSnapshot(ctx, item.id))) return { status: 'SKIPPED', code: 'ITEM_GONE' };
         return result;
     }
+}
+
+/**
+ * What a notice is about: the event's item, its page, or nothing more than the
+ * rule's words (an item that is gone, a cycle, a request). It decides where the
+ * notice opens and who may be told: whoever reads that kind of record.
+ */
+function noticeAbout(run: ActionRun, item: ItemSnapshot | null): AutomationNotice['about'] {
+    const { entityType, entityId: id, projectId } = run.event;
+    if (item) return { what: 'workItem', id: item.id, path: `/pm/work-items/${encodeURIComponent(item.key)}`, projectId: item.projectId, may: (p) => p.pm_work_items.view };
+    if (entityType === 'Page') return { what: 'page', id, path: `/pm/pages/${encodeURIComponent(id)}`, projectId, may: (p) => p.pm_pages.view };
+    const may: AutomationNotice['about']['may'] = entityType === 'IntakeRequest' ? (p) => p.pm_intake.view : entityType === 'Cycle' ? (p) => p.pm_cycles.view : (p) => p.pm_work_items.view;
+    return { what: 'ruleWords', id, path: null, projectId, may };
+}
+
+async function notify(ctx: RequestContext, run: ActionRun, config: NotifyActionConfig, item: ItemSnapshot | null): Promise<ActionResult> {
+    const words = sanitizePlainText(renderPlaceholders(config.words, item)).trim().slice(0, NOTICE_WORDS_MAX);
+    if (!words) return { status: 'SKIPPED', code: 'NOTHING_TO_SAY' };
+    const { notified, mailed } = await runInPmContext(ctx, async (db) => {
+        const ofItem = item && { ASSIGNEE: item.assigneeId, WAITING_ON: item.waitingOnUserId, CREATOR: item.createdByUserId };
+        const watchers = item && config.roles.includes('WATCHERS') ? await WorkItemWatcherRepository.listByWorkItemIds(db, ctx, [item.id]) : [];
+        const people = config.roles.flatMap((role) => (role === 'WATCHERS' ? watchers.map((w) => w.userId) : (ofItem?.[role] ?? [])));
+        return sendAutomationNotice(db, ctx, {
+            rule: run.ruleName,
+            executionId: run.executionId,
+            words,
+            about: noticeAbout(run, item),
+            userIds: [...config.userIds, ...people],
+            recipientListIds: config.recipientListIds,
+        });
+    });
+    return { status: 'SUCCEEDED', outcome: { notified, mailed } };
 }
 
 type ItemWrite = (item: ItemSnapshot) => Promise<ActionResult>;
@@ -228,7 +270,7 @@ class OpenItemExists extends Error {
 
 async function createItem(ctx: RequestContext, run: ActionRun, config: CreateWorkItemActionConfig, item: ItemSnapshot | null): Promise<ActionResult> {
     const { asSubItem, dueInDays, title: words, ...fields } = config;
-    const sourceEntityId = item?.id ?? run.entityId;
+    const sourceEntityId = item?.id ?? run.event.entityId;
     const title = words === undefined ? undefined : sanitizePlainText(renderPlaceholders(words, item)).trim().slice(0, 200);
     if (title === '') return { status: 'SKIPPED', code: 'NOTHING_TO_SAY' };
     try {
@@ -237,7 +279,7 @@ async function createItem(ctx: RequestContext, run: ActionRun, config: CreateWor
             {
                 ...fields,
                 ...(title ? { title } : {}),
-                ...(dueInDays !== undefined ? { dueDate: dayAfterEvent(run.at, dueInDays) } : {}),
+                ...(dueInDays !== undefined ? { dueDate: dayAfterEvent(run.event.at, dueInDays) } : {}),
                 ...(asSubItem && item?.projectId === config.projectId ? { parentId: item.id } : {}),
             },
             {
