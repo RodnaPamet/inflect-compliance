@@ -366,7 +366,7 @@ a file that had never run.
 | | |
 | --- | --- |
 | `deploy/apply.sh` | Pushes the canonical set to the VM. Preflights first and stops; `CONFIRM=1` applies. `DRY_RUN=1` validates the repo file locally and contacts no VM at all (usable in CI). `HOST_CONFIG_ONLY=1 CONFIRM=1` pushes only the host config set and reloads its service — it recreates no container, so it needs no service window. `ROLLBACK=1` names the newest compose backup whose content differs from the live file (an apply that changes nothing still backs it up) and validates it; with `CONFIRM=1` it restores it, runs `up -d` and health-verifies. `APPLY_PUBLIC_LOG=1` is for a run whose output is a public log (the `VM apply` workflow): what a tool on the VM prints is reduced to shape. |
-| `deploy/check-drift.sh` | Compares repo against VM by sha256. Exit 0 in sync, 1 drift in a file `apply.sh` can push, 2 the VM was unreachable (UNKNOWN — never read as "no drift"), 3 only an `UNRECONCILED` file differs — today just the Caddyfile. |
+| `deploy/check-drift.sh` | Compares repo against VM by sha256. Exit 0 in sync, 1 drift in a file `apply.sh` can push, 2 the VM was unreachable (UNKNOWN — never read as "no drift"), 3 only an `UNRECONCILED` file differs: a list that is empty today, so a Caddyfile that differs is ordinary drift, exit 1. |
 
 Run `check-drift.sh` on a weekly cadence so a hand-edit on the VM surfaces in
 days rather than during an incident. It runs from an operator's machine or a
@@ -586,9 +586,9 @@ scripts. The preflight checks for the presence of a KEY and prints only
 
 ### Outstanding operator actions
 
-Two things need an operator, and `apply.sh` refuses to proceed past the first.
+One thing needs an operator, and `apply.sh` refuses to proceed past it.
 
-1. **`REDIS_PASSWORD` is absent from the host env files.** Redis auth reaches
+-  **`REDIS_PASSWORD` is absent from the host env files.** Redis auth reaches
    the app embedded inside `REDIS_URL`; the compose file needs the credential
    as a standalone variable for `--requirepass` and `REDISCLI_AUTH`. Add
    `REDIS_PASSWORD=` to `/opt/inflect/.env.prod`, set to the credential already
@@ -597,28 +597,19 @@ Two things need an operator, and `apply.sh` refuses to proceed past the first.
    by design; do it by hand. Until then `apply.sh` stops in preflight having
    changed nothing, which is the fail-fast working.
 
-2. **`deploy/caddy/Caddyfile` — CONTENT reconciled 2026-09-26, push still
-   blocked.** It used to diverge in both directions: the live copy served a
-   second vhost, `app.inflect.bg`, the repo copy did not define, and the repo
-   copy carried work the live copy never received. The repo copy is now the
-   **superset** — it defines both hostnames through one shared `(app_site)`
-   snippet, so a change reaches both names or neither, which is how they drifted
-   in the first place. Validated with `caddy validate`, and both configs adapt
-   to the same two hostnames.
+### How the Caddyfile reaches the VM
 
-   One correction to the old note while it was being acted on: it said the live
-   copy never received the retry settings. It had them — `lb_try_duration 120s`
-   and `lb_try_interval 250ms`. What it genuinely lacked was HTTP/3 and the
-   Cache-Control matchers.
+`deploy/caddy/Caddyfile` is the source of truth for
+`/opt/inflect/caddy/Caddyfile`, and `apply.sh` pushes it: with everything else
+in a full apply, or alone with `CADDY_ONLY=1 CONFIRM=1 deploy/apply.sh` (the
+`VM apply` workflow's `caddy-apply` action). Do not hand-edit the VM's copy.
 
-   It stays in `UNRECONCILED` and `apply.sh` still does not push it, for a
-   MECHANICAL reason rather than a decision: the push loop stages through
-   `/tmp/${remote_base}.new.${TS}`, which for a nested path becomes
-   `/tmp/caddy/Caddyfile.new.…` — a directory that does not exist on the VM.
-   Pushing needs a flattened staging name first, and `apply.sh` is the push
-   path for every other canonical file, so that change wants its own diff and
-   its own review. Until then the VM keeps its hand-edited copy, which serves
-   both hostnames correctly and lacks only HTTP/3 and the cache headers.
+The preflight validates the file with the running container's own `caddy`, and
+compares the hostnames it serves with those served now. The push keeps a backup,
+places the file and runs `caddy reload`, which recreates no container and keeps
+the listeners and the certificates, so the Caddyfile alone needs no service
+window. It then fetches every hostname over public HTTPS. A reload that fails,
+or a hostname that stops answering, puts the backup back and reloads again.
 
 ### The pipelock overlay
 
