@@ -70,7 +70,7 @@ export interface FilingPacketService {
      * step returned after that. The same sources give the same bytes.
      */
     buildStep(db: PrismaTx, ctx: RequestContext, book: FilingBook, packet: FilingPacketRef, state: unknown): Promise<FilingStep>;
-    /** How an accepted filing of this period is corrected on this day, or why it no longer is. `corrections` counts those already accepted. */
+    /** How an accepted filing of this period is corrected on this day, or why it no longer is. `corrections` counts the statutory corrections already accepted. */
     correctionBasis(periodLabel: string, today: string, corrections: number): ErpAmendmentBasis | FilingRefusal;
     /** Why an approved packet may not be handed off yet, or null. */
     handoffRefusal(periodLabel: string): FilingRefusal | null;

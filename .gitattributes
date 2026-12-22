@@ -1,1 +1,4 @@
 deploy/postgres/tsearch_data/** -text
+# Their SHA-256 is their identity: a rewritten line end would make them another file.
+src/lib/erp/saft/schema/*.xsd -text
+tests/fixtures/erp-saft/** -text

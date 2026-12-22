@@ -89,13 +89,26 @@ async function moveFilingPacketInTx(db: PrismaTx, ctx: RequestContext, from: Fil
 
 // ─── Prepare ──────────────────────────────────────────────────────────────
 
+type SettledPacket = { id: string; settledOutcome: string | null; amendsPacketId: string | null; amendmentBasis: string | null };
+
+/** Accepted statutory corrections of a period. One accepted after a rejection counts as what the rejected one was. */
+function statutoryCorrectionsTaken(settled: readonly SettledPacket[]): number {
+    const byId = new Map(settled.map((s) => [s.id, s]));
+    const isStatutory = (first: SettledPacket): boolean => {
+        let s: SettledPacket | undefined = first;
+        while (s?.amendmentBasis === 'REJECTED_BY_AUTHORITY' && s.amendsPacketId) s = byId.get(s.amendsPacketId);
+        return s?.amendmentBasis === 'STATUTORY_CORRECTION';
+    };
+    return settled.filter((s) => s.settledOutcome === 'ACCEPTED' && isStatutory(s)).length;
+}
+
 /** Which settled packet a new one corrects, and how. A first packet corrects none. */
 async function amendmentOf(
     db: PrismaTx, ctx: RequestContext, bookId: string, service: FilingPacketService, periodLabel: string, corrects: string | undefined, today: string,
 ): Promise<{ amendsPacketId: string; amendmentBasis: ErpAmendmentBasis } | Record<string, never>> {
     const settled = await db.erpFilingPacket.findMany({
         where: { tenantId: ctx.tenantId, bookId, filingService: service.service, periodLabel, settledOutcome: { not: null } },
-        orderBy: { revision: 'desc' }, take: 50, select: { id: true, settledOutcome: true },
+        orderBy: { revision: 'desc' }, take: 50, select: { id: true, settledOutcome: true, amendsPacketId: true, amendmentBasis: true },
     });
     const last = settled[0];
     if (!last) {
@@ -105,7 +118,7 @@ async function amendmentOf(
     // A rejected one is replaced by the next; an accepted one only when a person says they correct it.
     if (last.settledOutcome === 'REJECTED') return { amendsPacketId: last.id, amendmentBasis: 'REJECTED_BY_AUTHORITY' };
     if (corrects !== last.id) throw new ConflictError('This period is already accepted. Say which filing you correct.', { reason: 'ERP_FILING_ALREADY_ACCEPTED', packetId: last.id });
-    const basis = service.correctionBasis(periodLabel, today, settled.filter((s) => s.settledOutcome === 'ACCEPTED').length - 1);
+    const basis = service.correctionBasis(periodLabel, today, statutoryCorrectionsTaken(settled));
     if (typeof basis !== 'string') throw new ConflictError(basis.message, { reason: basis.reason });
     return { amendsPacketId: last.id, amendmentBasis: basis };
 }

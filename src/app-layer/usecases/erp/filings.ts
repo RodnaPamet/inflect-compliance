@@ -18,7 +18,9 @@
  * handoff needs a live authority covering the service and the book's
  * taxpayer; recording the filing needs the portal's reference. A VAT or VIES
  * filing is handed off only with an approved package and closed only by
- * НАП's processing decision on it (P17). Nothing here contacts НАП.
+ * НАП's processing decision on it (P17). A corporate tax or SAF-T filing is
+ * handed off and closed only by its attempt (P19, `filing/attempts.ts`), and
+ * waved away only when that was approved. Nothing here contacts НАП.
  *
  * @module usecases/erp/filings
  */
@@ -30,6 +32,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
+import { ERP_PACKET_SERVICES, type ErpPacketService } from '@/lib/erp/filing/contract';
 import {
     daysBetween,
     ERP_FILING_SERVICES,
@@ -44,6 +47,7 @@ import {
     type ErpFilingServiceCode,
 } from '@/lib/erp/nap-authority';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
+import { scopeInForceInTx } from './filing/support';
 import { assertApprovedPackageInTx, assertNotRequiredInTx, isPackagedService } from './tax-filings';
 import { lockTaxBook } from './tax-support';
 
@@ -343,24 +347,57 @@ export async function createErpFiling(ctx: RequestContext, input: ErpFilingInput
             const a = await db.erpNapAuthority.findFirst({ where: { id: input.authorityId, tenantId: ctx.tenantId }, select: { id: true } });
             if (!a) throw notFound('Authority not found.');
         }
-        await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-filing:${input.bookId}:${input.service}:${input.periodLabel}`);
-        const existing = await db.erpFilingObligation.findFirst({
+        const { filing, replayed } = await findOrAddFilingInTx(db, ctx, {
+            bookId: input.bookId, service: input.service, periodLabel: input.periodLabel, deadline: input.deadline, channel, authorityId: input.authorityId ?? null,
+        });
+        return { ...filingView(filing), replayed };
+    });
+}
+
+/** One filing per book, service and period, added once however many ask at the same time. */
+async function findOrAddFilingInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    input: { bookId: string; service: ErpFilingService; periodLabel: string; deadline: string; channel: 'PORTAL_HANDOFF' | 'NAP_DIRECT'; authorityId: string | null },
+): Promise<{ filing: FilingRow; replayed: boolean }> {
+    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-filing:${input.bookId}:${input.service}:${input.periodLabel}`);
+    const existing = await db.erpFilingObligation.findFirst({
+        where: { tenantId: ctx.tenantId, bookId: input.bookId, service: input.service, periodLabel: input.periodLabel }, select: filingSelect,
+    });
+    if (existing) return { filing: existing, replayed: true };
+    const filing = await db.erpFilingObligation.create({
+        data: {
+            tenantId: ctx.tenantId, bookId: input.bookId, service: input.service, periodLabel: input.periodLabel,
+            deadline: dayAsDate(input.deadline), channel: input.channel, authorityId: input.authorityId, createdByUserId: ctx.userId,
+        },
+        select: filingSelect,
+    });
+    await logEvent(db, ctx, {
+        action: 'ERP_FILING_ADDED', entityType: 'ErpFilingObligation', entityId: filing.id,
+        detailsJson: { category: 'custom', event: 'erp_filing_added', service: input.service, periodLabel: input.periodLabel, channel: input.channel },
+    });
+    return { filing, replayed: false };
+}
+
+/**
+ * The register's filing an attempt belongs to, added when nobody had yet.
+ * Null when there is none and nobody has said when it is due. The caller
+ * holds the book's lock and has asked who may do this.
+ */
+export async function ensureErpFilingInTx(
+    db: PrismaTx, ctx: RequestContext, input: { bookId: string; service: ErpPacketService; periodLabel: string; deadline: string | null },
+) {
+    if (input.deadline === null) {
+        return db.erpFilingObligation.findFirst({
             where: { tenantId: ctx.tenantId, bookId: input.bookId, service: input.service, periodLabel: input.periodLabel }, select: filingSelect,
         });
-        if (existing) return { ...filingView(existing), replayed: true };
-        const filing = await db.erpFilingObligation.create({
-            data: {
-                tenantId: ctx.tenantId, bookId: input.bookId, service: input.service, periodLabel: input.periodLabel,
-                deadline: dayAsDate(input.deadline), channel, authorityId: input.authorityId ?? null, createdByUserId: ctx.userId,
-            },
-            select: filingSelect,
-        });
-        await logEvent(db, ctx, {
-            action: 'ERP_FILING_ADDED', entityType: 'ErpFilingObligation', entityId: filing.id,
-            detailsJson: { category: 'custom', event: 'erp_filing_added', service: input.service, periodLabel: input.periodLabel, channel },
-        });
-        return { ...filingView(filing), replayed: false };
-    });
+    }
+    return (await findOrAddFilingInTx(db, ctx, { ...input, deadline: input.deadline, channel: 'PORTAL_HANDOFF', authorityId: null })).filing;
+}
+
+/** Whether a service is filed by attempts of an approved packet (P19). */
+function isPacketService(service: string): service is ErpPacketService {
+    return (ERP_PACKET_SERVICES as readonly string[]).includes(service);
 }
 
 /** The register, by deadline. */
@@ -416,6 +453,9 @@ export async function handOffErpFiling(
             const { book: _book, ...rest } = f;
             throw erpStaleVersion('filing', filingView(rest));
         }
+        if (isPacketService(f.service)) {
+            throw new ConflictError('This filing is handed off from its approved packet. Prepare an attempt there.', { reason: 'ERP_FILING_NEEDS_ATTEMPT' });
+        }
         if (!filingChannelAllowed(f.service as ErpFilingServiceCode, f.channel)) {
             throw new ConflictError('Direct submission is not enabled for this service; use the portal handoff.', { reason: 'ERP_FILING_CHANNEL_NOT_VERIFIED' });
         }
@@ -447,6 +487,9 @@ export async function recordErpFilingOutcome(
         const f = await lockFiling(db, ctx, filingId);
         const { book: _book, ...rest } = f;
         if (f.status === input.outcome && f.version === input.expectedVersion + 1) return { ...filingView(rest), replayed: true };
+        if (isPacketService(f.service) && input.outcome === 'FILED') {
+            throw new ConflictError('An incoming number does not close this filing. Record НАП\'s decision on the attempt.', { reason: 'ERP_FILING_NEEDS_PROCESSING_DECISION' });
+        }
         const from = input.outcome === 'FILED' ? 'HANDED_OFF' : 'OPEN';
         if (f.status !== from) throw new ConflictError('This filing cannot move to that state.', { reason: 'ERP_FILING_STATE' });
         if (f.version !== input.expectedVersion) throw erpStaleVersion('filing', filingView(rest));
@@ -456,6 +499,9 @@ export async function recordErpFilingOutcome(
                 throw new ConflictError('An incoming number does not close this filing. Record НАП\'s decision on the package.', { reason: 'ERP_FILING_NEEDS_PROCESSING_DECISION' });
             }
             await assertNotRequiredInTx(db, ctx, f.bookId, f.service, f.periodLabel);
+        }
+        if (isPacketService(f.service) && (await scopeInForceInTx(db, ctx, f.bookId, f.service, f.periodLabel))?.scopeDecision !== 'OUT_OF_SCOPE') {
+            throw new ConflictError('It was not approved that this filing is not owed. Decide that first.', { reason: 'ERP_FILING_SCOPE_NOT_APPROVED' });
         }
         const done = await db.erpFilingObligation.update({
             where: { id: f.id },

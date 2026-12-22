@@ -807,6 +807,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/assets/assets.ts reads one asset\'s components (equality on tenantId and assetId, take n), served by the unique [assetId, componentNo].',
     FixedAssetEvent:
         'usecases/erp/assets reads one asset\'s changes (equality on assetId, ORDER BY eventNo, take n) by the unique [assetId, eventNo], and a book\'s undecided or approved ones (equality on tenantId, bookId and eventStatus) by [tenantId, bookId, eventStatus].',
+    FixedAssetSchedule:
+        'usecases/erp/cit/source.ts reads the tax schedules of one book\'s assets above the car limit (equality on tenantId, assetId IN, take n), served by [assetId].',
     ErpDepreciationRun:
         'usecases/erp/assets/depreciation.ts lists one book\'s batches (equality on tenantId and bookId, optional period and status, ORDER BY periodCode, runNo, take + 1), served by the unique [tenantId, bookId, periodCode, runNo].',
     ErpDepreciationLine:
