@@ -29,6 +29,7 @@ import * as audit from '@/app-layer/usecases/audit';
 import * as auditDashboard from '@/app-layer/usecases/audit-dashboard';
 import * as auditReadiness from '@/app-layer/usecases/audit-readiness';
 import * as clause from '@/app-layer/usecases/clause';
+import * as calendar from '@/app-layer/usecases/compliance-calendar';
 import * as control from '@/app-layer/usecases/control';
 import * as controlExceptions from '@/app-layer/usecases/control/exceptions';
 import * as controlRoi from '@/app-layer/usecases/control/roi';
@@ -37,6 +38,7 @@ import * as bia from '@/app-layer/usecases/business-impact-analysis';
 import * as bowTie from '@/app-layer/usecases/bowtie-projection';
 import * as finding from '@/app-layer/usecases/finding';
 import * as findingReview from '@/app-layer/usecases/finding-review';
+import * as frameworkCoverage from '@/app-layer/usecases/framework/coverage';
 import * as frameworkDelta from '@/app-layer/usecases/framework-delta';
 import * as inherited from '@/app-layer/usecases/inherited-control-data';
 import * as kri from '@/app-layer/usecases/key-risk-indicator';
@@ -83,6 +85,7 @@ const SUITE = `key-off-${randomUUID().slice(0, 8)}`;
 const TENANT = `t-${SUITE}`;
 const USER = `u-${SUITE}`;
 const EMAIL = `${USER}@example.test`;
+const FRAMEWORK = `FW-${SUITE}`;
 /** A well-formed id that names no row. */
 const NONE = 'clnone000000000000000000';
 
@@ -308,6 +311,13 @@ describeFn('a custom role with a domain switched off', () => {
         // The built-in report templates, seeded the first time they are listed.
         await prisma.reportTemplate.deleteMany({ where: { tenantId: TENANT } });
         // Children first: a workspace's rows are RESTRICT to it.
+        await prisma.readinessSnapshot.deleteMany({ where: { tenantId: TENANT } });
+        await prisma.auditCycle.deleteMany({ where: { tenantId: TENANT } });
+        await prisma.controlRequirementLink.deleteMany({ where: { tenantId: TENANT } });
+        await prisma.frameworkRequirement.deleteMany({ where: { framework: { key: FRAMEWORK } } });
+        await prisma.framework.deleteMany({ where: { key: FRAMEWORK } });
+        await prisma.task.deleteMany({ where: { tenantId: TENANT } });
+        await prisma.vendor.deleteMany({ where: { tenantId: TENANT } });
         await prisma.finding.deleteMany({ where: { tenantId: TENANT } });
         await prisma.audit.deleteMany({ where: { tenantId: TENANT } });
         await prisma.controlAsset.deleteMany({ where: { tenantId: TENANT } });
@@ -389,6 +399,128 @@ describeFn('a custom role with a domain switched off', () => {
         it('leaves the audit\'s findings out, rather than empty, for a role without findings.view', async () => {
             expect((await audit.getAudit(withDomainOff('findings'), ids.audit)).findings).toBeUndefined();
             expect((await audit.getAudit(contextFor('EDITOR'), ids.audit)).findings).toHaveLength(1);
+        });
+    });
+
+    describe('a report or a picker that names several domains\' rows', () => {
+        const DAY_MS = 86_400_000;
+        let cycleId: string;
+        const range = { from: new Date(Date.now() - 2 * DAY_MS), to: new Date(Date.now() + 2 * DAY_MS) };
+
+        beforeAll(async () => {
+            const tenantId = TENANT;
+            const framework = await prisma.framework.create({ data: { key: FRAMEWORK, name: FRAMEWORK, version: '1' } });
+            const requirement = await prisma.frameworkRequirement.create({
+                data: { frameworkId: framework.id, code: 'R-1', title: 'Requirement' },
+            });
+            const unevidenced = await prisma.control.create({ data: { tenantId, name: 'Unevidenced control', code: 'K-1' } });
+            await prisma.controlRequirementLink.create({
+                data: { tenantId, controlId: unevidenced.id, requirementId: requirement.id },
+            });
+            await prisma.task.create({
+                data: {
+                    tenantId, title: 'Overdue task', controlId: unevidenced.id, createdByUserId: USER,
+                    dueAt: new Date(Date.now() - DAY_MS),
+                },
+            });
+            await prisma.asset.create({ data: { tenantId, name: 'Pickable asset', type: 'SYSTEM' } });
+            await prisma.risk.create({ data: { tenantId, title: 'Pickable risk' } });
+            await prisma.vendor.create({ data: { tenantId, name: 'Pickable vendor' } });
+            await prisma.finding.create({
+                data: {
+                    tenantId, title: 'Dated finding', description: 'What was found', severity: 'HIGH',
+                    type: 'NONCONFORMITY', dueDate: new Date(Date.now() + DAY_MS),
+                },
+            });
+            const cycle = await prisma.auditCycle.create({
+                data: { tenantId, frameworkKey: 'ISO27001', frameworkVersion: '2022', name: 'Cycle', createdByUserId: USER },
+            });
+            cycleId = cycle.id;
+        });
+
+        const report = (c: RequestContext) => frameworkCoverage.generateReadinessReport(c, FRAMEWORK);
+
+        it('the framework readiness report lists controls and tasks only for a reader of each, and counts them for everybody', async () => {
+            const full = await report(contextFor('READER'));
+            expect(full.controlsMissingEvidence.map((c) => c.name)).toEqual(['Unevidenced control']);
+            expect(full.overdueTasks.map((t) => t.taskTitle)).toEqual(['Overdue task']);
+
+            const noControls = await report(withDomainOff('controls'));
+            expect(noControls.controlsMissingEvidence).toEqual([]);
+            expect(noControls.notApplicableControls).toEqual([]);
+            expect(noControls.overdueTasks).toHaveLength(1);
+            expect(noControls.summary).toEqual(full.summary);
+
+            const noTasks = await report(withDomainOff('tasks'));
+            expect(noTasks.overdueTasks).toEqual([]);
+            expect(noTasks.controlsMissingEvidence).toHaveLength(1);
+            expect(noTasks.summary).toEqual(full.summary);
+        });
+
+        it('the report\'s file says how many rows it does not list', async () => {
+            const csvFor = async (c: RequestContext) =>
+                ((await frameworkCoverage.exportReadinessReport(c, FRAMEWORK, 'csv')) as { csv: string }).csv;
+            const off = await csvFor(withDomainOff('controls'));
+            expect(off).toContain('1 not listed');
+            expect(off).not.toContain('K-1,Unevidenced control');
+            const full = await csvFor(contextFor('READER'));
+            expect(full).not.toContain('not listed');
+            expect(full).toContain('Unevidenced control');
+        });
+
+        it('an audit cycle\'s readiness names controls and tasks only for a reader of each, and scores the same', async () => {
+            const typesFor = async (c: RequestContext) => {
+                const result = await auditReadiness.scoreReadiness(c, cycleId);
+                return { result, types: new Set(result.gaps.map((g) => g.type)) };
+            };
+            const full = await typesFor(contextFor('READER'));
+            expect(full.types.has('MISSING_EVIDENCE')).toBe(true);
+            expect(full.types.has('OVERDUE_TASK')).toBe(true);
+            expect(full.result.gapsNotListed).toBeUndefined();
+
+            const noControls = await typesFor(withDomainOff('controls'));
+            expect(noControls.types.has('MISSING_EVIDENCE')).toBe(false);
+            expect(noControls.types.has('OVERDUE_TASK')).toBe(true);
+
+            const noTasks = await typesFor(withDomainOff('tasks'));
+            expect(noTasks.types.has('OVERDUE_TASK')).toBe(false);
+            expect(noTasks.types.has('MISSING_EVIDENCE')).toBe(true);
+
+            for (const { result } of [noControls, noTasks]) {
+                expect(result.score).toBe(full.result.score);
+                expect(result.breakdown).toEqual(full.result.breakdown);
+                expect(result.gaps.length + (result.gapsNotListed ?? 0)).toBe(full.result.gaps.length);
+            }
+            const { csv } = await auditReadiness.exportControlGapsCsv(withDomainOff('controls'), cycleId);
+            expect(csv).toContain('NOT_LISTED');
+            expect(csv).not.toContain('Unevidenced control');
+        });
+
+        it('the recorded readiness counts every gap, whoever opened the page', async () => {
+            const full = await auditReadiness.scoreReadiness(contextFor('READER'), cycleId);
+            const shown = await auditReadiness.computeReadiness(withDomainOff('controls'), cycleId);
+            const snapshot = await prisma.readinessSnapshot.findFirstOrThrow({ where: { tenantId: TENANT, auditCycleId: cycleId } });
+            expect(shown.gaps.length).toBeLessThan(full.gaps.length);
+            expect(snapshot.gapCount).toBe(full.gaps.length);
+        });
+
+        it.each([
+            ['ASSET', 'assets', 'Pickable asset'],
+            ['VENDOR', 'vendors', 'Pickable vendor'],
+            ['RISK', 'risks', 'Pickable risk'],
+        ] as const)('the continuity picker offers no %s to a role without %s.view', async (type, domain, label) => {
+            const labels = async (c: RequestContext) => (await bia.listBiaDependencyOptions(c, type)).map((o) => o.label);
+            expect(await labels(contextFor('READER'))).toContain(label);
+            expect(await labels(withDomainOff(domain))).toEqual([]);
+        });
+
+        it('the calendar shows a finding\'s due date to a reader of findings', async () => {
+            const read = (c: RequestContext) => calendar.getComplianceCalendarEvents(c, range);
+            const titles = async (c: RequestContext) => (await read(c)).events.map((e) => e.entityName);
+            expect(await titles(contextFor('READER'))).toContain('Dated finding');
+            expect(await titles(withDomainOff('findings'))).not.toContain('Dated finding');
+            expect((await read(withDomainOff('findings'))).omittedSources).toContain('finding');
+            expect(await titles(withDomainOff('audits'))).toContain('Dated finding');
         });
     });
 });

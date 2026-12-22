@@ -35,6 +35,7 @@ import {
     NIS2_WEIGHTS,
 } from "@/app-layer/usecases/audit-readiness/scoring";
 import { runInTenantContext } from "@/lib/db-context";
+import { getPermissionsForRole } from "@/lib/permissions";
 import type { RequestContext } from "@/app-layer/types";
 
 const mockRunInTx = runInTenantContext as jest.MockedFunction<
@@ -51,14 +52,7 @@ function makeRequestContext(): RequestContext {
         userId: "user-1",
         role: "ADMIN",
         permissions: ["audit.read", "audit.view_pack"],
-        appPermissions: {
-            policies: { read: true, write: true, delete: true, admin: true },
-            controls: { read: true, write: true, delete: true, admin: true },
-            risks: { read: true, write: true, delete: true, admin: true },
-            evidence: { read: true, write: true, delete: true, admin: true },
-            audits: { read: true, write: true, delete: true, admin: true, view_pack: true },
-            settings: { read: true, write: true },
-        },
+        appPermissions: getPermissionsForRole("ADMIN"),
     } as unknown as RequestContext;
 }
 

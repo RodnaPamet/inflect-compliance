@@ -25,6 +25,7 @@
 import { type AuditCycle, type TaskStatus } from '@prisma/client';
 import { RequestContext } from '../../types';
 import { assertCanViewPack } from '../../policies/audit-readiness.policies';
+import { canViewDomain } from '../../policies/discovery.policies';
 import { logEvent } from '../../events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
@@ -99,6 +100,11 @@ export interface ReadinessResult {
     score: number;
     breakdown: ReadinessBreakdown;
     gaps: ReadinessGap[];
+    /**
+     * How many of the listed gaps name a row of a register the reader may not
+     * view, and so are not in `gaps`. Absent when none was left out.
+     */
+    gapsNotListed?: number;
     /** English, for the exports. The page words `recommendationCodes` (#4728). */
     recommendations: string[];
     recommendationCodes: ReadinessRecommendation[];
@@ -261,8 +267,37 @@ async function countOpenCycleFindings(ctx: RequestContext, cycleId: string, fram
  * write side-effects: otherwise the readiness trend fills with
  * near-identical snapshots on every incidental recompute and the "N scored
  * snapshots" count is inflated. Persist only via `computeReadiness`.
+ *
+ * The score and the breakdown are the same for every reader of the audit. The
+ * gaps name rows, so they are narrowed to the registers the reader may view: a
+ * caller that caches this result keys it on those (the overview route does).
  */
 export async function scoreReadiness(ctx: RequestContext, cycleId: string, limits: GapLimits = PAGE_GAP_LIMITS): Promise<ReadinessResult> {
+    return listViewableGaps(ctx, await scoreCycle(ctx, cycleId, limits));
+}
+
+/** Does this gap name a row of a register the caller may view? */
+function canViewGap(ctx: RequestContext, gap: ReadinessGap): boolean {
+    switch (gap.type) {
+        // The framework's own catalogue, not a tenant register.
+        case 'UNMAPPED_REQUIREMENT': return true;
+        case 'MISSING_EVIDENCE':
+        case 'MISSING_POLICY': return canViewDomain(ctx, 'controls');
+        case 'OVERDUE_TASK': return canViewDomain(ctx, 'tasks');
+        // An issue is a task. The one line without an `entityId` is the number
+        // of open audit findings, which names nothing.
+        case 'OPEN_ISSUE': return gap.entityId === undefined || canViewDomain(ctx, 'tasks');
+    }
+}
+
+function listViewableGaps(ctx: RequestContext, result: ReadinessResult): ReadinessResult {
+    const gaps = result.gaps.filter((gap) => canViewGap(ctx, gap));
+    const gapsNotListed = result.gaps.length - gaps.length;
+    return gapsNotListed === 0 ? result : { ...result, gaps, gapsNotListed };
+}
+
+/** The score with every gap, before it is narrowed to what the reader may view. */
+async function scoreCycle(ctx: RequestContext, cycleId: string, limits: GapLimits): Promise<ReadinessResult> {
     assertCanViewPack(ctx);
 
     const cycle = await runInTenantContext(ctx, (tdb) =>
@@ -286,9 +321,12 @@ export async function scoreReadiness(ctx: RequestContext, cycleId: string, limit
  * snapshot already carries this score, the write + event are skipped, so
  * the trend records real readiness movement rather than every recompute.
  * Best-effort — a persistence failure never surfaces to the caller.
+ *
+ * What is recorded is the cycle's, so its gap count is the full one whoever
+ * opened the page; what is returned is narrowed to the reader.
  */
 export async function computeReadiness(ctx: RequestContext, cycleId: string): Promise<ReadinessResult> {
-    const result = await scoreReadiness(ctx, cycleId);
+    const result = await scoreCycle(ctx, cycleId, PAGE_GAP_LIMITS);
 
     try {
         const persisted = await runInTenantContext(ctx, async (tdb) => {
@@ -341,7 +379,7 @@ export async function computeReadiness(ctx: RequestContext, cycleId: string): Pr
         // surface to the caller; the computed result still returns.
     }
 
-    return result;
+    return listViewableGaps(ctx, result);
 }
 
 /**
@@ -947,6 +985,10 @@ export async function exportControlGapsCsv(ctx: RequestContext, cycleId: string)
 
     const rows = [['Type', 'Title', 'Details', 'Severity']];
     gapItems.forEach((g) => rows.push([g.type, g.title, g.details, g.severity]));
+    // A file that is short without saying so is a wrong document (#4728).
+    if (result.gapsNotListed) {
+        rows.push(['NOT_LISTED', `${result.gapsNotListed} more: your role does not include their register`, '', '']);
+    }
 
     const csv = toCsv(rows);
 

@@ -26,10 +26,11 @@ jest.mock('../../src/app-layer/services/bia-recovery-priority', () => ({
 
 import { listBiaDependencyOptions, getBia } from '@/app-layer/usecases/business-impact-analysis';
 import { runInTenantContext } from '@/lib/db-context';
+import { makeRequestContext } from '../helpers/make-context';
 
 const mockRunInTx = runInTenantContext as jest.MockedFunction<typeof runInTenantContext>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const ctx = (over: any = {}): any => ({ tenantId: 't1', userId: 'u1', role: 'ADMIN', ...over });
+const ctx = (over: any = {}): any => makeRequestContext('ADMIN', { tenantId: 't1', userId: 'u1', ...over });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const withDb = (db: any) => mockRunInTx.mockImplementation(async (_c: any, fn: any) => fn(db));
 

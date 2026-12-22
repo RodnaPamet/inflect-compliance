@@ -20,6 +20,7 @@
 import { z } from 'zod';
 import { RequestContext } from '../types';
 import { assertCanReadControls } from '../policies/control.policies';
+import { canViewDomain } from '../policies/discovery.policies';
 import { assertCanRead, assertCanWrite } from '../policies/common';
 import { assertCanViewIncidents } from '../policies/incident.policies';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
@@ -544,15 +545,29 @@ export async function getBia(ctx: RequestContext, id: string) {
     });
 }
 
+/** May this caller list the register a dependency of this type comes from? */
+function canViewDependencyType(ctx: RequestContext, type: BiaDependencyType): boolean {
+    switch (type) {
+        case 'PROCESS': return true;
+        case 'ASSET': return canViewDomain(ctx, 'assets');
+        case 'VENDOR': return ctx.appPermissions.vendors.view === true;
+        case 'RISK': return canViewDomain(ctx, 'risks');
+    }
+}
+
 /**
  * Lightweight `{ id, label }` option list for the BIA dependency picker,
  * scoped to one target type. Bounded; tenant-scoped.
+ *
+ * Assets, vendors and risks are registers with a view key of their own, so a
+ * reader without it is offered none of that type. Processes have no view key.
  */
 export async function listBiaDependencyOptions(
     ctx: RequestContext,
     type: BiaDependencyType,
 ): Promise<{ id: string; label: string }[]> {
     assertCanRead(ctx);
+    if (!canViewDependencyType(ctx, type)) return [];
     return runInTenantContext(ctx, async (db) => {
         const take = 500;
         switch (type) {

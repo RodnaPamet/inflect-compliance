@@ -1,6 +1,7 @@
 ﻿import { Prisma, TaskStatus } from '@prisma/client';
 import { frameworkHasStatementOfApplicability } from '@/lib/compliance/statement-of-applicability';
 import { RequestContext } from '../../types';
+import { canViewDomain } from '../../policies/discovery.policies';
 import { assertCanViewFrameworks } from '../../policies/framework.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
@@ -696,6 +697,12 @@ export async function generateReadinessReport(ctx: RequestContext, frameworkKey:
         ),
     );
 
+    // The three lists are rows of other registers, so each is named only for a
+    // caller who may view that register. The counts in `summary`, and the score
+    // built from them, are the same for every reader of the report.
+    const showControls = canViewDomain(ctx, 'controls');
+    const showTasks = canViewDomain(ctx, 'tasks');
+
     return {
         framework: { key: fw.key, name: fw.name, version: fw.version },
         // PR-U — the SoA flag, so the report EXPORTS (audit-readiness / gap PDFs)
@@ -715,9 +722,9 @@ export async function generateReadinessReport(ctx: RequestContext, frameworkKey:
         outOfScopeRequirements: outOfScope.map((r) => ({
             code: r.code, title: r.title, section: r.section || r.category,
         })),
-        notApplicableControls: notApplicable,
-        controlsMissingEvidence: missingEvidence,
-        overdueTasks,
+        notApplicableControls: showControls ? notApplicable : [],
+        controlsMissingEvidence: showControls ? missingEvidence : [],
+        overdueTasks: showTasks ? overdueTasks : [],
         summary: {
             totalRequirements: total,
             mappedRequirements: mapped.length,
@@ -764,6 +771,17 @@ export async function exportReadinessReport(
     }
     for (const t of report.overdueTasks) {
         rows.push(['', 'Overdue Task', t.controlCode || '', `${t.taskTitle} (${t.controlName})`, t.taskStatus, t.dueDate?.toString() || '']);
+    }
+    // A list left out for this reader is said, with its count: a file that is
+    // short without saying so is a wrong document.
+    const { notApplicableCount, missingEvidenceCount, overdueTaskCount } = report.summary;
+    const leftOut = [
+        { type: 'Not Applicable Control', count: notApplicableCount - report.notApplicableControls.length },
+        { type: 'Missing Evidence', count: missingEvidenceCount - report.controlsMissingEvidence.length },
+        { type: 'Overdue Task', count: overdueTaskCount - report.overdueTasks.length },
+    ];
+    for (const { type, count } of leftOut) {
+        if (count > 0) rows.push(['', type, '', `${count} not listed: your role does not include this register`, '', '']);
     }
 
     const csv = toCsv(rows);

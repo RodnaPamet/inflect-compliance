@@ -52,6 +52,18 @@ button is offered only where the server accepts it.
   posture figures and the KPI counts answer every reader, following the owner's
   decision for the coverage page (#5442): a count is an aggregate, a name list is
   a read of the register.
+- **A report that names rows says what it left out.** The readiness report and an
+  audit cycle's readiness gaps name controls and tasks from inside a frameworks or
+  an audits read, so each list follows its own register's view key. The score and
+  the counts are the same for every reader, a CSV says how many lines it did not
+  list, and the readiness snapshot records every gap whoever opened the page. The
+  business continuity picker offers assets, vendors and risks by the same keys,
+  and the calendar shows findings on `findings.view` and access reviews on
+  `access_reviews.view`.
+- **A framework page still names the controls mapped to each requirement.** That
+  read asks `frameworks.view` alone. Leaving the names out would show the
+  requirement as unmapped, which is a statement about coverage, so it needs its
+  own wording first.
 - **`null` for a withheld count, never zero.** The Statement of Applicability
   shows evidence and open tasks per control. A zero there is a statement about the
   control.
