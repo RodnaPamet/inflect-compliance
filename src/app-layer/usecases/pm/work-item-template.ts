@@ -1,12 +1,12 @@
 /**
  * The PM module's item templates (Islestone module A7c1; Islestone's
- * `usecases/work-item-template.ts`, same licensor; its owner decisions 71 and
- * 73), without the estimate, which arrives with A13.
+ * `usecases/work-item-template.ts`, same licensor; its owner decisions 71, 73
+ * and, for the estimate (A19a), 258).
  *
  * - A template belongs to one project: a name (unique in the project) and
  *   what a new item starts from: title, description (ENCRYPTED, sanitised
- *   before it is stored), type, priority, labels, assignee, "due in N days",
- *   custom-field values and sub-items.
+ *   before it is stored), type, priority, labels, assignee, "due in N days", an
+ *   estimate, custom-field values and sub-items.
  * - Read under `pm_projects.view`, managed under `pm_projects.edit`; an
  *   archived project's templates are read-only.
  * - Everything is checked against the project at save, and again at use by
@@ -35,6 +35,7 @@ import {
     type WorkItemTemplateColumns,
     type WorkItemTemplateRow,
 } from '@/app-layer/repositories/pm/WorkItemTemplateRepository';
+import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
@@ -46,6 +47,7 @@ import { checkCustomFieldValues } from './custom-field';
 import { cycleToday } from './cycle';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
 import { assertLabelsUsable } from './work-item';
+import { estimateWriteFor } from './work-item-estimate';
 import { assertProjectWritable } from './work-item-shared';
 
 function asRecord(v: Prisma.JsonValue | null): Record<string, unknown> {
@@ -70,6 +72,8 @@ export function toWorkItemTemplateData(row: WorkItemTemplateRow): WorkItemTempla
         labelIds: row.labels.map((l) => l.labelId),
         assigneeId: row.assigneeId,
         dueInDays: row.dueInDays,
+        estimatePoints: row.estimatePoints,
+        estimateMinutes: row.estimateMinutes,
         customFields: asRecord(row.customFieldValuesJson),
         subItems: asSubItems(row.subItemsJson),
         archived: row.archivedAt !== null,
@@ -88,6 +92,8 @@ export function templateSource(row: WorkItemTemplateRow): TemplateItemSource {
         labelIds: data.labelIds,
         assigneeId: data.assigneeId,
         dueInDays: data.dueInDays,
+        estimatePoints: data.estimatePoints,
+        estimateMinutes: data.estimateMinutes,
         customFields: data.customFields,
         subItems: data.subItems,
     };
@@ -103,9 +109,10 @@ export async function templateUseContextInTx(
     project: { id: string; teamId: string },
     peopleNamed: readonly string[],
 ): Promise<TemplateUseContext> {
-    const [labels, fields] = await Promise.all([
+    const [labels, fields, estimateUnit] = await Promise.all([
         LabelRepository.list(db, ctx, { teamId: project.teamId }),
         CustomFieldRepository.listFields(db, ctx, project.id),
+        TeamRepository.estimateUnitOf(db, ctx, project.teamId),
     ]);
     // Read unlocked: a create locks each person it names after its own rows (a removal's order).
     const active = await PmMemberRepository.activeUserIds(db, ctx, peopleNamed);
@@ -114,6 +121,7 @@ export async function templateUseContextInTx(
         usableLabelIds: new Set(labels.map((l) => l.id)),
         activeMemberIds: active,
         liveFields: new Map(fields.map((f) => [f.id, { type: f.type, liveOptionIds: new Set(f.options.filter((o) => !o.archivedAt).map((o) => o.id)) }])),
+        estimateUnit: estimateUnit ?? null,
     };
 }
 
@@ -171,6 +179,9 @@ export interface ItemTemplateInput {
     labelIds?: string[];
     assigneeId?: string | null;
     dueInDays?: number | null;
+    /** The new item's estimate (A19a), in the column of the project's team's unit. */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     customFields?: Readonly<Record<string, unknown>>;
     subItems?: Array<{ title: string }>;
 }
@@ -211,6 +222,17 @@ async function checkedColumns(
         data.assigneeId = input.assigneeId;
     }
     if (input.dueInDays !== undefined) data.dueInDays = input.dueInDays;
+    if (input.estimatePoints !== undefined || input.estimateMinutes !== undefined) {
+        // One estimate per template, in the team's unit at the save: the other
+        // column is cleared, so a template never carries a hidden one.
+        const points = input.estimatePoints ?? null;
+        const minutes = input.estimateMinutes ?? null;
+        if (points !== null && minutes !== null) throw badRequest('Give the estimate in one unit.', { reason: 'ESTIMATE_UNIT' });
+        const value = points ?? minutes;
+        const patch = value === null ? {} : estimateWriteFor((await TeamRepository.estimateUnitOf(db, ctx, project.teamId)) ?? null, value, points !== null ? 'POINTS' : 'HOURS');
+        data.estimatePoints = patch.estimatePoints ?? null;
+        data.estimateMinutes = patch.estimateMinutes ?? null;
+    }
     if (input.customFields !== undefined) {
         const values = await checkCustomFieldValues(db, ctx, project.id, input.customFields);
         data.customFieldValuesJson = Object.keys(values).length > 0 ? (values as Prisma.InputJsonValue) : Prisma.DbNull;
@@ -262,6 +284,8 @@ export async function createWorkItemTemplate(
             priority: data.priority ?? 'NONE',
             assigneeId: data.assigneeId ?? null,
             dueInDays: data.dueInDays ?? null,
+            estimatePoints: data.estimatePoints ?? null,
+            estimateMinutes: data.estimateMinutes ?? null,
             customFieldValuesJson: data.customFieldValuesJson ?? Prisma.DbNull,
             subItemsJson: data.subItemsJson ?? Prisma.DbNull,
             projectId: project.id,

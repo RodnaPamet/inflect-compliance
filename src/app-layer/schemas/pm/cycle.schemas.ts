@@ -50,3 +50,6 @@ export const SetCycleScheduleSchema = z
 
 /** `PUT /pm/work-items/:id/cycle`: a cycle of the item's team, or `null` to take it out. */
 export const SetWorkItemCycleSchema = z.object({ cycleId: Id.nullable() }).strict();
+
+/** `GET /pm/cycles/:id/burn-up`: what is counted (A19a; items by default). */
+export const BurnUpQuerySchema = z.object({ measure: z.enum(['items', 'points', 'hours']).optional() }).strict();

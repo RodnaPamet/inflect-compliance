@@ -1,14 +1,15 @@
 /**
  * Request schemas for the PM module's work items (Islestone module A2;
  * Islestone's `src/lib/schemas/work-item.ts`, same licensor; custom fields,
- * cycles, milestones, waiting on and templates came with their areas; goals
- * and estimates arrive with theirs). Every body is strict.
+ * cycles, milestones, waiting on, templates and estimates came with their
+ * areas; goals arrive with theirs). Every body is strict.
  */
 import { z } from 'zod';
 
 import { DUE_FILTERS } from '@/app-layer/domain/pm/work-item-due';
 import { badRequest } from '@/lib/errors/types';
 import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
+import { ESTIMATE_LIMITS, ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
 import { isListOrder } from '@/lib/pm/work-items/list-sorts';
 import { CustomFieldValuesInputSchema } from './custom-field.schemas';
 import { DateOnly } from './date-only.schemas';
@@ -26,6 +27,21 @@ export function itemTextInputSchema(maxString: number) {
     return z.union([z.string().max(maxString), z.record(z.string(), z.unknown())]);
 }
 const Description = itemTextInputSchema(100_000);
+
+/** Whole points, 0 to 100 (A19a; `ESTIMATE_LIMITS`). */
+export const EstimatePointsSchema = z.number().int().min(0).max(ESTIMATE_LIMITS.pointsMax);
+/** Whole minutes, 0 to 60,000 (A19a; `ESTIMATE_LIMITS`). */
+export const EstimateMinutesSchema = z.number().int().min(0).max(ESTIMATE_LIMITS.minutesMax);
+
+/**
+ * `PUT /pm/work-items/:id/estimate` (A19a; Islestone's decision 257): the
+ * value in the item's team's current unit (points, or minutes for hours),
+ * `null` to clear it. `unit` names the unit the value was typed in; another
+ * than the team's is 400 `ESTIMATE_UNIT`.
+ */
+export const SetWorkItemEstimateSchema = z
+    .object({ value: z.number().int().min(0).max(ESTIMATE_LIMITS.minutesMax).nullable(), unit: z.enum(ESTIMATE_UNITS).optional() })
+    .strict();
 
 export const CreateWorkItemSchema = z
     .object({
@@ -46,6 +62,13 @@ export const CreateWorkItemSchema = z
         milestoneId: Id.nullish(),
         /** The active member the item waits on (A10a); refused into a closed state. */
         waitingOnUserId: Id.nullish(),
+        /**
+         * The estimate (A19a) in the column of the project's team's unit: the
+         * other column is 400 `ESTIMATE_UNIT`, any value on a team that does
+         * not estimate 409 `ESTIMATES_OFF`.
+         */
+        estimatePoints: EstimatePointsSchema.nullish(),
+        estimateMinutes: EstimateMinutesSchema.nullish(),
         startDate: DateOnly.nullish(),
         dueDate: DateOnly.nullish(),
         /** Values of the project's live fields, keyed by field id (A7c1). */

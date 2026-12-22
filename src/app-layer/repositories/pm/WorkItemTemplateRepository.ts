@@ -27,6 +27,8 @@ export const workItemTemplateSelect = {
     priority: true,
     assigneeId: true,
     dueInDays: true,
+    estimatePoints: true,
+    estimateMinutes: true,
     customFieldValuesJson: true,
     subItemsJson: true,
     sortKey: true,
@@ -48,6 +50,9 @@ export interface WorkItemTemplateColumns {
     priority: WorkItemPriority;
     assigneeId: string | null;
     dueInDays: number | null;
+    /** The new item's estimate (A19a): at most one set, the column of the project's team's unit at the save. */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     customFieldValuesJson: Prisma.InputJsonValue | typeof Prisma.DbNull;
     subItemsJson: Prisma.InputJsonValue | typeof Prisma.DbNull;
 }

@@ -25,8 +25,9 @@
  *
  * Deterministic for a given run: one stream per item, named by its key.
  * Islestone's `scripts/seed-scale/history.ts` (same licensor), cut to the
- * columns the module's record holds today (no estimate: it joins when its
- * area lands, with its trigger column).
+ * columns the module's plans read today. The seed gives no item an estimate,
+ * so the record's two estimate columns stay NULL, as the trigger would leave
+ * them; workload (A21) seeds them.
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
