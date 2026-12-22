@@ -92,6 +92,10 @@ describe('what the module stores reads back', () => {
         PM_TIMESHEET_RETURNED: { who: 'Ada', week: '2026-12-14' },
         PM_TIMESHEET_REOPENED: { who: 'Ada', week: '2026-12-14' },
         PM_TIMESHEET_APPROVED: { who: 'Ada', week: '2026-12-14' },
+        PM_TIME_OFF_SET: { who: 'Ада Лъвлейс', days: '2026-12-14, 2026-12-15' },
+        PM_TIME_OFF_SET_MANY: { who: 'Ada', count: '5', from: '2026-12-14', to: '2026-12-18' },
+        PM_TIME_OFF_REMOVED: { who: 'Ada', days: '2026-12-14' },
+        PM_TIME_OFF_REMOVED_MANY: { who: 'Ada', count: '5', from: '2026-12-14', to: '2026-12-18' },
         PM_TIMESHEET_REMINDER: { week: '2026-12-14' },
     };
 

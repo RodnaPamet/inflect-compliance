@@ -420,6 +420,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantTimeSettings: 'tests/integration/pm-timesheets.test.ts',
     // PM A20b — billable rates.
     BillableRate: 'tests/integration/pm-billable-rates.test.ts',
+    // PM A21a — capacity and time off.
+    TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
+    MemberCapacity: 'tests/integration/pm-time-off.test.ts',
+    TimeOff: 'tests/integration/pm-time-off.test.ts',
     // PM A13a — a work item's review rounds, steps and reviewers.
     WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',

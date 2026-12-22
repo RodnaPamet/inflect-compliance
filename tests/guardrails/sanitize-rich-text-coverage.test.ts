@@ -341,6 +341,9 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    TimeOff:
+        'offType is one of three closed codes (Islestone module A21a), held to them by TimeOffTypeSchema and padded by ' +
+        'padTimeOffType in lib/pm/workload/time-off.ts, never free text.',
     PageContent:
         'A create writes a page\'s content row empty, and its one other writer is the collaboration server\'s store ' +
         '(storePageContent in usecases/pm/page-content-store.ts, held to one caller by pm-page-content-write-seam). yjsState ' +

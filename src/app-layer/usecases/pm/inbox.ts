@@ -24,6 +24,7 @@ import { mayReadIntake } from '@/app-layer/policies/pm/intake';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { mayApproveTime, mayTrackTime } from '@/app-layer/policies/pm/time';
 import { mayReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { mayViewWorkload } from '@/app-layer/policies/pm/workload';
 import { INBOX_ORDER, PmInboxRepository, type InboxChange } from '@/app-layer/repositories/pm/PmInboxRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { InboxQuery } from '@/app-layer/schemas/pm/notification.schemas';
@@ -52,7 +53,7 @@ async function visibleOf<T extends Keyed>(db: PrismaTx, ctx: RequestContext, row
     const itemIds = mayReadWorkItems(ctx) ? [...new Set(named.flatMap(({ subject }) => (subject?.about === 'workItem' ? [subject.id] : [])))] : [];
     const items = itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, resolveProjectVisibility(ctx), itemIds) : [];
     const seen = new Set(items.map((i) => i.id));
-    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx) };
+    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx) };
     return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' ? seen.has(subject.id) : reads[subject.about])).map(({ row }) => row);
 }
 
