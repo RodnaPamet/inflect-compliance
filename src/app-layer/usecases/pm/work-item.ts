@@ -82,6 +82,7 @@ import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
 import { resolveListCustomFields } from './list-custom-fields';
+import { syncCalendars } from './calendar-sync-enqueue';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
 import { goalNotFound, initiativeNotFound, lockLinkableGoal } from './goal-shared';
 import { assertMilestoneOfProject } from './milestone';
@@ -839,6 +840,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     ringAssigned(db, ctx, row.id, row.assigneeId, opts.recurrence !== undefined);
     ringWaitingOn(db, ctx, row.id, row.waitingOnUserId);
     ringDue(db, ctx, row.id, row.dueDate);
+    syncCalendars(db, ctx, { userIds: [row.assigneeId] });
     // The template's sub-items, in its order, in this transaction, each
     // checked by the same type's field set.
     const subSkipped = new Set<string>();
@@ -1068,6 +1070,8 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         const dates = dateChangePhrase({ dueDate: moved(before.dueDate, patch.dueDate), startDate: moved(before.startDate, patch.startDate) });
         if (dates) ringWatchers(db, ctx, id, 'updated', dates);
         if (moved(before.dueDate, patch.dueDate)) ringDue(db, ctx, id, patch.dueDate);
+        // A connected calendar shows the title and the due date.
+        if (patch.title !== undefined || patch.dueDate !== undefined) syncCalendars(db, ctx, { userIds: [before.assigneeId] });
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -1091,6 +1095,7 @@ export async function applyStateAudit(
         metadata: { fromStateId: from.id, toStateId: to.id },
     });
     ringWatchers(db, ctx, item.id, 'state_changed', watchPhrase('state', { from: from.name, to: to.name }));
+    syncCalendars(db, ctx, { workItemIds: [item.id] });
 }
 
 /** Move an item to another state of its team, with the lifecycle timestamps the move writes. */
@@ -1143,6 +1148,7 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
         ringAssigned(db, ctx, id, input.assigneeId);
         if (input.assigneeId) ringDue(db, ctx, id, item.dueDate);
         ringWatchers(db, ctx, id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
+        syncCalendars(db, ctx, { userIds: [item.assigneeId, input.assigneeId] });
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -1208,6 +1214,7 @@ async function softDeleteSubtrees(db: PrismaTx, ctx: RequestContext, rootIds: re
     // An open review round ends with its item; a restore does not reopen it (A13a).
     await endOpenRoundsOnClose(db, ctx, locked, 'ITEM_DELETED');
     const count = await WorkItemRepository.softDelete(db, ctx, locked, deletionId, new Date());
+    syncCalendars(db, ctx, { workItemIds: locked });
     return { deletionId, count };
 }
 
@@ -1298,6 +1305,7 @@ export async function restoreWorkItem(ctx: RequestContext, id: string) {
             const placed = group.filter((r) => r.projectId === item.projectId);
             const rekeyed = await rekeyRestoredRows(db, ctx, item.projectId, placed, lockedSubset(locked, placed.map((r) => r.id)));
             const count = await WorkItemRepository.restoreDeletion(db, ctx, item.deletionId, lockedSubset(locked, [...inGroup]));
+            syncCalendars(db, ctx, { workItemIds: [...inGroup] });
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_RESTORED',
                 entityType: 'WorkItem',
