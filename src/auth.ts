@@ -143,6 +143,8 @@ declare module 'next-auth' {
             mfaPendingTenantIds?: string[];
             /** R-1: all active memberships, for the tenant picker and middleware gate. */
             memberships?: MembershipEntry[];
+            /** True when `memberships` is a capped subset, so workspaces past it were never asked for a code. */
+            membershipsTruncated?: boolean;
             /** Org-layer memberships, for the org-route middleware gate. */
             orgMemberships?: OrgMembershipEntry[];
             /** Set when single sign-on opened the session: the only tenant it may reach. */
@@ -1385,6 +1387,7 @@ export const authOptions: NextAuthOptions = {
                 session.user.mfaPending = token.mfaPending ?? false;
                 session.user.mfaPendingTenantIds = token.mfaPendingTenantIds ?? [];
                 session.user.memberships = token.memberships ?? [];
+                session.user.membershipsTruncated = token.membershipsTruncated === true;
                 session.user.orgMemberships = token.orgMemberships ?? [];
                 session.user.ssoTenantId = token.ssoTenantId ?? null;
                 session.user.signInMethod = token.signInMethod ?? null;

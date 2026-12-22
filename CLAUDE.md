@@ -1492,7 +1492,8 @@ The edge is not the only holder of a pending primary: `getTenantCtx`, `getLegacy
 `getTenantServerContext`, `getOrgCtx` and `getOrgServerContext` refuse it too
 (`src/lib/auth/session-mfa.ts`), except on the challenge and enrolment paths. A route that
 builds no context asks for itself: the password change and `/api/org` refuse while any
-workspace's code is owed (`sessionOwesAnyCode`), an account-wide name or photo write while the
+workspace's code is owed (`sessionOwesAnyCode`; the password change also reads the workspaces
+past a cut-short claim, `workspacesPastTheClaimStillAsk`), an account-wide name or photo write while the
 primary's is (`assertAccountWideWriteInScope`). And a static file is public by WHERE it lives
 (the root, `/_next`, `PUBLIC_ASSET_DIRS`), never by its extension: a page or API path may end
 in `.json`.

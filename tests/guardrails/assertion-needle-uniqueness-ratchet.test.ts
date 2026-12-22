@@ -683,7 +683,9 @@ const HIGH_MULTIPLICITY = 5;
 // reads `payload.targetRuleId` once, through `ruleIdRestriction`, so
 // `automation-epic6-executions`'s `/payload\.targetRuleId/` names its one
 // read instead of two. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1096;
+// 1096 -> 1094 on 2026-12-22. `jwt-membership-bound` names the write that sets each
+// truncation flag instead of the flag's name anywhere in the file. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1094;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
