@@ -368,11 +368,17 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 500,
     },
     {
-        // The nightly purge (A31a): one page of attachments removed before the window, then one page of stored files no
-        // attachment names, found on the indexes alone before a row is read (its owner decision 550).
+        // The nightly purge (A31a): one page of the held files nobody allowed in time (A32b), one of attachments removed
+        // before the window, then one of stored files no attachment names, found on the indexes alone before a row is read
+        // (its owner decision 550).
         name: 'job: the attachment purge',
-        methods: ['FileRepository.purgeRemovedAttachments', 'FileRepository.lockUnattachedFiles'],
-        indexes: ['Attachment_tenantId_deletedAt_idx', 'Attachment_tenantId_storedFileId_idx', 'StoredFile_id_tenantId_key'],
+        methods: ['FileRepository.lockHeldFilesBefore', 'FileRepository.purgeRemovedAttachments', 'FileRepository.lockUnattachedFiles'],
+        indexes: [
+            'StoredFile_held_idx',
+            'Attachment_tenantId_deletedAt_idx',
+            'Attachment_tenantId_storedFileId_idx',
+            'StoredFile_id_tenantId_key',
+        ],
         maxBuffers: 500,
         maxBuffers100k: 5000,
         locks: true,

@@ -180,6 +180,8 @@ const file = (id: string, over: Partial<AttachmentData> = {}): AttachmentData =>
     createdAt: '2026-12-01T10:00:00.000Z',
     createdBy: { id: 'u-bob', name: 'Bob' },
     removable: true,
+    allowable: false,
+    recheckable: false,
     ...over,
 });
 const FILES = [
