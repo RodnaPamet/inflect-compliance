@@ -126,6 +126,7 @@ export const PM_SETTINGS_PAGES = {
     projectTemplates: '/admin/pm/project-templates',
     intake: '/admin/pm/intake',
     recipientLists: '/admin/pm/recipient-lists',
+    calendarSync: '/admin/pm/calendar-sync',
     timeTracking: '/admin/pm/time-tracking',
     workload: '/admin/pm/workload',
     workingCalendars: '/admin/pm/working-calendars',
