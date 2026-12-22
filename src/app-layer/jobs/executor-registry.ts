@@ -1323,6 +1323,29 @@ executorRegistry.register('pm-file-thumbnail', async (payload) => {
     return makeResult('pm-file-thumbnail', startedAt, startMs, 1, outcome === 'MADE' ? 1 : 0, 0, { tenantId, storedFileId, status: outcome }, { status: 'PASSED' });
 });
 
+// Islestone module A32b: one held file scanned again, as the person who asked.
+executorRegistry.register('pm-file-recheck', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, storedFileId, attachmentId, requestedByUserId } = payload;
+    const { runPmFileRecheck } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmFileRecheck({ tenantId, storedFileId, attachmentId, requestedByUserId })) ?? 'CLOSED';
+    // A file still held is the re-check working. Bytes that are not the ones
+    // that were checked are not, nor a scanner that is missing or did not
+    // answer, nor a person who left: none is retried here, and nothing changed.
+    const failed = outcome === 'MISMATCH' || outcome === 'NO_SCANNER' || outcome === 'NO_ANSWER' || outcome === 'REFUSED';
+    return makeResult(
+        'pm-file-recheck',
+        startedAt,
+        startMs,
+        1,
+        outcome === 'CLEAN' || outcome === 'QUARANTINED' ? 1 : 0,
+        failed ? 1 : 0,
+        { tenantId, storedFileId, status: outcome },
+        failed ? { status: 'ERROR', errorMessage: `file re-check: ${outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
 executorRegistry.register('pm-file-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
