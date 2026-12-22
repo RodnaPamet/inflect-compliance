@@ -49,7 +49,7 @@ interface UpcomingCountResponse {
 
 const REFRESH_MS = 5 * 60_000; // 5 minutes
 // Read at module load — NEXT_PUBLIC_* vars are inlined at build time.
-const SUPPRESS_IN_TEST = process.env.NEXT_PUBLIC_TEST_MODE === '1';
+export const SUPPRESS_IN_TEST = process.env.NEXT_PUBLIC_TEST_MODE === '1';
 
 async function fetchUpcomingCount(url: string): Promise<number> {
     const res = await fetch(url);
