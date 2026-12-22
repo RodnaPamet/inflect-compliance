@@ -6,7 +6,8 @@
  * and initiatives lists, one goal's and one initiative's page, read through
  * `use-tenant-swr.ts` at the routes' own paths; writes through `pmSend` (a
  * change of a title, name or description and a health name the version they
- * read as `If-Match`), then every goals and initiatives read is read again.
+ * read as `If-Match`), then every goals, initiatives and roadmap read is read
+ * again.
  * Deleting a goal or an initiative and taking a project off an initiative go
  * through the undo toast: the row leaves at once and the request is sent when
  * the window closes.
@@ -26,6 +27,7 @@ export const GOAL_PATHS = {
     goal: (id: string) => `/pm/goals/${encodeURIComponent(id)}`,
     initiatives: (query = '') => `/pm/initiatives${query}`,
     initiative: (id: string) => `/pm/initiatives/${encodeURIComponent(id)}`,
+    roadmap: (query = '') => `/pm/roadmap${query}`,
     projectInitiative: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}/initiative`,
 } as const;
 
@@ -80,11 +82,12 @@ export function useGoalWrites() {
     const tInitiatives = useTranslations('modules.pm.initiatives');
     const goalsUrl = apiUrl(GOAL_PATHS.goals());
     const initiativesUrl = apiUrl(GOAL_PATHS.initiatives());
+    const roadmapUrl = apiUrl(GOAL_PATHS.roadmap());
 
-    /** Every goals and initiatives read (lists and pages) again: progress and links move together. */
+    /** Every goals, initiatives and roadmap read again: progress, dates and links move together. */
     const revalidate = useCallback(
-        () => mutate((key) => typeof key === 'string' && (key.startsWith(goalsUrl) || key.startsWith(initiativesUrl))),
-        [goalsUrl, initiativesUrl, mutate],
+        () => mutate((key) => typeof key === 'string' && [goalsUrl, initiativesUrl, roadmapUrl].some((url) => key.startsWith(url))),
+        [goalsUrl, initiativesUrl, roadmapUrl, mutate],
     );
 
     const pathOf = useCallback((kind: Kind, id: string) => apiUrl(kind === 'goal' ? GOAL_PATHS.goal(id) : GOAL_PATHS.initiative(id)), [apiUrl]);

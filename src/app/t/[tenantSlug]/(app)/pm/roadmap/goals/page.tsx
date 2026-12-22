@@ -19,5 +19,5 @@ export default async function PmGoalsPage({
 }) {
     const { tenantSlug } = await params;
     const { goals, goalOptions, affordances } = await goalsPageContext(tenantSlug);
-    return <GoalsView initialGoals={goals} goalOptions={goalOptions} affordances={affordances} serverFilters={serverFiltersOf(await searchParams)} />;
+    return <GoalsView initialGoals={goals} goalOptions={goalOptions} affordances={affordances} back={{ smart: true }} serverFilters={serverFiltersOf(await searchParams)} />;
 }
