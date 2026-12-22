@@ -107,7 +107,7 @@ export interface ErpBookInput {
 
 /** Open a book and its first period. A code already used is a 409. */
 export async function createErpBook(ctx: RequestContext, input: ErpBookInput) {
-    await assertErp(ctx, 'accounting_manage', 'ErpBook');
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpBook');
     const code = typeof input.code === 'string' ? input.code.trim().toUpperCase() : '';
     if (!BOOK_CODE.test(code)) throw badRequest('A book code is 2 to 12 letters or digits.', { reason: 'ERP_FIELD_INVALID', field: 'code' });
     const entityLabel = sanitizePlainText(typeof input.entityLabel === 'string' ? input.entityLabel : '').trim();
@@ -174,7 +174,7 @@ export async function getErpBook(ctx: RequestContext, bookId: string, today: str
  * latest; naming one that exists returns it (`replayed`).
  */
 export async function openErpFiscalPeriod(ctx: RequestContext, bookId: string, input: { periodCode: string }) {
-    await assertErp(ctx, 'accounting_manage', 'ErpFiscalPeriod', bookId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpFiscalPeriod', bookId);
     if (!isPeriodCode(input.periodCode)) throw badRequest('A period is YYYY-MM.', { reason: 'ERP_FIELD_INVALID', field: 'periodCode' });
     return runInTenantContext(ctx, async (db) => {
         const book = await readBook(db, ctx, bookId);
