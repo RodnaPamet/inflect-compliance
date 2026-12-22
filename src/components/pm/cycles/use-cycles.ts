@@ -2,8 +2,7 @@
 
 /**
  * The PM cycle pages' reads and writes (Islestone module A6c; Islestone's
- * `components/cycles/use-cycles.ts`, same licensor, cut to items and without
- * the live refresh, which arrives with the module's live views): every team's
+ * `components/cycles/use-cycles.ts`, same licensor, without the live refresh, which arrives with the module's live views): every team's
  * cycles, one cycle, its burn-up and a team's cycle schedule, read through
  * `use-tenant-swr.ts` at the routes' own paths; writes through `pmSend`, then
  * the lists are read again. Deleting an upcoming cycle goes through the undo
@@ -17,13 +16,14 @@ import { useSWRConfig } from 'swr';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
-import type { BurnUpData, CycleData, CycleScheduleData } from '@/lib/pm/work-items/types';
+import type { BurnUpData, BurnUpMeasureName, CycleData, CycleScheduleData } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 export const CYCLE_PATHS = {
     list: '/pm/cycles',
     one: (id: string) => `/pm/cycles/${encodeURIComponent(id)}`,
-    burnUp: (id: string) => `/pm/cycles/${encodeURIComponent(id)}/burn-up`,
+    /** Items by default; points or hours (A19b) when the cycle's team estimates in them. */
+    burnUp: (id: string, measure: BurnUpMeasureName = 'items') => `/pm/cycles/${encodeURIComponent(id)}/burn-up${measure === 'items' ? '' : `?measure=${measure}`}`,
     schedule: (teamId: string) => `/pm/teams/${encodeURIComponent(teamId)}/cycle-schedule`,
 } as const;
 
@@ -37,9 +37,9 @@ export function useCycle(id: string, fallback?: CycleData) {
     return useTenantSWR<CycleData>(CYCLE_PATHS.one(id), fallback ? { fallbackData: fallback } : {});
 }
 
-/** A cycle's burn-up. */
-export function useBurnUp(id: string) {
-    return useTenantSWR<BurnUpData>(CYCLE_PATHS.burnUp(id));
+/** A cycle's burn-up in one measure. While another measure loads, the last one's answer stays (`keepPreviousData`, the hook's default). */
+export function useBurnUp(id: string, measure: BurnUpMeasureName = 'items') {
+    return useTenantSWR<BurnUpData>(CYCLE_PATHS.burnUp(id, measure));
 }
 
 /** A team's cycle schedule, read only while `teamId` is given (an open dialog). */
@@ -109,7 +109,7 @@ export function useCycleWrites() {
             },
             update: async (id: string, input: Partial<CycleFormInput>) => {
                 const saved = await pmSend<CycleData>('PATCH', apiUrl(CYCLE_PATHS.one(id)), input);
-                await revalidate(CYCLE_PATHS.one(id), CYCLE_PATHS.burnUp(id));
+                await revalidate(CYCLE_PATHS.one(id), CYCLE_PATHS.burnUp(id), CYCLE_PATHS.burnUp(id, 'points'), CYCLE_PATHS.burnUp(id, 'hours'));
                 return saved;
             },
             saveSchedule: async (teamId: string, input: Omit<CycleScheduleData, 'teamId' | 'saved'>) => {
