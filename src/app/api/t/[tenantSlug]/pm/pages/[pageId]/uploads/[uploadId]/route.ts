@@ -20,7 +20,8 @@ type Params = { tenantSlug: string; pageId: string; uploadId: string };
 
 export const PATCH = withApiErrorHandling(
     whenPmFilesOpen(
-        requirePermission<Params>('pm_pages.view', async (req: NextRequest, { params: { pageId, uploadId } }, ctx) => {
+        requirePermission<Params>('pm_pages.view', async (req: NextRequest, { params }, ctx) => {
+            const { pageId, uploadId } = params;
             refuseCrossSite(req);
             await assertOwnUpload(ctx, uploadId, { pageId });
             return handleTusRequest(req, () => finishUpload(ctx, uploadId, { pageId }));
@@ -31,7 +32,8 @@ export const PATCH = withApiErrorHandling(
 
 export const DELETE = withApiErrorHandling(
     whenPmFilesOpen(
-        requirePermission<Params>('pm_pages.view', async (req: NextRequest, { params: { pageId, uploadId } }, ctx) => {
+        requirePermission<Params>('pm_pages.view', async (req: NextRequest, { params }, ctx) => {
+            const { pageId, uploadId } = params;
             refuseCrossSite(req);
             const outcome = await cancelUpload(ctx, uploadId, { pageId });
             if (!outcome.cancelled) return jsonResponse(outcome);
@@ -42,7 +44,8 @@ export const DELETE = withApiErrorHandling(
 
 export const HEAD = withApiErrorHandling(
     whenPmFilesOpen(
-        requirePermission<Params>('pm_pages.view', async (req: NextRequest, { params: { pageId, uploadId } }, ctx) => {
+        requirePermission<Params>('pm_pages.view', async (req: NextRequest, { params }, ctx) => {
+            const { pageId, uploadId } = params;
             await assertOwnUpload(ctx, uploadId, { pageId });
             return handleTusRequest(req, async () => {});
         }),
