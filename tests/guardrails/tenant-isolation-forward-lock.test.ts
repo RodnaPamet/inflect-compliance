@@ -427,6 +427,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM A37 — the public API: a key's projects, and its idempotent requests.
     ApiKeyProjectLimit: 'tests/integration/pm-api-keys.test.ts',
     ApiIdempotentRequest: 'tests/integration/pm-api-idempotency.test.ts',
+    Webhook: 'tests/integration/pm-webhooks.test.ts',
+    WebhookDelivery: 'tests/integration/pm-webhooks.test.ts',
+    WebhookDeliveryAttempt: 'tests/integration/pm-webhooks.test.ts',
     // PM A31a — files: the stored files, their placements, the uploads, the counter, the settings, the removal queue.
     StoredFile: 'tests/integration/pm-files.test.ts',
     Attachment: 'tests/integration/pm-files.test.ts',

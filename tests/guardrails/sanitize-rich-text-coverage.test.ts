@@ -354,6 +354,12 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     ApiIdempotentRequest:
         "responseBodyEncrypted is the answer the public API gave a request (Islestone module A37b), serialised from records whose own usecases " +
         'sanitised them, kept to be given again as it was. No page renders it, and changing it would change the answer.',
+    Webhook:
+        "urlEncrypted is a parsed https URL and the two signing secrets are HMAC keys made here (Islestone module A37c): never rendered as HTML, " +
+        'and sanitising one would corrupt it. The name is plain text, sanitised in usecases/pm/webhook.ts.',
+    WebhookDelivery:
+        'payloadJson is the JSON body a webhook delivery sends (Islestone module A37c), built from ids, enum values and a work item\'s already ' +
+        'sanitised title; it is signed, so a changed byte would break the signature. A page shows it as text.',
     CalendarConnection:
         "tokenEncrypted is the member's OAuth token as JSON (Islestone module A18a), written by the connect and refresh paths " +
         'and read by the sync jobs alone; no response and no page carries it.',
