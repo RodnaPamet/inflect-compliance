@@ -240,6 +240,19 @@ describe("the PM module's files (A31a; Islestone's decisions 453 and 456)", () =
     });
 });
 
+describe("what a PM canvas offers with work items (A30a; Islestone's decisions 392 to 394)", () => {
+    const { canvasAffordances } = jest.requireActual('@/app-layer/policies/pm/canvas') as typeof import('@/app-layer/policies/pm/canvas');
+
+    it('follows the keys the routes ask: a viewer is offered none of it', () => {
+        expect(canvasAffordances(ctxOf('MEMBER'))).toEqual({ placeItems: true, createWorkItems: true, addDependencies: true });
+        expect(canvasAffordances(ctxOf('VIEWER'))).toEqual({ placeItems: false, createWorkItems: false, addDependencies: false });
+    });
+
+    it("an archived project's canvas takes no write, and a dependency is the items' own", () => {
+        expect(canvasAffordances(ctxOf('MEMBER'), { archived: true })).toEqual({ placeItems: false, createWorkItems: false, addDependencies: true });
+    });
+});
+
 describe("the PM module's capacity and time off", () => {
     const workload = jest.requireActual('@/app-layer/policies/pm/workload') as typeof import('@/app-layer/policies/pm/workload');
     const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
