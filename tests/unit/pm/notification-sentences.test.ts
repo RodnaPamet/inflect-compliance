@@ -1,5 +1,5 @@
 /**
- * The PM module's bells in words (Islestone module A12b): each English
+ * The PM module's bells in words (Islestone module A12b, A12c): each English
  * template is the `en` message of its kind and each phrase its `en` message,
  * Bulgarian words both, and what the module stores reads back in the reader's
  * language through Platform's one reader, `localizedStockNotification`.
@@ -71,6 +71,12 @@ describe('what the module stores reads back', () => {
     const PARAMS: Record<Exclude<PmBellKind, 'PM_WORK_ITEM_WATCH_UPDATE'>, Record<string, string>> = {
         PM_WORK_ITEM_ASSIGNED: { label: LABEL },
         PM_WORK_ITEM_WAITING_ON: { label: LABEL },
+        PM_WORK_ITEM_DUE_WEEK: { label: LABEL },
+        PM_WORK_ITEM_DUE_DAY: { label: LABEL },
+        PM_WORK_ITEM_DUE_TODAY: { label: LABEL },
+        PM_WORK_ITEM_WAITING_ON_DUE_WEEK: { label: LABEL },
+        PM_WORK_ITEM_WAITING_ON_DUE_DAY: { label: LABEL },
+        PM_WORK_ITEM_WAITING_ON_DUE_TODAY: { label: LABEL },
         PM_INTAKE_REQUEST_RECEIVED: { project: 'WEB', title: 'Printer: "jammed"' },
         PM_INTAKE_REQUEST_WOKEN: { project: 'WEB', title: 'Printer: "jammed"' },
     };
@@ -136,7 +142,10 @@ describe('what the module stores reads back', () => {
 describe('what a workspace may switch off', () => {
     it('the held modules’ bells, each once, under a title it can word', () => {
         const types = moduleInAppNotificationTypes(['PM']);
-        expect(types.map((t) => t.type)).toEqual(KINDS.map((k) => PM_BELLS[k].type));
+        expect(types.map((t) => t.type)).toEqual([...new Set(KINDS.map((k) => PM_BELLS[k].type))]);
+        // Six sentences share the due reminder's one switch, so it goes by its own name.
+        expect(types.find((t) => t.type === 'PM_WORK_ITEM_DUE')?.title).toBe('Work item due');
+        expect(EN.notificationTitles.stock.PM_WORK_ITEM_DUE).toBe('Work item due');
         for (const t of types) expect(BG.notificationTitles.stock[moduleNotificationTitleKey(t.type, t.title)!.replace('stock.', '')]).toMatch(CYRILLIC);
     });
 

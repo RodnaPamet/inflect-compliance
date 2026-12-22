@@ -73,7 +73,7 @@ import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } fr
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
-import { ringAssigned, ringWaitingOn, ringWatchers } from './bells';
+import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
 import { resolveListCustomFields } from './list-custom-fields';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
@@ -722,6 +722,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     });
     ringAssigned(db, ctx, row.id, row.assigneeId, opts.recurrence !== undefined);
     ringWaitingOn(db, ctx, row.id, row.waitingOnUserId);
+    ringDue(db, ctx, row.id, row.dueDate);
     // The template's sub-items, in its order, in this transaction, each
     // checked by the same type's field set.
     const subSkipped = new Set<string>();
@@ -945,6 +946,7 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         const moved = (from: Date | null, to: Date | null | undefined) => (to === undefined || dateOnly(from) === dateOnly(to) ? undefined : dateOnly(to));
         const dates = dateChangePhrase({ dueDate: moved(before.dueDate, patch.dueDate), startDate: moved(before.startDate, patch.startDate) });
         if (dates) ringWatchers(db, ctx, id, 'updated', dates);
+        if (moved(before.dueDate, patch.dueDate)) ringDue(db, ctx, id, patch.dueDate);
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -1013,6 +1015,7 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
             metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId },
         });
         ringAssigned(db, ctx, id, input.assigneeId);
+        if (input.assigneeId) ringDue(db, ctx, id, item.dueDate);
         ringWatchers(db, ctx, id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
         return readWorkItem(db, ctx, v, id);
     });
@@ -1053,6 +1056,7 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
             metadata: { fromUserId: item.waitingOnUserId, toUserId: input.userId },
         });
         ringWaitingOn(db, ctx, id, input.userId);
+        if (input.userId) ringDue(db, ctx, id, item.dueDate);
         ringWatchers(db, ctx, id, 'updated', watchPhrase(input.userId ? 'waitingOnChanged' : 'waitingOnCleared'));
         return readWorkItem(db, ctx, v, id);
     });
