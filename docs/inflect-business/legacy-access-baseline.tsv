@@ -1093,6 +1093,9 @@ api	erp/books	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/periods	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/policies	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/routes	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/routes	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/sale-preview	POST	REFUSE	REFUSE	REFUSE
 api	erp/customers	GET	REFUSE	REFUSE	REFUSE
 api	erp/customers	POST	REFUSE	REFUSE	REFUSE
 api	erp/customers/[customerId]	GET	REFUSE	REFUSE	REFUSE
@@ -1117,6 +1120,10 @@ api	erp/record-mappings	GET	REFUSE	REFUSE	REFUSE
 api	erp/record-mappings	POST	REFUSE	REFUSE	REFUSE
 api	erp/record-mappings/[mappingId]/unlink	POST	REFUSE	REFUSE	REFUSE
 api	erp/registrations/[registrationId]/end	POST	REFUSE	REFUSE	REFUSE
+api	erp/routed-sources	GET	REFUSE	REFUSE	REFUSE
+api	erp/routed-sources	POST	REFUSE	REFUSE	REFUSE
+api	erp/routed-sources/[sourceId]/external-result	POST	REFUSE	REFUSE	REFUSE
+api	erp/routed-sources/[sourceId]/review	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	GET	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers/[supplierId]	GET	REFUSE	REFUSE	REFUSE

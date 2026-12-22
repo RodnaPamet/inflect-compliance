@@ -22486,7 +22486,12 @@
       "ERP_NAP_AUTHORITY_REQUESTED": "NRA authority requested",
       "ERP_NAP_AUTHORITY_ACTIVATED": "NRA authority activated",
       "ERP_NAP_AUTHORITY_REVOKED": "NRA authority revoked",
-      "ERP_NAP_AUTHORITY_CHECKED": "NRA authority checked"
+      "ERP_NAP_AUTHORITY_CHECKED": "NRA authority checked",
+      "ERP_ROUTE_ADDED": "Issuer authority added",
+      "ERP_SOURCE_ROUTED": "Source routed to issuer",
+      "ERP_SOURCE_HELD": "Source held for review",
+      "ERP_SOURCE_EXTERNAL_CONFIRMED": "External document confirmed",
+      "ERP_SOURCE_REVIEWED": "Held source reviewed"
     },
     "entity": {
       "access_review": "Access review",
@@ -23005,6 +23010,8 @@
       "erp_accounting_policy": "Accounting policy",
       "erp_filing_obligation": "Tax filing",
       "erp_nap_authority": "NRA authority",
+      "erp_issuer_route": "Issuer authority",
+      "erp_routed_source": "Routed source",
       "time_entry": "Time entry",
       "billable_rate": "Billable rate",
       "timesheet": "Timesheet",

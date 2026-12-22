@@ -905,6 +905,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpNapAuthority:
         'usecases/erp/filings.ts::listNapAuthorities lists a workspace\'s authorities (equality on tenantId, ORDER BY validTo, take 200); ' +
         '@@index([tenantId, taxpayerId, status]) leads on tenantId, and a workspace holds a handful of authorities.',
+    ErpIssuerRoute:
+        'usecases/erp/routing.ts reads one book\'s authority timeline (equality on tenantId and bookId, ORDER BY revision, take 500), ' +
+        'served by [tenantId, bookId, effectiveFrom] and the uniques on [bookId, revision] and [bookId, effectiveFrom].',
+    ErpRoutedSource:
+        'usecases/erp/routing.ts::listErpRoutedSources lists a workspace\'s bindings (equality on tenantId, optional bookId/status, ' +
+        'ORDER BY createdAt, take 200), served by [tenantId, bookId, status]; the replay reads use the uniques on ' +
+        '[tenantId, eventId] and [tenantId, sourceKind, sourceRef, sourceRevision].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

@@ -146,7 +146,12 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // mandate. An obligation cascades only from its retained book; an
     // authority from nothing but the Tenant tombstone.
     'ErpFilingObligation',
+    // P14.3: the issuer authority timeline and the source bindings record
+    // which issuer issued each tax document; both cascade only from the
+    // retained book.
+    'ErpIssuerRoute',
     'ErpNapAuthority',
+    'ErpRoutedSource',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',
