@@ -28,6 +28,11 @@ import {
     type SealOptions,
 } from '../../scripts/seal-prefixed-text';
 
+// A rotation hands its sweep to the queue; this suite runs the sweep itself.
+jest.mock('@/app-layer/jobs/queue', () => ({
+    enqueue: jest.fn().mockResolvedValue({ id: 'seal-prefixed-text-job' }),
+}));
+
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 
 /** The shape of an envelope, and no key opens it. */

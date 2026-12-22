@@ -8,6 +8,11 @@
  * listed twice, both halves of an upsert) is sealed once per write, and that a
  * workspace's key rotation finds nothing it cannot read.
  */
+// The rotation hands its sweep to the queue; this suite runs the sweep itself.
+jest.mock('@/app-layer/jobs/queue', () => ({
+    enqueue: jest.fn().mockResolvedValue({ id: 'caller-text-job' }),
+}));
+
 import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
 import { DB_AVAILABLE } from './db-helper';
