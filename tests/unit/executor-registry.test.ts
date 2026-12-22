@@ -157,6 +157,9 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
         { model: 'AgentMemory:EXPIRED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
         { model: 'AgentMemory:REPLACED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
     ]),
+    purgeTrustCenterAgentVisitsOlderThan: jest.fn(async () => (
+        { model: 'TrustCenterAgentVisitDay', scanned: 0, purged: 0, blocked: 0, dryRun: false }
+    )),
     runRetentionSweep: jest.fn(async () => [{ scanned: 0, expired: 0 }]),
 }));
 jest.mock('@/app-layer/jobs/policyReviewReminder', () => ({

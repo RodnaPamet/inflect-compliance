@@ -626,6 +626,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/lib/server/org-context.server.ts': reader('RULE', 'Carries the edition to organization pages'),
     'src/lib/server/tenant-context.server.ts': reader('RULE', 'Carries the edition to workspace pages'),
     'src/lib/tenant-context-provider.tsx': reader('RULE', 'Carries the edition to workspace pages (navigation)'),
+    'src/lib/trust-center/agent-visits.ts': reader('DOOR', 'trust-center'),
     'src/lib/trust-center/gated.ts': reader('DOOR', 'trust-center'),
     'src/lib/trust-center/public.ts': reader('DOOR', 'trust-center'),
     'src/middleware.ts': reader('RULE', 'The edge applies the workspace and organization rules'),

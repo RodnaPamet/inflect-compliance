@@ -17,6 +17,8 @@ jest.mock('@/lib/security/rate-limit-middleware', () => ({
     enforceRateLimit: (req: unknown, scope: unknown) => mockEnforce(req, scope),
 }));
 
+import { createHash, generateKeyPairSync } from 'node:crypto';
+
 import { NextRequest } from 'next/server';
 
 import * as route from '@/app/.well-known/http-message-signatures-directory/route';
@@ -77,13 +79,17 @@ describe('the configured directory', () => {
         const res = await route.GET(request());
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe(DIRECTORY_MEDIA_TYPE);
-        expect(res.headers.get('cache-control')).toBe(`public, max-age=${DIRECTORY_CACHE_MAX_AGE_SECONDS}`);
+        // `no-transform`, or a compressing proxy would send bytes the digest does not name.
+        expect(res.headers.get('cache-control')).toBe(
+            `public, max-age=${DIRECTORY_CACHE_MAX_AGE_SECONDS}, no-transform`,
+        );
 
         const body = await res.text();
         const published = (JSON.parse(body) as { keys: unknown[] }).keys;
         expect(published).toHaveLength(2);
         const verdict = verifyDirectoryResponse({
             body,
+            contentDigest: res.headers.get('content-digest'),
             signatureInput: res.headers.get('signature-input')!,
             signature: res.headers.get('signature')!,
             authority: 'app.example.com',
@@ -112,12 +118,34 @@ describe('the configured directory', () => {
         const res = await route.GET(request({}, 'attacker.example.net'));
         const input = {
             body: await res.text(),
+            contentDigest: res.headers.get('content-digest'),
             signatureInput: res.headers.get('signature-input')!,
             signature: res.headers.get('signature')!,
             now: NOW_MS / 1000 + 1,
         };
         expect(verifyDirectoryResponse({ ...input, authority: 'attacker.example.net' }).verifiedKeyids).toEqual([]);
         expect(verifyDirectoryResponse({ ...input, authority: 'app.example.com' }).verifiedKeyids).toHaveLength(1);
+    });
+
+    it('the proof covers the body: the same signatures over an edited key list verify nothing', async () => {
+        configure();
+        const res = await route.GET(request());
+        const body = await res.text();
+        const parsed = JSON.parse(body) as { keys: object[] };
+        const added = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' });
+        const edited = JSON.stringify({ keys: [...parsed.keys, added] });
+        const headers = {
+            signatureInput: res.headers.get('signature-input')!,
+            signature: res.headers.get('signature')!,
+            authority: 'app.example.com',
+            now: NOW_MS / 1000 + 1,
+        };
+        const digestOf = (b: string) => `sha-256=:${createHash('sha256').update(b).digest('base64')}:`;
+        expect(res.headers.get('content-digest')).toBe(digestOf(body));
+        expect(verifyDirectoryResponse({ ...headers, body, contentDigest: digestOf(body) }).verifiedKeyids).toHaveLength(1);
+        // Whoever rewrites the body can rewrite the digest header too; the signature is what refuses it.
+        expect(verifyDirectoryResponse({ ...headers, body: edited, contentDigest: digestOf(edited) }).verifiedKeyids).toEqual([]);
+        expect(verifyDirectoryResponse({ ...headers, body: edited, contentDigest: digestOf(body) }).verifiedKeyids).toEqual([]);
     });
 
     it('answers GET only', () => {
@@ -140,6 +168,7 @@ describe('the identity is the deployment, never a tenant (D-L1-5)', () => {
                 const res = await route.GET(r);
                 return JSON.stringify({
                     body: await res.text(),
+                    digest: res.headers.get('content-digest'),
                     input: res.headers.get('signature-input'),
                     sig: res.headers.get('signature'),
                 });

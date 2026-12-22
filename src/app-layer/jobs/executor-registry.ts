@@ -529,6 +529,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeIntegrationWebhookEventsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
+        purgeTrustCenterAgentVisitsOlderThan,
         runRetentionSweep,
     } = await import('./data-lifecycle');
 
@@ -570,6 +571,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     // replaced ones past the tenant's keep period. Before the tenant purge,
     // which cascades whatever is left of a purged tenant's memories.
     const agentMemoryPurge = await purgeRetiredAgentMemories({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+
+    // Signed-agent visit counts past their year (web-bot-auth 3.3).
+    const agentVisitPurge = await purgeTrustCenterAgentVisitsOlderThan({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -648,6 +655,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + webhookEventPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
+        + agentVisitPurge.scanned
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
         + tenantPurge.length;
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
@@ -656,6 +664,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + webhookEventPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
+        + agentVisitPurge.purged
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
 
@@ -663,8 +672,9 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         'data-lifecycle', startedAt, startMs,
         totalScanned, totalActioned, 0,
         {
-            purgeResults, evidencePurge, identityPurge, webhookEventPurge, legacySnapshotPurge, agentMemoryPurge,
-            retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            webhookEventPurge,
+            purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
+            agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
         },
     );
 });
