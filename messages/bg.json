@@ -22285,6 +22285,7 @@
       "PAGE_RESTORED": "Възстановена страница",
       "PAGE_MENTIONED": "Споменати хора на страница",
       "PAGE_MENTIONS_REMOVED": "Премахнати споменавания на страница",
+      "PAGE_EXPORTED": "Изнесена страница",
       "PAGE_VERSION_SAVED": "Запазена версия на страница",
       "PAGE_VERSION_RESTORED": "Възстановена версия на страница",
       "PAGE_WATCHER_ADDED": "Добавен наблюдател на страница",
@@ -31291,6 +31292,13 @@
             "bodyLabel": "Промени от „{from}“ до „{to}“",
             "failed": "Версиите не можаха да се сравнят."
           }
+        },
+        "exportMarkdown": "Изтегляне като Markdown",
+        "print": {
+          "print": "Печат",
+          "opensInNewTab": "(отваря се в нов раздел)",
+          "storedAt": "Последно записана {when}",
+          "empty": "Тази страница е празна"
         }
       },
       "intake": {

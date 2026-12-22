@@ -32,6 +32,7 @@ export const PAGE_PATHS = {
     comments: (id: string) => `/pm/pages/${encodeURIComponent(id)}/comments`,
     mentions: (id: string) => `/pm/pages/${encodeURIComponent(id)}/mentions`,
     watch: (id: string) => `/pm/pages/${encodeURIComponent(id)}/watch`,
+    export: (id: string) => `/pm/pages/${encodeURIComponent(id)}/export?format=md`,
     move: (id: string) => `/pm/pages/${encodeURIComponent(id)}/move`,
     restore: (id: string) => `/pm/pages/${encodeURIComponent(id)}/restore`,
     deleted: (tree: PageTreeKey) => `/pm/pages/deleted?${treeQuery(tree)}`,
