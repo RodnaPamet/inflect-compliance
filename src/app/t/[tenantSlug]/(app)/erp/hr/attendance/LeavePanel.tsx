@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Heading } from '@/components/ui/typography';
 import type { LeaveBalanceView } from '@/lib/erp/hr/wire';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { FormProblem } from '../_time/TimeBits';
 import { BalanceFigures } from '../_time/BalanceFigures';
 import { hrTimePath } from '../_time/time-ui';
 import { useHrSend, useHrTimeT } from '../_time/use-hr-time';
@@ -66,11 +67,7 @@ export function LeavePanel({ employmentId, mayRecordOpening }: { employmentId: s
                             />
                         </FormField>
                     </div>
-                    {problem && (
-                        <p className="text-sm text-content-error" role="alert">
-                            {problem}
-                        </p>
-                    )}
+                    <FormProblem text={problem} />
                     <div className="flex flex-wrap justify-end gap-compact">
                         <Button variant="ghost" size="sm" onClick={() => setDraft(null)} disabled={saving}>
                             {t('erp.hrTime.common.cancel')}
