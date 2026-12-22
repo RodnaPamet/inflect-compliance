@@ -9,7 +9,8 @@
  * or audited.
  *
  * A row carries its custom-field values, as a one-project list's rows do: a
- * changed value reaches the lists that show it.
+ * changed value reaches the lists that show it, and how many files the item
+ * holds (A31b).
  */
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
@@ -19,18 +20,18 @@ import { badRequest } from '@/lib/errors/types';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { WORK_ITEM_ROWS_MAX } from '@/lib/pm/work-items/rows';
 
-import { toWorkItemDto, type WorkItemDto } from './work-item-shared';
+import { toWorkItemDto, withAttachmentCounts, type WorkItemListDto } from './work-item-shared';
 
 /** One answered id (the browser's shape is `WorkItemRowAnswer`). */
-export type WorkItemRowsAnswer = (WorkItemDto & { access: 'read' }) | { id: string; access: 'none' };
+export type WorkItemRowsAnswer = (WorkItemListDto & { access: 'read' }) | { id: string; access: 'none' };
 
 export async function getWorkItemRows(ctx: RequestContext, ids: readonly string[]): Promise<{ rows: WorkItemRowsAnswer[] }> {
     await assertCanReadWorkItems(ctx);
     const unique = [...new Set(ids)];
     if (unique.length > WORK_ITEM_ROWS_MAX) throw badRequest(`Name at most ${WORK_ITEM_ROWS_MAX} work items by id.`, { reason: 'TOO_MANY_ROWS' });
     if (unique.length === 0) return { rows: [] };
-    const rows = await runInPmReadContext(ctx, async (db) => WorkItemRepository.rowsByIds(db, ctx, await visibleProjects(ctx, db), unique));
-    const byId = new Map(rows.map((r) => [r.id, toWorkItemDto(r)]));
+    const rows = await runInPmReadContext(ctx, async (db) => withAttachmentCounts(db, ctx, (await WorkItemRepository.rowsByIds(db, ctx, await visibleProjects(ctx, db), unique)).map(toWorkItemDto)));
+    const byId = new Map(rows.map((r) => [r.id, r]));
     return {
         rows: unique.map((id): WorkItemRowsAnswer => {
             const row = byId.get(id);
