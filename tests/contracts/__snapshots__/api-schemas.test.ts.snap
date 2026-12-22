@@ -5866,12 +5866,7 @@ exports[`API contract — per-schema snapshots schema: TaskCreateRequest 1`] = `
       "type": "string",
       "enum": [
         "MANUAL",
-        "TEMPLATE",
-        "POLICY_REVIEW",
-        "AUDIT",
-        "INTEGRATION",
-        "EVIDENCE_EXPIRY",
-        "RISK_MONITOR"
+        "INTEGRATION"
       ]
     },
     "dueAt": {
@@ -5928,7 +5923,7 @@ exports[`API contract — per-schema snapshots schema: TaskCreateRequest 1`] = `
   "required": [
     "title"
   ],
-  "description": "Create a task (unified work-item type covering audit findings, control gaps, incidents, improvements, and ad-hoc tasks). The type discriminator gates which UI surfaces this work item appears in."
+  "description": "Create a task (unified work-item type covering audit findings, control gaps, incidents, improvements, and ad-hoc tasks). The type discriminator gates which UI surfaces this work item appears in. Completing a task closes the finding it points at (findingId) and, for a CONTROL_GAP, stamps its control (controlId) as tested, so setting either also needs the permission to edit that record."
 }"
 `;
 
@@ -6136,7 +6131,7 @@ exports[`API contract — per-schema snapshots schema: TaskUpdateRequest 1`] = `
       }
     }
   },
-  "description": "Partial update for a task. Status changes and assignment go through their own focused endpoints."
+  "description": "Partial update for a task. Status changes and assignment go through their own focused endpoints. An edit that points the task at a control or finding its completion will change also needs the permission to edit that record."
 }"
 `;
 

@@ -92,6 +92,13 @@ A key reaches only the endpoints its scopes name. Each endpoint under
 A request outside the key's scopes is refused with a 403 and recorded in the
 audit log. The endpoint's own permission check still applies after this one.
 
+One task field needs a second scope. Completing a task closes the finding it
+points at and, for a `CONTROL_GAP`, stamps its control as tested, so creating or
+editing a task that points at one also needs a write scope on `findings` or
+`controls`. Without it the request is a 403. A task of any other type may name a
+control with the `tasks` scope alone. `source` accepts `MANUAL` and
+`INTEGRATION`; the other values are the product's own.
+
 A key bound to a registered agent stops working while that agent is stopped.
 Every request with it is refused with a 403 while a kill switch covers the agent,
 or while the agent is anything but ACTIVE in the register (draft, suspended,

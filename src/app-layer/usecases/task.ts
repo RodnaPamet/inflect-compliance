@@ -4,6 +4,7 @@ import { assertCanReadTasks, assertCanWriteTasks, assertCanCreateTask, assertCan
 import { assertCanAdmin } from '../policies/common';
 import { assertCanReadEvidence } from '../policies/evidence.policies';
 import { assertCanDoAuditFieldwork } from '../policies/audit-fieldwork.policies';
+import { assertMayLinkCompletionTarget, assertMaySetCompletionTargets } from '../policies/task-completion-targets.policies';
 import { logEvent } from '../events/audit';
 import { emitAutomationEvent } from '../automation';
 import { enqueueEmail } from '../notifications/enqueue';
@@ -164,7 +165,7 @@ const LINK_TARGET_MODEL = {
 async function requireVisibleTask(db: PrismaTx, ctx: RequestContext, taskId: string) {
     const task = await db.task.findFirst({
         where: { id: taskId, tenantId: ctx.tenantId },
-        select: { id: true, sourceModule: true },
+        select: { id: true, sourceModule: true, source: true },
     });
     if (!task) throw notFound('Task not found');
     return task;
@@ -176,7 +177,9 @@ async function requireVisibleTask(db: PrismaTx, ctx: RequestContext, taskId: str
  * foreign taskId and the FK-error-vs-201 difference leaks task existence.
  */
 async function assertTaskInTenant(db: PrismaTx, ctx: RequestContext, taskId: string) {
-    refuseModuleTaskWrite([await requireVisibleTask(db, ctx, taskId)]);
+    const task = await requireVisibleTask(db, ctx, taskId);
+    refuseModuleTaskWrite([task]);
+    return task;
 }
 
 /** Assert every supplied user id is an ACTIVE member of this tenant. */
@@ -420,13 +423,26 @@ interface CreateTaskInput {
  */
 const CHECKLIST_FAILURE_FLOOR: unique symbol = Symbol('checklist-failure-task');
 
+/**
+ * The product itself points the task at the record it is raised from, so the
+ * caller is not asked for that record's permission. Module-private for the same
+ * reason: only `createSourceRemediationTask` below selects it.
+ */
+const RAISED_FROM_SOURCE: unique symbol = Symbol('source-remediation-task');
+
+/**
+ * Create a task. A caller that points it at a record its completion will change
+ * (a finding, a control's gap) needs that record's write permission too:
+ * completing the task asks for nothing but the task keys.
+ */
 export async function createTask(
     ctx: RequestContext,
     input: CreateTaskInput,
-    floor?: typeof CHECKLIST_FAILURE_FLOOR,
+    producer?: typeof CHECKLIST_FAILURE_FLOOR | typeof RAISED_FROM_SOURCE,
 ) {
-    if (floor === CHECKLIST_FAILURE_FLOOR) assertCanDoAuditFieldwork(ctx);
+    if (producer === CHECKLIST_FAILURE_FLOOR) assertCanDoAuditFieldwork(ctx);
     else assertCanCreateTask(ctx);
+    if (producer === undefined) assertMaySetCompletionTargets(ctx, input);
     const result = await runInTenantContext(ctx, async (db) => {
         // Validate metadataJson on write
         if (input.metadataJson !== undefined) {
@@ -563,6 +579,19 @@ export async function createChecklistFailureTask(ctx: RequestContext, input: {
         CHECKLIST_FAILURE_FLOOR,
     );
 }
+
+/**
+ * The remediation task a producer raises from a record it has just found
+ * failing or just created: a failed control test, a NIS2 gap's finding, an
+ * auditor's message on a shared pack. The pointer is the product's, never the
+ * caller's choice, so somebody who may run a test but not edit the control
+ * still gets the task. `tests/guards/task-completion-target-producers.test.ts`
+ * lists the callers.
+ */
+export async function createSourceRemediationTask(ctx: RequestContext, input: CreateTaskInput) {
+    return createTask(ctx, input, RAISED_FROM_SOURCE);
+}
+
 export function assertReviewerIsNotAssignee(
     reviewerUserId: string | null | undefined,
     assigneeUserId: string | null | undefined,
@@ -674,8 +703,25 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
             );
         }
 
+        // Pointing the task at a record its completion will change asks for that
+        // record's permission, judged on the task as this patch leaves it.
+        assertMaySetCompletionTargets(
+            ctx,
+            {
+                type: patch.type ?? existing.type,
+                source: existing.source,
+                controlId: patch.controlId !== undefined ? patch.controlId : existing.controlId,
+                findingId: existing.findingId,
+                metadataJson: patch.metadataJson !== undefined ? patch.metadataJson : existing.metadataJson,
+            },
+            existing,
+        );
+
         const task = await TaskRepository.update(db, ctx, taskId, patch);
         if (!task) throw notFound('Task not found');
+        // And again on the row as written: two edits at once can each change one
+        // half of a pointer, and only the written row shows both.
+        assertMaySetCompletionTargets(ctx, task, existing);
         await logEvent(db, ctx, {
             action: 'TASK_UPDATED',
             entityType: 'Task',
@@ -1711,8 +1757,9 @@ export async function listTaskLinks(ctx: RequestContext, taskId: string) {
 export async function addTaskLink(ctx: RequestContext, taskId: string, entityType: string, entityId: string, relation?: string) {
     assertCanWriteTasks(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
-        await assertTaskInTenant(db, ctx, taskId);
+        const task = await assertTaskInTenant(db, ctx, taskId);
         await assertLinkTargetInTenant(db, ctx, entityType, entityId);
+        assertMayLinkCompletionTarget(ctx, task, entityType);
         const link = await TaskLinkRepository.link(db, ctx, taskId, entityType, entityId, relation);
         await logEvent(db, ctx, {
             action: 'TASK_LINKED',

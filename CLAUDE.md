@@ -8165,6 +8165,15 @@ stands for that PR only — not as a precedent.
   so a compatibility shim cannot quietly restore the two-names state.
   The `Issue*` re-exports in `IssueRepository.ts` are the one remaining
   alias set, listed there as a downward ratchet.
+- **A task that will change a record on completion is pointed at it with that
+  record's permission.** Completing a task closes its finding, stamps a
+  `CONTROL_GAP`'s control, or moves a reminder's policy or evidence review date,
+  under the task keys alone (`completionTargetsOf`,
+  `src/app-layer/domain/task-completion-targets.ts`). So `createTask`,
+  `updateTask` and `addTaskLink` ask for the record's own write permission when
+  the pointer is SET, never at completion. A producer that raises the task from
+  the record calls `createSourceRemediationTask` instead, and
+  `tests/guards/task-completion-target-producers.test.ts` lists them.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
 - **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.
