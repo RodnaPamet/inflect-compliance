@@ -345,6 +345,33 @@ kept. On is never enough by itself: an agent also needs the grant and an
 approved profile version naming the tool, and the source-code brake
 `CODE_EXECUTION_ACTIVE` refuses every call until Step 6 turns it on.
 
+### The Islestone module's switches
+
+A part of the PM module that people outside a workspace reach, or that needs
+something set up first, is closed in production until the operator opens it with
+one line in `/opt/inflect/.env.prod`. The services read that file through
+`env_file:`, so no Compose change is needed: add the line and recreate them. To
+close a part again, remove its line and recreate them. What was made while it was
+open is kept. Each switch opens its part for every workspace that has the module;
+what a workspace or a person must then turn on is the last step of each list.
+
+### Public intake forms (`PM_INTAKE_PUBLIC_FORMS`)
+
+Open, a form can be given to anyone who has its link, with no sign-in. Closed,
+its page, its submit and the link that confirms an address are all "not found",
+and no form can be made public.
+
+1. Check that the deployment sends email (`SMTP_HOST`). A person who asks for
+   updates about their request must confirm their address from an email first;
+   without outgoing email the form still takes requests, and nobody is told.
+2. Set `PM_INTAKE_PUBLIC_FORMS=1` and recreate `app` and `worker`.
+3. In the workspace: Settings, Intake, a form's "Anyone with the link", then
+   publish it. Send one request from a private window and look for it in Intake.
+
+What bounds it is in the code and not in the environment: 200 requests a day for
+a form and 2,000 for a workspace, a proof of work in the browser, and one email a
+day to an address for each form. No other company is asked anything.
+
 ---
 
 ## The production VM's Compose file is repo-canonical

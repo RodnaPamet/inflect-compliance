@@ -282,8 +282,25 @@ describeFn('the PM public intake forms', () => {
         it("the page view carries the form's own text and a token, and nothing about the workspace", async () => {
             const view = await getPublicIntakeForm(publicId);
             expect(view).toMatchObject({ publicId, name: 'Report a problem', definition: { confirmation: 'We read every request.' } });
-            expect(Object.keys(view!).sort()).toEqual(['definition', 'name', 'publicId', 'token']);
+            expect(Object.keys(view!).sort()).toEqual(['definition', 'locale', 'name', 'publicId', 'token']);
             expect(JSON.stringify(view)).not.toMatch(new RegExp(`${SLUG}|Support|SUP|${tenantId}|${projectId}|${formId}`));
+        });
+
+        it("the page and the emailed link are in the workspace's language", async () => {
+            expect((await getPublicIntakeForm(publicId))!.locale).toBe('en');
+            await prisma.tenant.update({ where: { id: tenantId }, data: { defaultLocale: 'bg' } });
+            try {
+                expect((await getPublicIntakeForm(publicId))!.locale).toBe('bg');
+                const form = await createIntakeForm(owner(), { projectId, name: 'Bulgarian', access: 'PUBLIC', definition: definition() } as never);
+                await submitPublicIntakeRequest(form.publicId!, await envelope({ title: 'Language', requesterEmail: 'lang@example.com', wantsUpdates: true }, { id: form.publicId! }));
+                const sent = await prisma.notificationOutbox.findFirstOrThrow({ where: { tenantId, toEmail: 'lang@example.com' } });
+                expect(sent.bodyText).toMatch(/\/pm-forms\/confirm\/[A-Za-z0-9_-]{43}\?lang=bg\b/);
+                await prisma.notificationOutbox.deleteMany({ where: { id: sent.id } });
+                await prisma.intakeRequest.deleteMany({ where: { tenantId, title: 'Language' } });
+                await prisma.intakeForm.delete({ where: { id: form.id } });
+            } finally {
+                await prisma.tenant.update({ where: { id: tenantId }, data: { defaultLocale: 'en' } });
+            }
         });
     });
 

@@ -162,14 +162,16 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
         return NextResponse.next();
     }
 
-    // ── 0d3. A PM public intake form's submit and its address confirmation
-    // (Islestone module A9b). `/api/pm-intake/forms/<publicId>` and
-    // `/api/pm-intake/confirm` are anonymous at the edge
-    // (`PUBLIC_API_REGEXES`), so the read tier's budget is applied here, for
-    // every method, before the allowlist returns: for the address alone, never
-    // by a form's id or a token. The handlers keep their own stricter limits,
-    // and the daily caps are counted from the database. Falls through: the
-    // allowlist stays the only thing making these paths public.
+    // ── 0d3. A PM public intake form and its address confirmation (Islestone
+    // module A9b). The pages `/pm-forms/<publicId>` and
+    // `/pm-forms/confirm/<token>` (`PUBLIC_PATH_PREFIXES`) and their POSTs
+    // `/api/pm-intake/forms/<publicId>` and `/api/pm-intake/confirm`
+    // (`PUBLIC_API_REGEXES`) are anonymous at the edge, so the read tier's
+    // budget is applied here, for every method, before the allowlist returns:
+    // for the address alone, never by a form's id or a token. The handlers keep
+    // their own stricter limits, and the daily caps are counted from the
+    // database. Falls through: the allowlist stays the only thing making these
+    // paths public.
     {
         const intakeKey = pmPublicIntakeRateKey(pathname);
         if (intakeKey) {
