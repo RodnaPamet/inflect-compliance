@@ -1133,8 +1133,8 @@ sub-phases it brings and its rough size.
 | A5 (built) | Custom fields and saved views | 2.4 | M |
 | A6 (built) | Cycles, the transition record, burn-up, rollover | 2.5a | M |
 | A7 (built) | Milestones, templates, repeats | 2.5b–d | M |
-| A8 | Intake: internal forms and triage | 2.6a | M |
-| A9 | Public forms and inbound email (off in production) | 2.6b–c | M |
+| A8 (built) | Intake: internal forms and triage | 2.6a | M |
+| A9 (built) | Public forms and inbound email (off in production) | 2.6b–c | M |
 | A10 (built) | Waiting on, field sets, questions | 2.4b | M |
 | A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
 | A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
@@ -2182,6 +2182,25 @@ Islestone's 2.6c):
 - **Built later**: an email's attachments, only counted (with the files, A31);
   a comment by reply email (A38); a recipient list (2.7e); automation events
   (A35).
+
+As built (A9c2, intake by email and blocked senders in the browser):
+- **Settings → Intake**: each project that takes requests has its email
+  address: a switch (on only while `PM_INTAKE_EMAIL` is open, off at any
+  time), the address to copy, and "Generate a new address" behind an inline
+  confirmation that says the old one stops at once. With inbound email closed
+  the page says so, and that an address already on takes nothing for now.
+- **Blocked senders** (`IntakeBlockedSenders`), below the projects, for a
+  person who may manage intake: block an address on a project or across the
+  workspace, find an address's blocks by typing it, and unblock through the
+  undo toast. The list says where, when and by whom, never the address, which
+  is not kept.
+- **Intake**: an emailed request shows its sender, the sender check, its
+  follow-ups and how many attachments were not kept. Declining as spam offers
+  "Block this sender" to a person who may manage intake, when the request has
+  an address.
+- **Changed from Islestone**: the found blocks are cleared when one is
+  unblocked, so an undone unblock is shown once, in the list; the toast and the
+  button name the scope after a colon.
 
 As built (A10a, waiting on):
 - **The person an item waits on**: `WorkItem.waitingOnUserId`, beside the
