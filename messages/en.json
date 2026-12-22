@@ -21912,7 +21912,13 @@
       "ERP_REORDER_RULE_UPDATED": "Reorder rule changed",
       "ERP_REORDER_PROPOSED": "Reorder proposed",
       "ERP_REORDER_PROPOSAL_DISMISSED": "Reorder proposal dismissed",
-      "ERP_REORDER_PROPOSAL_ORDERED": "Purchase order drafted from a reorder proposal"
+      "ERP_REORDER_PROPOSAL_ORDERED": "Purchase order drafted from a reorder proposal",
+      "ERP_OUTLET_CREATED": "Outlet added",
+      "ERP_OUTLET_UPDATED": "Outlet changed",
+      "ERP_SALES_ORDER_DRAFTED": "Sales order drafted",
+      "ERP_SALES_ORDER_CONFIRMED": "Sales order confirmed",
+      "ERP_SALES_ORDER_CANCELLED": "Sales order cancelled",
+      "ERP_DELIVERY_OUTCOME_RECORDED": "Delivery outcome recorded"
     },
     "entity": {
       "access_review": "Access review",
@@ -22415,7 +22421,11 @@
       "erp_stock_transfer_line": "Warehouse transfer line",
       "erp_stock_exception": "Missing stock report",
       "erp_reorder_rule": "Reorder rule",
-      "erp_reorder_proposal": "Reorder proposal"
+      "erp_reorder_proposal": "Reorder proposal",
+      "erp_outlet": "Outlet",
+      "erp_sales_order": "Sales order",
+      "erp_sales_order_line": "Sales order line",
+      "erp_delivery_outcome": "Delivery outcome"
     }
   },
   "workspaceText": {

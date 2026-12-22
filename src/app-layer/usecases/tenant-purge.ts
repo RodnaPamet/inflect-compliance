@@ -180,6 +180,12 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpStockException',
     'ErpStockTransfer',
     'ErpStockTransferLine',
+    // P25.3a: a sales order, what was sent for it and what became of each
+    // delivery are kept with the books; the outlet they name is a plain id
+    // with its reference and shop number beside it, so it is purged.
+    'ErpDeliveryOutcome',
+    'ErpSalesOrder',
+    'ErpSalesOrderLine',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

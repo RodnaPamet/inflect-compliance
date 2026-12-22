@@ -866,6 +866,20 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/reorder-proposals.ts pages proposals (equality on tenantId, optional status/warehouseId/itemId/supplierId, ORDER BY ' +
         'proposalNumber DESC, take + 1) and reads one warehouse\'s open ones (take 100), served by the unique [tenantId, proposalNumber], ' +
         '[tenantId, status, proposalNumber] and [tenantId, warehouseId, itemId].',
+    // ── ERP's sales orders (Inflect Business P25.3a) ──
+    ErpOutlet:
+        'usecases/erp/outlets.ts::listErpOutlets lists a workspace\'s outlets (equality on tenantId, optional status, ORDER BY ' +
+        'outletRef, bounded), served by the unique [tenantId, outletRef]; a workspace has a handful.',
+    ErpSalesOrder:
+        'usecases/erp/sales-orders.ts::listErpSalesOrders pages orders (equality on tenantId, optional status, customerId, ' +
+        'outletId or customerOrderRef, orderNumber below a cursor, DESC, take + 1), served by the unique [tenantId, orderNumber]; the ' +
+        'narrow ones by [tenantId, customerId, createdAt], [tenantId, outletId] and [tenantId, customerOrderRef].',
+    ErpSalesOrderLine:
+        'usecases/erp/sales-orders.ts and delivery-outcomes.ts read the lines of one order (equality on tenantId and orderId) or by ' +
+        'primary key, served by the unique [tenantId, orderId, lineNo].',
+    ErpDeliveryOutcome:
+        'usecases/erp/delivery-outcomes.ts reads one outlet\'s outcomes in a month (equality on tenantId and outletId, a range on ' +
+        'outcomeDay, bounded) and one order\'s, served by [tenantId, outletId, outcomeDay] and [tenantId, orderId].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

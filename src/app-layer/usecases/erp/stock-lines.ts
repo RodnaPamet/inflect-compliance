@@ -376,7 +376,11 @@ export interface AllocatedPart {
 export async function allocateLinesInTx(
     db: PrismaTx,
     ctx: RequestContext,
-    input: { warehouseId: string; day: string; items: ReadonlyMap<string, StockItem>; lines: readonly StockAllocationRequest[] },
+    input: {
+        warehouseId: string; day: string; items: ReadonlyMap<string, StockItem>; lines: readonly StockAllocationRequest[];
+        /** Take what is free where that is less than asked, and leave telling so to the caller. Never of named serial numbers. */
+        partial?: boolean;
+    },
 ): Promise<AllocatedPart[]> {
     const places = new Map((await readStockPlacesInTx(db, ctx, input.warehouseId, input.lines.map((l) => l.itemId))).map((p) => [p.balanceKey, p]));
     const parts: AllocatedPart[] = [];
@@ -406,14 +410,14 @@ export async function allocateLinesInTx(
                 (wanted.size === 0 || (p.serialCode !== null && wanted.has(p.serialCode))),
         );
         const { taken, missing } = allocateFefo(candidates, asked.base, input.day);
-        if (missing > ZERO) {
+        if (missing > ZERO && (!input.partial || codes.length > 0)) {
             throw new ConflictError('There is not that much free stock.', {
                 reason: 'ERP_STOCK_INSUFFICIENT', itemId: item.id, itemSku: item.sku,
                 available: formatQuantity(sumAvailability(candidates, input.day).available),
             });
         }
         for (const { candidate, quantity } of taken) {
-            const whole = taken.length === 1 ? asked : { base: quantity, text: formatQuantity(quantity), unitCode: item.unitCode };
+            const whole = quantity === asked.base ? asked : { base: quantity, text: formatQuantity(quantity), unitCode: item.unitCode };
             take(candidate, whole, line.sourceLineId ?? null);
         }
     }

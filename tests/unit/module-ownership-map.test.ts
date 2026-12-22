@@ -240,6 +240,7 @@ describe('owners', () => {
             'schemaFiles.erp-inventory.prisma',
             'schemaFiles.erp-ledger.prisma',
             'schemaFiles.erp-purchasing.prisma',
+            'schemaFiles.erp-sales.prisma',
             'schemaFiles.erp-stock.prisma',
             'schemaFiles.erp.prisma',
             'schemaFiles.pm-work.prisma',

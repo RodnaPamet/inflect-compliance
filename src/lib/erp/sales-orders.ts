@@ -1,0 +1,114 @@
+/**
+ * ERP's sales orders (Inflect Business P25.3a): the pure rules. What a line
+ * still has to send, which steps an order takes, and which days of a month an
+ * outlet's alternative regime covers. Quantities are canonical decimal text
+ * at the edges and whole millionths inside (`quantity.ts`).
+ */
+import { formatQuantity, quantityOf } from './quantity';
+
+export const ERP_SALES_ORDER_STATUSES = ['DRAFT', 'CONFIRMED', 'PARTIALLY_DISPATCHED', 'DISPATCHED', 'CANCELLED'] as const;
+export type ErpSalesOrderStatusCode = (typeof ERP_SALES_ORDER_STATUSES)[number];
+
+/** The statuses stock moves in. The trigger `erp_sales_order_apply_line` holds the same. */
+export const ERP_SALES_ORDER_OPEN: readonly ErpSalesOrderStatusCode[] = ['CONFIRMED', 'PARTIALLY_DISPATCHED', 'DISPATCHED'];
+
+/** Why an order was cancelled; the CHECK `ErpSalesOrder_shape` holds the same list. */
+export const ERP_SALES_CANCEL_CODES = ['CUSTOMER_CANCELLED', 'NOT_IN_STOCK', 'DUPLICATE', 'ENTERED_IN_ERROR', 'OTHER'] as const;
+export type ErpSalesCancelCode = (typeof ERP_SALES_CANCEL_CODES)[number];
+
+export const ERP_DELIVERY_OUTCOMES = ['DELIVERED', 'UNDELIVERED'] as const;
+export type ErpDeliveryOutcomeCode = (typeof ERP_DELIVERY_OUTCOMES)[number];
+
+export const ERP_SALES_LINES_MAX = 100;
+
+/** An outlet's reference, spelled as `outletRef` on a sales document (P16). */
+export const ERP_OUTLET_REF = /^[A-Za-z0-9._:/-]{1,60}$/;
+/** An e-shop's НАП number, as typed. */
+export const ERP_SHOP_ID = /^[A-Za-z0-9-]{1,40}$/;
+
+const STEPS: Readonly<Record<'CONFIRM' | 'CANCEL', readonly ErpSalesOrderStatusCode[]>> = {
+    CONFIRM: ['DRAFT'],
+    CANCEL: ['DRAFT', 'CONFIRMED'],
+};
+
+export function salesStepAllowed(step: keyof typeof STEPS, from: ErpSalesOrderStatusCode): boolean {
+    return STEPS[step].includes(from);
+}
+
+/** `ES-0001`: also how an invoice request names the order (`sourceRef`). */
+export function salesOrderLabel(orderNumber: number): string {
+    return `ES-${String(orderNumber).padStart(4, '0')}`;
+}
+
+// ─── What a line still has to send ────────────────────────────────────────
+
+export interface SalesLineProgress {
+    readonly baseQuantity: string;
+    readonly dispatchedQuantity: string;
+    readonly undeliveredQuantity: string;
+}
+
+/** What is left to send: ordered, less what went out and did not come back undelivered. */
+export function salesLineOutstanding(line: SalesLineProgress): bigint {
+    return quantityOf(line.baseQuantity) - quantityOf(line.dispatchedQuantity) + quantityOf(line.undeliveredQuantity);
+}
+
+/** The line's figures for a reader: held for it, still to be sent, and of that what nothing is held for. */
+export function salesLineFigures(line: SalesLineProgress, reserved: bigint) {
+    const outstanding = salesLineOutstanding(line);
+    return {
+        outstandingQuantity: formatQuantity(outstanding),
+        reservedQuantity: formatQuantity(reserved),
+        unreservedQuantity: formatQuantity(outstanding - reserved),
+    };
+}
+
+// ─── Taking a part of what is reserved ────────────────────────────────────
+
+export interface HeldReservation {
+    readonly id: string;
+    readonly open: bigint;
+    /** The lot's last good day; null where it has none. */
+    readonly expiryDay: string | null;
+}
+
+/** The order reservations are taken in: the soonest expiry first, none last, then by id. */
+export function byExpiry(a: HeldReservation, b: HeldReservation): number {
+    if (a.expiryDay !== b.expiryDay) {
+        if (a.expiryDay === null) return 1;
+        if (b.expiryDay === null) return -1;
+        return a.expiryDay < b.expiryDay ? -1 : 1;
+    }
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** Take `asked` out of the reservations, soonest expiry first; `missing` is what they do not hold. */
+export function takeReserved(held: readonly HeldReservation[], asked: bigint): { uses: { reservationId: string; quantity: string }[]; missing: bigint } {
+    const zero = BigInt(0);
+    const uses: { reservationId: string; quantity: string }[] = [];
+    let missing = asked;
+    for (const r of [...held].sort(byExpiry)) {
+        if (missing <= zero) break;
+        if (r.open <= zero) continue;
+        const quantity = r.open < missing ? r.open : missing;
+        uses.push({ reservationId: r.id, quantity: formatQuantity(quantity) });
+        missing -= quantity;
+    }
+    return { uses, missing };
+}
+
+// ─── The month a delivery belongs to ──────────────────────────────────────
+
+/**
+ * The days of the month an outlet's alternative regime covers, or null for
+ * none. Days are compared as text: `YYYY-MM-DD` sorts as the calendar does.
+ */
+export function regimeDaysInMonth(
+    regime: { readonly from: string | null; readonly to: string | null },
+    month: { readonly from: string; readonly to: string },
+): { from: string; to: string } | null {
+    if (regime.from === null) return null;
+    const from = regime.from > month.from ? regime.from : month.from;
+    const to = regime.to !== null && regime.to < month.to ? regime.to : month.to;
+    return from <= to ? { from, to } : null;
+}

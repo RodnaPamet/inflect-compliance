@@ -89,6 +89,9 @@ export function stockTables(prisma: PrismaClient): DeleteIn[] {
     return [
         (w) => prisma.taskLink.deleteMany(w),
         (w) => prisma.task.deleteMany(w),
+        (w) => prisma.erpDeliveryOutcome.deleteMany(w),
+        (w) => prisma.erpSalesOrder.deleteMany(w),
+        (w) => prisma.erpOutlet.deleteMany(w),
         (w) => prisma.erpCostEvent.deleteMany(w),
         (w) => prisma.erpStockReservation.deleteMany(w),
         (w) => prisma.erpStockException.deleteMany(w),

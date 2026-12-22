@@ -216,6 +216,26 @@ export function rethrowStockGuard(err: unknown): never {
             throw new ConflictError('The other system still holds stock for orders. Take every one of those over first.', {
                 reason: 'ERP_STOCK_OUTSTANDING_UNACKNOWLEDGED',
             });
+        case 'ERP_SALES_ORDER_NOT_OPEN':
+            throw new ConflictError('No stock moves for this sales order now.', { reason });
+        case 'ERP_SALES_ORDER_OVER_RESERVED':
+            throw new ConflictError('More would be reserved than the sales order still has to send.', { reason });
+        case 'ERP_SALES_ORDER_OVER_DISPATCH':
+            throw new ConflictError('More would go out than the sales order asks for.', { reason });
+        case 'ERP_SALES_ORDER_OVER_RETURN':
+            throw new ConflictError('More would come back than went out on a line of the sales order.', { reason });
+        case 'ERP_SALES_ORDER_NOT_DELIVERED':
+            throw new ConflictError('A customer returns only what was recorded as delivered.', { reason });
+        case 'ERP_SALES_ORDER_OUTCOME_RECORDED':
+            throw new ConflictError('What became of this dispatch is recorded, so it is not reversed.', { reason });
+        case 'ERP_SALES_ORDER_RESERVED':
+            throw new ConflictError('Stock is still reserved for this sales order. Release it first.', { reason });
+        case 'ERP_DELIVERY_OUTCOME_REVERSED':
+            throw new ConflictError('That dispatch was reversed.', { reason });
+        case 'ERP_DELIVERY_OUTCOME_CAME_BACK':
+            throw new ConflictError('Goods of this dispatch came back undelivered.', { reason });
+        case 'ERP_DELIVERY_OUTCOME_DAY':
+            throw badRequest('An outcome is dated from its dispatch to today.', { reason: 'ERP_FIELD_INVALID', field: 'outcomeDay' });
         case 'ERP_PURCHASE_ORDER_NOT_OPEN':
             throw new ConflictError('Nothing can be received on this purchase order now.', { reason });
         case 'ERP_PURCHASE_ORDER_OVER_RECEIPT':
@@ -240,6 +260,7 @@ export function rethrowStockGuard(err: unknown): never {
         case 'ERP_STOCK_NUMBER':
         case 'ERP_STOCK_FIXED':
         case 'ERP_STOCK_DECISION_FIXED':
+        case 'ERP_SALES_ORDER_SOURCE':
         case 'ERP_STOCK_DERIVED':
             throw new ConflictError('The stock journal refused this movement.', { reason });
         default:

@@ -21912,7 +21912,13 @@
       "ERP_REORDER_RULE_UPDATED": "Променено правило за дозареждане",
       "ERP_REORDER_PROPOSED": "Предложено дозареждане",
       "ERP_REORDER_PROPOSAL_DISMISSED": "Отхвърлено предложение за дозареждане",
-      "ERP_REORDER_PROPOSAL_ORDERED": "Съставена поръчка от предложение за дозареждане"
+      "ERP_REORDER_PROPOSAL_ORDERED": "Съставена поръчка от предложение за дозареждане",
+      "ERP_OUTLET_CREATED": "Добавен търговски обект",
+      "ERP_OUTLET_UPDATED": "Променен търговски обект",
+      "ERP_SALES_ORDER_DRAFTED": "Създадена чернова на поръчка за продажба",
+      "ERP_SALES_ORDER_CONFIRMED": "Потвърдена поръчка за продажба",
+      "ERP_SALES_ORDER_CANCELLED": "Отменена поръчка за продажба",
+      "ERP_DELIVERY_OUTCOME_RECORDED": "Записан резултат от доставка"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22415,7 +22421,11 @@
       "erp_stock_transfer_line": "Ред от прехвърляне между складове",
       "erp_stock_exception": "Липса на стока",
       "erp_reorder_rule": "Правило за дозареждане",
-      "erp_reorder_proposal": "Предложение за дозареждане"
+      "erp_reorder_proposal": "Предложение за дозареждане",
+      "erp_outlet": "Търговски обект",
+      "erp_sales_order": "Поръчка за продажба",
+      "erp_sales_order_line": "Ред от поръчка за продажба",
+      "erp_delivery_outcome": "Резултат от доставка"
     }
   },
   "workspaceText": {

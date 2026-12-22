@@ -4403,6 +4403,18 @@ enum ErpBillMatchState {
   @@schema("public")
 }
 
+/// Where an ERP sales order stands (P25.3a). PARTIALLY_DISPATCHED and
+/// DISPATCHED are written by the stock journal alone.
+enum ErpSalesOrderStatus {
+  DRAFT
+  CONFIRMED
+  PARTIALLY_DISPATCHED
+  DISPATCHED
+  CANCELLED
+
+  @@schema("public")
+}
+
 /// How far a transfer between two warehouses has come (P25.2b).
 enum ErpStockTransferStatus {
   IN_TRANSIT
@@ -4441,6 +4453,14 @@ enum ErpReorderProposalStatus {
   OPEN
   ORDERED
   DISMISSED
+
+  @@schema("public")
+}
+
+/// What became of one dispatch of an ERP sales order (P25.3a).
+enum ErpDeliveryOutcomeKind {
+  DELIVERED
+  UNDELIVERED
 
   @@schema("public")
 }
