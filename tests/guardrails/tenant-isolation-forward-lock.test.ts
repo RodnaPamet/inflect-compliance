@@ -432,6 +432,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     WebhookDeliveryAttempt: 'tests/integration/pm-webhooks.test.ts',
     // PM A39a — imports: an import, its staged copy, what it wrote, and its people.
     WorkImport: 'tests/integration/pm-import-tables.test.ts',
+    ImportSource: 'tests/integration/pm-import-sources.test.ts',
+    ImportedChange: 'tests/integration/pm-import-sources.test.ts',
     ImportStagedEntity: 'tests/integration/pm-import-tables.test.ts',
     ImportedEntity: 'tests/integration/pm-import-tables.test.ts',
     ImportPersonMatch: 'tests/integration/pm-import-tables.test.ts',
