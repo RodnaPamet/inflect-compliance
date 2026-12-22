@@ -346,7 +346,6 @@
       "pmWorkingCalendars": "Working calendars",
       "pmWorkItemTypes": "Work item types",
       "pmCycles": "Cycles",
-      "pmHome": "Islestone",
       "pmProject": "Project",
       "pmMilestones": "Milestones",
       "pmPages": "Pages",
@@ -28934,6 +28933,7 @@
         "time": "My time",
         "workItems": "Work items",
         "projects": "Projects",
+        "pages": "Pages",
         "views": "Views",
         "cycles": "Cycles",
         "forms": "Forms",
@@ -30978,6 +30978,56 @@
           "meta": "deleted {date}, {count, plural, one {# page} other {# pages}}",
           "restore": "Restore",
           "restoreNamed": "Restore {title}"
+        },
+        "editor": {
+          "placeholder": "Write, or type / to insert a block…",
+          "editorAria": "Page content",
+          "storedAria": "Page content, read only",
+          "storedFailed": "The page's content could not be read",
+          "leftOut": "This version of the app cannot show everything on this page. Reload the page to see all of it.",
+          "table": "Table",
+          "toggle": "Toggle",
+          "callout": "Callout",
+          "calloutTone": "Tone of the callout",
+          "tones": {
+            "info": "Information",
+            "success": "Success",
+            "warning": "Warning",
+            "danger": "Danger"
+          },
+          "linkRefused": "That link is not allowed: use https://, http://, mailto:, tel: or a path in this app.",
+          "failedToLoad": "The editor could not be loaded. Reload the page to try again.",
+          "status": {
+            "connecting": "Connecting…",
+            "reconnecting": "Reconnecting…",
+            "offline": "Offline. Your changes are kept in this tab and sent when the connection returns.",
+            "unavailable": "The page editor cannot be reached right now. This is the page as it was last saved: you can read it, not change it. It opens for editing here when the connection returns.",
+            "newerVersion": "This page was saved by a newer version of the app. Reload the page to keep editing. What you see here is the page as it was last saved.",
+            "updating": "The page editor is being updated. This is the page as it was last saved: you can read it, not change it. It opens for editing here in a moment.",
+            "readOnly": "Read only: you can read this page, not change it.",
+            "forbidden": "You can no longer open this page in the editor. It may have been deleted, or your access changed.",
+            "tooLarge": "This page is too large. Changes after this point were not saved."
+          },
+          "toc": {
+            "label": "Table of contents",
+            "empty": "Add headings to list them here"
+          },
+          "slash": {
+            "label": "Insert",
+            "text": "Text",
+            "heading1": "Heading 1",
+            "heading2": "Heading 2",
+            "heading3": "Heading 3",
+            "bulletList": "Bulleted list",
+            "numberedList": "Numbered list",
+            "quote": "Quote",
+            "codeBlock": "Code block",
+            "divider": "Divider",
+            "table": "Table",
+            "toggle": "Toggle",
+            "callout": "Callout",
+            "tableOfContents": "Table of contents"
+          }
         }
       },
       "intake": {

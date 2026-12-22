@@ -1150,7 +1150,7 @@ sub-phases it brings and its rough size.
 | A22 | Analytics and time waiting | 3.6a–b | L |
 | A23 | Forecasting and dashboards | 3.6c–d | L |
 | A24 (built) | Pages and the tree | 4.1a | M |
-| A25 | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
+| A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
 | A26 | Page mentions, embeds, links, comments | 4.1c–d | L |
 | A27 | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
 | A28 | Live views and presence | 4.3b–c | M |
@@ -2976,6 +2976,46 @@ As built (A25b, the collaboration server and its container):
   each of `APP_URL`, `AUTH_URL` and `NEXTAUTH_URL` that is set is one. Its
   client claims come with mentions (A26), presence rooms with A28, canvases
   with A29.
+
+As built (A25c, the editor in the browser; A25 is complete):
+- **A page is written** (`components/pm/pages/editor/`): the shared schema with
+  Yjs, a toolbar, `/` for blocks, other people's named carets, and undo of a
+  person's own changes. Yjs, the provider and Tiptap load with an opened page
+  only (`next/dynamic`). One socket a tab (Islestone's decision 434).
+- **What a person may do follows the server**: a reader, an archived project and
+  a narrowed role see the page read-only and are told; a lost page or session
+  closes it with a sentence. After a lost connection the person writes on, and
+  the changes are sent when it returns.
+- **Only a refusal closes the editor for good.** A lapsed token, a rate, a
+  database or an app that did not answer has its own close reason
+  (`token-expired`, `rate-limited`, `try-again`) and is asked again. A token is
+  sent over an open socket only: Islestone's hook queues one every 45 seconds
+  while the server is away, presents them lapsed when it returns, and closes the
+  editor with the unsent changes in it.
+- **The module's own, the page without its service**: a document that never
+  synced is never shown or offered for writing (Islestone would offer an empty
+  one). After four seconds the page is shown as it was last stored, read-only,
+  with a sentence, and opens for editing by itself when the service answers. A
+  network error, a 5xx or a rate limit on the token is asked for again, never
+  read as a refusal.
+- **An editor of another release never writes** (`use-text-page.ts`): where the
+  document states a later page schema than this browser's, the page is shown as
+  last stored and asks for a reload; where it states an earlier one, it says the
+  editor is being updated. A tab asleep through a release gets the statement and
+  a later editor's nodes in one change, so the editor closes before the change is
+  read (`gated-collaboration.ts`), not when React draws next. A stored page with
+  a node of a later release is drawn without it and says so
+  (`drawable-content.ts`): Tiptap by itself draws such a page empty.
+- **"Pages" is in the rail** (`pm_pages.view`), after Projects.
+- The browser connects to its own origin's `/collab`, not to an address built
+  into the image; `NEXT_PUBLIC_COLLAB_URL` names another for development, and
+  the policy's `connect-src` with it.
+- The slash menu is on ProseMirror's own state, as the item text's `@` is:
+  `@tiptap/suggestion` is not carried.
+- **Left out, with their areas**: mentions, chips, embeds, page links, "Create
+  work item" and comments (A26), versions and export (A27), "Here now" (A28),
+  images (A32), and Islestone's end-to-end test of two browsers, which needs
+  the service started beside the app in the end-to-end jobs.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
