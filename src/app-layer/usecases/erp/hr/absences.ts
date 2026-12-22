@@ -418,7 +418,20 @@ export async function readMedical(ctx: RequestContext, absenceId: string): Promi
     await assertErpHr(ctx, 'view', 'ErpAbsence');
     // Before the record is looked up, so the refusal says nothing about it.
     await assertMedicalView(ctx);
-    return runInTenantContext(ctx, async (db) => medicalView(await findSicknessInTx(db, ctx, absenceId)));
+    return runInTenantContext(ctx, async (db) => {
+        const row = await findSicknessInTx(db, ctx, absenceId);
+        // As a save is recorded: that somebody read one, not which absence is sickness.
+        await logEvent(db, ctx, {
+            action: 'ERP_HR_RESTRICTED_NOTE_READ',
+            entityType: 'ErpAbsence',
+            entityId: 'restricted',
+            detailsJson: {
+                category: 'custom', event: 'erp_hr_restricted_note_read',
+                recordRef: keyedChangeDigest('erp-hr-restricted-note', row.id),
+            },
+        });
+        return medicalView(row);
+    });
 }
 
 /** Save the certificate and the note; a field left out keeps what is there. A month approved for payroll does not stop it. */
