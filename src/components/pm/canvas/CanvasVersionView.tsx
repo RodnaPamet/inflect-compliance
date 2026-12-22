@@ -13,8 +13,9 @@
  *     beside it every change in words (`CanvasDiffList.tsx`), a removed shape's
  *     too.
  *
- * Both are loaded on demand by the Versions screen, and an item's card is what
- * this reader may see of it now, never what it was.
+ * Both are loaded on demand by the Versions screen, the first by an electrical
+ * design's print view too (A34g), and an item's card is what this reader may see
+ * of it now, never what it was.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
@@ -37,6 +38,8 @@ export function CanvasVersionPreview({
     records,
     label,
     overlay,
+    theme,
+    height = 'h-[55vh] min-h-[20rem]',
 }: {
     pageId: string;
     canvasKind: CanvasPageKind | null;
@@ -44,9 +47,13 @@ export function CanvasVersionPreview({
     /** The region's name: which version this is. */
     label: string;
     overlay?: ReadonlyMap<string, DiffClass>;
+    /** The product's theme unless given: paper is light (A34g). */
+    theme?: 'light' | 'dark';
+    /** The frame's height, as classes. */
+    height?: string;
 }) {
     const tPreview = useTranslations('modules.pm.pages.versions.canvas');
-    const { theme } = useTheme();
+    const { theme: ofProduct } = useTheme();
     const { userId } = useTenantContext();
     // A document for each set of records, and an editor for each document: a version is never merged into the last.
     const doc = useMemo(() => {
@@ -59,11 +66,11 @@ export function CanvasVersionPreview({
         <CanvasFrame
             key={doc.guid}
             label={label}
-            height="h-[55vh] min-h-[20rem]"
+            height={height}
             fallback={<p className="text-sm text-content-muted">{tPreview('previewFailed')}</p>}
             pageId={pageId}
             kind={canvasKindOf(canvasKind)}
-            theme={theme}
+            theme={theme ?? ofProduct}
             doc={doc}
             provider={null}
             userId={userId}
