@@ -17,6 +17,7 @@ import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { isAppError, notFound } from '@/lib/errors/types';
 import type { ChecklistRecordData } from '@/lib/pm/checklists/record-types';
 import type { ChecklistAffordances, ChecklistData } from '@/lib/pm/checklists/types';
+import { isPmFilesOpen } from '@/lib/pm/files/config';
 import type { WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
 import { orNotFound } from './work-item-pages.server';
@@ -76,6 +77,8 @@ export interface ChecklistEditorContext {
     /** The project a project checklist belongs to; `null` for a workspace checklist. */
     project: ChecklistProjectRef | null;
     canManage: boolean;
+    /** Whether this deployment attaches files (`PM_FILES`): a check may ask for evidence. */
+    files: boolean;
     types: ChecklistTypeOption[];
 }
 
@@ -87,7 +90,7 @@ export function checklistEditorContext(tenantSlug: string, checklistId: string):
         const project = checklist.projectId ? ((await listChecklistProjects(ctx)).find((p) => p.id === checklist.projectId) ?? null) : null;
         if (checklist.projectId && !project) throw notFound('Project not found');
         const canManage = mayManageChecklistsOf(ctx, checklist.projectId) && !(project?.archived ?? false);
-        return { checklist, project, canManage, types: await typeOptions(ctx) };
+        return { checklist, project, canManage, files: isPmFilesOpen(), types: await typeOptions(ctx) };
     });
 }
 
@@ -97,7 +100,7 @@ export function newChecklistContext(tenantSlug: string, keyPrefix: string | null
         const ctx = await readerContext(tenantSlug);
         const project = keyPrefix === null ? null : await projectOf(ctx, keyPrefix);
         if (project?.archived || !mayManageChecklistsOf(ctx, project?.id ?? null)) throw notFound('Page not found');
-        return { checklist: null, project, canManage: true, types: await typeOptions(ctx) };
+        return { checklist: null, project, canManage: true, files: isPmFilesOpen(), types: await typeOptions(ctx) };
     });
 }
 

@@ -13,10 +13,10 @@
  * sends it back; a new one is sent without a key and the server mints it. Whether the
  * viewer may change the checklist is the server's answer (`canManage`).
  *
- * Two controls wait. "Evidence needed" is shown only where a check already asks for it,
- * to turn it off: files on a result come with A31b, and until then such a check cannot
- * pass (`evidenceOf`). The recipient list is kept as it is and not offered: nothing is
- * sent to it before the completed record's email.
+ * "Evidence needed" is offered where the deployment attaches files (`files`); without
+ * them such a check cannot pass, so it is shown only where one already asks for it, to
+ * turn it off. The recipient list is kept as it is and not offered: nothing is sent to
+ * it before the completed record's email.
  */
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
@@ -76,6 +76,8 @@ export interface ChecklistEditorProps {
     /** The project a project checklist belongs to; `null` for the workspace's. */
     project: { id: string; name: string; keyPrefix: string; archived: boolean } | null;
     canManage: boolean;
+    /** Whether this deployment attaches files (`PM_FILES`): a check may ask for evidence. */
+    files?: boolean;
     types: ReadonlyArray<{ id: string; name: string }>;
     /** The page's back affordance. */
     back?: { smart: true };
@@ -123,7 +125,7 @@ function refusalOf(err: unknown, fallback: string): string {
     return err instanceof ApiClientError && err.reason ? err.reason : fallback;
 }
 
-export function ChecklistEditor({ initial, project, canManage, types, back }: ChecklistEditorProps) {
+export function ChecklistEditor({ initial, project, canManage, files = false, types, back }: ChecklistEditorProps) {
     const t = useTranslations('modules.pm.checklists.editor');
     const tList = useTranslations('modules.pm.checklists');
     const toast = useToast();
@@ -379,8 +381,7 @@ export function ChecklistEditor({ initial, project, canManage, types, back }: Ch
                                             />
                                         </FormField>
                                         <div className="flex flex-wrap gap-default">
-                                            {/* A31b: 'evidenceRequired' for every check, once a result holds files. */}
-                                            {([...(check.evidenceRequired ? (['evidenceRequired'] as const) : []), 'failNeedsWorkItem', 'notApplicableAllowed'] as const).map((rule) => (
+                                            {([...(files || check.evidenceRequired ? (['evidenceRequired'] as const) : []), 'failNeedsWorkItem', 'notApplicableAllowed'] as const).map((rule) => (
                                                 <div key={rule} className="flex items-center gap-tight">
                                                     <Switch
                                                         id={`check-${rule}-${check.localId}`}

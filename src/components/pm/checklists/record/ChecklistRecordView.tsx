@@ -221,6 +221,8 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
                                 {section.checks.map((check) => (
                                     <CheckCard
                                         key={check.id}
+                                        recordId={w.id}
+                                        files={w.files === true}
                                         check={check}
                                         readOnly={readOnly}
                                         saving={results.state.saving.has(check.id)}
