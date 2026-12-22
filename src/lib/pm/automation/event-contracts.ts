@@ -16,9 +16,9 @@
  * project's events (decision 616).
  *
  * Adapted from Islestone (`src/app-layer/automation/event-contracts.ts`),
- * same licensor. The checklists' events wait for A33, the sweeps' for A36.
+ * same licensor. The sweeps' events wait for A36.
  */
-import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
+import type { CheckResultValue, WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { AutomationEventName } from './events';
 
@@ -140,6 +140,35 @@ export interface IntakeRequestEventData {
     declineReason: string | null;
 }
 
+/** A checklist record's events (A33): the record is the entity. Keys, numbers and values only: never a remark, a reason or a name. */
+export interface ChecklistRecordEventBase {
+    projectId: string;
+    checklistId: string;
+    /** The item the record is against, if any: the item conditions and actions apply to it. */
+    workItemId: string | null;
+}
+
+export interface ChecklistRecordStartedData extends ChecklistRecordEventBase {
+    versionNumber: number;
+}
+
+export interface CheckResultRecordedData extends ChecklistRecordEventBase {
+    checkKey: string;
+    result: CheckResultValue;
+}
+
+export interface ChecklistSectionSignedData extends ChecklistRecordEventBase {
+    sectionKey: string;
+    signerUserId: string;
+}
+
+export interface ChecklistRecordMovedData extends ChecklistRecordEventBase {
+    fromVersionNumber: number;
+    toVersionNumber: number;
+}
+
+export type ChecklistRecordClosedData = ChecklistRecordEventBase;
+
 /** A page's events (decisions 618 and 634): the page is the entity; `projectId` null for a workspace page. */
 export interface PageEventBase {
     projectId: string | null;
@@ -192,6 +221,12 @@ export interface AutomationEventDataMap {
     CYCLE_COMPLETED: CycleCompletedData;
     INTAKE_REQUEST_RECEIVED: IntakeRequestEventData;
     INTAKE_REQUEST_DECIDED: IntakeRequestEventData;
+    CHECKLIST_RECORD_STARTED: ChecklistRecordStartedData;
+    CHECK_RESULT_RECORDED: CheckResultRecordedData;
+    CHECKLIST_SECTION_SIGNED: ChecklistSectionSignedData;
+    CHECKLIST_RECORD_MOVED: ChecklistRecordMovedData;
+    CHECKLIST_RECORD_COMPLETED: ChecklistRecordClosedData;
+    CHECKLIST_RECORD_CANCELLED: ChecklistRecordClosedData;
     PAGE_CREATED: PageCreatedData;
     PAGE_RENAMED: PageChangedData;
     PAGE_MOVED: PageMovedData;
@@ -237,6 +272,11 @@ export type AutomationEventInput = {
 /** The events whose data extends `WorkItemEventBase`. */
 export type WorkItemEventName = {
     [E in keyof AutomationEventDataMap]: AutomationEventDataMap[E] extends WorkItemEventBase ? E : never;
+}[keyof AutomationEventDataMap];
+
+/** The events whose data extends `ChecklistRecordEventBase`. */
+export type ChecklistRecordEventName = {
+    [E in keyof AutomationEventDataMap]: AutomationEventDataMap[E] extends ChecklistRecordEventBase ? E : never;
 }[keyof AutomationEventDataMap];
 
 /** The events whose data extends `PageEventBase`. */
