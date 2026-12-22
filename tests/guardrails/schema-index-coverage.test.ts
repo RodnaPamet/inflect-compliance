@@ -925,6 +925,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/InitiativeRepository.ts lists the workspace's initiatives (equality on tenantId, ORDER BY id, take 2,000, "
         + 'sorted in memory), a goal\'s by [tenantId, goalId], a delete group by [tenantId, deletionId] and a member\'s on '
         + 'removal by [tenantId, leadUserId]; a workspace holds tens (A16).',
+    TimeOff:
+        "repositories/pm/TimeOffRepository.ts reads one person's dates in a window or by name (equality on tenantId and userId, a range or "
+        + 'IN on day, ORDER BY day), served by the unique [tenantId, userId, day] (A21a).',
+    MemberCapacity:
+        "repositories/pm/WorkloadRepository.ts reads a person's capacity rows, newest first, take 200, and those of the named people "
+        + '(equality on tenantId, userId one or IN, ORDER BY userId, effectiveFrom), served by the unique [tenantId, userId, effectiveFrom] (A21a).',
     WorkingCalendar:
         "repositories/pm/WorkingCalendarRepository.ts lists the workspace's calendars (equality on tenantId, ORDER BY teamId, id, take "
         + '1,000), one per team and one for the workspace, served by [tenantId, teamId] (A14).',

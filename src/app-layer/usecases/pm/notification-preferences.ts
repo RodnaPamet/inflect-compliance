@@ -56,6 +56,7 @@ export async function updateMyPmNotificationPreferences(ctx: RequestContext, cha
     if (new Set(changes.map((c) => c.type)).size !== changes.length) throw badRequest('Name each kind of notification once.', { reason: 'DUPLICATE_TYPE' });
     for (const change of changes) {
         const refusal = 'reset' in change ? null : choiceRefusal(change.type, change);
+        if (refusal === 'EMAIL_NOT_OFFERED') throw badRequest('This kind of notification is not emailed.', { reason: refusal, type: change.type });
         if (refusal === 'IMMEDIATE_NOT_OFFERED') throw badRequest('This kind of notification is not emailed at once.', { reason: refusal, type: change.type });
         if (refusal === 'DAILY_NEEDS_IN_APP') throw badRequest('The daily digest lists this kind from your notifications, so it needs them on.', { reason: refusal, type: change.type });
     }

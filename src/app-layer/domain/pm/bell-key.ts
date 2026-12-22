@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, an intake request, or a person's week of time (A20a). */
+/** What a bell is about: a work item, an intake request, a person's week of time (A20a), or a person whose time off it is (A21a). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -41,6 +41,8 @@ export const bellKeys = {
     timesheet: (tenantId: string, type: 'PM_TIMESHEET_SUBMITTED' | 'PM_TIMESHEET_RETURNED' | 'PM_TIMESHEET_APPROVED', timesheetId: string, version: number, userId: string) => `${tenantId}:${type}:${timesheetId}:${version}:${userId}`,
     /** The Monday reminder of a week not submitted: once per person and week, whatever happens to the week's row. */
     timesheetReminder: (tenantId: string, weekStart: string, userId: string) => `${tenantId}:PM_TIMESHEET_REMINDER:${weekStart}:${userId}`,
+    /** Somebody else changed the person's time off (A21a): once per request, so a retried one rings once. `userId` is both whom it rings and whose it is. */
+    timeOffChanged: (tenantId: string, userId: string, change: 'set' | 'removed', requestId: string) => `${tenantId}:PM_TIME_OFF_CHANGED_BY_OTHER:${userId}:${change}:${requestId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 
