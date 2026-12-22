@@ -1136,7 +1136,7 @@ sub-phases it brings and its rough size.
 | A8 (built) | Intake: internal forms and triage | 2.6a | M |
 | A9 (built) | Public forms and inbound email (off in production) | 2.6b–c | M |
 | A10 (built) | Waiting on, field sets, questions | 2.4b | M |
-| A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
+| A11 (built) | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
 | A12 (built) | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
 | A13 (built) | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
@@ -1152,7 +1152,7 @@ sub-phases it brings and its rough size.
 | A24 (built) | Pages and the tree | 4.1a | M |
 | A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
 | A26 (built) | Page mentions, embeds, links, comments | 4.1c–d | L |
-| A27 (built but for page search, which waits for A11) | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
+| A27 (built) | Page versions, export (item rich text came with A12d, page search with A11d) | 4.1e–g | L |
 | A28 (built) | Live views and presence | 4.3b–c | M |
 | A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
@@ -2322,8 +2322,8 @@ As built (A10c2, questions in the browser):
   in five days, saved through the ordinary template route.
 
 As built (A11a, the search configuration, the vectors and their upkeep; A11 is
-Islestone's 2.7b and 2.7f in three parts: this one, the search read, the page and
-the quick-open):
+Islestone's 2.7b and 2.7f, and the page search of its 4.1f and 4.1g, in four
+parts: this one, the search read, the page and the quick-open, page search):
 - **The database must have the dictionary first** (decision 841). Migration
   `20270116100000_pm_search_configuration` creates `pm.bulgarian_hunspell` and
   `pm.pm_bg_en`, and stops before changing anything on a server without the
@@ -2390,6 +2390,27 @@ alone):
   records and step aside while a kind chip is on.
 - **The lists** say when a `q` matched more texts than are ranked, on the list,
   the board and My Work (`RecentMatchesNote`).
+
+As built (A11d, search over pages; Islestone's 4.1f and 4.1g, and the title
+search its 4.1a had):
+- **`PageSearchVector`** (migration `20270116100200_pm_page_search_vectors`) holds
+  the stems of a page's body (`PageContent.plainText`) and of its live comments
+  in plain text (Islestone's decision 347), under A11a's rules: written with the
+  text by the collaboration server's store path and the page comment usecases,
+  through `PageSearchVectorRepository` alone (a guard), only when a body
+  changed, so its time says when a person last wrote it. A deleted page keeps
+  its rows for a restore, its purge takes them, and the nightly rebuild writes
+  the missing ones. Page versions are never indexed.
+- **`GET /pm/search/pages`** (`pm_pages.view`) finds pages by title, body and
+  comment, in `/pm/search`'s shape. It is a route of its own, as Islestone's, so
+  a person who may not read pages keeps the item search. Both the palette and
+  the search page show a Pages group. An archived project's pages are readable
+  and not searched, as its items are.
+- **The move dialog's title search** uses the same function, so it stems too.
+- **One difference**: Islestone's read of the matched rows stops at 100, below
+  the 150 a search for 25 can match, and could drop a good one; this one reads
+  them all.
+- **Left out**: names of files on pages (A32) and canvas text (A29, A30).
 
 As built (A13a, reviews on the server; A13 is Islestone's 2.8 in four parts: this
 one, a type's default steps with the Done check, the reminders, the browser;
@@ -2947,8 +2968,7 @@ As built (A24a, pages and their tree, on the server):
   counts-only `PAGES_PURGED`) and `pm-page-sortkey-rebalance`, nightly.
 - **The title search** (the move dialog's) is a plain title match, at most 50,
   as the work-item list's text filter is. Islestone's `search_page_titles` and
-  its two indexes need the module's search configuration and come with A11 and
-  A27.
+  its two indexes came with the module's search configuration (A11d).
 - **Left for their areas**: the project archive, delete and restore notices for
   open pages (A25); mentions, watchers, comments and the comment key's use
   (A26); versions and export (A27); canvases (A29, built); files on pages (A32);
@@ -3206,9 +3226,8 @@ As built (A26d, comments on pages in the browser):
   a Yjs document.
 
 As built (A27a, page versions on the server; A27 is Islestone's 4.1e to 4.1g in
-three parts: a, this; b, versions in the browser; c, export. Page SEARCH is not
-in them: it needs A11's Bulgarian text-search configuration, which waits for the
-owner's step on production's Postgres, decision 841. Item rich text came with
+three parts: a, this; b, versions in the browser; c, export. Page search is
+A11d, because it needs the search configuration. Item rich text came with
 A12d):
 - **When one is made** (Islestone's decisions 348 to 350; `domain/pm/page-version.ts`).
   A pause of ten minutes ends a session: what it left is recorded when the next
@@ -3267,8 +3286,8 @@ As built (A27b, page versions in the browser):
   writes and on focus. A canvas's versions (A30).
 - **Tests.** `tests/rendered/pm-page-versions.test.tsx`.
 
-As built (A27c, a page's export and print view; A27 is complete but for page
-search, which waits for A11):
+As built (A27c, a page's export and print view; A27 is complete, with page
+search in A11d):
 - **"Download Markdown"** (`GET /pm/pages/:id/export?format=md`, `pm_pages.view`):
   the title and the stored text, for every reader, with the headers of the time
   export (A20d). It is the compare's own Markdown, so what the reader may not see
