@@ -28,6 +28,7 @@ import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsF
 import { DB_AVAILABLE } from './db-helper';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { hashForLookup } from '@/lib/security/encryption';
+import { createRecipientList } from '@/app-layer/usecases/pm/recipient-list';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createProject, deleteProject, restoreProject } from '@/app-layer/usecases/pm/project';
 import { addQuestionType, listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
@@ -101,8 +102,8 @@ describeFn('the PM nightly jobs', () => {
     };
 
     /** A review sent and returned: one ended round, and the round planned after it. */
-    const returnedReview = async (ctx: ReturnType<typeof owner>, id: string) => {
-        await setWorkItemReviewSteps(ctx, id, { steps: [{ name: 'Check', mode: 'ALL', memberIds: [ownerId], dueInWorkingDays: 2 }] });
+    const returnedReview = async (ctx: ReturnType<typeof owner>, id: string, recipientListIds: string[] = []) => {
+        await setWorkItemReviewSteps(ctx, id, { steps: [{ name: 'Check', mode: 'ALL', memberIds: [ownerId], recipientListIds, dueInWorkingDays: 2 }] });
         await sendWorkItemReview(ctx, id);
         const step = (await getWorkItemReview(ctx, id)).rounds[0]!.steps[0]!;
         await respondToReviewStep(ctx, id, step.id, { outcome: 'RETURNED', text: 'Not yet' });
@@ -359,8 +360,11 @@ describeFn('the PM nightly jobs', () => {
         const projectId = (await createProject(ctx, { teamId: team.id, name: 'Reviewed', keyPrefix: 'REV' })).id;
         const typeId = (await listWorkItemTypes(ctx))[0].id;
         const item = await createWorkItem(ctx, { projectId, typeId, title: 'Read me' });
-        await returnedReview(ctx, item.id);
+        // Each of its steps names a list too (A13e): those rows are as fixed as the step.
+        await returnedReview(ctx, item.id, [(await createRecipientList(ctx, null, { name: 'Reviewers', userIds: [ownerId] })).id]);
         const where = { where: { tenantId: D } };
+        await expect(prisma.workItemReviewStepList.deleteMany(where)).rejects.toThrow(/REVIEW_STEP_FROZEN/);
+        expect(await prisma.workItemReviewStepList.count(where)).toBe(2);
         await expect(prisma.workItemReviewer.deleteMany(where)).rejects.toThrow(/REVIEWER_NEVER_DELETED/);
         await expect(prisma.workItemReviewRound.deleteMany(where)).rejects.toThrow(/REVIEW/);
         expect(await prisma.workItemReviewer.count(where)).toBe(2);
@@ -369,6 +373,7 @@ describeFn('the PM nightly jobs', () => {
         await purgeSoftDeletedTenants({ tenantId: D });
 
         expect(await prisma.workItemReviewer.count(where)).toBe(0);
+        expect(await prisma.workItemReviewStepList.count(where)).toBe(0);
         expect(await prisma.workItemReviewStep.count(where)).toBe(0);
         expect(await prisma.workItemReviewRound.count(where)).toBe(0);
         expect(await prisma.workItem.count(where)).toBe(0);

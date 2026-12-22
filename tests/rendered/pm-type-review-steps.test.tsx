@@ -1,6 +1,7 @@
 /**
  * The PM module's settings → a work item type → Review steps (Islestone module
- * A13d4), rendered: the type's default steps with whom each names, the step
+ * A13d4), rendered: the type's default steps with whom each names, members and
+ * the workspace's recipient lists (A13e), the step
  * editor, reordering, removal through the undo toast, and "Review must finish
  * before Done", each write the whole set; every write offered only with the
  * server's `manageWorkConfig`; refusals shown as the server words them; and
@@ -54,14 +55,17 @@ const MEMBERS = [
     { id: 'u-bob', name: 'Bob Builder', email: 'bob@example.com', image: null },
     { id: 'u-cy', name: 'Cy Reviewer', email: 'cy@example.com', image: null },
 ];
+const LISTS = [
+    { id: 'rl-legal', projectId: null, name: 'Legal team', description: null, archived: false, memberUserIds: ['u-cy'], createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' },
+];
 
 function data(over: Partial<TypeReviewStepsData> = {}): TypeReviewStepsData {
     return {
         typeId: 'ty-feature',
         reviewRequiredForDone: false,
         steps: [
-            { id: 's-1', position: 1, name: 'Peer review', mode: 'ALL', dueInWorkingDays: 2, memberIds: ['u-bob'] },
-            { id: 's-2', position: 2, name: 'Legal', mode: 'ANY', dueInWorkingDays: 3, memberIds: ['u-cy'] },
+            { id: 's-1', position: 1, name: 'Peer review', mode: 'ALL', dueInWorkingDays: 2, memberIds: ['u-bob'], recipientListIds: [], lists: [] },
+            { id: 's-2', position: 2, name: 'Legal', mode: 'ANY', dueInWorkingDays: 3, memberIds: ['u-cy'], recipientListIds: [], lists: [] },
         ],
         ...over,
     };
@@ -84,7 +88,7 @@ function installFetch(answers: Record<string, Answer>) {
 }
 
 const routes = (answer: TypeReviewStepsData, more: Record<string, Answer> = {}) =>
-    installFetch({ [`GET ${PATH}`]: { body: answer }, 'GET /pm/work-item-types': { body: TYPES }, 'GET /pm/members': { body: MEMBERS }, ...more });
+    installFetch({ [`GET ${PATH}`]: { body: answer }, 'GET /pm/work-item-types': { body: TYPES }, 'GET /pm/members': { body: MEMBERS }, 'GET /pm/recipient-lists': { body: LISTS }, ...more });
 
 function Wrap({ children }: { children: React.ReactNode }) {
     return (
@@ -146,8 +150,8 @@ describe("a type's review steps", () => {
         expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({
             reviewRequiredForDone: true,
             steps: [
-                { name: 'Peer review', mode: 'ALL', dueInWorkingDays: 2, memberIds: ['u-bob'] },
-                { name: 'Legal', mode: 'ANY', dueInWorkingDays: 3, memberIds: ['u-cy'] },
+                { name: 'Peer review', mode: 'ALL', dueInWorkingDays: 2, memberIds: ['u-bob'], recipientListIds: [] },
+                { name: 'Legal', mode: 'ANY', dueInWorkingDays: 3, memberIds: ['u-cy'], recipientListIds: [] },
             ],
         });
         expect(await screen.findByRole('switch', { name: /moves to Done/ })).toBeChecked();
@@ -168,14 +172,32 @@ describe("a type's review steps", () => {
         const dialog = await screen.findByRole('dialog', { name: 'New review step' });
         fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Sign-off' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
-        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Name at least one reviewer.');
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Name at least one reviewer or recipient list.');
         expect(calls.some((c) => c.method === 'PUT')).toBe(false);
         fireEvent.click(within(dialog).getByRole('combobox', { name: 'No member named' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Cy Reviewer' }));
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
-        expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ reviewRequiredForDone: false, steps: [{ name: 'Sign-off', mode: 'ALL', dueInWorkingDays: 3, memberIds: ['u-cy'] }] });
+        expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ reviewRequiredForDone: false, steps: [{ name: 'Sign-off', mode: 'ALL', dueInWorkingDays: 3, memberIds: ['u-cy'], recipientListIds: [] }] });
+    });
+
+    it("names the workspace's lists only, shows a step's lists beside its members, and sends the ones it already had", async () => {
+        const [peer, legal] = data().steps;
+        const listed = data({ steps: [peer!, { ...legal!, memberIds: [], recipientListIds: ['rl-old'], lists: [{ id: 'rl-old', name: 'Old board', archived: true }] }] });
+        const { calls } = routes(listed, { [`PUT ${PATH}`]: { body: listed } });
+        const { baseElement } = show(<WorkItemTypeReviewStepsSettings typeId="ty-feature" affordances={ALL} />);
+        expect(await screen.findByText('Old board (archived list, not copied)')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Edit the review step Peer review' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit review step' });
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'No recipient list' }));
+        fireEvent.click(await screen.findByRole('option', { name: 'Legal team' }));
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+        expect(await axe(baseElement, { rules: { region: { enabled: false }, 'empty-table-header': { enabled: false } } })).toHaveNoViolations();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
+        await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+        const { steps } = calls.find((c) => c.method === 'PUT')!.body as { steps: Array<{ memberIds: string[]; recipientListIds: string[] }> };
+        expect(steps.map((s) => [s.memberIds, s.recipientListIds])).toEqual([[['u-bob'], ['rl-legal']], [[], ['rl-old']]]);
     });
 
     it('moves a step down with the whole set in the new order', async () => {

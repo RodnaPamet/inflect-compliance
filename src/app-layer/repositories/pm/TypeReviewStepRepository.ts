@@ -3,7 +3,8 @@
  * module A13b; Islestone's `TypeReviewStepRepository.ts`, its ADR 0009 and
  * owner decisions 149 and 159, same licensor). Every query filters by
  * `tenantId` (RLS also scopes it). A type's defaults are replaced as a whole.
- * A default step that names a recipient list waits for the lists (A12g).
+ * A default reviewer names exactly one of a member or a workspace list (A13e;
+ * the CHECK `WorkItemTypeReviewStepReviewer_one_target`).
  */
 import type { Prisma, ReviewStepMode } from '@prisma/client';
 
@@ -20,9 +21,9 @@ const defaultStepSelect = {
     mode: true,
     dueInWorkingDays: true,
     reviewers: {
-        select: { userId: true },
+        select: { userId: true, recipientListId: true, list: { select: { id: true, name: true, projectId: true, archivedAt: true } } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        take: REVIEW_LIMITS.maxMembersPerStep * 2,
+        take: (REVIEW_LIMITS.maxMembersPerStep + REVIEW_LIMITS.maxListsPerStep) * 2,
     },
 } satisfies Prisma.WorkItemTypeReviewStepSelect;
 
@@ -33,6 +34,7 @@ export interface NewDefaultStep {
     mode: ReviewStepMode;
     dueInWorkingDays: number;
     memberIds: readonly string[];
+    recipientListIds: readonly string[];
 }
 
 export class TypeReviewStepRepository {
@@ -63,7 +65,12 @@ export class TypeReviewStepRepository {
                 data: { tenantId: ctx.tenantId, typeId, position: i + 1, name: s.name, mode: s.mode, dueInWorkingDays: s.dueInWorkingDays },
                 select: { id: true },
             });
-            await db.workItemTypeReviewStepReviewer.createMany({ data: s.memberIds.map((userId) => ({ tenantId: ctx.tenantId, stepId: step.id, userId })) });
+            await db.workItemTypeReviewStepReviewer.createMany({
+                data: [
+                    ...s.memberIds.map((userId) => ({ tenantId: ctx.tenantId, stepId: step.id, userId, recipientListId: null })),
+                    ...s.recipientListIds.map((recipientListId) => ({ tenantId: ctx.tenantId, stepId: step.id, userId: null, recipientListId })),
+                ],
+            });
         }
     }
 

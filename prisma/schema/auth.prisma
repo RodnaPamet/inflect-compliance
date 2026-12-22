@@ -577,6 +577,7 @@ model Tenant {
   // A13: reviews.
   pmReviewRounds            WorkItemReviewRound[]
   pmReviewSteps             WorkItemReviewStep[]
+  pmReviewStepLists         WorkItemReviewStepList[]
   pmReviewers               WorkItemReviewer[]
   pmTypeReviewSteps         WorkItemTypeReviewStep[]
   pmTypeReviewStepReviewers WorkItemTypeReviewStepReviewer[]
