@@ -127,6 +127,7 @@ All metrics are emitted via OpenTelemetry API and exported through the OTel Coll
 | `job.execution.count` | `job_execution_count` | Counter | `job.name`, `job.status` (success/failure) | `runJob`, `executorRegistry.execute` |
 | `job.execution.duration` | `job_execution_duration` | Histogram (ms) | `job.name`, `job.status` | `runJob`, `executorRegistry.execute` |
 | `job.queue.depth` | `job_queue_depth` | Gauge | `queue.name`, `queue.state` (waiting/prioritized/active/delayed/failed) | `startQueueDepthReporting` (BullMQ worker) |
+| `tenant_purge.failures` | `tenant_purge_failures` | Counter | none | `purgeSoftDeletedTenants`, one per deleted workspace that kept its data |
 
 ### Cardinality Control
 

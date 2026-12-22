@@ -1645,13 +1645,20 @@ stored files by the prefix `tenants/<tenantId>/` on every provider in reach
 provider refused. Every tombstone is selected every day, so the first run also
 deletes what workspaces purged before this left behind (owner decision,
 2026-12-22).
+One workspace that cannot be purged keeps everything and never holds back the
+later ones: each is caught on its own, counted, logged by id and code (never the
+error's text, which can quote a row), and the run throws at the end so the job
+fails. Each purge is one transaction of at most `TENANT_PURGE_TX_TIMEOUT_MS`;
+Prisma's default of five seconds would roll back any sizeable workspace.
 **A stored file's bytes go only through `services/stored-file-release.ts`**, when
 nothing holds the `FileRecord` any more: one record can back many, because
 identical uploads share it. Holders are every foreign key onto it, read from the
 live catalogue, plus `PLAIN_FILE_REFERENCES`; a new reference without a foreign
 key is listed there or `tests/guards/stored-file-references.test.ts` fails. The
 claim is made in the transaction that removes the holder and the bytes go after
-the commit. Code that points a record at an existing file calls
+the commit. The versions a file replaced (`previousFileRecordId`) are claimed
+with it: only the newer file names them, so one left behind is never found
+again. Code that points a record at an existing file calls
 `FileRepository.holdForAttach` first, in its own transaction.
 An agent's memories (`AgentMemory`) are deleted by no person in two places only,
 both through `AgentMemoryRepository` (agent memory, Step 8, owner decision

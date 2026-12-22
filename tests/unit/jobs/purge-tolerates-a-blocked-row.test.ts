@@ -28,7 +28,8 @@ jest.mock('@/lib/observability/logger', () => ({
     logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 // The stored files behind two of the models are tests/integration/stored-file-holders.test.ts's.
-const FILE = { id: 'f-1', tenantId: 't-1', pathKey: 'k', storageProvider: 'local', status: 'STORED', uploadedByUserId: null };
+// `DELETED` is how the file reads once it is claimed.
+const FILE = { id: 'f-1', tenantId: 't-1', pathKey: 'k', storageProvider: 'local', status: 'DELETED', uploadedByUserId: null };
 jest.mock('@/app-layer/services/stored-file-release', () => ({
     lockFiles: jest.fn(async () => [FILE]),
     claimUnheldFiles: jest.fn(async () => ({ claimed: [FILE], held: 0 })),

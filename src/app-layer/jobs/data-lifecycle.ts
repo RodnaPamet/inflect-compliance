@@ -193,9 +193,10 @@ async function inTenantTx<T>(db: LifecycleDb, tenantId: string, fn: (tx: Prisma.
 }
 
 /**
- * Delete one evidence row and, when nothing else holds it, its stored file:
- * the row and the file's claim in one transaction, the bytes after it. A row a
- * RESTRICT child holds down takes its claim back with it, and keeps its file.
+ * Delete one evidence row and, when nothing else holds them, its stored file
+ * and the versions that file replaced: the row and the claim in one
+ * transaction, the bytes after it. A row a RESTRICT child holds down takes its
+ * claim back with it, and keeps its files.
  */
 async function purgeEvidenceRow(
     db: LifecycleDb,
@@ -212,15 +213,19 @@ async function purgeEvidenceRow(
 /**
  * Delete one soft-deleted file record, and its bytes first. False when the row
  * must stay: something still holds the file, or its bytes could not be deleted
- * and the row is the only pointer to them.
+ * and the row is the only pointer to them. The version it replaced is named by
+ * this row alone, so what can go of it is claimed before the row does.
  */
 async function purgeFileRecordRow(db: LifecycleDb, row: { id: string; tenantId: string }): Promise<boolean> {
-    const file = await inTenantTx(db, row.tenantId, async (tx) => {
-        const [locked] = await lockFiles(tx, row.tenantId, [row.id]);
-        if (!locked || locked.status === 'DELETED') return locked ?? null;
+    const { file, older } = await inTenantTx(db, row.tenantId, async (tx) => {
         const { claimed } = await claimUnheldFiles(tx, { tenantId: row.tenantId, fileRecordIds: [row.id], reader: tx });
-        return claimed[0] ?? null;
+        const [locked] = await lockFiles(tx, row.tenantId, [row.id]);
+        return {
+            file: locked?.status === 'DELETED' ? locked : null,
+            older: claimed.filter((f) => f.id !== row.id),
+        };
     });
+    await releaseClaimedFiles({ claimed: older, held: 0 });
     if (!file || !(await deleteFileBytes(file))) return false;
     await db.$executeRawUnsafe('DELETE FROM "FileRecord" WHERE "id" = $1', row.id);
     return true;
