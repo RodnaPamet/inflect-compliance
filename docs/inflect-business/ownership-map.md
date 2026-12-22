@@ -288,7 +288,9 @@ the module gate of the workspace the sealed state names. A38b added Slack's:
 two returns of the same kind (`flat:pm-chat/slack/callback` and
 `…/identity-callback`, GET), and its signed deliveries (`…/events`, POST), whose
 usecase asks the module gate of the workspace that connected the Slack team,
-and which are answered the same 200 whatever they name.
+and which are answered the same 200 whatever they name. A38c added what a person
+does in Slack (`…/interactions`, `…/commands` and `…/options`, POST), signed the
+same way, whose usecase then acts as the member who linked that Slack user.
 
 ### Changing a row
 
