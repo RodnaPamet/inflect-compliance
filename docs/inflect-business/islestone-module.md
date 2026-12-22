@@ -1164,7 +1164,7 @@ sub-phases it brings and its rough size.
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
-| A33 (in parts; the first is built) | Checklists, records, sign-offs, PDFs | 4.5 | L |
+| A33 (in parts; the server is built) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
 | A35 | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
@@ -4706,6 +4706,39 @@ sub-phase 4.5a without its pages):
   signers, at most 20 (Islestone's rule 13).
 - The description and guidance are encrypted; names and titles are not, as
   theirs. The audit names ids, numbers and hashes.
+
+As built (A33b, checklist records, results and sign-offs on the server:
+Islestone's sub-phase 4.5b without its pages):
+- **Three tables** (`ChecklistRecord`, `CheckResult`, `ChecklistSignOff`). A
+  record runs one version of a checklist, in one project, against a work item or
+  none. `pm_checklists.record` starts one and records in it; the starter, or a
+  holder of `pm_admin.manage`, names signers, moves and cancels it.
+- **Section by section.** A section that asks for a sign-off closes the ones
+  after it until its named signer signs, once every check in it is answered. A
+  result, a sign-off, a completion, a move and a cancel are a person's own act
+  (`assertActingAsPerson`): never an API key's, an agent's or a job's.
+- **A failed check** that needs a work item opens one in the same transaction, or
+  links an open one of the project.
+- **What is signed or completed never changes.** Triggers refuse a write of a
+  signed section's result, a signed sign-off and a completed or cancelled record,
+  for any writer; the key rotations' re-wrap and the purge of a deleted workspace
+  pass. Zero is never complete, in the usecase and in the database.
+- **The move onto a newer version** carries results by the check's key, keeps the
+  ones the version dropped, and withdraws the sign-offs whose section changed,
+  which the caller must first agree to.
+- **A removed member** leaves the sign-offs they had not signed.
+- **Evidence waits for A31b**, which gives files their parents. It joins at one
+  place, `evidenceOf` in `usecases/pm/checklist-record.ts`: the read of a
+  result's files, by state, with their content hashes for the record's own hash.
+  Its freeze trigger (Islestone's `check_result_attachment_frozen`) comes with the
+  attachments' table. Until then a Pass or a Fail on a check that asks for
+  evidence keeps its gap, and its record cannot complete.
+- **Two notification types come first** (`PM_CHECKLIST_SIGN_OFF_REQUESTED`,
+  `PM_CHECKLIST_RECORD_COMPLETED`): this release only teaches the readers, and
+  the bells and emails are written a release later (decisions 812 and 842).
+- **The scale seed** holds Islestone's volumes of records
+  (`scripts/pm-seed-scale/checklists.ts`), without files, and three reads are
+  plan-checked at its 10k budgets.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
