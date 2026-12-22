@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/time', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
+    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/time', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
         'pm/change-notices',
@@ -140,7 +140,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // The module's section of the admin console (A4a; decision 822): its own
     // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config
     // routes above, which take `pm_admin.manage`.
-    adminPages: ['admin/pm', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]'],
+    adminPages: ['admin/pm', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]'],
     adminApis: [],
     adminNavigation: [
         { href: 'admin/pm', labelKey: 'pm.settings.nav.overview', permission: 'pm_admin.view' },
@@ -150,6 +150,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/pm/projects', labelKey: 'pm.settings.nav.projects', permission: 'pm_admin.view' },
         { href: 'admin/pm/project-templates', labelKey: 'pm.settings.nav.projectTemplates', permission: 'pm_admin.view' },
         { href: 'admin/pm/intake', labelKey: 'pm.settings.nav.intake', permission: 'pm_admin.view' },
+        { href: 'admin/pm/recipient-lists', labelKey: 'pm.settings.nav.recipientLists', permission: 'pm_admin.view' },
         { href: 'admin/pm/working-calendars', labelKey: 'pm.settings.nav.workingCalendars', permission: 'pm_admin.view' },
     ],
     orgPages: ['pm'],

@@ -264,6 +264,7 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/projects',
     '/admin/pm/project-templates',
     '/admin/pm/intake',
+    '/admin/pm/recipient-lists',
     '/admin/pm/working-calendars',
     '/admin/pm/working-calendars/[teamId]',
     '/admin/members',
@@ -388,6 +389,8 @@ export const SUBPAGES: readonly string[] = [
     // milestone's page from them.
     '/pm/projects/[projectKey]/milestones',
     '/pm/projects/[projectKey]/milestones/[milestoneId]',
+    // Islestone module A12g2: a PM project's recipient lists open from its page.
+    '/pm/projects/[projectKey]/recipient-lists',
     // Islestone module A24: a PM project's pages open from its page, a page from
     // either tree; the workspace's pages join the rail with the editor (A25).
     '/pm/projects/[projectKey]/pages',
