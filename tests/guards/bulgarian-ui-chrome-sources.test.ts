@@ -535,6 +535,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['TIME_ENTRY_CREATED', 'TIME_ENTRY_UPDATED', 'TIME_ENTRY_DELETED'],
         why: "auditEntry(<action>), the time usecases' one audit helper (A19c)",
     },
+    'src/app-layer/usecases/pm/timesheet.ts': {
+        sites: 1,
+        codes: ['TIMESHEET_SUBMITTED', 'TIMESHEET_WITHDRAWN', 'TIMESHEET_APPROVED', 'TIMESHEET_RETURNED', 'TIMESHEET_REOPENED'],
+        why: "auditTimesheet(<action>), the timesheet usecases' one audit helper (A20a)",
+    },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app-layer/usecases/scim-users.ts': {
         sites: 1,

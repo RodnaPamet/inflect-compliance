@@ -85,6 +85,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'saved-view.ts mayChangeSavedView',
     'saved-view.ts savedViewDeleteBasis',
     'goal.ts assertCanSetHealth',
+    'time.ts assertCanDecideTime',
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
@@ -144,6 +145,30 @@ describe("the PM module's recipient lists", () => {
         await expect(assertCanManageListsOf(ctxOf('MEMBER'), null)).rejects.toMatchObject({ status: 403 });
         for (const role of ['VIEWER', null]) for (const scope of [null, 'p-1']) await expect(assertCanManageListsOf(ctxOf(role), scope)).rejects.toMatchObject({ status: 403 });
         expect(mockAudit).toHaveBeenCalledTimes(5);
+    });
+});
+
+describe("the PM module's time rules", () => {
+    const time = jest.requireActual('@/app-layer/policies/pm/time') as typeof import('@/app-layer/policies/pm/time');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const holders = (may: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((r) => may(ctxOf(r)));
+
+    it('each role: who sees, records and decides time, and who changes the settings', () => {
+        expect(holders(time.mayViewTime)).toEqual(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
+        expect(holders(time.mayRecordTime)).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        expect(holders(time.mayDecideTime)).toEqual(['OWNER', 'ADMIN']);
+        expect(holders(time.mayManageTimeSettings)).toEqual(['OWNER', 'ADMIN']);
+    });
+
+    it("an API key, an agent or a job never records time nor decides a week, whatever its owner's role", async () => {
+        for (const over of [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }]) {
+            const ctx = { ...OWNER, ...over };
+            expect([time.mayRecordTime(ctx), time.mayDecideTime(ctx)]).toEqual([false, false]);
+            await expect(time.assertCanDecideTime(ctx, 'sheet-1')).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_A_PERSON' } });
+        }
+        await expect(time.assertCanDecideTime(OWNER, 'sheet-1')).resolves.toBeUndefined();
+        await expect(time.assertCanDecideTime(ctxOf('MEMBER'), 'sheet-1')).rejects.toMatchObject({ status: 403 });
+        expect(mockAudit).toHaveBeenCalledTimes(4);
     });
 });
 
