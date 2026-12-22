@@ -7,8 +7,9 @@
  * where the server offered them, "New subpage", "Rename", "Move…" and "Delete"
  * (through the undo toast), its body and the page's subpages. The body is the
  * collaborative editor (A25; `./editor/PageBodySlot.tsx`). Whoever may read
- * the page may watch it (A26c). Comments (A26d), versions, export and print
- * (A27) join the header and the page with their areas.
+ * the page may watch it (A26c). Its comments follow its subpages (A26d,
+ * `./comments/PageCommentsPanel.tsx`) and meet the editor through one bridge.
+ * Versions, export and print (A27) join the header with their area.
  */
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -21,6 +22,7 @@ import type { PageData, PageDetail, PageTreeOption } from '@/lib/pm/pages/types'
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
+import type { CommentBridgeSlot } from './comments/comment-bridge';
 import { PageBodySlot } from './editor/PageBodySlot';
 import { MovePageDialog } from './MovePageDialog';
 import { PageTitleDialog, type PageTitleDialogTarget } from './PageTitleDialog';
@@ -28,6 +30,7 @@ import { PageTreeList } from './PageTree';
 import { treeKeyOf } from './PageTreeView';
 import { usePage, usePageWrites } from './use-pages';
 
+const PageCommentsPanel = dynamic(() => import('./comments/PageCommentsPanel'), { ssr: false });
 const PageWatchButton = dynamic(() => import('./PageWatchButton').then((m) => m.PageWatchButton), { ssr: false });
 
 export function PageView({
@@ -49,6 +52,8 @@ export function PageView({
     const writes = usePageWrites();
     const [titleTarget, setTitleTarget] = useState<PageTitleDialogTarget | null>(null);
     const [moving, setMoving] = useState<PageData | null>(null);
+    // One slot a page; whichever of the editor and the panel loads first puts the bridge in it.
+    const [comments] = useState<CommentBridgeSlot>(() => ({}));
     const tree = treeKeyOf(scope);
     const treeHref = scope.kind === 'project' ? tenantHref(`/pm/projects/${encodeURIComponent(scope.keyPrefix)}/pages`) : tenantHref('/pm/pages');
 
@@ -87,7 +92,7 @@ export function PageView({
                 <Heading level={2} id="pm-page-body-heading" className="sr-only">
                     {t('bodyHeading')}
                 </Heading>
-                <PageBodySlot pageId={page.id} />
+                <PageBodySlot pageId={page.id} comments={comments} />
             </section>
             <section aria-labelledby="pm-page-subpages-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-subpages-heading">
@@ -110,6 +115,12 @@ export function PageView({
                         }}
                     />
                 )}
+            </section>
+            <section aria-labelledby="pm-page-comments-heading" className="space-y-default">
+                <Heading level={2} id="pm-page-comments-heading">
+                    {t('comments.heading')}
+                </Heading>
+                <PageCommentsPanel key={page.id} pageId={page.id} bridge={comments} />
             </section>
             <PageTitleDialog target={titleTarget} onClose={() => setTitleTarget(null)} />
             <MovePageDialog page={moving} trees={trees} onClose={() => setMoving(null)} />

@@ -156,7 +156,7 @@ const status = () => screen.getByTestId('pm-page-body').dataset.status;
 
 /** The page mounted and its provider opened. */
 async function open(): Promise<Config> {
-    render(<PageBody pageId="pg-1" />);
+    render(<PageBody pageId="pg-1" comments={{}} />);
     await wait(0);
     return mockProviders[0]!.config;
 }
@@ -297,7 +297,7 @@ describe("a page's body", () => {
 
     it('a page that is gone (404) and a connection closed for good say so and show nothing', async () => {
         fetchMock.mockImplementation(async () => answer({ error: { message: 'Not found', code: 'NOT_FOUND' } }, 404));
-        const { unmount } = render(<PageBody pageId="pg-1" />);
+        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
         await wait(0);
         expect(status()).toBe('forbidden');
         expect(mockProviders).toHaveLength(0);
@@ -329,7 +329,7 @@ describe("a page's body", () => {
         ['a rate limit', async () => answer({ error: { message: 'x', code: 'RATE_LIMITED' } }, 429)],
     ])('%s is not a refusal: the page is read-only and the token is asked for again', async (_name, failing) => {
         fetchMock.mockImplementation(failing as never);
-        render(<PageBody pageId="pg-1" />);
+        render(<PageBody pageId="pg-1" comments={{}} />);
         await wait(0);
         expect(status()).toBe('unavailable');
         expect(mockProviders).toHaveLength(0);
@@ -429,11 +429,11 @@ describe("a page's body", () => {
     });
 
     it('leaving the page gives the socket back and closes the document', async () => {
-        render(<PageBody pageId="pg-1" />).unmount();
+        render(<PageBody pageId="pg-1" comments={{}} />).unmount();
         await wait(0);
         // Left before the token came: nothing was opened.
         expect(mockProviders).toHaveLength(0);
-        const { unmount } = render(<PageBody pageId="pg-1" />);
+        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
         await wait(0);
         unmount();
         expect(mockProviders[0]!.destroy).toHaveBeenCalledTimes(1);

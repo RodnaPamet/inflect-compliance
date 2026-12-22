@@ -35,6 +35,10 @@
     .pm-page-text .pm-page-ref-none { color: var(--content-muted); }
     .pm-page-text .pm-page-embed { display: grid; gap: 0.25rem; border: 1px solid var(--border-subtle); border-radius: 0.375rem; padding: 0.5rem 0.75rem; }
 
+    /* The text an open conversation is on (A26d): a decoration, never in the document. */
+    .pm-page-text .pm-page-comment-anchor { border-bottom: 2px solid var(--border-warning); cursor: pointer; }
+    .pm-page-text .pm-page-comment-anchor-active { background: var(--bg-warning); }
+
     .pm-page-text .tableWrapper { overflow-x: auto; }
     .pm-page-text table { border-collapse: collapse; width: 100%; table-layout: fixed; }
     .pm-page-text :is(td, th) { border: 1px solid var(--border-subtle); padding: 0.25rem 0.5rem; vertical-align: top; text-align: left; }
