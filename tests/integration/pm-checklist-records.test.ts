@@ -18,6 +18,7 @@
  *     rest;
  *   - a check that asks for evidence cannot pass or fail without an available file, so
  *     until A31b gives a result files its record waits (`evidenceOf`);
+ *   - its PDF is drawn once it is completed, and each export is recorded (A33d);
  *   - a removed member's name leaves the sign-offs they had not signed;
  *   - every write is audited, never with a remark, and the chain verifies;
  *   - the purge of a deleted workspace takes signed and completed records with it.
@@ -27,6 +28,7 @@
  * notices' own part.
  */
 import type { PrismaClient } from '@prisma/client';
+import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 
 import type { RequestContext } from '@/app-layer/types';
 import { createChecklist, getChecklist, saveChecklistVersion } from '@/app-layer/usecases/pm/checklist';
@@ -44,6 +46,7 @@ import {
     startChecklistRecord,
     updateChecklistRecord,
 } from '@/app-layer/usecases/pm/checklist-record';
+import { exportChecklistRecordPdf } from '@/app-layer/usecases/pm/checklist-record-pdf';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
@@ -424,6 +427,21 @@ describeFn('the PM checklist records', () => {
             // The starter names another, and the record goes on.
             const named = await nameChecklistRecordSigner(member, w.id, sectionOf(w, 'Inside').id, signer.userId);
             expect(sectionOf(named, 'Inside').signOff!.signerUserId).toBe(signer.userId);
+        });
+    });
+
+    describe('the PDF', () => {
+        it('is drawn from a completed record for whoever reads it, recorded with its hash; an open one has none', async () => {
+            const done = await prisma.checklistRecord.findFirstOrThrow({ where: { tenantId, status: 'COMPLETED' }, select: { id: true, contentHash: true } });
+            const { filename, body } = await exportChecklistRecordPdf(viewer, done.id, 'bg');
+            expect(filename).toMatch(/^checklist-record-\d{4}-\d{2}-\d{2}\.pdf$/);
+            expect((await pdfParse(body)).text.replace(/\s+/g, '')).toContain(done.contentHash!);
+            expect(await audits(done.id, 'CHECKLIST_RECORD_PDF_EXPORTED')).toBe(1);
+
+            const open = await start();
+            await expect(exportChecklistRecordPdf(member, open.id, 'en')).rejects.toMatchObject({ status: 409, details: { reason: 'RECORD_NOT_COMPLETED' } });
+            await expect(exportChecklistRecordPdf(outsider, done.id, 'en')).rejects.toMatchObject({ status: 404 });
+            expect(await audits(done.id, 'CHECKLIST_RECORD_PDF_EXPORTED')).toBe(1);
         });
     });
 
