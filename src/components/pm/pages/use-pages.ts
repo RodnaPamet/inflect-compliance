@@ -27,6 +27,8 @@ export const PAGE_PATHS = {
     children: (tree: PageTreeKey, parentId?: string | null, after?: string | null) =>
         `/pm/pages?${treeQuery(tree)}${parentId ? `&parentId=${encodeURIComponent(parentId)}` : ''}${after ? `&after=${encodeURIComponent(after)}` : ''}`,
     one: (id: string) => `/pm/pages/${encodeURIComponent(id)}`,
+    collaborationToken: (id: string) => `/pm/pages/${encodeURIComponent(id)}/collaboration-token`,
+    content: (id: string) => `/pm/pages/${encodeURIComponent(id)}/content`,
     move: (id: string) => `/pm/pages/${encodeURIComponent(id)}/move`,
     restore: (id: string) => `/pm/pages/${encodeURIComponent(id)}/restore`,
     deleted: (tree: PageTreeKey) => `/pm/pages/deleted?${treeQuery(tree)}`,
