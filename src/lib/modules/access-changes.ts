@@ -28,6 +28,13 @@ export interface AccessChangeHook {
     accessChanged(tenantId: string, userIds: readonly string[]): Promise<void>;
     /** These people's sign-in sessions were revoked, in every workspace they belong to. */
     sessionsRevoked(userIds: readonly string[]): Promise<void>;
+    /**
+     * These people were signed out of everything: by themselves, by an
+     * administrator, or with everybody of a workspace, `onlyIn` (null: in every
+     * workspace they belong to). Beside `sessionsRevoked`, which follows every
+     * revocation, "sign out my other sessions" and a changed password included.
+     */
+    signedOutEverywhere?(userIds: readonly string[], onlyIn: string | null): Promise<void>;
 }
 
 const HOOKS: Readonly<Record<GrantedModuleId, (() => Promise<AccessChangeHook>) | null>> = {
@@ -59,4 +66,9 @@ export async function announceAccessChange(tenantId: string, userIds: readonly s
 /** After these people's sessions were revoked. Never throws. */
 export async function announceSessionsRevoked(userIds: readonly string[]): Promise<void> {
     if (userIds.length > 0) await tellEach((hook) => hook.sessionsRevoked(userIds));
+}
+
+/** After these people were signed out of everything, in the workspace `onlyIn` or wherever they belong. Never throws. */
+export async function announceSignedOutEverywhere(userIds: readonly string[], onlyIn: string | null): Promise<void> {
+    if (userIds.length > 0) await tellEach(async (hook) => hook.signedOutEverywhere?.(userIds, onlyIn));
 }
