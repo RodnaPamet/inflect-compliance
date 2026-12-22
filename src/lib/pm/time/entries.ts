@@ -12,8 +12,6 @@
  *     under 30 seconds is discarded rather than recorded as a minute. On
  *     Stop the person may state fewer minutes.
  *
- * An item's billable default arrives with rates (A20).
- *
  * Client-safe and pure. Durations are typed and shown through the estimate's
  * one parser and formatter (`src/lib/pm/work-items/estimate.ts`).
  */
@@ -58,6 +56,8 @@ export type TimeEntryItem =
           title: string;
           projectId: string;
           closed: boolean;
+          /** Its project's billable default (decision 271): what a new entry's tick starts as. */
+          billableByDefault: boolean;
       }
     /** Purged, or soft-deleted: "Deleted item" (decision 261). */
     | { kind: 'deleted' }
@@ -121,6 +121,8 @@ export interface WorkItemTimeData {
     ownMinutes: number;
     entries: Array<TimeEntryData & { personName: string | null }>;
     pageInfo: { hasNextPage: boolean; nextCursor?: string };
+    /** The project's billable default (decision 271): what a new entry's tick starts as. */
+    billableByDefault: boolean;
     viewer: {
         /** May add time and start a timer here (`pm_time.track`, a person, a project that is not archived). */
         track: boolean;

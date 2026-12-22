@@ -34,8 +34,8 @@
  * (`./timesheet.ts`, A20a) take the same one, so a submit and an approval see a
  * settled week. A write into a submitted or approved week is refused by the
  * trigger `time_entry_week_frozen` (decision 270), answered 409
- * `TIMESHEET_FROZEN`. A project's billable default is A20b's, so a new entry is
- * billable only when the person says so.
+ * `TIMESHEET_FROZEN`. A new entry takes its project's billable default (decision
+ * 271) unless the person says otherwise.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { fromEpochDay, isKnownTimeZone, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
@@ -162,6 +162,7 @@ export function itemOf(row: WorkItemGateRow): TimeEntryItem {
         title: row.title,
         projectId: row.projectId,
         closed: row.stateCategory === 'DONE' || row.stateCategory === 'CANCELLED',
+        billableByDefault: row.project.timeBillableByDefault,
     };
 }
 
@@ -241,7 +242,8 @@ export async function addTimeEntry(ctx: RequestContext, input: CreateTimeEntryIn
             minutes: input.minutes,
             timerStartedAt: null,
             source: 'MANUAL',
-            billable: input.billable ?? false,
+            // The project's default (decision 271) unless the person says otherwise.
+            billable: input.billable ?? item.project.timeBillableByDefault,
             description,
         }));
         await auditEntry(db, ctx, 'TIME_ENTRY_CREATED', created, `Added ${formatDuration(input.minutes)} on ${keyOf(item)} for ${input.workDate}`);
@@ -415,7 +417,8 @@ export async function startTimer(ctx: RequestContext, input: StartTimerInput): P
                 minutes: null,
                 timerStartedAt: now,
                 source: 'TIMER',
-                billable: false,
+                // The project's default (decision 271); changed on the entry once it is stopped.
+                billable: item.project.timeBillableByDefault,
                 description: null,
             }));
         } catch (err) {
@@ -559,6 +562,7 @@ export async function getWorkItemTime(ctx: RequestContext, workItemId: string, i
             ownMinutes: totals.own,
             entries: page.items.map(({ user, ...row }) => ({ ...toEntryData(row), personName: user.name })),
             pageInfo: page.pageInfo,
+            billableByDefault: item.project.timeBillableByDefault,
             viewer: { track: mayRecordTime(ctx) && !item.project.archivedAt, viewAll },
         };
     });

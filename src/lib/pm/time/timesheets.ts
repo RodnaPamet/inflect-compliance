@@ -117,8 +117,14 @@ export interface TimeSettingsData {
     approvalRequired: boolean;
     /** The workspace recipient list told of submitted weeks; null: whoever approves weeks. */
     approvalRecipientListId: string | null;
+    /** The one ISO 4217 currency every rate is in (decision 273); null until chosen. */
+    currency: string | null;
     /** 0 while nothing was ever saved (the defaults). */
     version: number;
-    /** May change them (`pm_admin.manage`), asked on the server. */
-    viewer: { manage: boolean };
+    viewer: {
+        /** May change them (`pm_admin.manage`), asked on the server. */
+        manage: boolean;
+        /** May also choose the currency (`pm_time.rates` too, decision 274). */
+        currency: boolean;
+    };
 }

@@ -247,6 +247,14 @@ const RUNNERS: Record<string, Runner> = {
         return TimeEntryRepository.itemPage(db, c, w.timeItemId, { limit: 50 });
     },
     "time: a week's sums": (db, c) => TimeEntryRepository.weekSums(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
+    'time: totals of a quarter by person and by project': async (db, c) => {
+        const window = { from: dateOnlyValue(addDays(w.timeWeek, -84)), to: dateOnlyValue(addDays(w.timeWeek, 6)) };
+        await TimeEntryRepository.totals(db, c, window, 'person', 2_001);
+        await TimeEntryRepository.countTotalsGroups(db, c, window, 'project');
+        return TimeEntryRepository.totals(db, c, window, 'project', 2_001);
+    },
+    "time: a quarter's priced lines": (db, c) =>
+        TimeEntryRepository.amountLines(db, c, { from: dateOnlyValue(addDays(w.timeWeek, -84)), to: dateOnlyValue(addDays(w.timeWeek, 6)) }, 'project'),
     // Fifty weeks of the member with the most entries: more than any page of real people holds.
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };

@@ -9,7 +9,7 @@ import { buildWeekGrid, type WeekEntry } from '@/components/pm/time/week-grid-mo
 import type { TimeEntryItem, TimeWeekData, WorkItemTimeData } from '@/lib/pm/time/entries';
 import { weekDays } from '@/lib/pm/time/week';
 
-const item = (key: string): TimeEntryItem => ({ kind: 'visible', id: `id-${key}`, key, title: key, projectId: 'p', closed: false });
+const item = (key: string): TimeEntryItem => ({ kind: 'visible', id: `id-${key}`, key, title: key, projectId: 'p', closed: false, billableByDefault: false });
 let n = 0;
 const entry = (of: TimeEntryItem, workDate: string, minutes: number | null): WeekEntry => ({
     id: `e${(n += 1)}`, userId: 'u', workItemId: of.kind === 'visible' ? of.id : null, projectId: 'p', workDate, minutes,
@@ -53,7 +53,7 @@ describe('a delete held behind the undo toast', () => {
         expect(after.totalMinutes).toBe(40);
         expect(after.dayTotals[1]).toEqual({ date: '2026-11-24', minutes: 40 });
         const time: WorkItemTimeData = {
-            workItemId: 'id-TME-1', totalMinutes: 100, ownMinutes: 60, pageInfo: { hasNextPage: false }, viewer: { track: true, viewAll: true },
+            workItemId: 'id-TME-1', totalMinutes: 100, ownMinutes: 60, pageInfo: { hasNextPage: false }, viewer: { track: true, viewAll: true }, billableByDefault: false,
             entries: [{ ...kept, personName: 'Ana' }, { ...gone, personName: 'Ana' }],
         };
         expect(withoutEntry(time, gone.id)).toMatchObject({ totalMinutes: 80, ownMinutes: 40, entries: [{ id: kept.id }] });

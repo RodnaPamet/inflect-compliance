@@ -52,6 +52,12 @@ model TimeEntry {
   timerStartedAt  DateTime?
   source          TimeEntrySource
   billable        Boolean         @default(false)
+  /// A20b: the hourly rate, in minor units, a billable entry of an approved
+  /// week was approved at, and the level it came from (decision 273): both or
+  /// neither, on a billable entry only (CHECKs). Written by the approval,
+  /// cleared by a reopening.
+  frozenRateMinor Int?
+  frozenRateLevel BillableRateLevel?
   /// ENCRYPTED (manifest), sanitised, at most 2,000 characters (checked on
   /// the plaintext in the usecase). Never audited or logged.
   description     String?
@@ -73,8 +79,10 @@ model TimeEntry {
   @@index([tenantId, userId, workDate])
   /// An item's time: its total and its entries, newest first.
   @@index([tenantId, workItemId, workDate])
-  /// A project's time (the purge's hold; A20's totals).
+  /// A project's time (the purge's hold; A20b's totals).
   @@index([tenantId, projectId, workDate])
+  /// A20b: Time totals over a window, read from the index alone.
+  @@index([tenantId, workDate, projectId, userId, workItemId, minutes, billable], map: "TimeEntry_window_totals_idx")
   @@schema("pm")
 }
 
@@ -135,6 +143,9 @@ model TenantTimeSettings {
   /// none: whoever holds `pm_time.approve`. `ON DELETE SET NULL
   /// ("approvalRecipientListId")` in SQL.
   approvalRecipientListId String?
+  /// A20b: the one ISO 4217 currency every rate is in (decision 273); none
+  /// until chosen, and not changed while a rate exists (the usecase).
+  currency                String?
   version                 Int      @default(1)
   updatedAt               DateTime @updatedAt
 
@@ -142,5 +153,48 @@ model TenantTimeSettings {
   approvalRecipientList RecipientList? @relation(fields: [approvalRecipientListId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([tenantId, approvalRecipientListId])
+  @@schema("pm")
+}
+
+/// Whose rate a `BillableRate` is (A20b; Islestone's decision 272).
+enum BillableRateLevel {
+  WORKSPACE
+  PROJECT
+  MEMBER
+
+  @@schema("pm")
+}
+
+/// A billable hourly rate, in force from its date until the scope's next row
+/// (A20b; Islestone's decisions 272 and 273). Read and written only with
+/// `pm_time.rates`.
+model BillableRate {
+  id              String            @id @default(cuid())
+  tenantId        String
+  /// Names its scope (CHECK): the workspace's neither id, a project's only
+  /// `projectId`, a member's only `userId`.
+  level           BillableRateLevel
+  projectId       String?
+  /// FK → `User`, RESTRICT. No FK to the membership: a removed member's rates
+  /// still price the time they recorded.
+  userId          String?
+  /// Whole minor units of the workspace's currency, 0 to 2,000,000,000
+  /// (CHECK). NULL: no rate at this level from this date.
+  hourlyRateMinor Int?
+  effectiveFrom   DateTime          @db.Date
+  /// Who last set it: an actor stamp, no FK.
+  createdByUserId String
+  createdAt       DateTime          @default(now())
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  user    User?    @relation("PmBillableRateMember", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([id, tenantId])
+  /// One rate per scope and date; `NULLS NOT DISTINCT` in SQL.
+  @@unique([tenantId, level, projectId, userId, effectiveFrom])
+  @@index([tenantId, level, effectiveFrom])
+  @@index([tenantId, projectId, effectiveFrom])
+  @@index([tenantId, userId, effectiveFrom])
   @@schema("pm")
 }
