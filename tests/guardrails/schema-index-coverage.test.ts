@@ -301,6 +301,21 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         justification:
             "IntakeRepository.addressConfirmedOnForm and confirmAddressOnForm find one address's requests on a form by its keyed hash (A9b).",
     },
+    // ── The PM module's time entries (Islestone module A19c) ───────
+    {
+        model: 'TimeEntry',
+        fields: ['tenantId', 'userId', 'workDate'],
+        justification:
+            "repositories/pm/TimeEntryRepository.ts::listForPerson reads a person's week (equality on tenantId and userId, "
+            + 'workDate between two dates, ORDER BY workDate, take 1,001), and dayTotal one of its days.',
+    },
+    {
+        model: 'TimeEntry',
+        fields: ['tenantId', 'workItemId', 'workDate'],
+        justification:
+            "TimeEntryRepository.itemPage pages an item's entries, newest first (equality on tenantId and workItemId, ORDER BY "
+            + 'workDate desc, id with a keyset cursor, take 51), and itemTotals sums them.',
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
