@@ -30,6 +30,14 @@ export type WorkItemReviewStepInput = z.infer<typeof WorkItemReviewStepInputSche
  */
 export const SetWorkItemReviewStepsSchema = z.object({ steps: z.array(WorkItemReviewStepInputSchema).max(REVIEW_LIMITS.maxSteps) }).strict();
 
+/**
+ * `PUT …/work-item-types/:typeId/review-steps` (A13b): the type's default steps
+ * as a whole, in order, and whether its review must finish before Done.
+ */
+export const SetTypeReviewStepsSchema = z
+    .object({ reviewRequiredForDone: z.boolean(), steps: z.array(WorkItemReviewStepInputSchema).max(REVIEW_LIMITS.maxSteps) })
+    .strict();
+
 /** `POST …/review/steps/:stepId/respond`: Signed off or Returned, with text. */
 export const RespondToWorkItemReviewSchema = z
     .object({
