@@ -211,12 +211,12 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'pm/projects', labelKey: 'pm.nav.projects', permission: 'pm_projects.view' },
         // A16: one entry for the roadmap, the goals and the initiatives (Islestone's decision 222).
         { href: 'pm/roadmap', labelKey: 'pm.nav.roadmap', permission: 'pm_goals.view' },
+        // A25: with the editor, as Islestone's sidebar entry came.
+        { href: 'pm/pages', labelKey: 'pm.nav.pages', permission: 'pm_pages.view' },
         { href: 'pm/cycles', labelKey: 'pm.nav.cycles', permission: 'pm_cycles.view' },
         { href: 'pm/views', labelKey: 'pm.nav.views', permission: 'pm_views.view' },
         { href: 'pm/intake', labelKey: 'pm.nav.intake', permission: 'pm_intake.view' },
         { href: 'pm/forms', labelKey: 'pm.nav.forms', permission: 'pm_projects.view' },
-        // `pm/pages` (A24) joins with the editor (A25), as Islestone's sidebar
-        // entry did: until then a page holds a title and no content.
     ],
     // Every key of the module's domains (P4): they come from a person's role
     // in the module (`roleLayer`), never from an inflect role.

@@ -13,5 +13,5 @@ export default async function PmPagesPage({ params }: { params: Promise<{ tenant
     const { tenantSlug } = await params;
     const t = await getTranslations('modules.pm.pages');
     const { scope, children, affordances, trees } = await pageTreePageContext(tenantSlug, null, t('workspaceTitle'));
-    return <PageTreeView scope={scope} initialChildren={children} affordances={affordances} trees={trees} back={{ smart: true }} />;
+    return <PageTreeView scope={scope} initialChildren={children} affordances={affordances} trees={trees} />;
 }
