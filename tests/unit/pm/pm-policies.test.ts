@@ -83,6 +83,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
     'comment.ts isMarkedAnswer',
+    'file.ts assertCanAllowFiles',
     'file.ts assertCanAttach',
     'file.ts mayChangeItemFiles',
     'file.ts mayAttachToComment',
@@ -285,6 +286,11 @@ describe("the PM module's files (A31; Islestone's decisions 453 and 456)", () =>
         const own = (ctx: ReturnType<typeof ctxOf>) => ({ authorUserId: ctx.userId });
         expect([may((ctx) => file.mayChangePageFiles(ctx, live)), may((ctx) => file.mayAttachToPageComment(ctx, live)), may((ctx) => file.mayRemovePageCommentFile(ctx, own(ctx), live))]).toEqual([held('edit'), held('comment'), held('comment')]);
         expect([may((ctx) => file.mayChangePageFiles(ctx, archived)), may((ctx) => file.mayAttachToPageComment(ctx, archived)), may((ctx) => file.mayRemovePageCommentFile(ctx, own(ctx), archived)), may((ctx) => file.mayRemovePageCommentFile(ctx, { authorUserId: 'someone-else' }, live))]).toEqual([[], [], [], []]);
+    });
+
+    it('a held file is let out by the module’s Owner alone (A32b)', async () => {
+        expect(await holders((ctx) => file.assertCanAllowFiles(ctx, 'attachment-1'))).toEqual(['OWNER']);
+        expect(ROLES.filter((role) => file.mayAllowFiles(ctxOf(role)))).toEqual(['OWNER']);
     });
 
     it('the limits and the usage are an administrator’s', async () => {

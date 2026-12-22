@@ -15,7 +15,9 @@
  *     decisions 53 and 113), and whoever moderates deletes the whole comment;
  *   - the same for a page (A32a): `pm_pages.view` reads its files, `.edit`
  *     attaches to it and removes, `.comment` attaches while writing a comment,
- *     and an archived project's pages take none of it.
+ *     and an archived project's pages take none of it;
+ *   - a held file is allowed under `pm_admin.allow_files`, the module Owner's
+ *     alone (A32b; decisions 462 and 520); whoever sees it may ask for a re-check.
  *
  * The assertions ask the module gate first and audit a refusal (`assertPm`).
  */
@@ -32,6 +34,10 @@ export const assertCanManageFileSettings = (ctx: RequestContext) => assertPm(ctx
 
 /** May change the limits and the switch? What the settings page offers (A31c). */
 export const mayManageFileSettings = (ctx: Pick<RequestContext, 'appPermissions'>): boolean => ctx.appPermissions.pm_admin.manage;
+
+/** May let a held file out ("Allow this file", A32b). */
+export const assertCanAllowFiles = (ctx: RequestContext, attachmentId: string) => assertPm(ctx, ['pm_admin', 'allow_files'], 'Attachment', attachmentId);
+export const mayAllowFiles = (ctx: Pick<RequestContext, 'appPermissions'>): boolean => ctx.appPermissions.pm_admin.allow_files;
 
 /** May attach to an item (`WORK_ITEM`), or attach to the comment being written on it (`COMMENT`). */
 export const assertCanAttach = (ctx: RequestContext, parent: 'WORK_ITEM' | 'COMMENT', workItemId: string) =>
