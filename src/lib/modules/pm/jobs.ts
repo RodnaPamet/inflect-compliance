@@ -10,6 +10,7 @@ import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-
 import type { EventHandling, RunOutcome } from '@/app-layer/usecases/pm/automation-engine';
 import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer/usecases/pm/automation-maintenance';
 import type { DateSweepOutcome } from '@/app-layer/usecases/pm/automation-schedule';
+import type { CommentEmailProcessOutcome } from '@/app-layer/usecases/pm/comment-email';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
 import type { RecordPdfOutcome } from '@/app-layer/usecases/pm/checklist-record-pdf-file';
@@ -114,6 +115,26 @@ export async function runPmNotificationPurge(payload: { tenantId: string }): Pro
 export async function runPmIntakeEmailFetch(payload: { tenantId: string; inboundId: string }): Promise<ProcessOutcome> {
     const { processInboundEmail } = await import('@/app-layer/usecases/pm/intake-email');
     return processInboundEmail(payload);
+}
+
+/** Read one emailed reply and post it as its member's comment (`pm-comment-email-fetch`, A38a). */
+export async function runPmCommentEmailFetch(payload: { tenantId: string; inboundId: string }): Promise<CommentEmailProcessOutcome> {
+    const { processCommentEmail } = await import('@/app-layer/usecases/pm/comment-email');
+    return processCommentEmail(payload);
+}
+
+/** Every quarter of an hour, queue again one workspace's emailed replies whose job was lost (`pm-comment-email-sweep`, A38a). */
+export async function runPmCommentEmailSweep(payload: { tenantId: string }): Promise<{ requeued: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sweepCommentEmails } = await import('@/app-layer/usecases/pm/comment-email');
+    return sweepCommentEmails(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-comment-email-sweep' }));
+}
+
+/** Purge one workspace's emailed replies past 30 days and its expired reply addresses (`pm-comment-email-purge`, A38a). */
+export async function runPmCommentEmailPurge(payload: { tenantId: string }): Promise<{ replies: number; addresses: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeCommentEmails } = await import('@/app-layer/usecases/pm/comment-email');
+    return purgeCommentEmails(await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-comment-email-purge' }));
 }
 
 /** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */

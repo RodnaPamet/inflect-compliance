@@ -506,10 +506,26 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 25,
         maxBuffers100k: 25,
     },
+    // ── Comment by email (A38a): Islestone's entries of its 5.4d. The addresses' table is not guarded, so its two reads
+    // name no method; the webhook's address read is one probe of the global unique, before any workspace is known ──
+    { name: 'email comments: an address by token hash', methods: [], indexes: ['EmailCommentAddress_tokenHash_key'], maxBuffers: 15, maxBuffers100k: 20 },
+    {
+        name: "email comments: the throttles' counts",
+        methods: ['CommentEmailRepository.countInboundSince'],
+        indexes: ['InboundCommentEmail_tenantId_addressId_receivedAt_idx', 'InboundCommentEmail_tenantId_receivedAt_idx'],
+        maxBuffers: 20,
+        maxBuffers100k: 100,
+    },
+    { name: 'email comments: due and stale replies', methods: ['CommentEmailRepository.stalePending'], indexes: ['InboundCommentEmail_pending'], maxBuffers: 400, maxBuffers100k: 500 },
+    { name: 'email comments: the purge page', methods: ['CommentEmailRepository.purgeableInboundPage'], indexes: ['InboundCommentEmail_tenantId_receivedAt_idx'], maxBuffers: 2100, maxBuffers100k: 2500 },
+    { name: 'email comments: expired addresses', methods: [], indexes: ['EmailCommentAddress_tenantId_expiresAt_idx'], maxBuffers: 2100, maxBuffers100k: 2500 },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
+    'CommentEmailRepository.findInbound': "Not a list read: one received reply by its unique svix-id or email id (the webhook's repeat check, A38a).",
+    'CommentEmailRepository.getInbound': 'Not a list read: one received reply by primary key (the fetch job, A38a).',
+    'CommentEmailRepository.processedByDedupeHash': "Not a list read: one received reply by the unique (tenantId, sourceDedupeHash), so one message makes one comment (A38a).",
     'WorkItemRepository.hasLiveInProject':
         "Not a list read: one row at most, whether the project an import made still holds a live item once its undo has deleted the import's (A39a).",
     'PageContentRepository.canvasKindOf': "Not a list read: one page by primary key, for its canvas's kind (A34d).",
