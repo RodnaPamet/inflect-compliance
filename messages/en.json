@@ -29799,7 +29799,7 @@
           },
           "workingCalendars": {
             "title": "Working calendars",
-            "body": "The working weekdays, holidays and time zone the schedule counts working days on, for the workspace and for each team.",
+            "body": "The working weekdays, holidays and time zone the schedule and review steps count working days on, for the workspace and for each team.",
             "open": "Manage working calendars"
           },
           "recipientLists": {
@@ -29899,7 +29899,8 @@
           "empty": "No work item types yet. Feature, Bug and Chore are added with the first team.",
           "col": {
             "name": "Name",
-            "status": "Status"
+            "status": "Status",
+            "review": "Review"
           },
           "created": "Type {name} created",
           "resource": "type",
@@ -29909,7 +29910,10 @@
             "name": "Question",
             "submit": "Add type",
             "description": "A type whose items need a due date and someone they wait on, and whose comments can be marked as the answer. You can change its name and fields afterwards."
-          }
+          },
+          "reviewSteps": "Review steps",
+          "reviewStepsFor": "Review steps of {name}",
+          "reviewRequired": "Required before Done"
         },
         "labels": {
           "title": "Labels",
@@ -30152,7 +30156,7 @@
         },
         "workingCalendars": {
           "title": "Working calendars",
-          "description": "The schedule counts working days on these. A team's own calendar replaces the workspace's for its work items. Changing a calendar moves no date already set.",
+          "description": "Working days are counted on these: review steps' due days, and the schedule. A team's own calendar replaces the workspace's for its work items. Changing a calendar moves no date already set.",
           "readOnly": "Only Islestone admins change working calendars.",
           "loadFailed": "The working calendars could not be loaded. Try again.",
           "failed": "That did not work. Try again.",
@@ -30216,7 +30220,40 @@
           "empty": "No fields",
           "notFound": "This type does not exist",
           "resource": "field",
-          "resourcePlural": "fields"
+          "resourcePlural": "fields",
+          "reviewSteps": "Review steps"
+        },
+        "typeReviewSteps": {
+          "title": "{type} review steps",
+          "description": "The review steps every new work item of this type starts with: its first round, planned and not yet sent. A change applies to items made afterwards, never to existing ones, and an item's assignee is never asked to review it.",
+          "add": "Review step",
+          "required": "Review must finish before Done",
+          "requiredFor": "Review must finish before an item of the type {type} moves to Done",
+          "requiredHint": "An item of this type cannot move to Done until its latest round of review steps has been signed off. Cancelling is always allowed.",
+          "requiredWithoutSteps": "This type has no default review steps, so its items are held only once someone plans review steps on them.",
+          "requiredOn": "Review must now finish before Done",
+          "requiredOff": "Review no longer holds Done",
+          "col": {
+            "position": "#",
+            "name": "Step",
+            "mode": "Who must sign off",
+            "days": "Due in working days",
+            "reviewers": "Reviewers"
+          },
+          "formerMember": "Former member",
+          "nobody": "Nobody named: a new item gets this step without reviewers.",
+          "edit": "Edit",
+          "editNamed": "Edit the review step {name}",
+          "moveUp": "Move up",
+          "moveUpNamed": "Move the review step {name} up",
+          "moveDown": "Move down",
+          "moveDownNamed": "Move the review step {name} down",
+          "remove": "Remove",
+          "removeNamed": "Remove the review step {name}",
+          "stepRemoved": "Review step {name} removed",
+          "empty": "No default review steps. New items of this type start with none",
+          "resource": "review step",
+          "resourcePlural": "review steps"
         }
       },
       "views": {
