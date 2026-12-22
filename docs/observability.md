@@ -107,12 +107,25 @@ key names, plus the values of an allowlist of opaque ids
 `runId`, `ruleId`), flat at the root of the line. Adding a key there is a
 decision about what reaches centralised logs.
 
-Route labels are the third case. The page-load and navigation lines and the
-web-vitals beacon carry a route label from `normalizeVitalRoute`, and the
-public paths that carry a bearer capability in the URL — `/audit/shared/<token>`,
-`/invite/<token>`, `/invite/org/<token>` — are collapsed to their templates, so a
-share or invite token is never written to a log line or a metric attribute
-(#5430).
+Route labels are the third case. A public link opens its page by its address,
+so the secret in that address is written nowhere. `capabilityRoute`
+(`src/lib/observability/capability-route.ts`) holds the one list of link paths
+(audit shares, invitations, organization invitations, bookings, quote
+documents, intake forms and trust downloads, pages and APIs) and replaces the
+secret with `[token]`. Everything that records a request asks it:
+
+- the API wrapper, once, before it opens the request context, so the log line,
+  the span, the metric label and the error report share that one name;
+- the page-load and navigation lines and the web-vitals beacon, through
+  `normalizeVitalRoute`;
+- `LinkSecretSpanProcessor`, which runs before the exporter and also drops the
+  query string from the spans the framework makes itself;
+- the error-report hooks in `sentry.ts`;
+- the content-security-policy reports, which name the page they came from.
+
+A new public link path is added to that list.
+`tests/unit/observability/link-secrets-never-recorded.test.ts` finds the public
+routes on disk and fails for one that is missing.
 
 `redactDirectoryIdentifiers` is shared with the leaver notification path deliberately. The rule
 is the same in both places, and a log is the weaker surface, not the stronger

@@ -16,6 +16,7 @@
  */
 
 import * as Sentry from '@sentry/nextjs';
+import { capabilityRoute, capabilityUrl, stripLinkSecrets, withoutLinkSecrets } from './capability-route';
 import { getRequestContext } from './context';
 
 // ── State ──
@@ -27,6 +28,8 @@ let _initialized = false;
 const SENSITIVE_PARAMS = new Set([
     'code', 'state', 'token', 'access_token', 'refresh_token',
     'id_token', 'client_secret', 'secret', 'SAMLResponse', 'RelayState',
+    // The vendor questionnaire link carries its secret as `?t=`.
+    't',
 ]);
 
 // ── Errors to ignore (expected / handled) ──
@@ -38,7 +41,8 @@ const IGNORED_ERROR_PATTERNS = [
 ];
 
 /**
- * Redact sensitive query parameters from a URL string.
+ * Redact sensitive query parameters from a URL string, and the secret of a
+ * public link from its path, or from the path a parameter such as `next` names.
  */
 function redactUrl(url: string): string {
     try {
@@ -48,6 +52,10 @@ function redactUrl(url: string): string {
                 parsed.searchParams.set(param, '[Redacted]');
             }
         }
+        for (const [name, value] of [...parsed.searchParams]) {
+            if (/^(?:\/|https?:\/\/)/i.test(value)) parsed.searchParams.set(name, capabilityUrl(value));
+        }
+        parsed.pathname = capabilityRoute(parsed.pathname);
         // Return without the placeholder origin if original was relative
         return url.startsWith('http') ? parsed.toString() : `${parsed.pathname}${parsed.search}`;
     } catch {
@@ -175,7 +183,7 @@ export function initSentry(): void {
                 if (event.request.data) {
                     event.request.data = '[Filtered]';
                 }
-                // Redact sensitive URL params
+                // Redact sensitive URL params and link secrets
                 if (event.request.url) {
                     event.request.url = redactUrl(event.request.url);
                 }
@@ -201,16 +209,28 @@ export function initSentry(): void {
                 delete event.user.ip_address;
             }
 
-            // Redact breadcrumb URLs
+            // Redact breadcrumb URLs: a request's, and a navigation's two ends
             if (event.breadcrumbs) {
                 for (const crumb of event.breadcrumbs) {
-                    if (crumb.data?.url && typeof crumb.data.url === 'string') {
-                        crumb.data.url = redactUrl(crumb.data.url);
+                    for (const key of ['url', 'from', 'to']) {
+                        const value: unknown = crumb.data?.[key];
+                        if (crumb.data && typeof value === 'string') crumb.data[key] = redactUrl(value);
                     }
                 }
             }
 
+            // The transaction's name and its root span name the request too.
+            if (event.transaction) event.transaction = withoutLinkSecrets(event.transaction);
+            if (event.contexts?.trace?.data) stripLinkSecrets(event.contexts.trace.data);
+
             return event;
+        },
+
+        // Spans leave by their own hook; `beforeSend` never sees them.
+        beforeSendSpan(span) {
+            span.name = withoutLinkSecrets(span.name);
+            stripLinkSecrets(span.attributes);
+            return span;
         },
 
         // Ignore common noisy errors

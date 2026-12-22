@@ -68,12 +68,17 @@ export async function initTelemetry(): Promise<void> {
     });
 
     const { remoteCannotDisableSampling } = await import('./sampler');
+    const { LinkSecretSpanProcessor } = await import('./link-secret-span-processor');
     const tracerProvider = new TracerProvider({
         resource,
         // A caller's `traceparent` never switches our sampling off (#6129).
         sampler: remoteCannotDisableSampling(),
+        // In order: link secrets leave the span before the exporter reads it.
         // 3.0.0 takes an OPTIONS BAG, not the exporter positionally.
-        spanProcessors: [new BatchSpanProcessor({ exporter: traceExporter })],
+        spanProcessors: [
+            new LinkSecretSpanProcessor(),
+            new BatchSpanProcessor({ exporter: traceExporter }),
+        ],
     });
 
     // `register()` IS GONE IN 3.0.0, AND IT DID TWO THINGS. The consolidated

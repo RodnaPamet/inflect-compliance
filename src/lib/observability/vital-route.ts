@@ -100,6 +100,8 @@
  * @module lib/observability/vital-route
  */
 
+import { isCapabilitySegment } from './capability-route';
+
 /**
  * Segments that are identifiers rather than route structure: a cuid, a uuid,
  * or a bare number.
@@ -108,47 +110,10 @@ const ID_SEGMENT =
     /^(c[a-z0-9]{20,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
 
 /**
- * Page prefixes whose NEXT path segment is a BEARER CAPABILITY, mapped to the
- * literal sibling pages that are not (#5130).
- *
- * The middleware logs one `document_load` line per page load carrying the
- * normalized route, and it runs on public paths: `/invite/` and `/audit/shared`
- * are pass-through in `src/lib/auth/guard.ts`, so `isPassThrough` is true and
- * the line is written. The tokens in those paths are the raw capability —
- * audit-pack share tokens are `randomBytes(32).toString('hex')` and invite
- * tokens `randomBytes(32).toString('base64url')`, and the database deliberately
- * stores only a SHA-256 hash of each. `ID_SEGMENT` collapsed neither: a hex
- * token matches `c[a-z0-9]{20,}` only when it happens to start with `c` (1 in
- * 16), and a base64url token almost always contains `-` or `_` and so never
- * matches. So roughly 94% of share tokens and nearly every invite token were
- * written to the container log in plaintext, readable for the token's whole
- * validity window by anyone who can read `docker logs`.
- *
- * This is an explicit list because the three prefixes are then handled
- * DETERMINISTICALLY rather than probabilistically — see `OPAQUE_SEGMENT` below
- * for the general backstop, which is the part that covers a prefix nobody
- * remembered to add here.
- *
- * The values are the literal pages that are NOT tokens. `/invite/result` and
- * `/invite/org` are real pages sitting beside `/invite/[token]`, so a blanket
- * "the segment after /invite is a token" would destroy both labels. An unknown
- * segment at one of these parents collapses to `[token]`: a new literal page
- * added without updating this list loses label fidelity, which is the safe
- * direction — the unsafe direction prints a credential.
- */
-const CAPABILITY_PARENTS: ReadonlyMap<string, readonly string[]> = new Map([
-    ['/audit/shared', [] as readonly string[]],
-    ['/invite', ['org', 'result'] as readonly string[]],
-    ['/invite/org', [] as readonly string[]],
-    // Inflect Business P08.3d: a CRM booking link, `cbk_` + 43 base64url.
-    ['/crm-booking', [] as readonly string[]],
-]);
-
-/**
  * A segment long enough and mixed enough to be a secret rather than a word.
  *
  * The general backstop for a token-bearing public path that is added later and
- * never registered in `CAPABILITY_PARENTS`. The threshold is measured, not
+ * never registered in `./capability-route`. The threshold is measured, not
  * guessed: `src/app` currently holds 485 literal route segments, 24 of them 20
  * characters or longer (`http-message-signatures-directory`,
  * `vendor-assessment-templates`, `identity-account-protection`, …). Requiring a
@@ -160,7 +125,7 @@ const CAPABILITY_PARENTS: ReadonlyMap<string, readonly string[]> = new Map([
  * So this collapses no real route label today, while catching essentially every
  * credential: a 64-char hex token contains a digit with probability ~1, and a
  * 43-char base64url token with probability ~0.9997. That residual is why the
- * three known prefixes above are listed explicitly rather than left to this.
+ * known link paths are listed explicitly there rather than left to this.
  *
  * NOTE: a bare length rule — which is the obvious spelling — would collapse all
  * 24 of those real segments and silently destroy their route series.
@@ -196,8 +161,7 @@ export function normalizeVitalRoute(pathname: string): string {
         // safe, but it split ONE route across two label values on a 1-in-16
         // coin flip, which is precisely the cardinality this function exists to
         // keep stable.
-        const literals = CAPABILITY_PARENTS.get(out.join('/'));
-        if (literals !== undefined && !literals.includes(seg)) {
+        if (isCapabilitySegment(out.join('/'), seg)) {
             out.push('[token]');
             continue;
         }

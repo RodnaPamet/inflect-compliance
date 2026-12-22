@@ -360,6 +360,18 @@ describe('initTelemetry — enabled bootstrap', () => {
         expect(sampler.toString()).toContain('remoteParentNotSampled=AlwaysOnSampler');
     });
 
+    it('takes link secrets out of a span before the exporter reads it', async () => {
+        enableOtel();
+        await initTelemetry();
+
+        // Processors run in order, so the exporting one comes last.
+        const { spanProcessors } = traceProviderConfigs[0] as { spanProcessors: object[] };
+        expect(spanProcessors.map((p) => p.constructor.name)).toEqual([
+            'LinkSecretSpanProcessor',
+            'BatchSpanProcessor',
+        ]);
+    });
+
     it('registers the tracer provider and the meter provider globally', async () => {
         enableOtel();
         await initTelemetry();

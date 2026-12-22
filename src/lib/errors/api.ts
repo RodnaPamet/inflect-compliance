@@ -3,6 +3,7 @@ import { isAppError, toApiErrorResponse } from './types';
 import { runWithRequestContext, getRequestContext } from '@/lib/observability/context';
 import { logger, extractErrorMeta } from '@/lib/observability/logger';
 import { getTracer } from '@/lib/observability/tracing';
+import { capabilityRoute } from '@/lib/observability/capability-route';
 import { recordRequestMetrics, recordRequestError } from '@/lib/observability/metrics';
 import { captureError } from '@/lib/observability/sentry';
 import { SpanStatusCode } from '@opentelemetry/api';
@@ -149,7 +150,9 @@ export function withApiErrorHandling<Context = unknown>(
         // `await params` resolves a non-thenable to itself.)
         const ctx = ctxIn as Context;
         const requestId = req.headers.get('x-request-id') || generateRequestId();
-        const route = req.nextUrl.pathname;
+        // What every record below calls this request; a public link's secret is
+        // part of its path and must not reach any of them.
+        const route = capabilityRoute(req.nextUrl.pathname);
         const method = req.method;
         const startTime = performance.now();
         // #5996 — the reader's language, read once: error messages are worded
