@@ -74,6 +74,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.pmCycles',
     'parentLabels.pmForms',
     'parentLabels.pmHome',
+    'parentLabels.pmRoadmap',
     'parentLabels.pmGoals',
     'parentLabels.pmInbox',
     'parentLabels.pmInitiatives',
@@ -366,9 +367,10 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/pm/projects/[projectKey]/pages': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/pages': { href: '/pm', labelKey: 'parentLabels.pmHome' },
     '/pm/pages/[pageId]': { href: '/pm/pages', labelKey: 'parentLabels.pmPages' },
-    // A16d: the initiatives are reached from the goals' tabs, each from its list.
+    // A16d, A16e: the goals and the initiatives are reached from the roadmap's tabs, each from its list.
+    '/pm/roadmap/goals': { href: '/pm/roadmap', labelKey: 'parentLabels.pmRoadmap' },
     '/pm/roadmap/goals/[goalId]': { href: '/pm/roadmap/goals', labelKey: 'parentLabels.pmGoals' },
-    '/pm/roadmap/initiatives': { href: '/pm/roadmap/goals', labelKey: 'parentLabels.pmGoals' },
+    '/pm/roadmap/initiatives': { href: '/pm/roadmap', labelKey: 'parentLabels.pmRoadmap' },
     '/pm/roadmap/initiatives/[initiativeId]': { href: '/pm/roadmap/initiatives', labelKey: 'parentLabels.pmInitiatives' },
     // P06.3c: a quote belongs to a deal and is reached from the deal sheet.
     '/crm/quotes/[quoteId]': { href: '/crm/deals', labelKey: 'parentLabels.crmDeals' },

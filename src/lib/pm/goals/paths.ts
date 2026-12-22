@@ -5,6 +5,7 @@
  * through these, so no two of them name an address apart.
  */
 export const ROADMAP_PAGES = {
+    roadmap: '/pm/roadmap',
     goals: '/pm/roadmap/goals',
     goal: (id: string) => `/pm/roadmap/goals/${encodeURIComponent(id)}`,
     initiatives: '/pm/roadmap/initiatives',
