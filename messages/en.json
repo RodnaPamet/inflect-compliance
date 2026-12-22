@@ -22611,7 +22611,12 @@
       "ERP_SUPPLIER_BILL_SEEN_AGAIN": "Supplier bill uploaded again",
       "ERP_SUPPLIER_BILL_APPROVED": "Supplier bill approved",
       "ERP_SUPPLIER_BILL_REJECTED": "Supplier bill rejected",
-      "ERP_SUPPLIER_BILL_POSTED": "Supplier bill posted to the ledger"
+      "ERP_SUPPLIER_BILL_POSTED": "Supplier bill posted to the ledger",
+      "ERP_ALLOCATION_RECORDED": "Open items matched",
+      "ERP_ALLOCATION_REVERSED": "Open item match reversed",
+      "ERP_DISPUTE_RAISED": "Open item disputed",
+      "ERP_DISPUTE_RESOLVED": "Open item dispute resolved",
+      "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued"
     },
     "entity": {
       "access_review": "Access review",
@@ -23149,6 +23154,9 @@
       "erp_routed_source": "Routed source",
       "erp_sales_document": "Sales document",
       "erp_supplier_bill": "Supplier bill",
+      "erp_allocation": "Open item match",
+      "erp_open_item_dispute": "Open item dispute",
+      "erp_due_reminder": "Due reminder",
       "time_entry": "Time entry",
       "billable_rate": "Billable rate",
       "timesheet": "Timesheet",

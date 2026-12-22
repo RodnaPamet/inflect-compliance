@@ -164,3 +164,105 @@ model ErpSupplierBill {
   @@index([tenantId, supplierId, billNumberKey])
   @@schema("public")
 }
+
+/// One amount matched between a debit and a credit open item of the same
+/// counterparty on the same control account (P16.3b): an invoice and the
+/// credit note that reduces it, or, from P20, a receivable and the receipt
+/// that settles it. Partial amounts are allowed; the database holds that an
+/// item is never allocated beyond its amount. An allocation is reversed,
+/// never deleted, which reopens what it matched.
+model ErpAllocation {
+  id               String    @id @default(cuid())
+  tenantId         String
+  /// Plain id of the book.
+  bookId           String
+  /// Plain ids of the open items it matches (a debit and a credit).
+  debitItemId      String
+  creditItemId     String
+  /// The control account both items are on (plain id).
+  accountId        String
+  amountMinor      Int
+  currency         String
+  allocationDay    DateTime  @db.Date
+  /// Who matched it: `MANUAL` (a person, P16.3b); later sources name theirs.
+  allocationSource String
+  createdByUserId  String?
+  commandId        String
+  commandHash      String
+  /// The reversal, set once, with a closed code.
+  reversedAt       DateTime?
+  reversedByUserId String?
+  reversalCode     String?
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, createdAt])
+  @@index([tenantId, debitItemId])
+  @@index([tenantId, creditItemId])
+  @@schema("public")
+}
+
+/// An amount of an open item the counterparty disputes (P16.3b). It is
+/// shown apart in aging and statements and holds back due reminders while
+/// open; it changes no ledger amount. At most one open dispute per item.
+model ErpOpenItemDispute {
+  id               String    @id @default(cuid())
+  tenantId         String
+  bookId           String
+  openItemId       String
+  amountMinor      Int
+  /// Closed list: PRICE, QUANTITY, NOT_DELIVERED, QUALITY, DUPLICATE, OTHER.
+  disputeCode      String
+  /// OPEN or RESOLVED.
+  disputeStatus    String    @default("OPEN")
+  raisedByUserId   String?
+  raisedAt         DateTime  @default(now())
+  /// Closed list: UPHELD, WITHDRAWN, CREDITED.
+  resolutionCode   String?
+  resolvedByUserId String?
+  resolvedAt       DateTime?
+  commandId        String
+  commandHash      String
+  version          Int       @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, openItemId])
+  @@index([tenantId, bookId, disputeStatus])
+  @@schema("public")
+}
+
+/// A due reminder for a receivable open item, one per item and stage,
+/// delivered through the test sink (real delivery is off) (P16.3b).
+model ErpDueReminder {
+  id               String    @id @default(cuid())
+  tenantId         String
+  bookId           String
+  openItemId       String
+  /// DUE_SOON, OVERDUE, OVERDUE_30.
+  reminderStage    String
+  dueDay           DateTime  @db.Date
+  outstandingMinor Int
+  currency         String
+  /// Plain id of the ERP customer it is about.
+  customerId       String
+  /// The only channel: `TEST_SINK`.
+  channel          String
+  /// QUEUED until the sink accepted it, then SENT.
+  deliveryStatus   String    @default("QUEUED")
+  deliveryRef      String?
+  deliveredAt      DateTime?
+  asOfDay          DateTime  @db.Date
+  createdByUserId  String?
+  createdAt        DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, openItemId, reminderStage])
+  @@index([tenantId, bookId, createdAt])
+  @@schema("public")
+}
