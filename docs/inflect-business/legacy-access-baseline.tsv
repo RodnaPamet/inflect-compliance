@@ -291,6 +291,8 @@ api	admin/agents/[agentId]/profile	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/flow-layout	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/flow-layout	PUT	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/profile/personas	GET	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/profile/personas	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/versions	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/versions/[version]/approve	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/versions/[version]/reject	POST	ADMIT	ADMIT	REFUSE
