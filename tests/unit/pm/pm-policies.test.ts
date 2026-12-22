@@ -160,6 +160,21 @@ describe("the PM module's time rules", () => {
         expect(holders(time.mayManageTimeSettings)).toEqual(['OWNER', 'ADMIN']);
     });
 
+    it.each([
+        ['OWNER', true],
+        ['ADMIN', true],
+        ['MEMBER', false],
+        ['VIEWER', false],
+        ['GUEST', false],
+        [null, false],
+    ] as const)('rates and amounts, role %s: %s (A20b; decision 274)', async (role, reads) => {
+        expect(time.mayManageRates(ctxOf(role))).toBe(reads);
+        const asked = time.assertCanManageRates(ctxOf(role));
+        if (reads) return expect(asked).resolves.toBeUndefined();
+        await expect(asked).rejects.toMatchObject({ status: 403 });
+        expect(mockAudit).toHaveBeenCalledTimes(1);
+    });
+
     it("an API key, an agent or a job never records time nor decides a week, whatever its owner's role", async () => {
         for (const over of [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }]) {
             const ctx = { ...OWNER, ...over };

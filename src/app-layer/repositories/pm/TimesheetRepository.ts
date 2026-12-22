@@ -2,7 +2,8 @@
  * The PM module's timesheets and time tracking settings (Islestone module A20a;
  * Islestone's `TimesheetRepository.ts`, same licensor; its ADR 0012 §5). Every
  * query filters by `tenantId` (row-level security also scopes it). The only
- * caller that writes is `usecases/pm/timesheet.ts`.
+ * caller that writes is `usecases/pm/timesheet.ts`; the rates (A20b) take the
+ * settings' lock.
  *
  *   - A person's week is the unique `(tenantId, userId, weekStart)`.
  *   - The weeks waiting for a decision and the decided ones read
@@ -53,7 +54,7 @@ export class TimesheetRepository {
     static async settings(db: PrismaTx, ctx: Ctx) {
         return db.tenantTimeSettings.findUnique({
             where: { tenantId: ctx.tenantId },
-            select: { approvalRequired: true, approvalRecipientListId: true, version: true },
+            select: { approvalRequired: true, approvalRecipientListId: true, currency: true, version: true },
         });
     }
 
@@ -61,7 +62,7 @@ export class TimesheetRepository {
     static async writeSettings(
         db: PrismaTx,
         ctx: Ctx,
-        data: { approvalRequired: boolean; approvalRecipientListId: string | null },
+        data: { approvalRequired: boolean; approvalRecipientListId: string | null; currency: string | null },
         expectedVersion: number | undefined,
         exists: boolean,
     ): Promise<number> {
@@ -150,6 +151,19 @@ export class TimesheetRepository {
             orderBy: keysetOrderBy(order),
             take: page.limit + 1,
             select: { ...timesheetSelect, user: { select: { name: true } } },
+        });
+    }
+
+    /**
+     * The APPROVED weeks starting in `[from, to]` (A20b: their entries' rates
+     * are frozen, decision 273), of one person or everyone; at most `take`.
+     */
+    static async approvedWeeksIn(db: PrismaTx, ctx: Ctx, from: Date, to: Date, userId: string | undefined, take: number): Promise<Array<{ userId: string; weekStart: Date }>> {
+        return db.timesheet.findMany({
+            where: { tenantId: ctx.tenantId, status: 'APPROVED', weekStart: { gte: from, lte: to }, ...(userId ? { userId } : {}) },
+            orderBy: [{ weekStart: 'asc' }, { userId: 'asc' }],
+            take,
+            select: { userId: true, weekStart: true },
         });
     }
 }
