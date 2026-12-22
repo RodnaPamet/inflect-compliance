@@ -342,8 +342,8 @@ describe('editing and sending', () => {
         );
         const { calls } = routes(planned, { [`PUT ${BASE}/steps`]: { body: planned } });
         render();
-        expect(await screen.findByRole('button', { name: 'Move Peer review up' })).toBeDisabled();
-        fireEvent.click(screen.getByRole('button', { name: 'Move Peer review down' }));
+        expect(await screen.findByRole('button', { name: 'Move up: Peer review' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Move down: Peer review' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
         expect((calls.find((c) => c.method === 'PUT')!.body as { steps: Array<{ name: string }> }).steps.map((s) => s.name)).toEqual(['Legal', 'Peer review']);
     });
@@ -375,7 +375,7 @@ describe('editing and sending', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
         expect(await within(peer).findByText('Cy Reviewer')).toBeInTheDocument();
         // The round's own buttons, from the server's answer.
-        expect(screen.getByRole('button', { name: 'Skip the review step Peer review' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Skip step: Peer review' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Withdraw the round' })).toBeInTheDocument();
         expect(screen.getByRole('combobox', { name: 'Add a reviewer to Peer review' })).toBeInTheDocument();
     });
@@ -385,7 +385,7 @@ describe('editing and sending', () => {
         const { calls } = routes(answer, { [`POST ${BASE}/steps/st-peer/skip`]: { body: answer } });
         render();
         expect(await screen.findByRole('status')).toHaveTextContent('Nobody is left to ask at this step.');
-        fireEvent.click(screen.getByRole('button', { name: 'Close the review step Peer review' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Close step: Peer review' }));
         await waitFor(() => expect(calls.some((c) => c.path === `${BASE}/steps/st-peer/skip`)).toBe(true));
         expect(calls.find((c) => c.path === `${BASE}/steps/st-peer/skip`)!.ifMatch).toBe('"3"');
     });
