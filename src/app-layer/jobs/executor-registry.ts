@@ -604,6 +604,14 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             };
         })();
 
+    // Webhook rules stored before their address and headers were encrypted.
+    // Idempotent: once every rule is sealed it finds none.
+    const { sealWebhookRules } = await import('../automation/webhook-backfill');
+    const webhookRulesSealed = await sealWebhookRules({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+
     // Agent code execution, Step 2 — a run's code sandbox whose run is no
     // longer running, found by its lease and deleted as the run's session
     // would have. Bounded, metered, never a collector's sandbox; a dry run
@@ -669,6 +677,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
+            webhookRulesSealed,
             agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
         },

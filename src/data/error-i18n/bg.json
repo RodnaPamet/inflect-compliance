@@ -551,6 +551,8 @@
   "Enforcing agent registration also requires the agent register permission — the setting decides whether the register is load-bearing, so it is not separable from being able to read it.": "Задължителната регистрация на агенти изисква и правото за регистъра на агентите — настройката решава дали регистърът е определящ, така че не може да се отдели от възможността да бъде прочетен.",
   "Enter a full web address, starting with https://": "Въведете пълен уеб адрес, започващ с https://",
   "Enter at least a first or last name.": "Въведете поне собствено или фамилно име.",
+  "Enter the full webhook address. The part shown as dots is stored and not displayed.": "Въведете пълния адрес на уебхука. Частта, показана с точки, се съхранява и не се показва.",
+  "Enter the header values again. A stored value is kept only for the same header and the same host.": "Въведете отново стойностите на хедърите. Съхранена стойност се запазва само за същия хедър и същия хост.",
   "Enter the mailbox or calendar address.": "Въведете адреса на пощенската кутия или календара.",
   "Enter the {0} for this provider.": "Въведете {0} за този доставчик.",
   "Entry already resolved": "Записът вече е разрешен",
