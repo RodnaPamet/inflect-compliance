@@ -131,11 +131,18 @@ const MODULE_QUEUE_KEY: Partial<Record<GrantedModuleId, PermissionKey>> = {
     ERP: 'erp_accounting.view',
 };
 
-/** The modules whose proposals a context may read and make. */
-function proposalModulesReadableBy(ctx: RequestContext): GrantedModuleId[] {
-    return modulesReadableBy(ctx.heldModules, ctx.appPermissions).filter((id) => {
+/**
+ * The modules whose proposals somebody holding `permissions` may read and make.
+ * It takes what `modulesReadableBy` takes, and not the context, so that each
+ * refusal still reads the permissions where it is written.
+ */
+function proposalModulesReadableBy(
+    held: RequestContext['heldModules'],
+    permissions: RequestContext['appPermissions'],
+): GrantedModuleId[] {
+    return modulesReadableBy(held, permissions).filter((id) => {
         const key = MODULE_QUEUE_KEY[id];
-        return key === undefined || hasPermission(ctx.appPermissions, key);
+        return key === undefined || hasPermission(permissions, key);
     });
 }
 
@@ -155,7 +162,7 @@ export function visibleProposalWhere(ctx: RequestContext): {
     return {
         OR: [
             { sourceModule: null },
-            { sourceModule: { in: proposalModulesReadableBy(ctx) } },
+            { sourceModule: { in: proposalModulesReadableBy(ctx.heldModules, ctx.appPermissions) } },
         ],
     };
 }
@@ -947,7 +954,7 @@ async function prepareProposalState(
         }
         moduleAction = moduleProposalAction(input.moduleAction?.module, input.moduleAction?.action);
         if (!moduleAction) throw badRequest(`Unknown proposal kind: ${input.kind}`);
-        if (!proposalModulesReadableBy(ctx).includes(moduleAction.module)) {
+        if (!proposalModulesReadableBy(ctx.heldModules, ctx.appPermissions).includes(moduleAction.module)) {
             throw forbidden('This workspace does not offer that module to you.', { reason: MODULE_PROPOSAL_NOT_HELD });
         }
     } else if (input.moduleAction) {

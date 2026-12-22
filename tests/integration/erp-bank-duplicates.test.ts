@@ -259,10 +259,10 @@ describe('what is kept, and how', () => {
             expect(rows.length).toBeGreaterThan(0);
             expect(rows.filter((r) => !/^v[12]:/.test(r.v))).toEqual([]);
         }
+        const audit = (await prisma.auditLog.findMany({ where: { tenantId: w.T1 } })).map((r) => JSON.stringify(r));
+        expect(audit.length).toBeGreaterThan(0);
         for (const secret of ['8001011234', 'CONSENT-SECRET-9', 'NARRSECRET', IBAN_MAIN]) {
-            const rows = await prisma.$queryRawUnsafe<unknown[]>(
-                'SELECT "entity", "action" FROM "AuditLog" WHERE "tenantId" = $1 AND (coalesce("detailsJson"::text, \'\') LIKE $2 OR coalesce("diffJson"::text, \'\') LIKE $2 OR coalesce("details", \'\') LIKE $2)', w.T1, `%${secret}%`);
-            expect(rows).toEqual([]);
+            expect([secret, audit.filter((r) => r.includes(secret))]).toEqual([secret, []]);
         }
         // And the application reads it back.
         expect((await listErpBankMovements(c, b.bookId)).items.map((m) => m.reference)).toContain('EGN 8001011234 rent');
