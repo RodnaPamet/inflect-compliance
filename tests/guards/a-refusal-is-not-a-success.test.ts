@@ -261,9 +261,11 @@ describe('an executor that computes a refusal must report one', () => {
             // which carries how the execution ended and says it passed, as a rule
             // that follows another does: a refused action is the execution's own
             // FAILED row, counted failed here.
-            callSites: 109,
+            // 109 since `pm-webhook-purge` (Islestone module A37d), which refuses
+            // nothing: a row deleted first is not counted, and a failure throws.
+            callSites: 110,
             carryingASignal: 22,
-            withoutASignal: 87,
+            withoutASignal: 88,
         });
     });
 
