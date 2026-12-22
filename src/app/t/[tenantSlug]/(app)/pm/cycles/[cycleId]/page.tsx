@@ -13,7 +13,7 @@ export default async function PmCyclePage({ params }: { params: Promise<{ tenant
     const { tenantSlug, cycleId } = await params;
     const { cycle, teamName, config, workItemAffordances, affordances, savedViews, forecast } = await cyclePageContext(tenantSlug, decodeURIComponent(cycleId));
     return (
-        <WorkConfigProvider config={config} affordances={workItemAffordances}>
+        <WorkConfigProvider config={config} affordances={workItemAffordances} live>
             <CycleView initialCycle={cycle} teamName={teamName} affordances={affordances} savedViews={savedViews} forecast={forecast} back={{ smart: true }} />
         </WorkConfigProvider>
     );
