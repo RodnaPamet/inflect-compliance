@@ -231,6 +231,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     Webhook: ['urlEncrypted', 'signingSecretEncrypted', 'previousSigningSecretEncrypted'],
     WebhookDelivery: ['payloadJson'],
 
+    // ─── The Islestone module's imports (A39a) ─────
+    //  The file's name, header, first rows and mapping; each row as the file
+    //  held it; and a person's name or address as the file wrote it.
+    WorkImport: ['scopeEncrypted', 'mappingEncrypted'],
+    ImportStagedEntity: ['payloadEncrypted'],
+    ImportPersonMatch: ['displayNameEncrypted'],
+
     // ─── The Islestone module's automation rules (A35a) ─────
     //  What the rule does, as JSON text: a comment's words, a notice's, a new
     //  item's title. An event of the outbox holds ids and names of fields only.

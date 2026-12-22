@@ -15,6 +15,7 @@ import type { FileRecheckOutcome } from '@/app-layer/usecases/pm/file-allow';
 import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
 import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
 import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
+import type { ImportJobResult } from '@/app-layer/usecases/pm/import-run';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
 import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
@@ -307,4 +308,38 @@ export async function runPmWebhookPurge(payload: { tenantId: string }): Promise<
     const { purgeWebhookDeliveries } = await import('@/app-layer/usecases/pm/webhook-delivery');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-webhook-purge' });
     return purgeWebhookDeliveries(ctx);
+}
+
+/** Read an import's file and plan every row (`pm-import-dry-run`, A39a), as the person who asked. */
+export async function runPmImportDryRun(payload: { tenantId: string; importId: string }): Promise<ImportJobResult> {
+    const { processImportDryRun } = await import('@/app-layer/usecases/pm/import-run');
+    return processImportDryRun(payload);
+}
+
+/** One chunk of an import (`pm-import-write`, A39a), as the person who started or last resumed it. */
+export async function runPmImportWrite(payload: { tenantId: string; importId: string; ordinal: number }): Promise<ImportJobResult> {
+    const { processImportWrite } = await import('@/app-layer/usecases/pm/import-run');
+    return processImportWrite(payload);
+}
+
+/** Undo an import (`pm-import-undo`, A39a), as the person who asked. */
+export async function runPmImportUndo(payload: { tenantId: string; importId: string }): Promise<ImportJobResult> {
+    const { processImportUndo } = await import('@/app-layer/usecases/pm/import-run');
+    return processImportUndo(payload);
+}
+
+/** Every quarter of an hour, start one workspace's stuck import again (`pm-import-watchdog`, A39a). */
+export async function runPmImportWatchdog(payload: { tenantId: string }): Promise<{ restarted: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { restartStuckImports } = await import('@/app-layer/usecases/pm/import-run');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-watchdog' });
+    return restartStuckImports(ctx);
+}
+
+/** Delete one workspace's staged copies past their 30 days (`pm-import-staged-purge`, A39a). */
+export async function runPmImportStagedPurge(payload: { tenantId: string }): Promise<{ purged: number; rows: number; abandoned: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeStagedImports } = await import('@/app-layer/usecases/pm/import-run');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-staged-purge' });
+    return purgeStagedImports(ctx);
 }

@@ -262,6 +262,7 @@ const RICH_TEXT_COVERAGE: Readonly<
     // (`allowReason` is written from A32 on.)
     FileUpload: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
     StoredFile: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
+    ImportPersonMatch: { usecases: ['src/app-layer/usecases/pm/import-run.ts'], sanitizer: 'sanitizePlainText' },
     // A9b — a public form's request passes the same cleanTitle, cleanText and
     // storedAnswersOf, and its requester's name cleanRequesterName (requester-name.ts).
     // A9c — an emailed request passes the same cleanTitle and cleanText, a
@@ -351,6 +352,12 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    WorkImport:
+        "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
+        'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',
+    ImportStagedEntity:
+        "payloadEncrypted is one row exactly as the file held it (Islestone module A39a), read by the import, by the refused rows' page as text and by their CSV, " +
+        'whose writer defuses a formula. Changing it would import something else; the item it becomes is sanitised by the work item usecases.',
     ApiIdempotentRequest:
         "responseBodyEncrypted is the answer the public API gave a request (Islestone module A37b), serialised from records whose own usecases " +
         'sanitised them, kept to be given again as it was. No page renders it, and changing it would change the answer.',

@@ -1050,6 +1050,9 @@ enum NotificationType {
   PM_AUTOMATION_AUTHOR_LEFT
   // A37d: a webhook put on hold, to those who manage them.
   PM_WEBHOOK_HELD
+  // A39a: an import finished, or stopped with a failure. Bell only.
+  PM_IMPORT_COMPLETED
+  PM_IMPORT_FAILED
 
   @@schema("public")
 }
