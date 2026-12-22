@@ -282,6 +282,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // route file, which renders PageView, listed as adopted above.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/pages/page.tsx",
       "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/page.tsx",
+      // Islestone module A27c: a page's print view, a document for paper with no
+      // detail chrome, as the Statement of Applicability's.
+      "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/print/page.tsx",
       // Islestone module A27b: a page's versions' route file, which renders
       // PageVersionsView, listed as adopted above.
       "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/versions/page.tsx",
