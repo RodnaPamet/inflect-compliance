@@ -1105,6 +1105,16 @@ export interface JobPayloadMap {
     'pm-webhook-upkeep': { tenantId: string };
     /** Islestone module A37d: delete a workspace's webhook deliveries past the log's 30 days. */
     'pm-webhook-purge': { tenantId: string };
+    /** Islestone module A39a: read an import's file into the encrypted staged copy and plan every row. */
+    'pm-import-dry-run': { tenantId: string; importId: string };
+    /** Islestone module A39a: write one chunk of an import; `ordinal` is where the chain is, -1 for the project. */
+    'pm-import-write': { tenantId: string; importId: string; ordinal: number };
+    /** Islestone module A39a: delete what an import made and nobody changed since. */
+    'pm-import-undo': { tenantId: string; importId: string };
+    /** Islestone module A39a: start one workspace's stuck import again. */
+    'pm-import-watchdog': { tenantId: string };
+    /** Islestone module A39a: delete one workspace's staged copies past their 30 days. */
+    'pm-import-staged-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2508,6 +2518,44 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
     'pm-webhook-purge': {
         // Retried: a page a transaction, deleting only what is past the log's days.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-import-dry-run': {
+        // ONE attempt: a failure stops the import with its code, and the person
+        // starts a new dry run. Removed when it ends, so the watchdog may
+        // enqueue the same id again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'pm-import-write': {
+        // ONE attempt a chunk: an interrupted one left nothing, and the watchdog
+        // or a resume runs it again under the same id, so none is kept.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'pm-import-undo': {
+        // As a chunk: what is deleted stays deleted, and it begins again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
+    },
+    'pm-import-watchdog': {
+        // ONE attempt: the next pass is a quarter of an hour away.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 100,
+    },
+    'pm-import-staged-purge': {
+        // Retried: a retry deletes only what is still due.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
