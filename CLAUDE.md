@@ -414,9 +414,16 @@ shorter or malformed one is text and is returned as stored, and one with
 the shape that does not decrypt still refuses the read. Rows written
 before this rule that begin with a prefix are repaired with
 `scripts/seal-prefixed-text.ts` (dry run by default;
-`docs/epic-b-encryption.md`, "Values that begin with a prefix"), which is
-run once before the next key rotation, because a rotation counts such a
-value as an error and does not finish.
+`docs/epic-b-encryption.md`, "Values that begin with a prefix"); a key
+rotation seals the ones in the rows it sweeps.
+
+**Anything that walks stored ciphertext walks `encryptedColumns()`**
+(`src/lib/db/encrypted-columns.ts`), never the manifest: the extension also
+encrypts a column that only shares a manifest field's name
+(`Policy.description`, `Cve.summary`). Both rotation sweeps walked the manifest
+alone, and a workspace rotation left such values under the key it then dropped.
+A write-once trigger on any of those columns must admit the re-wrap, to `v1:`
+as well as `v2:`.
 
 Key hierarchy: `DATA_ENCRYPTION_KEY` (master KEK) wraps a per-tenant
 DEK on `Tenant.encryptedDek`. New tenants get a DEK at creation via

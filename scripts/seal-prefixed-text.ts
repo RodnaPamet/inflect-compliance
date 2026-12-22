@@ -4,9 +4,9 @@
  * The field-encryption layer (`src/lib/db/encryption-middleware.ts`) seals
  * every value it writes. Before it did, it left a value that began with `v1:`
  * or `v2:` as it was, so a text that happens to start that way is stored in
- * clear. Nothing else changes such a row: the plaintext backfill
- * (`encrypt-existing-data.ts`) leaves out values that carry a prefix, and both
- * rotation sweeps count it as an error, so a rotation over it never finishes.
+ * clear. Until its next save only a key rotation changes such a row, by
+ * sealing it: the plaintext backfill (`encrypt-existing-data.ts`) leaves out
+ * values that carry a prefix.
  *
  * ## What it finds
  *
@@ -56,12 +56,8 @@ import {
     getCiphertextVersion,
     isSealedEnvelope,
 } from '@/lib/security/encryption';
-import {
-    ALL_ENCRYPTED_FIELD_NAMES,
-    ENCRYPTED_FIELDS,
-    isEncryptedModel,
-} from '@/lib/security/encrypted-fields';
 import { unwrapDek } from '@/lib/security/tenant-keys';
+import { encryptedColumns, type EncryptedColumn } from '@/lib/db/encrypted-columns';
 import { modelTable } from '@/lib/db/model-table';
 import { assertNoUnknownArgs, readValueFlag } from './lib/value-flag';
 
@@ -94,12 +90,6 @@ export interface SealDeps {
     log: (line: string) => void;
 }
 
-export interface Column {
-    model: string;
-    field: string;
-    hasTenant: boolean;
-}
-
 interface TenantKeys {
     primary: Buffer;
     previous: Buffer | null;
@@ -112,17 +102,6 @@ type Verdict = 'sealed' | 'text' | 'unreadable' | 'noKey';
 type Outcome = Verdict | 'encrypted' | 'changed';
 
 const hasPrefix = (field: string) => `("${field}" LIKE 'v1:%' OR "${field}" LIKE 'v2:%')`;
-
-/** Every (model, field) the encryption layer writes, as it decides it. */
-export function encryptedColumns(): Column[] {
-    return Prisma.dmmf.datamodel.models.flatMap((m) => {
-        const fields = isEncryptedModel(m.name)
-            ? ENCRYPTED_FIELDS[m.name]
-            : m.fields.filter((f) => f.type === 'String' && ALL_ENCRYPTED_FIELD_NAMES.has(f.name)).map((f) => f.name);
-        const hasTenant = m.fields.some((f) => f.name === 'tenantId');
-        return fields.map((field) => ({ model: m.name, field, hasTenant }));
-    });
-}
 
 function opens(open: () => unknown): boolean {
     try {
@@ -177,7 +156,7 @@ async function assertMasterKeyFits(db: RawClient): Promise<void> {
 /** Judge one row again under the tenant row's lock, and encrypt it if asked to. */
 async function settle(
     deps: SealDeps,
-    column: Column,
+    column: EncryptedColumn,
     row: { id: string; tenantId: string | null },
     options: SealOptions,
 ): Promise<{ verdict: Verdict | 'changed'; outcome: Outcome }> {
@@ -217,7 +196,7 @@ function reasonOf(err: unknown): string {
 
 async function sealColumn(
     deps: SealDeps,
-    column: Column,
+    column: EncryptedColumn,
     options: SealOptions,
     keysOf: (tenantId: string) => Promise<TenantKeys | null>,
 ): Promise<ColumnResult> {
@@ -264,7 +243,7 @@ async function sealColumn(
 export async function sealPrefixedText(
     deps: SealDeps,
     options: SealOptions,
-    columns: readonly Column[] = encryptedColumns(),
+    columns: readonly EncryptedColumn[] = encryptedColumns(),
 ): Promise<ColumnResult[]> {
     await assertMasterKeyFits(deps.prisma);
     // A first look only: whatever it does not call sealed is read again under

@@ -2,8 +2,8 @@
  * The command that encrypts values which begin with an envelope prefix and are
  * not envelopes (`scripts/seal-prefixed-text.ts`), against a real Postgres:
  * what it calls text, what it leaves alone, which key it writes under, that a
- * write-once table admits the write, and that a key rotation which such a value
- * held up finishes afterwards.
+ * write-once table admits the write, and that a key rotation which an unreadable
+ * value held up finishes afterwards.
  */
 import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
@@ -21,8 +21,8 @@ import {
     rotateTenantDek,
 } from '@/lib/security/tenant-key-manager';
 import { _resetKeyCache, decryptField, decryptWithKey, encryptField, encryptWithKey } from '@/lib/security/encryption';
+import { encryptedColumns } from '@/lib/db/encrypted-columns';
 import {
-    encryptedColumns,
     sealPrefixedText,
     type ColumnResult,
     type SealOptions,
@@ -193,17 +193,17 @@ describeFn('values that begin with an envelope prefix and are not envelopes', ()
         expect(decryptField(await valueOf('Cve', 'summary', cveId))).toBe('v2: overflow');
     });
 
-    test('a key rotation that such a value held up finishes after the repair', async () => {
-        const id = await store('v2: minutes');
+    test('a key rotation that an unreadable value held up finishes after the repair', async () => {
+        const id = await store(UNREADABLE);
         await rotateTenantDek({ tenantId, initiatedByUserId: userId });
         const sweep = () => runTenantDekRotation({ tenantId, initiatedByUserId: userId });
         expect(await sweep()).toMatchObject({ totalErrors: 1, previousEncryptedDekCleared: false });
 
-        await run(CONFIRM);
+        await run({ ...CONFIRM, includeUnreadable: true });
 
         expect(await sweep()).toMatchObject({ totalErrors: 0, previousEncryptedDekCleared: true });
         clearTenantDekCache();
-        expect(decryptWithKey(await getTenantDek(tenantId), await stored(id))).toBe('v2: minutes');
+        expect(decryptWithKey(await getTenantDek(tenantId), await stored(id))).toBe(UNREADABLE);
     });
 
     test('a tenant whose key is missing or does not open is reported and left alone', async () => {
