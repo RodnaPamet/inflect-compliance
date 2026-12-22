@@ -35130,6 +35130,90 @@
           "drawing": "Single-line diagram",
           "withoutTitleBlock": "This drawing has no title block.",
           "marginApplied": "Conductor lengths include a {margin} % margin, rounded up to whole metres."
+        },
+        "pack": {
+          "heading": "Documentation pack",
+          "open": "Documentation pack",
+          "notice": "This pack is arranged after the design documentation IEC 62446-1 asks for. It is not a declaration that the design, the installation or these documents conform to IEC 62446-1 or to any other standard. It holds only what the drawing and this canvas's files hold; what it does not hold is named at its end.",
+          "sections": {
+            "system": "System data",
+            "conversion": "Conversion and storage",
+            "protection": "Protective devices",
+            "earthing": "Earthing and bonding",
+            "grid": "Grid connection and metering",
+            "equipment": "Equipment list",
+            "datasheets": "Datasheets",
+            "missing": "Not in this pack"
+          },
+          "system": {
+            "modules": "PV modules",
+            "modulesUncounted": "{count, plural, one {# PV symbol has no module count and is not counted} other {# PV symbols have no module count and are not counted}}",
+            "moduleTypes": "Module types",
+            "strings": "Strings",
+            "peakPower": "DC peak power (modules × STC rating)",
+            "kwp": "kWp",
+            "partial": "(partial: a symbol on the drawing lacks a value this needs)",
+            "inverters": "Inverters",
+            "inverterPower": "Inverters' rated AC power, added up",
+            "batteries": "Batteries",
+            "absent": "None on the drawing"
+          },
+          "devices": {
+            "empty": "None on the drawing.",
+            "columns": {
+              "designation": "Designation",
+              "item": "Item",
+              "product": "Manufacturer and model",
+              "location": "Location",
+              "values": "Values"
+            }
+          },
+          "earthingConductors": {
+            "heading": "Protective earth conductors",
+            "empty": "There is no protective earth conductor on the drawing.",
+            "cable": "Cable"
+          },
+          "datasheets": {
+            "intro": "The files attached to this canvas. Attach each component's datasheet here to complete the pack.",
+            "empty": "No files are attached to this canvas.",
+            "columns": {
+              "name": "File",
+              "size": "Size",
+              "state": "State",
+              "sha256": "SHA-256"
+            },
+            "state": {
+              "available": "Available",
+              "checking": "Being checked",
+              "held": "Held"
+            }
+          },
+          "underlays": {
+            "heading": "Underlays",
+            "intro": "The drawing's underlay images, drawn behind it from their files' checked preview copies. One whose file is not available, or has no such copy, is not drawn and is named here.",
+            "columns": {
+              "number": "No.",
+              "name": "File",
+              "state": "In this pack"
+            },
+            "otherFile": "(not one of this canvas's files)",
+            "state": {
+              "drawn": "Drawn",
+              "checking": "Not drawn: being checked",
+              "held": "Not drawn: held",
+              "withoutPreview": "Not drawn: it has no checked preview copy",
+              "notThisCanvas": "Not drawn: not one of this canvas's files",
+              "overLimit": "Not drawn: past the PDF's limits of {max} underlays and {megabytes} MB of preview copies",
+              "unreadable": "Not drawn: its preview copy could not be read"
+            }
+          },
+          "missing": {
+            "mechanical": "Mechanical design (the mounting system and its structural calculations): the canvas does not hold it.",
+            "operation": "Operation and maintenance information: the canvas does not hold it.",
+            "tests": "Test results and commissioning records: these are recorded as checklist records, not in this pack. The string table's measured columns are left to fill in.",
+            "datasheets": "Datasheets of components whose files are not attached to this canvas.",
+            "underlays": "{count, plural, one {# underlay on the drawing is not drawn in this pack: see the drawing's underlays for why.} other {# underlays on the drawing are not drawn in this pack: see the drawing's underlays for why.}}"
+          }
         }
       },
       "import": {
