@@ -452,6 +452,34 @@ Resend receives the mail, so this switch adds a sub-processor.
 Closed again, the webhook answers 200 and reads nothing, so an email that arrives
 meanwhile is not taken in later. The projects keep their addresses.
 
+### Calendar sync (`PM_CALENDAR_SYNC`)
+
+Open, a member can have their own open items, and the milestones of their
+projects, in a calendar of its own in their Google or Outlook account. It uses the
+sign-in apps this deployment already has; one of the two is enough.
+
+1. **Google**, in the Cloud project of `GOOGLE_CLIENT_ID`: enable the Google
+   Calendar API, add the redirect URI
+   `https://<the app's host>/api/pm-calendar/callback` to the client, and add the
+   scope `https://www.googleapis.com/auth/calendar.app.created` to the consent
+   screen. Google may want to review the app before people outside your
+   organization can use it.
+2. **Microsoft**, in the app registration of `MICROSOFT_CLIENT_ID`: add the same
+   address as a Web redirect URI, and the delegated permissions
+   `Calendars.ReadWrite` and `offline_access`. An administrator of each workspace
+   then authorizes their organization once, in Admin, Integrations.
+3. Update the module's row in [`docs/sub-processors.md`](./sub-processors.md),
+   which says that it is not in use.
+4. Set `PM_CALENDAR_SYNC=1` and recreate `app` and `worker`. A production process
+   refuses to start with it when neither sign-in app is complete.
+5. In the workspace: Settings, Calendar sync, "Allow members to sync their
+   calendars". Each member then connects their own calendar in their notification
+   preferences.
+
+**Before closing it**, turn it off in each workspace and wait for the events to go:
+that is what takes them out of members' calendars. Once the switch is closed no job
+runs, and the events stay where they are.
+
 ---
 
 ## The production VM's Compose file is repo-canonical
