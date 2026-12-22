@@ -891,6 +891,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     TimeOff: ['offType'],
     // PM A13a — what a reviewer wrote when they signed off or returned a work item.
     WorkItemReviewer: ['responseText'],
+    // PM A33a — a checklist version's description and a check's guidance.
+    ChecklistVersion: ['description'],
+    ChecklistCheck: ['guidance'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

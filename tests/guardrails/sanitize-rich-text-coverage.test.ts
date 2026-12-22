@@ -276,6 +276,9 @@ const RICH_TEXT_COVERAGE: Readonly<
     Timesheet: { usecases: ['src/app-layer/usecases/pm/timesheet.ts'], sanitizer: 'sanitizePlainText' },
     // A13a — a review response's text.
     WorkItemReviewer: { usecases: ['src/app-layer/usecases/pm/work-item-review.ts'], sanitizer: 'sanitizePlainText' },
+    // A33a — a checklist version's description and a check's guidance.
+    ChecklistVersion: { usecases: ['src/app-layer/usecases/pm/checklist.ts'], sanitizer: 'sanitizePlainText' },
+    ChecklistCheck: { usecases: ['src/app-layer/usecases/pm/checklist.ts'], sanitizer: 'sanitizePlainText' },
     // Islestone module A16 — a goal's and an initiative's description, on create and on change.
     Goal: { usecases: ['src/app-layer/usecases/pm/goal.ts'], sanitizer: 'sanitizePlainText' },
     Initiative: { usecases: ['src/app-layer/usecases/pm/initiative.ts'], sanitizer: 'sanitizePlainText' },
