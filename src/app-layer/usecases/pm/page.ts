@@ -51,6 +51,7 @@ import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { isPmFilesOpen } from '@/lib/pm/files/config';
 import {
     PAGE_CHILDREN_PAGE,
     PAGE_DEFAULT_TITLE,
@@ -271,6 +272,7 @@ export async function getPage(ctx: RequestContext, id: string): Promise<PageDeta
             subpageFits: subpageFits(chain.length),
             children,
             affordances: pageAffordances(ctx, { archived: isArchived(scope) }),
+            ...(isPmFilesOpen() ? { files: true as const } : {}),
         };
     });
 }
