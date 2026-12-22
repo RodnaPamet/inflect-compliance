@@ -21,6 +21,7 @@ inflect · ai architecture · presidio · roadmap v1 · 2026-10-29
 | Unblocks | content capture in tracing; PII rails; an enforced "no PII" on sub-processor rows that currently promise it by construction |
 | Owner decisions | **D-L1-1** (redaction scope) — decided 2026-11-11: external model routes only; PERSON, EMAIL, PHONE, IBAN, ЕГН; EN + BG; `LOCAL_ONLY` local route not redacted. Recorded in [`2026-11-11-pii-redaction-decision.md`](../implementation-notes/2026-11-11-pii-redaction-decision.md) |
 | Complete at | Phase 3 |
+| State | **Parked by the owner, 2026-12-21 (D-L1-18).** No step below is worked on until the owner says so. It resumes at 1.1, the container; the VM has room for it since C2 (`e2-highmem-4`, 2026-12-19) |
 
 ## At a glance
 

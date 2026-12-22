@@ -136,7 +136,7 @@ import {
     type TenantA2aSigningKeyInForce,
 } from './a2a-signing-key';
 import { agentHoldsExternalToolGrant } from './a2a-host-consumer-policy';
-import { hostConsumerAnswerText, settledRunAnswerText } from './a2a-run-answer';
+import { A2A_WITHHELD_ANSWER_TEXT, hostConsumerAnswerText, settledRunAnswerText } from './a2a-run-answer';
 import { deleteA2aPushConfig, listA2aPushConfigs, setA2aPushSubscription } from './a2a-push';
 import { awaitRunSettled, runStateOf } from './a2a-synchronous-wait';
 import {
@@ -1268,18 +1268,39 @@ async function guardedResultBody(
 }
 
 /**
- * `result` as it may leave: whole, or with its artefacts withheld when the
- * egress guard asks for review. The ONE egress scan of everything this module
- * and the push sender (`a2a-push.ts`, #6123) send a peer.
+ * `result` as it may leave: whole, or with its artefacts AND ITS WORDS
+ * withheld when the egress guard asks for review. The ONE egress scan of
+ * everything this module and the push sender (`a2a-push.ts`, #6123) send a peer.
+ *
+ * The words are `status.message`, a host consumer's answer (#3863). This used
+ * to withhold the artefacts alone, so an answer flagged BECAUSE of its text
+ * still left with that text. A peer's task has no `status.message`, so its
+ * signed bytes are what they were.
  */
 export async function guardedTask<T extends A2aAnswerResult>(sys: RequestContext, result: T): Promise<T> {
     const outcome = await guardEgress(sys, result, { source: 'a2a-inbound-answer' });
     if (!outcome.reviewRequired) return result;
-    // Withheld, never refused: a task keeps its state and loses its artefacts;
-    // a list of push configurations is withheld whole.
+    // Withheld, never refused: a task keeps its state and loses its artefacts
+    // and its answer's text; a list of push configurations is withheld whole.
     if (result === null) return result;
     if (Array.isArray(result)) return [] as unknown as T;
-    return { ...result, artifacts: [] } as T;
+    const status = (result as { status?: unknown }).status;
+    const spoke = typeof status === 'object' && status !== null && 'message' in status;
+    return {
+        ...result,
+        ...(spoke
+            ? {
+                  status: {
+                      ...status,
+                      message: {
+                          ...(status.message as Record<string, unknown>),
+                          parts: [{ kind: 'text', text: A2A_WITHHELD_ANSWER_TEXT }],
+                      },
+                  },
+              }
+            : {}),
+        artifacts: [],
+    } as T;
 }
 
 /** What a JSON-RPC answer carries: a task or an object, a list (push configurations), or null (a delete). */
