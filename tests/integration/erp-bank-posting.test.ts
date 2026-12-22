@@ -17,13 +17,13 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { bankBook, bankFile, bankTables, cmd, CODES, IBAN_BUYER, importLines, postedInvoice, type BankBook, type FileLine } from '../helpers/erp-bank-fixture';
+import { lockPeriodForTest } from '../helpers/erp-close';
 import { getErpBankMatch, proposeErpBankMatch, type ErpBankMatchInput } from '@/app-layer/usecases/erp/bank-matches';
 import { approveErpBankMatch, decideErpBankUnmatch, requestErpBankUnmatch } from '@/app-layer/usecases/erp/bank-match-posting';
 import { importErpBankStatement } from '@/app-layer/usecases/erp/bank-statements';
 import { allocateErpOpenItems, getErpAging, listErpOpenItems, reverseErpAllocation } from '@/app-layer/usecases/erp/open-items';
 import { getErpJournal, reverseErpJournal } from '@/app-layer/usecases/erp/journals';
 import { getErpSubledgerReconciliation, getErpTrialBalance } from '@/app-layer/usecases/erp/ledger-reports';
-import { closeErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 
 let mockPostingActive = true;
 jest.mock('@/lib/erp/posting-brake', () => ({ get ERP_POSTING_ACTIVE() { return mockPostingActive; } }));
@@ -267,7 +267,7 @@ test('paused, or in a closed period, nothing posts and nothing is half done', as
     await requestErpBankUnmatch(await clerk(), undo.id, { expectedVersion: 2, unmatchCode: 'OTHER', unmatchDay: '2026-02-20' });
     for (const code of ['2026-01', '2026-02']) {
         const p = await prisma.erpFiscalPeriod.findFirstOrThrow({ where: { bookId: b.bookId, periodCode: code } });
-        await closeErpFiscalPeriod(await owner(), p.id, { expectedVersion: p.version });
+        await lockPeriodForTest(prisma, p.id, w.user.owner);
     }
     expect(await reasonOf(approveErpBankMatch(await owner(), match.id, { expectedVersion: 1 }))).toBe('ERP_PERIOD_CLOSED');
     expect(await reasonOf(decideErpBankUnmatch(await owner(), undo.id, { expectedVersion: 3, decision: 'APPROVE' }))).toBe('ERP_PERIOD_CLOSED');

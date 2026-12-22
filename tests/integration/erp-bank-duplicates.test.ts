@@ -11,13 +11,13 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf, type LedgerWorld } from '../helpers/erp-ledger-fixture';
 import { bankBook, bankTables, cmd, CODES, IBAN_MAIN, importLines, postedInvoice, type BankBook, type FileLine } from '../helpers/erp-bank-fixture';
+import { lockPeriodForTest } from '../helpers/erp-close';
 import { connectErpBankFeed, readErpBankFeed, settleErpBankFeed } from '@/app-layer/usecases/erp/bank-feeds';
 import { decideErpBankLine, listErpBankReviewLines, listErpBankStatements, markErpBankDuplicate, separateErpBankLine } from '@/app-layer/usecases/erp/bank-statements';
 import { getErpBankMatch, listErpBankMovements, proposeErpBankMatch, suggestErpBankMatches, type ErpBankMatchInput } from '@/app-layer/usecases/erp/bank-matches';
 import { approveErpBankMatch, decideErpBankUnmatch, requestErpBankUnmatch } from '@/app-layer/usecases/erp/bank-match-posting';
 import { getErpBankReconciliation } from '@/app-layer/usecases/erp/bank-reconciliation';
 import { createErpBankAccount, updateErpBankAccount } from '@/app-layer/usecases/erp/bank-accounts';
-import { closeErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { importErpOpening, postErpJournal } from '@/app-layer/usecases/erp/journals';
 import { clearSyntheticBank, scriptSyntheticBank } from '@/lib/erp/bank-feed/synthetic';
 import { encryptField } from '@/lib/security/encryption';
@@ -341,7 +341,7 @@ describe('days, currencies and size', () => {
         const [c, o] = [await clerk(), await owner()];
         const movementId = await moved('2026-01-15', 1000, 'K-1');
         const january = await prisma.erpFiscalPeriod.findFirstOrThrow({ where: { tenantId: w.T1, periodCode: '2026-01' } });
-        await closeErpFiscalPeriod(o, january.id, { expectedVersion: january.version });
+        await lockPeriodForTest(prisma, january.id, o.userId);
         const targets: ErpBankMatchInput['targets'] = [{ kind: 'OTHER', accountCode: CODES.transit, amount: '10.00' }];
         // Named, a closed day is refused; not named, the reviewer sees the day it takes.
         expect(await reasonOf(propose(movementId, targets, { entryDay: '2026-01-20' }))).toBe('ERP_PERIOD_CLOSED');
