@@ -184,6 +184,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/working-calendar/holidays',
         'pm/working-calendar/holidays/[holidayId]',
         'pm/workload-settings',
+        'pm/workload',
+        'pm/workload/cell',
         'pm/workload/members',
     ],
     // The module's section of the admin console (A4a; decision 822): its own
